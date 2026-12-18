@@ -1387,23 +1387,30 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// yes; Confirm and pay then opens its pay page. Once at a time.
   bool _confirming = false;
 
-  Future<void> _confirmOrder(PersonMessageConfirm c, {required bool pay}) async {
+  Future<void> _confirmOrder(PersonMessageConfirm c, {required bool pay, PersonMessageConfirmPlacesItem? place}) async {
     if (_confirming) return;
     setState(() => _confirming = true);
     try {
       final r = await d.api.confirmMyChatOrder(
         id: d.id,
-        body: ConfirmMyChatOrderRequest(button: pay ? c.payButton! : c.button, clientId: 'confirm:${c.draftId}:${pay ? 'pay' : 'yes'}'),
+        body: ConfirmMyChatOrderRequest(
+          // A shop's button (phase 7): the yes, collected there.
+          button: place?.button ?? (pay ? c.payButton! : c.button),
+          clientId: 'confirm:${c.draftId}:${place != null ? 'place:${place.id}' : pay ? 'pay' : 'yes'}',
+        ),
       );
       if (!mounted) return;
       final url = r.url;
       switch (r.status) {
+        case 'choose_place':
+          // Several shops to pick up from: asked under the order, read again.
+          showTkToast(context, 'Choose where you’ll pick it up');
         case 'held':
           showTkToast(context, '${d.name} changed the order. They’ll get back to you');
         case _ when url != null && url.isNotEmpty:
           _openUrl(url, 'The pay page didn’t open. Try again.');
         default:
-          showTkToast(context, r.status == 'already' ? 'You confirmed it already' : 'Order confirmed');
+          showTkToast(context, r.status == 'already' ? 'You confirmed it already' : place == null ? 'Order confirmed' : 'Order confirmed. Pick it up at ${place.name}');
       }
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -1732,6 +1739,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             rated: m.card?.type == 'rate' || m.card?.type == 'order' ? _rated[m.card!.reference] : null,
                             // An order delivered or collected: Rate your order on its card (phase 6).
                             onRateOrder: m.card?.type == 'order' && m.card?.order?.canRate == true && !x.local ? () => unawaited(_rate(m.card!)) : null,
+                            // While a rider has it: Call beside "On the way with Bayo" (phase 6).
+                            onCallRider: m.card?.type == 'order' && !x.local ? (phone) => unawaited(openOrSay(context, () => callPhone(phone), 'That number could not be called.')) : null,
                             // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
                             claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
                             onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty
@@ -1742,6 +1751,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                                     confirm: m.confirm!,
                                     busy: _confirming,
                                     onConfirm: (pay) => unawaited(_confirmOrder(m.confirm!, pay: pay)),
+                                    onPlace: (p) => unawaited(_confirmOrder(m.confirm!, pay: false, place: p)),
                                   )
                                 : m.offer == true && c?.offers == 'yes'
                                 ? Padding(padding: const EdgeInsets.only(top: 2), child: TkLink(label: 'Stop offers from $name', bold: true, onTap: _stopOffers))

@@ -36,9 +36,12 @@ export const madePath = (id: string) => `/v1/order-items/${encodeURIComponent(id
 export const toMakePath = (place?: string) => `/v1/orders/to-make${place ? `?place=${encodeURIComponent(place)}` : ""}`;
 export const PART_REFUNDS_PATH = "/v1/storefront/part-refunds";
 export const refundedPath = (id: string) => `${PART_REFUNDS_PATH}/${encodeURIComponent(id)}/refunded`;
-/** An item's page, with its name for the heading while it loads. */
-export const itemPage = (id: string, name?: string) =>
-  `/orders/items/${encodeURIComponent(id)}${name ? `?name=${encodeURIComponent(name)}` : ""}`;
+/** An item's page, with its name for the heading while it loads, and the
+ * place it opens at (with several). */
+export function itemPage(id: string, name?: string, place?: string): string {
+  const q = [name ? `name=${encodeURIComponent(name)}` : "", place ? `place=${encodeURIComponent(place)}` : ""].filter(Boolean).join("&");
+  return `/orders/items/${encodeURIComponent(id)}${q ? `?${q}` : ""}`;
+}
 
 /** What How it is sold's form starts from: it starts again only when
  * this changes (another save), not when today's counts are read again,
@@ -271,8 +274,10 @@ export interface ToMakeItem {
 
 export interface ToMakeView {
   day: string;
-  /** The place it is for (phase 7). */
+  /** The place it is for (phase 7), one place. */
   place_id?: string;
+  /** Every place the person works, their counts together (?place=all). */
+  all?: boolean;
   items: ToMakeItem[];
 }
 

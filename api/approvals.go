@@ -165,6 +165,11 @@ func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) (
 // left out they would cost a read each).
 func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Principal, noShopOrders bool) ([]approvalItem, [][]byte, error) {
 	var out []approvalItem
+	// One limited to places is asked about their places' orders only.
+	mine, err := myPlacesTx(ctx, tx, p)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The caller's roles, and roles delegated to them now.
 	rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, taskiem_step_name(wv.definition, a.step_id), w.name, r.environment, a.role, a.required,
 			(SELECT count(*) FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.decision = 'approved')::int,
@@ -182,7 +187,9 @@ func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Princi
 		    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
 		  AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)
 		  AND NOT ($4 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
-		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide), noShopOrders)
+		  AND NOT ($5::uuid[] IS NOT NULL AND EXISTS (SELECT 1 FROM storefront_orders o WHERE o.run_id = a.run_id
+		                                                AND o.place_id IS NOT NULL AND NOT o.place_id = ANY ($5)))
+		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide), noShopOrders, mine)
 	if err != nil {
 		return nil, nil, err
 	}

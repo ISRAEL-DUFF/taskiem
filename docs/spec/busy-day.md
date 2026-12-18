@@ -366,8 +366,12 @@ the order) and on the shop's page (Pick up from, `taskiem_public_pickup_places`,
 read live, not from the published copy). With one, it is where they
 collect, as before. The ready message names the place when there are
 several: "Ada Stores: your order AD-K7Q2PM is ready at Lekki shop, 4
-Admiralty Way." (`customer.order_ready_at`). In WhatsApp ordering the
-customer is not asked yet: such an order goes to the main place.
+Admiralty Way." (`customer.order_ready_at`). An order made from a chat
+(WhatsApp or the app) asks too: on Send to confirm the customer is asked
+"Which shop will you pick up from?" with the places numbered (and as
+buttons), and their number, the shop's name or its button is their yes;
+staff confirming, or making the order from the customer's words, choose
+the shop (`pickup_place_id`).
 
 Staff by place (`member_places`; `GET /v1/order-staff`, `PUT
 /v1/order-staff/{user} {place_ids}`, none: every place). Those who run
@@ -387,3 +391,52 @@ limited. A member limited to places:
 Each place keeps its own daily counts and its own out for today (phase 5):
 an item sells out for customers only when every place is out, and a made
 to order item's day cap is the business's across places.
+
+### Phases 6 and 7: fixes from the review (migration 01521)
+
+- The stage history is written for every change of stage, including one
+  that follows a change of status (accepted, done, a rider's on its way),
+  so each step on the card has its time.
+- The card's Accepted is done only once the order was accepted: an order
+  waiting to be paid at checkout, or for the customer to agree a changed
+  price, is not.
+- The customer's card shows the rider's number while the rider has the
+  order (`rider_phone`), as the "on its way with Bayo (0803…)" message
+  did before the card replaced it in the app. A rider's name erased or
+  empty shows no name, never a failed read.
+- "On its way" is told once, whoever says it first: the business's move
+  (only when no rider has it or is offered it) and the rider's pickup share
+  the step's key.
+- "Order X ready" said on WhatsApp sends the same words as the Orders tab,
+  naming the place where there are several.
+- A pickup with no place chosen goes to the first place customers collect
+  from (the only one, where there is one), not the main place when that
+  one does not hand orders over. With two or more, the app, the shop's
+  page and a shared basket need the customer's choice.
+- A made-to-order item's business-wide cap holds across places: one lock
+  for the business per such item before the day's count is read.
+- A delivery area renamed in the shop (the list as long as before, the
+  name at its place changed) is renamed on every place serving it; an area
+  taken off the shop is taken off them.
+- A place's own hours are cleared with `hours: null` (the shop's again).
+- Closing a place keeps its staff limited: one who worked only there works
+  the main place, never every place.
+- Every road to an order keeps to the person's places: its page, cancel,
+  invoice, rider offer and release, let go, linked businesses' orders and
+  their steps, the order and approvals lists, deciding on the web, from a
+  WhatsApp claim link or flow, and the WhatsApp shop commands.
+- An item's page lists, and marks out, only the person's places.
+- Down of 01521 restores the stock-left functions of 01517, so 01519 can
+  be undone after it.
+
+Gaps closed:
+
+- An open order is handed to another place (`POST
+  /v1/orders/{reference}/place {place_id}`): its counts go with it, and
+  those who work the new place are told of its requests as of any order
+  there.
+- To make today adds up every place a person works (`?place=all`): sold
+  and made added up, a daily limit the places' limits added up (none when
+  any has none), out only when every one is out.
+- Places are put in order on the phone and the web; a shared basket for
+  pickup says where it is collected (`people_baskets.pickup_place_id`).

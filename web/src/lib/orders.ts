@@ -115,6 +115,8 @@ export interface Order {
   /** Where it is in the business's day (busy day, phase 1): to_accept,
    * awaiting, working, working2, ready, on_the_way, done or cancelled. */
   stage?: string;
+  /** The place it belongs to (phase 7), when the server says. */
+  place_id?: string;
   /** Who is on it now ("I'm on it"); absent when nobody is. */
   taken?: { user_id: string; name: string; mine: boolean; since: string };
   /** The front the submission came from (fronts F3). */

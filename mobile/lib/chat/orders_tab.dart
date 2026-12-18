@@ -44,7 +44,7 @@ import 'bookings_page.dart' show BookingsPage;
 import 'made_daily.dart' show PartRefundsCallout, PartRefundsPage, ToMakePage, partRefundsWords;
 import 'new_order.dart';
 import 'orders_settings.dart' show OrdersSettingsPage, anyAutoAccept, orderSettingsApi;
-import 'order_places.dart' show pickOrderPlace, toAcceptWords;
+import 'order_places.dart' show moveOrderToPlace, pickOrderPlace, toAcceptWords;
 import 'order_take.dart' show openOrderStages;
 import 'sell_sheet.dart' show showSellSheet;
 import 'stock_page.dart' show StockPage;
@@ -681,6 +681,8 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         if (stage == 'to_accept') ...[('accept', 'Accept', 'b-check', false), ('decline', 'Decline', 'b-x', true)],
         if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', 'Move to $nextName', 'b-arrow', false),
         if (stage == 'ready' || stage == 'on_the_way' || (open && next == 'done')) ('done', 'Delivered', 'b-truck', false),
+        // Handed to another of the person's places (phase 7).
+        if (open && _places.length > 1) ('place', 'Move to another place', 'b-store', false),
       ],
     );
     if (!mounted || pick == null) return;
@@ -699,12 +701,15 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         await _single(next, r, said: 'Moved to $nextName', undo: stage);
       case 'done':
         await _single('done', r, said: 'Delivered $ref');
+      case 'place':
+        final to = await moveOrderToPlace(context, auth: _auth, reference: ref, places: _places, now: _str(r['place_id']));
+        if (to != null && mounted) await _load();
     }
   }
 
   Future<void> _openRow(Map<String, dynamic> r) => r['linked'] == true
-      ? _go(TradeOrderPage(auth: _auth, id: _str(r['id'])))
-      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: widget.now, backLabel: 'Back to Orders'));
+      ? _go(TradeOrderPage(auth: _auth, id: _str(r['id']), placeId: _str(r['place_id'])))
+      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: widget.now, backLabel: 'Back to Orders', placeId: _str(r['place_id'])));
 
   String _who(Map<String, dynamic> r) => _str(r['who']).isEmpty ? (r['linked'] == true ? 'A business' : 'A customer') : _str(r['who']);
 

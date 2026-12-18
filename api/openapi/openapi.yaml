@@ -19370,6 +19370,9 @@ paths:
                 version:
                   type: integer
                   description: The draft's version as shown (suggested_order.version). Sent by the phone and web; without it the draft is made as it stands now.
+                pickup_place_id:
+                  type: string
+                  description: For pickup, the shop it is collected from (one of the business's pickup places), as Confirm takes it; needed when there are two or more and none was chosen on the draft.
       responses:
         '200':
           description: The order made
@@ -20607,6 +20610,21 @@ paths:
                   pay_page:
                     type: boolean
                     description: The business has a page, so a customer can be sent one to pay by transfer or card.
+                  pickup_places:
+                    type: array
+                    description: 'The shops a pickup is collected from, to choose from (pickup_place_id): listed when the business has two or more pickup places, in its order; empty with one (a pickup goes there) or none.'
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        address:
+                          type: string
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -21132,6 +21150,54 @@ paths:
           description: Done
         default:
           $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/place:
+    post:
+      operationId: orderToPlace
+      tags:
+      - Storefront
+      summary: Hand an order to another place
+      description: 'An open order moved to another of the business''s places (the wrong branch got it, or the customer will collect elsewhere): its counts go with it, and those who work the new place are told of its requests as of any order there. 400 for a place the business does not have; 403 for an order at a place the caller does not work; 409 once done or cancelled.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [place_id]
+              properties:
+                place_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reference, place_id]
+                properties:
+                  reference:
+                    type: string
+                  place_id:
+                    type: string
+                    format: uuid
+        default:
+          $ref: '#/components/responses/Error'
   /v1/orders/{reference}/move:
     post:
       operationId: moveOrder
@@ -21469,7 +21535,7 @@ paths:
       tags:
       - Storefront
       summary: To make today
-      description: 'At a place (?place=, else the caller''s first place: the main one for those who work every place; 403 for a place they do not work), today: each item made daily (sold, made, to_make: sold not made yet, its limit, sold_out once at its limit or out for today), each made to order with its next jobs (the oldest orders not made yet that have it, at most 5), and the counted items sold today with how many are left. Made daily first, then made to order, then counted, each by name.'
+      description: 'At a place (?place=, else the caller''s first place: the main one for those who work every place; 403 for a place they do not work), or every place the caller works together (?place=all: sold and made added up, a daily limit the places'' limits added up, none when any has none, out only when every one is out), today: each item made daily (sold, made, to_make: sold not made yet, its limit, sold_out once at its limit or out for today), each made to order with its next jobs (the oldest orders not made yet that have it, at most 5), and the counted items sold today with how many are left. Made daily first, then made to order, then counted, each by name.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -21496,7 +21562,10 @@ paths:
                   place_id:
                     type: string
                     format: uuid
-                    description: The place it is for
+                    description: The place it is for (one place)
+                  all:
+                    type: boolean
+                    description: Every place the caller works, their counts together (?place=all)
                   items:
                     type: array
                     items:
@@ -21768,6 +21837,9 @@ paths:
                   type: string
                   enum: [transfer, on_delivery, later, cash, bank_transfer, '']
                   description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
+                pickup_place_id:
+                  type: string
+                  description: 'details, on an order they pick up: the shop it is collected from, one of the business''s pickup places (pickup_places); "" takes it off. 400 for a shop that does not take pickups, or on a delivery. Changing the order to a delivery takes it off.'
       responses:
         '200':
           description: The order
@@ -21783,7 +21855,7 @@ paths:
       tags:
       - Customers
       summary: 'Ask the customer the order''s questions'
-      description: 'Its open questions go to the customer as one message from the business''s number; their answer is read onto the order. With no questions, the whole order (its lines, pickup or delivery with where and its fee, the note and the total; past WhatsApp''s 24 hours, an order too long for one line goes as its count and total) goes to them to confirm, when it is ready to be confirmed; their yes ("yes", "ok", "confirm" and the like, in the business''s languages) confirms it, paid as chosen on it, else by its pay link where the business has a page to pay on, else as arranged. A yes to an order changed since it was sent goes back to staff. Either way it is asked until they answer. 409 when the order changed while it was being sent: the customer has it as it was; look at it and send it again.'
+      description: 'Its open questions go to the customer as one message from the business''s number; their answer is read onto the order. With no questions, the whole order (its lines, pickup or delivery with where and its fee, the note and the total; past WhatsApp''s 24 hours, an order too long for one line goes as its count and total) goes to them to confirm, when it is ready to be confirmed; their yes ("yes", "ok", "confirm" and the like, in the business''s languages) confirms it, paid as chosen on it, else by its pay link where the business has a page to pay on, else as arranged. A yes to an order changed since it was sent goes back to staff. An order they pick up, of a business with two or more pickup places and no shop chosen on it, also asks "Which shop will you pick up from?" with the shops numbered (and, up to three on WhatsApp, a button for each; in the app, the message''s confirm.places): the shop''s number, name or button is their yes, collected there; a yes with no shop is asked which again. Either way it is asked until they answer. 409 when the order changed while it was being sent: the customer has it as it was; look at it and send it again.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -21825,7 +21897,7 @@ paths:
       tags:
       - Customers
       summary: Confirm an order
-      description: 'A person confirms it: it becomes an order (kind chat), its stock goes (when it is paid, if it is paid by transfer), and the customer is sent the order, its total and how to pay. told is false, with why, when that send failed; tell sends it again.'
+      description: 'A person confirms it: it becomes an order (kind chat), its stock goes (when it is paid, if it is paid by transfer), and the customer is sent the order, its total and how to pay. told is false, with why, when that send failed; tell sends it again. An order they pick up goes to the shop chosen (pickup_place_id here, else the one on the order), or the business''s only pickup place; 400 when the business has two or more pickup places and none is chosen.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -21852,6 +21924,9 @@ paths:
                 version:
                   type: integer
                   description: The version the card shows; 409 when the order changed since.
+                pickup_place_id:
+                  type: string
+                  description: 'An order they pick up: the shop it is collected from, one of pickup_places (GET /v1/customer-chats/{id}/orders). Needed when the business has two or more pickup places and none is chosen on the order; 400 for a shop that does not take pickups, or on a delivery.'
       responses:
         '200':
           description: The confirmed order
@@ -36131,7 +36206,7 @@ paths:
               properties:
                 button:
                   type: string
-                  description: The message's confirm.button or confirm.pay_button.
+                  description: The message's confirm.button, confirm.pay_button, or a shop's button (confirm.places[].button).
                 client_id:
                   type: string
                   maxLength: 80
@@ -36147,7 +36222,8 @@ paths:
                 properties:
                   status:
                     type: string
-                    enum: [confirmed, already, held]
+                    enum: [confirmed, already, held, choose_place]
+                    description: 'choose_place: Confirm pressed on an order the business asks which shop you pick it up from; you are asked in the chat (press a shop''s button).'
                   reference:
                     type: string
                     description: The order it became (confirmed, already).
@@ -38970,6 +39046,10 @@ paths:
                 zone:
                   type: string
                   maxLength: 120
+                pickup_place_id:
+                  type: string
+                  format: uuid
+                  description: For pickup, where it is collected, one of the shop's pickup_places (checked when it is looked at and placed)
       responses:
         '200':
           description: The basket
@@ -69843,7 +69923,7 @@ components:
           type: object
           additionalProperties: false
           required: [draft_id, button]
-          description: 'An order the business sent you to confirm, still waiting on your yes: show Confirm (button) and, when given, Confirm and pay (pay_button) under it; POST /v1/me/chats/{id}/orders/confirm.'
+          description: 'An order the business sent you to confirm, still waiting on your yes: show Confirm (button) and, when given, Confirm and pay (pay_button) under it; POST /v1/me/chats/{id}/orders/confirm. With places, the business asks which shop you pick it up from: show a button for each shop instead (its name, and address), each your yes collected there.'
           properties:
             draft_id:
               type: string
@@ -69852,6 +69932,23 @@ components:
               type: string
             pay_button:
               type: string
+            places:
+              type: array
+              description: 'The shops to pick it up from, each with its button: pressed, your yes collected there.'
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name, button]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  address:
+                    type: string
+                  button:
+                    type: string
         warn_transfer:
           type: boolean
           description: 'The business''s message asks for a transfer to an account (ten digits standing alone with a banking word): warn that paying is only ever through Taskiem''s pay links (§15).'
@@ -69896,6 +69993,9 @@ components:
                 format: date-time
         rider:
           type: string
+        rider_phone:
+          type: string
+          description: The rider's number, on the customer's side, while the rider has the order
         removed:
           type: array
           items:
@@ -70980,6 +71080,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BasketZone'
+        pickup_places:
+          type: array
+          description: Where it may be collected, when the business has two or more pickup points
+          items:
+            $ref: '#/components/schemas/PickupPlace'
         payment:
           type: string
           enum: [after_accept, at_order, on_delivery, none]
@@ -71072,6 +71177,10 @@ components:
           enum: [pickup, delivery]
         zone:
           type: string
+        pickup_place_id:
+          type: string
+          format: uuid
+          description: For pickup, where it is collected
         payment:
           type: string
           enum: [all, each]
@@ -72509,6 +72618,13 @@ components:
           type: string
           format: uuid
           description: 'Confirmed paid in cash: the order''s payment, undone (with its cash in the money log) by POST /v1/order-drafts/{id}/cash/undo.'
+        pickup_place_id:
+          type: string
+          format: uuid
+          description: 'An order they pick up: the shop chosen to collect it from (by staff, or by the customer as they said yes). None chosen, for a business with two or more pickup places: staff choose one as they confirm, or the customer when it is sent to them.'
+        pickup_place:
+          type: string
+          description: That shop's name.
         items_kobo:
           type: integer
         total_kobo:
@@ -76765,6 +76881,10 @@ components:
       type: object
       required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
       properties:
+        place_id:
+          type: string
+          format: uuid
+          description: The place the order is at (on the order's own page)
         id:
           type: string
           format: uuid

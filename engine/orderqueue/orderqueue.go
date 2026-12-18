@@ -643,6 +643,16 @@ func RetirePlaceTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID) (mov
 	if err != nil {
 		return 0, err
 	}
+	// One who worked only here works at the main place now: never every
+	// place by having none left.
+	if _, err := tx.Exec(ctx, `INSERT INTO member_places (tenant_id, user_id, place_id)
+		SELECT $1, m.user_id, (SELECT id FROM business_places WHERE tenant_id = $1 AND main) FROM member_places m
+		 WHERE m.tenant_id = $1 AND m.place_id = $2
+		   AND NOT EXISTS (SELECT 1 FROM member_places x JOIN business_places b ON b.tenant_id = x.tenant_id AND b.id = x.place_id
+		                    WHERE x.tenant_id = $1 AND x.user_id = m.user_id AND x.place_id <> $2 AND b.retired_at IS NULL)
+		ON CONFLICT DO NOTHING`, tenant, place); err != nil {
+		return 0, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM member_places WHERE tenant_id = $1 AND place_id = $2`, tenant, place); err != nil {
 		return 0, err
 	}
@@ -668,37 +678,52 @@ func OrderPlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, places []uu
 }
 
 // MemberPlacesTx is the places each of the business's members works, by
-// member: those limited to some; a member not in it works every place.
+// member: those limited to some; a member not in it works every place. One
+// whose places were all taken off works the main place, never every place.
 func MemberPlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT m.user_id, m.place_id FROM member_places m JOIN business_places b ON b.tenant_id = m.tenant_id AND b.id = m.place_id
-		WHERE m.tenant_id = $1 AND b.retired_at IS NULL ORDER BY b.main DESC, b.position, b.created_at`, tenant)
+	rows, err := tx.Query(ctx, `SELECT m.user_id, array_agg(b.id ORDER BY b.main DESC, b.position, b.created_at) FILTER (WHERE b.retired_at IS NULL),
+		(SELECT id FROM business_places WHERE tenant_id = $1 AND main)
+		FROM member_places m JOIN business_places b ON b.tenant_id = m.tenant_id AND b.id = m.place_id
+		WHERE m.tenant_id = $1 GROUP BY m.user_id`, tenant)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := map[uuid.UUID][]uuid.UUID{}
 	for rows.Next() {
-		var u, p uuid.UUID
-		if err := rows.Scan(&u, &p); err != nil {
+		var u uuid.UUID
+		var live []uuid.UUID
+		var main *uuid.UUID
+		if err := rows.Scan(&u, &live, &main); err != nil {
 			return nil, err
 		}
-		out[u] = append(out[u], p)
+		if len(live) == 0 && main != nil {
+			live = []uuid.UUID{*main}
+		}
+		if len(live) > 0 {
+			out[u] = live
+		}
 	}
 	return out, rows.Err()
 }
 
-// PlacesOfTx is the places user works: nil for every place.
+// PlacesOfTx is the places user works: nil for every place (as
+// MemberPlacesTx has them).
 func PlacesOfTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT m.place_id FROM member_places m JOIN business_places b ON b.tenant_id = m.tenant_id AND b.id = m.place_id
-		WHERE m.tenant_id = $1 AND m.user_id = $2 AND b.retired_at IS NULL ORDER BY b.main DESC, b.position, b.created_at`, tenant, user)
-	if err != nil {
+	var live []uuid.UUID
+	var main *uuid.UUID
+	var limited bool
+	err := tx.QueryRow(ctx, `SELECT array_agg(b.id ORDER BY b.main DESC, b.position, b.created_at) FILTER (WHERE b.retired_at IS NULL),
+		(SELECT id FROM business_places WHERE tenant_id = $1 AND main), count(*) > 0
+		FROM member_places m JOIN business_places b ON b.tenant_id = m.tenant_id AND b.id = m.place_id
+		WHERE m.tenant_id = $1 AND m.user_id = $2`, tenant, user).Scan(&live, &main, &limited)
+	if err != nil || !limited {
 		return nil, err
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if len(out) == 0 {
-		return nil, err
+	if len(live) == 0 && main != nil {
+		live = []uuid.UUID{*main}
 	}
-	return out, err
+	return live, nil
 }
 
 // SetMemberPlacesTx limits user to places; none, every place.
@@ -961,4 +986,34 @@ func OnItTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, 
 		x.Name = *name
 	}
 	return x, nil
+}
+
+// ToPlaceTx moves an open order to another of the business's live places
+// (its counts follow), answering the place it was at. An order already
+// there is left as it is.
+func ToPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, place uuid.UUID) (uuid.UUID, error) {
+	var was uuid.UUID
+	var stage string
+	err := tx.QueryRow(ctx, `SELECT place_id, stage FROM storefront_orders WHERE tenant_id = $1 AND reference = $2 FOR UPDATE`, tenant, ref).Scan(&was, &stage)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrNoOrder
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !Open(stage) {
+		return was, ErrClosed
+	}
+	var live bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM business_places WHERE tenant_id = $1 AND id = $2 AND retired_at IS NULL)`, tenant, place).Scan(&live); err != nil {
+		return was, err
+	}
+	if !live {
+		return was, ErrNoPlace
+	}
+	if was == place {
+		return was, nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE storefront_orders SET place_id = $3 WHERE tenant_id = $1 AND reference = $2`, tenant, ref, place)
+	return was, err
 }

@@ -10194,6 +10194,21 @@
       "reviewed": true,
       "context": "On an order sent to a customer to confirm: they collect it, no delivery"
     },
+    "customer.order_pickup_which": {
+      "text": "Which shop will you pick up from?",
+      "reviewed": true,
+      "context": "On an order sent to a customer to confirm, for a business with several shops to collect from: asks where they will collect it, before the shops, numbered"
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop's number to confirm your order, or tell us what to change.",
+      "reviewed": true,
+      "context": "After those shops: how the customer answers (the shop's number, or a button with its name, confirms the order there)"
+    },
+    "customer.order_pickup_at": {
+      "text": "Pickup at {place}",
+      "reviewed": true,
+      "context": "On an order sent to a customer, and on their confirmed order: the shop they collect it from, its name and address"
+    },
     "customer.order_note": {
       "text": "Note: {note}",
       "reviewed": true,

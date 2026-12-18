@@ -165,19 +165,118 @@ export interface PlaceOption {
   label: string;
 }
 
-/** The queue's place picker: All places and each place, only with two or
+/** The queue's place picker: All places and each place (with what the
+ * stage holds there, once counted: "Lekki shop · 4"), only with two or
  * more; none with one. */
-export function queuePlaceOptions(places: Pick<OrderPlace, "id" | "name">[] | undefined): PlaceOption[] {
+export function queuePlaceOptions(places: Pick<OrderPlace, "id" | "name">[] | undefined, counts?: Record<string, number>): PlaceOption[] {
   const list = places ?? [];
   if (list.length < 2) return [];
-  return [{ value: "", label: "All places" }, ...list.map((p) => ({ value: p.id, label: placeName(p) }))];
+  return [
+    { value: "", label: "All places" },
+    ...list.map((p) => {
+      const n = counts?.[p.id];
+      return { value: p.id, label: n === undefined ? placeName(p) : `${placeName(p)} · ${n}` };
+    }),
+  ];
 }
 
-/** To make today's picker: each place, only with two or more. */
+/** The places the person works, in the business's order (the settings'
+ * places, narrowed by my_places; absent, every place). */
+export function myPlaces<P extends Pick<OrderPlace, "id">>(view: { places?: P[]; my_places?: string[] } | null | undefined): P[] {
+  const all = view?.places ?? [];
+  const mine = view?.my_places;
+  return mine ? all.filter((p) => mine.includes(p.id)) : all;
+}
+
+/** To make today's "every place I work, together" (?place=all). */
+export const ALL_PLACES = "all";
+
+/** To make today's picker: All places, then each place the person works,
+ * only with two or more. */
 export function toMakePlaceOptions(places: Pick<OrderPlace, "id" | "name">[] | undefined): PlaceOption[] {
   const list = places ?? [];
   if (list.length < 2) return [];
-  return list.map((p) => ({ value: p.id, label: placeName(p) }));
+  return [{ value: ALL_PLACES, label: "All places" }, ...list.map((p) => ({ value: p.id, label: placeName(p) }))];
+}
+
+/** Which of To make today's choices is on: the one asked for (?place=),
+ * else the place the answer is for; the first with neither. */
+export function toMakeChosen(options: PlaceOption[], asked: string, answer?: { place_id?: string; all?: boolean }): string {
+  const has = (v: string) => options.some((o) => o.value === v);
+  if (asked && has(asked)) return asked;
+  if (answer?.all && has(ALL_PLACES)) return ALL_PLACES;
+  if (answer?.place_id && has(answer.place_id)) return answer.place_id;
+  return options[0]?.value ?? "";
+}
+
+// --- an order handed to another place ---
+
+/** POST /v1/orders/{reference}/place. */
+export const orderPlacePath = (reference: string) => `/v1/orders/${encodeURIComponent(reference)}/place`;
+
+/** The places an order can be handed to: the business's others, only
+ * with two or more (all of them when the order's own is not known). */
+export function movePlaceOptions(places: Pick<OrderPlace, "id" | "name">[] | undefined, current?: string): PlaceOption[] {
+  const list = places ?? [];
+  if (list.length < 2) return [];
+  return list.filter((p) => p.id !== current).map((p) => ({ value: p.id, label: placeName(p) }));
+}
+
+/** Whether the person works a place (my_places absent: every place). */
+export function worksAt(view: { my_places?: string[] } | null | undefined, place: string): boolean {
+  const mine = view?.my_places;
+  return !mine || mine.includes(place);
+}
+
+/** "Moved to Lekki shop. Those who work there see it now." */
+export function movedLine(places: Pick<OrderPlace, "id" | "name">[], id: string): string {
+  const p = places.find((x) => x.id === id);
+  return `Moved to ${p ? placeName(p) : "the other place"}. Those who work there see it now.`;
+}
+
+// --- an item's page ---
+
+/** The places an item's page acts on (its today: the person's places,
+ * first first): a choice only with two or more. */
+export function itemPlaceOptions(today: { place_id: string }[] | undefined, places: Pick<OrderPlace, "id" | "name">[] | undefined): PlaceOption[] {
+  const list = today ?? [];
+  if (list.length < 2) return [];
+  return list.map((d, i) => {
+    const p = places?.find((x) => x.id === d.place_id);
+    return { value: d.place_id, label: p ? placeName(p) : `Place ${i + 1}` };
+  });
+}
+
+/** The place an item's page acts on: the one chosen while it is among
+ * today's, else the first. */
+export function itemPlaceAt<D extends { place_id: string }>(today: D[] | undefined, chosen: string): D | undefined {
+  const list = today ?? [];
+  return list.find((d) => d.place_id === chosen) ?? list[0];
+}
+
+// --- the places in order ---
+
+/** The places' ids with one moved up (-1) or down (+1); as they were at
+ * either end. */
+export function movePlaceInOrder(ids: string[], id: string, by: -1 | 1): string[] {
+  const i = ids.indexOf(id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= ids.length) return ids;
+  const next = [...ids];
+  [next[i], next[j]] = [next[j]!, next[i]!];
+  return next;
+}
+
+/** The places in the order of the ids given (any not named keep their
+ * place at the end). */
+export function placesInOrder<P extends { id: string }>(places: P[], ids: string[]): P[] {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  return [...places].sort((a, b) => (at.get(a.id) ?? ids.length) - (at.get(b.id) ?? ids.length));
+}
+
+/** "Lekki shop moved up. An area two places serve goes to the first." */
+export function orderedLine(p: Pick<OrderPlace, "name">, by: -1 | 1): string {
+  return `${placeName(p)} moved ${by < 0 ? "up" : "down"}. An area two places serve goes to the first.`;
 }
 
 /** The place a queue row names, under All places with two or more. */
@@ -195,6 +294,35 @@ export interface PickupPlace {
   name: string;
   address?: string;
   hours?: Hours;
+}
+
+/** A week's hours in one short line, as the phone says them: "Mon to
+ * Sat, 08:00–21:00", "Every day, 08:00–20:00", "Mon to Fri 09:00–17:00,
+ * Sat 10:00–14:00", "Mon, Wed and Fri, 10:00–18:00"; "Hours differ by day"
+ * past two kinds of day; "" with no day open. */
+export function weekLine(h: Hours | null | undefined): string {
+  const days = h?.days;
+  if (!days || days.length !== 7) return "";
+  const words = days.map((spans) => (spans ?? []).map((s) => `${s.open}–${s.close}`).join(", "));
+  const runs: { from: number; to: number; words: string }[] = [];
+  words.forEach((w, i) => {
+    if (!w) return;
+    const last = runs[runs.length - 1];
+    if (last && last.to === i - 1 && last.words === w) last.to = i;
+    else runs.push({ from: i, to: i, words: w });
+  });
+  if (runs.length === 0) return "";
+  const named = (r: { from: number; to: number }) => (r.from === r.to ? SHORT[r.from] : `${SHORT[r.from]} to ${SHORT[r.to]}`);
+  if (runs.length === 1) {
+    const r = runs[0]!;
+    return r.from === 0 && r.to === 6 ? `Every day, ${r.words}` : `${named(r)}, ${r.words}`;
+  }
+  if (runs.every((r) => r.words === runs[0]!.words)) {
+    const names = runs.map(named);
+    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}, ${runs[0]!.words}`;
+  }
+  if (runs.length === 2) return runs.map((r) => `${named(r)} ${r.words}`).join(", ");
+  return "Hours differ by day";
 }
 
 /** The pickup points to choose from: only with two or more. */

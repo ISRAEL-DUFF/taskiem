@@ -321,6 +321,17 @@ describe("Confirm under an order sent to confirm", () => {
     expect(confirmedWords({ status: "confirmed", reference: "MK-12" }, "Mama's Kitchen")).toBe("Order MK-12 confirmed");
     expect(confirmedWords({ status: "already" }, "Mama's Kitchen")).toBe("You confirmed it already");
     expect(confirmedWords({ status: "held" }, "Mama's Kitchen")).toBe("Mama's Kitchen changed the order. They'll get back to you");
+    expect(confirmedWords({ status: "choose_place" }, "Mama's Kitchen")).toBe("Choose the shop you'll pick it up from");
+  });
+  it("asks which shop with a button for each, in place of Confirm and Confirm and pay", () => {
+    const places = [
+      { id: "p1", name: "Ikeja kitchen", address: "12 Allen Avenue", button: "oc1.p.1" },
+      { id: "p2", name: "Lekki shop", button: "oc1.p.2" },
+    ];
+    expect(confirmButtons({ mine: false, confirm: { ...confirm, places } })).toEqual({ draft: "d1", confirm: "oc1.a.b", places });
+    // A shop with no button is left out; none left: Confirm as before.
+    expect(confirmButtons({ mine: false, confirm: { ...confirm, places: [{ id: "p3", name: "Yaba", button: "" }] } })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: "oc1.c.d" });
+    expect(confirmButtons({ mine: true, confirm: { ...confirm, places } })).toBeNull();
   });
 });
 

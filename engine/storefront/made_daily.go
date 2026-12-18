@@ -78,6 +78,15 @@ func OverDailyTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, basket
 		products = append(products, k)
 	}
 	sort.Strings(products)
+	// A made-to-order cap is the business's across its places: what every
+	// place sold today counts, so one lock for the business per such item
+	// (in one order, before any of the day's rows) keeps two places'
+	// orders from both passing it.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem:to_order_cap:' || k.tenant_id::text || ':' || k.product_id, 0))
+		FROM product_kinds k WHERE k.tenant_id = $1 AND k.product_id = ANY ($2) AND k.kind = 'to_order' AND COALESCE(k.day_cap, 0) > 0
+		ORDER BY k.product_id`, tenant, products); err != nil {
+		return nil, err
+	}
 	// The day's rows of the items limited today, made so they can be
 	// locked, in one order (the counting trigger takes them in the same).
 	if _, err := tx.Exec(ctx, `INSERT INTO product_days (tenant_id, product_id, place_id, day)
@@ -87,8 +96,6 @@ func OverDailyTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, basket
 		ON CONFLICT DO NOTHING`, tenant, place, day, products); err != nil {
 		return nil, err
 	}
-	// A made-to-order cap is the business's across its places: what every
-	// place sold today counts.
 	rows, err := tx.Query(ctx, `SELECT d.product_id,
 		CASE WHEN k.kind = 'to_order' THEN (SELECT COALESCE(sum(x.sold), 0) FROM product_days x WHERE x.tenant_id = d.tenant_id AND x.product_id = d.product_id AND x.day = d.day)::int
 		     ELSE d.sold END,

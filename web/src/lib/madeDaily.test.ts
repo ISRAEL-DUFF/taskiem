@@ -77,6 +77,9 @@ describe("how an item is sold", () => {
   it("links an item's page", () => {
     expect(itemPage("a b", "Parfait & co")).toBe("/orders/items/a%20b?name=Parfait%20%26%20co");
     expect(itemPage("x")).toBe("/orders/items/x");
+    // Opened from To make today at one place, at that place.
+    expect(itemPage("x", "Parfait", "p2")).toBe("/orders/items/x?name=Parfait&place=p2");
+    expect(itemPage("x", undefined, "p2")).toBe("/orders/items/x?place=p2");
   });
 });
 

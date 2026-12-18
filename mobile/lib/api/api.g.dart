@@ -6914,7 +6914,9 @@ class PersonMessage {
   final CustomerCard? card;
   /// An order the business sent you to confirm, still waiting on your yes: show
   /// Confirm (button) and, when given, Confirm and pay (pay_button) under it;
-  /// POST /v1/me/chats/{id}/orders/confirm.
+  /// POST /v1/me/chats/{id}/orders/confirm. With places, the business asks
+  /// which shop you pick it up from: show a button for each shop instead (its
+  /// name, and address), each your yes collected there.
   final PersonMessageConfirm? confirm;
   final DateTime createdAt;
   /// When its sender last changed its words; shown as "Edited"
@@ -7155,7 +7157,7 @@ class OrderInvoice {
 /// the person's side whether they may rate it now (can_rate) or have (rated,
 /// stars for the business).
 class OrderCardLive {
-  const OrderCardLive({this.canRate, this.line, required this.name, this.rated, this.removed, this.rider, required this.stage, this.stars, this.steps, this.usualMinutes});
+  const OrderCardLive({this.canRate, this.line, required this.name, this.rated, this.removed, this.rider, this.riderPhone, required this.stage, this.stars, this.steps, this.usualMinutes});
 
   final bool? canRate;
   final String? line;
@@ -7163,6 +7165,8 @@ class OrderCardLive {
   final bool? rated;
   final List<OrderCardLiveRemovedItem>? removed;
   final String? rider;
+  /// The rider's number, on the customer's side, while the rider has the order
+  final String? riderPhone;
   final String stage;
   final int? stars;
   final List<OrderCardLiveStepsItem>? steps;
@@ -7175,6 +7179,7 @@ class OrderCardLive {
         rated: j['rated'] == null ? null : j['rated'] as bool,
         removed: j['removed'] == null ? null : (j['removed'] as List).map((e) => OrderCardLiveRemovedItem.fromJson(e as Map<String, dynamic>)).toList(),
         rider: j['rider'] == null ? null : j['rider'] as String,
+        riderPhone: j['rider_phone'] == null ? null : j['rider_phone'] as String,
         stage: j['stage'] as String,
         stars: j['stars'] == null ? null : (j['stars'] as num).toInt(),
         steps: j['steps'] == null ? null : (j['steps'] as List).map((e) => OrderCardLiveStepsItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -7188,6 +7193,7 @@ class OrderCardLive {
         'rated': ?rated,
         'removed': ?removed?.map((e) => e.toJson()).toList(),
         'rider': ?rider,
+        'rider_phone': ?riderPhone,
         'stage': stage,
         'stars': ?stars,
         'steps': ?steps?.map((e) => e.toJson()).toList(),
@@ -7274,24 +7280,54 @@ class CustomerCardRated {
 
 /// An order the business sent you to confirm, still waiting on your yes: show
 /// Confirm (button) and, when given, Confirm and pay (pay_button) under it;
-/// POST /v1/me/chats/{id}/orders/confirm.
+/// POST /v1/me/chats/{id}/orders/confirm. With places, the business asks which
+/// shop you pick it up from: show a button for each shop instead (its name, and
+/// address), each your yes collected there.
 class PersonMessageConfirm {
-  const PersonMessageConfirm({required this.button, required this.draftId, this.payButton});
+  const PersonMessageConfirm({required this.button, required this.draftId, this.payButton, this.places});
 
   final String button;
   final String draftId;
   final String? payButton;
+  /// The shops to pick it up from, each with its button: pressed, your yes
+  /// collected there.
+  final List<PersonMessageConfirmPlacesItem>? places;
 
   factory PersonMessageConfirm.fromJson(Map<String, dynamic> j) => PersonMessageConfirm(
         button: j['button'] as String,
         draftId: j['draft_id'] as String,
         payButton: j['pay_button'] == null ? null : j['pay_button'] as String,
+        places: j['places'] == null ? null : (j['places'] as List).map((e) => PersonMessageConfirmPlacesItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => {
         'button': button,
         'draft_id': draftId,
         'pay_button': ?payButton,
+        'places': ?places?.map((e) => e.toJson()).toList(),
+      };
+}
+
+class PersonMessageConfirmPlacesItem {
+  const PersonMessageConfirmPlacesItem({this.address, required this.button, required this.id, required this.name});
+
+  final String? address;
+  final String button;
+  final String id;
+  final String name;
+
+  factory PersonMessageConfirmPlacesItem.fromJson(Map<String, dynamic> j) => PersonMessageConfirmPlacesItem(
+        address: j['address'] == null ? null : j['address'] as String,
+        button: j['button'] as String,
+        id: j['id'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'button': button,
+        'id': id,
+        'name': name,
       };
 }
 
@@ -9378,7 +9414,7 @@ class ReplyCustomerRequestCard {
 }
 
 class ListOrderDraftsResponse {
-  const ListOrderDraftsResponse({required this.items, required this.orders, required this.payPage, required this.zones});
+  const ListOrderDraftsResponse({required this.items, required this.orders, required this.payPage, this.pickupPlaces, required this.zones});
 
   /// What may be put on an order, each product on sale and each size of one
   /// sold in sizes.
@@ -9387,12 +9423,17 @@ class ListOrderDraftsResponse {
   /// The business has a page, so a customer can be sent one to pay by transfer
   /// or card.
   final bool payPage;
+  /// The shops a pickup is collected from, to choose from (pickup_place_id):
+  /// listed when the business has two or more pickup places, in its order;
+  /// empty with one (a pickup goes there) or none.
+  final List<ListOrderDraftsResponsePickupPlacesItem>? pickupPlaces;
   final List<ListOrderDraftsResponseZonesItem> zones;
 
   factory ListOrderDraftsResponse.fromJson(Map<String, dynamic> j) => ListOrderDraftsResponse(
         items: (j['items'] as List).map((e) => ListOrderDraftsResponseItemsItem.fromJson(e as Map<String, dynamic>)).toList(),
         orders: (j['orders'] as List).map((e) => OrderDraft.fromJson(e as Map<String, dynamic>)).toList(),
         payPage: j['pay_page'] as bool,
+        pickupPlaces: j['pickup_places'] == null ? null : (j['pickup_places'] as List).map((e) => ListOrderDraftsResponsePickupPlacesItem.fromJson(e as Map<String, dynamic>)).toList(),
         zones: (j['zones'] as List).map((e) => ListOrderDraftsResponseZonesItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -9400,6 +9441,7 @@ class ListOrderDraftsResponse {
         'items': items.map((e) => e.toJson()).toList(),
         'orders': orders.map((e) => e.toJson()).toList(),
         'pay_page': payPage,
+        'pickup_places': ?pickupPlaces?.map((e) => e.toJson()).toList(),
         'zones': zones.map((e) => e.toJson()).toList(),
       };
 }
@@ -9437,7 +9479,7 @@ class ListOrderDraftsResponseItemsItem {
 }
 
 class OrderDraft {
-  const OrderDraft({this.address, this.askedAt, required this.byReader, this.cashPaymentId, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
+  const OrderDraft({this.address, this.askedAt, required this.byReader, this.cashPaymentId, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, this.pickupPlace, this.pickupPlaceId, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
 
   final String? address;
   final DateTime? askedAt;
@@ -9466,6 +9508,13 @@ class OrderDraft {
   final String? note;
   final String? orderStatus;
   final String? pay;
+  /// That shop's name.
+  final String? pickupPlace;
+  /// An order they pick up: the shop chosen to collect it from (by staff, or by
+  /// the customer as they said yes). None chosen, for a business with two or
+  /// more pickup places: staff choose one as they confirm, or the customer when
+  /// it is sent to them.
+  final String? pickupPlaceId;
   /// How many lines wait on a question.
   final int questions;
   /// It can be confirmed as it stands.
@@ -9505,6 +9554,8 @@ class OrderDraft {
         note: j['note'] == null ? null : j['note'] as String,
         orderStatus: j['order_status'] == null ? null : j['order_status'] as String,
         pay: j['pay'] == null ? null : j['pay'] as String,
+        pickupPlace: j['pickup_place'] == null ? null : j['pickup_place'] as String,
+        pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         questions: (j['questions'] as num).toInt(),
         ready: j['ready'] as bool,
         reference: j['reference'] == null ? null : j['reference'] as String,
@@ -9537,6 +9588,8 @@ class OrderDraft {
         'note': ?note,
         'order_status': ?orderStatus,
         'pay': ?pay,
+        'pickup_place': ?pickupPlace,
+        'pickup_place_id': ?pickupPlaceId,
         'questions': questions,
         'ready': ready,
         'reference': ?reference,
@@ -9660,6 +9713,26 @@ class OrderQuestionChoicesItem {
       };
 }
 
+class ListOrderDraftsResponsePickupPlacesItem {
+  const ListOrderDraftsResponsePickupPlacesItem({this.address, required this.id, required this.name});
+
+  final String? address;
+  final String id;
+  final String name;
+
+  factory ListOrderDraftsResponsePickupPlacesItem.fromJson(Map<String, dynamic> j) => ListOrderDraftsResponsePickupPlacesItem(
+        address: j['address'] == null ? null : j['address'] as String,
+        id: j['id'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'id': id,
+        'name': name,
+      };
+}
+
 class ListOrderDraftsResponseZonesItem {
   const ListOrderDraftsResponseZonesItem({required this.feeKobo, required this.name});
 
@@ -9678,7 +9751,7 @@ class ListOrderDraftsResponseZonesItem {
 }
 
 class ChangeOrderDraftRequest {
-  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.pay, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
+  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.pay, this.pickupPlaceId, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
 
   final String? address;
   final int? deliveryKobo;
@@ -9696,6 +9769,11 @@ class ChangeOrderDraftRequest {
   /// bank_transfer, into the business's own account, matched when it comes (To
   /// match).
   final String? pay;
+  /// details, on an order they pick up: the shop it is collected from, one of
+  /// the business's pickup places (pickup_places); "" takes it off. 400 for a
+  /// shop that does not take pickups, or on a delivery. Changing the order to a
+  /// delivery takes it off.
+  final String? pickupPlaceId;
   final int? priceKobo;
   final int? quantity;
   final int version;
@@ -9712,6 +9790,7 @@ class ChangeOrderDraftRequest {
         note: j['note'] == null ? null : j['note'] as String,
         op: j['op'] as String,
         pay: j['pay'] == null ? null : j['pay'] as String,
+        pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
         version: (j['version'] as num).toInt(),
@@ -9729,6 +9808,7 @@ class ChangeOrderDraftRequest {
         'note': ?note,
         'op': op,
         'pay': ?pay,
+        'pickup_place_id': ?pickupPlaceId,
         'price_kobo': ?priceKobo,
         'quantity': ?quantity,
         'version': version,
@@ -9753,16 +9833,23 @@ class AskOrderDraftRequest {
 }
 
 class ConfirmOrderDraftRequest {
-  const ConfirmOrderDraftRequest({required this.version});
+  const ConfirmOrderDraftRequest({this.pickupPlaceId, required this.version});
 
+  /// An order they pick up: the shop it is collected from, one of pickup_places
+  /// (GET /v1/customer-chats/{id}/orders). Needed when the business has two or
+  /// more pickup places and none is chosen on the order; 400 for a shop that
+  /// does not take pickups, or on a delivery.
+  final String? pickupPlaceId;
   /// The version the card shows; 409 when the order changed since.
   final int version;
 
   factory ConfirmOrderDraftRequest.fromJson(Map<String, dynamic> j) => ConfirmOrderDraftRequest(
+        pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         version: (j['version'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
+        'pickup_place_id': ?pickupPlaceId,
         'version': version,
       };
 }
@@ -10747,7 +10834,8 @@ class PayMyChatOrderResponse {
 class ConfirmMyChatOrderRequest {
   const ConfirmMyChatOrderRequest({required this.button, this.clientId});
 
-  /// The message's confirm.button or confirm.pay_button.
+  /// The message's confirm.button, confirm.pay_button, or a shop's button
+  /// (confirm.places[].button).
   final String button;
   final String? clientId;
 
@@ -10768,6 +10856,8 @@ class ConfirmMyChatOrderResponse {
   final PersonMessage message;
   /// The order it became (confirmed, already).
   final String? reference;
+  /// choose_place: Confirm pressed on an order the business asks which shop you
+  /// pick it up from; you are asked in the chat (press a shop's button).
   final String status;
   /// Confirm and pay, paid by its pay link: the page to pay on.
   final String? url;
@@ -18480,7 +18570,7 @@ class StartBasketResponse {
 /// A shared basket (people-chatting §10.3, 5b C): ordering together from one
 /// business in a group or a chat between two people.
 class Basket {
-  const Basket({required this.business, required this.businessId, this.chatId, this.closedAt, required this.createdAt, required this.deliveryKobo, this.fulfilment, this.groupId, required this.holder, required this.holderGone, required this.holderId, required this.id, required this.itemsKobo, required this.members, this.order, this.payment, required this.people, this.placedAt, this.placedBy, required this.problems, this.shop, required this.starterId, required this.state, required this.totalKobo, required this.where, required this.youHold, required this.youId, this.zone});
+  const Basket({required this.business, required this.businessId, this.chatId, this.closedAt, required this.createdAt, required this.deliveryKobo, this.fulfilment, this.groupId, required this.holder, required this.holderGone, required this.holderId, required this.id, required this.itemsKobo, required this.members, this.order, this.payment, required this.people, this.pickupPlaceId, this.placedAt, this.placedBy, required this.problems, this.shop, required this.starterId, required this.state, required this.totalKobo, required this.where, required this.youHold, required this.youId, this.zone});
 
   final String business;
   final String businessId;
@@ -18503,6 +18593,8 @@ class Basket {
   final BasketOrder? order;
   final String? payment;
   final List<BasketPerson> people;
+  /// For pickup, where it is collected
+  final String? pickupPlaceId;
   final DateTime? placedAt;
   final String? placedBy;
   final List<String> problems;
@@ -18534,6 +18626,7 @@ class Basket {
         order: j['order'] == null ? null : BasketOrder.fromJson(j['order'] as Map<String, dynamic>),
         payment: j['payment'] == null ? null : j['payment'] as String,
         people: (j['people'] as List).map((e) => BasketPerson.fromJson(e as Map<String, dynamic>)).toList(),
+        pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         placedAt: j['placed_at'] == null ? null : DateTime.parse(j['placed_at'] as String),
         placedBy: j['placed_by'] == null ? null : j['placed_by'] as String,
         problems: (j['problems'] as List).map((e) => e as String).toList(),
@@ -18565,6 +18658,7 @@ class Basket {
         'order': ?order?.toJson(),
         'payment': ?payment,
         'people': people.map((e) => e.toJson()).toList(),
+        'pickup_place_id': ?pickupPlaceId,
         'placed_at': ?placedAt?.toUtc().toIso8601String(),
         'placed_by': ?placedBy,
         'problems': problems.map((e) => e).toList(),
@@ -18759,7 +18853,7 @@ class BasketShare {
 }
 
 class BasketShop {
-  const BasketShop({this.closed, required this.delivery, required this.eachOffered, required this.open, required this.payment, required this.pickup, required this.zones});
+  const BasketShop({this.closed, required this.delivery, required this.eachOffered, required this.open, required this.payment, required this.pickup, this.pickupPlaces, required this.zones});
 
   final String? closed;
   final bool delivery;
@@ -18769,6 +18863,8 @@ class BasketShop {
   final bool open;
   final String payment;
   final bool pickup;
+  /// Where it may be collected, when the business has two or more pickup points
+  final List<PickupPlace>? pickupPlaces;
   final List<BasketZone> zones;
 
   factory BasketShop.fromJson(Map<String, dynamic> j) => BasketShop(
@@ -18778,6 +18874,7 @@ class BasketShop {
         open: j['open'] as bool,
         payment: j['payment'] as String,
         pickup: j['pickup'] as bool,
+        pickupPlaces: j['pickup_places'] == null ? null : (j['pickup_places'] as List).map((e) => PickupPlace.fromJson(e as Map<String, dynamic>)).toList(),
         zones: (j['zones'] as List).map((e) => BasketZone.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -18788,6 +18885,7 @@ class BasketShop {
         'open': open,
         'payment': payment,
         'pickup': pickup,
+        'pickup_places': ?pickupPlaces?.map((e) => e.toJson()).toList(),
         'zones': zones.map((e) => e.toJson()).toList(),
       };
 }
@@ -18810,18 +18908,23 @@ class BasketZone {
 }
 
 class PutBasketRequest {
-  const PutBasketRequest({this.fulfilment, this.zone});
+  const PutBasketRequest({this.fulfilment, this.pickupPlaceId, this.zone});
 
   final String? fulfilment;
+  /// For pickup, where it is collected, one of the shop's pickup_places
+  /// (checked when it is looked at and placed)
+  final String? pickupPlaceId;
   final String? zone;
 
   factory PutBasketRequest.fromJson(Map<String, dynamic> j) => PutBasketRequest(
         fulfilment: j['fulfilment'] == null ? null : j['fulfilment'] as String,
+        pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         zone: j['zone'] == null ? null : j['zone'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'fulfilment': ?fulfilment,
+        'pickup_place_id': ?pickupPlaceId,
         'zone': ?zone,
       };
 }

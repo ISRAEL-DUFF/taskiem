@@ -7,6 +7,7 @@
 // the person's own chats with a business. The phone has the same words
 // (mobile/lib/chat/, mobile/lib/voice/). Pure helpers, tested on their own.
 
+import { draftPickup, type DraftPickupPlace, type OrdersOfChat } from "./customerorders";
 import { ApiError } from "../api";
 import { dayLabel, lagosDay } from "./bookings";
 import { formatPrice } from "./storefront";
@@ -111,7 +112,21 @@ export function voiceClock(seconds: number): string {
 export const voiceQuote = (words: string) => `“${words.trim()}”`;
 
 /** Make the order's body: the draft's version the card shows. */
-export const makeOrderBody = (o: Pick<SuggestedOrder, "version">) => (o.version != null ? { version: o.version } : {});
+export const makeOrderBody = (o: Pick<SuggestedOrder, "version">, pickupPlace?: string): { version?: number; pickup_place_id?: string } => ({
+  ...(o.version != null ? { version: o.version } : {}),
+  ...(pickupPlace ? { pickup_place_id: pickupPlace } : {}),
+});
+
+/** Make the order on an order picked up, of a business with two or more
+ * pickup shops and none chosen on its draft: the shops to ask about
+ * first (GET /v1/customer-chats/{id}/orders); none otherwise. */
+export function makeOrderShops(o: Pick<SuggestedOrder, "draft_id" | "delivery">, data: Pick<OrdersOfChat, "orders" | "pickup_places"> | null | undefined): DraftPickupPlace[] {
+  if (!data || o.delivery?.trim()) return [];
+  const d = data.orders.find((x) => x.id === o.draft_id);
+  if (!d) return [];
+  const p = draftPickup(d, data);
+  return p.missing ? p.choices : [];
+}
 
 /** The server's words when the draft changed since the card was shown
  * (409 draft_changed), else null. */

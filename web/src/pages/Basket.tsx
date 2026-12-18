@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, del, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { KitField, KitLoading, Pill, Sheet } from "../kit";
-import { basketCan, basketCardLine, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, shareWords, type Basket } from "../lib/baskets";
+import { basketCan, basketCardLine, basketPickup, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, shareWords, type Basket } from "../lib/baskets";
 import { naira } from "../lib/invoices";
 import { changeBasket, shopPhotosVia, type BasketLine, type TheirShop } from "../lib/personchat";
 import { toast } from "../toast";
 import { ErrorBox, Items, Row, useAction, useLoad } from "../ui";
 import { livePoll, usePeopleLive } from "./PeopleLive";
-import { ShopRow } from "./PersonTools";
+import { PickupPlaceWords, ShopRow } from "./PersonTools";
 
 // Ordering together (docs/spec/people-chatting.md §10.3, §11 A and C;
 // people-chatting-5b.md C with C1, C2, C3): the basket card in a people
@@ -111,6 +111,8 @@ function BasketView({
 }) {
   const can = basketCan(b);
   const st = basketStateWords(b);
+  // Pick up from: the shop chosen, with two or more to choose from.
+  const pickup = basketPickup(b);
   const others = can.handTo;
   const [handTo, setHandTo] = useState("");
   // The pay page is a link the person opens (a window opened after the
@@ -208,6 +210,12 @@ function BasketView({
           ))}
         </Items>
       )}
+      {b.state !== "placed" && pickup.chosen && (
+        <p className="hint" data-testid="basket-pickup-at">
+          Picked up from {pickup.chosen.name}
+          {pickup.chosen.address ? `, ${pickup.chosen.address}` : ""}.
+        </p>
+      )}
       {b.state !== "placed" && b.delivery_kobo > 0 && (
         <p className="hint">
           Delivery to {b.zone}: {naira(b.delivery_kobo)}, shared equally.
@@ -297,6 +305,23 @@ function BasketView({
                 {b.shop.delivery && <option value="delivery">Delivery</option>}
               </select>
             </KitField>
+          )}
+          {pickup.choices.length > 0 && (
+            <fieldset className="pc-choice" data-testid="basket-pickup-places" disabled={busy}>
+              <legend>Pick up from</legend>
+              {pickup.choices.map((p) => (
+                <label key={p.id} className="switch-line pc-place">
+                  <input
+                    type="radio"
+                    name={`basket-pickup-${b.id}`}
+                    required
+                    checked={pickup.chosen?.id === p.id}
+                    onChange={() => void run(() => put(base(b.id), { pickup_place_id: p.id }), false)}
+                  />{" "}
+                  <PickupPlaceWords p={p} />
+                </label>
+              ))}
+            </fieldset>
           )}
           {b.fulfilment === "delivery" && (b.shop?.zones.length ?? 0) > 0 && (
             <KitField label="Area to deliver to">
@@ -392,6 +417,9 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
   const [landmark, setLandmark] = useState("");
   const [note, setNote] = useState("");
   const act = useAction();
+  // A pickup with two or more shops: placed only once one is chosen.
+  const pickup = basketPickup(b);
+  const noPickup = pickup.choices.length > 0 && !pickup.chosen;
   return (
     <form
       className="pc-check"
@@ -432,8 +460,14 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
       <KitField label="A note for the business" hint="Optional">
         <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
       </KitField>
+      {pickup.chosen && <p className="hint">Picked up from {pickup.chosen.name}.</p>}
+      {noPickup && (
+        <p className="warning" role="alert" data-testid="basket-place-pickup">
+          Choose where you'll pick it up: go back to the basket and choose under Pick up from.
+        </p>
+      )}
       <ErrorBox error={act.error} />
-      <button type="submit" className="primary" disabled={act.busy} data-testid="basket-place-send">
+      <button type="submit" className="primary" disabled={act.busy || noPickup} data-testid="basket-place-send">
         Place the order
       </button>
     </form>

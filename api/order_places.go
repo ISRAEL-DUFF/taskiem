@@ -29,22 +29,35 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // placeBody is a place as a request sets it; fields left out stay.
 type placeBody struct {
-	Name    *string          `json:"name"`
-	Address *string          `json:"address"`
-	Pickup  *bool            `json:"pickup"`
-	Zones   []string         `json:"zones"`
-	Hours   *json.RawMessage `json:"hours"`
+	Name    *string     `json:"name"`
+	Address *string     `json:"address"`
+	Pickup  *bool       `json:"pickup"`
+	Zones   []string    `json:"zones"`
+	Hours   presentJSON `json:"hours"`
+}
+
+// presentJSON is a field that may be left out, or sent as null (to clear
+// it): encoding/json gives a pointer nil for both.
+type presentJSON struct {
+	Set bool
+	Raw json.RawMessage
+}
+
+func (p *presentJSON) UnmarshalJSON(b []byte) error {
+	p.Set, p.Raw = true, append(json.RawMessage(nil), b...)
+	return nil
 }
 
 // changes reports whether the body changes the place itself.
 func (b placeBody) changes() bool {
-	return b.Name != nil || b.Address != nil || b.Pickup != nil || b.Zones != nil || b.Hours != nil
+	return b.Name != nil || b.Address != nil || b.Pickup != nil || b.Zones != nil || b.Hours.Set
 }
 
 // placeIn is the body over the place as it is (cur), checked: its areas
@@ -75,9 +88,10 @@ func placeIn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b placeBody, cur 
 			}
 		}
 	}
-	if b.Hours != nil {
+	if b.Hours.Set {
+		// null: the shop's hours again.
 		in.Hours = nil
-		if raw := *b.Hours; len(raw) > 0 && string(raw) != "null" {
+		if raw := b.Hours.Raw; len(raw) > 0 && string(raw) != "null" {
 			var h storefront.Hours
 			if err := json.Unmarshal(raw, &h); err != nil {
 				return in, fmt.Errorf("%w: hours are seven days of openings", errBadRequest)
@@ -352,7 +366,8 @@ func placeScopeTx(ctx context.Context, tx pgx.Tx, p *Principal, asked *uuid.UUID
 // orderInMyPlacesTx refuses an order at a place the principal does not work.
 func orderInMyPlacesTx(ctx context.Context, tx pgx.Tx, p *Principal, place *uuid.UUID) error {
 	mine, err := myPlacesTx(ctx, tx, p)
-	if err != nil || mine == nil || place == nil {
+	// An order at no place (a booking) is everyone's.
+	if err != nil || mine == nil || place == nil || *place == uuid.Nil {
 		return err
 	}
 	if !slices.Contains(mine, *place) {
@@ -398,15 +413,20 @@ func myPlaceListTx(ctx context.Context, tx pgx.Tx, p *Principal) ([]orderqueue.P
 	return slices.DeleteFunc(all, func(x orderqueue.Place) bool { return !slices.Contains(mine, x.ID) }), nil
 }
 
-// refInMyPlacesTx refuses the order ref when it is at a place the
-// principal does not work (an order not found is left to what follows).
+// refInMyPlacesTx refuses the order ref (its reference or its id) when it
+// is at a place the principal does not work (an order not found is left to
+// what follows).
 func refInMyPlacesTx(ctx context.Context, tx pgx.Tx, p *Principal, ref string) error {
 	mine, err := myPlacesTx(ctx, tx, p)
-	if err != nil || mine == nil {
+	if err != nil || mine == nil || ref == "" {
 		return err
 	}
 	var place *uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, p.TenantID, ref).Scan(&place)
+	if id, perr := uuid.Parse(ref); perr == nil {
+		err = tx.QueryRow(ctx, `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&place)
+	} else {
+		err = tx.QueryRow(ctx, `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND reference = upper(trim($2))`, p.TenantID, ref).Scan(&place)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -414,6 +434,28 @@ func refInMyPlacesTx(ctx context.Context, tx pgx.Tx, p *Principal, ref string) e
 		return err
 	}
 	return orderInMyPlacesTx(ctx, tx, p, place)
+}
+
+// inMyPlaces refuses a request naming an order (by the route's param) at a
+// place the caller does not work (phase 7): those limited to places open,
+// change and act on their places' orders only.
+func (s *Server) inMyPlaces(param string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p := principalFrom(r.Context())
+			if p == nil || p.Can(PermStorefrontManage) || p.Agent != nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if err := s.tx(r, func(tx pgx.Tx) error {
+				return refInMyPlacesTx(r.Context(), tx, p, chi.URLParam(r, param))
+			}); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // pickupPlace is one of a shop's pickup points, as its customers choose.
@@ -444,4 +486,63 @@ func pickupPlacesTx(ctx context.Context, tx pgx.Tx, storefront uuid.UUID) ([]pic
 		return nil, err
 	}
 	return list, nil
+}
+
+// runInMyPlaces refuses a decision on an order's request (its run) for one
+// who does not work the order's place: an approval from a WhatsApp claim
+// link or flow, as from the web (phase 7).
+func (s *Server) runInMyPlaces(ctx context.Context, tenant uuid.UUID, p *Principal, run uuid.UUID) error {
+	if p == nil || p.Can(PermStorefrontManage) || p.Agent != nil {
+		return nil
+	}
+	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var place *uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND run_id = $2`, tenant, run).Scan(&place)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return orderInMyPlacesTx(ctx, tx, p, place)
+	})
+}
+
+// orderToPlace is POST /v1/orders/{reference}/place {place_id}: an open
+// order handed to another place (the wrong branch got it, or the customer
+// will collect elsewhere). Its counts go with it; those who work the new
+// place are told of its requests as if it had come in there.
+func (s *Server) orderToPlace(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		PlaceID uuid.UUID `json:"place_id"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ref := chi.URLParam(r, "reference")
+	var was uuid.UUID
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if was, err = orderqueue.ToPlaceTx(r.Context(), tx, p.TenantID, ref, in.PlaceID); err != nil || was == in.PlaceID {
+			return err
+		}
+		// Those set aside for its requests at the place it was at are
+		// looked at again (heldOrderRequestsTx): who works the new place
+		// hears of them as of any order there.
+		if _, err := tx.Exec(r.Context(), `DELETE FROM whatsapp_notices n USING storefront_orders o
+			WHERE o.tenant_id = $1 AND o.reference = $2 AND n.run_id = o.run_id AND n.error = 'summarised'`, p.TenantID, ref); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "orders.to_place", ref, map[string]any{"from": was, "to": in.PlaceID})
+	})
+	if errors.Is(err, orderqueue.ErrNoPlace) {
+		err = fmt.Errorf("%w: that is not one of your places", errBadRequest)
+	}
+	if err != nil {
+		s.fail(w, r, queueErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reference": ref, "place_id": in.PlaceID})
 }

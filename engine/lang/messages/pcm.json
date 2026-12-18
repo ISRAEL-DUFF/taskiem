@@ -8814,6 +8814,18 @@
       "text": "You go come carry am",
       "reviewed": false
     },
+    "customer.order_pickup_which": {
+      "text": "Which shop you go come carry am from?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop number to confirm your order, or tell us wetin to change.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Carry am for {place}",
+      "reviewed": false
+    },
     "customer.order_note": {
       "text": "Note: {note}",
       "reviewed": false,

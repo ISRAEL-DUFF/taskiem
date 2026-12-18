@@ -57,8 +57,7 @@ import {
 } from "../lib/madeDaily";
 import { naira } from "../lib/invoices";
 import { SETTINGS_PATH, type OrderSettingsView } from "../lib/orderSettings";
-import { toMakePlaceOptions } from "../lib/orderPlaces";
-import type { OrdersToday } from "../lib/orderQueue";
+import { itemPlaceAt, itemPlaceOptions, myPlaces, toMakeChosen, toMakePlaceOptions } from "../lib/orderPlaces";
 import type { StockView } from "../lib/stock";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useLoad } from "../ui";
 
@@ -136,7 +135,7 @@ export function ItemSoldPage() {
 
 function ItemSold() {
   const { id = "" } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { can } = useAuth();
   const manage = can(MANAGE);
   const view = useLoad(() => get<KindView>(kindPath(id)), [id]);
@@ -151,15 +150,42 @@ function ItemSold() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const today = view.data?.today ?? [];
-  const main = today[0];
   const placeNames = new Map((settings.data?.places ?? []).map((p) => [p.id, p.name]));
+  // The place Today acts on: today lists the person's places, first
+  // first; with two or more, the one chosen (?place=), else the first.
+  const placeOptions = itemPlaceOptions(today, settings.data?.places);
+  const day = itemPlaceAt(today, params.get("place") ?? "");
+  const at = day?.place_id;
+  const atName = placeOptions.length > 0 ? placeOptions.find((o) => o.value === at)?.label : undefined;
+  const nameAt = atName ? `${name} at ${atName}` : name;
+  const choosePlace = (place: string) => {
+    const next = new URLSearchParams(params);
+    next.set("place", place);
+    setParams(next, { replace: true });
+    setNotice(null);
+    setError(undefined);
+  };
+  const daily = view.data?.kind === "daily";
 
   const backOn = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      await del(`${outPath(id)}${main ? `?place=${encodeURIComponent(main.place_id)}` : ""}`);
-      setNotice({ line: `${name} is back on sale today.` });
+      await del(`${outPath(id)}${at ? `?place=${encodeURIComponent(at)}` : ""}`);
+      setNotice({ line: `${nameAt} is back on sale today.` });
+      view.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const addMade = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const r = await post<{ made: number }>(madePath(id), { add: 10, ...(at ? { place_id: at } : {}) });
+      setNotice({ line: `${r.made} ${name} made today${atName ? ` at ${atName}` : ""}.` });
       view.reload();
     } catch (e) {
       setError(e);
@@ -182,19 +208,45 @@ function ItemSold() {
           <HowSold key={howSoldKey(view.data)} id={id} view={view.data} manage={manage} placeNames={placeNames} onSaved={(l) => (setNotice({ line: l }), view.reload())} />
           <section className="card" aria-labelledby="md-today-h" data-testid="md-today">
             <h2 id="md-today-h">Today</h2>
-            <p className="hint" data-testid="md-out-line">
-              {main?.out ? "Out for today: it shows sold out in your shop until tomorrow." : "On sale. When you run out, say so and your shop shows it sold out until tomorrow."}
-            </p>
-            <ErrorBox error={error} />
-            {main?.out ? (
-              <button type="button" disabled={busy} onClick={() => void backOn()}>
-                Back on sale today
-              </button>
-            ) : (
-              <button type="button" className="danger" disabled={busy} onClick={() => setOutOpen(true)}>
-                We're out for today
-              </button>
+            {placeOptions.length > 0 && (
+              <label className="oq-place" data-testid="md-place-pick">
+                <span>Place:</span>
+                <select value={at ?? ""} disabled={busy} onChange={(e) => choosePlace(e.target.value)}>
+                  {placeOptions.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
+            <p className="hint" data-testid="md-out-line">
+              {day?.out
+                ? `Out for today${atName ? ` at ${atName}` : ""}: it shows sold out in your shop until tomorrow.`
+                : "On sale. When you run out, say so and your shop shows it sold out until tomorrow."}
+            </p>
+            {daily && day && (
+              <p className="hint" data-testid="md-made-line">
+                {day.made} made · {soldLine({ ...day, out: false })}
+              </p>
+            )}
+            <ErrorBox error={error} />
+            <div className="md-actions">
+              {day?.out ? (
+                <button type="button" disabled={busy} onClick={() => void backOn()}>
+                  Back on sale today
+                </button>
+              ) : (
+                <button type="button" className="danger" disabled={busy} onClick={() => setOutOpen(true)}>
+                  We're out for today
+                </button>
+              )}
+              {daily && day && (
+                <button type="button" className="md-made" disabled={busy} onClick={() => void addMade()}>
+                  +10 made<span className="sr-only"> of {name}</span>
+                </button>
+              )}
+            </div>
           </section>
         </>
       )}
@@ -202,12 +254,13 @@ function ItemSold() {
         <OutDialog
           id={id}
           name={name}
-          place={main?.place_id}
+          place={at}
+          placeName={atName}
           manage={manage}
           onClose={() => setOutOpen(false)}
           onDone={(r) => {
             setOutOpen(false);
-            setNotice({ line: outNotice(name, r), result: r });
+            setNotice({ line: outNotice(nameAt, r), result: r });
             view.reload();
           }}
         />
@@ -346,6 +399,7 @@ function OutDialog({
   id,
   name,
   place,
+  placeName,
   manage,
   onClose,
   onDone,
@@ -353,6 +407,8 @@ function OutDialog({
   id: string;
   name: string;
   place?: string;
+  /** The place's name, with several. */
+  placeName?: string;
   manage: boolean;
   onClose: () => void;
   onDone: (r: OutResult) => void;
@@ -406,7 +462,7 @@ function OutDialog({
   };
   const off = busy || stale;
   return (
-    <Modal title={outTitle(name)} onClose={close} hold={busy}>
+    <Modal title={outTitle(placeName ? `${name} at ${placeName}` : name)} onClose={close} hold={busy}>
       {changed && (
         <div className="warning" role="alert" tabIndex={-1} ref={changedRef} data-testid="md-changed">
           {CHANGED_LINE}
@@ -536,14 +592,17 @@ export function ToMakePage() {
 }
 
 function ToMake() {
-  // The place: ?place=, else the one the answer is for (the caller's first).
+  // The place: ?place= (a place, or "all": every place the person works,
+  // together), else the one the answer is for (the person's first).
   const [params, setParams] = useSearchParams();
-  const chosen = params.get("place") ?? "";
-  const view = useLoad(() => get<ToMakeView>(toMakePath(chosen || undefined)), [chosen]);
-  // The places to choose from, when the caller works two or more.
-  const today = useLoad(() => get<OrdersToday>("/v1/orders/today").catch(() => null), []);
-  const placeOptions = toMakePlaceOptions(today.data?.places);
-  const at = chosen || view.data?.place_id || "";
+  const asked = params.get("place") ?? "";
+  const view = useLoad(() => get<ToMakeView>(toMakePath(asked || undefined)), [asked]);
+  // The places to choose from: those the person works, with two or more.
+  const settings = useLoad(() => get<OrderSettingsView>(SETTINGS_PATH).catch(() => null), []);
+  const placeOptions = toMakePlaceOptions(myPlaces(settings.data));
+  const at = toMakeChosen(placeOptions, asked, view.data);
+  // Every place together: counts added up, nothing recorded as made.
+  const together = !!view.data?.all;
   const choosePlace = (id: string) => {
     const next = new URLSearchParams(params);
     if (id) next.set("place", id);
@@ -562,6 +621,8 @@ function ToMake() {
   shown.current = view.data;
   const addMade = async (x: ToMakeItem, add: number) => {
     const id = x.product_id;
+    // Made is counted at one place: never under every place together.
+    if (shown.current?.all) return;
     setBusy((b) => new Set(b).add(id));
     setError(undefined);
     try {
@@ -580,6 +641,8 @@ function ToMake() {
     }
   };
   const sections = toMakeSections(withMade(view.data?.items ?? [], made, view.data));
+  // An item's page opens at the place shown here.
+  const itemAt = together ? undefined : view.data?.place_id;
   return (
     <>
       <Back />
@@ -587,7 +650,7 @@ function ToMake() {
       {placeOptions.length > 0 && (
         <label className="oq-place" data-testid="tm-place-pick">
           <span>Place:</span>
-          <select value={placeOptions.some((o) => o.value === at) ? at : (placeOptions[0]?.value ?? "")} onChange={(e) => choosePlace(e.target.value)}>
+          <select value={at} onChange={(e) => choosePlace(e.target.value)}>
             {placeOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -595,6 +658,11 @@ function ToMake() {
             ))}
           </select>
         </label>
+      )}
+      {together && (
+        <p className="hint" data-testid="tm-all-line">
+          Every place you work, added up. To count what was made, pick a place.
+        </p>
       )}
       <ErrorBox error={view.error ?? error} />
       {!view.data && !view.error && <Skeleton rows={5} label="Loading what to make today…" />}
@@ -606,7 +674,7 @@ function ToMake() {
           <h2 id={`tm-${s.kind}`}>{s.title}</h2>
           <Items label={s.title}>
             {s.items.map((x) => (
-              <ToMakeRow key={x.product_id} x={x} busy={busy.has(x.product_id)} onMade={(n) => void addMade(x, n)} />
+              <ToMakeRow key={x.product_id} x={x} at={itemAt} busy={busy.has(x.product_id)} onMade={together ? undefined : (n) => void addMade(x, n)} />
             ))}
           </Items>
         </section>
@@ -615,10 +683,12 @@ function ToMake() {
   );
 }
 
-function ToMakeRow({ x, busy, onMade }: { x: ToMakeItem; busy: boolean; onMade: (n: number) => void }) {
+/** One item of To make today. Without onMade (every place together) a
+ * daily item has no "+10 made". */
+function ToMakeRow({ x, at, busy, onMade }: { x: ToMakeItem; at?: string; busy: boolean; onMade?: (n: number) => void }) {
   const name = itemName(x);
   const state = soldOutWords(x);
-  const title = <Link to={itemPage(x.product_id, x.name)}>{name}</Link>;
+  const title = <Link to={itemPage(x.product_id, x.name, at)}>{name}</Link>;
   const side = state ? <span className={`badge sf-status ${x.out ? "muted" : "warn"}`}>{state}</span> : undefined;
   if (x.kind === "daily") {
     const bar = madeBar(x);
@@ -642,9 +712,11 @@ function ToMakeRow({ x, busy, onMade }: { x: ToMakeItem; busy: boolean; onMade: 
           </>
         }
       >
-        <button type="button" className="small md-made" disabled={busy} onClick={() => onMade(10)}>
-          +10 made<span className="sr-only"> of {name}</span>
-        </button>
+        {onMade && (
+          <button type="button" className="small md-made" disabled={busy} onClick={() => onMade(10)}>
+            +10 made<span className="sr-only"> of {name}</span>
+          </button>
+        )}
       </Row>
     );
   }

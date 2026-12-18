@@ -27,7 +27,7 @@ import {
 } from "../lib/personchat";
 import { bagChangedWords, keepTo } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
-import { pickupChoices, pickupMissing, pickupPart } from "../lib/orderPlaces";
+import { pickupChoices, pickupMissing, pickupPart, weekLine, type PickupPlace } from "../lib/orderPlaces";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
@@ -526,12 +526,9 @@ export function ShopSheet({
             <fieldset className="pc-choice" data-testid="shop-pickup-places">
               <legend>Pick up from</legend>
               {pickups.map((p) => (
-                <label key={p.id} className="switch-line">
+                <label key={p.id} className="switch-line pc-place">
                   <input type="radio" name="pickup-place" required checked={pickupAt === p.id} onChange={() => (setPickupAt(p.id), (key.current = ""))} />{" "}
-                  <span>
-                    <strong>{p.name}</strong>
-                    {p.address ? ` · ${p.address}` : ""}
-                  </span>
+                  <PickupPlaceWords p={p} />
                 </label>
               ))}
             </fieldset>
@@ -1016,5 +1013,22 @@ function Done({ words }: { words: string }) {
       </span>
       {words}
     </p>
+  );
+}
+
+/** A pickup point to choose: its name, address and hours, a line each
+ * (the hours as the phone says them: "Mon to Sat, 08:00–21:00"). */
+export function PickupPlaceWords({ p }: { p: PickupPlace }) {
+  const hours = weekLine(p.hours);
+  return (
+    <span className="pc-place-words">
+      <strong>{p.name}</strong>
+      {p.address && <span className="pc-place-line">{p.address}</span>}
+      {hours && (
+        <span className="pc-place-line" data-testid="pickup-place-hours">
+          {hours}
+        </span>
+      )}
+    </span>
   );
 }

@@ -180,6 +180,10 @@ class _Server {
         final from = int.tryParse(q['cursor'] ?? '') ?? 0;
         final to = (from + page).clamp(0, list.length);
         return ok({'stage': stage, 'orders': list.sublist(from, to), 'tabs': tabs, if (to < list.length) 'next_cursor': '$to'});
+      case ('POST', '/v1/orders/AK-1/place'):
+        final to = (jsonDecode(req.body) as Map)['place_id'] as String;
+        rows['to_accept'] = [for (final r in rows['to_accept']!) r['reference'] == 'AK-1' ? {...r, 'place_id': to} : r];
+        return ok({'reference': 'AK-1', 'place_id': to});
       case ('POST', '/v1/orders/batch'):
         final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
         batches.add(b);
@@ -312,6 +316,29 @@ void main() {
     await snap(t, 'orders-places-one-${mode.name}');
   });
   }
+
+  testWidgets('two places: a swipe left’s Move to another place posts the place picked; All places then names the new place', (t) async {
+    final s = _Server(places: true);
+    await show(t, auth(s), height: 900);
+    expect(find.textContaining('Ikeja kitchen · AK-1', findRichText: true), findsOneWidget);
+    await t.drag(find.text('Ngozi Okafor'), const Offset(-200, 0));
+    await settle(t);
+    await tap(t, find.text('Move to another place'));
+    expect(find.text('Ikeja kitchen'), findsNothing, reason: 'where it is now is not a choice');
+    await tap(t, find.text('Lekki shop'));
+    expect(s.sent.last, 'POST /v1/orders/AK-1/place {"place_id":"${_Server.lekki}"}');
+    expect(find.text('Moved AK-1 to Lekki shop'), findsOneWidget);
+    expect(find.textContaining('Lekki shop · AK-1', findRichText: true), findsOneWidget, reason: 'read again: at its new place');
+  });
+
+  testWidgets('one place: no Move to another place among a row’s actions', (t) async {
+    final s = _Server();
+    await show(t, auth(s));
+    await t.drag(find.text('Ngozi Okafor'), const Offset(-200, 0));
+    await settle(t);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Move to another place'), findsNothing);
+  });
 
   testWidgets('the day, the stages with counts, To accept’s rows with their marks; each leads to its screen', (t) async {
     final s = _Server();

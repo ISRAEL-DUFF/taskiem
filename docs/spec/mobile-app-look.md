@@ -802,6 +802,54 @@ businesses with several"). `chat/order_places.dart`:
 - **Checkout**: with two or more pickup points and pickup chosen, "Pick up
   from" rows (name, address · hours) with a tick; placing without one
   says "Choose where you'll pick it up."
+- **Putting places in order** (17 December 2026, review): the list is in
+  its order (the first place that serves an area gets its orders; the
+  note says "the first place that serves the customer's area"). With two
+  or more, **Reorder** in green words at the section's head opens
+  Reorder places: the same rows, each with grey up and down arrows at its
+  end (`TkUpDown`, the kit; 48 px each, the one that cannot move faint),
+  the main place too, "1st/2nd/3rd" under each name; **Done** (`TkCta`)
+  sends the order once (`PUT /v1/order-places {order}`), Cancel or back
+  leaves it as it was.
+- **Move to another place** (an order handed to another branch): on an
+  open order's own page (`StorefrontOrderPage`, a linked business's
+  `TradeOrderPage`), under I'm on it, a row "Move to another place" with
+  "Now at Lekki shop" (`OrderPlaceRow`), only where the business has two
+  or more places; it opens `pickOneOf` of the other places (a grey shop
+  icon each, the address under the name), then
+  `POST /v1/orders/{reference}/place`, "Moved P-… to Ikeja branch" in the
+  toast, and the page reads the order again. The Orders tab's swipe left
+  offers it too, with two or more of the person's places; under All
+  places the row then names its new place.
+- **To make today, All places**: with two or more of the person's places
+  the chip offers All places first (`?place=all`, the counts added up).
+  There nothing made is recorded: no +10 made, no correction on a tap, and
+  one grey line under Made daily, "Pick a place to record what was made."
+- **An item's page at several places**: where the item's day lists two or
+  more of the person's places, a "Place: Main ▾" chip (`TkPickChip`) over
+  "Made today at Main" (a made-daily item: the count, changed on its
+  sheet) and We're out for today / Back on sale today, which then act at
+  that place (`place_id`; Back on sale `?place=`); the first of their
+  places until another is picked. With one, no chip, nothing named sent.
+- **The customer's order card**: while a rider has it, "Call" in green
+  words at the end of "On the way with Bayo" (the card's `rider_phone`,
+  the person's side only), ringing the rider; the business's side never
+  shows it.
+- **A shared basket's Pick up from**: the holder's controls, under
+  Pick-up or delivery, list the shop's pickup places (two or more, with
+  pickup chosen) as the checkout's rows with a tick; a tap saves it
+  (`PUT /v1/me/baskets/{id} {pickup_place_id}`); the basket's problems say
+  "Choose where you'll pick it up." until then.
+- **An order made for a customer, picked up**: on New order, with two or
+  more pickup places, the shops as rows with a tick under "They pick it
+  up" (saved on the draft); They've already agreed asks for one first and
+  sends it with the confirm. The order card in their chat has "Pick up
+  from" with a button (as Delivery area), and its Confirm asks which shop
+  when none is on it. Make the order on a customer's words does the same.
+  The customer's side: under "Which shop will you pick up from?" a button
+  for each shop in place of Confirm (`confirm.places`), each their yes
+  collected there; a plain Confirm answered `choose_place` says "Choose
+  where you'll pick it up" and the chat, read again, shows the shops.
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

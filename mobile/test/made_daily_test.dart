@@ -79,6 +79,12 @@ class _Server {
   /// Sent: 'POST /path {body}'.
   final sent = <String>[];
 
+  /// The `place` each request asked by its query ('METHOD /path place').
+  final asked = <String>[];
+
+  /// Out for today at the second place (Ikeja branch).
+  bool ikejaOut = false;
+
   /// GET /v1/orders/to-make, how many times, and the place each asked.
   int toMakeReads = 0;
   final toMakePlaces = <String?>[];
@@ -118,6 +124,7 @@ class _Server {
   Future<http.Response?> answer(http.Request req) async {
     final p = req.url.path;
     if (req.method != 'GET') sent.add('${req.method} $p ${req.body}');
+    if (req.url.queryParameters['place'] case final q?) asked.add('${req.method} $p $q');
     switch ((req.method, p)) {
       case ('GET', '/v1/order-settings'):
         return ok({'settings': <String, Object>{}, 'stages': <Object>[], 'places': places, 'my_places': ?mine});
@@ -126,7 +133,7 @@ class _Server {
           ...kind,
           'today': [
             today,
-            if (places.length > 1) {'place_id': _ikeja, 'sold': 12, 'made': 0, 'out': false},
+            if (places.length > 1) {'place_id': _ikeja, 'sold': 12, 'made': 0, 'out': ikejaOut},
           ],
         });
       case ('PUT', '/v1/order-items/parfait/kind'):
@@ -147,7 +154,11 @@ class _Server {
         if (how != 'keep' && (b['expect_count'] != orders.length || b['expect_refund_kobo'] != _refund)) {
           return ok({'error': 'The orders changed.', 'count': orders.length, 'refund_kobo': _refund}, 409);
         }
-        today = {...today, 'out': true};
+        if (b['place_id'] == _ikeja) {
+          ikejaOut = true;
+        } else {
+          today = {...today, 'out': true};
+        }
         return ok({
           'out': true,
           'orders': how,
@@ -159,7 +170,11 @@ class _Server {
           'refund_hand_kobo': how == 'remove' ? 350000 : 0,
         });
       case ('DELETE', '/v1/order-items/parfait/out'):
-        today = {...today, 'out': false};
+        if (req.url.queryParameters['place'] == _ikeja) {
+          ikejaOut = false;
+        } else {
+          today = {...today, 'out': false};
+        }
         return ok({'out': false});
       case ('POST', '/v1/order-items/jollof/made'):
         return ok({'made': 20});
@@ -170,6 +185,7 @@ class _Server {
         toMakeReads++;
         final place = req.url.queryParameters['place'];
         toMakePlaces.add(place);
+        if (place == 'all') return ok({'day': '2026-12-17', 'all': true, 'items': toMake});
         return ok({
           'day': '2026-12-17',
           if (places.length > 1) 'place_id': place ?? (mine?.first ?? _main),
@@ -538,7 +554,7 @@ void main() {
     expect(s.toMakePlaces.first, isNull, reason: 'the server chooses first');
     await snap(t, 'to-make-places-${mode.name}');
     await tap(t, find.bySemanticsLabel('Place: Main. Change the place'));
-    expect(find.text('All places'), findsNothing, reason: 'places only');
+    expect(find.text('All places'), findsOneWidget, reason: 'two or more of theirs');
     await snap(t, 'to-make-places-picker-${mode.name}');
     await tap(t, find.text('Ikeja branch'));
     expect(find.text('Place: Ikeja branch'), findsOneWidget);
@@ -548,6 +564,76 @@ void main() {
     expect(s.sent.last, 'POST /v1/order-items/jollof/made {"add":10,"place_id":"$_ikeja"}');
   });
   }
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('To make today under All places: read with place=all, nothing made recorded there (${mode.name})', (t) async {
+      final s = _Server(two: true);
+      await show(t, ToMakePage(auth: auth(s)), mode: mode);
+      await tap(t, find.bySemanticsLabel('Place: Main. Change the place'));
+      await tap(t, find.text('All places'));
+      expect(s.toMakePlaces.last, 'all');
+      expect(find.text('Place: All places'), findsOneWidget);
+      expect(find.text('177 made · 23 to make · 200 of 200 sold · Sold out'), findsOneWidget, reason: 'the counts, added up by the server');
+      expect(find.text('+10 made'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Correct how many')), findsNothing);
+      expect(find.text(toMakeAllLine), findsOneWidget);
+      await snap(t, 'to-make-all-${mode.name}');
+      // Polled again: still all places.
+      await t.pump(const Duration(seconds: 16));
+      await settle(t);
+      expect(s.toMakePlaces.last, 'all');
+      // A place again: its buttons back.
+      await tap(t, find.bySemanticsLabel('Place: All places. Change the place'));
+      await tap(t, find.text('Ikeja branch'));
+      expect(s.toMakePlaces.last, _ikeja);
+      expect(find.text('+10 made'), findsWidgets);
+      expect(find.text(toMakeAllLine), findsNothing);
+      expect(s.sent.where((x) => x.contains('/made')), isEmpty);
+    });
+  }
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('an item’s page at two of the person’s places: the place chip says where out, back on sale and made act (${mode.name})', (t) async {
+      final s = _Server(two: true);
+      await show(t, item(auth(s)), height: 1900, mode: mode);
+      expect(find.text('Place: Main'), findsOneWidget, reason: 'today’s first');
+      expect(find.text('Made today at Main'), findsOneWidget);
+      await snap(t, 'item-places-${mode.name}');
+      await tap(t, find.bySemanticsLabel('Place: Main. Change the place'));
+      // The sheet's (the page has the place's limit row too).
+      await tap(t, find.text('Ikeja branch').last);
+      expect(find.text('Place: Ikeja branch'), findsOneWidget);
+      expect(find.text('Made today at Ikeja branch'), findsOneWidget);
+      // Out at Ikeja branch: its orders read there, marked out there.
+      await tap(t, find.text('We’re out for today'));
+      expect(find.text('Parfait is out for today at Ikeja branch'), findsOneWidget);
+      expect(s.asked, contains('GET /v1/order-items/parfait/orders $_ikeja'));
+      await tap(t, find.text('Mark out for today'));
+      expect(s.sent.last, 'POST /v1/order-items/parfait/out {"orders":"keep","place_id":"$_ikeja"}');
+      expect(find.text('Back on sale today'), findsOneWidget, reason: 'out at Ikeja branch');
+      // Back on sale there.
+      await tap(t, find.text('Back on sale today'));
+      expect(s.sent.last, startsWith('DELETE /v1/order-items/parfait/out'));
+      expect(s.asked.last, 'DELETE /v1/order-items/parfait/out $_ikeja');
+      expect(find.text('Parfait is on sale again today at Ikeja branch'), findsOneWidget);
+      // Made there.
+      await tap(t, find.bySemanticsLabel(RegExp('^Made today at Ikeja branch')));
+      await tap(t, find.bySemanticsLabel('One more').last);
+      await tap(t, find.bySemanticsLabel('Save'));
+      expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":1,"place_id":"$_ikeja"}');
+    });
+  }
+
+  testWidgets('an item’s page at one of the person’s places: no chip, nothing named sent', (t) async {
+    final s = _Server();
+    await show(t, item(auth(s)), height: 1700);
+    expect(find.textContaining('Place:'), findsNothing);
+    expect(find.text('Made today'), findsOneWidget);
+    await tap(t, find.text('We’re out for today'));
+    await tap(t, find.text('Mark out for today'));
+    expect(s.sent.last, 'POST /v1/order-items/parfait/out {"orders":"keep"}');
+    expect(s.asked, isEmpty);
+  });
 
   testWidgets('To make today: one place, or staff limited to one of two: no chip', (t) async {
     final one = _Server();

@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALL_PLACES,
   areasLine,
+  itemPlaceAt,
+  itemPlaceOptions,
+  movePlaceInOrder,
+  movePlaceOptions,
+  movedLine,
+  myPlaces,
+  orderPlacePath,
+  orderedLine,
+  placesInOrder,
+  toMakeChosen,
+  weekLine,
+  worksAt,
   closeLine,
   hoursShort,
   pickupChoices,
@@ -109,9 +122,39 @@ describe("choosing a place", () => {
       { value: "p2", label: "Lekki shop" },
     ]);
     expect(toMakePlaceOptions([IKEJA, LEKKI])).toEqual([
+      { value: "all", label: "All places" },
       { value: "p1", label: "Ikeja kitchen" },
       { value: "p2", label: "Lekki shop" },
     ]);
+  });
+  it("the queue's picker says what the stage holds at each, once counted", () => {
+    expect(queuePlaceOptions([IKEJA, LEKKI], { p1: 12, p2: 0 })).toEqual([
+      { value: "", label: "All places" },
+      { value: "p1", label: "Ikeja kitchen · 12" },
+      { value: "p2", label: "Lekki shop · 0" },
+    ]);
+    expect(queuePlaceOptions([IKEJA, LEKKI], { p2: 4 }).map((o) => o.label)).toEqual(["All places", "Ikeja kitchen", "Lekki shop · 4"]);
+  });
+  it("To make today chooses among the places the person works", () => {
+    expect(myPlaces({ places: PLACES, my_places: ["p3", "p2"] }).map((p) => p.id)).toEqual(["p2", "p3"]);
+    expect(myPlaces({ places: PLACES }).map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
+    expect(myPlaces(null)).toEqual([]);
+    // Works one place of three: no picker.
+    expect(toMakePlaceOptions(myPlaces({ places: PLACES, my_places: ["p2"] }))).toEqual([]);
+    expect(worksAt({ my_places: ["p2"] }, "p1")).toBe(false);
+    expect(worksAt({ my_places: ["p2"] }, "p2")).toBe(true);
+    expect(worksAt({}, "p1")).toBe(true);
+  });
+  it("To make today's choice: asked, else the answer's place or All places", () => {
+    const opts = toMakePlaceOptions([IKEJA, LEKKI]);
+    expect(toMakeChosen(opts, "p2", { place_id: "p1" })).toBe("p2");
+    expect(toMakeChosen(opts, ALL_PLACES, { all: true })).toBe("all");
+    expect(toMakeChosen(opts, "", { place_id: "p1" })).toBe("p1");
+    expect(toMakeChosen(opts, "", { all: true })).toBe("all");
+    // A place no longer theirs: what the server answered for.
+    expect(toMakeChosen(opts, "gone", { place_id: "p2" })).toBe("p2");
+    expect(toMakeChosen(opts, "", undefined)).toBe("all");
+    expect(toMakeChosen([], "p1", { place_id: "p1" })).toBe("");
   });
   it("one place shows nothing new", () => {
     expect(queuePlaceOptions([IKEJA])).toEqual([]);
@@ -123,6 +166,86 @@ describe("choosing a place", () => {
     expect(rowPlace("p2", "p2", PLACES)).toBe("");
     expect(rowPlace("p1", "", [IKEJA])).toBe("");
     expect(rowPlace("gone", "", PLACES)).toBe("");
+  });
+});
+
+describe("an order handed to another place", () => {
+  it("offers the other places, with two or more", () => {
+    expect(orderPlacePath("P-AB 1")).toBe("/v1/orders/P-AB%201/place");
+    expect(movePlaceOptions(PLACES, "p1")).toEqual([
+      { value: "p2", label: "Lekki shop" },
+      { value: "p3", label: "Surulere kitchen" },
+    ]);
+    // Its own place not known: every place.
+    expect(movePlaceOptions([IKEJA, LEKKI])).toHaveLength(2);
+    expect(movePlaceOptions([IKEJA])).toEqual([]);
+    expect(movePlaceOptions(undefined)).toEqual([]);
+  });
+  it("says where it went", () => {
+    expect(movedLine(PLACES, "p2")).toBe("Moved to Lekki shop. Those who work there see it now.");
+    expect(movedLine(PLACES, "gone")).toBe("Moved to the other place. Those who work there see it now.");
+  });
+});
+
+describe("an item's page at a place", () => {
+  const TODAY = [
+    { place_id: "p2", sold: 3, made: 0, out: false },
+    { place_id: "p1", sold: 9, made: 10, out: true },
+  ];
+  it("chooses among today's places, first first, with two or more", () => {
+    expect(itemPlaceOptions(TODAY, PLACES)).toEqual([
+      { value: "p2", label: "Lekki shop" },
+      { value: "p1", label: "Ikeja kitchen" },
+    ]);
+    expect(itemPlaceOptions([TODAY[0]!], PLACES)).toEqual([]);
+    expect(itemPlaceOptions(TODAY, undefined).map((o) => o.label)).toEqual(["Place 1", "Place 2"]);
+  });
+  it("acts at the place chosen, else the first", () => {
+    expect(itemPlaceAt(TODAY, "p1")?.place_id).toBe("p1");
+    expect(itemPlaceAt(TODAY, "")?.place_id).toBe("p2");
+    expect(itemPlaceAt(TODAY, "gone")?.place_id).toBe("p2");
+    expect(itemPlaceAt([], "p1")).toBeUndefined();
+    expect(itemPlaceAt(undefined, "p1")).toBeUndefined();
+  });
+});
+
+describe("the places in order", () => {
+  const ids = ["p1", "p2", "p3"];
+  it("moves one up or down, not past either end", () => {
+    expect(movePlaceInOrder(ids, "p2", -1)).toEqual(["p2", "p1", "p3"]);
+    expect(movePlaceInOrder(ids, "p2", 1)).toEqual(["p1", "p3", "p2"]);
+    expect(movePlaceInOrder(ids, "p1", -1)).toBe(ids);
+    expect(movePlaceInOrder(ids, "p3", 1)).toBe(ids);
+    expect(movePlaceInOrder(ids, "gone", 1)).toBe(ids);
+  });
+  it("puts the places in the order given", () => {
+    expect(placesInOrder(PLACES, ["p3", "p1", "p2"]).map((p) => p.id)).toEqual(["p3", "p1", "p2"]);
+    expect(placesInOrder(PLACES, ["p2"]).map((p) => p.id)).toEqual(["p2", "p1", "p3"]);
+  });
+  it("says what moved", () => {
+    expect(orderedLine(LEKKI, -1)).toBe("Lekki shop moved up. An area two places serve goes to the first.");
+    expect(orderedLine(SURULERE, 1)).toBe("Surulere kitchen moved down. An area two places serve goes to the first.");
+  });
+});
+
+describe("a pickup point's hours, as the phone says them", () => {
+  const span = (open: string, close: string) => [{ open, close }];
+  it("one run of days", () => {
+    expect(weekLine({ days: [...Array(6).fill(span("08:00", "21:00")), null] })).toBe("Mon to Sat, 08:00–21:00");
+    expect(weekLine({ days: Array(7).fill(span("08:00", "20:00")) })).toBe("Every day, 08:00–20:00");
+    expect(weekLine({ days: [null, null, span("10:00", "14:00"), null, null, null, null] })).toBe("Wed, 10:00–14:00");
+  });
+  it("two kinds of day, the same hours apart, and more", () => {
+    const wk = span("09:00", "17:00");
+    expect(weekLine({ days: [wk, wk, wk, wk, wk, span("10:00", "14:00"), null] })).toBe("Mon to Fri 09:00–17:00, Sat 10:00–14:00");
+    expect(weekLine({ days: [wk, null, wk, null, wk, null, null] })).toBe("Mon, Wed and Fri, 09:00–17:00");
+    expect(weekLine({ days: [wk, span("10:00", "18:00"), span("11:00", "19:00"), null, null, null, null] })).toBe("Hours differ by day");
+    expect(weekLine({ days: [[{ open: "08:00", close: "12:00" }, { open: "14:00", close: "18:00" }], null, null, null, null, null, null] })).toBe("Mon, 08:00–12:00, 14:00–18:00");
+  });
+  it("none with no day open or no hours", () => {
+    expect(weekLine({ days: Array(7).fill(null) })).toBe("");
+    expect(weekLine({ days: [] })).toBe("");
+    expect(weekLine(undefined)).toBe("");
   });
 });
 

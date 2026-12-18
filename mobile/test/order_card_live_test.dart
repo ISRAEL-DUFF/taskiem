@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show OrderCardLiveRemovedItem;
+import 'package:taskiem/app/links.dart' show callPhone;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/customer.dart';
 import 'package:taskiem/chat/door.dart';
@@ -26,7 +27,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, chat, drain, phone, press, settle;
 import 'ratings_test.dart' show myRating, openChat, ref;
-import 'support.dart' show Fixture, loadFonts;
+import 'support.dart' show Fixture, loadFonts, snap;
 
 const _stages = ['awaiting', 'working', 'ready', 'on_the_way', 'done'];
 
@@ -145,6 +146,39 @@ void main() {
     await drain(t);
   });
 
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('on the way: Call beside the rider rings their number (${mode.name})', (t) async {
+      phone(t, 900);
+      final rung = <String>[];
+      final was = callPhone;
+      callPhone = (p) async {
+        rung.add(p);
+        return true;
+      };
+      addTearDown(() => callPhone = was);
+      await openChat(t, orderApi([
+        orderCard('P-K3M8Q1', {'stage': 'on_the_way', 'name': 'On the way', 'line': 'On the way with Bayo', 'rider': 'Bayo', 'rider_phone': '+2348031234567', 'steps': steps(3)}),
+      ]), mode: mode);
+      expect(find.text('On the way with Bayo'), findsOneWidget, reason: 'once, with Call at its end');
+      expect(find.text('Call'), findsOneWidget);
+      await snap(t, 'order-card-rider-call-${mode.name}');
+      await t.tap(find.bySemanticsLabel('Call Bayo, your rider, on +2348031234567'));
+      await t.pump();
+      expect(rung, ['+2348031234567']);
+      await drain(t);
+    });
+  }
+
+  testWidgets('no rider number (not with a rider yet, or an older server): no Call', (t) async {
+    phone(t, 900);
+    await openChat(t, orderApi([
+      orderCard('P-K3M8Q1', {'stage': 'on_the_way', 'name': 'On the way', 'line': 'On the way with Bayo', 'rider': 'Bayo', 'steps': steps(3)}),
+    ]));
+    expect(find.text('On the way with Bayo'), findsOneWidget);
+    expect(find.text('Call'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('items taken off: refunded, or coming back', (t) async {
     phone(t, 900);
     await openChat(t, orderApi([
@@ -223,7 +257,8 @@ void main() {
     final f = Fixture('customer-chidi');
     final recorded = f.json('/v1/customer-chats/$chidi/messages');
     final cards = [
-      orderCard('P-NT5A5Y', {'stage': 'on_the_way', 'name': 'On the way', 'line': 'On the way with Bayo', 'rider': 'Bayo', 'steps': steps(3)}),
+      // As if the server gave the rider's number: the business's side never offers Call.
+      orderCard('P-NT5A5Y', {'stage': 'on_the_way', 'name': 'On the way', 'line': 'On the way with Bayo', 'rider': 'Bayo', 'rider_phone': '+2348031234567', 'steps': steps(3)}),
       // As if the server said it could be rated: the business's side never offers it.
       orderCard('P-K3M8Q1', {'stage': 'done', 'name': 'Delivered', 'steps': steps(4), 'can_rate': true}, status: 'completed'),
     ];
@@ -248,6 +283,7 @@ void main() {
     expect(find.byType(TkStageBar), findsNWidgets(2));
     expect(find.text('Rate your order'), findsNothing);
     expect(find.byType(DoorCard), findsNWidgets(2));
+    expect(find.text('Call'), findsNothing, reason: 'the rider is called from the order’s page there');
     await drain(t);
   });
 }

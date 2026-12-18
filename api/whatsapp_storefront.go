@@ -1439,10 +1439,14 @@ func (s *Server) shopGetOrder(ctx context.Context, c *chat, ref string) (storefr
 	var o storefront.Order
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
-		o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref)
-		return err
+		if o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref); err != nil {
+			return err
+		}
+		// One limited to places finds only their places' orders (phase 7).
+		place := o.PlaceID
+		return orderInMyPlacesTx(ctx, tx, c.p, &place)
 	})
-	if errors.Is(err, storefront.ErrNoOrder) {
+	if errors.Is(err, storefront.ErrNoOrder) || errors.Is(err, errNotYourPlace) {
 		return o, false, c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
 	}
 	return o, err == nil, err
@@ -1869,7 +1873,7 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	// To the customer, in the page's words: the business's name and the
 	// reference, nothing else.
 	// In the business's language for its customers (N6).
-	text := tr(s.Orders.CustomerLanguage(ctx, c.tenant.ID), "customer.order_ready", "name", sf.Draft.Name, "reference", ref)
+	text := s.readyWords(ctx, c.tenant.ID, ref, sf.Draft.Name)
 	out, err := s.Orders.NotifyStep(ctx, c.tenant.ID, ref, storefront.StepReady, text, "", "ready:"+ref)
 	if err != nil {
 		s.Logger.Warn("chat: telling a customer", "tenant", c.tenant.ID, "err", err)
@@ -1891,6 +1895,9 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 }
 
 func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
+	if _, ok, err := s.shopGetOrder(ctx, c, ref); !ok || err != nil {
+		return err
+	}
 	_, err := s.Orders.Decide(ctx, c.tenant.ID, ref, "complete", "", c.p.Actor())
 	switch {
 	case errors.Is(err, storefront.ErrNoOrder):

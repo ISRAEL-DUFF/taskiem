@@ -8549,6 +8549,18 @@
       "text": "Ị ga-abịa were ya",
       "reviewed": false
     },
+    "customer.order_pickup_which": {
+      "text": "Kedu ụlọ ahịa ị ga-abịa were ya?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Zaghachi na nọmba ụlọ ahịa ahụ iji kwado iwu gị, ma ọ bụ gwa anyị ihe a ga-agbanwe.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Were ya na {place}",
+      "reviewed": false
+    },
     "customer.order_note": {
       "text": "Ndetu: {note}",
       "reviewed": false

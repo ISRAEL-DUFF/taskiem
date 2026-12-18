@@ -783,11 +783,15 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			}
 		case fulfilment == "pickup" && shop.Pickup:
 			zone, address, landmark = "", "", ""
-			if to.PickupPlace != nil {
+			switch {
+			case to.PickupPlace != nil:
 				if !slices.ContainsFunc(shop.PickupPlaces, func(x pickupPlace) bool { return x.ID == *to.PickupPlace }) {
 					return customerSendErr{http.StatusBadRequest, "Choose one of the places they hand orders over."}
 				}
 				pickup = to.PickupPlace.String()
+			case len(shop.PickupPlaces) > 1:
+				// Two or more places to collect from: the customer says which.
+				return customerSendErr{http.StatusBadRequest, "Choose where you'll pick it up."}
 			}
 		case fulfilment == "" && !shop.Pickup && !shop.Delivery:
 		default:

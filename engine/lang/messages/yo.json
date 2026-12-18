@@ -8551,6 +8551,18 @@
       "text": "Ìwọ ni yóò wá gbà á",
       "reviewed": false
     },
+    "customer.order_pickup_which": {
+      "text": "Ṣọ́ọ̀bù wo ni ìwọ yóò ti wá gbà á?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Fèsì pẹ̀lú nọ́ńbà ṣọ́ọ̀bù náà láti fìdí ọjà rẹ múlẹ̀, tàbí sọ ohun tí a ó yí padà fún wa.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Gbà á ní {place}",
+      "reviewed": false
+    },
     "customer.order_note": {
       "text": "Àkíyèsí: {note}",
       "reviewed": false

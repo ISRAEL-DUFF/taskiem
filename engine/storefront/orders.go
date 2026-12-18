@@ -223,8 +223,10 @@ type Order struct {
 	// the place it belongs to; TakenBy who is on it ("I'm on it"), since
 	// TakenAt, last moving it at TakenActiveAt (orderqueue.Taken reads
 	// whether that still holds).
-	Stage         string     `json:"stage,omitempty"`
-	PlaceID       uuid.UUID  `json:"-"`
+	Stage   string    `json:"stage,omitempty"`
+	PlaceID uuid.UUID `json:"-"`
+	// Place is PlaceID as an order's own page shows it (nil elsewhere).
+	Place         *uuid.UUID `json:"place_id,omitempty"`
 	TakenBy       *uuid.UUID `json:"-"`
 	TakenAt       *time.Time `json:"-"`
 	TakenActiveAt *time.Time `json:"-"`

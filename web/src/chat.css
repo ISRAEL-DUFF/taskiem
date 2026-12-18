@@ -1061,3 +1061,21 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .tk-approval-said.ok { color: var(--ok); }
 .tk-approval-said svg { width: 16px; height: 16px; }
 .tk-approval-ft { font-size: 11px; color: var(--muted); text-align: right; padding-top: 4px; }
+/* A pickup point to choose (busy-day.md, phase 7): its name, address and
+   hours, a line each, so the choice is a rounded box, not a pill. */
+.switch-line.pc-place { align-items: flex-start; border-radius: 12px; padding: 8px 12px 8px 10px; }
+.switch-line.pc-place input { margin-top: 3px; flex: none; }
+.pc-place-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.pc-place-line { color: var(--muted); font-size: 13px; }
+/* The rider's number on the customer's order card (phase 7). */
+.oc-rider { display: flex; align-items: center; gap: 6px; }
+.oc-rider svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+/* Make the order on a pickup with two or more shops: which shop first. */
+.cv-card-shop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 100%; }
+.cv-card-shop label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.cv-card-shop select { min-width: 0; max-width: 100%; }
+/* A shop's button under an order sent to confirm: its name, its address. */
+.pc-confirm-places { flex-wrap: wrap; }
+.pc-confirm-places .tk-btn { flex-direction: column; align-items: flex-start; gap: 0; height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; border-radius: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.pc-confirm-place-name { font-weight: 600; }
+.pc-confirm-place-line { font-size: 13px; font-weight: 400; }

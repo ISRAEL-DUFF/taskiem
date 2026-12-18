@@ -918,6 +918,13 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 // step-up.
 func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Principal, cl whatsapp.Claims, stepUp, via string) error {
 	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(ctx, tenant.ID, p, cl.Run); err != nil {
+		if errors.Is(err, errNotYourPlace) {
+			return say(c.t("wa.approval.denied", "org", tenant.Name))
+		}
+		return err
+	}
 	ref := runtime.RunRef{ID: cl.Run, TenantID: tenant.ID}
 	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(ctx, p, ref.ID, cl.Step), Decision: cl.Decision, Channel: c.ch.Name(), StepUp: stepUp,
 		Audit: func(tx pgx.Tx, res runtime.VoteResult) error {
@@ -1106,6 +1113,11 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	cl := row.claims
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(r.Context(), p.TenantID, p, cl.Run); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// Eligibility first: a refused vote does not use up the code or challenge.
 	if req.TOTP != "" || req.Passkey != nil {
 		if err := s.Store.CheckVote(r.Context(), runtime.RunRef{ID: cl.Run, TenantID: p.TenantID}, cl.Step,

@@ -40,9 +40,9 @@ func (s *Server) linkOrderRoutes(r chi.Router) {
 	// placing one for a buyer is the storefront's.
 	orders := s.need(PermOrders)
 	r.With(orders).Get("/trade-orders", s.listTradeOrders)
-	r.With(orders).Get("/trade-orders/{id}", s.getTradeOrder)
+	r.With(orders, s.inMyPlaces("id")).Get("/trade-orders/{id}", s.getTradeOrder)
 	r.With(manage, s.tenantWide).Post("/trade-orders", s.placeTradeOrder)
-	r.With(orders, s.tenantWide).Post("/trade-orders/{id}/{step}", s.tradeOrderStep)
+	r.With(orders, s.tenantWide, s.inMyPlaces("id")).Post("/trade-orders/{id}/{step}", s.tradeOrderStep)
 	r.With(manage, s.tenantWide).Put("/trade-orders/{id}/lines/{line}/item", s.setTradeLineItem)
 	r.With(s.need(PermLinkManage)).Get("/links/{id}/trade", s.getLinkTrade)
 	r.With(s.need(PermLinkManage), s.tenantWide).Put("/links/{id}/trade", s.putLinkTrade)
@@ -77,7 +77,30 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		out.Orders, err = links.ListOrdersTx(r.Context(), tx, r.URL.Query().Get("open") == "true", 200)
-		return err
+		if err != nil {
+			return err
+		}
+		// One limited to places lists their places' orders (phase 7): an
+		// order to the business at another place is left out.
+		p := principalFrom(r.Context())
+		mine, err := myPlacesTx(r.Context(), tx, p)
+		if err != nil || mine == nil || len(out.Orders) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(out.Orders))
+		for _, o := range out.Orders {
+			ids = append(ids, o.ID)
+		}
+		rows, err := tx.Query(r.Context(), `SELECT id FROM storefront_orders WHERE tenant_id = $1 AND id = ANY ($2) AND NOT place_id = ANY ($3)`, p.TenantID, ids, mine)
+		if err != nil {
+			return err
+		}
+		away, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		out.Orders = slices.DeleteFunc(out.Orders, func(o links.Order) bool { return slices.Contains(away, o.ID) })
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return

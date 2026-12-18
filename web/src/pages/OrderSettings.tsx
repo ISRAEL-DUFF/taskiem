@@ -74,7 +74,7 @@ function Loaded({ view, notice, setNotice }: { view: OrderSettingsView; notice: 
           </div>
         )}
       </div>
-      <PlacesSection places={places} />
+      <PlacesSection places={places} setPlaces={setPlaces} onNotice={setNotice} />
       <AutoAccept places={places} setPlaces={setPlaces} onNotice={setNotice} />
       <Working start={view.settings} onNotice={setNotice} />
       <Customers places={places} setPlaces={setPlaces} onNotice={setNotice} />

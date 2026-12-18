@@ -178,10 +178,18 @@ func (s *Server) itemOrdersTx(ctx context.Context, tx pgx.Tx, tenant, place uuid
 	if place == uuid.Nil {
 		return []itemOrder{}, nil
 	}
+	return s.itemOrdersAtTx(ctx, tx, tenant, []uuid.UUID{place}, product, names)
+}
+
+// itemOrdersAtTx is itemOrdersTx at any of places.
+func (s *Server) itemOrdersAtTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, places []uuid.UUID, product string, names int) ([]itemOrder, error) {
+	if len(places) == 0 {
+		return []itemOrder{}, nil
+	}
 	rows, err := tx.Query(ctx, `SELECT reference, kind, stage, paid_kobo, part_refunded_kobo, total_kobo, extra_kobo, basket FROM storefront_orders
-		WHERE tenant_id = $1 AND place_id = $2 AND stage IN ('to_accept', 'awaiting', 'working', 'working2')
+		WHERE tenant_id = $1 AND place_id = ANY ($2) AND stage IN ('to_accept', 'awaiting', 'working', 'working2')
 		  AND kind IN ('order', 'app', 'chat', 'trade') AND basket @> jsonb_build_array(jsonb_build_object('id', $3::text))
-		ORDER BY created_at LIMIT 500`, tenant, place, product)
+		ORDER BY created_at LIMIT 500`, tenant, places, product)
 	if err != nil {
 		return nil, err
 	}
@@ -557,33 +565,58 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 	var out []toMakeItem
 	var day time.Time
 	var place uuid.UUID
+	all := r.URL.Query().Get("place") == "all"
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		var err error
-		place, err = readPlaceOf(ctx, tx, p, r.URL.Query().Get("place"))
-		if err != nil {
-			return err
+		// The places it is for: one (?place=, else the caller's first), or
+		// all those the caller works (?place=all), their counts together.
+		var places []uuid.UUID
+		if all {
+			list, err := myPlaceListTx(ctx, tx, p)
+			if err != nil {
+				return err
+			}
+			for _, x := range list {
+				places = append(places, x.ID)
+			}
+		} else {
+			if place, err = readPlaceOf(ctx, tx, p, r.URL.Query().Get("place")); err != nil {
+				return err
+			}
+			if place != uuid.Nil {
+				places = []uuid.UUID{place}
+			}
 		}
 		set, err := orderqueue.SettingsTx(ctx, tx, p.TenantID)
 		if err != nil {
 			return err
 		}
 		day = set.Day(time.Now())
+		if places == nil {
+			places = []uuid.UUID{}
+		}
+		// A daily limit across places is their limits added up, none when
+		// any of them has none; out for today, when every one of them is.
 		rows, err := tx.Query(ctx, `WITH ids AS (
 			  SELECT product_id FROM product_kinds WHERE tenant_id = $1 AND kind IN ('daily', 'to_order')
-			  UNION SELECT product_id FROM product_days WHERE tenant_id = $1 AND place_id = $2 AND day = $3 AND (sold > 0 OR made > 0 OR out_at IS NOT NULL))
+			  UNION SELECT product_id FROM product_days WHERE tenant_id = $1 AND place_id = ANY ($2) AND day = $3 AND (sold > 0 OR made > 0 OR out_at IS NOT NULL))
 			SELECT i.product_id, COALESCE((SELECT c.item->>'name' FROM storefront_catalogue c JOIN storefronts f ON f.id = c.storefront_id
 			                                WHERE f.tenant_id = $1 AND c.row_id = i.product_id LIMIT 1), ''),
 			       COALESCE(k.kind, CASE WHEN EXISTS (SELECT 1 FROM product_stock ps WHERE ps.tenant_id = $1 AND ps.product_id = i.product_id) THEN 'counted' ELSE 'unlimited' END),
-			       COALESCE(d.sold, 0), COALESCE(d.made, 0),
-			       CASE WHEN k.kind = 'daily' THEN COALESCE(l.daily_limit, 0) WHEN k.kind = 'to_order' THEN COALESCE(k.day_cap, 0) ELSE 0 END, d.out_at IS NOT NULL,
+			       COALESCE(d.sold, 0)::int, COALESCE(d.made, 0)::int,
+			       CASE WHEN k.kind = 'daily' THEN CASE WHEN COALESCE(l.n, 0) = cardinality($2::uuid[]) THEN COALESCE(l.total, 0) ELSE 0 END
+			            WHEN k.kind = 'to_order' THEN COALESCE(k.day_cap, 0) ELSE 0 END::int,
+			       cardinality($2::uuid[]) > 0 AND COALESCE(d.outs, 0) = cardinality($2::uuid[]),
 			       COALESCE((SELECT sum(COALESCE((x->>'quantity')::int, 0)) FROM storefront_orders o, jsonb_array_elements(o.basket) x
-			                  WHERE o.tenant_id = $1 AND o.place_id = $2 AND o.business_day = $3 AND o.stage = 'awaiting'
+			                  WHERE o.tenant_id = $1 AND o.place_id = ANY ($2) AND o.business_day = $3 AND o.stage = 'awaiting'
 			                    AND o.kind IN ('order', 'app', 'chat', 'trade') AND x->>'id' = i.product_id), 0)::int
 			  FROM ids i
 			  LEFT JOIN product_kinds k ON k.tenant_id = $1 AND k.product_id = i.product_id
-			  LEFT JOIN product_place_limits l ON l.tenant_id = $1 AND l.product_id = i.product_id AND l.place_id = $2
-			  LEFT JOIN product_days d ON d.tenant_id = $1 AND d.product_id = i.product_id AND d.place_id = $2 AND d.day = $3`, p.TenantID, place, day)
+			  LEFT JOIN LATERAL (SELECT count(*) AS n, sum(x.daily_limit) AS total FROM product_place_limits x
+			                      WHERE x.tenant_id = $1 AND x.product_id = i.product_id AND x.place_id = ANY ($2)) l ON true
+			  LEFT JOIN LATERAL (SELECT sum(x.sold) AS sold, sum(x.made) AS made, count(*) FILTER (WHERE x.out_at IS NOT NULL) AS outs FROM product_days x
+			                      WHERE x.tenant_id = $1 AND x.product_id = i.product_id AND x.place_id = ANY ($2) AND x.day = $3) d ON true`, p.TenantID, places, day)
 		if err != nil {
 			return err
 		}
@@ -606,7 +639,7 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 				if s.Orders == nil {
 					continue
 				}
-				next, err := s.itemOrdersTx(ctx, tx, p.TenantID, place, out[i].ProductID, 5)
+				next, err := s.itemOrdersAtTx(ctx, tx, p.TenantID, places, out[i].ProductID, 5)
 				if err != nil {
 					return err
 				}
@@ -639,7 +672,9 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 		out = []toMakeItem{}
 	}
 	res := map[string]any{"day": day.Format(time.DateOnly), "items": out}
-	if place != uuid.Nil {
+	if all {
+		res["all"] = true // every place the caller works, together
+	} else if place != uuid.Nil {
 		res["place_id"] = place // the place it is (phase 7)
 	}
 	writeJSON(w, http.StatusOK, res)

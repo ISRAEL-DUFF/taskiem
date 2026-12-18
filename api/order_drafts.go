@@ -72,6 +72,12 @@ type draftBody struct {
 	// undone by Undo (POST /v1/order-drafts/{id}/cash/undo).
 	CashPayment *uuid.UUID `json:"cash_payment,omitempty"`
 	CashEntry   *uuid.UUID `json:"cash_entry,omitempty"`
+	// PickupPlace is the shop a pickup is collected from, chosen by staff
+	// or by the customer (order_drafts_places.go), with its name as it
+	// was then.
+	PickupPlace        *uuid.UUID `json:"pickup_place,omitempty"`
+	PickupPlaceName    string     `json:"pickup_place_name,omitempty"`
+	PickupPlaceAddress string     `json:"pickup_place_address,omitempty"`
 }
 
 func (b draftBody) total() int64 {
@@ -133,6 +139,11 @@ type orderDraftView struct {
 	// CashPaymentID: confirmed paid in cash, still undoable by
 	// POST /v1/order-drafts/{id}/cash/undo.
 	CashPaymentID *uuid.UUID `json:"cash_payment_id,omitempty"`
+	// PickupPlaceID and PickupPlace: a pickup's shop, chosen (its id and
+	// name); none chosen for a business with several pickup places, staff
+	// choose it as they confirm, or the customer as they say yes.
+	PickupPlaceID *uuid.UUID `json:"pickup_place_id,omitempty"`
+	PickupPlace   string     `json:"pickup_place,omitempty"`
 }
 
 // draftRow is a draft as read, opened.
@@ -254,6 +265,9 @@ func (d draftRow) view() orderDraftView {
 	}
 	if d.status == "confirmed" && d.body.Pay == storefront.ChatPayCash {
 		v.CashPaymentID = d.body.CashPayment
+	}
+	if d.body.Fulfilment == "pickup" && d.body.PickupPlace != nil {
+		v.PickupPlaceID, v.PickupPlace = d.body.PickupPlace, d.body.PickupPlaceName
 	}
 	if why := d.ready(); why != "" {
 		if d.status == "open" || d.status == "asked" {
@@ -674,16 +688,26 @@ func (s *Server) orderDraftFail(w http.ResponseWriter, r *http.Request, err erro
 type draftOptions struct {
 	Zones   []storefront.Zone `json:"zones"`
 	PayPage bool              `json:"pay_page"`
+	// PickupPlaces are the shops a pickup is collected from, to choose
+	// from: listed when there are two or more (with one, it goes there).
+	PickupPlaces []draftPlace `json:"pickup_places"`
+	allPickup    []draftPlace
 }
 
 func (s *Server) draftOptionsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (draftOptions, error) {
-	o := draftOptions{Zones: []storefront.Zone{}}
+	o := draftOptions{Zones: []storefront.Zone{}, PickupPlaces: []draftPlace{}}
 	zones, err := storefront.Zones(ctx, tx, tenant)
 	if err != nil {
 		return o, err
 	}
 	if zones != nil {
 		o.Zones = zones
+	}
+	if o.allPickup, err = pickupPlacesOfTx(ctx, tx, tenant); err != nil {
+		return o, err
+	}
+	if len(o.allPickup) > 1 {
+		o.PickupPlaces = o.allPickup
 	}
 	var connection *string
 	err = tx.QueryRow(ctx, `SELECT a.options->>'connection' FROM storefronts s LEFT JOIN storefront_actions a ON a.storefront_id = s.id AND a.kind = 'order' AND a.builtin
@@ -754,7 +778,8 @@ func (s *Server) listOrderDrafts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"orders": out, "zones": opts.Zones, "pay_page": opts.PayPage, "items": pickable(items)})
+	writeJSON(w, http.StatusOK, map[string]any{"orders": out, "zones": opts.Zones, "pay_page": opts.PayPage, "items": pickable(items),
+		"pickup_places": opts.PickupPlaces})
 }
 
 // listAskedDrafts answers GET /v1/order-drafts?status=asked: the
@@ -915,6 +940,9 @@ type draftChange struct {
 	// Name is a new product's name (new_product), or a one-off line's
 	// (own), with PriceKobo its price.
 	Name string `json:"name"`
+	// PickupPlaceID (details) is the shop a pickup is collected from, one
+	// of the business's pickup places; "" takes it off.
+	PickupPlaceID *string `json:"pickup_place_id"`
 }
 
 // changeOrderDraft answers PUT /v1/order-drafts/{id}: one change, made on
@@ -983,6 +1011,9 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := applyDraftChange(&d.body, c, items); err != nil {
+			return err
+		}
+		if err := draftPlaceChange(ctx, tx, p.TenantID, &d.body, c); err != nil {
 			return err
 		}
 		// A delivery area picked for the address (as it is now): kept for
@@ -1110,6 +1141,10 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 				b.Fulfilment = *c.Fulfilment
 			default:
 				return badDraft("delivery or pickup")
+			}
+			if b.Fulfilment != "pickup" {
+				// No shop to collect from: a delivery goes by its area.
+				b.setPlace(nil)
 			}
 		}
 		for _, f := range []struct {
@@ -1291,8 +1326,15 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 		// short, its count and total. Inside them, with its Confirm (and
 		// Confirm and pay) buttons for the version it is sent as
 		// (order_buttons.go); in the app, the person's side shows them.
-		text = s.customerToConfirm(l, d.body, chat.Line == lineWhatsApp && !chat.WindowOpen)
+		// A pickup of a business with several pickup places asks which
+		// shop: a button for each, their yes collected there
+		// (order_drafts_places.go).
+		ask := placeToAsk(d.body, opts.allPickup)
+		text = s.customerToConfirmAt(l, d.body, chat.Line == lineWhatsApp && !chat.WindowOpen, ask)
 		buttons = s.orderButtons(l, p.TenantID, d, d.version+1, opts.PayPage)
+		if len(ask) > 0 {
+			buttons = s.placeButtons(p.TenantID, d, d.version+1, ask)
+		}
 	}
 	if _, _, err := s.sendCustomer(ctx, p.TenantID, d.chat.String(), customerSend{Text: text, ClientID: fmt.Sprintf("ask:%s:%d", d.id, d.version),
 		SenderID: p.Actor(), SenderName: s.memberFirstName(ctx, p), Buttons: buttons}); err != nil {
@@ -1371,12 +1413,20 @@ func (s *Server) customerQuestions(l lang.Tag, d read.Draft) string {
 }
 
 // customerToConfirm is a whole order sent to the customer to confirm: its
-// lines, pickup or delivery (where to, and its fee, "free" when none),
-// the note, the total, and how to answer, in the business's language for
-// customers. oneLine: it goes as WhatsApp's template (past the 24 hours),
-// which carries one line of up to customerTemplateMax characters; an
-// order too long for it goes short: how many items, and the total.
+// lines, pickup (at the shop chosen) or delivery (where to, and its fee,
+// "free" when none), the note, the total, and how to answer, in the
+// business's language for customers; with places, "Which shop will you
+// pick up from?" and the shops, answered by a shop's number. oneLine: it
+// goes as WhatsApp's template (past the 24 hours), which carries one line
+// of up to customerTemplateMax characters; an order too long for it goes
+// short: how many items, and the total.
 func (s *Server) customerToConfirm(l lang.Tag, b draftBody, oneLine bool) string {
+	return s.customerToConfirmAt(l, b, oneLine, nil)
+}
+
+// customerToConfirmAt is customerToConfirm, asking which of places the
+// customer picks up from when there are any.
+func (s *Server) customerToConfirmAt(l lang.Tag, b draftBody, oneLine bool, places []draftPlace) string {
 	t := func(id string, kv ...string) string { return lang.Default().Text(l, id, kv...) }
 	var out strings.Builder
 	out.WriteString(t("customer.order_confirm"))
@@ -1395,13 +1445,21 @@ func (s *Server) customerToConfirm(l lang.Tag, b draftBody, oneLine bool) string
 		}
 		fmt.Fprintf(&out, "\n%s  %s", where, fee)
 	case "pickup":
-		out.WriteString("\n" + t("customer.order_pickup"))
+		if b.PickupPlaceName != "" && len(places) == 0 {
+			out.WriteString("\n" + t("customer.order_pickup_at", "place", b.pickupLabel()))
+		} else {
+			out.WriteString("\n" + t("customer.order_pickup"))
+		}
 	}
 	if b.Note != "" {
 		out.WriteString("\n" + t("customer.order_note", "note", b.Note))
 	}
 	fmt.Fprintf(&out, "\n%s  %s", t("customer.chat_total"), storefront.FormatNaira(b.total()))
-	out.WriteString("\n\n" + t("customer.order_confirm_reply"))
+	reply := "\n\n" + t("customer.order_confirm_reply")
+	if len(places) > 0 {
+		reply = "\n\n" + placeQuestion(l, places) + "\n\n" + t("customer.order_pickup_reply")
+	}
+	out.WriteString(reply)
 	whole := out.String()
 	if !oneLine || utf8.RuneCountInString(templateLine(whole)) <= customerTemplateMax {
 		return whole
@@ -1414,7 +1472,7 @@ func (s *Server) customerToConfirm(l lang.Tag, b draftBody, oneLine bool) string
 	if n == 1 {
 		short = t("customer.order_confirm_short_one", "total", storefront.FormatNaira(b.total()))
 	}
-	return short + "\n\n" + t("customer.order_confirm_reply")
+	return short + reply
 }
 
 func capitalFirst(s string) string {
@@ -1441,21 +1499,24 @@ func (s *Server) memberFirstName(ctx context.Context, p *Principal) string {
 // confirms the order. It becomes an order of the kind chat (decided), its
 // stock goes (at payment when it is paid by transfer), and the customer is
 // sent the order, its total and how to pay. A send that fails leaves the
-// order confirmed; tell sends it again.
+// order confirmed; tell sends it again. pickup_place_id is the shop a
+// pickup is collected from: needed (400 without) when the business has
+// several pickup places and none is chosen on the order.
 func (s *Server) confirmOrderDraft(w http.ResponseWriter, r *http.Request) {
-	var req versioned
+	var req struct {
+		Version       int     `json:"version"`
+		PickupPlaceID *string `json:"pickup_place_id"`
+	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.confirmDraft(w, r, chi.URLParam(r, "id"), req.Version, false)
+	s.confirmDraftAt(w, r, chi.URLParam(r, "id"), req.Version, false, req.PickupPlaceID)
 }
 
-// confirmDraft places draft id at version, as Confirm does: from the
-// draft's card, or from Make the order on a customer's words (V7).
-// fromWords answers a draft changed since version as Make the order
-// does: 409 {"error": "draft_changed", "message"}.
-func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string, version int, fromWords bool) {
+// confirmDraftAt is confirmDraft, collected at place (a pickup place's id)
+// when one is given.
+func (s *Server) confirmDraftAt(w http.ResponseWriter, r *http.Request, id string, version int, fromWords bool, place *string) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
 	if s.Orders == nil {
@@ -1478,6 +1539,13 @@ func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string,
 		}
 		if version != d.version {
 			return errDraftChanged
+		}
+		if place != nil && strings.TrimSpace(*place) != "" {
+			at, err := pickupPlaceNamed(ctx, tx, p.TenantID, d.body, *place)
+			if err != nil {
+				return err
+			}
+			d.body.setPlace(&at)
 		}
 		return s.placeDraftTx(ctx, tx, &d, items, p.Actor(), staffPay)
 	})
@@ -1544,6 +1612,19 @@ func (s *Server) placeDraftTx(ctx context.Context, tx pgx.Tx, d *draftRow, items
 	if err != nil {
 		return err
 	}
+	// Where a pickup is collected: the shop chosen, or the only one;
+	// refused with several and none chosen.
+	at, err := pickupPlaceFor(d.body, opts.allPickup)
+	if err != nil {
+		return err
+	}
+	var pickup *uuid.UUID
+	if at != nil {
+		d.body.setPlace(at)
+		pickup = d.body.PickupPlace
+	} else if d.body.Fulfilment == "pickup" {
+		d.body.setPlace(nil)
+	}
 	how := d.body.Pay
 	switch {
 	case how == storefront.ChatPayTransfer && !opts.PayPage:
@@ -1571,7 +1652,7 @@ func (s *Server) placeDraftTx(ctx context.Context, tx pgx.Tx, d *draftRow, items
 			BestTime: d.body.When, Message: d.body.Note},
 		Lines:      lines,
 		Fulfilment: d.body.Fulfilment, Zone: zoneOf(d.body.Zone, opts.Zones), DeliveryKobo: d.body.DeliveryKobo,
-		Pay: how, By: by, PersonID: appPersonOf(chat),
+		Pay: how, By: by, PersonID: appPersonOf(chat), PickupPlace: pickup,
 	})
 	if err != nil {
 		return err
@@ -1674,6 +1755,10 @@ func (s *Server) tellChatOrder(ctx context.Context, tenant uuid.UUID, senderID, 
 	}
 	if d.body.Fulfilment == "delivery" && d.body.DeliveryKobo > 0 {
 		fmt.Fprintf(&b, "\n%s  %s", t("customer.chat_delivery"), storefront.FormatNaira(d.body.DeliveryKobo))
+	}
+	if d.body.Fulfilment == "pickup" && d.body.PickupPlaceName != "" {
+		// Where they collect it (order_drafts_places.go).
+		b.WriteString("\n" + t("customer.order_pickup_at", "place", d.body.pickupLabel()))
 	}
 	fmt.Fprintf(&b, "\n%s  %s", t("customer.chat_total"), storefront.FormatNaira(d.body.total()))
 	if len(d.body.NotSold) > 0 {
@@ -1946,6 +2031,9 @@ func (s *Server) confirmYes(ctx context.Context, tenant, chat, message uuid.UUID
 	}
 	var d draftRow
 	var placed, held bool
+	// askPlace: the shops to ask them to choose from again (a yes that
+	// named none, for a pickup of a business with several).
+	var askPlace []draftPlace
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Most messages come to a thread with no order waiting on them:
 		// looked at first, before anything sealed is opened.
@@ -2002,6 +2090,35 @@ func (s *Server) confirmYes(ctx context.Context, tenant, chat, message uuid.UUID
 		} else if d.status != "asked" || !d.body.ToConfirm || len(d.body.Open()) > 0 {
 			return nil
 		}
+		// Which shop a pickup is collected from (order_drafts_places.go):
+		// a shop's button pressed, or its number or name typed, for a
+		// business with several; a shop typed is their yes.
+		var places, ask []draftPlace
+		var chosen *draftPlace
+		gone := false
+		if d.body.Fulfilment == "pickup" {
+			if places, err = pickupPlacesOfTx(ctx, tx, tenant); err != nil {
+				return err
+			}
+			ask = placeToAsk(d.body, places)
+		}
+		switch {
+		case pressed != nil && pressed.Place != nil:
+			if p, ok := placeByID(*pressed.Place, places); ok {
+				chosen = &p
+			} else if len(ask) == 0 {
+				// A shop taken off since, with no other to choose: staff
+				// decide.
+				gone = true
+			}
+		case pressed == nil && len(ask) > 0:
+			if chosen = placeAnswer(text, ask); chosen != nil && !yes {
+				yes = true
+				if items == nil && itemsErr == nil {
+					items, itemsErr = storefront.Catalogue(ctx, tx, tenant)
+				}
+			}
+		}
 		if yes {
 			if yes, err = yesToSentTx(ctx, tx, tenant, t.ids(), d, message, pressed != nil); err != nil {
 				return err
@@ -2023,6 +2140,15 @@ func (s *Server) confirmYes(ctx context.Context, tenant, chat, message uuid.UUID
 		}
 		why := "changed"
 		outdated := d.changedSinceSent() || pressed != nil && pressed.Version != d.body.SentVersion
+		if !outdated && itemsErr == nil && chosen == nil && len(ask) > 0 {
+			// Their yes, with no shop: asked which, the order still
+			// waiting on them.
+			askPlace = ask
+			return nil
+		}
+		if gone {
+			outdated, why = true, "unplaced"
+		}
 		if !outdated && itemsErr == nil {
 			// Placed in a savepoint: an order that cannot be placed now
 			// goes back to staff instead.
@@ -2031,6 +2157,9 @@ func (s *Server) confirmYes(ctx context.Context, tenant, chat, message uuid.UUID
 				return err
 			}
 			try := d
+			if chosen != nil {
+				try.body.setPlace(chosen)
+			}
 			perr := s.placeDraftTx(ctx, sp, &try, items, byCustomer, yesPay)
 			if perr == nil {
 				if err := sp.Commit(ctx); err != nil {
@@ -2070,6 +2199,9 @@ func (s *Server) confirmYes(ctx context.Context, tenant, chat, message uuid.UUID
 	}
 	out.d = d
 	switch {
+	case askPlace != nil:
+		out.AskedPlace = true
+		s.askPlaceAgain(ctx, tenant, chat, message, d, askPlace)
 	case held:
 		out.Held = true
 		// The customer is not left without an answer.
@@ -2113,9 +2245,12 @@ func yesToSentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, chats []uuid.
 	// The order's own message (askOrderDraft's client id, on the version
 	// sent), else the ask itself.
 	var other bool
+	// The shop asked again after a yes that named none
+	// (order_drafts_places.go) is the order's own question, not another.
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_messages m WHERE m.tenant_id = $1 AND m.conversation_id = ANY ($2) AND m.mine
 		AND m.created_at < $3 AND m.created_at > COALESCE((SELECT min(c.created_at) FROM customer_messages c WHERE c.tenant_id = $1 AND c.conversation_id = ANY ($2)
-		AND c.client_id = $4), $5))`, tenant, chats, at, fmt.Sprintf("ask:%s:%d", d.id, d.body.SentVersion-1), *d.askedAt).Scan(&other)
+		AND c.client_id = $4), $5) AND COALESCE(m.client_id, '') NOT LIKE $6)`, tenant, chats, at, fmt.Sprintf("ask:%s:%d", d.id, d.body.SentVersion-1), *d.askedAt,
+		fmt.Sprintf("ask-place:%s:%d:%%", d.id, d.body.SentVersion-1)).Scan(&other)
 	return !other, err
 }
 

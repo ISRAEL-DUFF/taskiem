@@ -377,7 +377,7 @@ func TestDeliveryTaps(t *testing.T) {
 	}
 	sms := func() int {
 		var n int
-		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND dedup_key LIKE 'delivery:%'`, w.env.Tenant).Scan(&n); err != nil {
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND (dedup_key LIKE 'delivery:%' OR dedup_key LIKE 'step:%')`, w.env.Tenant).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

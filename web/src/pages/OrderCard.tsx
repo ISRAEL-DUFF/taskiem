@@ -21,6 +21,7 @@ import {
   orderPill,
   ratingBody,
   removedWords,
+  riderCall,
   shownAsWords,
   starsWords,
   stepBar,
@@ -42,6 +43,7 @@ export function OrderCardView({ card, order, actions, onRate }: { card: AppCard;
   const line = orderLine(card);
   const bar = stepBar(order);
   const usual = usualWords(order.usual_minutes);
+  const call = riderCall(order);
   const rate = !!onRate && !!order.can_rate;
   const stars = order.rated && order.stars ? order.stars : 0;
   const names = useRef<HTMLOListElement>(null);
@@ -83,11 +85,22 @@ export function OrderCardView({ card, order, actions, onRate }: { card: AppCard;
             </ol>
           </div>
         )}
-        {(!!order.line || !!order.removed?.length || !!usual || !!order.rated) && (
+        {(!!order.line || !!call || !!order.removed?.length || !!usual || !!order.rated) && (
           <ul className="oc-notes">
             {order.line && (
               <li className="oc-where" data-testid="order-card-where">
                 {order.line}
+              </li>
+            )}
+            {call && (
+              <li className="oc-rider" data-testid="order-card-rider">
+                <Icon name="phone" />
+                <span>
+                  {call.name} ·{" "}
+                  <a href={call.href} aria-label={`Call ${call.name} on ${call.phone}`}>
+                    {call.phone}
+                  </a>
+                </span>
               </li>
             )}
             {order.removed?.map((r, i) => (

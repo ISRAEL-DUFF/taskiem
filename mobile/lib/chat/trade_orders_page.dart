@@ -29,6 +29,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart';
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
+import 'order_places.dart' show OrderPlaceRow;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -255,9 +256,13 @@ void openTradeOrder(BuildContext context, Auth auth, String id, {TradeLinks link
 /// TradeOrderPage: one order from a linked business: its total first, what
 /// it needs from us, its lines, and the steps its status allows.
 class TradeOrderPage extends StatefulWidget {
-  const TradeOrderPage({super.key, required this.auth, required this.id, this.links = const TradeLinks(), this.follow = true});
+  const TradeOrderPage({super.key, required this.auth, required this.id, this.links = const TradeLinks(), this.follow = true, this.placeId = ''});
   final Auth auth;
   final String id;
+
+  /// The place its order is at, as the Orders tab's row said ('' when
+  /// opened from elsewhere).
+  final String placeId;
   final TradeLinks links;
 
   /// The thread about it is read again while seen (off in a test).
@@ -368,6 +373,8 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     return [
       _top(t, o, manage),
       if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: ref, order: o),
+      // Handed to another place (phase 7), while it is open.
+      if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderPlaceRow(auth: _auth, reference: ref, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId),
       TkPersonCard(
         name: buyer,
         sub: note.isNotEmpty ? 'Their note: “$note”' : 'On Taskiem',

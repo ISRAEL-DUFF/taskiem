@@ -13,6 +13,7 @@ package api
 //	POST /v1/orders/{reference}/let-go   no longer
 //	POST /v1/orders/{reference}/reassign {user_id} or {} for nobody (managers)
 //	POST /v1/orders/{reference}/move     {stage, back}
+//	POST /v1/orders/{reference}/place    {place_id} to another place (order_places.go)
 //	GET  /v1/orders/holding          who is on how many (managers)
 //	GET  /v1/order-notices           how the person hears of orders (order_days.go)
 //	GET  /v1/order-items/{id}/kind   how an item is sold
@@ -23,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,9 +42,10 @@ func (s *Server) orderQueueRoutes(r chi.Router) {
 	r.With(orders).Get("/order-settings", s.getOrderSettings)
 	r.With(manage, s.tenantWide).Put("/order-settings", s.putOrderSettings)
 	r.With(orders).Post("/orders/{reference}/take", s.takeOrder)
-	r.With(orders).Post("/orders/{reference}/let-go", s.letGoOrder)
+	r.With(orders, s.inMyPlaces("reference")).Post("/orders/{reference}/let-go", s.letGoOrder)
 	r.With(manage).Post("/orders/{reference}/reassign", s.reassignOrder)
 	r.With(orders).Post("/orders/{reference}/move", s.moveOrder)
+	r.With(orders, s.tenantWide, s.inMyPlaces("reference")).Post("/orders/{reference}/place", s.orderToPlace) // order_places.go
 	r.With(manage).Get("/orders/holding", s.ordersHolding)
 	r.With(orders).Get("/order-items/{id}/kind", s.getItemKind)
 	r.With(manage, s.tenantWide).Put("/order-items/{id}/kind", s.putItemKind)
@@ -457,8 +460,17 @@ func (s *Server) getItemKind(w http.ResponseWriter, r *http.Request) {
 		if _, err := mainPlaceTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
-		today, err = itemDaysTx(r.Context(), tx, p.TenantID, id, set.Day(time.Now()))
-		return err
+		if today, err = itemDaysTx(r.Context(), tx, p.TenantID, id, set.Day(time.Now())); err != nil {
+			return err
+		}
+		// One limited to places sees (and marks out) their places alone,
+		// their first first (phase 7).
+		mine, err := myPlacesTx(r.Context(), tx, p)
+		if err != nil || mine == nil {
+			return err
+		}
+		today = slices.DeleteFunc(today, func(d itemDay) bool { return !slices.Contains(mine, d.PlaceID) })
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return

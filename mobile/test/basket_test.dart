@@ -10,11 +10,12 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/basket.dart';
 import 'package:taskiem/chat/people_cards.dart' show PeopleShare, showPeopleShareMenu;
 import 'package:taskiem/chat/words.dart' show CardTone;
+import 'package:taskiem/kit/mobile.dart' show TkTick;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'my_chats_test.dart' show Api, answer, drain, phone, press, settle;
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, snap;
 
 Map<String, dynamic> line(String id, String item, String name, int q, int price) => {
   'id': id, 'item_id': item, 'name': name, 'quantity': q, 'price_kobo': price, 'added_price_kobo': price, 'price_changed': false,
@@ -188,6 +189,52 @@ void main() {
     await press(t, find.text('Send each their share'));
     final sent = api.sent('POST', '/v1/me/baskets/b1/share-cards');
     expect(api.body(sent.last)['pay_to'], {'bank': 'GTBank', 'account_number': '0123456789', 'account_name': 'Ada Obi'});
+    await drain(t);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('pickup from a shop with two pickup places: Pick up from, chosen and saved; asked for until then (${mode.name})', (t) async {
+      phone(t, 1400);
+      final api = Api();
+      Map<String, dynamic> withShops(String? chosen) {
+        final j = basketJson();
+        j['fulfilment'] = 'pickup';
+        (j['shop'] as Map)['pickup_places'] = [
+          {'id': 'p1', 'name': 'Lekki shop', 'address': '4 Admiralty Way'},
+          {'id': 'p2', 'name': 'Ikeja branch', 'address': '12 Allen Avenue'},
+        ];
+        if (chosen != null) j['pickup_place_id'] = chosen;
+        j['problems'] = [if (chosen == null) 'Choose where you\'ll pick it up.'];
+        return j;
+      }
+
+      var b = withShops(null);
+      api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+      api.routes['PUT /v1/me/baskets/b1'] = (r) => b = withShops(api.body(r)['pickup_place_id'] as String?);
+      await t.pumpWidget(TaskiemApp(mode: mode, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+      await settle(t);
+      expect(find.text('Choose where you\'ll pick it up.'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('Pick up from'), 200, scrollable: find.byType(Scrollable).last);
+      await settle(t);
+      expect(find.text('Pick up from'), findsOneWidget);
+      expect(find.text('4 Admiralty Way'), findsOneWidget);
+      await snap(t, 'basket-pickup-${mode.name}');
+      await press(t, find.text('Ikeja branch'));
+      expect(api.body(api.sent('PUT', '/v1/me/baskets/b1').single), {'fulfilment': 'pickup', 'pickup_place_id': 'p2'});
+      expect(find.text('Choose where you\'ll pick it up.'), findsNothing);
+      bool ticked(String id) => t.widget<TkTick>(find.descendant(of: find.byKey(ValueKey('pickup $id')), matching: find.byType(TkTick))).on;
+      expect((ticked('p1'), ticked('p2')), (false, true));
+      await drain(t);
+    });
+  }
+
+  testWidgets('one pickup place, or delivery: no Pick up from', (t) async {
+    phone(t, 1400);
+    final api = Api();
+    api.routes['GET /v1/me/baskets/b1'] = (_) => basketJson()..['fulfilment'] = 'pickup';
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+    await settle(t);
+    expect(find.text('Pick up from'), findsNothing);
     await drain(t);
   });
 }

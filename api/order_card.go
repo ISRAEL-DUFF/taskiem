@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/orderqueue"
+	"github.com/israel-duff/taskiem/engine/pii"
 )
 
 // orderCardLive is an order card's order as it is now. Never kept.
@@ -39,6 +40,9 @@ type orderCardLive struct {
 	Steps []orderCardStep `json:"steps,omitempty"`
 	// Rider is the first name of the rider taking it.
 	Rider string `json:"rider,omitempty"`
+	// RiderPhone is the rider's number, to the customer, while the rider
+	// has it.
+	RiderPhone string `json:"rider_phone,omitempty"`
 	// Removed are the items taken off it, with what went back.
 	Removed []orderCardRemoved `json:"removed,omitempty"`
 	// UsualMinutes is how long its place's orders usually take to be ready,
@@ -228,7 +232,15 @@ func (s *Server) liveOrderCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 			case err != nil:
 				return err
 			case d.Status != "offered":
-				rider = strings.Fields(d.Rider + " ")[0]
+				// A rider's name erased or empty: no name, never a failed read.
+				if f := strings.Fields(d.Rider); len(f) > 0 && d.Rider != pii.Erased {
+					rider = f[0]
+				}
+				// The customer can call the rider on the way, as the message
+				// on its way told them before the card did (phase 6).
+				if person && d.RiderPhone != "" && d.RiderPhone != pii.Erased {
+					live.RiderPhone = d.RiderPhone
+				}
 			}
 		}
 		live.Rider = rider
@@ -285,8 +297,10 @@ func orderSteps(set orderqueue.Settings, stage, fulfilment string, decided *time
 		r := rank(st.stage)
 		x := orderCardStep{Stage: st.stage, Name: st.name, Done: stage != orderqueue.ToAccept && now >= r}
 		if st.stage == orderqueue.Awaiting {
-			// Accepted: past waiting to be accepted, whatever comes next.
-			x.Done = stage != orderqueue.ToAccept
+			// Accepted: once someone (or the place by itself) accepted it.
+			// Waiting to be paid at checkout, or for the customer to agree a
+			// changed price, is not accepted yet.
+			x.Done = stage != orderqueue.ToAccept && (decided != nil || now > rank(orderqueue.Awaiting))
 			if decided != nil {
 				t := *decided
 				x.At = &t

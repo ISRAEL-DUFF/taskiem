@@ -33,6 +33,8 @@ export interface OrderCardLive {
   line?: string;
   steps?: OrderCardStep[];
   rider?: string;
+  /** The rider's number, on the customer's side, while the rider has it. */
+  rider_phone?: string;
   removed?: OrderCardRemoved[];
   usual_minutes?: number;
   /** The person's side: delivered or collected, theirs to rate now. */
@@ -157,3 +159,13 @@ export function shownAsWords(r: Pick<PersonRating, "shown_as" | "business">): st
 
 /** The line under the business's row. */
 export const businessRowLine = (booking: boolean) => (booking ? "Their service and how they treated you" : "Their service, packing and delivery");
+
+/** The rider to call, on the customer's side while the rider has the
+ * order: their name (or "Your rider"), the number as given and its tel:
+ * link; null with no number to dial. */
+export function riderCall(o: Pick<OrderCardLive, "rider" | "rider_phone">): { name: string; phone: string; href: string } | null {
+  const phone = o.rider_phone?.trim() ?? "";
+  const digits = phone.replace(/[^\d+]/g, "");
+  if (!/\d{3,}/.test(digits)) return null;
+  return { name: o.rider?.trim() || "Your rider", phone, href: `tel:${digits}` };
+}

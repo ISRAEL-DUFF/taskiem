@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../kit/api_image.dart' show NetImage;
 import '../kit/icon.dart';
+import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show tkTabular;
 import '../kit/stars.dart' show TkStars, tkStarCount;
 import '../kit/timeline.dart' show TkStageBar;
@@ -155,8 +156,11 @@ String? orderPaidWords(CustomerCard c) {
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated, this.onCallRider});
   final CustomerCard card;
+
+  /// An order's rider rung (the person's side, OrderLiveView.onCallRider).
+  final ValueChanged<String>? onCallRider;
 
   /// An order card's Rate your order (the person's side, where its order
   /// says `can_rate`): the rate sheet.
@@ -248,7 +252,7 @@ class DoorCard extends StatelessWidget {
             const SizedBox(height: 8),
             CardProgress(steps: deliverySteps, step: deliveryStep(d)),
           ],
-          if (o != null) OrderLiveView(order: o, reference: ref, rated: rated, onRate: onRate),
+          if (o != null) OrderLiveView(order: o, reference: ref, rated: rated, onRate: onRate, onCallRider: onCallRider),
           if (inv != null) CardInvoicedRow(invoice: inv, onTap: onInvoice),
           // An order's or a delivery's way to it is the app's card foot
           // (View order ›, under a hairline); any other a button.
@@ -293,13 +297,18 @@ class DoorCard extends StatelessWidget {
 /// under it with the one it is at bold (none once it did not go ahead);
 /// then where it is in words, each item taken off with what goes back, how
 /// long the place's orders usually take, and on the person's side Rate
-/// your order once it is theirs to rate, or "You rated it" with the stars.
+/// your order once it is theirs to rate, or "You rated it" with the stars;
+/// while a rider has it, Call beside "On the way with Bayo" (the person's
+/// side, `rider_phone`).
 class OrderLiveView extends StatelessWidget {
-  const OrderLiveView({super.key, required this.order, this.reference = '', this.rated, this.onRate});
+  const OrderLiveView({super.key, required this.order, this.reference = '', this.rated, this.onRate, this.onCallRider});
   final OrderCardLive order;
   final String reference;
   final CustomerCardRated? rated;
   final VoidCallback? onRate;
+
+  /// Rings the rider's number; null on the business's side (no Call).
+  final ValueChanged<String>? onCallRider;
 
   @override
   Widget build(BuildContext context) {
@@ -307,8 +316,10 @@ class OrderLiveView extends StatelessWidget {
     final o = order;
     final steps = o.steps ?? const <OrderCardLiveStepsItem>[];
     final now = steps.indexWhere((s) => s.now == true);
+    final phone = (o.riderPhone ?? '').trim();
+    final call = onCallRider != null && phone.isNotEmpty && !phone.contains('•') ? onCallRider : null;
     final notes = [
-      if ((o.line ?? '').isNotEmpty) o.line!,
+      if ((o.line ?? '').isNotEmpty && call == null) o.line!,
       for (final r in o.removed ?? const <OrderCardLiveRemovedItem>[]) removedWords(r),
       if ((o.usualMinutes ?? 0) > 0) 'Usually ready in about ${usualWords(o.usualMinutes!)}',
     ];
@@ -330,7 +341,20 @@ class OrderLiveView extends StatelessWidget {
             ].join('. '),
           ),
         ],
-        if (notes.isNotEmpty) const SizedBox(height: 8),
+        if (notes.isNotEmpty || call != null) const SizedBox(height: 8),
+        // Where it is, with Call at its end while the rider has it.
+        if (call != null)
+          Row(
+            children: [
+              Expanded(child: Text((o.line ?? '').isEmpty ? 'With your rider' : o.line!, style: note)),
+              const SizedBox(width: 8),
+              TkTextButton(
+                label: 'Call',
+                semantics: 'Call ${(o.rider ?? '').isEmpty ? 'the rider' : o.rider!}, your rider, on $phone',
+                onTap: () => call(phone),
+              ),
+            ],
+          ),
         for (final w in notes) Text(w, style: note),
         if (given != null)
           Padding(
@@ -478,7 +502,12 @@ class DoorBubble extends StatelessWidget {
     this.onRateOrder,
     this.claim,
     this.onDeclare,
+    this.onCallRider,
   });
+
+  /// An order card's Call beside "On the way with Bayo" (the person's side
+  /// only, where the card gives `rider_phone`): rings the number.
+  final ValueChanged<String>? onCallRider;
 
   /// A claim card's view (claims.dart), drawn by the side reading it.
   final Widget? claim;
@@ -583,7 +612,7 @@ class DoorBubble extends StatelessWidget {
                 else if (c.type == 'claim' && claim != null)
                   claim!
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null, onCallRider: onCallRider),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
@@ -733,16 +762,48 @@ class LineMark extends StatelessWidget {
 /// sent to the person to confirm, while it waits on their yes (the
 /// founder's New order demo; api/order_buttons.go): as WhatsApp's reply
 /// buttons, the order's own words above them. Confirm and pay, where
-/// offered, is the main step; [onConfirm] is told which was pressed.
+/// offered, is the main step; [onConfirm] is told which was pressed. A
+/// pickup from a business with several shops (phase 7, `confirm.places`):
+/// a button for each shop in their place (the message above asks "Which
+/// shop will you pick up from?"), each the person's yes collected there
+/// ([onPlace]).
 class OrderConfirmButtons extends StatelessWidget {
-  const OrderConfirmButtons({super.key, required this.confirm, required this.onConfirm, this.busy = false});
+  const OrderConfirmButtons({super.key, required this.confirm, required this.onConfirm, this.onPlace, this.busy = false});
   final PersonMessageConfirm confirm;
   final void Function(bool pay) onConfirm;
+  final ValueChanged<PersonMessageConfirmPlacesItem>? onPlace;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final pay = (confirm.payButton ?? '').isNotEmpty;
+    final places = onPlace == null ? const <PersonMessageConfirmPlacesItem>[] : confirm.places ?? const [];
+    if (places.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CardActionRows(
+                children: [
+                  for (final p in places)
+                    CardButton(
+                      label: p.name,
+                      lines: 2,
+                      semantics: 'Confirm the order, picked up at ${p.name}${(p.address ?? '').trim().isEmpty ? '' : ', ${p.address!.trim()}'}',
+                      busy: busy,
+                      onTap: () => onPlace!(p),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: ConstrainedBox(

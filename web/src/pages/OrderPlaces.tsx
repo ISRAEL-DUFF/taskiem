@@ -5,7 +5,7 @@
 // whether it accepts by itself and shows the usual wait, and closes it;
 // Staff by place chooses the places each member works. The words and what
 // is sent are in lib/orderPlaces.ts.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -17,12 +17,15 @@ import {
   areasLine,
   closeLine,
   hoursShort,
+  movePlaceInOrder,
+  orderedLine,
   placeBody,
   placeForm,
   placeLine,
   placeName,
   placePage,
   placeProblem,
+  placesInOrder,
   routeLine,
   staffAt,
   staffBody,
@@ -43,15 +46,60 @@ type PlacesAnswer = { places: OrderPlace[] };
 const loadStaff = () => get<{ staff: OrderStaff[] }>(STAFF_PATH).then((r) => r.staff ?? []);
 
 /** Settings › Places, on the Orders settings page: each place with its
- * address, whether customers collect there, its areas and staff. */
-export function PlacesSection({ places }: { places: OrderPlace[] }) {
+ * address, whether customers collect there, its areas and staff. With two
+ * or more, Put in order turns the list into rows with Up and Down (an
+ * area two places serve goes to the first): each move is saved at once
+ * (PUT /v1/order-places {order}). */
+export function PlacesSection({
+  places,
+  setPlaces,
+  onNotice,
+}: {
+  places: OrderPlace[];
+  setPlaces?: (f: (cur: OrderPlace[]) => OrderPlace[]) => void;
+  onNotice?: (line: string) => void;
+}) {
   const staff = useLoad(() => loadStaff().catch(() => null), []);
   const base = useId();
+  const [ordering, setOrdering] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const canOrder = !!setPlaces && places.length > 1;
+  // The place just moved keeps the focus: its same button, else (now at
+  // an end) its other one.
+  const refocus = useRef<{ id: string; by: -1 | 1 } | null>(null);
+  useEffect(() => {
+    const f = refocus.current;
+    if (busy || !f) return;
+    refocus.current = null;
+    const mine = [...document.querySelectorAll<HTMLButtonElement>("[data-move]")].filter((b) => b.dataset.move === f.id && !b.disabled);
+    (mine.find((b) => b.dataset.by === String(f.by)) ?? mine[0])?.focus();
+  }, [busy, places]);
+  const move = async (p: OrderPlace, by: -1 | 1) => {
+    if (!setPlaces || busy) return;
+    const was = places.map((x) => x.id);
+    const order = movePlaceInOrder(was, p.id, by);
+    if (order === was) return;
+    setBusy(true);
+    setError(undefined);
+    setPlaces((cur) => placesInOrder(cur, order));
+    try {
+      const got = await put<PlacesAnswer>(PLACES_PATH, { order });
+      if (got?.places) setPlaces(() => got.places);
+      onNotice?.(orderedLine(p, by));
+      refocus.current = { id: p.id, by };
+    } catch (e) {
+      setPlaces((cur) => placesInOrder(cur, was));
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section className="card" aria-labelledby={`${base}-h`} data-testid="os-places">
       <h2 id={`${base}-h`}>Places</h2>
       <p className="hint">Where you make and hand over orders</p>
-      {places.length > 0 && (
+      {places.length > 0 && !ordering && (
         <Items label="Places">
           {places.map((p) => (
             <Item
@@ -71,14 +119,49 @@ export function PlacesSection({ places }: { places: OrderPlace[] }) {
           ))}
         </Items>
       )}
-      {places.length > 1 && <p className="hint op-route">{routeLine(places)}</p>}
-      <Items label="More about places">
-        <Item to={STAFF_PAGE} icon="members" title="Staff by place" sub="Who sees which place's orders" testid="os-staff-link" />
-      </Items>
+      {ordering && (
+        <Items label="Places in order">
+          {places.map((p, i) => (
+            <Row
+              key={p.id}
+              icon="store"
+              title={
+                <>
+                  {i + 1}. {placeName(p)}
+                  {p.main && <span className="badge ok op-main">Main</span>}
+                </>
+              }
+              sub={<span className="sub">{areasLine(p)}</span>}
+              testid="os-place-order"
+            >
+              <button type="button" className="small" data-move={p.id} data-by={-1} disabled={busy || i === 0} onClick={() => void move(p, -1)}>
+                Up<span className="sr-only"> {placeName(p)}</span>
+              </button>
+              <button type="button" className="small" data-move={p.id} data-by={1} disabled={busy || i === places.length - 1} onClick={() => void move(p, 1)}>
+                Down<span className="sr-only"> {placeName(p)}</span>
+              </button>
+            </Row>
+          ))}
+        </Items>
+      )}
+      <ErrorBox error={error} />
+      {places.length > 1 && <p className="hint op-route">{ordering ? "An area two places serve goes to the first of them." : routeLine(places)}</p>}
+      {!ordering && (
+        <Items label="More about places">
+          <Item to={STAFF_PAGE} icon="members" title="Staff by place" sub="Who sees which place's orders" testid="os-staff-link" />
+        </Items>
+      )}
       <div className="row-actions">
-        <Link className="button" to={NEW_PLACE} data-testid="os-add-place">
-          Add a place
-        </Link>
+        {!ordering && (
+          <Link className="button" to={NEW_PLACE} data-testid="os-add-place">
+            Add a place
+          </Link>
+        )}
+        {canOrder && (
+          <button type="button" disabled={busy} onClick={() => setOrdering((o) => !o)} data-testid="os-order-places">
+            {ordering ? "Done" : "Put in order"}
+          </button>
+        )}
       </div>
     </section>
   );

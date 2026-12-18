@@ -134,8 +134,12 @@ TkListRow itemOrderRow(Map<String, dynamic> o, String name, {VoidCallback? onTap
 
 /// How an item is sold, on its page (the product's form), for those who
 /// work the orders: the choice of four (changed by those who run the
-/// shop), its limit with what is sold today, and We're out for today.
-/// Each change is saved at once. Hidden where the server has none of it.
+/// shop), its limit with what is sold today, what was made today (made
+/// daily), and We're out for today or Back on sale today. Each change is
+/// saved at once. Hidden where the server has none of it. With two or more
+/// of the person's places in its day (`today`, theirs only, their first
+/// first; phase 7), a place chip says which place out, back on sale and
+/// made act at (`place_id`), the first until another is picked.
 class HowItIsSold extends StatefulWidget {
   const HowItIsSold({super.key, required this.auth, required this.id, required this.name});
   final Auth auth;
@@ -150,6 +154,9 @@ class _HowItIsSoldState extends State<HowItIsSold> {
   Map<String, dynamic>? _k;
   List<Map<String, dynamic>> _places = const [];
   bool _busy = false;
+
+  /// The place picked on the place chip (null: today's first).
+  String? _picked;
 
   Auth get _auth => widget.auth;
   bool get _sets => _auth.can('storefront.manage');
@@ -192,7 +199,29 @@ class _HowItIsSoldState extends State<HowItIsSold> {
 
   Map<String, dynamic> _day(String place) => _today.where((d) => d['place_id'] == place).firstOrNull ?? const {};
 
-  bool get _out => _day(_main)['out'] == true;
+  /// The place out, back on sale and made act at: the one picked while it
+  /// is still in today's, else today's first (the person's first place),
+  /// else the main one.
+  String get _at {
+    final picked = _picked;
+    if (picked != null && _today.any((d) => d['place_id'] == picked)) return picked;
+    final first = _str(_today.firstOrNull?['place_id']);
+    return first.isNotEmpty ? first : _main;
+  }
+
+  /// Whether the place is chosen: two or more of the person's places.
+  bool get _choosing => _today.length > 1;
+
+  /// A place's name, from the settings ('' when not known).
+  String _name(String id) => _str(_places.where((p) => _str(p['id']) == id).firstOrNull?['name']);
+
+  /// The place named where the business has several ('' with one).
+  String get _atName => _places.length > 1 ? _name(_at) : '';
+
+  /// The place sent with out, back on sale and made: only when chosen.
+  String? get _sendPlace => _choosing && _at.isNotEmpty ? _at : null;
+
+  bool get _out => _day(_at)['out'] == true;
 
   Map<String, int> get _limits => {for (final e in _map(_k?['limits']).entries) e.key: _int(e.value)};
 
@@ -239,10 +268,10 @@ class _HowItIsSoldState extends State<HowItIsSold> {
 
   /// We're out for today: its sheet; done, what it did in the toast.
   Future<void> _markOut() async {
-    // With several places it is out at the main one (the server acts there).
-    final main = _places.where((p) => p['main'] == true).firstOrNull;
-    final place = _places.length > 1 && main != null ? _str(main['name']) : null;
-    final r = await showTkSheet<Map<String, dynamic>>(context, (_) => ItemOutSheet(auth: _auth, id: widget.id, name: widget.name, place: place));
+    // With several places it is out at the one shown (the person's first,
+    // or the one picked); the sheet names it.
+    final place = _atName.isEmpty ? null : _atName;
+    final r = await showTkSheet<Map<String, dynamic>>(context, (_) => ItemOutSheet(auth: _auth, id: widget.id, name: widget.name, place: place, placeId: _sendPlace));
     if (r == null || !mounted) return;
     final hand = _int(r['refund_hand_kobo']);
     final done = outDoneWords(widget.name, r);
@@ -260,14 +289,58 @@ class _HowItIsSoldState extends State<HowItIsSold> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _auth.transport.send('DELETE', '${_item(widget.id)}/out');
-      if (mounted) showTkToast(context, '${widget.name} is on sale again today');
+      final at = _sendPlace;
+      await _auth.transport.send('DELETE', '${_item(widget.id)}/out', query: {'place': ?at});
+      if (mounted) showTkToast(context, '${widget.name} is on sale again today${at == null || _atName.isEmpty ? '' : ' at $_atName'}');
       await _load();
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// What was made today at the place, corrected on its sheet: the count
+  /// read again just before, so the change sent is from the count as it is.
+  Future<void> _madeToday() async {
+    if (_busy) return;
+    final at = _sendPlace;
+    final n = await showTkSheet<int>(
+      context,
+      (_) => CountSheet(title: _atName.isEmpty ? 'Made today' : 'Made today at $_atName', label: widget.name, value: _int(_day(_at)['made'])),
+    );
+    if (n == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = _map(await _auth.transport.send('GET', '${_item(widget.id)}/kind'));
+      if (!mounted) return;
+      setState(() => _k = r);
+      final now = _int(_day(_at)['made']);
+      if (n != now) {
+        final got = _map(await _auth.transport.send('POST', '${_item(widget.id)}/made', body: {'add': n - now, 'place_id': ?at}));
+        if (!mounted) return;
+        showTkToast(context, '${widget.name}: ${_int(got['made'])} made today${_atName.isEmpty ? '' : ' at $_atName'}');
+      } else {
+        showTkToast(context, '${widget.name}: $now made today');
+      }
+      await _load();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// The place chip tapped: the person's places in today's.
+  Future<void> _choosePlace() async {
+    final pick = await pickOrderPlace(
+      context,
+      places: [
+        for (final d in _today) {'id': _str(d['place_id']), 'name': _name(_str(d['place_id'])).isEmpty ? 'A place' : _name(_str(d['place_id']))},
+      ],
+      now: _at,
+    );
+    if (pick != null && mounted) setState(() => _picked = pick);
   }
 
   @override
@@ -277,6 +350,8 @@ class _HowItIsSoldState extends State<HowItIsSold> {
     final kind = _str(k['kind']);
     final several = _places.length > 1;
     final main = _main;
+    final at = _at;
+    final atName = _atName;
     Widget choice((String, String, String, String) c) => Semantics(
       checked: kind == c.$1,
       child: TkListRow(
@@ -329,7 +404,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
               TkListRow(
                 key: const ValueKey('cap'),
                 title: 'Most a day',
-                sub: capTodayLine(_int(_day(main)['sold']), _int(k['day_cap']), out: _out),
+                sub: capTodayLine(_int(_day(at)['sold']), _int(k['day_cap']), out: _out),
                 subLines: 2,
                 icon: 'b-gauge',
                 amount: _int(k['day_cap']) > 0 ? '${_int(k['day_cap'])}' : 'None',
@@ -341,6 +416,32 @@ class _HowItIsSoldState extends State<HowItIsSold> {
           ),
         ],
         const SizedBox(height: 12),
+        // Two or more of the person's places: which one out, back on sale
+        // and made act at.
+        if (_choosing && atName.isNotEmpty) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkPickChip(words: 'Place: $atName', said: 'Place: $atName. Change the place', onTap: () => unawaited(_choosePlace())),
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (kind == 'daily') ...[
+          TkFormGroup(
+            children: [
+              TkListRow(
+                key: const ValueKey('made today'),
+                title: atName.isEmpty ? 'Made today' : 'Made today at $atName',
+                titleLines: 2,
+                icon: 'b-check',
+                amount: '${_int(_day(at)['made'])}',
+                chevron: false,
+                semanticsLabel: 'Made today${atName.isEmpty ? '' : ' at $atName'}: ${_int(_day(at)['made'])}. Change it',
+                onTap: _busy ? null : () => unawaited(_madeToday()),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
         Align(
           alignment: Alignment.centerLeft,
           // As the form's own buttons (Sizes and colours' Set up).
@@ -400,14 +501,16 @@ class _CountSheetState extends State<CountSheet> {
 /// the orders kept (told who can take it off them). Remove and Decline
 /// send what was shown (`expect_count`, `expect_refund_kobo`): changed
 /// meanwhile, the server refuses (409) and the sheet reads the orders
-/// again and says so. [place] names the place it is out at (with several;
-/// the main place). Gives back what the server did.
+/// again and says so. [place] names the place it is out at (with several);
+/// [placeId] is that place, sent (its orders read there, out there) when
+/// the person chose it among theirs. Gives back what the server did.
 class ItemOutSheet extends StatefulWidget {
-  const ItemOutSheet({super.key, required this.auth, required this.id, required this.name, this.place});
+  const ItemOutSheet({super.key, required this.auth, required this.id, required this.name, this.place, this.placeId});
   final Auth auth;
   final String id;
   final String name;
   final String? place;
+  final String? placeId;
 
   @override
   State<ItemOutSheet> createState() => _ItemOutSheetState();
@@ -434,7 +537,7 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
   Future<void> _load() async {
     if (_error != null) setState(() => _error = null);
     try {
-      final r = _map(await widget.auth.transport.send('GET', '${_item(widget.id)}/orders'));
+      final r = _map(await widget.auth.transport.send('GET', '${_item(widget.id)}/orders', query: {'place': ?widget.placeId}));
       if (mounted) setState(() => (_r = r, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => (_r = null, _error = errorWords(e)));
@@ -460,6 +563,7 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
     try {
       final body = {
         'orders': how,
+        'place_id': ?widget.placeId,
         // What the person was shown: changed meanwhile, the server refuses.
         if (how != 'keep' && r != null) ...{'expect_count': r['count'] is num ? _int(r['count']) : n, 'expect_refund_kobo': _int(r['refund_kobo'])},
       };
@@ -633,6 +737,9 @@ String madeLine(Map<String, dynamic> it) {
   ].join(' · ');
 }
 
+/// To make today under All places: made is recorded at one place.
+const toMakeAllLine = 'Pick a place to record what was made.';
+
 /// "Next: K••• · P-ABC123", the first of the next jobs.
 String nextLine(Map<String, dynamic> it) {
   final next = _maps(it['next']).firstOrNull;
@@ -646,7 +753,10 @@ String nextLine(Map<String, dynamic> it) {
 /// many are left. Read again every 15 seconds while open. With two or
 /// more places the person works, a place chip under the head (phase 7):
 /// the server's place first (`place_id`: theirs, or the main one), then
-/// the one picked, whose counts +10 made adds to.
+/// the one picked, whose counts +10 made adds to; or All places
+/// (`?place=all`, the counts of every place they work added up), where
+/// nothing made is recorded (made is counted at one place): a line says
+/// to pick a place for that.
 class ToMakePage extends StatefulWidget {
   const ToMakePage({super.key, required this.auth});
   final Auth auth;
@@ -662,8 +772,14 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
   /// The places the person works (settings' `my_places`; absent, all).
   List<String>? _mine;
 
-  /// The place shown: the server's until one is picked.
+  /// The place shown: the server's until one is picked; [allPlaces] for
+  /// every place the person works, together.
   String _place = '';
+
+  /// The place chip's All places, as asked of the server (`?place=all`).
+  static const allPlaces = 'all';
+
+  bool get _all => _place == allPlaces;
   String? _error;
   final _adding = <String>{};
 
@@ -695,7 +811,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
           setState(() {
             _items = _maps(r['items']);
             _error = null;
-            if (_place.isEmpty) _place = _str(r['place_id']);
+            if (_place.isEmpty) _place = r['all'] == true ? allPlaces : _str(r['place_id']);
           });
         } on Object catch (e) {
           if (mounted && _items == null) setState(() => _error = errorWords(e));
@@ -716,7 +832,8 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
   /// +10 made, or a count corrected: the new count from the server.
   Future<void> _made(Map<String, dynamic> it, int add) async {
     final id = _str(it['product_id']);
-    if (add == 0 || !_adding.add(id)) return;
+    // Made is counted at one place: never under All places.
+    if (add == 0 || _all || !_adding.add(id)) return;
     setState(() {});
     try {
       final r = _map(await _auth.transport.send('POST', '${_item(id)}/made', body: {'add': add, if (_place.isNotEmpty) 'place_id': _place}));
@@ -742,6 +859,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
   /// since the sheet opened), and the server's count shown.
   Future<void> _correct(Map<String, dynamic> it) async {
     final id = _str(it['product_id']);
+    if (_all) return;
     final n = await showTkSheet<int>(context, (_) => CountSheet(title: 'Made today', label: _str(it['name']), value: _int(it['made'])));
     if (n == null || !mounted || !_adding.add(id)) return;
     setState(() {});
@@ -777,11 +895,14 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     final whole = [limit, sold, made, 1].reduce((a, b) => a > b ? a : b);
     final id = _str(it['product_id']);
     final big = MediaQuery.textScalerOf(context).scale(10) > 13;
-    final add = TkSmallButton(
-      label: '+10 made',
-      semantics: '10 more $name made',
-      onPressed: _adding.contains(id) ? null : () => unawaited(_made(it, 10)),
-    );
+    // Under All places nothing made is recorded: no +10, no correction.
+    final add = _all
+        ? null
+        : TkSmallButton(
+            label: '+10 made',
+            semantics: '10 more $name made',
+            onPressed: _adding.contains(id) ? null : () => unawaited(_made(it, 10)),
+          );
     return TkListRow(
       key: ValueKey('make $id'),
       title: name,
@@ -793,8 +914,8 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
       level: (made > sold ? sold : made) / whole,
       levelAfter: _int(it['to_make']) / whole,
       levelColor: look.accent,
-      semanticsLabel: 'Correct how many $name were made',
-      onTap: () => unawaited(_correct(it)),
+      semanticsLabel: _all ? null : 'Correct how many $name were made',
+      onTap: _all ? null : () => unawaited(_correct(it)),
       // At large text beside the words it would squeeze them: under them.
       trailing: big ? null : add,
       foot: big ? add : null,
@@ -827,10 +948,12 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     amount: it['left'] == null ? null : '${_int(it['left'])} left',
   );
 
-  /// The place chip tapped: the person's places.
+  /// The place chip tapped: All places, then the person's places.
   Future<void> _choosePlace() async {
-    final pick = await pickOrderPlace(context, places: _picks, now: _place);
-    if (pick == null || pick == _place || !mounted) return;
+    final got = await pickOrderPlace(context, places: _picks, now: _all ? '' : _place, all: true);
+    if (got == null || !mounted) return;
+    final pick = got.isEmpty ? allPlaces : got;
+    if (pick == _place) return;
     setState(() => (_place = pick, _items = null, _error = null));
     await _load();
   }
@@ -840,6 +963,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     final items = _items;
     final picks = _picks;
     final shown = _places.where((p) => _str(p['id']) == _place).firstOrNull ?? _places.where((p) => p['main'] == true).firstOrNull;
+    final chip = _all ? 'All places' : _str(shown?['name']);
     List<Map<String, dynamic>> of(String kind) => [
       for (final it in items ?? const <Map<String, dynamic>>[])
         if (it['kind'] == kind) it,
@@ -848,9 +972,9 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     return TkPageScreen(
       title: 'To make today',
       sub: _places.length > 1 && picks.length < 2 && shown != null ? _str(shown['name']) : null,
-      under: picks.length < 2 || shown == null
+      under: picks.length < 2 || (shown == null && !_all)
           ? null
-          : TkPickChip(words: 'Place: ${_str(shown['name'])}', said: 'Place: ${_str(shown['name'])}. Change the place', onTap: () => unawaited(_choosePlace())),
+          : TkPickChip(words: 'Place: $chip', said: 'Place: $chip. Change the place', onTap: () => unawaited(_choosePlace())),
       backLabel: 'Back to Orders',
       onRefresh: _load,
       children: [
@@ -858,6 +982,11 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
         if (items == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading what to make…'),
         if (items != null && items.isEmpty) const TkSection(empty: 'Nothing to make today yet', children: []),
         if (daily.isNotEmpty) TkSection(title: 'Made daily', children: [for (final it in daily) _daily(it)]),
+        if (daily.isNotEmpty && _all)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(toMakeAllLine, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
+          ),
         if (toOrder.isNotEmpty) TkSection(title: 'Made to order', children: [for (final it in toOrder) _toOrder(it)]),
         if (counted.isNotEmpty) TkSection(title: 'Counted stock', children: [for (final it in counted) _counted(it)]),
         if (other.isNotEmpty) TkSection(title: 'Not limited', children: [for (final it in other) _counted(it)]),

@@ -3568,8 +3568,6 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
   .oq { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .oq-side { position: static; gap: 10px; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .oq-side > nav { min-width: 0; max-width: 100%; }
-  .oq-places { display: flex; align-items: center; gap: 8px; }
-  .oq-places h2 { margin: 0; white-space: nowrap; }
   .oq-stages { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
   .oq-stages li { flex: none; }
   .oq-stages button { width: auto; min-height: 36px; border-radius: 999px; background: var(--panel); box-shadow: 0 0 0 1px var(--border); }

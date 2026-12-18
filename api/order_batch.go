@@ -568,35 +568,46 @@ func (s *Server) approvalOpen(ctx context.Context, tenant, run uuid.UUID, step s
 // tellReady tells a customer their order is ready, as "order <ref>
 // ready" in chat does: the business's name and the reference.
 func (s *Server) tellReady(ctx context.Context, tenant uuid.UUID, ref string) {
-	var name, place string
+	var name string
 	_ = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-		// A pickup from a business with several places names where
-		// (phase 7): "Lekki shop, 4 Admiralty Way".
-		if err := tx.QueryRow(ctx, `SELECT concat_ws(', ', NULLIF(b.name, ''), NULLIF(b.address, '')) FROM storefront_orders o
-			JOIN business_places b ON b.tenant_id = o.tenant_id AND b.id = o.place_id
-			WHERE o.tenant_id = $1 AND o.reference = $2 AND o.fulfilment = 'pickup'
-			  AND (SELECT count(*) FROM business_places x WHERE x.tenant_id = $1 AND x.retired_at IS NULL) > 1`, tenant, ref).Scan(&place); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
 		if sf, err := storefront.Get(ctx, tx, tenant); err == nil && sf.Draft.Name != "" {
 			name = sf.Draft.Name
 			return nil
 		}
 		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name)
 	})
-	l := s.Orders.CustomerLanguage(ctx, tenant)
-	text := tr(l, "customer.order_ready", "name", name, "reference", ref)
-	if place != "" {
-		text = tr(l, "customer.order_ready_at", "name", name, "reference", ref, "place", place)
-	}
+	text := s.readyWords(ctx, tenant, ref, name)
 	if _, err := s.Orders.NotifyStep(ctx, tenant, ref, storefront.StepReady, text, "", "ready:"+ref); err != nil {
 		s.Logger.Warn("orders: telling a customer their order is ready", "tenant", tenant, "reference", ref, "err", err)
 	}
 }
 
+// readyWords is "your order is ready" to its customer, in the business's
+// language for them: a pickup from a business with several places names
+// where (phase 7), "Lekki shop, 4 Admiralty Way".
+func (s *Server) readyWords(ctx context.Context, tenant uuid.UUID, ref, name string) string {
+	var place string
+	_ = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT concat_ws(', ', NULLIF(b.name, ''), NULLIF(b.address, '')) FROM storefront_orders o
+			JOIN business_places b ON b.tenant_id = o.tenant_id AND b.id = o.place_id
+			WHERE o.tenant_id = $1 AND o.reference = $2 AND o.fulfilment = 'pickup'
+			  AND (SELECT count(*) FROM business_places x WHERE x.tenant_id = $1 AND x.retired_at IS NULL) > 1`, tenant, ref).Scan(&place)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	l := s.Orders.CustomerLanguage(ctx, tenant)
+	if place != "" {
+		return tr(l, "customer.order_ready_at", "name", name, "reference", ref, "place", place)
+	}
+	return tr(l, "customer.order_ready", "name", name, "reference", ref)
+}
+
 // tellMoved tells a customer their order moved on, where that is a step
 // they hear of (storefront.StepTold): ready, and on its way when no rider
-// has it (a rider's taps tell their own, with the rider's name).
+// has it or is offered it (a rider's taps tell their own, with the rider's
+// name and number). Either way "on its way" is told once (its step key).
 func (s *Server) tellMoved(ctx context.Context, tenant uuid.UUID, ref, stage string) {
 	var kind string
 	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
@@ -611,7 +622,7 @@ func (s *Server) tellMoved(ctx context.Context, tenant uuid.UUID, ref, stage str
 		var rider bool
 		_ = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries d JOIN storefront_orders o ON o.id = d.order_id
-				WHERE o.tenant_id = $1 AND o.reference = $2 AND d.status IN ('accepted', 'picked_up', 'arrived', 'delivered'))`, tenant, ref).Scan(&rider)
+				WHERE o.tenant_id = $1 AND o.reference = $2 AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))`, tenant, ref).Scan(&rider)
 		})
 		if rider {
 			return

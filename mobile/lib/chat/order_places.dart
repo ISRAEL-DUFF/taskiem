@@ -1,6 +1,8 @@
 // Places (a busy day, phase 7; the founder's drawing "Places for businesses
 // with several", 17 December 2026): the business's branches and pickup
-// points, from Orders settings. The list (each place's address, whether
+// points, from Orders settings. The list, in its order (the first serves
+// an area two serve; Reorder puts it in order with up and down, the main
+// place too: PUT /v1/order-places {order}) (each place's address, whether
 // customers collect there, the delivery areas it serves and how many work
 // there; Main on the main place; where a new order goes; Staff by place;
 // Add a place), a place's own page (its name and address, Customers can
@@ -109,12 +111,47 @@ class _PlacesPageState extends State<PlacesPage> {
   List<Map<String, dynamic>>? _staff;
   String? _error;
 
+  /// Reorder: the places as moved so far (null: not reordering).
+  List<Map<String, dynamic>>? _order;
+  bool _saving = false;
+
   Auth get _auth => widget.auth;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  /// One place moved up ([by] -1) or down (1) in the order being made.
+  void _move(int i, int by) {
+    final list = [...?_order];
+    final j = i + by;
+    if (j < 0 || j >= list.length) return;
+    final p = list.removeAt(i);
+    list.insert(j, p);
+    setState(() => _order = list);
+  }
+
+  /// Done: the order saved (when it changed), the server's places shown.
+  Future<void> _saveOrder() async {
+    final order = _order;
+    final before = _places ?? const <Map<String, dynamic>>[];
+    if (order == null || _saving) return;
+    final ids = [for (final p in order) _str(p['id'])];
+    if (ids.join(',') == [for (final p in before) _str(p['id'])].join(',')) return setState(() => _order = null);
+    setState(() => _saving = true);
+    try {
+      final r = _map(await _auth.transport.send('PUT', orderPlacesApi, body: {'order': ids}));
+      if (!mounted) return;
+      final fresh = _maps(r['places']);
+      setState(() => (_places = fresh.isEmpty ? order : fresh, _order = null));
+      showTkToast(context, 'Places put in order');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _load() async {
@@ -151,9 +188,11 @@ class _PlacesPageState extends State<PlacesPage> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final places = _places;
+    final order = _order;
+    final places = order ?? _places;
     final main = places == null ? null : mainPlace(places);
     final several = (places?.length ?? 0) > 1;
+    if (order != null) return _reorder(order);
     return TkPageScreen(
       title: 'Places',
       backLabel: 'Back to Orders settings',
@@ -166,6 +205,7 @@ class _PlacesPageState extends State<PlacesPage> {
           TkSection(
             title: 'Where you make and hand over orders',
             inset: 56,
+            trailing: several ? TkTextButton(label: 'Reorder', semantics: 'Put your places in order', onTap: () => setState(() => _order = [...places])) : null,
             children: [
               for (final p in places)
                 () {
@@ -190,7 +230,7 @@ class _PlacesPageState extends State<PlacesPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               child: Text(
-                'A new order goes to the place that serves the customer’s area, or to the pickup point they choose. Anything else goes to ${_str(main['name'])}.',
+                'A new order goes to the first place that serves the customer’s area, or to the pickup point they choose. Anything else goes to ${_str(main['name'])}.',
                 style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted),
               ),
             ),
@@ -213,9 +253,67 @@ class _PlacesPageState extends State<PlacesPage> {
       ],
     );
   }
+
+  /// Reorder: the places with up and down at each, the main place too;
+  /// Done saves the order, Cancel leaves it.
+  Widget _reorder(List<Map<String, dynamic>> order) {
+    void cancel() {
+      if (!_saving) setState(() => _order = null);
+    }
+
+    // Back (the head's or the phone's) leaves the order as it was.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) cancel();
+      },
+      child: TkPageScreen(
+      title: 'Reorder places',
+      backLabel: 'Back to Places',
+      onBack: cancel,
+      children: [
+        TkSection(
+          title: 'First serves an area first',
+          inset: 56,
+          children: [
+            for (final (i, p) in order.indexed)
+              TkListRow(
+                key: ValueKey('order ${_str(p['id'])}'),
+                title: _str(p['name']),
+                titleLines: 2,
+                sub: i == 0 ? 'First' : '${i + 1}${_nth(i + 1)}',
+                icon: 'b-store',
+                status: p['main'] == true ? 'Main' : null,
+                chevron: false,
+                merge: false,
+                trailing: TkUpDown(
+                  what: _str(p['name']),
+                  onUp: _saving || i == 0 ? null : () => _move(i, -1),
+                  onDown: _saving || i == order.length - 1 ? null : () => _move(i, 1),
+                ),
+              ),
+          ],
+        ),
+        TkCta(label: _saving ? 'Saving…' : 'Done', waits: false, onTap: _saving ? null : () => unawaited(_saveOrder())),
+        Center(child: TkTextButton(label: 'Cancel', semantics: 'Leave the order as it was', onTap: _saving ? null : cancel)),
+      ],
+    ),
+    );
+  }
 }
 
+/// "nd", "rd", "th" after a place's number in the order.
+String _nth(int n) => n % 100 >= 11 && n % 100 <= 13
+    ? 'th'
+    : switch (n % 10) {
+        1 => 'st',
+        2 => 'nd',
+        3 => 'rd',
+        _ => 'th',
+      };
+
 // --- a place ---
+
 
 /// A place's page, or a new place's ([place] null): its name and address,
 /// whether customers collect there, the delivery areas it serves and its
@@ -635,6 +733,114 @@ class _StaffPlacesSheetState extends State<StaffPlacesSheet> {
                 ),
               ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+// --- an order handed to another place ---
+
+/// Move to another place (phase 7): the business's places but the one the
+/// order is at ([now], '' when not known), each with its address; picked,
+/// POST /v1/orders/{reference}/place {place_id}, said in a toast. Gives
+/// the place it went to, or null (put away, or refused: said).
+Future<String?> moveOrderToPlace(BuildContext context, {required Auth auth, required String reference, required List<Map<String, dynamic>> places, String now = ''}) async {
+  final others = [
+    for (final p in places)
+      if (_str(p['id']) != now) p,
+  ];
+  if (others.isEmpty) return null;
+  final pick = await pickOneOf(
+    context,
+    title: 'Move to another place',
+    // Places to take it to, not a setting: an icon each, no ticks.
+    icon: 'b-store',
+    choices: [for (final p in others) (_str(p['id']), _str(p['name']), _str(p['address']).trim())],
+  );
+  if (pick == null || !context.mounted) return null;
+  final name = _str(others.where((p) => _str(p['id']) == pick).firstOrNull?['name']);
+  try {
+    await auth.transport.send('POST', '/v1/orders/${Uri.encodeComponent(reference)}/place', body: {'place_id': pick});
+    if (context.mounted) showTkToast(context, 'Moved $reference to $name');
+    return pick;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, errorWords(e), error: true);
+    return null;
+  }
+}
+
+/// On an open order's own page, for a business with two or more places:
+/// where it is (when known) and Move to another place. The places are read
+/// from Orders settings; with one, nothing shows. [onMoved] is told after
+/// a move (the page reads the order again).
+class OrderPlaceRow extends StatefulWidget {
+  const OrderPlaceRow({super.key, required this.auth, required this.reference, this.placeId = '', this.onMoved});
+  final Auth auth;
+  final String reference;
+
+  /// The place it is at, as the queue's row said ('' when not known).
+  final String placeId;
+  final VoidCallback? onMoved;
+
+  @override
+  State<OrderPlaceRow> createState() => _OrderPlaceRowState();
+}
+
+class _OrderPlaceRowState extends State<OrderPlaceRow> {
+  List<Map<String, dynamic>> _places = const [];
+  late String _at = widget.placeId;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(OrderPlaceRow old) {
+    super.didUpdateWidget(old);
+    // The order read again: where it is now, as the server says.
+    if (widget.placeId != old.placeId && widget.placeId.isNotEmpty) _at = widget.placeId;
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = _map(await widget.auth.transport.send('GET', '/v1/order-settings'));
+      if (mounted) setState(() => _places = _maps(r['places']));
+    } on Object catch (_) {
+      // No places read: no row.
+    }
+  }
+
+  Future<void> _move() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final to = await moveOrderToPlace(context, auth: widget.auth, reference: widget.reference, places: _places, now: _at);
+    if (!mounted) return;
+    setState(() => (_busy = false, _at = to ?? _at));
+    if (to != null) widget.onMoved?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_places.length < 2) return const SizedBox.shrink();
+    final name = _str(_places.where((p) => _str(p['id']) == _at).firstOrNull?['name']);
+    return TkSection(
+      inset: 56,
+      children: [
+        TkListRow(
+          key: const ValueKey('order place'),
+          title: 'Move to another place',
+          titleLines: 2,
+          sub: name.isEmpty ? '' : 'Now at $name',
+          subLines: 2,
+          icon: 'b-store',
+          square: TkLook.of(context).teal,
+          chevron: false,
+          semanticsLabel: 'Move order ${widget.reference} to another place${name.isEmpty ? '' : ', now at $name'}',
+          onTap: _busy ? null : () => unawaited(_move()),
         ),
       ],
     );

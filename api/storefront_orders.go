@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -149,7 +150,16 @@ func (s *Server) listStorefrontOrders(w http.ResponseWriter, r *http.Request) {
 			front = &id
 		}
 		list, err = s.Orders.ListOrdersOn(r.Context(), tx, principalFrom(r.Context()).TenantID, front, r.URL.Query().Get("status"), r.URL.Query().Get("kind"), limit)
-		return err
+		if err != nil {
+			return err
+		}
+		// One limited to places lists their places' orders (phase 7).
+		mine, err := myPlacesTx(r.Context(), tx, principalFrom(r.Context()))
+		if err != nil || mine == nil {
+			return err
+		}
+		list = slices.DeleteFunc(list, func(o storefront.Order) bool { return o.PlaceID != uuid.Nil && !slices.Contains(mine, o.PlaceID) })
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -222,6 +232,10 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	if !reveal {
 		maskCustomer(&o.Customer)
+	}
+	if o.PlaceID != uuid.Nil {
+		place := o.PlaceID
+		o.Place = &place // where it is, for Move to another place (phase 7)
 	}
 	out := map[string]any{"order": o, "payments": pays, "revealed": reveal, "customer_orders": orders, "customer_saved": savedAs}
 	if len(said) > 0 {

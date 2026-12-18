@@ -76,6 +76,10 @@ export interface OrderDraft {
   to_confirm?: boolean;
   /** Asked, and changed since it was sent: to be sent again. */
   changed_since_sent?: boolean;
+  /** A pickup: the shop chosen to collect it from (by staff, or by the
+   *  customer as they said yes), and its name. */
+  pickup_place_id?: string;
+  pickup_place?: string;
 }
 
 export interface PickItem {
@@ -90,11 +94,43 @@ export interface OrderZone {
   fee_kobo: number;
 }
 
+/** A shop a pickup is collected from (busy-day.md, phase 7). */
+export interface DraftPickupPlace {
+  id: string;
+  name: string;
+  address?: string;
+}
+
 export interface OrdersOfChat {
   orders: OrderDraft[];
   zones: OrderZone[];
   pay_page: boolean;
   items: PickItem[];
+  /** The shops to choose from for a pickup: only with two or more. */
+  pickup_places?: DraftPickupPlace[];
+}
+
+/** "Pick up from" on an order from a chat: the shops to choose from (a
+ *  pickup, with two or more), the one chosen while it is one of them, and
+ *  whether one is still to be chosen before it can be confirmed. */
+export function draftPickup(
+  d: Pick<OrderDraft, "fulfilment" | "pickup_place_id">,
+  data: Pick<OrdersOfChat, "pickup_places">,
+): { choices: DraftPickupPlace[]; chosen?: DraftPickupPlace; missing: boolean } {
+  const all = data.pickup_places ?? [];
+  const choices = d.fulfilment === "pickup" && all.length >= 2 ? all : [];
+  const chosen = choices.find((p) => p.id === d.pickup_place_id);
+  return { choices, chosen, missing: choices.length > 0 && !chosen };
+}
+
+/** The body of POST /v1/order-drafts/{id}/confirm: the version shown,
+ *  and the shop chosen for a pickup with several. */
+export function confirmBody(
+  d: Pick<OrderDraft, "version" | "fulfilment" | "pickup_place_id">,
+  data: Pick<OrdersOfChat, "pickup_places">,
+): { version: number; pickup_place_id?: string } {
+  const { chosen } = draftPickup(d, data);
+  return chosen ? { version: d.version, pickup_place_id: chosen.id } : { version: d.version };
 }
 
 /** The order being worked on (one at a time), if any. */

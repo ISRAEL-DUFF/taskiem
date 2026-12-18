@@ -8550,6 +8550,18 @@
       "text": "Za ka zo ka karɓa",
       "reviewed": false
     },
+    "customer.order_pickup_which": {
+      "text": "Daga wane shago za ka zo ka karɓa?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Ka amsa da lambar shagon don ka tabbatar da odarka, ko ka gaya mana abin da za a canza.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Karɓa a {place}",
+      "reviewed": false
+    },
     "customer.order_note": {
       "text": "Bayani: {note}",
       "reviewed": false

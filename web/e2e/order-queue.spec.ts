@@ -151,10 +151,13 @@ test("the queue: stages, rows, ticks, Accept, the keys, Decline and Show more", 
     await expect(stages.getByRole("button", { name: `${name} ${n}` })).toBeVisible();
   await expect(stages.getByRole("button", { name: "To accept 12" })).toHaveAttribute("aria-pressed", "true");
 
-  // Places, with what this stage holds at each, and the full lists.
-  const places = page.getByRole("navigation", { name: "Places" });
-  await expect(places.getByRole("button", { name: "Yaba kitchen 12" })).toBeVisible();
-  await expect(places.getByRole("button", { name: "Lekki branch 4" })).toBeVisible();
+  // The place picker over the list: All places, and each place with what
+  // this stage holds there (no list of places at the side), and the full
+  // lists.
+  await expect(page.getByRole("navigation", { name: "Places" })).toHaveCount(0);
+  const placePick = page.getByRole("combobox", { name: "Place:" });
+  await expect(placePick).toHaveValue("");
+  await expect(placePick.locator("option")).toHaveText(["All places", "Yaba kitchen · 12", "Lekki branch · 4"]);
   await expect(page.getByRole("link", { name: "All customer orders" })).toHaveAttribute("href", "/storefront/orders");
   await expect(page.getByRole("link", { name: "All linked orders" })).toHaveAttribute("href", "/trade-orders");
 
@@ -254,6 +257,16 @@ test("the queue: stages, rows, ticks, Accept, the keys, Decline and Show more", 
   await expect(page.getByRole("button", { name: "Linked businesses" })).toHaveAttribute("aria-pressed", "true");
   expect(q.asked.some((u) => u.searchParams.get("kind") === "linked" && !u.searchParams.get("place"))).toBe(true);
 
+  // A place chosen: the list is that place's, and the address says so.
+  await placePick.selectOption("p2");
+  await expect(page).toHaveURL(/[?&]place=p2(&|$)/);
+  await expect(placePick).toHaveValue("p2");
+  await expect.poll(() => q.asked.some((u) => u.searchParams.get("place") === "p2" && u.searchParams.get("limit") !== "1")).toBe(true);
+  // All places again.
+  await placePick.selectOption("");
+  await expect(page).not.toHaveURL(/[?&]place=/);
+  await expect(placePick).toHaveValue("");
+
   // Enter opens the cursor's order: a linked one on its own page.
   await page.getByTestId("queue-head").click();
   await page.keyboard.press("Enter");
@@ -297,8 +310,8 @@ test("with none to accept it lands on the first open stage with orders, and fits
   await page.goto("/orders");
   await expect(page).toHaveURL(/\/orders\?stage=working$/);
   await expect(page.getByTestId("queue-head")).toHaveText("Preparing · 38");
-  // One place: no Places.
-  await expect(page.getByRole("navigation", { name: "Places" })).toHaveCount(0);
+  // One place: no place picker.
+  await expect(page.getByTestId("queue-place-pick")).toHaveCount(0);
   await axeBoth(page, "the queue on a phone", 390, "queue-phone");
   await page.setViewportSize({ width: 360, height: 800 });
   await axeBoth(page, "the queue on a small phone", 360);

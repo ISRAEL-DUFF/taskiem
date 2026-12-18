@@ -3,6 +3,8 @@ import { TradeOrdersCard } from "./TradeOrders";
 import { WaitingOrders } from "./WaitingOrders";
 import { OnIt } from "./OrderQueue";
 import { isOpen } from "../lib/orderQueue";
+import { movePlaceOptions, movedLine, orderPlacePath, worksAt } from "../lib/orderPlaces";
+import { SETTINGS_PATH, type OrderSettingsView } from "../lib/orderSettings";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { customerKey } from "../lib/customerchat";
 import { ApiError, get, post } from "../api";
@@ -397,6 +399,8 @@ export function StorefrontOrder() {
   const refund = useAction();
   const cancel = useAction();
   const [payBack, setPayBack] = useState(false);
+  // Handed to a place the person does not work: no longer theirs to see.
+  const [movedAway, setMovedAway] = useState("");
   const { data, error, reload } = useLoad(
     () =>
       get<{
@@ -436,12 +440,20 @@ export function StorefrontOrder() {
       <PageHeader
         title={`${o ? (KIND_LABEL[o.kind] ?? "Order") : "Order"} ${reference}`}
       />
-      <ErrorBox error={error} />
-      {!o && !error && <Skeleton rows={4} label="Loading the order…" />}
-      {o && (
+      {movedAway && (
+        <div className="notice" role="status" data-testid="order-moved-away">
+          {movedAway} <Link to="/orders">Back to Orders</Link>
+        </div>
+      )}
+      {!movedAway && <ErrorBox error={error} />}
+      {!o && !error && !movedAway && <Skeleton rows={4} label="Loading the order…" />}
+      {o && !movedAway && (
         <>
           <OrderHero o={o} />
           {o.stage && isOpen(o.stage) && can("storefront.manage|order.handle") && <OnIt reference={o.reference} taken={o.taken} />}
+          {o.stage && isOpen(o.stage) && o.kind !== "booking" && can("storefront.manage|order.handle") && (
+            <MoveToPlace reference={o.reference} current={o.place_id} onMoved={(away) => (away ? setMovedAway(away) : reload())} />
+          )}
           {/* Taken, and can no longer be fulfilled (no way for the customer
               to pay, out of stock): cancelled, the customer told, never left
               stuck waiting. */}
@@ -774,6 +786,54 @@ export function StorefrontOrder() {
         </>
       )}
     </>
+  );
+}
+
+/** Move to another place (busy-day.md, phase 7): an open order handed to
+ * another of the business's places, with two or more; then read again. */
+function MoveToPlace({ reference, current, onMoved }: { reference: string; current?: string; onMoved: (away?: string) => void }) {
+  const settings = useLoad(() => get<OrderSettingsView>(SETTINGS_PATH).catch(() => null), []);
+  const places = settings.data?.places ?? [];
+  const options = movePlaceOptions(places, current);
+  const [to, setTo] = useState("");
+  const [said, setSaid] = useState("");
+  const move = useAction();
+  if (options.length === 0) return null;
+  return (
+    <div className="toolbar sf-move-place" data-testid="order-move-place">
+      <label className="oq-place">
+        <span>Move to another place:</span>
+        <select value={options.some((x) => x.value === to) ? to : ""} disabled={move.busy} onChange={(e) => (setTo(e.target.value), setSaid(""))}>
+          <option value="">Choose a place</option>
+          {options.map((x) => (
+            <option key={x.value} value={x.value}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={move.busy || !to}
+        onClick={() =>
+          void move.run(async () => {
+            await post(orderPlacePath(reference), { place_id: to });
+            const line = movedLine(places, to);
+            setTo("");
+            // To a place the person does not work: it leaves their orders.
+            if (!worksAt(settings.data, to)) return onMoved(`${line} It is no longer among your orders.`);
+            setSaid(line);
+            onMoved();
+          }, false)
+        }
+      >
+        Move
+      </button>
+      <span className="hint" role="status" data-testid="order-move-place-said">
+        {said}
+      </span>
+      <ErrorBox error={move.error} />
+    </div>
   );
 }
 

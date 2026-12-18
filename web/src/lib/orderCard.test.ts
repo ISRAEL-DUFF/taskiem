@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderKicker, orderLine, orderPill, ratingBody, removedWords, shownAsWords, starsWords, stepBar, usualWords, businessRowLine } from "./orderCard";
+import { orderKicker, orderLine, orderPill, ratingBody, removedWords, riderCall, shownAsWords, starsWords, stepBar, usualWords, businessRowLine } from "./orderCard";
 
 const steps = [
   { stage: "awaiting", name: "Accepted", done: true, at: "2026-12-17T10:00:00Z" },
@@ -97,5 +97,17 @@ describe("rating an order", () => {
     expect(starsWords(4)).toBe("4 stars");
     expect(businessRowLine(false)).toBe("Their service, packing and delivery");
     expect(businessRowLine(true)).toBe("Their service and how they treated you");
+  });
+});
+
+describe("the rider's number on the customer's card", () => {
+  it("is a tel: link next to the rider's name", () => {
+    expect(riderCall({ rider: "Bayo", rider_phone: "+234 803 123 4567" })).toEqual({ name: "Bayo", phone: "+234 803 123 4567", href: "tel:+2348031234567" });
+    expect(riderCall({ rider_phone: "08031234567" })).toEqual({ name: "Your rider", phone: "08031234567", href: "tel:08031234567" });
+  });
+  it("is not there without a number to dial", () => {
+    expect(riderCall({ rider: "Bayo" })).toBeNull();
+    expect(riderCall({ rider: "Bayo", rider_phone: "  " })).toBeNull();
+    expect(riderCall({ rider: "Bayo", rider_phone: "ask" })).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
 // The order queue on the web (docs/spec/busy-day.md, phase 2; the drawing's
 // "10 · The queue on the web"): a desk's Orders page. The stages on the
-// left with what each holds (by the business's own names), the places when
-// it has more than one, and the full lists; in the main part one stage's
+// left with what each holds (by the business's own names) and the full
+// lists; in the main part, with two or more places, a Place picker (All
+// places, or one, with what the stage holds at each), then one stage's
 // orders, oldest first, every kind together, with chips to narrow them.
 // Orders are ticked and acted on together from the selection bar, or with
 // the keys in the strip under the table (on the ticked ones, else the
@@ -174,7 +175,7 @@ function Queue() {
   };
 
   // The places, when the business has more than one, with what the stage
-  // holds at each.
+  // holds at each (in the Place picker).
   // One place's day when a place is chosen (the places are listed either way).
   const today = useLoad(() => get<OrdersToday>(`/v1/orders/today${place ? `?place=${encodeURIComponent(place)}` : ""}`).catch(() => null), [place]);
   // Whether some place accepts by itself, for To accept's empty line.
@@ -182,9 +183,10 @@ function Queue() {
   const autoAccept = someAutoAccept(settings.data?.places);
   const all = today.data?.places ?? [];
   const places: Place[] = all.length > 1 ? all : [];
-  // The picker: All places and each, with two or more.
-  const placeOptions = queuePlaceOptions(places);
   const [placeCounts, setPlaceCounts] = useState<Record<string, number>>({});
+  // The picker: All places and each (with what this stage holds there),
+  // with two or more.
+  const placeOptions = queuePlaceOptions(places, placeCounts);
   useEffect(() => {
     if (!stage || places.length === 0) return;
     let live = true;
@@ -311,7 +313,7 @@ function Queue() {
       />
       <SendBackCallout />
       <div className="oq">
-        <aside className="oq-side" aria-label="Stages and places">
+        <aside className="oq-side" aria-label="Order stages">
           <nav aria-label="Stages">
             <ul className="oq-stages">
               {tabs.map((t) => (
@@ -330,21 +332,6 @@ function Queue() {
               ))}
             </ul>
           </nav>
-          {places.length > 0 && (
-            <nav aria-labelledby="oq-places" className="oq-places">
-              <h2 id="oq-places">Places</h2>
-              <ul className="oq-stages">
-                {places.map((p) => (
-                  <li key={p.id}>
-                    <button type="button" aria-pressed={p.id === place} onClick={() => choosePlace(p.id)} data-testid="queue-place">
-                      <span className="grow">{p.name}</span>
-                      {placeCounts[p.id] !== undefined && <span className="oq-count">{placeCounts[p.id]}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
           <p className="oq-links">
             <Link to="/storefront/orders">All customer orders</Link>
             <Link to="/trade-orders">All linked orders</Link>
