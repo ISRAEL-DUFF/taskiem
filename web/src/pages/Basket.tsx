@@ -298,15 +298,21 @@ function BasketView({
         <div className="pc-check basket-holder">
           {b.shop && (b.shop.pickup || b.shop.delivery) && (
             <div className="tk-ways" data-testid="basket-ways">
-              {/* Chosen for everyone, so asked even with one way offered. */}
-              <WaySwitch
-                ways={[...(b.shop.pickup ? (["pickup"] as const) : []), ...(b.shop.delivery ? (["delivery"] as const) : [])]}
-                way={b.fulfilment}
-                onWay={(w) => void run(() => put(base(b.id), { fulfilment: w }), false)}
-                name={`basket-way-${b.id}`}
-                disabled={busy}
-                testid="basket-fulfilment"
-              />
+              {b.shop.pickup && b.shop.delivery ? (
+                <WaySwitch
+                  ways={["pickup", "delivery"]}
+                  way={b.fulfilment}
+                  onWay={(w) => void run(() => put(base(b.id), { fulfilment: w }), false)}
+                  name={`basket-way-${b.id}`}
+                  disabled={busy}
+                  testid="basket-fulfilment"
+                />
+              ) : (
+                // One way offered: nothing to choose (the server takes it as the basket's).
+                <OneWay way={b.shop.pickup ? "pickup" : "delivery"} testid="basket-one-way">
+                  {b.shop.pickup ? `You pick it up from ${b.business}.` : `${b.business} delivers it.`}
+                </OneWay>
+              )}
               {pickup.choices.length > 0 && (
                 <TickRows
                   legend="Pick up from"
@@ -429,9 +435,7 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
         }, "Order placed");
       }}
     >
-      <p>
-        You place this as your own order of {naira(b.total_kobo)} with {b.business}.
-      </p>
+      <p>You place this as your own order with {b.business}.</p>
       <div className="tk-ways">
         <TickRows
           legend="Who pays"

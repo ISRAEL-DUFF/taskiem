@@ -569,7 +569,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
                 else
                   CheckoutAddressCard(
                     title: typed,
-                    sub: [if (_landmark.text.trim().isNotEmpty) _landmark.text.trim(), if (_saveIt && _canSave) 'Saved as ${_saveAs.text.trim().isEmpty ? 'Home' : _saveAs.text.trim()}'].join(' · '),
+                    sub: _landmark.text.trim(),
                     onChange: _busy ? null : _changeAddress,
                   ),
                 if (area != null) Padding(padding: const EdgeInsets.only(top: 4), child: TkPanel(children: [area])),

@@ -304,6 +304,18 @@ func deliveryFee(shop theirShop, fulfilment, zone string) (int64, bool) {
 	return 0, false
 }
 
+// onlyWay is the shop's one way of having it, or "" when it offers both
+// or neither.
+func onlyWay(shop theirShop) string {
+	switch {
+	case shop.Pickup && !shop.Delivery:
+		return "pickup"
+	case shop.Delivery && !shop.Pickup:
+		return "delivery"
+	}
+	return ""
+}
+
 // eachOffered: each member may pay their own share (C2): the business
 // takes payment in the app, by card through Taskiem's pay links.
 func eachOffered(shop theirShop) bool {
@@ -648,6 +660,10 @@ func (d basketData) view(person uuid.UUID) basketOut {
 			out.TotalKobo = *b.PlacedKobo
 		}
 	case d.shop != nil:
+		// One way offered: it is the basket's, with nothing to choose.
+		if out.Fulfilment == "" {
+			out.Fulfilment = onlyWay(*d.shop)
+		}
 		fee, ok := deliveryFee(*d.shop, out.Fulfilment, out.Zone)
 		if !ok && d.shop.Open {
 			switch {

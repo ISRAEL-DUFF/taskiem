@@ -458,38 +458,27 @@ class _HolderControls extends StatelessWidget {
     final zone = shop?.zones.where((z) => z.name == basket.zone).firstOrNull;
     // Two or more pickup points: which one, as the app's checkout (phase 7).
     final places = (shop?.pickupPlaces?.length ?? 0) > 1 && way == 'pickup' ? shop!.pickupPlaces! : const <PickupPlace>[];
-    // One way offered: a row to choose it, ticked once it is.
-    Widget only(String value) => MergeSemantics(
-      child: Semantics(
-        checked: way == value,
-        child: TkListRow(
-          title: value == 'pickup' ? 'Pickup' : 'Delivery',
-          sub: value == 'pickup' ? 'Someone collects it' : 'To the address given when placing',
-          icon: value == 'pickup' ? 'b-bag' : 'b-bike',
-          chevron: false,
-          trailing: TkRoundTick(way == value),
-          onTap: busy ? null : () => value == 'pickup' ? onWay('pickup', null) : _deliver(context),
-        ),
-      ),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (pickup || delivery) ...[
+        if (pickup && delivery) ...[
           const CheckoutLabel('Pick-up or delivery', section: true),
-          if (pickup && delivery)
-            // The switch: Delivery asks for the area first, as before.
-            CheckoutWays(
-              on: way,
-              padding: const EdgeInsets.only(bottom: 4),
-              onPick: (v) {
-                if (busy || (v == way && (v == 'pickup' || zone != null || shop!.zones.isEmpty))) return;
-                v == 'pickup' ? onWay('pickup', null) : _deliver(context);
-              },
-            )
-          else if (!(delivery && way == 'delivery' && shop!.zones.isNotEmpty))
-            TkPanel(children: [only(pickup ? 'pickup' : 'delivery')]),
-        ],
+          // The switch: Delivery asks for the area first, as before.
+          CheckoutWays(
+            on: way,
+            padding: const EdgeInsets.only(bottom: 4),
+            onPick: (v) {
+              if (busy || (v == way && (v == 'pickup' || zone != null || shop!.zones.isEmpty))) return;
+              v == 'pickup' ? onWay('pickup', null) : _deliver(context);
+            },
+          ),
+        ] else if (pickup || delivery)
+          // One way offered: nothing to choose, said in a line (the server
+          // takes it as the basket's).
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 4),
+            child: Text(pickup ? 'You pick it up from ${basket.business}.' : '${basket.business} delivers it.', style: tkFormNow(TkTheme.tokens(context))),
+          ),
         if (way == 'delivery' && delivery && shop!.zones.isNotEmpty) ...[
           const SizedBox(height: 4),
           TkPanel(
@@ -699,7 +688,7 @@ class _PlaceStepState extends State<_PlaceStep> {
         Expanded(
           child: TkFormBody(
             children: [
-              Text('You place this as your own order of ${naira(b.totalKobo)} with ${b.business}.', style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
+              Text('You place this as your own order with ${b.business}.', style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
               TkSection(
                 title: 'Who pays',
                 inset: 56,
