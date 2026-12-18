@@ -1,6 +1,6 @@
 # The chat's understanding: build plan (item 4), model first
 
-The finishing touches' item 4 (`docs/spec/app-finishing-touches.md`), with 3c to 3f from the tester's report of 16 December 2026: simple requests misread, questions asked again, answers sent away to the web. Drafted 18 December 2026 from the code on `main`; **model first** chosen by the founder the same day: the model reads what people write in their own words, the rules check what it read and do the work. Nothing here is built yet.
+The finishing touches' item 4 (`docs/spec/app-finishing-touches.md`), with 3c to 3f from the tester's report of 16 December 2026: simple requests misread, questions asked again, answers sent away to the web. Drafted 18 December 2026 from the code on `main`; **model first** chosen by the founder the same day: the model reads what people write in their own words, the rules check what it read and do the work; the decisions below made with the founder the same day. Nothing here is built yet.
 
 ## The approach
 
@@ -73,9 +73,9 @@ It starts with every message from the testers' reports, variants of each (other 
 
 ### PR 2: the conversation (design agreed first, then about two days)
 
-**1. The model is given the conversation**: the last few messages within 15 minutes (the person's and Taskiem's, masked as now) and what is waiting (the action and the values read, the question asked). "They paid 17,000" after "ispend" is read as ispend's payment; "send her the balance" after "Ada owes 5,000" as Ada's; "no, I meant Ade" changes what is waiting.
+**1. The model is given the conversation**: the last messages within 15 minutes, at most 10, (the person's and Taskiem's, masked as now) and what is waiting (the action and the values read, the question asked). "They paid 17,000" after "ispend" is read as ispend's payment; "send her the balance" after "Ada owes 5,000" as Ada's; "no, I meant Ade" changes what is waiting.
 
-**2. Checked against the conversation, not the message alone.** A value the model gives must be in this message **or in what was said in the window** (`groundModel`): ispend from the message before, never a name nobody wrote. A name that comes from an earlier message, or from "her" or "they", is always read back before anything is done ("ispend paid ₦17,000?"), never done by itself.
+**2. Checked against the conversation, not the message alone.** A value the model gives must be in this message **or in what was said in the window** (`groundModel`): ispend from the message before, never a name nobody wrote. Anything that leans on an earlier message, or on "her" or "they", is always read back before anything is done ("ispend paid ₦17,000?"), never done by itself; when two could be meant, Taskiem asks which.
 
 **3. In the app and on the web, an action with a value missing keeps its question** as on WhatsApp: the card shows, and the next words typed answer it, unless they stand alone as a new request (`api/chat_understand.go:559-564`).
 
@@ -88,16 +88,17 @@ It starts with every message from the testers' reports, variants of each (other 
 - The cost per message and per business, from `ai_interactions` (tokens only), on staging for two weeks before it goes to every business: the budget each plan needs.
 - The nightly real-model run of the suite, failing loudly when the model's answers drift.
 - Each tester's report adds its messages to the suite in the PR that fixes it.
+- The budget sized again from the cost measured (decision 2), and "paused until 1 …" said once when a business's budget is spent.
 - The new words in Pidgin, Yoruba, Hausa and Igbo for the rules' path, as drafts until speakers review them.
 
-## To decide before PR 1 ships to everyone
+## Decided (18 December 2026)
 
-1. **Which plans have the model** (the plan's AI feature, set by the operator). Without it, a business gets the rules alone (improved by PR 1's step 3, but not everyday words).
-2. **A budget per business** and what happens when it is spent: the rules alone for the rest of the month, said once in the chat? PR 3 gives the real cost first.
-3. **The model provider's data processing terms (AI1)**: the model will read most typed messages, and in PR 2 the last few messages with them (numbers masked; names as written).
-4. **The window**: 15 minutes?
-5. **A pronoun never acts by itself**: always read back (proposed).
-6. **"That's not what I meant"** for testers, keeping the exchange for review: useful, but it keeps people's words, so with their consent.
+1. **Every plan has the model**, each with a monthly budget (the plan's AI feature on for every plan; the operator sets it).
+2. **The budget**: one, shared with the other AI features (`ai_monthly_tokens`, `aiBudget`), sized to start for about **500 typed sentences a month** on the lower plans, set again from PR 3's measurements. **When it is spent**, sentences are read by the rules alone until the month ends, and the chat says so once ("Taskiem's understanding of everyday words is paused until 1 January; commands and menus still work").
+3. **The provider**: a commercial account with Anthropic and its data processing terms (AI1: the founder and legal; the staging key is a test key). Before model first goes to every business: the account, the terms signed, legal's word that masked messages may leave Nigeria, and a line in Taskiem's privacy notice.
+4. **The window**: 15 minutes, at most the last 10 messages; cleared at once on "cancel", when a task is done, and on signing out.
+5. **What leans on what was said before is always read back** ("ispend paid ₦17,000 by cash?" Yes, Change), whatever it does; when it is not clear who is meant (two named, "her"), Taskiem **asks** ("Do you mean Ada or Bisi?").
+6. **No "That's not what I meant" button**: misreads come from testers' reports and the nightly real-model run; nothing more is kept.
 
 ## Risks and how they are handled
 
