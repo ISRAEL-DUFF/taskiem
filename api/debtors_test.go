@@ -34,6 +34,8 @@ func TestDebtors(t *testing.T) {
 	// A debt for someone new: the name tidied.
 	viewer.must(403, "POST", "/v1/debtors/debts", map[string]any{"name": "xenos", "amount_kobo": 650000})
 	owner.must(400, "POST", "/v1/debtors/debts", map[string]any{"amount_kobo": 650000})
+	// A phone no message can reach is refused, as the chat refuses it.
+	owner.must(400, "POST", "/v1/debtors/debts", map[string]any{"name": "Bisi", "phone": "0803 abc", "amount_kobo": 650000})
 	d := owner.must(201, "POST", "/v1/debtors/debts", map[string]any{"name": "xenos", "amount_kobo": 650000, "description": "Rice", "due_on": "2099-02-28"},
 		"Idempotency-Key", "debt:1")
 	if again := owner.must(201, "POST", "/v1/debtors/debts", map[string]any{"name": "xenos", "amount_kobo": 650000, "description": "Rice", "due_on": "2099-02-28"},
@@ -122,6 +124,21 @@ func TestDebtors(t *testing.T) {
 	}
 	if card == nil || card["name"] != "ispend" || card["how"] != "cash" || card["credit_kobo"] != float64(20000) {
 		t.Fatalf("the card in the chat: %v", card)
+	}
+	// Owing nothing, with ₦200 of credit, they pay ₦1,000: the card keeps
+	// the ₦1,000 this payment left, not the ₦1,200 they hold now.
+	more := map[string]any{"customer_id": ispend, "amount_kobo": 100000, "how": "cash", "in_chat": true}
+	if r := admin.must(200, "POST", "/v1/debtors/payments", more, "Idempotency-Key", "pay:3"); r["credit_kobo"] != float64(120000) {
+		t.Fatalf("their credit now: %v", r)
+	}
+	card = nil
+	for _, m := range admin.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		if m := m.(map[string]any); m["kind"] == "debt_paid" {
+			_ = json.Unmarshal([]byte(m["text"].(string)), &card)
+		}
+	}
+	if card == nil || card["amount_kobo"] != float64(100000) || card["credit_kobo"] != float64(100000) {
+		t.Fatalf("this payment's credit: %v", card)
 	}
 
 	// A reminder to one who owes; none to one who doesn't.

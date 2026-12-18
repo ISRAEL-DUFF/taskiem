@@ -134,6 +134,14 @@ export function partLine(p: PlannedPart, now: Date = new Date()): string {
   return [p.due_on ? `due ${dueDay(p.due_on, now)}` : "", p.days_late > 0 ? (p.days_late === 1 ? "1 day late" : `${p.days_late} days late`) : ""].filter(Boolean).join(" · ");
 }
 
+/** An account's name as typed for a transfer ("GTBank shop") as the money
+ * log keeps one (moneylog.ValidChannel): small letters, a space a dash;
+ * null when it cannot be one. The phone app's accountChannel. */
+export function accountChannel(typed: string): string | null {
+  const c = typed.trim().toLowerCase().replace(/\s+/g, "-");
+  return /^[a-z0-9][a-z0-9_.-]{0,40}(\/[a-z0-9][a-z0-9_.-]{0,40})?$/.test(c) ? c : null;
+}
+
 /** The names the picker chose, by customer id: a form sends the id, and
  * what was asked is shown by name. */
 export const pickedNames = new Map<string, string>();

@@ -191,6 +191,10 @@ void main() {
     expect(DebtPaidData.parse(jsonEncode(_paid))!.parts.single.number, 'INV-0012');
     expect(DebtorsCardData.parse('{"total_kobo":100,"count":2}')!.count, 2);
     expect(DebtorsCardData.parse('nope'), isNull);
+    expect(accountChannel('GTBank shop'), 'gtbank-shop');
+    expect(accountChannel(' gtbank/shop '), 'gtbank/shop');
+    expect(accountChannel('a/b/c'), isNull);
+    expect(accountChannel(''), isNull);
   });
 
   testWidgets('the Who owes you card: late first, merge, Remind all asked first; the payment card with Undo', (t) async {
@@ -369,5 +373,37 @@ void main() {
     await t.tap(find.text('Send').last);
     await settle(t);
     expect(api.body(api.sent('POST', '/v1/debtors/remind').single), {'customer_id': 'phone:x'});
+  });
+
+  testWidgets('Someone paid by transfer, no account known yet: the account named, as the chat asks', (t) async {
+    phone(t);
+    final api = _Api();
+    _routes(api);
+    api.routes['GET /v1/debtors/accounts'] = (_) => {'accounts': <Object>[]};
+    final auth = api.auth();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(
+          builder: (context) => TkPageScreen(
+            title: 'Taskiem',
+            children: [GestureDetector(onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000'), child: const Text('Open'))],
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Open'));
+    await settle(t);
+    await t.tap(find.text('Transfer'));
+    await settle(t);
+    expect(find.text('What do you call that account?'), findsOneWidget);
+    await t.tap(find.text('Record ₦17,000'));
+    await settle(t);
+    expect(api.sent('POST', '/v1/debtors/payments'), isEmpty, reason: 'no account named yet');
+    await t.enterText(find.byType(EditableText).last, 'GTBank shop');
+    await t.pump();
+    await t.tap(find.text('Record ₦17,000'));
+    await settle(t);
+    expect(api.body(api.sent('POST', '/v1/debtors/payments').single), {'customer_id': 'phone:x', 'amount_kobo': 1700000, 'how': 'transfer', 'channel': 'gtbank-shop'});
   });
 }

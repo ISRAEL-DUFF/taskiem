@@ -64,3 +64,17 @@ func TestSuggestMerges(t *testing.T) {
 		}
 	}
 }
+
+// Students and linked businesses are who their keys say: never suggested,
+// as a merge would refuse them.
+func TestSuggestMergesNotKeys(t *testing.T) {
+	list := []Debtor{
+		{CustomerID: "key:student:1", Name: "Ada Obi"},
+		{CustomerID: "key:student:2", Name: "Ada Obi Jr"},
+		{CustomerID: "key:link:3", Name: "Bola Stores"},
+		{CustomerID: "key:book:4", Name: "Bola Stores Ltd"},
+	}
+	if got := SuggestMerges(list); len(got) != 0 {
+		t.Errorf("suggested: %+v", got)
+	}
+}

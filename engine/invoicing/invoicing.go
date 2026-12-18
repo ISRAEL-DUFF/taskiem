@@ -732,6 +732,11 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return Invoice{}, err
 	}
+	// A customer merged into another: theirs now (merge.go).
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, subject, d.Customer.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	conn, fee, part := st.Connection, st.FeePaidBy, st.AllowPartPayments
 	if d.Connection != "" {
 		conn = d.Connection
@@ -747,7 +752,7 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
 		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(d.Customer.Key), d.Order); err != nil {
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {
@@ -774,6 +779,10 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	if err != nil {
 		return Invoice{}, err
 	}
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, subject, d.Customer.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	conn, fee, part := cur.Connection, cur.FeePaidBy, cur.AllowPartPayments
 	if d.Connection != "" {
 		conn = d.Connection
@@ -788,7 +797,7 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	linesRaw, _ := json.Marshal(lines)
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET customer = $3, subject_id = $4, lines = $5, total_kobo = $6, due_on = $7::date, note = $8,
 		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
-		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(d.Customer.Key)); err != nil {
+		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.updated", cur.Number, map[string]any{"total_kobo": total}); err != nil {

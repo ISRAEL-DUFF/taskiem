@@ -753,7 +753,8 @@ type debtorsCard struct {
 }
 
 // debtPaidCard is a debt_paid row's body: a payment recorded, the invoices
-// it paid, what the customer still owes and their credit.
+// it paid, what the customer still owes, and what of this payment was kept
+// as their credit (not credit they held before).
 type debtPaidCard struct {
 	EntryID    uuid.UUID  `json:"entry_id"`
 	CustomerID string     `json:"customer_id"`
@@ -769,10 +770,13 @@ func debtPaidCardOf(paid debtPaid, customer, name string, amount int64, how stri
 	if how == "" {
 		how = "cash"
 	}
-	card := debtPaidCard{EntryID: paid.Entry, CustomerID: customer, Name: name, AmountKobo: amount, How: how, Parts: []paidPart{}, OwedKobo: paid.OwedKobo, CreditKobo: paid.CreditKobo}
+	card := debtPaidCard{EntryID: paid.Entry, CustomerID: customer, Name: name, AmountKobo: amount, How: how, Parts: []paidPart{}, OwedKobo: paid.OwedKobo}
+	kept := amount
 	for _, x := range paid.Parts {
 		card.Parts = append(card.Parts, paidPart{InvoiceID: x.Invoice.ID, Number: x.Invoice.Number, AmountKobo: x.AmountKobo, Paid: x.Became})
+		kept -= x.AmountKobo
 	}
+	card.CreditKobo = max(kept, 0)
 	return card
 }
 
@@ -1075,14 +1079,15 @@ func (s *Server) waStatement(ctx context.Context, c *chat, name string) error {
 	if !c.p.Can(PermInvoiceRead) {
 		return c.say(ctx, s, c.t("wa.debt.denied_read", "org", c.tenant.Name))
 	}
-	found, best, err := s.waFindDebtor(ctx, c, name)
+	found, _, err := s.waFindDebtor(ctx, c, name)
 	if err != nil {
 		return err
 	}
 	switch {
 	case len(found) == 0:
 		return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(name)))
-	case takeOne(found, best, false):
+	case len(found) == 1:
+		// One found, however near: the answer names them.
 	default:
 		list, err := s.pickList(ctx, c, found, false)
 		if err != nil {
@@ -1160,11 +1165,12 @@ func (s *Server) waCustomerPhone(ctx context.Context, c *chat, name, phone strin
 	if err != nil {
 		return c.say(ctx, s, c.t("wa.debt.phone_bad"))
 	}
-	found, best, err := s.waFindDebtor(ctx, c, name)
+	found, _, err := s.waFindDebtor(ctx, c, name)
 	if err != nil {
 		return err
 	}
-	if !takeOne(found, best, false) {
+	// One found, however near: the answer names whose number it is.
+	if len(found) != 1 {
 		if len(found) == 0 {
 			return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(name)))
 		}

@@ -78,6 +78,12 @@ func TestChatWhoOwesYou(t *testing.T) {
 		t.Fatalf("the payment's card: %v", got.cards)
 	}
 
+	// One found, near but not sure ("isp" in ispend's name): their
+	// balance, never "More than one matches" with one name.
+	if r := words(say("balance for spend")); strings.Contains(r, "More than one") || !strings.Contains(r, "ispend") {
+		t.Fatalf("one near: %q", r)
+	}
+
 	// Someone new, written in small letters: kept capitalised.
 	if r := words(say("chidi eze owes 5,000")); !strings.Contains(r, "Chidi Eze is new") {
 		t.Fatalf("new: %q", r)

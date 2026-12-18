@@ -6,6 +6,7 @@ import { naira } from "../lib/invoices";
 import { pageLink } from "../lib/youMoney";
 import {
   OWING_CHANGED,
+  accountChannel,
   debtsWords,
   lateWords,
   owesLine,
@@ -191,6 +192,9 @@ export function SomeonePaidSheet({
   const [how, setHow] = useState<"cash" | "transfer">("cash");
   const [accounts, setAccounts] = useState<{ channel: string; name: string; reported?: boolean }[]>();
   const [channel, setChannel] = useState("");
+  // Another account, named here (none known, or "Another account" chosen).
+  const [named, setNamed] = useState("");
+  const ANOTHER = "+another";
   const [plan, setPlan] = useState<PaymentPlan>();
   const [first, setFirst] = useState<string>("");
   const keys = useRef(new Map<string, string>());
@@ -216,13 +220,17 @@ export function SomeonePaidSheet({
         setAccounts(r.accounts);
         const mine = r.accounts.filter((a) => !a.reported);
         if (mine.length === 1 && mine[0]) setChannel(mine[0].channel);
+        // None known: the account is named here, as the chat asks.
+        if (mine.length === 0) setChannel(ANOTHER);
       },
       () => setAccounts([]),
     );
   }, [how, accounts]);
   const mine = (accounts ?? []).filter((a) => !a.reported);
   const p = plan && who && plan.customer_id === who.customer_id && plan.amount_kobo === kobo ? plan : undefined;
-  const ready = !!who && kobo > 0 && (how === "cash" || channel !== "");
+  const into = channel === ANOTHER ? accountChannel(named) : channel || null;
+  const badName = channel === ANOTHER && named.trim() !== "" && into === null;
+  const ready = !!who && kobo > 0 && (how === "cash" || !!into);
   return (
     <Sheet title="Someone paid" onClose={onClose} testid="someone-paid">
       <FormFrame
@@ -231,14 +239,14 @@ export function SomeonePaidSheet({
         onCancel={onClose}
         save={async () => {
           if (!who) return null;
-          const sig = `${who.customer_id}|${kobo}|${how}|${channel}|${first}`;
+          const sig = `${who.customer_id}|${kobo}|${how}|${into ?? ""}|${first}`;
           const key = keys.current.get(sig) ?? newKey("paid");
           keys.current.set(sig, key);
           const r = await postOnce<{ amount_kobo: number; name: string }>("/v1/debtors/payments", key, {
             customer_id: who.customer_id,
             amount_kobo: kobo,
             how,
-            channel: how === "transfer" ? channel : undefined,
+            channel: how === "transfer" ? (into ?? undefined) : undefined,
             first: first ? [first] : undefined,
             in_chat: inChat || undefined,
           });
@@ -270,21 +278,27 @@ export function SomeonePaidSheet({
             ))}
           </span>
         </KitField>
-        {how === "transfer" && accounts && (
-          mine.length === 0 ? (
-            <p className="tk-owing-note">Money into a connected account is matched when it arrives, from Money in.</p>
-          ) : (
-            <KitField label="Into which account?">
-              <select value={channel} onChange={(e) => setChannel(e.target.value)}>
-                <option value="">Choose…</option>
-                {mine.map((a) => (
-                  <option key={a.channel} value={a.channel}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </KitField>
-          )
+        {how === "transfer" && accounts && mine.length > 0 && (
+          <KitField label="Into which account?">
+            <select value={channel} onChange={(e) => setChannel(e.target.value)}>
+              <option value="">Choose…</option>
+              {mine.map((a) => (
+                <option key={a.channel} value={a.channel}>
+                  {a.name}
+                </option>
+              ))}
+              <option value={ANOTHER}>Another account</option>
+            </select>
+          </KitField>
+        )}
+        {how === "transfer" && accounts && channel === ANOTHER && (
+          <KitField
+            label="What do you call that account?"
+            hint="Its bank and a short name, like gtbank/shop"
+            error={badName ? "Use letters and digits, and one / at most, like gtbank/shop" : undefined}
+          >
+            <input value={named} onChange={(e) => setNamed(e.target.value)} placeholder="gtbank/shop" autoComplete="off" data-testid="account-name" />
+          </KitField>
         )}
         {p && p.parts.length > 0 && (
           <section className="tk-owing-pays" aria-label="It pays">

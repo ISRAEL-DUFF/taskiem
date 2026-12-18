@@ -278,6 +278,16 @@ class _CustomerPickFieldState extends State<CustomerPickField> {
 
 // --- Someone paid (drawings 3, 7 and 8) ---
 
+final _channelRe = RegExp(r'^[a-z0-9][a-z0-9_.-]{0,40}(/[a-z0-9][a-z0-9_.-]{0,40})?$');
+
+/// An account's name as typed for a transfer ("GTBank shop", "gtbank/shop")
+/// as the money log keeps one (moneylog.ValidChannel): small letters, a
+/// space a dash; null when it cannot be one.
+String? accountChannel(String typed) {
+  final c = typed.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-');
+  return _channelRe.hasMatch(c) ? c : null;
+}
+
 /// Opens Someone paid; [who] already picked from a card or a sheet.
 /// [name] and [amount]: what Taskiem took from the words, to start with.
 Future<void> openSomeonePaid(BuildContext context, Auth auth, {Debtor? who, bool inChat = false, String name = '', String amount = ''}) => showTkSheet<void>(
@@ -308,6 +318,13 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
   String _how = 'cash';
   List<ListDebtAccountsResponseAccountsItem>? _accounts;
   String? _channel;
+
+  /// Another account, named here (none known, or Another account chosen).
+  bool _another = false;
+  final _accountName = TextEditingController();
+
+  /// The account the transfer went into: one known, or the one named.
+  String? get _into => _another ? accountChannel(_accountName.text) : _channel;
   PlanDebtPaymentResponse? _plan;
   List<String> _first = const [];
   bool _busy = false;
@@ -327,12 +344,14 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
       _wait = Timer(const Duration(milliseconds: 300), _preview);
     });
     if (_who != null && _kobo > 0) unawaited(_preview());
+    _accountName.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _wait?.cancel();
     _pickedId.dispose();
+    _accountName.dispose();
     _amount.dispose();
     super.dispose();
   }
@@ -364,6 +383,8 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
         setState(() {
           _accounts = r.accounts;
           if (mine.length == 1) _channel = mine.first.channel;
+          // None known: the account is named here, as the chat asks.
+          if (mine.isEmpty) _another = true;
         });
       } on Object catch (e) {
         if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -373,8 +394,13 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
 
   Future<void> _pickAccount() async {
     final mine = (_accounts ?? const []).where((a) => a.reported != true).toList();
-    final v = await pickOneOf(context, title: 'Into which account?', choices: [for (final a in mine) (a.channel, a.name, '')], value: _channel);
-    if (v != null && mounted) setState(() => _channel = v);
+    final v = await pickOneOf(
+      context,
+      title: 'Into which account?',
+      choices: [for (final a in mine) (a.channel, a.name, ''), ('', 'Another account', 'Name it, like gtbank/shop')],
+      value: _another ? '' : _channel,
+    );
+    if (v != null && mounted) setState(() => v.isEmpty ? _another = true : (_channel = v, _another = false));
   }
 
   Future<void> _choose() async {
@@ -396,7 +422,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
     final who = _who;
     final kobo = _kobo;
     if (who == null || kobo <= 0) return;
-    final sig = '${who.customerId}|$kobo|$_how|${_channel ?? ''}|${_first.join(',')}';
+    final sig = '${who.customerId}|$kobo|$_how|${_into ?? ''}|${_first.join(',')}';
     final key = _keys[sig] ??= 'paid-${uuid4()}';
     setState(() => _busy = true);
     try {
@@ -405,7 +431,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
           customerId: who.customerId,
           amountKobo: kobo,
           how: _how,
-          channel: _how == 'transfer' ? _channel : null,
+          channel: _how == 'transfer' ? _into : null,
           first: _first.isEmpty ? null : _first,
           inChat: widget.inChat ? true : null,
         ),
@@ -433,7 +459,8 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
     final kobo = _kobo;
     final p = _plan != null && who != null && _plan!.customerId == who.customerId && _plan!.amountKobo == kobo ? _plan : null;
     final mine = (_accounts ?? const []).where((a) => a.reported != true).toList();
-    final transferReady = _how != 'transfer' || (_channel != null && _channel!.isNotEmpty);
+    final transferReady = _how != 'transfer' || (_into != null && _into!.isNotEmpty);
+    final badName = _another && _accountName.text.trim().isNotEmpty && accountChannel(_accountName.text) == null;
     final ready = who != null && kobo > 0 && transferReady && !_busy;
     String? foot;
     if (p != null) foot = p.leftKobo > 0 ? 'Still owing after this: ${naira(p.leftKobo)}' : '${who!.name} will owe nothing';
@@ -477,19 +504,24 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
                 onPick: (v) => v == 'transfer' ? unawaited(_transfer()) : setState(() => _how = v),
               ),
             ),
-            if (_how == 'transfer' && _accounts != null)
-              mine.isEmpty
-                  ? TkCallout(
-                      leading: TkIcon('b-alert', size: 22, color: look.teal),
-                      title: 'No account to record it into',
-                      sub: 'Money into a connected account is matched when it arrives, from Money in.',
-                      color: look.blue,
-                    )
-                  : TkKitField(
-                      label: 'Into which account?',
-                      field: false,
-                      child: TkPickBox(label: 'Into which account?', shown: mine.where((a) => a.channel == _channel).firstOrNull?.name ?? 'Choose…', onTap: () => unawaited(_pickAccount())),
-                    ),
+            if (_how == 'transfer' && _accounts != null && mine.isNotEmpty)
+              TkKitField(
+                label: 'Into which account?',
+                field: false,
+                child: TkPickBox(
+                  label: 'Into which account?',
+                  shown: _another ? 'Another account' : (mine.where((a) => a.channel == _channel).firstOrNull?.name ?? 'Choose…'),
+                  onTap: () => unawaited(_pickAccount()),
+                ),
+              ),
+            // An account Taskiem doesn't know yet: named here, as the chat
+            // asks for it.
+            if (_how == 'transfer' && _accounts != null && _another)
+              TkKitField(
+                label: 'What do you call that account?',
+                hint: badName ? 'Use letters and digits, and one / at most, like gtbank/shop' : 'Its bank and a short name, like gtbank/shop',
+                child: TkTextBox(controller: _accountName, size: 15, height: 46, max: 80, voice: false, hint: 'gtbank/shop'),
+              ),
           ],
         ),
         if (p != null && p.parts.isNotEmpty)

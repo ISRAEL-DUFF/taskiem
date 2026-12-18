@@ -482,11 +482,16 @@ func (s *Invoices) RecordCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	}
 	custRaw, _ := json.Marshal(sealed)
 	linesRaw, _ := json.Marshal(lines)
+	// A customer merged into another: theirs now (merge.go).
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, c.subject, cust.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on,
 		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, kind, recorded_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, true, $11, $12, $13, 'credit', now())`,
-		id, tenant, number, custRaw, c.subject, linesRaw, total, nullable(due), nst.Connection, nst.FeePaidBy, by, nullable(key), nullable(cust.Key)); err != nil {
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(due), nst.Connection, nst.FeePaidBy, by, nullable(key), nullable(ckey)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.recorded", number, map[string]any{"total_kobo": total, "due_on": due}); err != nil {

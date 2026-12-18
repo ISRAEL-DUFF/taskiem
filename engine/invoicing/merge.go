@@ -113,6 +113,49 @@ func (s *Invoices) whoIs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, custo
 	return whoIs{subject: x.subject, key: key, cust: c}, nil
 }
 
+// maxMergeHops bounds following merges one after another (A into B, B
+// into C): a chain longer than this is not followed further.
+const maxMergeHops = 8
+
+// redirectMerged is who an invoice made now for a customer (their subject,
+// and the key their lines carry) belongs to: the customer they were merged
+// into, while that merge stands (followed across merges one after
+// another), else themselves. A merge then holds for what comes after it:
+// the next invoice to a merged phone joins the customer it was merged
+// into. The invoice's own details stay as given (sealed under their own
+// subject), as a moved invoice's do.
+func (s *Invoices) redirectMerged(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, subject, key string) (string, string, error) {
+	customer := subject
+	if key != "" {
+		customer = "key:" + key
+	}
+	start := customer
+	for range maxMergeHops {
+		var into string
+		err := tx.QueryRow(ctx, `SELECT into_customer FROM customer_merges WHERE tenant_id = $1 AND from_customer = $2 AND undone_at IS NULL
+			ORDER BY merged_at DESC LIMIT 1`, tenant, customer).Scan(&into)
+		if errors.Is(err, pgx.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return "", "", err
+		}
+		customer = into
+	}
+	if customer == start {
+		return subject, key, nil
+	}
+	dst, err := s.whoIs(ctx, tx, tenant, customer)
+	if errors.Is(err, ErrNotFound) {
+		// The one kept has nothing left to be known by: as given.
+		return subject, key, nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return dst.subject, dst.key, nil
+}
+
 // MergeCustomers makes from the same customer as into: everything of
 // from's becomes into's, the record of what moved kept for UndoMerge.
 func (s *Invoices) MergeCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, into, by string) (Merge, error) {

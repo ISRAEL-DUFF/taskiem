@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/sender"
 )
 
 // Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3): the
@@ -277,6 +278,16 @@ func (s *Server) recordDebt(w http.ResponseWriter, r *http.Request) {
 	if (in.CustomerID == "") == (strings.TrimSpace(in.Name) == "") {
 		s.fail(w, r, fmt.Errorf("%w: give a customer_id, or the name of someone new", errBadRequest))
 		return
+	}
+	// Someone new's phone as the chat takes one: with its country code,
+	// one a message can reach.
+	if in.CustomerID == "" && strings.TrimSpace(in.Phone) != "" {
+		p, err := sender.NormalisePhone(strings.TrimSpace(in.Phone), s.smsCountries())
+		if err != nil {
+			s.fail(w, r, fmt.Errorf("%w: that is not a phone number we can use; send it with the country code (+234…)", errBadRequest))
+			return
+		}
+		in.Phone = p
 	}
 	p := principalFrom(r.Context())
 	var x invoicing.Invoice

@@ -153,3 +153,56 @@ func TestMergeCustomers(t *testing.T) {
 		return nil
 	})
 }
+
+// A merge holds for what comes after it: the next invoice to a merged
+// phone, and a notebook debt for a merged customer of the book, join the
+// customer it was merged into; once undone, they are their own again.
+func TestMergeHoldsForNewInvoices(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	tenant := w.env.Tenant
+	phone := invoicing.Customer{Name: "Xenos cloud technologies", Phone: "+2348030000001"}
+	first := w.create(invoicing.Draft{Customer: phone, AmountKobo: 100000})
+	var book invoicing.BookCustomer
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		book, err = w.inv.NewBookCustomer(ctx, tx, tenant, "Xenos", "", "user:owner")
+		if err != nil {
+			return err
+		}
+		_, err = w.inv.RecordCredit(ctx, tx, tenant, "", book, invoicing.CreditDraft{AmountKobo: 50000, Description: "Rice"}, "user:owner")
+		return err
+	})
+	into := "key:" + book.Key
+	var m invoicing.Merge
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		m, err = w.inv.MergeCustomers(ctx, tx, tenant, first.CustomerID(), into, "user:owner")
+		return err
+	})
+	if next := w.create(invoicing.Draft{Customer: phone, AmountKobo: 200000}); next.CustomerID() != into || next.Customer.Phone != phone.Phone {
+		t.Errorf("the next invoice to the merged phone: %s %+v", next.CustomerID(), next.Customer)
+	}
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.inv.UndoMerge(ctx, tx, tenant, m.ID, "user:owner")
+		return err
+	})
+	if after := w.create(invoicing.Draft{Customer: phone, AmountKobo: 300000}); after.CustomerID() != first.CustomerID() {
+		t.Errorf("after undo, the phone's own: %s", after.CustomerID())
+	}
+
+	// The book's customer merged into the phone's: their next debt is the
+	// phone's.
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		m, err = w.inv.MergeCustomers(ctx, tx, tenant, into, first.CustomerID(), "user:owner")
+		return err
+	})
+	w.in(func(tx pgx.Tx) error {
+		x, err := w.inv.RecordCredit(ctx, tx, tenant, "", book, invoicing.CreditDraft{AmountKobo: 70000, Description: "Beans"}, "user:owner")
+		if err == nil && x.CustomerID() != first.CustomerID() {
+			t.Errorf("a debt for the merged book customer: %s", x.CustomerID())
+		}
+		return err
+	})
+}

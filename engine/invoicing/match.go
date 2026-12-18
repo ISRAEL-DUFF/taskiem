@@ -177,7 +177,7 @@ const invoiceLookLimit = 300
 
 // SearchCustomers finds the customers whose names match what was typed:
 // the book's, and the customers of invoices sent or recorded that the book
-// does not keep (a phone's, an email's or a key's), each once; best first,
+// does not keep (a phone's or an email's), each once; best first,
 // then those who owe the most.
 func (s *Invoices) SearchCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, typed string) (CustomerSearch, error) {
 	if SearchForm(typed) == "" {
@@ -282,13 +282,22 @@ type invoiceCustomer struct {
 
 // invoiceCustomers opens the customers of invoices sent or recorded (not
 // drafts or void ones), each once with their latest invoice's name, the
-// most recent first, at most invoiceLookLimit.
+// most recent first: every one who still owes, and of the rest at most
+// invoiceLookLimit. A key's customer (a school's student, a linked
+// business) is who their key says, not a customer of the debt book, and
+// is left out; the book's own are searched from the book.
 func (s *Invoices) invoiceCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]invoiceCustomer, error) {
-	rows, err := tx.Query(ctx, `SELECT customer_id, customer FROM (
+	// Everyone who still owes, however long ago they were invoiced; of
+	// the rest, the most recent invoiceLookLimit.
+	rows, err := tx.Query(ctx, `WITH last AS (
 		SELECT DISTINCT ON (customer_id) customer_id, customer, COALESCE(sent_at, recorded_at, created_at) AS at FROM customer_invoices
-		WHERE tenant_id = $1 AND status NOT IN ('draft', 'void')
-		ORDER BY customer_id, COALESCE(sent_at, recorded_at, created_at) DESC, id) last
-		ORDER BY at DESC, customer_id LIMIT $2`, tenant, invoiceLookLimit)
+		WHERE tenant_id = $1 AND status NOT IN ('draft', 'void') AND customer_id NOT LIKE 'key:%'
+		ORDER BY customer_id, COALESCE(sent_at, recorded_at, created_at) DESC, id),
+	owes AS (SELECT DISTINCT customer_id FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+`),
+	ranked AS (SELECT last.customer_id, last.customer, last.at, o.customer_id IS NOT NULL AS owing,
+		row_number() OVER (ORDER BY last.at DESC, last.customer_id) AS n
+		FROM last LEFT JOIN owes o ON o.customer_id = last.customer_id)
+	SELECT customer_id, customer FROM ranked WHERE owing OR n <= $2 ORDER BY at DESC, customer_id`, tenant, invoiceLookLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +377,9 @@ func SuggestMerges(list []Debtor) []MergeSuggestion {
 	for i := 0; i < len(list) && len(out) < mergeSuggestLimit; i++ {
 		for j := i + 1; j < len(list) && len(out) < mergeSuggestLimit; j++ {
 			a, b := list[i], list[j]
-			if a.CustomerID == b.CustomerID {
+			// Only customers a merge takes (MergeCustomers): never a
+			// student or a linked business.
+			if a.CustomerID == b.CustomerID || !mergeable(a.CustomerID) || !mergeable(b.CustomerID) {
 				continue
 			}
 			if why := sameCustomer(a, b); why != "" {
