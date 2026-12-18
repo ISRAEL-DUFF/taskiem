@@ -1,0 +1,21 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL108",
+    "customer": "08031234567",
+    "amount_kobo": 100050,
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [],
+  "expect": {
+    "payout_id": "refused",
+    "status": "failed",
+    "reason": "Bills are bought in whole naira. Nothing was taken."
+  }
+}
