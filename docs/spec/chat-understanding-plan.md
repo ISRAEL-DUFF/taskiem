@@ -93,6 +93,36 @@ It starts with every message from the testers' reports, variants of each (other 
 
 **5. Cost**: the catalogue, the same for every message of a person, sent so the provider keeps it (`ai.SystemBlock{Cache: true}`), so each message pays mainly for its own words and the window.
 
+#### PR 2 design (18 December 2026, for agreement; added to PR #299)
+
+**What the code shows.** "They paid 17,000" after "ispend" already reaches the model with "ispend" (the model's question keeps what was said, `waUnderstandReply`), and the model reads it right: Someone paid, ispend, ₦17,000. It fails after that: "cash or transfer?" is missing, and in the app and on the web a missing value shows the form card and saves nothing (`modelPicked`), so the next words typed are read as a new message. That is also the "questions asked twice" of the tester's report. So PR 2 has four parts, the first being the one that fixes the tester's case.
+
+**1. A missing value keeps its question, in the app and on the web too.** The action's card is shown as now (its form, filled in), and under it the first missing question in words: "Someone paid: ispend, ₦17,000. Cash, or transfer?", with the choices as buttons where it has them. The questions are kept waiting (`chatSteps`, as on WhatsApp), so typed words answer them; the form still works; a message that stands alone as a new request (`wholeCommand`) lets them go, as an answer to the model's question does now. When every value is in, it is read back or done as PR 1 says.
+
+**2. The window: what was said, given to the model.** Read back from `chat_history` (nothing new kept about people):
+- the person's messages and Taskiem's replies in this conversation (this business, this person, this channel: the app's and WhatsApp's are two conversations), the last 10 at most, within 15 minutes, after the window was last cleared, before this message;
+- the words only: a button pressed as its title, a card as what it is ("Taskiem showed: Who owes you"), never a photo, voice note, form or location; codes and long numbers are not in the history at all;
+- masked as the message is (`maskForModel`, one mask over the window and the message, so a number from earlier comes back as written), cut to 2,000 characters, the oldest first to go;
+- with what is waiting, in words: "Waiting: Someone paid, ispend, ₦17,000; asked: Cash, or transfer?".
+
+The model is told plainly that the window is earlier messages, for meaning only ("they", "her", "the same", "no, I meant Ade"), and that only the last message is the request.
+
+**3. Checked against the window, and read back when it leans on it.** A value the model gives must be in the message (as now); if not there, in the **person's own** earlier messages in the window (never Taskiem's words: a number Taskiem said is never taken as one the person gave), or one of the business's known things (a customer, a product) as now. Any value taken from the window marks the answer as leaning: a change is then always read back (PR 1 already reads back every change; leaning also stops the few that run at once, the self-reading ones, from being shown as anything but a question), and an action that only shows something is shown, as it changes nothing.
+
+**4. The window is cleared** (a time kept per person, business and channel, `chat_windows`, migration 01524; messages before it are not given):
+- on *cancel* or *stop*;
+- when something is done: a Yes that a change was waiting for, and No to a read-back (the subject is closed);
+- on sign-out (that person's windows, every channel);
+- by itself after 15 minutes with nothing said.
+
+**5. Cost.** The model's request becomes three parts: the rules (cached, as now), the person's catalogue (cached: the same for their next messages), then the window, what is waiting and the message (not cached). The window adds about 300 to 600 tokens to a message that uses it; the catalogue's caching takes off more than that.
+
+**Tests.** The suite's they-paid case passes and its `open` comes off; new cases: "send her the balance" after "Ada owes 5,000"; "no, I meant Ade" changing what is waiting; a name only Taskiem said refused; a window cleared by cancel, by a Yes and by sign-out not given; a typed answer under a card in the app; WhatsApp and the app kept apart; masking across the window; the request's three parts and its cache marks.
+
+**For the founder to choose:**
+- **A.** The app's and WhatsApp's conversations kept apart (proposed), or one conversation per person across them?
+- **B.** In the app and on the web, the missing question asked in words under the card (proposed), or the card alone, with typed words still answering it?
+
 ### PR 3: measured, and kept right (about a day, then ongoing)
 
 - The cost per message and per business, from `ai_interactions` (tokens only), on staging for two weeks before it goes to every business: the budget each plan needs.
