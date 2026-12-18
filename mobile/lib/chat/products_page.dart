@@ -36,6 +36,7 @@ import 'product_form.dart' show ProductAdd, ProductForm, listLabel;
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
+import 'owing.dart' show openSomeonePaid;
 
 /// What the page is open for.
 enum ProductsDo { list, hide, price, count }
@@ -47,7 +48,7 @@ enum ProductsDo { list, hide, price, count }
 /// `Page` the app has (Your bills, Your money…). [values], what Taskiem
 /// took from the person's words ("price jollof rice 2500"): a form with
 /// them (Add product, Record a sale) stays the form. True when opened.
-bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}, String backLabel = 'Back'}) {
+bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}, String backLabel = 'Back', bool inChat = false}) {
   final Widget page;
   switch (a.id) {
     case 'products.price':
@@ -80,6 +81,10 @@ bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String,
       return true;
     case 'sales.sell' when values.isEmpty:
       unawaited(showSellSheet(context, auth: auth));
+      return true;
+    // Someone paid: what it pays shown before it is recorded (owing.dart).
+    case 'owe.paid':
+      unawaited(openSomeonePaid(context, auth, inChat: inChat, name: values['who'] ?? '', amount: values['amount'] ?? ''));
       return true;
     case 'sales.handover':
       unawaited(showHandoverSheet(context, auth: auth));

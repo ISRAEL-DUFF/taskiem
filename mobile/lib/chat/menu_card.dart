@@ -28,6 +28,7 @@ import 'products_page.dart' show openActionInApp;
 import '../kit/icon.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'owing.dart' show CustomerPickField, shownValue;
 
 /// At most this many of a topic's rows show in the chat (§6.1).
 const menuRows = 5;
@@ -287,7 +288,7 @@ class _MenuCardState extends State<MenuCard> {
     // Hide or show, Price lists, Record a sale, the handover), where the
     // menu has no tool for it: that screen, never a form of questions or a
     // link in words. Values taken from the words go with it.
-    if (openActionInApp(context, widget.auth, a, values: picked ? widget.menu.values : const {})) return _fold(a, tell: true);
+    if (openActionInApp(context, widget.auth, a, values: picked ? widget.menu.values : const {}, inChat: widget.id != null)) return _fold(a, tell: true);
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
     if (fields.isNotEmpty) {
@@ -297,7 +298,7 @@ class _MenuCardState extends State<MenuCard> {
       );
       if (values == null || !mounted) return;
       _fold(a);
-      final shown = [for (final f in fields) values[f.key] ?? ''].where((v) => v.isNotEmpty).toList();
+      final shown = [for (final f in fields) shownValue(f, values[f.key] ?? '')].where((v) => v.isNotEmpty).toList();
       widget.onForm('form:${a.id}:${jsonEncode(values)}', shown.isEmpty ? a.title : '${a.title}: ${shown.join(', ')}');
       return;
     }
@@ -673,10 +674,18 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
 
   bool get _ready => _fields.every((f) => f.optional == true || _boxes[f.key]!.text.trim().isNotEmpty);
 
+  /// What the button says it does (docs/spec/app-finishing-touches.md, 2g):
+  /// Save debt, Send; else the action's title.
+  String get _doWords => switch (widget.action.id) {
+    'owe.add' => 'Save debt',
+    'owe.send' => 'Send',
+    _ => widget.action.title,
+  };
+
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: widget.action.title,
-    action: widget.action.title,
+    action: _doWords,
     onAction: _ready ? () => Navigator.of(context).pop({for (final f in _fields) f.key: _boxes[f.key]!.text.trim()}) : null,
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
@@ -686,6 +695,19 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
           for (final f in _fields) ...[
             if (f.kind == 'choice')
               TkKitField(label: f.label, hint: f.hint, field: false, child: _chips(f))
+            // A customer: picked as typed, what each owes, "Did you mean"
+            // before someone new (owing.dart).
+            else if (f.picker == 'customer')
+              TkKitField(
+                label: f.label,
+                field: false,
+                child: CustomerPickField(
+                  auth: widget.auth,
+                  controller: _boxes[f.key]!,
+                  allowNew: widget.action.id == 'owe.add',
+                  initial: widget.initial[f.key] ?? '',
+                ),
+              )
             // A saved thing: picked from the list of them, as a bank is
             // (never a row of chips to scroll through).
             else if (f.kind == 'saved' && (_choices[f.key] ?? const []).isNotEmpty)
@@ -709,6 +731,7 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                   height: 46,
                   max: 150,
                   money: f.kind == 'money',
+                  prefix: f.kind == 'money' ? '₦' : null,
                   signed: f.kind == 'signed',
                   digits: f.kind == 'number' ? 6 : null,
                 ),

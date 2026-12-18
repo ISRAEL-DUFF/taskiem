@@ -37,6 +37,8 @@ import { parseLeak } from "../lib/chatleak";
 import { ChatAccountCard } from "./ChatAccountCard";
 import { parseAccountCard } from "../lib/chataccount";
 import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
+import { DebtPaidChatCard, DebtorsChatCard } from "./ChatOwing";
+import { OWING_CHANGED, parseDebtPaid, parseDebtors } from "../lib/owing";
 import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
@@ -431,6 +433,12 @@ export function TaskiemPane({
   }, []);
   afterDiary.current = () =>
     void pull(messages?.[messages.length - 1]?.created_at).catch(setError);
+  // A payment recorded from its sheet: its card lands here.
+  useEffect(() => {
+    const landed = () => afterDiary.current();
+    window.addEventListener(OWING_CHANGED, landed);
+    return () => window.removeEventListener(OWING_CHANGED, landed);
+  }, []);
   // A link from the chat apps ("tools", a typed request) opens its tool,
   // at its form, filled in (chat_tool_requests.go); the link's words go.
   const [params, setParams] = useSearchParams();
@@ -876,6 +884,25 @@ export function TaskiemPane({
               return (
                 <div className="tk-chart-row" data-msg={m.id}>
                   <ChatAccountCard id={m.id} card={card} />
+                </div>
+              );
+          }
+          // Who owes you, and a payment recorded (ChatOwing.tsx).
+          if (m.kind === "debtors") {
+            const card = parseDebtors(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <DebtorsChatCard card={card} may={can("invoice.manage")} />
+                </div>
+              );
+          }
+          if (m.kind === "debt_paid") {
+            const card = parseDebtPaid(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <DebtPaidChatCard card={card} may={can("invoice.manage")} />
                 </div>
               );
           }

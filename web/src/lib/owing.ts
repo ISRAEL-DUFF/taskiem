@@ -1,0 +1,147 @@
+// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3;
+// api/debtors.go): what a customer owes said as the founder's drawings say
+// it, the same words as the phone app's owing.dart.
+
+import { naira } from "./invoices";
+
+/** A customer who owes (GET /v1/debtors, /v1/debtors/search). */
+export interface Debtor {
+  customer_id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  book?: string;
+  owed_kobo: number;
+  open: number;
+  oldest_due?: string;
+  days_late: number;
+  due_soon: boolean;
+  credit_kobo: number;
+  score?: number;
+}
+
+export interface DebtorsList {
+  debtors: Debtor[];
+  total_kobo: number;
+  merges: { a: Debtor; b: Debtor; why: string }[];
+  can_merge: boolean;
+}
+
+/** One invoice a payment pays, or would (POST /v1/debtors/payment-plan). */
+export interface PlannedPart {
+  invoice_id: string;
+  number: string;
+  description: string;
+  due_on?: string;
+  days_late: number;
+  due_kobo: number;
+  pays_kobo: number;
+  full: boolean;
+}
+
+export interface PaymentPlan {
+  customer_id: string;
+  amount_kobo: number;
+  owed_kobo: number;
+  parts: PlannedPart[];
+  open: PlannedPart[];
+  left_kobo: number;
+  credit_kobo: number;
+}
+
+/** A `debtors` card's body: what was owed when asked. */
+export interface DebtorsCard {
+  total_kobo: number;
+  count: number;
+}
+
+/** A `debt_paid` card's body: a payment recorded. */
+export interface DebtPaidCard {
+  entry_id: string;
+  customer_id: string;
+  name: string;
+  amount_kobo: number;
+  how: string;
+  parts: { invoice_id: string; number: string; amount_kobo: number; paid: boolean }[];
+  owed_kobo: number;
+  credit_kobo: number;
+}
+
+export function parseDebtors(text: string): DebtorsCard | null {
+  try {
+    const j = JSON.parse(text) as Partial<DebtorsCard>;
+    return typeof j === "object" && j ? { total_kobo: j.total_kobo ?? 0, count: j.count ?? 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseDebtPaid(text: string): DebtPaidCard | null {
+  try {
+    const j = JSON.parse(text) as DebtPaidCard;
+    return typeof j === "object" && j && j.entry_id ? { ...j, how: j.how || "cash", parts: j.parts ?? [] } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "1 debt", "3 debts". */
+export const debtsWords = (n: number) => (n === 1 ? "1 debt" : `${n} debts`);
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A due date as said: today, tomorrow, the weekday within the week, else
+ * "20 Dec". */
+export function dueDay(on: string, now: Date = new Date()): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(on);
+  if (!m) return on;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((d.getTime() - today.getTime()) / 86400000);
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  if (days > 1 && days < 7) return DAYS[d.getDay()] ?? on;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+/** How late, or when due soon: "38 days late", "due Fri"; "" otherwise. */
+export function lateWords(d: Debtor, now: Date = new Date()): string {
+  if (d.days_late > 0) return d.days_late === 1 ? "1 day late" : `${d.days_late} days late`;
+  if (d.due_soon && d.oldest_due) return `due ${dueDay(d.oldest_due, now)}`;
+  return "";
+}
+
+/** "Owes ₦55,000 · 1 debt", then how late. */
+export function owesLine(d: Debtor, now: Date = new Date()): string {
+  if (d.owed_kobo <= 0) return d.credit_kobo > 0 ? `Owes nothing · ${naira(d.credit_kobo)} credit` : "Owes nothing";
+  const late = lateWords(d, now);
+  return [`Owes ${naira(d.owed_kobo)}`, debtsWords(d.open), late].filter(Boolean).join(" · ");
+}
+
+/** The card's line under a name: how late, or how many debts. */
+export function rowLine(d: Debtor, now: Date = new Date()): string {
+  const late = lateWords(d, now);
+  if (d.days_late > 0) return late;
+  return [debtsWords(d.open), late].filter(Boolean).join(" · ");
+}
+
+/** The tone of what a customer owes: late, due soon, or plain. */
+export const owesTone = (d: Debtor): "late" | "soon" | "" => (d.days_late > 0 ? "late" : d.due_soon ? "soon" : "");
+
+/** An invoice a payment pays, under its number: "due 4 Dec · 13 days late". */
+export function partLine(p: PlannedPart, now: Date = new Date()): string {
+  return [p.due_on ? `due ${dueDay(p.due_on, now)}` : "", p.days_late > 0 ? (p.days_late === 1 ? "1 day late" : `${p.days_late} days late`) : ""].filter(Boolean).join(" · ");
+}
+
+/** The names the picker chose, by customer id: a form sends the id, and
+ * what was asked is shown by name. */
+export const pickedNames = new Map<string, string>();
+
+/** A form's value as the person reads it. */
+export const shownValue = (f: { picker?: string }, v: string) => (f.picker === "customer" ? (pickedNames.get(v) ?? v) : v);
+
+/** Told when a sheet recorded a payment, merged or reminded: the Taskiem
+ * chat reads itself again, a Who owes you card its list. */
+export const OWING_CHANGED = "taskiem:owing-changed";
+export const owingChanged = () => window.dispatchEvent(new Event(OWING_CHANGED));

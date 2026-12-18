@@ -1101,3 +1101,46 @@ button.tk-filter-row, button.tk-filter-row:hover:not(:disabled) { display: flex;
 .tk-filters-foot .tk-cta { flex: 2; }
 button.tk-filters-clearall, button.tk-filters-clearall:hover:not(:disabled) { flex: 1; min-height: 56px; margin: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 15px; font-weight: 600; }
 button.tk-filters-clearall:disabled { opacity: 0.5; }
+
+/* ---------- Who owes you (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
+
+.tk-owing { gap: 2px; }
+.tk-owing-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-owing-kicker.late { color: var(--danger); }
+.tk-owing-sub { font-size: 13.5px; color: var(--muted); margin: 0; }
+.tk-owing-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
+.tk-owing-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; border-bottom: 1px solid var(--border); }
+.tk-owing-rows li:last-child > .tk-owing-row, .tk-owing-rows li.tk-owing-row:last-child { border-bottom: 0; }
+button.tk-owing-row { cursor: pointer; }
+.tk-owing-row .chat-avatar, .tk-owing-picked .chat-avatar { width: 40px; height: 40px; flex: none; }
+.tk-owing-words { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.tk-owing-name { font-size: 15.5px; color: var(--text); overflow-wrap: anywhere; }
+.tk-owing-line { font-size: 13.5px; color: var(--muted); }
+.tk-owing-line.late { color: var(--danger); }
+.tk-owing-line.soon { color: var(--warn); }
+.tk-owing-line.paid { color: var(--accent); }
+.tk-owing-kobo { display: grid; justify-items: end; gap: 2px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tk-owing-pays-part { font-size: 13px; font-weight: 500; color: var(--accent); }
+.tk-owing-new .tk-owing-name { color: var(--accent); font-weight: 600; }
+.tk-owing-plus { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--field); color: var(--accent); font-size: 20px; }
+.tk-owing-pick { display: grid; gap: 8px; }
+.tk-owing-ask { font-size: 13.5px; color: var(--muted); }
+.tk-owing-picked { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--field); }
+.tk-owing-money { display: flex; align-items: center; gap: 6px; }
+.tk-owing-money > span { color: var(--muted); }
+.tk-owing-money input { flex: 1; min-width: 0; }
+.tk-owing-pays { display: grid; gap: 4px; }
+.tk-owing-pays-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 0; font-size: 16px; color: var(--text); }
+.tk-owing-pays-head select { width: auto; }
+.tk-owing-note { margin: 6px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; color: var(--text); }
+.tk-owing-left { margin: 6px 0 0; font-weight: 600; color: var(--text); }
+.tk-owing-merge { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; color: var(--text); }
+.tk-owing-merge > span { flex: 1; }
+.tk-owing-sheet { display: grid; gap: 12px; padding: 0 16px 16px; }
+.tk-owing-owes { font-size: 18px; color: var(--text); }
+.tk-owing-acts { display: grid; gap: 10px; margin-top: 8px; }
+.tk-owing-merge-with { display: flex; gap: 8px; }
+.tk-owing-merge-with select { flex: 1; min-width: 0; }
+.tk-owing-struck { text-decoration: line-through; color: var(--muted); }
+.tk-owing .tk-alert-acts { flex-wrap: nowrap; margin-top: 12px; }
+.tk-owing .tk-alert-acts > * { flex: 1 1 0; min-width: 0; padding-inline: 8px; justify-content: center; text-align: center; }

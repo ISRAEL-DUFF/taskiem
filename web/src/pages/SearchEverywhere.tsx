@@ -10,6 +10,7 @@
 // lists read once. An action is done as from Today (its form first, its
 // answer in a sheet); anything else opens its page.
 
+import { shownValue } from "../lib/owing";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { get } from "../api";
@@ -304,7 +305,7 @@ export function SearchEverywhere() {
             onSend={(values) => {
               const a = form;
               setForm(undefined);
-              const words = (a.fields ?? []).map((f) => values[f.key]?.trim()).filter(Boolean);
+              const words = (a.fields ?? []).map((f) => shownValue(f, values[f.key]?.trim() ?? "")).filter(Boolean);
               action.run(`form:${a.id}:${JSON.stringify(values)}`, words.length ? `${a.title}: ${words.join(", ")}` : a.title);
             }}
           />,
