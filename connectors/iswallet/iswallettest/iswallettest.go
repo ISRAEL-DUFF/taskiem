@@ -137,6 +137,10 @@ type Server struct {
 	// PublishFees answers the aggregator's fee as fee_kobo on billers and
 	// payments, as iswallet says it will.
 	PublishFees bool
+	// AccountBase is added to the account numbers it issues (88…): a fake
+	// started again against the same Taskiem issues new numbers, as
+	// iswallet would, rather than ones a business already holds.
+	AccountBase int
 	// Names are the account names a name enquiry answers, by account
 	// number; any other number is "ADA OBI STORES" ("0000000000" none).
 	Names map[string]string
@@ -773,7 +777,7 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 		ref, _ := body["reference"].(string)
 		a, ok := s.accounts[ref]
 		if !ok {
-			a = map[string]any{"account_number": fmt.Sprintf("88%08d", len(s.accounts)+1), "bank_name": "Wema Bank", "account_name": body["account_name"],
+			a = map[string]any{"account_number": fmt.Sprintf("88%08d", (s.AccountBase+len(s.accounts)+1)%100_000_000), "bank_name": "Wema Bank", "account_name": body["account_name"],
 				"reference": ref, "status": "active"}
 			s.accounts[ref] = a
 		}

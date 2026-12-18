@@ -42,6 +42,9 @@ func main() {
 	flag.Parse()
 	s := iswallettest.New()
 	s.Secret, s.PaymentOnEvent, s.PublishFees = *secret, *onEvent, *fees
+	// Each run issues account numbers of its own: specs that start their
+	// own fake against one Taskiem never meet a number already held.
+	s.AccountBase = int(time.Now().Unix()%100_000) * 1_000
 	if *pending {
 		s.Next(iswallettest.Pending)
 	}

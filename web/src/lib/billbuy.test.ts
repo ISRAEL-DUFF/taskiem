@@ -16,6 +16,8 @@ import {
   savedNumber,
   billBody,
   billDigits,
+  billFeeWords,
+  customerLabel,
   billOutcome,
   billWhat,
   customerProblem,
@@ -96,6 +98,23 @@ describe("the form", () => {
     expect(billAmountProblem(mtn, "20")).toBe("MTN sells from ₦50.");
     expect(billAmountProblem(mtn, "500")).toBeNull();
     expect(billAmountProblem(mtn, "100k")).toMatch(/up to ₦50,000/);
+    // Billers sell whole naira only (iswallet's FRACTIONAL_AMOUNT).
+    expect(billAmountProblem(mtn, "500.50")).toBe("Bills are bought in whole naira, like 500 or 1,000.");
+  });
+  it("says the provider's fee on electricity and TV, known or not", () => {
+    expect(billFeeWords({ amount_kobo: 50_000, fee_quote_kobo: null, bill: { fee_on_top: false } })).toBe("No fee");
+    expect(billFeeWords({ amount_kobo: 1_000_000, fee_quote_kobo: null, bill: { fee_on_top: true } })).toBe("Plus the provider's fee, taken with it");
+    expect(billFeeWords({ amount_kobo: 1_000_000, fee_quote_kobo: 10_000, bill: { fee_on_top: true } })).toBe("₦10,000 + ₦100 provider's fee");
+  });
+  it("labels the number as the biller calls it", () => {
+    expect(customerLabel("smartcard_number", { customer_ref_label: "IUC number" })).toBe("IUC number");
+    expect(customerLabel("meter_number", {})).toBe("Meter number");
+    expect(productLine({ name: "Ikeja Electric Prepaid", amount_kobo: 0 })).toBe("Ikeja Electric Prepaid");
+  });
+  it("sends the amount with a meter's plan, which has no price", () => {
+    expect(
+      billBody({ category: "electricity", payee: "", number: "45012345678", amount: "5000", product: { code: "ie-prepaid", name: "Ikeja Electric Prepaid", amount_kobo: 0 } }),
+    ).toEqual({ category: "electricity", from: "tools", product_code: "ie-prepaid", customer: "45012345678", amount_kobo: 500_000 });
   });
   it("makes the purchase's body", () => {
     expect(billBody({ category: "airtime", biller: mtn, payee: "", number: "0803 123 4567", amount: "500" })).toEqual({

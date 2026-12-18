@@ -39,6 +39,7 @@ import {
   billsNotAvailable,
   currentProductOf,
   customerProblem,
+  customerLabel,
   customerWords,
   groupPlans,
   nameLabel,
@@ -416,13 +417,22 @@ function BillForm({
 
   // A meter or smartcard typed or saved: checked with its company as soon
   // as it can be, so the name on it shows before anything is prepared.
-  const checkKey = biller && field !== "phone" && digits && !numberProblem ? `${biller.id}/${digits}/${meterType ?? ""}` : "";
+  // A meter is checked on its side (its company's plan): once it is said.
+  const sideNeeded = category === "electricity" && (biller?.meter_types?.length ?? 2) > 1;
+  const sideOrPlan = meterType ?? (category === "electricity" ? product?.code : undefined);
+  const checkKey = biller && field !== "phone" && digits && !numberProblem && (!sideNeeded || sideOrPlan) ? `${biller.id}/${digits}/${sideOrPlan ?? ""}` : "";
   useEffect(() => {
     if (!checkKey || !biller) return;
     let live = true;
     setChecking(true);
     const t = window.setTimeout(() => {
-      post<BillCheckAnswer>("/v1/bills/validate", { biller_id: biller.id, customer: digits, ...(meterType ? { meter_type: meterType } : {}) })
+      post<BillCheckAnswer>("/v1/bills/validate", {
+        biller_id: biller.id,
+        category,
+        customer: digits,
+        ...(meterType ? { meter_type: meterType } : {}),
+        ...(category === "electricity" && product ? { product_code: product.code } : {}),
+      })
         .then(
           (r) => {
             if (!live) return;
@@ -448,9 +458,10 @@ function BillForm({
     if (!payee && numberProblem) return numberProblem;
     if (byProduct && !biller) return billerQuestion(category);
     if (byProduct && !product) return productQuestion(category);
+    if (sideNeeded && !sideOrPlan) return "Is it a prepaid or postpaid meter?";
     if (!byProduct && payAmountKobo(amount) === undefined) return "Type how much, or choose an amount.";
     if (amountProblem) return amountProblem;
-    if (shownFound && !shownFound.valid) return "Check the number: its company does not know it.";
+    if (shownFound && !shownFound.valid) return "We couldn't find that number. Check it and type it again.";
     return null;
   })();
 
@@ -598,7 +609,7 @@ function BillForm({
   const numberField = (
     <>
       <KitField
-        label={customerWords(field)}
+        label={customerLabel(field, biller)}
         hint={field === "phone" ? "Such as 0803 123 4567." : undefined}
         error={tried || number.length >= 10 ? (numberProblem ?? undefined) : undefined}
       >
@@ -647,7 +658,7 @@ function BillForm({
         </>
       ) : (
         <span className="pay-warn warn" data-testid="bill-not-found">
-          {biller?.short_name} does not know this number. Check it and type it again.
+          We couldn't find that number with {biller?.short_name}. Check it and type it again.
         </span>
       )}
     </div>
@@ -714,9 +725,28 @@ function BillForm({
                     chosen={(m) => m === meterType}
                     keyOf={(m) => m}
                     words={(m) => (m === "prepaid" ? "Prepaid" : "Postpaid")}
-                    onPick={(m) => setMeterType(m)}
+                    onPick={(m) => {
+                      setMeterType(m);
+                      setProduct(undefined);
+                      setAsk((a) => ({ ...a, product: undefined }));
+                    }}
                     testid="bill-meter-type"
-                    hint="Leave it and the meter says."
+                    error={tried && sideNeeded && !sideOrPlan ? "Is it a prepaid or postpaid meter?" : undefined}
+                  />
+                )}
+                {ask.product && products && products.length > 0 && (
+                  <Choices
+                    label="Which plan?"
+                    items={products}
+                    chosen={(p) => p.code === product?.code}
+                    keyOf={(p) => p.code}
+                    words={(p) => p.name}
+                    onPick={(p) => {
+                      pickProduct(p);
+                      setMeterType(p.meter_type);
+                    }}
+                    testid="bill-meter-plans"
+                    error={ask.product}
                   />
                 )}
                 {numberField}
