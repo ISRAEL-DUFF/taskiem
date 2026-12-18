@@ -1812,6 +1812,23 @@ The other pages from Settings:
 - **Invoice settings:** the next invoice's number large, from the prefix
   and the next number. Then Getting paid (the connection, who pays the
   fee, part payments and automatic matching) and Credit terms.
+  Getting paid starts with the row **Your bank account** (18 December
+  2026, the drawing "Invoice bank account fallback";
+  docs/spec/invoice-bank-account.md): "For customers to pay into when
+  nothing else is set up", or once set "GTBank ••6789 · Ada Stores
+  Limited" with "In use" at its end, or "Not in use" and "Your payments
+  connection takes invoices" under it. An owner's tap opens its sheet
+  (`openBankAccountSheet`, `chat/invoice_bank.dart`): Bank (the Send
+  money bank picker, `PayBankPage`), Account number (10 digits), the
+  bank's name in the accent under it where the payments connection can
+  ask it, else Account name ("As your bank shows it"; optional while a
+  check is possible), the note "Shown on your invoices (page, PDF and
+  chat)…", Save with passkey, and Take it off (red, asked first). Both
+  confirm with the passkey, or a code where the server takes one
+  (`withStepUp(auth:)`, `chat/step_up.dart`); the server's refusal is
+  said in the sheet. Anyone else sees the row, read only. A payment
+  counted from a wallet into it reads, on the invoice's page, "From
+  Tolu's Taskiem wallet" over "Into GTBank ••6789 · <when>".
 
 ## Discover and Find a business (11 December 2026)
 
@@ -2391,6 +2408,7 @@ Three server additions, built with the screens:
 As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.md §6.7). An invoice's, a linked bill's or an order's card still due carries its two ways to pay, stacked the card's whole width under its words: "Pay by transfer" (soft, the bank's icon) over "Pay from wallet" (filled), as the server's `ways_to_pay` says (`PayButtons`). No sheet of ways first. Staff whose payment goes for approval read "Ask to pay from wallet"; once sent, a line under the bill says "Sent to Tunde to approve". The card's pill reads live: To pay, Paying, Part paid, Paid; paid, its buttons go.
 
 - **By transfer** puts the account card into the conversation, never a sheet: in a person's chat under the invoice's or order's card, in a linked chat as the bill's own transfer card. Bank, number and name each with Copy; the exact amount; the countdown, amber in the last five minutes; I need longer where offered. Expired: the amount struck through, "This number has expired. Don't send to it." and Get a new number. Closed (paid from the wallet while it was open): the amount struck, the countdown gone, "Closed: paid from your wallet. Don't send to this number." Pay by transfer is off on the card above while a number is open; Pay from wallet stays.
+- **Into the business's own bank account** (`ways_to_pay` has `bank`, with `bank_account`; docs/spec/invoice-bank-account.md): Pay by transfer asks for no number. It puts the account under the invoice's card in the thread (`BankDetailsCard`, `chat/pay_transfer.dart`): "Pay by bank transfer · INV-0042", Send and the amount due, the bank, the number and the name each with Copy, "Put INV-0042 in the transfer's description, so Ada Stores knows it is for this invoice." and that they mark it paid once they see it (from the wallet, at once). Pay by transfer is then off; Pay from wallet stays: a bank transfer into that account, confirmed as any payment, its confirm (the payment's `pays.own_bank`) saying "To Ada Stores Limited" over "GTBank ••6789 · their bank account" and, under the details, "A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through."
 - **From the wallet**, a person confirms as any payment (`payFromWallet`). A business's bill opens the PIN sheet: "Pay ₦1,400 to Kola Supplies", "For bill INV-0008 · From your Taskiem wallet", then "✓ Taskiem wallet to Taskiem wallet · Free · Arrives at once" in the accent, or the bank's words with the fee in a soft box; Wallet now and After paying; the amber warning when a transfer number is open; the dots and the pad, the fingerprint key where the phone has it, "Use passkey" and Forgot PIN? (one under the other with large text). Over the PIN's limit, one button for the passkey. A changed route shows the sheet again, saying so first.
 
 ## Who owes you (18 December 2026)

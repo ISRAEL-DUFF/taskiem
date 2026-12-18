@@ -106,6 +106,11 @@ type customerCard struct {
 	// wallet (POST /v1/me/payments; offered only with PayFromWallet).
 	// Never kept.
 	WaysToPay []string `json:"ways_to_pay,omitempty"`
+	// BankAccount, on the person's side only, on an invoice card still due
+	// whose business takes no transfer to a one-time number but has its
+	// own bank account (invoice_bank.go): the account to pay into, with
+	// bank in WaysToPay in place of transfer. Never kept.
+	BankAccount *cardBankAccount `json:"bank_account,omitempty"`
 	// Invoice, live on an order or pay card (both sides): the order was
 	// invoiced (an invoice sent and not voided, made from it or a linked
 	// order's): it is paid through its invoice, so the card offers no way

@@ -265,7 +265,7 @@ class TransferCard extends StatelessWidget {
             child: Text(naira(s.amountKobo), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
           ),
           const SizedBox(height: 6),
-          _Account(s: s),
+          _Account.of(s),
           const SizedBox(height: 4),
           if (good.words.isNotEmpty)
             Semantics(
@@ -440,8 +440,11 @@ class _Waiting extends StatelessWidget {
 /// The bank, the number and the name, each with Copy (the number copied
 /// without its spaces).
 class _Account extends StatelessWidget {
-  const _Account({required this.s});
-  final TransferNow s;
+  const _Account({required this.bank, required this.number, required this.name});
+  _Account.of(TransferNow s) : this(bank: s.bank, number: s.number, name: s.name);
+  final String bank;
+  final String number;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
@@ -478,9 +481,9 @@ class _Account extends StatelessWidget {
       ),
     );
     final rows = [
-      if (s.bank.isNotEmpty) row('Bank', s.bank, s.bank, 'bank'),
-      row('Account number', spacedNumber(s.number), s.number.replaceAll(RegExp(r'\s'), ''), 'account number', big: true),
-      if (s.name.isNotEmpty) row('Account name', s.name, s.name, 'account name'),
+      if (bank.isNotEmpty) row('Bank', bank, bank, 'bank'),
+      row('Account number', spacedNumber(number), number.replaceAll(RegExp(r'\s'), ''), 'account number', big: true),
+      if (name.isNotEmpty) row('Account name', name, name, 'account name'),
     ];
     return Container(
       decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
@@ -493,6 +496,68 @@ class _Account extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pay by transfer on an invoice of a business that takes it into its own
+/// bank account (`ways_to_pay` has `bank`, docs/spec/invoice-bank-account.md):
+/// no number to ask for, the account itself, in the thread under the
+/// invoice's card. The bank, the number (Copy) and the name, the amount
+/// due, and the invoice's number to put in the transfer's description.
+/// Taskiem does not see such a transfer: the business confirms it ("I paid
+/// another way" tells them), or Pay from wallet counts it at once.
+class BankDetailsCard extends StatelessWidget {
+  const BankDetailsCard({super.key, required this.bank, required this.number, required this.name, required this.reference, this.amountKobo, this.business = ''});
+  final String bank;
+  final String number;
+  final String name;
+
+  /// The invoice's number (INV-0042), for the transfer's description.
+  final String reference;
+  final int? amountKobo;
+
+  /// Who it is paid to, for the description's line.
+  final String business;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final kicker = reference.isEmpty ? 'Pay by bank transfer' : 'Pay by bank transfer · $reference';
+    final amount = amountKobo ?? 0;
+    Widget line(String words, {double size = 13, double weight = 400, Color? color}) => Text(words, style: tkText(size: size, weight: weight, lineHeight: 1.4, color: color ?? t.muted));
+    final body = <Widget>[
+      Text(kicker, maxLines: 2, style: tkText(size: 13, weight: 600, lineHeight: 1.3, color: t.muted)),
+      if (amount > 0) ...[
+        line('Send'),
+        Semantics(
+          label: 'Send ${naira(amount)}',
+          excludeSemantics: true,
+          child: Text(naira(amount), style: tkDisplay(size: 22, lineHeight: 1.1, letterSpacing: -1, color: t.text)),
+        ),
+      ],
+      _Account(bank: bank, number: number, name: name),
+      line(bankDescriptionLine(reference, business), size: 14, weight: 600, color: t.text),
+      line('They mark it paid once they see it in their account. Paid from your wallet, it is marked paid at once.'),
+    ];
+    return Semantics(
+      container: true,
+      label: kicker,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < body.length; i++) ...[if (i > 0) const SizedBox(height: 6), body[i]],
+        ],
+      ),
+    );
+  }
+}
+
+/// What to put in the transfer's description, so the business knows it
+/// (web invoicebank.ts bankDescriptionLine).
+String bankDescriptionLine(String reference, [String business = '']) {
+  final r = reference.trim();
+  if (r.isEmpty) return 'Put the invoice’s number in the transfer’s description.';
+  final b = business.trim();
+  return b.isEmpty ? 'Put $r in the transfer’s description.' : 'Put $r in the transfer’s description, so $b knows it is for this invoice.';
 }
 
 /// A ten-digit account number as it is read out: "0123 456 789".

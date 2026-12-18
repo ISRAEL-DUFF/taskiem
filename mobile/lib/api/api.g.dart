@@ -7056,8 +7056,9 @@ class PersonMessage {
 /// voided, read live) or a credit note (`credit`), both written by Taskiem for
 /// the business.
 class CustomerCard {
-  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.order, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
+  const CustomerCard({this.bankAccount, this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.order, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
 
+  final CardBankAccount? bankAccount;
   /// On the person's side only, on an invoice card still due: "I paid another
   /// way" (POST /v1/me/chats/{id}/invoices/{invoice}/declare)
   final bool? canDeclare;
@@ -7115,12 +7116,17 @@ class CustomerCard {
   /// On the person's side only, as messages are read, on an invoice or order
   /// card still due: the buttons to show. `transfer` (POST
   /// /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer:
-  /// the account card goes into the chat) and `wallet` (Pay from wallet, POST
-  /// /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a
-  /// transfer number is open.
+  /// the account card goes into the chat), `bank` (an invoice of a business
+  /// that takes no transfer to a one-time number but has its own bank account:
+  /// `bank_account` is where to pay, shown on the card) and `wallet` (Pay from
+  /// wallet, POST /v1/me/payments; shown only with `pay_from_wallet`; to a
+  /// business with only its bank account, a bank transfer into it, the invoice
+  /// counted paid once it goes through). Both stay while a transfer number is
+  /// open.
   final List<String>? waysToPay;
 
   factory CustomerCard.fromJson(Map<String, dynamic> j) => CustomerCard(
+        bankAccount: j['bank_account'] == null ? null : CardBankAccount.fromJson(j['bank_account'] as Map<String, dynamic>),
         canDeclare: j['can_declare'] == null ? null : j['can_declare'] as bool,
         claim: j['claim'] == null ? null : ClaimCard.fromJson(j['claim'] as Map<String, dynamic>),
         credit: j['credit'] == null ? null : CreditNoteCard.fromJson(j['credit'] as Map<String, dynamic>),
@@ -7152,6 +7158,7 @@ class CustomerCard {
       );
 
   Map<String, dynamic> toJson() => {
+        'bank_account': ?bankAccount?.toJson(),
         'can_declare': ?canDeclare,
         'claim': ?claim?.toJson(),
         'credit': ?credit?.toJson(),
@@ -7180,6 +7187,27 @@ class CustomerCard {
         'url': ?url,
         'wallet_paying_kobo': ?walletPayingKobo,
         'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
+      };
+}
+
+/// A business's own bank account, for its customer to pay an invoice into
+class CardBankAccount {
+  const CardBankAccount({required this.accountName, required this.accountNumber, required this.bankName});
+
+  final String accountName;
+  final String accountNumber;
+  final String bankName;
+
+  factory CardBankAccount.fromJson(Map<String, dynamic> j) => CardBankAccount(
+        accountName: j['account_name'] as String,
+        accountNumber: j['account_number'] as String,
+        bankName: j['bank_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': accountName,
+        'account_number': accountNumber,
+        'bank_name': bankName,
       };
 }
 
@@ -20781,7 +20809,7 @@ class PaymentBill {
 /// (docs/spec/personal-money.md, As built: phase 5): a business's order or
 /// invoice, or a friend's share card.
 class PaymentPays {
-  const PaymentPays({this.businessId, this.chatId, this.groupId, required this.kind, required this.reference, required this.settled, required this.title});
+  const PaymentPays({this.businessId, this.chatId, this.groupId, required this.kind, this.ownBank, required this.reference, required this.settled, required this.title});
 
   /// An order's or invoice's business.
   final String? businessId;
@@ -20791,6 +20819,10 @@ class PaymentPays {
   /// A share card in a group.
   final String? groupId;
   final String kind;
+  /// An invoice paid by bank transfer into the business's own bank account (it
+  /// has no Taskiem wallet nor payments connection); counted once the transfer
+  /// goes through
+  final bool? ownBank;
   /// The order's reference, the invoice's id, or the share card's message id.
   final String reference;
   /// Once paid: the order or invoice counted it (wallet to wallet), it was paid
@@ -20807,6 +20839,7 @@ class PaymentPays {
         chatId: j['chat_id'] == null ? null : j['chat_id'] as String,
         groupId: j['group_id'] == null ? null : j['group_id'] as String,
         kind: j['kind'] as String,
+        ownBank: j['own_bank'] == null ? null : j['own_bank'] as bool,
         reference: j['reference'] as String,
         settled: j['settled'] as bool,
         title: j['title'] as String,
@@ -20817,6 +20850,7 @@ class PaymentPays {
         'chat_id': ?chatId,
         'group_id': ?groupId,
         'kind': kind,
+        'own_bank': ?ownBank,
         'reference': reference,
         'settled': settled,
         'title': title,

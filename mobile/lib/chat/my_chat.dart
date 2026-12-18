@@ -53,7 +53,7 @@ import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerPreview;
 import 'rating.dart' show openRateSheet;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
-import 'pay_transfer.dart' show InvoiceTransferSource, OrderTransferSource, TransferLive, TransferNow, TransferSource, payMyInvoice;
+import 'pay_transfer.dart' show BankDetailsCard, InvoiceTransferSource, OrderTransferSource, TransferLive, TransferNow, TransferSource, payMyInvoice;
 import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage, receiptVoidWords, youPaidWords;
 import 'made_tools.dart' show MadeRun;
 import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
@@ -1199,6 +1199,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   final _shown = <String>{};
   final _open = <String>{};
 
+  /// Pay by transfer pressed on an invoice paid into the business's own
+  /// bank account (`ways_to_pay` has `bank`): its account shown in the
+  /// thread under the card, no number asked for.
+  final _bankShown = <String>{};
+
   /// Bumped after paying from the wallet: the transfer cards read again
   /// at once (a number closed).
   int _liveEpoch = 0;
@@ -1250,7 +1255,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     // opened again while it is still on its way.
     final serverPaying = c.walletPayingKobo ?? 0;
     if (serverPaying > 0 && c.status != 'paid') return PayingNote(amountKobo: serverPaying, reference: c.reference ?? '');
-    final transfer = ways.contains('transfer');
+    // Into the business's own bank account: its account shown, no number.
+    final bank = _bankOf(c) != null;
+    final transfer = ways.contains('transfer') || bank;
     // Pay from wallet only where the server says this person's wallet can
     // pay it now (`pay_from_wallet`: their wallet ready, no payment of it
     // on its way), whatever `ways_to_pay` says.
@@ -1259,14 +1266,46 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     return PayButtons(
       reference: c.reference ?? '',
       amountKobo: (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo,
-      transferOff: _open.contains(key) || (_askNow.contains(key) && !_shown.contains(key)),
-      onTransfer: transfer
-          ? () => setState(() {
+      transferOff: bank ? _bankShown.contains(key) : _open.contains(key) || (_askNow.contains(key) && !_shown.contains(key)),
+      onTransfer: !transfer
+          ? null
+          : bank
+          ? () => setState(() => _bankShown.add(key))
+          : () => setState(() {
               _askNow.add(key);
               _askCount[key] = (_askCount[key] ?? 0) + 1;
-            })
-          : null,
+            }),
       onWallet: wallet,
+    );
+  }
+
+  /// The business's own bank account to pay [c] into, where the card
+  /// offers it (`ways_to_pay` has `bank`); else null.
+  CardBankAccount? _bankOf(CustomerCard c) {
+    if (!(c.waysToPay ?? const []).contains('bank')) return null;
+    final a = c.bankAccount;
+    return a == null || a.accountNumber.isEmpty ? null : a;
+  }
+
+  /// The account under [c]'s card, once Pay by transfer was pressed.
+  Widget _bankUnder(CustomerCard c, CardBankAccount a) {
+    final due = (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: LayoutBuilder(
+        builder: (context, box) => Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: cardDecoration(context, mine: true, first: true),
+            child: onChatCard(
+              context,
+              BankDetailsCard(bank: a.bankName, number: a.accountNumber, name: a.accountName, reference: c.reference ?? '', amountKobo: due, business: d.name),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1697,7 +1736,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                         }
                         final pay = card == null || m.mine || x.local ? null : _payButtons(card);
                         final payKey = card == null || m.mine || x.local ? null : _payKey(card);
-                        final transfer = payKey != null &&
+                        final ownBank = card == null || payKey == null || lastCardOf[payKey] != x.id || !_bankShown.contains(payKey) || card.status == 'paid' ? null : _bankOf(card);
+                        final transfer = ownBank != null
+                            ? _bankUnder(card!, ownBank)
+                            : payKey != null &&
                                 lastCardOf[payKey] == x.id &&
                                 // An invoiced order's number, if one was given, says it is closed.
                                 ((card!.waysToPay ?? const []).contains('transfer') || card.invoice != null || _shown.contains(payKey) || _askNow.contains(payKey))

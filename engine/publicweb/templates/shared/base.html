@@ -46,6 +46,17 @@ theme. Forms only: the page refreshes itself, with no script. */}}
 </div>{{end}}
 {{with .Waiting}}<p class="notice" role="status">{{.}}</p>{{end}}
 {{with .Note}}<p class="hint">{{.}}</p>{{end}}
+{{with .Bank}}<div class="inv-acct">
+<h3>Pay by bank transfer</h3>
+<dl class="inv-sums">
+<dt>Bank</dt><dd>{{.Bank}}</dd>
+<dt>Account name</dt><dd>{{.Name}}</dd>
+<dt>Account number</dt><dd class="inv-acct-no"><span data-copy>{{.Number}}</span></dd>
+<dt>Amount</dt><dd>{{.Amount}}</dd>
+</dl>
+<p class="hint">Put {{.Reference}} in the transfer's description, so {{.Business}} knows it is for this invoice.</p>
+<p class="hint">Paying from a Taskiem wallet? Open the invoice in your chat with {{.Business}}: it is marked paid at once.</p>
+</div>{{end}}
 {{if or .TransferLabel .CardLabel}}<form method="post" action="{{.Action}}" class="fields">
 {{if .PartPayments}}<div class="field"><label for="inv-amount">Amount to pay (₦, optional)</label>
 <input id="inv-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="{{.Due}}">

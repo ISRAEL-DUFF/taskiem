@@ -484,6 +484,26 @@
       "reviewed": true,
       "context": "SMS to a customer: the order is ready to collect at one of the business's places; {place} is its name and address"
     },
+    "invoice.bank_account.changed.title": {
+      "text": "Your bank account for payments changed",
+      "reviewed": true,
+      "context": "Notice to a business's owners: the bank account its customers pay into was set or changed"
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Customers now pay into {account}. If none of your owners did this, change it back and check who can sign in.",
+      "reviewed": true,
+      "context": "Notice body; {account} is the bank and the account's last four digits, e.g. GTBank \u2022\u20226789"
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "Your bank account for payments was taken off",
+      "reviewed": true,
+      "context": "Notice to a business's owners: the bank account customers paid into was removed"
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Customers can no longer pay into it from your invoices.",
+      "reviewed": true,
+      "context": "Notice body"
+    },
     "invoice.pay_unavailable_title": {
       "text": "A customer could not pay online",
       "reviewed": true,

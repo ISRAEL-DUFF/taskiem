@@ -426,6 +426,22 @@
       "text": "{name}: odar ku {reference} ta shirya a {place}.",
       "reviewed": false
     },
+    "invoice.bank_account.changed.title": {
+      "text": "An canza asusun bankin ku na karɓar kuɗi",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Abokan ciniki yanzu suna biya zuwa {account}. Idan babu wani daga cikin masu kasuwancin da ya yi haka, ku mayar da shi ku duba wanda zai iya shiga.",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "An cire asusun bankin ku na karɓar kuɗi",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Abokan ciniki ba za su iya biya zuwa gare shi daga takardun kuɗin ku ba.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Abokin ciniki bai iya biya ta intanet ba",
       "reviewed": false

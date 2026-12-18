@@ -1,5 +1,5 @@
 import { voiceAboutPath } from "../lib/voice";
-import { Fragment, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { VoiceOrigin } from "./Voice";
 import {
   Link,
@@ -20,13 +20,32 @@ import {
   Field,
   Item,
   Items,
+  Modal,
   PageHeader,
+  Row,
   Skeleton,
   fmtTime,
   useAction,
   useLiveRefresh,
   useLoad,
 } from "../ui";
+import { Pill } from "../kit";
+import { useStepUp } from "../stepup";
+import { BankPicker } from "./PaySheet";
+import type { BankList } from "../lib/saved";
+import {
+  BANK_ACCOUNT_PATH,
+  bankAccountForm,
+  bankAccountLine,
+  bankAccountProblem,
+  bankAccountRequest,
+  bankInUseWords,
+  ownBankPaymentLine,
+  ownBankReason,
+  paidIntoOwnBank,
+  type BankAccountForm,
+  type BusinessBankAccount,
+} from "../lib/invoicebank";
 import { invoicePDF,
   CREDIT_CHOICES,
   CREDIT_TERMS_PATH,
@@ -2411,6 +2430,10 @@ function Payments({
             ? { textDecoration: "line-through" }
             : undefined;
           const rc = receipts[p.id];
+          // Paid into the business's own bank account: the reason naming
+          // the account is the row's line, so it is not listed again.
+          const shownReason = paidIntoOwnBank(p) ? ownBankReason(p.reasons) : undefined;
+          const reasons = (p.reasons ?? []).filter((r) => r !== shownReason);
           return (
             <Fragment key={p.id}>
               <tr data-testid="payment">
@@ -2433,19 +2456,23 @@ function Payments({
                   )}
                 </td>
                 <td data-label="Paid">
-                  <span style={struck}>{paymentHowLine(p)}</span>
+                  <span style={struck}>
+                    {paidIntoOwnBank(p)
+                      ? ownBankPaymentLine(p)
+                      : paymentHowLine(p)}
+                  </span>
                   {!rc && p.receipt_number && <div className="hint">Receipt {p.receipt_number}</div>}
                 </td>
                 <td data-label="How it was counted">
                   <span style={struck} data-testid="how-matched">
                     {paymentWhoLine(p)}
                   </span>
-                  {(p.reasons ?? []).length > 0 && (
+                  {reasons.length > 0 && (
                     <ul
                       className="match-reasons"
                       aria-label="Why it was matched"
                     >
-                      {(p.reasons ?? []).map((r) => (
+                      {reasons.map((r) => (
                         <li key={r}>{r}</li>
                       ))}
                     </ul>
@@ -2569,8 +2596,242 @@ export function InvoiceSettingsPage() {
         <Skeleton rows={4} label="Loading the settings…" />
       )}
       {settings.data && <SettingsEditor saved={settings.data} />}
+      {settings.data && <GettingPaid />}
       {settings.data && <CreditTerms saved={settings.data} />}
     </>
+  );
+}
+
+/** Getting paid: the business's own bank account, for customers to pay
+ * into while no payments connection or Taskiem wallet takes its invoices
+ * (docs/spec/invoice-bank-account.md). Only an owner sets, changes or
+ * takes it off, confirming with a passkey or an authenticator code. */
+function GettingPaid() {
+  const { me } = useAuth();
+  const owner = !!me?.roles.includes("owner");
+  const loaded = useLoad(
+    () => get<{ bank_account: BusinessBankAccount | null }>(BANK_ACCOUNT_PATH),
+    [],
+  );
+  const [changed, setChanged] = useState<{ a: BusinessBankAccount | null }>();
+  const a = changed ? changed.a : loaded.data?.bank_account;
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const step = useStepUp();
+  const act = useAction();
+  const use = a ? bankInUseWords(a) : null;
+  return (
+    <section
+      className="card"
+      aria-labelledby="getting-paid-h"
+      data-testid="getting-paid"
+    >
+      <h2 id="getting-paid-h">Getting paid</h2>
+      <ErrorBox error={loaded.error} />
+      {loaded.data === undefined && !loaded.error && (
+        <Skeleton rows={1} label="Loading your bank account…" />
+      )}
+      {(loaded.data !== undefined || changed) && (
+        <Items label="Getting paid">
+          <Row
+            icon="money"
+            title="Your bank account"
+            testid="bank-account-row"
+            side={use && <Pill tone={a?.in_use ? "lime" : "plain"}>{use.word}</Pill>}
+            sub={
+              <span className="sub">
+                <span data-testid="bank-account-line">{bankAccountLine(a)}</span>
+                <br />
+                {use
+                  ? use.line
+                  : "For customers to pay into when nothing else is set up."}
+                {a && !a.name_checked && (
+                  <>
+                    {" "}
+                    The name is as you typed it: the bank checks it before
+                    each payment from a Taskiem wallet.
+                  </>
+                )}
+              </span>
+            }
+          >
+            {owner ? (
+              <>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => setEditing(true)}
+                  data-testid="bank-account-set"
+                >
+                  {a ? "Change" : "Set it"}
+                  <span className="sr-only"> your bank account</span>
+                </button>
+                {a && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => setRemoving(true)}
+                    data-testid="bank-account-remove"
+                  >
+                    Take it off
+                  </button>
+                )}
+              </>
+            ) : undefined}
+          </Row>
+        </Items>
+      )}
+      {!owner && (
+        <p className="hint">Only an owner can set or change it.</p>
+      )}
+      {editing && (
+        <BankAccountSheet
+          saved={a ?? null}
+          onClose={() => setEditing(false)}
+          onSaved={(x) => {
+            setChanged({ a: x });
+            setEditing(false);
+          }}
+        />
+      )}
+      {removing && a && (
+        <Modal title="Take off your bank account?" onClose={() => setRemoving(false)} hold={act.busy}>
+          <p>
+            Customers will no longer see {bankAccountLine(a)} on your invoices.
+            Money already sent to it is not affected. Every owner is told.
+          </p>
+          <ErrorBox error={act.error} />
+          <div className="toolbar">
+            <button
+              type="button"
+              className="danger"
+              disabled={act.busy}
+              data-testid="bank-account-remove-confirm"
+              onClick={() =>
+                void act.run(async () => {
+                  await step.request("Take off your bank account", (p) =>
+                    plainly(del(BANK_ACCOUNT_PATH, p)),
+                  );
+                  setChanged({ a: null });
+                  setRemoving(false);
+                }, "Bank account taken off")
+              }
+            >
+              Take it off
+            </button>
+            <button type="button" onClick={() => setRemoving(false)}>
+              Keep it
+            </button>
+          </div>
+          {step.modal}
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+/** Set or change the bank account: the bank (the banks the business pays
+ * to), the number and the name as the bank shows it, saved once the owner
+ * confirms it is them. */
+function BankAccountSheet({
+  saved,
+  onClose,
+  onSaved,
+}: {
+  saved: BusinessBankAccount | null;
+  onClose: () => void;
+  onSaved: (a: BusinessBankAccount) => void;
+}) {
+  const [f, setF] = useState<BankAccountForm>(() => bankAccountForm(saved));
+  const [list, setList] = useState<BankList | null>();
+  const onList = useCallback((l: BankList | null) => setList(l), []);
+  const [tried, setTried] = useState(false);
+  const step = useStepUp();
+  const act = useAction();
+  const set = (patch: Partial<BankAccountForm>) =>
+    setF((cur) => ({ ...cur, ...patch }));
+  const problem = tried ? bankAccountProblem(f) : null;
+  return (
+    <Modal title="Your bank account" onClose={onClose} hold={act.busy}>
+      <form
+        className="stack"
+        noValidate
+        aria-label="Your bank account"
+        data-testid="bank-account-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (bankAccountProblem(f)) return;
+          const body = bankAccountRequest(f, list);
+          void act.run(async () => {
+            const r = await step.request("Save your bank account", (p) =>
+              plainly(
+                put<{ bank_account: BusinessBankAccount }>(BANK_ACCOUNT_PATH, {
+                  ...body,
+                  ...p,
+                }),
+              ),
+            );
+            onSaved(r.bank_account);
+          }, "Bank account saved");
+        }}
+      >
+        <BankPicker
+          label="Bank"
+          value={f.bank}
+          onChange={(b) => set({ bank: b })}
+          account={f.number}
+          onList={onList}
+        />
+        <Field label="Account number">
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={13}
+            value={f.number}
+            onChange={(e) => set({ number: e.target.value })}
+            data-testid="bank-account-number"
+          />
+        </Field>
+        <Field
+          label="Account name"
+          hint="As your bank shows it. Where your payments connection can ask the bank, the bank's own name is kept."
+        >
+          <input
+            maxLength={200}
+            autoComplete="off"
+            value={f.name}
+            onChange={(e) => set({ name: e.target.value })}
+            data-testid="bank-account-name"
+          />
+        </Field>
+        {problem && (
+          <p className="error" role="alert" data-testid="bank-account-problem">
+            {problem.words}
+          </p>
+        )}
+        <p className="notice">
+          Shown on your invoices (page, PDF and chat) while no payments
+          connection or Taskiem wallet takes them. Changing it needs your
+          passkey.
+        </p>
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button
+            type="submit"
+            className="primary"
+            disabled={act.busy}
+            data-testid="bank-account-save"
+          >
+            {act.busy ? "Saving…" : "Save with passkey"}
+          </button>
+          <button type="button" onClick={onClose} disabled={act.busy}>
+            Cancel
+          </button>
+        </div>
+      </form>
+      {step.modal}
+    </Modal>
   );
 }
 
