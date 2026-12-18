@@ -200,7 +200,7 @@ describe("Pick up from on an order from a chat", () => {
   });
   it("is not asked for a delivery, or with one shop", () => {
     expect(draftPickup(d({ fulfilment: "delivery" }), { pickup_places: SHOPS })).toEqual({ choices: [], chosen: undefined, missing: false });
-    expect(draftPickup(d({ fulfilment: "pickup" }), { pickup_places: [SHOPS[0]!] }).missing).toBe(false);
+    expect(draftPickup(d({ fulfilment: "pickup" }), { pickup_places: SHOPS.slice(0, 1) }).missing).toBe(false);
     expect(draftPickup(d({ fulfilment: "pickup" }), {}).missing).toBe(false);
   });
   it("Confirm sends the version, and the shop chosen", () => {

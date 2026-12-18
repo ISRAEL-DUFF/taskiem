@@ -138,7 +138,7 @@ export function hoursShort(h: Hours | null | undefined): string {
 /** A member's role, as said: "owner" → "Owner". */
 export function roleWords(role: string): string {
   const r = role.replace(/_/g, " ").trim();
-  return r ? r[0]!.toUpperCase() + r.slice(1) : "Staff";
+  return r ? r.charAt(0).toUpperCase() + r.slice(1) : "Staff";
 }
 
 /** The places a member works, as words: "All places", "Lekki shop, Ikeja kitchen". */
@@ -263,7 +263,11 @@ export function movePlaceInOrder(ids: string[], id: string, by: -1 | 1): string[
   const j = i + by;
   if (i < 0 || j < 0 || j >= ids.length) return ids;
   const next = [...ids];
-  [next[i], next[j]] = [next[j]!, next[i]!];
+  const a = next[i];
+  const b = next[j];
+  if (a === undefined || b === undefined) return ids;
+  next[i] = b;
+  next[j] = a;
   return next;
 }
 
@@ -311,15 +315,15 @@ export function weekLine(h: Hours | null | undefined): string {
     if (last && last.to === i - 1 && last.words === w) last.to = i;
     else runs.push({ from: i, to: i, words: w });
   });
-  if (runs.length === 0) return "";
+  const first = runs[0];
+  if (first === undefined) return "";
   const named = (r: { from: number; to: number }) => (r.from === r.to ? SHORT[r.from] : `${SHORT[r.from]} to ${SHORT[r.to]}`);
   if (runs.length === 1) {
-    const r = runs[0]!;
-    return r.from === 0 && r.to === 6 ? `Every day, ${r.words}` : `${named(r)}, ${r.words}`;
+    return first.from === 0 && first.to === 6 ? `Every day, ${first.words}` : `${named(first)}, ${first.words}`;
   }
-  if (runs.every((r) => r.words === runs[0]!.words)) {
+  if (runs.every((r) => r.words === first.words)) {
     const names = runs.map(named);
-    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}, ${runs[0]!.words}`;
+    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}, ${first.words}`;
   }
   if (runs.length === 2) return runs.map((r) => `${named(r)} ${r.words}`).join(", ");
   return "Hours differ by day";

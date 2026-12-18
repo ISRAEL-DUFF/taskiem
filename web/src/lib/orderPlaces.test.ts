@@ -52,6 +52,13 @@ const STAFF = [
   member("Emeka", "staff", ["p3"]),
 ];
 
+/** The list's nth item, failing the test when it has none. */
+function one<T>(list: T[], n: number): T {
+  const x = list[n];
+  if (x === undefined) throw new Error(`no item ${n}`);
+  return x;
+}
+
 describe("the places list", () => {
   it("says where each is and whether customers collect there", () => {
     expect(placeLine(IKEJA)).toBe("12 Allen Avenue · Pickup here");
@@ -102,8 +109,8 @@ describe("a place's page", () => {
 
 describe("staff by place", () => {
   it("shows those who run the shop as All places", () => {
-    expect(staffLine(STAFF[0]!, PLACES)).toBe("Owner · All places");
-    expect(staffLine(STAFF[3]!, PLACES)).toBe("Staff · Lekki shop, Ikeja kitchen");
+    expect(staffLine(one(STAFF, 0), PLACES)).toBe("Owner · All places");
+    expect(staffLine(one(STAFF, 3), PLACES)).toBe("Staff · Lekki shop, Ikeja kitchen");
     expect(roleWords("")).toBe("Staff");
   });
   it("a save sends the places ticked, in the business's order", () => {
@@ -197,7 +204,7 @@ describe("an item's page at a place", () => {
       { value: "p2", label: "Lekki shop" },
       { value: "p1", label: "Ikeja kitchen" },
     ]);
-    expect(itemPlaceOptions([TODAY[0]!], PLACES)).toEqual([]);
+    expect(itemPlaceOptions(TODAY.slice(0, 1), PLACES)).toEqual([]);
     expect(itemPlaceOptions(TODAY, undefined).map((o) => o.label)).toEqual(["Place 1", "Place 2"]);
   });
   it("acts at the place chosen, else the first", () => {
@@ -256,7 +263,7 @@ describe("the customer's checkout", () => {
   ];
   it("asks where to pick up only with two or more", () => {
     expect(pickupChoices(TWO)).toHaveLength(2);
-    expect(pickupChoices([TWO[0]!])).toEqual([]);
+    expect(pickupChoices(TWO.slice(0, 1))).toEqual([]);
     expect(pickupChoices(undefined)).toEqual([]);
   });
   it("needs one chosen for pickup, and sends pickup_place_id", () => {

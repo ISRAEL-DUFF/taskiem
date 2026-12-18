@@ -154,7 +154,7 @@ describe("Make the order on a pickup with two or more shops", () => {
   });
   it("does not ask with one chosen, one shop, a delivery, or no draft", () => {
     expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "pickup", pickup_place_id: "p2" })], pickup_places: SHOPS })).toEqual([]);
-    expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "pickup" })], pickup_places: [SHOPS[0]!] })).toEqual([]);
+    expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "pickup" })], pickup_places: SHOPS.slice(0, 1) })).toEqual([]);
     expect(makeOrderShops({ draft_id: "d1", delivery: "Yaba" }, { orders: [draft({ fulfilment: "delivery" })], pickup_places: SHOPS })).toEqual([]);
     expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "delivery" })], pickup_places: SHOPS })).toEqual([]);
     expect(makeOrderShops({ draft_id: "gone" }, { orders: [draft({ fulfilment: "pickup" })], pickup_places: SHOPS })).toEqual([]);
