@@ -244,8 +244,10 @@ var chatIntents = map[string]chatIntent{
 	"orders.move": {Words: []string{"ready", "delivered", "mark"}, Weight: 1, Ref: "ref", Needs: []string{"ref", "to"}, RefState: true,
 		Not:  []string{"will be", "go be", "complained", "complain", "complaint", "late", "not yet"},
 		Said: map[string]map[string][]string{"to": {"ready": {"ready"}, "delivered": {"delivered"}}}},
-	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find"}, Asked: true, Ref: "ref",
-		Not: []string{"paid", "don pay", "has paid", "have paid"}, Needs: []string{"ref"}},
+	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find", "paid"}, Asked: true, Ref: "ref",
+		// Said paid ("TK-A1B2C3 has paid", "mark it as paid") is orders.paid;
+		// asked ("has TK-A1B2C3 been paid?") is still the order shown.
+		Not: []string{"don pay", "has paid", "have paid", "as paid", "paid in", "paid by", "paid cash", "paid with", "paid for"}, Needs: []string{"ref"}},
 	// An order paid, by its number ("mark TK-A1B2C3 as paid", the
 	// tester's; chat_order_paid.go): how it was paid asked when not said.
 	"orders.paid": {Words: []string{"paid", "don pay", "has paid", "have paid"}, Weight: 2, Ref: "ref", NoMoney: true,
@@ -1141,7 +1143,11 @@ func (s *Server) chatActionsFor(ctx context.Context, c *chat) []chatAction {
 // action it is sure of is done (true); else its reading is kept on the
 // chat for the model's answer to stand beside (false).
 func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, error) {
-	er := s.engineReadChat(ctx, c, text)
+	// Read once a message: the model first may have read it already.
+	er := c.engine
+	if er == nil || c.engineText != text {
+		er = s.engineReadChat(ctx, c, text)
+	}
 	if er == nil {
 		return false, nil
 	}

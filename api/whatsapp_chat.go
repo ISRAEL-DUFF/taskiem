@@ -266,6 +266,9 @@ type chat struct {
 	// engine is the understanding engine's reading of a message no command
 	// recognised (chat_engine.go), for the model's answer to stand beside.
 	engine *engineReading
+	// engineText is the words engine was read from (waUnderstandFirst),
+	// so it is read again only for other words.
+	engineText string
 	// ownApp: a voice command said (or sorted) on a business's own
 	// WhatsApp app, read in its own conversation: its rights are capped
 	// as they are on that number (capOwnAppPrincipal).
@@ -1586,14 +1589,17 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	// No model: the engine's action, asking for what the words left out.
-	if c.state == stateIdle && !c.understood {
+	// Not when the model read the message and could not help: its words
+	// are said, never the engine's unsure guess ("How much does Show
+	// owe?").
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
 		if done, err := s.waEngineRest(ctx, c); done || err != nil {
 			return err
 		}
 	}
 	// No model could read it: a topic its words point to, as its menu
 	// (chat-menus.md §8.3).
-	if c.state == stateIdle && !c.understood {
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
 		if t, ok := s.topicByWords(ctx, c, text); ok {
 			return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})
 		}

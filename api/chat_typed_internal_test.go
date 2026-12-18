@@ -69,3 +69,24 @@ func TestTypedCommandsAreTheirActions(t *testing.T) {
 		t.Errorf("yo invoice: %q", got)
 	}
 }
+
+// A catalogue command typed in full is read by the commands before the
+// model; a sentence that only fits a pattern made of values, or one whose
+// values are the person's own words, is not (chat-understanding-plan.md).
+func TestTypedInFull(t *testing.T) {
+	for text, want := range map[string]bool{
+		"who owes me":                          true,
+		"order TK-A1B2C3 ready":                true,
+		"add rider Musa 08031234567 Yaba":      true,
+		"show me the people owing me":          false,
+		"can you tell me if Ada owes anything": false,
+		"build something that reminds customers who owe me every Friday": true, // the builder reads it
+		"received the goods from the man yesterday":                      false,
+		"remind Ada about the cake tomorrow":                             false,
+		"invoice ispend for the ear cleaner last week":                   false,
+	} {
+		if got := typedInFull(text); got != want {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}

@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -16,6 +16,9 @@ import (
 // invoicesWords ask for the invoices not paid.
 var invoicesWords = map[string]bool{"/invoices": true, "invoices": true, "my invoices": true, "our invoices": true, "unpaid invoices": true,
 	"invoices not paid": true, "due invoices": true, "late invoices": true, "open invoices": true}
+
+// invoicesNotPaid are the states of an invoice not paid yet.
+var invoicesNotPaid = []string{"recorded", "sent", "part_paid", "overdue"}
 
 // invoicesShown is how many invoices not paid the chat lists; the rest
 // are counted, on the Invoices page.
@@ -29,46 +32,45 @@ func (s *Server) waInvoicesShow(ctx context.Context, c *chat) error {
 	if s.Invoices == nil {
 		return c.say(ctx, s, c.t("wa.invoices.none"))
 	}
-	// Those not paid, each state read by itself, however old.
+	// How many are not paid and what they come to, however many and
+	// however old; then the few shown: the late first, the longest late
+	// first, then the soonest due.
+	today := time.Now().In(lagosTZ).Format(time.DateOnly)
+	late := func(x invoicing.Invoice) bool { return x.Status == "overdue" || x.DueOn != "" && x.DueOn < today }
 	var open []invoicing.Invoice
+	var count int
+	var due int64
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-		for _, st := range []string{"overdue", "part_paid", "sent", "recorded"} {
-			list, err := s.Invoices.ListOf(ctx, tx, c.tenant.ID, st, "invoice", 200)
+		if err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(total_kobo - paid_kobo), 0) FROM customer_invoices
+			WHERE tenant_id = $1 AND kind = 'invoice' AND status = ANY($2)`, c.tenant.ID, invoicesNotPaid).Scan(&count, &due); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND kind = 'invoice' AND status = ANY($2)
+			ORDER BY COALESCE(status = 'overdue' OR due_on < $3::date, false) DESC, due_on ASC NULLS LAST, created_at ASC LIMIT $4`,
+			c.tenant.ID, invoicesNotPaid, today, invoicesShown)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			x, err := s.Invoices.Get(ctx, tx, c.tenant.ID, id.String())
 			if err != nil {
 				return err
 			}
-			open = append(open, list...)
+			open = append(open, x)
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	today := time.Now().In(lagosTZ).Format(time.DateOnly)
-	late := func(x invoicing.Invoice) bool { return x.Status == "overdue" || x.DueOn != "" && x.DueOn < today }
-	var due int64
-	for _, x := range open {
-		due += x.DueKobo
-	}
-	if len(open) == 0 {
+	if count == 0 {
 		return c.say(ctx, s, c.t("wa.invoices.none"))
 	}
-	// The late first, the longest late first; then the soonest due.
-	slices.SortStableFunc(open, func(a, b invoicing.Invoice) int {
-		la, lb := late(a), late(b)
-		switch {
-		case la != lb && la:
-			return -1
-		case la != lb:
-			return 1
-		case a.DueOn != b.DueOn && a.DueOn == "":
-			return 1
-		case a.DueOn != b.DueOn && b.DueOn == "":
-			return -1
-		}
-		return strings.Compare(a.DueOn, b.DueOn)
-	})
-	lines := []string{c.t("wa.invoices.title", "count", fmt.Sprint(len(open)), "amount", invoicing.Naira(due))}
-	for _, x := range open[:min(len(open), invoicesShown)] {
+	lines := []string{c.t("wa.invoices.title", "count", fmt.Sprint(count), "amount", invoicing.Naira(due))}
+	for _, x := range open {
 		state := ""
 		switch {
 		case late(x):
@@ -88,7 +90,7 @@ func (s *Server) waInvoicesShow(ctx context.Context, c *chat) error {
 		}
 		lines = append(lines, line)
 	}
-	if n := len(open) - invoicesShown; n > 0 {
+	if n := count - len(open); n > 0 {
 		lines = append(lines, c.t("wa.invoices.more", "count", fmt.Sprint(n)))
 	}
 	if !c.cards() {

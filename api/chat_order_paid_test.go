@@ -38,10 +38,14 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 	}
 	low := strings.ToLower(ref)
 
+	// Asked, not said: the order shown, nothing recorded.
+	if r := say(ref + " is paid?"); !strings.Contains(r, "*"+ref+"*:") || strings.Contains(r, "How was") {
+		t.Fatalf("asked: %q", r)
+	}
 	if r := say("mark order " + ref + " as paid"); !strings.Contains(r, "How was "+ref+" paid (₦3,000)?") {
 		t.Fatalf("how: %q", r)
 	}
-	if r := say("order " + low + " paid cash"); !strings.Contains(r, "Mark "+ref+" paid in cash: ₦3,000 from Bola Ade?") {
+	if r := say("order " + low + " paid cash"); !strings.Contains(r, "Mark "+ref+" paid in cash: ₦3,000 from B•••?") {
 		t.Fatalf("cash shown: %q", r)
 	}
 	if paid(ref) {
@@ -52,6 +56,24 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 	}
 	if r := say("mark " + ref + " paid in cash"); !strings.Contains(r, ref+" is already paid.") {
 		t.Fatalf("again: %q", r)
+	}
+	// A cashier who works another place only: the order is not theirs to
+	// undo (it is not found, as every road to it says).
+	cashier := addMember(t, w.world, owner, "cash-yaba", "cashier")
+	yaba := owner.must(201, "POST", "/v1/order-places", map[string]any{"name": "Yaba shop", "address": "1 Herbert Macaulay Way", "pickup": true})["places"].([]any)[1].(map[string]any)
+	owner.must(200, "PUT", "/v1/order-staff/"+userID(t, cashier).String(), map[string]any{"place_ids": []string{yaba["id"].(string)}})
+	cashierSays := func(text string) string {
+		t.Helper()
+		var out []string
+		for _, x := range cashier.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any) {
+			if m := x.(map[string]any); m["inbound"] != true {
+				out = append(out, m["text"].(string))
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	if r := cashierSays("undo cash " + low); !strings.Contains(r, "There is no order "+ref) || !paid(ref) {
+		t.Fatalf("another place's undo: %q", r)
 	}
 	if r := say("undo cash " + low); !strings.Contains(r, "Undone: "+ref+" is not paid") || paid(ref) {
 		t.Fatalf("undo: %q", r)
@@ -66,7 +88,21 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 	}
 
 	// By transfer: none yet, said; one that came in, offered and used.
+	// Only by those who manage the money, as Money's To match.
 	ref2 := another("Chidi Obi", "+2348031234568", 450000)
+	owner.must(200, "PUT", "/v1/order-staff/"+userID(t, cashier).String(), map[string]any{"place_ids": []string{}})
+	if r := cashierSays("mark order " + ref2 + " as paid by transfer"); !strings.Contains(r, "Only someone who manages") {
+		t.Fatalf("a cashier's transfer: %q", r)
+	}
+	for _, x := range cashier.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "mark order " + ref2 + " as paid"})["messages"].([]any) {
+		bs, _ := x.(map[string]any)["buttons"].([]any)
+		for _, b := range bs {
+			if strings.HasSuffix(b.(map[string]any)["id"].(string), "transfer") {
+				t.Fatalf("a cashier offered Transfer: %v", x)
+			}
+		}
+	}
+	cashierSays("cancel")
 	if r := say("mark order " + ref2 + " as paid by transfer"); !strings.Contains(r, "No transfer of ₦4,500 has come in yet for "+ref2) {
 		t.Fatalf("no transfer: %q", r)
 	}
@@ -79,7 +115,7 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := say("mark order " + ref2 + " as paid by transfer")
-	if !strings.Contains(r, "Use the ₦4,500 transfer that came in") || !strings.Contains(r, "for "+ref2+" (Chidi Obi)?") {
+	if !strings.Contains(r, "Use the ₦4,500 transfer that came in") || !strings.Contains(r, "for "+ref2+" (C•••)?") || strings.Contains(r, "Chidi") {
 		t.Fatalf("transfer offered: %q", r)
 	}
 	if r := say("yes"); !strings.Contains(r, ref2+" is paid: the ₦4,500 transfer is counted for it.") || !paid(ref2) {

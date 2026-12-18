@@ -4,6 +4,11 @@
   "status": "Source. Every message Taskiem sends people over WhatsApp, USSD and SMS; context says where.",
   "reviewers": [],
   "messages": {
+    "wa.order_paid.denied": {
+      "text": "Only someone who manages {org}'s money can match a transfer to an order. You can mark it paid in cash.",
+      "reviewed": true,
+      "context": "marking an order paid: the person may not match a transfer, or uses a key limited to one environment"
+    },
     "menu.shall_words": {
       "text": "{title}: {values}.\nShall I do it?",
       "reviewed": true,

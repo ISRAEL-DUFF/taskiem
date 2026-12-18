@@ -303,3 +303,32 @@ func TestChatRealMessages(t *testing.T) {
 		})
 	}
 }
+
+// Your invoices in the chat with more than it lists: every one not paid
+// counted and added up, however many; the late first, the longest late
+// first; the rest counted, not shown.
+func TestChatYourInvoicesCountsThemAll(t *testing.T) {
+	w := newRealWorld(t, false)
+	owner := w.owner
+	for i := range 10 {
+		body := map[string]any{"customer": map[string]any{"name": fmt.Sprintf("Customer %d", i), "email": fmt.Sprintf("c%d@invoices.test", i)},
+			"amount_kobo": 100000, "description": "Rice"}
+		if i == 7 {
+			body["due_on"] = time.Now().AddDate(0, 0, -20).Format(time.DateOnly)
+		}
+		if i == 3 {
+			body["due_on"] = time.Now().AddDate(0, 0, -2).Format(time.DateOnly)
+		}
+		x := owner.must(201, "POST", "/v1/invoices", body)
+		owner.must(200, "POST", "/v1/invoices/"+x["id"].(string)+"/send", nil)
+	}
+	got := w.send(t, owner, "/invoices").words
+	// ispend's (₦16,800) and the ten (₦1,000 each).
+	if !strings.Contains(got, "Your invoices not paid yet: 11, ₦26,800 still due.") || !strings.Contains(got, "And 3 more on the Invoices page.") {
+		t.Fatalf("counted: %q", got)
+	}
+	lines := strings.Split(got, "\n")
+	if len(lines) < 3 || !strings.Contains(lines[1], "Customer 7") || !strings.Contains(lines[1], "late") || !strings.Contains(lines[2], "Customer 3") {
+		t.Fatalf("the late first: %q", got)
+	}
+}

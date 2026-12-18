@@ -195,13 +195,29 @@ func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (b
 	if c.lang.Tag != "" && c.lang.Tag != lang.EN {
 		return false, nil
 	}
-	if c.understood || c.modelTried || c.state != stateIdle || s.chatModel() == nil || s.ownForm(ctx, c, text) {
+	if c.understood || c.modelTried || c.state != stateIdle || c.p == nil || s.chatModel() == nil {
+		return false, nil
+	}
+	// The model's own gates first, before anything is read for it: the
+	// plan's AI, the budget, the chat's hourly limit (looked at, not used:
+	// understandWith takes its turn). A business without the model pays
+	// nothing for this step.
+	if !s.aiOnPlan(ctx, c) {
+		return false, nil
+	}
+	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
+		return false, err
+	}
+	if s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Tokens() < 1 {
+		return false, nil
+	}
+	if s.ownForm(ctx, c, text) {
 		return false, nil
 	}
 	c.modelTried = true
 	// The engine's reading, told to the model beside the commands, as
-	// when the model reads after it (waEngine).
-	c.engine = s.engineReadChat(ctx, c, text)
+	// when the model reads after it, and kept for waEngine after it.
+	c.engine, c.engineText = s.engineReadChat(ctx, c, text), text
 	return s.understandWith(ctx, c, text, true)
 }
 
@@ -737,10 +753,9 @@ func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
 
 // freeWordsIntent are the word lists' commands whose words after them are
 // the person's own: an invoice, money spent or cashed, a sale, stock in or
-// off, a debt, a payment, a question, something to build.
+// off, a debt, a payment, a question ("build …" is the builder's to read).
 var freeWordsIntent = map[lang.Intent]bool{lang.IntentInvoice: true, lang.IntentExpense: true, lang.IntentCashIn: true, lang.IntentCashOut: true,
-	lang.IntentSold: true, lang.IntentReceived: true, lang.IntentTakeOff: true, lang.IntentOwes: true, lang.IntentPaid: true, lang.IntentAsk: true,
-	lang.IntentBuild: true}
+	lang.IntentSold: true, lang.IntentReceived: true, lang.IntentTakeOff: true, lang.IntentOwes: true, lang.IntentPaid: true, lang.IntentAsk: true}
 
 // savedNameAlone is a saved thing's name alone: "@mum", "@car-insurance".
 var savedNameAlone = regexp.MustCompile(`^@[\p{L}\p{N}][\p{L}\p{N}_.-]*$`)

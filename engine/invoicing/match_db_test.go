@@ -83,3 +83,57 @@ func TestSearchCustomers(t *testing.T) {
 		t.Errorf("Chidi: %+v", got)
 	}
 }
+
+// The customers' names the chat knows (chat-understanding-plan.md): the
+// book's first, then those of invoices sent to a phone or an email, those
+// who owe before those who paid; never more than asked for, so a large
+// book is never read whole for a message.
+func TestCustomerNames(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	tenant := w.env.Tenant
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.inv.NewBookCustomer(ctx, tx, tenant, "Xenos", "", "user:owner")
+		return err
+	})
+	for _, d := range []invoicing.Draft{
+		{Customer: invoicing.Customer{Name: "Paid Up Ltd", Phone: "+2348030000009"}, AmountKobo: 100000},
+		{Customer: invoicing.Customer{Name: "ispend", Email: "pay@ispend.test"}, AmountKobo: 1680000},
+	} {
+		x := w.create(d)
+		if _, err := w.inv.Send(ctx, tenant, x.Number, "user:ada", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Paid Up Ltd pays: still known, after those who owe.
+	var paidUp string
+	w.in(func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT number FROM customer_invoices WHERE tenant_id = $1 AND total_kobo = 100000`, tenant).Scan(&paidUp)
+	})
+	w.in(func(tx pgx.Tx) error {
+		_, _, err := w.inv.RecordPayment(ctx, tx, tenant, paidUp, invoicing.PaymentIn{AmountKobo: 100000, PaymentID: "p-paid-up", How: "manual", By: "user:ada"})
+		return err
+	})
+	names := func(limit int) []string {
+		t.Helper()
+		var got []string
+		w.in(func(tx pgx.Tx) error {
+			var err error
+			got, err = w.inv.CustomerNames(ctx, tx, tenant, limit)
+			return err
+		})
+		return got
+	}
+	if got := names(10); len(got) != 3 || got[0] != "xenos" || got[1] != "ispend" || got[2] != "Paid Up Ltd" {
+		t.Errorf("all: %q", got)
+	}
+	if got := names(2); len(got) != 2 || got[0] != "xenos" || got[1] != "ispend" {
+		t.Errorf("two: %q", got)
+	}
+	if got := names(1); len(got) != 1 || got[0] != "xenos" {
+		t.Errorf("one: %q", got)
+	}
+	if got := names(0); len(got) != 0 {
+		t.Errorf("none: %q", got)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,13 @@ func orderCashRef(ref, nonce string) string { return "order-cash:" + ref + ":" +
 // waOrderPaid answers orderPaidCmd: how, when not said; then what it will
 // do, for Yes.
 func (s *Server) waOrderPaid(ctx context.Context, c *chat, ref, how string) error {
+	// Money moves: never with a key limited to one environment (as the
+	// routes' tenantWide); a transfer matched needs those who manage the
+	// money (as Money's To match), cash those who work the orders (as
+	// Pay cash on a new order).
+	if c.p.Environment != "" || (how == "transfer" || how == "bank transfer") && !c.p.Can(PermInvoiceManage) {
+		return c.say(ctx, s, c.t("wa.order_paid.denied", "org", c.tenant.Name))
+	}
 	o, ok, err := s.shopGetOrder(ctx, c, ref)
 	if !ok || err != nil {
 		return err
@@ -51,7 +59,10 @@ func (s *Server) waOrderPaid(ctx context.Context, c *chat, ref, how string) erro
 	if !o.Matchable() {
 		return c.say(ctx, s, c.t("wa.order_paid.cannot", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
 	}
-	who := strings.Join(strings.Fields(o.Customer.Name), " ")
+	// The customer as the order is shown in the chat (waShopOrder): masked.
+	cust := o.Customer
+	maskCustomer(&cust)
+	who := strings.Join(strings.Fields(cust.Name), " ")
 	if who == "" {
 		who = c.t("wa.order_paid.the_customer")
 	}
@@ -62,15 +73,17 @@ func (s *Server) waOrderPaid(ctx context.Context, c *chat, ref, how string) erro
 	case "transfer", "bank transfer":
 		return s.orderPaidTransfer(ctx, c, ref, who, amount)
 	}
-	return c.say(ctx, s, c.t("wa.order_paid.how", "ref", ref, "amount", storefront.FormatNaira(amount)),
-		whatsapp.Button{ID: "order " + strings.ToLower(ref) + " paid cash", Title: c.t("wa.order_paid.cash")},
-		whatsapp.Button{ID: "order " + strings.ToLower(ref) + " paid transfer", Title: c.t("wa.order_paid.transfer")})
+	buttons := []whatsapp.Button{{ID: "order " + strings.ToLower(ref) + " paid cash", Title: c.t("wa.order_paid.cash")}}
+	if c.p.Can(PermInvoiceManage) {
+		buttons = append(buttons, whatsapp.Button{ID: "order " + strings.ToLower(ref) + " paid transfer", Title: c.t("wa.order_paid.transfer")})
+	}
+	return c.say(ctx, s, c.t("wa.order_paid.how", "ref", ref, "amount", storefront.FormatNaira(amount)), buttons...)
 }
 
 // orderPaidTransfer finds the money that came in for an order by
-// transfer: one the matcher already suggested for it, else one waiting to
-// be matched with what the order needs, the latest first; offered for Yes.
-// None, said: it is matched when it comes.
+// transfer, of exactly what the order asks now: one the matcher already
+// suggested for it, or one waiting to be matched; the latest offered for
+// Yes. None, said: it is matched when it comes.
 func (s *Server) orderPaidTransfer(ctx context.Context, c *chat, ref, who string, amount int64) error {
 	type came struct {
 		entry uuid.UUID
@@ -84,7 +97,7 @@ func (s *Server) orderPaidTransfer(ctx context.Context, c *chat, ref, who string
 		}
 		seen := map[uuid.UUID]bool{}
 		for _, x := range suggested {
-			if x.OrderID != nil && x.Number == ref && !seen[x.EntryID] {
+			if x.OrderID != nil && x.Number == ref && leftOf(x.LeftKobo, x.AmountKobo) == amount && !seen[x.EntryID] {
 				seen[x.EntryID] = true
 				fit = append(fit, came{x.EntryID, x.When})
 			}
@@ -94,11 +107,7 @@ func (s *Server) orderPaidTransfer(ctx context.Context, c *chat, ref, who string
 			return err
 		}
 		for _, p := range waiting {
-			left := p.LeftKobo
-			if left == nil {
-				left = p.AmountKobo
-			}
-			if left != nil && *left == amount && (p.Currency == "" || p.Currency == "NGN") && !seen[p.EntryID] {
+			if leftOf(p.LeftKobo, p.AmountKobo) == amount && (p.Currency == "" || p.Currency == "NGN") && !seen[p.EntryID] {
 				seen[p.EntryID] = true
 				fit = append(fit, came{p.EntryID, p.When})
 			}
@@ -110,6 +119,7 @@ func (s *Server) orderPaidTransfer(ctx context.Context, c *chat, ref, who string
 	if len(fit) == 0 {
 		return c.say(ctx, s, c.t("wa.order_paid.no_transfer", "ref", ref, "amount", storefront.FormatNaira(amount)))
 	}
+	slices.SortStableFunc(fit, func(a, b came) int { return b.when.Compare(a.when) })
 	p := fit[0]
 	line := c.t("wa.order_paid.confirm_transfer", "ref", ref, "name", whatsapp.SafeText(who), "amount", storefront.FormatNaira(amount),
 		"when", storefront.When(p.when))
@@ -117,6 +127,18 @@ func (s *Server) orderPaidTransfer(ctx context.Context, c *chat, ref, who string
 		line += "\n" + c.t("wa.order_paid.latest_of", "count", strconv.Itoa(len(fit)))
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "paid_transfer", Reference: ref, Row: p.entry.String(), PriceKobo: &amount}, line)
+}
+
+// leftOf is what is left of a payment to match (its amount when not said);
+// -1 when neither is known.
+func leftOf(left, amount *int64) int64 {
+	switch {
+	case left != nil:
+		return *left
+	case amount != nil:
+		return *amount
+	}
+	return -1
 }
 
 // shopOrderPaidCash records the cash and counts it towards the order, as
@@ -167,6 +189,10 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
+	// Checked again on Yes: rights may have changed since it was asked.
+	if c.p.Environment != "" || !c.p.Can(PermInvoiceManage) {
+		return c.say(ctx, s, c.t("wa.order_paid.denied", "org", c.tenant.Name))
+	}
 	entry, err := uuid.Parse(sh.Row)
 	if err != nil || s.matcher() == nil {
 		return nil //nolint:nilerr // nothing to match
@@ -192,9 +218,22 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 // in the chat: the payment off the order, the cash in reversed, as Undo
 // on an order confirmed paid in cash does (undoDraftCash).
 func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref string) error {
+	if c.p.Environment != "" {
+		return c.say(ctx, s, c.t("wa.order_paid.denied", "org", c.tenant.Name))
+	}
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		// Only an order of the person's places (phase 7), as every other
+		// road to an order.
+		o, err := s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref)
+		if err != nil {
+			return err
+		}
+		place := o.PlaceID
+		if err := orderInMyPlacesTx(ctx, tx, c.p, &place); err != nil {
+			return err
+		}
 		var payment, entry uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT p.id, p.entry_id FROM storefront_order_payments p
+		err = tx.QueryRow(ctx, `SELECT p.id, p.entry_id FROM storefront_order_payments p
 			JOIN storefront_orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
 			JOIN money_entries e ON e.id = p.entry_id AND e.tenant_id = p.tenant_id
 			WHERE p.tenant_id = $1 AND o.reference = $2 AND e.reference LIKE $3 AND p.undoes IS NULL
@@ -214,7 +253,10 @@ func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref string) error
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_paid_cash_undone", ref, nil)
 	})
-	if errors.Is(err, storefront.ErrDecision) || errors.Is(err, moneylog.ErrNotUndoable) || errors.Is(err, storefront.ErrNoOrder) {
+	if errors.Is(err, storefront.ErrNoOrder) || errors.Is(err, errNotYourPlace) {
+		return c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
+	}
+	if errors.Is(err, storefront.ErrDecision) || errors.Is(err, moneylog.ErrNotUndoable) {
 		return c.say(ctx, s, c.t("wa.order_paid.undo_cannot", "ref", ref))
 	}
 	if err != nil {

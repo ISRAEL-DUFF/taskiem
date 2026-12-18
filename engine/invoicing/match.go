@@ -276,21 +276,23 @@ func (s *Invoices) SearchCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.U
 }
 
 // CustomerNames are the names of the business's customers, at most
-// limit, the most recent first: the book's (in their search form, as
-// kept) and those of invoices sent to a phone or an email the book does
-// not keep (opened, never stored in a searchable form). The chat knows
-// them by name ("invoice ispend 1500", chat-understanding-plan.md).
+// limit: the book's first, the most recent first (in their search form, as
+// kept); then, while there is room, those of invoices sent to a phone or an
+// email the book does not keep, those who owe first, then the most recent
+// (opened, never stored in a searchable form). The chat knows them by name
+// ("invoice ispend 1500", chat-understanding-plan.md). Each read is capped
+// by what is left of limit, so a large book costs no more than limit rows
+// and at most limit names opened.
 func (s *Invoices) CustomerNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT customer_id, search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)'
-		AND merged_into IS NULL ORDER BY created_at DESC`, tenant)
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)'
+		AND merged_into IS NULL ORDER BY created_at DESC LIMIT $2`, tenant, limit)
 	if err != nil {
 		return nil, err
 	}
-	type bookName struct{ customer, search string }
-	book, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (bookName, error) {
-		var x bookName
-		return x, r.Scan(&x.customer, &x.search)
-	})
+	book, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, err
 	}
@@ -303,18 +305,36 @@ func (s *Invoices) CustomerNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 			out = append(out, n)
 		}
 	}
-	inBook := map[string]bool{}
-	for _, b := range book {
-		inBook[b.customer] = true
-		add(b.search)
+	for _, n := range book {
+		add(n)
 	}
-	others, err := s.invoiceCustomers(ctx, tx, tenant)
+	if len(out) >= limit {
+		return out, nil
+	}
+	rows, err = tx.Query(ctx, `WITH last AS (
+		SELECT DISTINCT ON (customer_id) customer_id, customer, COALESCE(sent_at, recorded_at, created_at) AS at FROM customer_invoices
+		WHERE tenant_id = $1 AND status NOT IN ('draft', 'void') AND customer_id NOT LIKE 'key:%'
+		ORDER BY customer_id, COALESCE(sent_at, recorded_at, created_at) DESC, id),
+	owes AS (SELECT DISTINCT customer_id FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+`)
+	SELECT last.customer FROM last LEFT JOIN owes o ON o.customer_id = last.customer_id
+	WHERE NOT EXISTS (SELECT 1 FROM invoice_customers b WHERE b.tenant_id = $1 AND b.customer_id = last.customer_id AND b.merged_into IS NULL)
+	ORDER BY o.customer_id IS NOT NULL DESC, last.at DESC, last.customer_id LIMIT $2`, tenant, limit-len(out))
 	if err != nil {
 		return nil, err
 	}
-	for _, o := range others {
-		if !inBook[o.customer] {
-			add(o.cust.Name)
+	sealed, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return nil, err
+	}
+	for _, env := range sealed {
+		v, err := s.openSealed(ctx, tx, tenant, env)
+		if err != nil {
+			return nil, err
+		}
+		raw, _ := json.Marshal(v)
+		var c Customer
+		if v != nil && json.Unmarshal(raw, &c) == nil {
+			add(c.Name)
 		}
 	}
 	return out, nil

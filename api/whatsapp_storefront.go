@@ -206,10 +206,16 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 		need = PermOrders
 		do = func() error { return s.waShopOrders(ctx, c) }
 	case s.Orders != nil && orderPaidCmd.MatchString(cmd):
-		// "mark order TK-A1B2C3 as paid" (chat_order_paid.go).
+		// "mark order TK-A1B2C3 as paid" (chat_order_paid.go); asked ("is
+		// TK-A1B2C3 paid?"), the order shown, nothing recorded.
 		need = PermOrders
 		m := orderPaidCmd.FindStringSubmatch(cmd)
-		do = func() error { return s.waOrderPaid(ctx, c, strings.ToUpper(m[1]), m[2]) }
+		ref := strings.ToUpper(m[1])
+		if isQuestion(text) {
+			do = func() error { return s.waShopOrder(ctx, c, ref) }
+			break
+		}
+		do = func() error { return s.waOrderPaid(ctx, c, ref, m[2]) }
 	case s.Orders != nil && orderCashUndoCmd.MatchString(cmd):
 		need = PermOrders
 		ref := strings.ToUpper(orderCashUndoCmd.FindStringSubmatch(cmd)[1])
