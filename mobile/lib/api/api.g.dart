@@ -947,6 +947,12 @@ class TaskiemApi {
     return ListSupplierPricesResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// How a linked supplier's orders are had (`GET /v1/supplier-prices/{link}/checkout`)
+  Future<SellerCheckout> sellerCheckout({required String link}) async {
+    final j = await _t.send('GET', '/v1/supplier-prices/${Uri.encodeComponent(link)}/checkout');
+    return SellerCheckout.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Add your email (`POST /v1/me/email`)
   Future<StatusMessage> addEmail({required AddEmailRequest body}) async {
     final j = await _t.send('POST', '/v1/me/email', body: body.toJson());
@@ -14534,6 +14540,99 @@ class SupplierPrices {
         'link': link,
         'name': name,
         'updated_at': updatedAt.toUtc().toIso8601String(),
+      };
+}
+
+class SellerCheckout {
+  const SellerCheckout({required this.deliverTo, required this.delivery, required this.pickup, required this.pickupPlaces, required this.zones});
+
+  final SellerCheckoutDeliverTo deliverTo;
+  final bool delivery;
+  final bool pickup;
+  final List<SellerCheckoutPickupPlacesItem> pickupPlaces;
+  final List<SellerCheckoutZonesItem> zones;
+
+  factory SellerCheckout.fromJson(Map<String, dynamic> j) => SellerCheckout(
+        deliverTo: SellerCheckoutDeliverTo.fromJson(j['deliver_to'] as Map<String, dynamic>),
+        delivery: j['delivery'] as bool,
+        pickup: j['pickup'] as bool,
+        pickupPlaces: (j['pickup_places'] as List).map((e) => SellerCheckoutPickupPlacesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        zones: (j['zones'] as List).map((e) => SellerCheckoutZonesItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'deliver_to': deliverTo.toJson(),
+        'delivery': delivery,
+        'pickup': pickup,
+        'pickup_places': pickupPlaces.map((e) => e.toJson()).toList(),
+        'zones': zones.map((e) => e.toJson()).toList(),
+      };
+}
+
+class SellerCheckoutDeliverTo {
+  const SellerCheckoutDeliverTo({required this.address, required this.phone});
+
+  final String address;
+  final String phone;
+
+  factory SellerCheckoutDeliverTo.fromJson(Map<String, dynamic> j) => SellerCheckoutDeliverTo(
+        address: j['address'] as String,
+        phone: j['phone'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': address,
+        'phone': phone,
+      };
+}
+
+class SellerCheckoutPickupPlacesItem {
+  const SellerCheckoutPickupPlacesItem({required this.address, this.hours, required this.id, required this.name, required this.pickup, required this.zones});
+
+  final String address;
+  final Map<String, dynamic>? hours;
+  final String id;
+  final String name;
+  final bool pickup;
+  final List<String> zones;
+
+  factory SellerCheckoutPickupPlacesItem.fromJson(Map<String, dynamic> j) => SellerCheckoutPickupPlacesItem(
+        address: j['address'] as String,
+        hours: j['hours'] == null ? null : j['hours'] as Map<String, dynamic>,
+        id: j['id'] as String,
+        name: j['name'] as String,
+        pickup: j['pickup'] as bool,
+        zones: (j['zones'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': address,
+        'hours': ?hours,
+        'id': id,
+        'name': name,
+        'pickup': pickup,
+        'zones': zones.map((e) => e).toList(),
+      };
+}
+
+class SellerCheckoutZonesItem {
+  const SellerCheckoutZonesItem({required this.feeKobo, this.from, required this.name});
+
+  final int feeKobo;
+  /// The place it is delivered from, when the seller has several
+  final String? from;
+  final String name;
+
+  factory SellerCheckoutZonesItem.fromJson(Map<String, dynamic> j) => SellerCheckoutZonesItem(
+        feeKobo: (j['fee_kobo'] as num).toInt(),
+        from: j['from'] == null ? null : j['from'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fee_kobo': feeKobo,
+        'from': ?from,
+        'name': name,
       };
 }
 

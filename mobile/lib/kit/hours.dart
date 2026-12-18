@@ -96,6 +96,46 @@ String tkHoursSummary(List<TkHoursDay> week) {
   return (mark, rest);
 }
 
+/// Whether a place is open now by its hours, and when that changes, in a
+/// few words for a row's line ("Open until 18:00", "Opens 08:00", "Opens
+/// tomorrow 08:00", "Opens Mon 10:00"); "" when its hours do not say. In
+/// Lagos, by [tkHoursNow] unless [now] is given.
+({String words, bool open}) tkHoursOpenWords(Map<String, dynamic>? hours, {DateTime? now}) {
+  final days = hours?['days'];
+  if (days is! List || days.length != 7) return (words: '', open: false);
+  int? mins(Object? v) {
+    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch('${v ?? ''}');
+    return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
+  }
+
+  List<(int, int, String, String)> spans(int day) => [
+    for (final s in (days[day] is List ? days[day] as List : const []).whereType<Map<String, dynamic>>())
+      if (mins(s['open']) != null && mins(s['close']) != null)
+        // A close at or before its open is past midnight.
+        (mins(s['open'])!, mins(s['close'])! <= mins(s['open'])! ? mins(s['close'])! + 1440 : mins(s['close'])!, '${s['open']}', '${s['close']}'),
+  ];
+  final at = (now ?? tkHoursNow()).toUtc().add(const Duration(hours: 1));
+  final today = at.weekday - 1;
+  final m = at.hour * 60 + at.minute;
+  // Still open from yesterday's span past midnight.
+  for (final (o, c, _, close) in spans((today + 6) % 7)) {
+    if (c > 1440 && m < c - 1440 && o <= 1440) return (words: 'Open until $close', open: true);
+  }
+  for (final (o, c, _, close) in spans(today)) {
+    if (o <= m && m < c) return (words: 'Open until $close', open: true);
+  }
+  for (final (o, _, open, _) in spans(today)) {
+    if (o > m) return (words: 'Opens $open', open: false);
+  }
+  for (var i = 1; i <= 7; i++) {
+    final next = spans((today + i) % 7);
+    if (next.isEmpty) continue;
+    final when = i == 1 ? 'tomorrow' : tkWeekDays[(today + i) % 7];
+    return (words: 'Opens $when ${next.first.$3}', open: false);
+  }
+  return (words: '', open: false);
+}
+
 /// The hours as one row that opens the week under it.
 class TkHoursRow extends StatefulWidget {
   const TkHoursRow({super.key, required this.hours, required this.line, required this.openNow, this.now});

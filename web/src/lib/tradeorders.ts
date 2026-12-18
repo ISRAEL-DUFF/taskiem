@@ -61,6 +61,10 @@ export interface TradeOrder {
   order_status: string;
   /** delivery when the buyer said where its orders go: the riders take it. */
   fulfilment?: "pickup" | "delivery";
+  /** The seller's delivery area the buyer chose, and its fee: part of
+   * total_kobo, on top of the lines. */
+  zone?: string;
+  delivery_kobo?: number;
   ready_at?: string;
   link: string;
   buyer: string;

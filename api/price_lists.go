@@ -40,6 +40,7 @@ func (s *Server) priceListRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/item-links/{link}", s.putItemLink)
 	r.With(manage, s.tenantWide).Delete("/item-links/{link}/{item}", s.deleteItemLink)
 	r.With(s.need(PermTableEdit), s.tenantWide).Post("/supplier-prices/{link}/order", s.orderFromPrices)
+	r.With(s.need(PermTableRead)).Get("/supplier-prices/{link}/checkout", s.sellerCheckout)
 }
 
 func priceListParam(r *http.Request) (uuid.UUID, error) {
@@ -858,8 +859,14 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		Lines []orderLineIn `json:"lines"`
 		Note  string        `json:"note"`
 		dealIn
+		// How it is had, from what the seller offers (orderChoiceIn).
+		orderChoiceIn
 	}
 	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.cleanChoice(&in.orderChoiceIn); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -900,7 +907,10 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		err = s.tx(r, func(tx pgx.Tx) error {
 			var err error
 			x, err = s.draftFromPricesTx(r.Context(), tx, p, link, lines, own, strings.TrimSpace(in.Note), "prices-"+key, in.dealIn)
-			return err
+			if err != nil {
+				return err
+			}
+			return s.applyChoiceTx(r, tx, p.TenantID, link, &x, in.orderChoiceIn)
 		})
 	}
 	var unlinked errUnlinkedItem
@@ -910,6 +920,9 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, stock.ErrPurchase), errors.Is(err, stock.ErrNoSupplier), errors.Is(err, stock.ErrTrackAsk), errors.Is(err, stock.ErrTrackTooMany):
 		s.purchaseFail(w, r, err)
+		return
+	case errors.Is(err, links.ErrInvalid), errors.Is(err, links.ErrState):
+		s.fail(w, r, orderErr(err))
 		return
 	case err != nil:
 		s.fail(w, r, linkMessageErr(err))

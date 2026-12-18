@@ -992,6 +992,14 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 		if len(lines) == 0 {
 			return links.Undue(ctx, tx, seller, "invoice", id)
 		}
+		// The delivery the buyer chose, at the fee of its area.
+		if o.DeliveryKobo > 0 {
+			d := "Delivery"
+			if o.Zone != "" {
+				d += " to " + o.Zone
+			}
+			lines = append(lines, invoicing.Line{Description: d, Quantity: 1, UnitKobo: o.DeliveryKobo})
+		}
 		name := o.BuyerName
 		if len([]rune(name)) > 120 {
 			name = string([]rune(name)[:120])

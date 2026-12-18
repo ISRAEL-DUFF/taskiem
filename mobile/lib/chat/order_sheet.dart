@@ -13,14 +13,17 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest;
+import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest, SellerCheckout, SellerCheckoutZonesItem;
 import '../api/transport.dart';
 import '../kit/motion.dart';
 import '../kit/api_image.dart';
+import '../kit/forms.dart' show TkSwitchRow;
+import '../kit/hours.dart' show tkHoursOpenWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/mobile.dart' show tkInitials;
+import '../kit/market.dart' show TkSegments;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkPanel, TkRoundTick, tkInitials;
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
@@ -30,6 +33,7 @@ import 'approve.dart' show TkTextBox;
 import 'buyer.dart';
 import 'chats.dart';
 import 'deal.dart' show dealKobo, offWords;
+import 'groups.dart' show pickOneOf;
 import 'shop.dart' show AreaOffNote, areaOffWords;
 import 'tools.dart' show categoryTag;
 import 'treat_line.dart';
@@ -137,6 +141,18 @@ class _OrderSheetState extends State<OrderSheet> {
   final Set<String> _many = {};
   late final TreatChoices _choices = TreatChoices(widget.chats.auth);
   String? _grid;
+
+  // How it is had (business-links.md, "Pickup or delivery"): what the
+  // seller offers, read once; none read, or none offered, places it as
+  // before. The way chosen, the pickup place (of two or more), the area,
+  // and an address typed for this order (null: the one saved).
+  SellerCheckout? _checkout;
+  bool _checkoutRead = false;
+  String? _way;
+  String? _placeId;
+  String? _zone;
+  ({String address, String phone})? _typed;
+  bool _saveTyped = true;
   bool _busy = false;
   bool _starting = false;
   String? _stockError;
@@ -212,6 +228,93 @@ class _OrderSheetState extends State<OrderSheet> {
       _seed();
     }());
     unawaited(_loadStock());
+    unawaited(_loadCheckout());
+  }
+
+  Future<void> _loadCheckout() async {
+    SellerCheckout? c;
+    try {
+      c = await widget.chats.auth.api.sellerCheckout(link: widget.link);
+    } on Object {
+      // Not said: the order is placed as before, as they agree it.
+      c = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _checkoutRead = true;
+      if (c == null || !(c.pickup || c.delivery)) return;
+      _checkout = c;
+      _way = c.pickup ? 'pickup' : 'delivery';
+      _zone = c.zones.length == 1 ? c.zones.single.name : _zoneOf(c.deliverTo.address);
+    });
+  }
+
+  /// The seller's area the address names, if one.
+  String? _zoneOf(String address) {
+    final words = address.toLowerCase();
+    for (final z in _checkout?.zones ?? const []) {
+      if (z.name.trim().isNotEmpty && RegExp('\\b${RegExp.escape(z.name.trim().toLowerCase())}\\b').hasMatch(words)) return z.name;
+    }
+    return null;
+  }
+
+  /// Where it is delivered: as typed for this order, else as saved.
+  String get _address => _typed?.address ?? _checkout?.deliverTo.address ?? '';
+  String get _phone => _typed?.phone ?? _checkout?.deliverTo.phone ?? '';
+
+  bool get _delivering => _checkout != null && _way == 'delivery';
+
+  /// The area's fee, on a delivery to one.
+  int get _fee => !_delivering ? 0 : (_checkout!.zones.where((z) => z.name == _zone).firstOrNull?.feeKobo ?? 0);
+
+  /// Whether how it is had is said as far as the seller needs it.
+  bool get _howReady {
+    final c = _checkout;
+    if (c == null) return true;
+    if (_way == 'pickup') return c.pickupPlaces.length < 2 || _placeId != null;
+    return _address.trim().isNotEmpty && (c.zones.isEmpty || _zone != null);
+  }
+
+  /// What the order says of how it is had: nothing when the seller offers
+  /// no choice.
+  Map<String, Object?> get _howFields {
+    final c = _checkout;
+    if (c == null || _way == null) return const {};
+    return {
+      'fulfilment': _way,
+      if (_way == 'pickup' && c.pickupPlaces.length >= 2) 'pickup_place_id': _placeId,
+      if (_way == 'delivery' && c.zones.isNotEmpty) 'zone': _zone,
+      if (_way == 'delivery' && _typed != null) ...{
+        'deliver_to': {'address': _typed!.address, 'phone': _typed!.phone},
+        'save_deliver_to': _saveTyped,
+      },
+    };
+  }
+
+  Future<void> _pickZone() async {
+    final c = _checkout;
+    if (c == null) return;
+    final v = await pickOneOf(
+      context,
+      title: 'Where should $_biz deliver?',
+      value: _zone,
+      choices: [for (final z in c.zones) (z.name, z.name, (z.from ?? '').isEmpty ? '' : 'From ${z.from}')],
+      status: {for (final z in c.zones) z.name: z.feeKobo == 0 ? 'Free' : naira(z.feeKobo)},
+    );
+    if (v != null && mounted) setState(() => _zone = v);
+  }
+
+  Future<void> _editAddress() async {
+    final r = await showTkSheet<({String address, String phone, bool save})>(
+      context,
+      (_) => DeliverToSheet(address: _address, phone: _phone, save: _typed == null || _saveTyped),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _typed = (address: r.address, phone: r.phone);
+      _saveTyped = r.save;
+      _zone ??= _zoneOf(r.address);
+    });
   }
 
   Future<void> _loadPrices() async {
@@ -344,10 +447,11 @@ class _OrderSheetState extends State<OrderSheet> {
         });
       }
       final deal = _offering ? {'offer': true, 'total_kobo': offerKobo} : <String, Object?>{};
-      final what = '$lines|${_note.text.trim()}|$deal';
+      final how = _howFields;
+      final what = '$lines|${_note.text.trim()}|$deal|$how';
       var order = _madeOrders[what];
       if (order == null) {
-        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal}) as Map<String, dynamic>;
+        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal, ...how}) as Map<String, dynamic>;
         order = _madeOrders[what] = (out['purchase'] as Map).cast<String, dynamic>();
       }
       try {
@@ -360,7 +464,7 @@ class _OrderSheetState extends State<OrderSheet> {
         }
         rethrow;
       }
-      _finish(_offering ? 'Offer sent to $_biz: ${naira(offerKobo!)}' : 'Order sent to $_biz: ${naira(bag.total)}');
+      _finish(_offering ? 'Offer sent to $_biz: ${naira(offerKobo!)}' : 'Order sent to $_biz: ${naira(bag.total + _fee)}');
     } on ApiError catch (e) {
       final code = treatCode(e);
       final at = _int(e.body['line']);
@@ -441,7 +545,7 @@ class _OrderSheetState extends State<OrderSheet> {
     final now = DateTime.now();
     final updated = updatedAt != null && updatedAt.year == now.year && updatedAt.month == now.month && updatedAt.day == now.day ? 'updated today' : 'as they share them';
     final storefront = list?['name'] == storefrontPrices;
-    final loaded = _suppliers != null && _own != null && _links != null && _choices.ready;
+    final loaded = _suppliers != null && _own != null && _links != null && _choices.ready && _checkoutRead;
     final toStock = bag.lines.any((l) => _treatOf(l.item).how == 'stock');
     final stops = !loaded
         ? null
@@ -451,7 +555,8 @@ class _OrderSheetState extends State<OrderSheet> {
         ? 'Choose the stock item of each line added to stock.'
         : null;
     final canTrade = widget.chats.auth.can('chat.trade');
-    final stopped = _busy || !loaded || stops != null || offerProblem.isNotEmpty;
+    final stopped = _busy || !loaded || stops != null || offerProblem.isNotEmpty || !_howReady;
+    final fee = _fee;
     final place = TkCta(label: _busy ? 'Sending…' : (_offering ? 'Send offer' : 'Place order'), onTap: stopped ? null : () => _place(bag, offerKobo));
 
     return TkSheet(
@@ -472,6 +577,12 @@ class _OrderSheetState extends State<OrderSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // The delivery's fee on top of the items, as drawn.
+                if (fee > 0) ...[
+                  _footLine(t, 'Items', naira(bag.total)),
+                  _footLine(t, 'Delivery · $_zone', naira(fee)),
+                  const SizedBox(height: 4),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
@@ -485,7 +596,7 @@ class _OrderSheetState extends State<OrderSheet> {
                         style: tkText(size: 15, color: t.muted).copyWith(decoration: TextDecoration.lineThrough),
                       ),
                     ] else
-                      Text(naira(bag.total), style: tkText(size: 22, weight: 700, color: t.text)),
+                      Text(naira(bag.total + fee), style: tkText(size: 22, weight: 700, color: t.text)),
                   ],
                 ),
                 if (stops != null) ...[const SizedBox(height: 12), Text(stops, style: tkText(size: 14, color: t.muted))],
@@ -506,6 +617,121 @@ class _OrderSheetState extends State<OrderSheet> {
       body: _body(t, list, items, bag, offerKobo, offerProblem, storefront),
     );
   }
+
+  /// A line over the foot's total: its words grey, its figure at the end.
+  Widget _footLine(TkTokens t, String words, String figure) => MergeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(words, style: tkText(size: 14, color: t.muted))),
+          const SizedBox(width: 12),
+          Text(figure, style: tkText(size: 14, color: t.muted)),
+        ],
+      ),
+    ),
+  );
+
+  /// Pickup or delivery, from what the seller offers (the founder's
+  /// drawing of 18 December 2026): the switch when both; the pickup
+  /// places to choose from (two or more); where it is delivered (the
+  /// address saved, with Change) and the area with its fee.
+  Widget _how(TkTokens t) {
+    final c = _checkout!;
+    final look = TkLook.of(context);
+    Widget label(String words) => Padding(
+      padding: const EdgeInsets.only(left: 4, top: 4, bottom: 6),
+      child: Semantics(header: true, child: Text(words, style: tkText(size: 13, weight: 600, color: t.muted))),
+    );
+    final zone = c.zones.where((z) => z.name == _zone).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (c.pickup && c.delivery)
+          TkSegments<String>(
+            label: 'Pickup or delivery',
+            segments: const [('pickup', 'Pickup'), ('delivery', 'Delivery')],
+            icons: const {'pickup': 'b-bag', 'delivery': 'b-bike'},
+            on: _way!,
+            padding: const EdgeInsets.only(top: 6, bottom: 8),
+            onPick: _busy ? (_) {} : (v) => setState(() => _way = v),
+          ),
+        if (_way == 'pickup' && c.pickupPlaces.length >= 2) ...[
+          label('Pick up from'),
+          TkPanel(
+            children: [
+              for (final p in c.pickupPlaces)
+                MergeSemantics(
+                  child: Semantics(
+                  inMutuallyExclusiveGroup: true,
+                  checked: _placeId == p.id,
+                  child: TkListRow(
+                    title: p.name,
+                    sub: [if (p.address.isNotEmpty) p.address, if (tkHoursOpenWords(p.hours).words.isNotEmpty) tkHoursOpenWords(p.hours).words].join(' · '),
+                    icon: 'b-store',
+                    chevron: false,
+                    trailing: TkRoundTick(_placeId == p.id),
+                    onTap: _busy ? null : () => setState(() => _placeId = p.id),
+                  ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        if (_way == 'delivery') ...[
+          label('Deliver to'),
+          if (_address.trim().isEmpty)
+            TkPanel(
+              children: [
+                TkListRow(
+                  title: 'Add your delivery address',
+                  sub: 'Kept for your next orders',
+                  icon: 'b-pin',
+                  accent: true,
+                  onTap: _busy ? null : _editAddress,
+                ),
+                if (c.zones.isNotEmpty) _zoneRow(c, zone),
+              ],
+            )
+          else ...[
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(padding: const EdgeInsets.only(top: 1), child: ExcludeSemantics(child: TkIcon('b-pin', size: 20, color: look.accent))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: MergeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_address, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text)),
+                          if (_phone.isNotEmpty) Text(_phone, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TkTextButton(label: 'Change', semantics: 'Change the delivery address', onTap: _busy ? null : _editAddress),
+                ],
+              ),
+            ),
+            if (c.zones.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: TkPanel(children: [_zoneRow(c, zone)])),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _zoneRow(SellerCheckout c, SellerCheckoutZonesItem? zone) => TkListRow(
+    title: zone?.name ?? 'Choose an area',
+    sub: zone != null ? 'Delivery area' : '$_biz delivers to ${c.zones.length == 1 ? '1 area' : '${c.zones.length} areas'}',
+    icon: 'b-route',
+    amount: zone == null ? null : (zone.feeKobo == 0 ? 'Free' : naira(zone.feeKobo)),
+    onTap: _busy ? null : _pickZone,
+  );
 
   Widget _body(TkTokens t, Map<String, dynamic>? list, List<PriceItem> items, Bag bag, int? offerKobo, String offerProblem, bool storefront) {
     final dark = TkTheme.of(context).mode == TkMode.dark;
@@ -658,6 +884,7 @@ class _OrderSheetState extends State<OrderSheet> {
               ),
           ],
         ),
+        if (_checkout != null) _how(t),
         // The question on each line (§6): asked of what is not remembered;
         // a remembered one in a few words, changed for this order or
         // remembered for the next.
@@ -704,7 +931,10 @@ class _OrderSheetState extends State<OrderSheet> {
           ],
         ),
         TkKitField(label: 'A note for them (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday')),
-        Text('Delivery and payment as you agree in the chat. The invoice arrives here.', style: tkText(size: 14, color: t.muted)),
+        Text(
+          _checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.',
+          style: tkText(size: 14, color: t.muted),
+        ),
         if (_error != null) TkErrorBox(_error!),
       ],
     );
@@ -1164,4 +1394,50 @@ class NameTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where a business's order is delivered, typed for this order: the
+/// address, the phone at the door, and whether it is kept as the
+/// business's delivery address for its next orders.
+class DeliverToSheet extends StatefulWidget {
+  const DeliverToSheet({super.key, this.address = '', this.phone = '', this.save = true});
+  final String address;
+  final String phone;
+  final bool save;
+
+  @override
+  State<DeliverToSheet> createState() => _DeliverToSheetState();
+}
+
+class _DeliverToSheetState extends State<DeliverToSheet> {
+  late final _address = TextEditingController(text: widget.address);
+  late final _phone = TextEditingController(text: widget.phone);
+  late bool _save = widget.save;
+
+  @override
+  void initState() {
+    super.initState();
+    _address.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Deliver to',
+    action: 'Use this address',
+    onAction: _address.text.trim().isEmpty
+        ? null
+        : () => Navigator.of(context).pop((address: _address.text.trim(), phone: _phone.text.trim(), save: _save)),
+    children: [
+      TkKitField(label: 'Address', child: TkTextBox(controller: _address, lines: 2, max: 300, hint: '14 Herbert Macaulay Way, Yaba')),
+      TkKitField(label: 'Phone at the door', child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567')),
+      TkSwitchRow(label: 'Save as our delivery address', on: _save, onChanged: (v) => setState(() => _save = v)),
+    ],
+  );
 }

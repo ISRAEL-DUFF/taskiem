@@ -109,6 +109,18 @@ void main() {
     expect(r.said.single, 'Cancelled PO-0007');
   });
 
+  testWidgets('delivered to an area: its fee before the total; picked up: where from', (t) async {
+    await open(t, _order({'fulfilment': 'delivery', 'zone': 'Yaba', 'delivery_kobo': 250000, 'total_kobo': 9250000}));
+    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('₦2,500'), findsOneWidget);
+    expect(find.text('₦92,500'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await open(t, _order({'fulfilment': 'pickup', 'pickup_place': 'Ojota depot, 12 Ojota Road'}));
+    expect(find.text('Pick up from Ojota depot, 12 Ojota Road'), findsOneWidget);
+    expect(find.textContaining('Delivery'), findsNothing);
+    expect(find.text('₦90,000'), findsNWidgets(2));
+  });
+
   testWidgets('their quote: the question on each line, then confirmed', (t) async {
     final r = await open(
       t,
