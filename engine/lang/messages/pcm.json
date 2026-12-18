@@ -4,6 +4,131 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "button.undo": {
+      "text": "Undo",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "{ref} don already pay.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "{ref} no fit mark as paid now: e dey {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "the customer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "Make I mark {ref} as paid for cash: {amount} from {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "How dem take pay {ref} ({amount})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "No transfer of {amount} don enter for {ref} yet. When e enter, we go match am to the order.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "Make I use the {amount} transfer wey enter {when} for {ref} ({name})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "Na the last one for {count} transfer of that amount.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} don change, so I no do anything. Check am again: *order {ref}*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "{ref} don pay: {amount} for cash.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "I don send am make another person OK am before {ref} go count as paid.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "{ref} don pay: the {amount} transfer don count for am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "I no fit undo am now: {ref} don move go front, or the cash don already comot.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "I don undo am: {ref} never pay, and the cash don comot.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Your invoice wey dem never pay: {count}, {amount} still remain.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "No invoice dey wait make dem pay. To send one: *invoice Ada 25,000 for rice*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "don pass time",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "due {date}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "{left} remain for {total}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "And {count} more dey for Invoices page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "All your invoice: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Too many wrong codes. Ask the agent make e give you new code.",
       "reviewed": false
@@ -898,7 +1023,7 @@
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "For wetin?",
+      "text": "For wetin? Send skip if nothing.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -919,7 +1044,7 @@
       "same": true
     },
     "menu.money.invoices.line": {
-      "text": "Don send, don pay, and late",
+      "text": "The ones wey never pay, the late ones first",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -985,6 +1110,27 @@
       "text": "{title}: open am for Taskiem on the web.",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Mark order as paid",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "For cash, or transfer wey don enter",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Which order?",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Na cash, or transfer?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Mark ready or delivered",

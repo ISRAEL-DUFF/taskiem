@@ -46,6 +46,10 @@ func TestEngineBusinessNames(t *testing.T) {
 		{"mark TK-A1B2C3 delivered", "orders.move", map[string]string{"ref": "TK-A1B2C3", "to": "delivered"}, true},
 		{"TK-A1B2C3 is ready", "orders.move", map[string]string{"ref": "TK-A1B2C3", "to": "ready"}, true},
 		{"where is order TK-A1B2C3?", "orders.one", map[string]string{"ref": "TK-A1B2C3"}, true},
+		// An order paid (the tester's): how, when said; else asked.
+		{"Ada has paid for TK-A1B2C3 in cash", "orders.paid", map[string]string{"ref": "TK-A1B2C3", "how": "cash"}, true},
+		{"TK-A1B2C3 don pay by transfer", "orders.paid", map[string]string{"ref": "TK-A1B2C3", "how": "transfer"}, true},
+		{"mark order TK-A1B2C3 as paid", "orders.paid", map[string]string{"ref": "TK-A1B2C3"}, true},
 		// Stock: how many, asked.
 		{"how many indomie do we have?", "stock.one", map[string]string{"item": "Indomie"}, true},
 		{"how many cartons of indomie left", "stock.one", map[string]string{"item": "Indomie"}, true},

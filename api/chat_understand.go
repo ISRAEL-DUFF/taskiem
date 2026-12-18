@@ -22,11 +22,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -174,6 +176,32 @@ func notUnderstood(c *chat) string {
 // when the model is not there, not on the plan, out of budget or limit,
 // or its answer cannot be used, so the short answer follows.
 func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, error) {
+	return s.understandWith(ctx, c, text, false)
+}
+
+// waUnderstandFirst gives the model a message typed in the person's own
+// words before Taskiem's commands read it (docs/spec/chat-understanding-plan.md,
+// "Model first"): what it picks is done, what it asks is asked. When it
+// cannot help, or is not there, the commands read the message as before
+// (false), its words kept for the short answer if nothing does.
+func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (bool, error) {
+	// In another language the word lists and the model's routing read
+	// first, as before (waModelIntent); the person's own words in English
+	// go to the model first.
+	if c.lang.Tag != "" && c.lang.Tag != lang.EN {
+		return false, nil
+	}
+	if c.understood || c.modelTried || c.state != stateIdle || s.chatModel() == nil || s.ownForm(ctx, c, text) {
+		return false, nil
+	}
+	c.modelTried = true
+	// The engine's reading, told to the model beside the commands, as
+	// when the model reads after it (waEngine).
+	c.engine = s.engineReadChat(ctx, c, text)
+	return s.understandWith(ctx, c, text, true)
+}
+
+func (s *Server) understandWith(ctx context.Context, c *chat, text string, first bool) (bool, error) {
 	model := s.chatModel()
 	if model == nil || c.p == nil || strings.TrimSpace(text) == "" || !s.aiOnPlan(ctx, c) {
 		return false, nil
@@ -261,6 +289,12 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 		}
 		return true, c.say(ctx, s, whatsapp.SafeText(res.Reply))
 	case understand.Cannot:
+		if first {
+			// The commands may still know it; if none does, this is
+			// what is said.
+			c.modelCannot = res.Reply
+			return false, nil
+		}
 		if c.cards() {
 			if err := c.say(ctx, s, whatsapp.SafeText(res.Reply)); err != nil {
 				return true, err
@@ -615,4 +649,96 @@ func takenValues(a chatAction, given map[string]string) map[string]string {
 func mustTopic(id string) chatTopic {
 	t, _ := chatTopicByID(id)
 	return t
+}
+
+// ownForm reports whether a typed message is a command in its own form,
+// for Taskiem's commands to read with no model (chat-understanding-plan.md,
+// "Model first"): a press or a quoted reply; a "/" shortcut; a word or
+// two; a command
+// word of the word lists alone ("balance", "help", "hi"); a catalogue's
+// command typed in full ("who owes me", "invoice Ada 25,000 for rice"),
+// an order to a supplier by name ("order 10 bags of rice from dangote"),
+// one of the business's own tools by its command or its words ("fuel
+// 4500 diesel"),
+// by its own words (typedInFull), or a word list's command in another
+// language with what it needs;
+// an order to a linked business by "@"; a saved thing's name alone
+// ("@mum"); a topic's name; or a whole command (wholeCommand). Anything
+// else is the person's own words, for the model first.
+func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
+	t := strings.TrimSpace(text)
+	cmd := normalizeCommand(t)
+	if cmd == "" || c.in.Reply != "" || c.in.Quoted != "" || c.p == nil || strings.HasPrefix(cmd, "/") {
+		return true
+	}
+	for _, p := range []string{linkPrefix, orderPrefix, billPairPrefix, taskPrefix} {
+		if strings.HasPrefix(t, p) {
+			return true
+		}
+	}
+	// A word or two ("links", "my suppliers", "ispend"): the commands
+	// read it first; the model after them, if none does, as before.
+	if len(strings.Fields(cmd)) <= 2 {
+		return true
+	}
+	// A word list's command ("balance", "help", "language yo", "switch
+	// Acme", "find rice"); those whose words after it say what money or
+	// things moved are read whole (wholeCommand) or by the model.
+	m, matched := lang.MatchIntent(t, c.lang.Match())
+	if matched && (strings.TrimSpace(m.Arg) == "" || !freeWordsIntent[m.Intent]) {
+		return true
+	}
+	if typedInFull(t) || matched && m.Language != lang.EN && typedActionID(t, m, matched) != "" {
+		return true
+	}
+	if _, ok := chatTopicNamed(cmd); ok {
+		return true
+	}
+	if savedNameAlone.MatchString(t) || orderLinesRe.MatchString(t) || s.mentionOrderTo(ctx, c, t) || s.callsOwnTool(ctx, c, t) {
+		return true
+	}
+	return s.wholeCommand(ctx, c, t)
+}
+
+// freeWordsIntent are the word lists' commands whose words after them are
+// the person's own: an invoice, money spent or cashed, a sale, stock in or
+// off, a debt, a payment, a question, something to build.
+var freeWordsIntent = map[lang.Intent]bool{lang.IntentInvoice: true, lang.IntentExpense: true, lang.IntentCashIn: true, lang.IntentCashOut: true,
+	lang.IntentSold: true, lang.IntentReceived: true, lang.IntentTakeOff: true, lang.IntentOwes: true, lang.IntentPaid: true, lang.IntentAsk: true,
+	lang.IntentBuild: true}
+
+// savedNameAlone is a saved thing's name alone: "@mum", "@car-insurance".
+var savedNameAlone = regexp.MustCompile(`^@[\p{L}\p{N}][\p{L}\p{N}_.-]*$`)
+
+// mentionOrderTo reports whether a message is an order to linked
+// businesses by "@" ("buy 400 bags of cement from @Dangote"): an order's
+// words, and every name mentioned one of the business's links.
+func (s *Server) mentionOrderTo(ctx context.Context, c *chat, text string) bool {
+	if !strings.Contains(text, "@") || !orderVerbRe.MatchString(text) {
+		return false
+	}
+	var linked []links.Link
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		linked, _, err = links.ListTx(ctx, tx)
+		return err
+	}); err != nil {
+		return false
+	}
+	mo := parseMentions(text, linked)
+	return len(mo.Parts) > 0 && len(mo.Unknown) == 0
+}
+
+// callsOwnTool reports whether a message calls one of the business's own
+// tools by its command or the words it says at the start (toolCalled).
+func (s *Server) callsOwnTool(ctx context.Context, c *chat, text string) bool {
+	if !c.p.Can(PermRunStart) {
+		return false
+	}
+	tools, err := s.chatToolsOf(ctx, c.tenant.ID)
+	if err != nil || len(tools) == 0 {
+		return false
+	}
+	_, _, ok := toolCalled(tools, text)
+	return ok
 }

@@ -32,15 +32,18 @@ import (
 // turn's rules, where the case says what the rules alone should do).
 // tools/aieval -mode messages runs the same cases against the real model.
 //
-// A case marked open is one the chat gets wrong today: it is run, its
+// A case marked open (rules_open with no model, where that differs) is
+// one the chat gets wrong today: it is run, its
 // failures logged, not failed; once it passes it fails, to be marked
 // done.
 
 type realCase struct {
-	ID    string     `json:"id"`
-	From  string     `json:"from"`
-	Open  string     `json:"open,omitempty"`
-	Turns []realTurn `json:"turns"`
+	ID   string `json:"id"`
+	From string `json:"from"`
+	Open string `json:"open,omitempty"`
+	// RulesOpen is open with no model, when that differs.
+	RulesOpen string     `json:"rules_open,omitempty"`
+	Turns     []realTurn `json:"turns"`
 }
 
 type realTurn struct {
@@ -246,7 +249,7 @@ func TestChatRealMessages(t *testing.T) {
 	}{{"model", true}, {"rules", false}} {
 		t.Run(mode.name, func(t *testing.T) {
 			w := newRealWorld(t, mode.model)
-			passed, open := 0, 0
+			passed, opened := 0, 0
 			for i, c := range cases {
 				// Each case in a chat of its own: a member of its own, so
 				// one case's waiting question or the chat's hourly limit
@@ -279,20 +282,24 @@ func TestChatRealMessages(t *testing.T) {
 						wrong = append(wrong, fmt.Sprintf("turn %d %q: %s; got %q", n+1, turn.Say, w, got.words))
 					}
 				}
+				open := c.Open
+				if !mode.model && c.RulesOpen != "" {
+					open = c.RulesOpen
+				}
 				switch {
 				case !checked:
-				case c.Open != "" && len(wrong) == 0:
+				case open != "" && len(wrong) == 0:
 					t.Errorf("%s: passes now; mark it done (remove open)", c.ID)
-				case c.Open != "":
-					open++
-					t.Logf("open %s (%s): %s", c.ID, c.Open, strings.Join(wrong, "\n\t"))
+				case open != "":
+					opened++
+					t.Logf("open %s (%s): %s", c.ID, open, strings.Join(wrong, "\n\t"))
 				case len(wrong) > 0:
 					t.Errorf("%s: %s", c.ID, strings.Join(wrong, "\n\t"))
 				default:
 					passed++
 				}
 			}
-			t.Logf("%d passed, %d open, of %d", passed, open, len(cases))
+			t.Logf("%d passed, %d open, of %d", passed, opened, len(cases))
 		})
 	}
 }

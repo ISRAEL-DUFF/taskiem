@@ -4,6 +4,126 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "button.undo": {
+      "text": "Mayar",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "An riga an biya {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "Ba za a iya alamta {ref} a matsayin an biya yanzu ba: yana {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "abokin ciniki",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "In alamta {ref} an biya da tsabar kuɗi: {amount} daga {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "Yaya aka biya {ref} ({amount})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Tsabar kuɗi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Tura kuɗi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "Babu tura kuɗi na {amount} da ya shigo don {ref} tukuna. Idan ya zo, za a haɗa shi da odar.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "In yi amfani da tura kuɗi na {amount} da ya shigo {when} don {ref} ({name})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "Shi ne na ƙarshe cikin tura kuɗi {count} na wannan adadin.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} ya canza, don haka ban yi komai ba. Duba shi kuma: *order {ref}*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "An biya {ref}: {amount} da tsabar kuɗi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "An aika don amincewar mutum na biyu kafin {ref} ya zama an biya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "An biya {ref}: an ƙidaya tura kuɗi na {amount} a kansa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "Ba za a iya mayarwa yanzu ba: {ref} ya ci gaba, ko an riga an mayar da kuɗin.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "An mayar: ba a biya {ref} ba, kuma an cire kuɗin.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Takardun kuɗin ku da ba a biya ba: {count}, saura {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "Babu takardar kuɗi da ke jiran biya. Don aika ɗaya: *invoice Ada 25,000 for rice*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "ya makara",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "za a biya {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "saura {left} cikin {total}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "Da ƙarin {count} a shafin Invoices.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "Duk takardun kuɗin ku: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Lambobi marasa daidai sun yi yawa. Tambayi wakilin sabuwar lamba.",
       "reviewed": false
@@ -868,7 +988,7 @@
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "Don me?",
+      "text": "Don me? Aika skip idan babu.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -888,7 +1008,7 @@
       "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
     },
     "menu.money.invoices.line": {
-      "text": "Waɗanda aka aika, aka biya, da masu jinkiri",
+      "text": "Waɗanda ba a biya ba, waɗanda suka makara da farko",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -951,6 +1071,26 @@
       "text": "{title}: buɗe shi a Taskiem a yanar gizo.",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Alamta oda an biya",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "Da tsabar kuɗi, ko tura kuɗi da ya shigo",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Wace oda?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Tsabar kuɗi, ko transfer?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Sa shirye ko an kai",

@@ -201,7 +201,8 @@ var chatIntents = map[string]chatIntent{
 	"pay.person":  {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
 	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", WhoIs: customers,
 		After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
-	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much"},
+	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much", "people owing", "customers owing",
+		"who is owing"},
 		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
 		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
@@ -244,7 +245,12 @@ var chatIntents = map[string]chatIntent{
 		Not:  []string{"will be", "go be", "complained", "complain", "complaint", "late", "not yet"},
 		Said: map[string]map[string][]string{"to": {"ready": {"ready"}, "delivered": {"delivered"}}}},
 	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find"}, Asked: true, Ref: "ref",
-		Needs: []string{"ref"}},
+		Not: []string{"paid", "don pay", "has paid", "have paid"}, Needs: []string{"ref"}},
+	// An order paid, by its number ("mark TK-A1B2C3 as paid", the
+	// tester's; chat_order_paid.go): how it was paid asked when not said.
+	"orders.paid": {Words: []string{"paid", "don pay", "has paid", "have paid"}, Weight: 2, Ref: "ref", NoMoney: true,
+		Not: []string{"how much", "who paid", "has it been paid", "is it paid"}, Needs: []string{"ref"},
+		Said: map[string]map[string][]string{"how": {"cash": {"cash"}, "transfer": {"transfer", "transferred", "bank"}}}},
 	"products.price": {Words: []string{"price", "costs", "cost"}, Weight: 1,
 		Also: []string{"change", "new", "now", "set", "make", "increase", "reduce", "raise", "drop", "update", "to"},
 		Not: []string{"price list", "prices", "how much", "sold", "sell", "market", "went up", "gone up", "go up", "went down", "gone down",

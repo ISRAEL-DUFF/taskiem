@@ -323,6 +323,12 @@ var chatActions = []chatAction{
 		Shortcut: "order TK-A1B2C3 ready",
 		Fields:   []chatField{f("ref", "Which order?", "order"), choice("to", "Ready, or delivered?", "ready", "delivered")},
 		Make:     fill("order {ref} {to}"), may: both(permIn(PermOrders, areas.Storefront), ordersOn)},
+	// An order paid in cash, or by a transfer that came in (chat_order_paid.go):
+	// the command shows it and asks Yes itself.
+	{ID: "orders.paid", Topic: "orders", Title: "Mark an order paid", Line: "In cash, or a transfer that came in", Icon: "orders", Does: doesAsks,
+		Opens: opensQuestions, Shortcut: "order TK-A1B2C3 paid cash",
+		Fields: []chatField{f("ref", "Which order?", "order"), opt(choice("how", "Cash, or transfer?", "cash", "transfer"))},
+		Make:   fill("order {ref} paid[ {how}]"), may: both(permIn(PermOrders, areas.Storefront), ordersOn)},
 	{ID: "orders.refund", Topic: "orders", Title: "Refund an order", Line: "Money back to the customer", Icon: "orders", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "refund TK-A1B2C3", Fields: []chatField{f("ref", "Which order?", "order")},
 		Make: fill("refund {ref}"), may: both(perm(PermStorefrontManage), ordersOn)},
@@ -393,16 +399,19 @@ var chatActions = []chatAction{
 		Make:     fill("spent {amount} on {what}"), may: permIn(PermInvoiceManage, areas.Money)},
 	{ID: "money.invoice", Topic: "money", Title: "Send an invoice", Line: "To a customer, from the chat", Icon: "invoices", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "invoice Ada 25,000 for 5 bags of rice",
-		Fields:   []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"), f("for", "For what?", "text")},
-		Make:     fill("invoice {who} {amount} for {for}"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+		Fields: []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"),
+			opt(f("for", "For what? Send skip if nothing.", "text"))},
+		Make: fill("invoice {who} {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "money.cash", Topic: "money", Title: "Cash in or out", Line: "The till, the safe", Icon: "money", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "cash in 20,000 till",
 		Fields:   []chatField{choice("dir", "Cash in, or cash out?", "cash in", "cash out"), f("amount", "How much?", "money"), opt(f("what", "What for? Send skip if nothing.", "text"))},
 		Make:     fill("{dir} {amount}[ {what}]"), may: permIn(PermInvoiceManage, areas.Money)},
 	{ID: "money.week", Topic: "money", Title: "Your money", Line: "In, out, and what is left", Icon: "money", Does: doesShow, Opens: opensPage,
 		Shortcut: "/money", Tool: "money", Page: "/money", may: permIn(PermInvoiceRead, areas.Money)},
-	{ID: "money.invoices", Topic: "money", Title: "Your invoices", Line: "Sent, paid, and late", Icon: "invoices", Does: doesShow, Opens: opensPage,
-		Shortcut: "/invoices", Tool: "invoices", Page: "/invoices", may: permIn(PermInvoiceRead, areas.Money)},
+	// Shown in the chat, not unpaid first (chat_invoices_list.go); the page
+	// for all of them.
+	{ID: "money.invoices", Topic: "money", Title: "Your invoices", Line: "Not paid yet, the late first", Icon: "invoices", Does: doesShow, Opens: opensShow,
+		Shortcut: "/invoices", Tool: "invoices", Page: "/invoices", may: both(permIn(PermInvoiceRead, areas.Money), invoicesOn)},
 
 	// Pay (P1; docs/spec/chat-pay-people.md): nothing pays without the
 	// person's passkey. Staff pay the business's saved accounts only.

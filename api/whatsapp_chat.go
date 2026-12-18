@@ -252,6 +252,11 @@ type chat struct {
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool
+	// modelTried: the model was given this message before the commands
+	// read it (waUnderstandFirst), and is not asked again; modelCannot is
+	// what it said when it could not help, said if nothing else does.
+	modelTried  bool
+	modelCannot string
 	// typedSeen: the message was looked at as a typed command (chat_typed.go),
 	// once, whatever reads it again; unread: nothing read it as a command.
 	typedSeen, unread bool
@@ -1130,6 +1135,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	// "tools", "/products": links to the tools on the web (chat_tool_requests.go).
+	// "/invoices", "my invoices": the invoices not paid, in the chat
+	// (chat_invoices_list.go), before the tools' links.
+	if c.state == stateIdle && c.p != nil && s.Invoices != nil && invoicesWords[cmd] && c.p.Can(PermInvoiceRead) && s.chatAreas(ctx, c).On(areas.Money) {
+		return s.waInvoicesShow(ctx, c)
+	}
 	if done, err := s.waToolsCommand(ctx, c, cmd); done || err != nil {
 		return err
 	}
@@ -1263,6 +1273,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		return c.say(ctx, s, c.t("wa.confirm_reminder", "workflow", c.data.Name), confirmButtons(c)...)
 	}
 	if c.state == stateIdle {
+		// The person's own words go to the model first; a command in its
+		// own form is read by the commands below (chat_understand.go).
+		if done, err := s.waUnderstandFirst(ctx, c, text); done || err != nil {
+			return err
+		}
 		// What the business turned off is not a command here: its words pass
 		// on as ordinary chat (docs/spec/business-areas.md).
 		on := s.chatAreas(ctx, c)
@@ -1565,7 +1580,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
-	if c.state == stateIdle && !c.understood {
+	if c.state == stateIdle && !c.understood && !c.modelTried {
 		if done, err := s.waUnderstand(ctx, c, text); done || err != nil {
 			return err
 		}
@@ -1584,6 +1599,16 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	// In the Taskiem chat, the topics to choose from with the short answer.
+	if c.modelCannot != "" && c.state == stateIdle {
+		// The model's own words for what it could not help with.
+		if c.cards() {
+			if err := c.say(ctx, s, whatsapp.SafeText(c.modelCannot)); err != nil {
+				return err
+			}
+			return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.here_help")})
+		}
+		return c.say(ctx, s, whatsapp.SafeText(c.modelCannot)+"\n\n"+c.t("wa.not_understood_help"))
+	}
 	if c.cards() && c.state == stateIdle {
 		if err := c.say(ctx, s, c.t("wa.not_understood")); err != nil {
 			return err

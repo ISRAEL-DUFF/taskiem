@@ -26,6 +26,9 @@ type typedPattern struct {
 	// literal is how much of the pattern is its own words: the more, the
 	// surer ("order … to …" over "order …").
 	literal int
+	// fixed is how much of it is words of its own, a choice's left out:
+	// "{do} {name}" ("show me …") has none.
+	fixed int
 }
 
 var (
@@ -47,7 +50,7 @@ func typedPatternsOf() map[string][]typedPattern {
 			if a.Make == nil {
 				if a.Shortcut != "" && len(a.Fields) == 0 && !strings.HasPrefix(a.Shortcut, "/") {
 					cmd := normalizeCommand(a.Shortcut)
-					typedPatterns[a.ID] = []typedPattern{{regexp.MustCompile(`^` + regexp.QuoteMeta(cmd) + `$`), len(cmd)}}
+					typedPatterns[a.ID] = []typedPattern{{regexp.MustCompile(`^` + regexp.QuoteMeta(cmd) + `$`), len(cmd), len(cmd)}}
 				}
 				continue
 			}
@@ -73,11 +76,12 @@ func typedPatternsOf() map[string][]typedPattern {
 func typedPatternOf(a chatAction, made string) (typedPattern, bool) {
 	parts := strings.Split(strings.ToLower(made), typedSentinel)
 	var b strings.Builder
-	literal := 0
+	literal, fixed := 0, 0
 	for i, part := range parts {
 		if i%2 == 0 {
 			b.WriteString(regexp.QuoteMeta(part))
 			literal += len(strings.Trim(part, " @"))
+			fixed += len(strings.Trim(part, " @"))
 			continue
 		}
 		var fl chatField
@@ -105,7 +109,7 @@ func typedPatternOf(a chatAction, made string) (typedPattern, bool) {
 	if literal < 3 {
 		return typedPattern{}, false
 	}
-	return typedPattern{regexp.MustCompile(`^` + b.String() + `$`), literal}, true
+	return typedPattern{regexp.MustCompile(`^` + b.String() + `$`), literal, fixed}, true
 }
 
 // typedIntentActions are the commands of the word lists in each language,
@@ -159,6 +163,25 @@ func typedActionID(text string, m lang.Match, matched bool) string {
 		}
 	}
 	return ""
+}
+
+// typedInFull reports whether a message is a catalogue's command typed
+// in full, by a pattern with words of its own ("who owes me", "invoice …
+// for …"); one made only of a choice and values ("{do} {name}": "show me
+// the people owing me") is not.
+func typedInFull(text string) bool {
+	cmd := normalizeCommand(text)
+	if cmd == "" {
+		return false
+	}
+	for _, a := range chatActions {
+		for _, p := range typedPatternsOf()[a.ID] {
+			if p.fixed >= 3 && p.re.MatchString(cmd) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // typedUse is the action a message the person typed is the command of,

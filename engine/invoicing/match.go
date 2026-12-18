@@ -275,6 +275,51 @@ func (s *Invoices) SearchCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	return out, nil
 }
 
+// CustomerNames are the names of the business's customers, at most
+// limit, the most recent first: the book's (in their search form, as
+// kept) and those of invoices sent to a phone or an email the book does
+// not keep (opened, never stored in a searchable form). The chat knows
+// them by name ("invoice ispend 1500", chat-understanding-plan.md).
+func (s *Invoices) CustomerNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT customer_id, search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)'
+		AND merged_into IS NULL ORDER BY created_at DESC`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	type bookName struct{ customer, search string }
+	book, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (bookName, error) {
+		var x bookName
+		return x, r.Scan(&x.customer, &x.search)
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(n string) {
+		n = strings.Join(strings.Fields(n), " ")
+		if k := SearchForm(n); n != "" && !seen[k] && len(out) < limit {
+			seen[k] = true
+			out = append(out, n)
+		}
+	}
+	inBook := map[string]bool{}
+	for _, b := range book {
+		inBook[b.customer] = true
+		add(b.search)
+	}
+	others, err := s.invoiceCustomers(ctx, tx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range others {
+		if !inBook[o.customer] {
+			add(o.cust.Name)
+		}
+	}
+	return out, nil
+}
+
 type invoiceCustomer struct {
 	customer string
 	cust     Customer

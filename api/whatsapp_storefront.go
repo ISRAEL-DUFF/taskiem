@@ -40,7 +40,7 @@ import (
 type chatShop struct {
 	// Action is what is being done: setup (the questions), publish,
 	// product, price, hide, show, stock, service, hours, close, open,
-	// ready or delivered.
+	// ready, delivered, paid_cash or paid_transfer (chat_order_paid.go).
 	Action string `json:"action"`
 	// Step is the set-up question being answered: name, tagline, area,
 	// hours or photo; Card holds the answers so far.
@@ -176,6 +176,11 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 		do = func() error { return s.waShopProduct(ctx, c, args(2), nil) }
 	case len(words) >= 2 && words[0] == "add" && words[1] == "service":
 		do = func() error { return s.waShopService(ctx, c, args(2)) }
+	case words[0] == "show" && showMeRe.MatchString(cmd) && !s.shopNames(ctx, c, args(1)):
+		// "show me the people owing me", "show my invoices": a request,
+		// not a product shown again; the words go on to what they ask
+		// (chat-understanding-plan.md, the tester's).
+		return false, nil
 	case words[0] == "price" || words[0] == "hide" || words[0] == "stock" || words[0] == "show" && cmd != "show tables":
 		do = func() error { return s.waShopChange(ctx, c, words[0], args(1)) }
 	case words[0] == "hours" || cmd == "opening hours" || strings.HasPrefix(cmd, "opening hours "):
@@ -200,6 +205,15 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 	case s.Orders != nil && (cmd == "orders" || cmd == "my orders" || cmd == "open orders"):
 		need = PermOrders
 		do = func() error { return s.waShopOrders(ctx, c) }
+	case s.Orders != nil && orderPaidCmd.MatchString(cmd):
+		// "mark order TK-A1B2C3 as paid" (chat_order_paid.go).
+		need = PermOrders
+		m := orderPaidCmd.FindStringSubmatch(cmd)
+		do = func() error { return s.waOrderPaid(ctx, c, strings.ToUpper(m[1]), m[2]) }
+	case s.Orders != nil && orderCashUndoCmd.MatchString(cmd):
+		need = PermOrders
+		ref := strings.ToUpper(orderCashUndoCmd.FindStringSubmatch(cmd)[1])
+		do = func() error { return s.waOrderCashUndo(ctx, c, ref) }
 	case s.Orders != nil && orderCmd.MatchString(cmd):
 		need = PermOrders
 		m := orderCmd.FindStringSubmatch(cmd)
@@ -1517,7 +1531,7 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 	// Readying and completing an order are working the orders (a
 	// cashier's too); the rest is the storefront's.
 	need := PermStorefrontManage
-	if sh != nil && (sh.Action == "ready" || sh.Action == "delivered") {
+	if sh != nil && (sh.Action == "ready" || sh.Action == "delivered" || sh.Action == "paid_cash" || sh.Action == "paid_transfer") {
 		need = PermOrders
 	}
 	if !c.p.Can(need) {
@@ -1586,6 +1600,10 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 		return s.shopReady(ctx, c, sh.Reference)
 	case "delivered":
 		return s.shopComplete(ctx, c, sh.Reference)
+	case "paid_cash":
+		return s.shopOrderPaidCash(ctx, c, sh)
+	case "paid_transfer":
+		return s.shopOrderPaidTransfer(ctx, c, sh)
 	case "orders_on":
 		return s.shopTurnOnOrders(ctx, c)
 	case "deliveries_on":
@@ -1940,4 +1958,23 @@ func (s *Server) waShopAppeal(ctx context.Context, c *chat, message string) erro
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.shop.appeal_sent"))
+}
+
+// showMeRe is "show" asking to be shown something, not a product's name
+// after it: "show me …", "show my …", "show all …", "show the …".
+var showMeRe = regexp.MustCompile(`^show\s+(?:me|us|my|our|all|the|what|who|which)\b`)
+
+// shopNames reports whether words name one of the shop's products (or a
+// category's): "show the jollof rice" is the product shown again.
+func (s *Server) shopNames(ctx context.Context, c *chat, words string) bool {
+	items, err := s.shopItems(ctx, c)
+	if err != nil {
+		return false
+	}
+	for _, w := range []string{words, strings.TrimSpace(strings.TrimPrefix(strings.ToLower(words), "the "))} {
+		if w != "" && len(matchItems(items, w)) > 0 {
+			return true
+		}
+	}
+	return false
 }
