@@ -305,6 +305,22 @@
       "text": "{name}: your order {reference} don ready for {place}.",
       "reviewed": false
     },
+    "invoice.bank_account.changed.title": {
+      "text": "Your bank account wey customers dey pay enter don change",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Customers go now dey pay enter {account}. If no be any of una owners do am, change am back and check who fit sign in.",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "Dem don comot your bank account wey customers dey pay enter",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Customers no fit pay enter am from your invoices again.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "One customer no fit pay online",
       "reviewed": false

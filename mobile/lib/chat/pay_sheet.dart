@@ -1397,6 +1397,11 @@ class _PaymentSheetState extends State<PaymentSheet> {
       if ((p.needsOk ?? '').isNotEmpty) ('Why it waits', needsOkWords(p.needsOk!)),
       if (reason.isNotEmpty) ('Why', reason),
     ];
+    // An invoice paid by bank into the business's own bank account
+    // (docs/spec/invoice-bank-account.md): said so under the name, and
+    // how it is counted.
+    final ownBank = p.pays?.ownBank == true;
+    final where = ownBank ? '${[p.bankName, p.account].where((x) => x.isNotEmpty).join(' ')} · their bank account' : paymentWhere(p);
     final differs = p.accountName is String && widget.said.trim().isNotEmpty && !sameName(widget.said, p.accountName as String);
     final warnings = <Widget>[
       if (differs) _warn('b-alert', look.orangeInk, 'The ${widget.saidIn} says ${widget.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
@@ -1404,6 +1409,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
       if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
       if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
+      if (ownBank && prepared) _warn('b-bank', t.muted, 'A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through.'),
     ];
     // The details on the soft colour, as a receipt's.
     final details = Container(
@@ -1440,7 +1446,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
             )
           : Semantics(
         container: true,
-        label: 'You are sending $amount to $name. ${paymentWhere(p)}.',
+        label: 'You are sending $amount to $name. $where.',
         excludeSemantics: true,
         child: Column(
           children: [
@@ -1457,8 +1463,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name, style: tkText(size: 16, weight: 600, color: t.text)),
-                      Text(paymentWhere(p), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      Text(ownBank ? 'To $name' : name, style: tkText(size: 16, weight: 600, color: t.text)),
+                      Text(where, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
                     ],
                   ),
                 ),

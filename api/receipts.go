@@ -780,6 +780,15 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 		}
 	}
 	transfer := person && s.Invoices != nil && s.Invoices.Rails != nil
+	// A business whose invoices no rail takes, with its own bank account:
+	// its account in place of a one-time number (invoice_bank.go).
+	var own *cardBankAccount
+	if person && len(invoices) > 0 {
+		var err error
+		if own, err = s.cardBankAccountTx(ctx, tx, tenant); err != nil {
+			return err
+		}
+	}
 	for _, c := range cards {
 		if c == nil {
 			continue
@@ -795,7 +804,10 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 			if person && due > 0 && (v.status == "sent" || v.status == "part_paid" || v.status == "overdue") {
 				c.CanDeclare = true
 				c.WaysToPay = []string{}
-				if transfer {
+				switch {
+				case own != nil:
+					c.WaysToPay, c.BankAccount = append(c.WaysToPay, "bank"), own
+				case transfer:
 					c.WaysToPay = append(c.WaysToPay, "transfer")
 				}
 				if v.currencyNGN {

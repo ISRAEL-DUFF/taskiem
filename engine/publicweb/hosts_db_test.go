@@ -190,6 +190,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		"taskiem_public_order_rate(text,bytea,integer)": true, "taskiem_public_order_delivery(text,bytea)": true,
 		// The customer's own account number on their invoice's page (W3): the number and bank only.
 		"taskiem_public_invoice_own_account(bytea)": true,
+		// The business's own bank account on its invoice's page (01524): the bank, number and name it prints.
+		"taskiem_public_invoice_bank_account(bytea)": true,
 		// A school receipt's verification page (B5): Valid or Voided, the school, the amount and the date, by the receipt's token.
 		"taskiem_public_school_receipt(bytea)": true,
 		// Any business's receipt or credit note, and a school's, by its token (01496).

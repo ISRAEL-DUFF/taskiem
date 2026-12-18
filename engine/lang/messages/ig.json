@@ -286,6 +286,22 @@
       "text": "{name}: iwu gị {reference} adịla njikere na {place}.",
       "reviewed": false
     },
+    "invoice.bank_account.changed.title": {
+      "text": "Akaụntụ ụlọ akụ gị maka ịnata ego agbanweela",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Ndị ahịa na-akwụ ugbu a n'ime {account}. Ọ bụrụ na ọ bụghị onye nwe ahịa mere nke a, gbanwee ya azụ ma lelee onye nwere ike ịbanye.",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "E wepụrụ akaụntụ ụlọ akụ gị maka ịnata ego",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Ndị ahịa enweghị ike ịkwụ n'ime ya site na akwụkwọ ụgwọ gị ọzọ.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Onye ahịa enweghị ike ịkwụ ụgwọ n'ịntanetị",
       "reviewed": false

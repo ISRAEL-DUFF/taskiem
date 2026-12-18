@@ -27,6 +27,7 @@ import 'menu_card.dart' show catalogueOf;
 import 'pay_many.dart' show payAllRiders, peopleWords;
 import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, riderPayAction;
 import 'saved_fill.dart' show SavedButton, bankCodeIn, pickSavedAccount, pickSavedPhone;
+import 'step_up.dart' show withStepUp;
 import 'stock_page.dart' show feeInput, feeKobo;
 import 'words.dart' show CardTone, naira;
 import '../kit/look.dart';
@@ -158,101 +159,6 @@ String? remitProblem(String amount, int owed) {
 }
 
 const _weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-/// stepup.tsx useStepUp: sent as it is; when the server asks the person to
-/// confirm it is them, asked for a code from their authenticator app and
-/// sent again with it. A change that takes only a passkey says so: passkeys
-/// come to the app with M4.
-Future<T> withStepUp<T>(BuildContext context, String title, Future<T> Function(Map<String, Object> proof) send) async {
-  try {
-    return await send(const {});
-  } on ApiError catch (e) {
-    if (e.status != 403 || e.body['step_up'] != 'required') rethrow;
-    final methods = ((e.body['methods'] as List?) ?? const []).whereType<String>().toList();
-    if (!methods.contains('totp')) {
-      throw ApiError(403, {
-        'error': methods.contains('passkey')
-            ? 'This change is confirmed with your passkey, which the app does not use yet. Make it on a device with your passkey.'
-            : '${e.message} Go to Account.',
-      });
-    }
-    if (!context.mounted) rethrow;
-    final out = await showTkModal<({T value})>(
-      context,
-      title: 'Confirm: $title',
-      builder: (_) => _StepUp<T>(send: send),
-    );
-    if (out == null) throw ApiError(400, {'error': 'Not confirmed: nothing was changed.'});
-    return out.value;
-  }
-}
-
-class _StepUp<T> extends StatefulWidget {
-  const _StepUp({required this.send});
-  final Future<T> Function(Map<String, Object> proof) send;
-
-  @override
-  State<_StepUp<T>> createState() => _StepUpState<T>();
-}
-
-class _StepUpState<T> extends State<_StepUp<T>> {
-  final _code = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _code.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final code = _code.text.replaceAll(RegExp(r'\D'), '');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Confirm it is you. The confirmation is good for this change only.', style: tkText(size: 15, color: t.text)),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Code from your authenticator app',
-          child: TkTextBox(controller: _code, digits: 6),
-        ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkButton(
-              label: 'Confirm',
-              primary: true,
-              enabled: !_busy && code.length == 6,
-              onPressed: () async {
-                setState(() => (_busy = true, _error = null));
-                try {
-                  final v = await widget.send({'totp': code});
-                  if (context.mounted) Navigator.of(context).pop((value: v));
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
-            ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
-          ],
-        ),
-      ],
-    );
-  }
-}
 
 // --- riders ---
 
@@ -1191,6 +1097,7 @@ class _BankState extends State<_Bank> {
                     '$rider’s bank account',
                     (proof) =>
                         widget.auth.transport.send('PUT', '/v1/riders/${Uri.encodeComponent(_str(widget.line['rider_id']))}/bank', body: {...body, ...proof}),
+                    auth: widget.auth,
                   );
                   if (context.mounted) Navigator.of(context).pop(true);
                 } on Object catch (e) {

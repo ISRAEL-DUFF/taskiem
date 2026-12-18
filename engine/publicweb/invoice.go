@@ -109,6 +109,9 @@ type invoiceData struct {
 	// LinkURL opens a link request to the business, for a customer that is
 	// a business on Taskiem too (the web app's /l/<code>).
 	LinkURL string
+	// CopyScript adds a Copy button beside the business's own account
+	// number, when the page shows it (Pay.Bank).
+	CopyScript string
 }
 
 type invoiceLine struct {
@@ -198,6 +201,9 @@ func (s *Server) serveInvoice(w http.ResponseWriter, r *http.Request, token, sub
 			if d.Pay, d.Refresh, err = s.payOptions(r.Context(), token, p); err != nil {
 				s.tryLater(w, r, "invoice payment", err)
 				return
+			}
+			if d.Pay.Bank != nil {
+				d.CopyScript = assetNames["copy.js"]
 			}
 		}
 	}

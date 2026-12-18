@@ -416,7 +416,7 @@ All five calls differed; Taskiem adapts to iswallet's names (§4).
   on the purchase so a biller that checks no customer is not asked; a
   biller code up to 60): businesses' managed runs are made again on their
   next purchase.
-- **Storage**: migration `01509_bills_iswallet_api` widens
+- **Storage**: migration `01523_bills_iswallet_api` (numbered 01509 until it was found to share that number with the busy day's) widens
   `payments.bank_code` and `payment_bills.biller_id` to 60 and adds
   `payment_bills.requires_validation`. Tokens and customer numbers stay
   sealed.

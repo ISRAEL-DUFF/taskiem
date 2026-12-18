@@ -1,4 +1,5 @@
 import type { CreditNoteCard, ReceiptCard } from "./linkchat";
+import type { CardBankAccount } from "./invoicebank";
 import type { LinkPreview } from "./linkchat";
 import type { VoiceParts } from "./customervoice";
 import type { FileFacts } from "./chatfiles";
@@ -60,6 +61,12 @@ export interface AppCard {
   pay_from_wallet?: boolean;
   /** What its own wallet is paying of it now (on its way): "Paying ₦X…", no Pay. */
   wallet_paying_kobo?: number;
+  /** The person's side, on an invoice or order card still due: the buttons
+   * to show. `bank`: the business's own bank account (`bank_account`) in
+   * place of a one-time account number (invoice-bank-account.md). */
+  ways_to_pay?: ("transfer" | "bank" | "wallet")[];
+  /** Where to pay an invoice whose ways have `bank`. */
+  bank_account?: CardBankAccount;
   /** An order card's order as it is now, given each time the chat is read
    * (busy-day.md phase 6): its steps, where it is, what was taken off, its
    * usual time, and Rate your order (the person's side). */

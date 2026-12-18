@@ -97,6 +97,10 @@ export interface PaymentPays {
   chat_id?: string;
   group_id?: string;
   settled: boolean;
+  /** An invoice paid by bank transfer into the business's own bank
+   * account (it has no Taskiem wallet nor payments connection): counted
+   * once the transfer goes through (invoice-bank-account.md). */
+  own_bank?: boolean;
 }
 
 /** What people are paid from: GET /v1/payments/balance. */

@@ -785,6 +785,9 @@ export const kindWords = (kind: string) => KIND_WORDS[kind] ?? kind.replaceAll("
 export function channelWords(channel: string): string {
   if (channel === "upload") return "Uploaded statement";
   if (channel === "cash") return "Cash";
+  // An invoice paid from a customer's Taskiem wallet into the business's
+  // own bank account (invoice-bank-account.md).
+  if (channel === "taskiem/wallet_to_bank") return "Taskiem wallet, into your bank account";
   const i = channel.indexOf("/");
   const rail = i < 0 ? channel : channel.slice(0, i);
   const name = i < 0 ? "" : channel.slice(i + 1);
