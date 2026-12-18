@@ -285,7 +285,7 @@ on us. We will answer this precisely once we have confirmed the sandbox credenti
 > from your vocabulary to ours, the two fields that are now optional (`category`,
 > `currency_code`), why `meter_type` is not accepted, how to collapse our two statuses into
 > your one, and the error codes are all in one page:
-> [the bills request contract](../how-it-works/bills/03-field-reference.md). Build against
+> the bills request contract (iswallet's own `how-it-works/bills/03-field-reference.md`, not in this repository). Build against
 > that rather than against examples.
 
 **4. How long can a pending last before you fail it?**

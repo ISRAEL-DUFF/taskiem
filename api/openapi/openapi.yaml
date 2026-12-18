@@ -12387,7 +12387,7 @@ paths:
       tags:
       - Payments
       summary: Who sells airtime, data, electricity or TV
-      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name) or has nothing to sell (no minimum, no maximum, not fixed-price) is left out, so the list may be empty: nothing is sold in that category just now. 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
+      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name), or that the provider withdrew, is left out, so the list may be empty: nothing is sold in that category just now. What the number is comes from the category when the provider does not say it, with the biller''s own label for it when it gives one; data and TV are bought by plan; airtime and electricity by amount, in whole naira from ₦100 unless the biller says more; electricity and TV carry the provider''s fee on top (`fee_on_top`, `fee_kobo` once the provider says it). 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -12421,8 +12421,8 @@ paths:
       operationId: listBillProducts
       tags:
       - Payments
-      summary: A biller's data plans or bouquets
-      description: 'What a biller that sells by product sells, each at its price: a network''s data plans, a TV provider''s bouquets. 409 `no_provider`; 502 `provider_unavailable`.'
+      summary: A biller's data plans, bouquets or meter plans
+      description: 'What a biller sells by plan, each at its price: a network''s data plans, a TV provider''s bouquets; an electricity company''s prepaid and postpaid plans, bought at any amount (`amount_kobo` 0, `meter_type` the side). 409 `no_provider`; 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -12456,7 +12456,7 @@ paths:
       tags:
       - Payments
       summary: Check a phone, meter or smartcard with its biller
-      description: 'The name (and a meter''s address) the biller has on a customer, before buying; a meter whose type is not said is tried prepaid, then postpaid, and the type found is said. An unknown number answers `valid` false. 400 `customer` without a biller and a number; 409 `no_provider`; 502 `provider_unavailable`.'
+      description: 'The name (and a meter''s address) the biller has on a customer, before buying. A meter is checked on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); with neither said and more than one, 409 `which_product` with the plans as `options`. A smartcard or phone is checked with one of the biller''s plans when the provider wants one. A biller that checks no customer answers `valid` true without asking. An unknown number answers `valid` false. 400 `customer` without a biller and a number, `which_biller` for a biller not sold; 409 `no_provider`, `biller_inactive` for a biller withdrawn; 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -12474,6 +12474,10 @@ paths:
               properties:
                 biller_id:
                   type: string
+                category:
+                  type: string
+                  enum: [airtime, data, electricity, tv]
+                  description: The biller's category, so it is found at once
                 customer:
                   type: string
                   description: The phone, meter or smartcard number
@@ -12482,6 +12486,7 @@ paths:
                   enum: [prepaid, postpaid]
                 product_code:
                   type: string
+                  description: The plan, bouquet or meter plan chosen
       responses:
         '200':
           description: What the biller has on the customer
@@ -12509,7 +12514,10 @@ paths:
                   meter_type:
                     type: string
                     enum: [prepaid, postpaid]
-                    description: The meter's type, as the biller took it
+                    description: The meter's side it was checked on
+                  product_code:
+                    type: string
+                    description: The plan it was checked with
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/purchases:
@@ -12518,7 +12526,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a purchase of airtime, data, electricity or TV
-      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount (in whole naira) within what it sells and the balance. A meter is bought on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); the provider''s fee on electricity and TV comes on top (`fee_quote_kobo` once known, `bill.fee_on_top`). Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans, bouquets or a meter''s plans) to choose from, `biller_inactive` for a biller withdrawn, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `whole_naira` for kobo that are not whole naira, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance clearly does not cover it (the amount and a fee known), `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41219,7 +41227,7 @@ paths:
       tags:
       - Payments
       summary: Who sells airtime, data, electricity or TV
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name) or has nothing to sell (no minimum, no maximum, not fixed-price) is left out, so the list may be empty: nothing is sold in that category just now. 400 `category` for another category; 502 `provider_unavailable` when it did not answer.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name), or that the provider withdrew, is left out, so the list may be empty: nothing is sold in that category just now. What the number is comes from the category when the provider does not say it; data and TV are bought by plan; airtime and electricity by amount, in whole naira from ₦100 unless the biller says more; electricity and TV carry the provider''s fee on top. 400 `category` for another category; 502 `provider_unavailable` when it did not answer.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41253,7 +41261,7 @@ paths:
       tags:
       - Payments
       summary: A biller's data plans or bouquets
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. What a biller that sells by product sells, each at its price: a network''s data plans, a TV provider''s bouquets. 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. What a biller sells by plan, each at its price: a network''s data plans, a TV provider''s bouquets; an electricity company''s prepaid and postpaid plans, bought at any amount (`amount_kobo` 0). 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41286,7 +41294,7 @@ paths:
       tags:
       - Payments
       summary: Check a phone, meter or smartcard with its biller
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The name (and a meter''s address) the biller has on a customer, before buying; a meter whose type is not said is tried prepaid, then postpaid, and the type found is said. An unknown number answers `valid` false. 400 `customer` without a biller and a number; 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The name (and a meter''s address) the biller has on a customer, before buying. A meter is checked on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); with neither said and more than one, 409 `which_product` with the plans as `options`. A biller that checks no customer answers `valid` true without asking. An unknown number answers `valid` false. 400 `customer` without a biller and a number, `which_biller` for a biller not sold; 409 `biller_inactive` for a biller withdrawn; 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41303,6 +41311,10 @@ paths:
               properties:
                 biller_id:
                   type: string
+                category:
+                  type: string
+                  enum: [airtime, data, electricity, tv]
+                  description: The biller's category, so it is found at once
                 customer:
                   type: string
                   description: The phone, meter or smartcard number
@@ -41311,6 +41323,7 @@ paths:
                   enum: [prepaid, postpaid]
                 product_code:
                   type: string
+                  description: The plan, bouquet or meter plan chosen
       responses:
         '200':
           description: What the biller has on the customer
@@ -41338,7 +41351,10 @@ paths:
                   meter_type:
                     type: string
                     enum: [prepaid, postpaid]
-                    description: The meter's type, as the biller took it
+                    description: The meter's side it was checked on
+                  product_code:
+                    type: string
+                    description: The plan it was checked with
         default:
           $ref: '#/components/responses/Error'
   /v1/me/bills/purchases:
@@ -41347,7 +41363,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a purchase of airtime, data, electricity or TV
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/me/payments/{id}/confirm, with the PIN, the fingerprint or a passkey; no owner''s OK on You), then paid from the person''s wallet by its managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount (in whole naira) within what it sells and the balance. A meter is bought on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); the provider''s fee on electricity and TV comes on top (`fee_quote_kobo` once known, `bill.fee_on_top`). Nothing is bought: it is confirmed as any payment is (POST /v1/me/payments/{id}/confirm, with the PIN, the fingerprint or a passkey; no owner''s OK on You), then paid from the person''s wallet by its managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans, bouquets or a meter''s plans) to choose from, `biller_inactive` for a biller withdrawn, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `whole_naira` for kobo that are not whole naira, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -65789,7 +65805,7 @@ components:
     PaymentBill:
       type: object
       additionalProperties: false
-      required: [category, biller_id, biller, customer_field, customer, has_token]
+      required: [category, biller_id, biller, customer_field, customer, has_token, fee_on_top, requires_validation]
       description: What a purchase buys (docs/spec/bills-airtime.md). The number is masked; a meter's address and, once paid, a prepaid meter's token are given on the payment read alone (GET /v1/payments/{id}), to who may see it.
       properties:
         category:
@@ -65821,9 +65837,15 @@ components:
           description: A phone's network as its prefix shows it, when the network bought on was said and differs (shown, never bought on alone)
         units:
           type: [string, 'null']
-          description: What a prepaid token buys (45.2 kWh), once paid
+          description: What a prepaid token buys (45.2 kWh), once paid, on rails that say it (iswallet does not)
         has_token:
           type: boolean
+        fee_on_top:
+          type: boolean
+          description: The provider takes its fee on top of the amount (electricity and TV); the payment's fee_quote_kobo is it when known
+        requires_validation:
+          type: boolean
+          description: The biller checks the customer before it is paid
         address:
           type: string
           description: A meter's address, as the company has it
@@ -65833,7 +65855,7 @@ components:
     BillBiller:
       type: object
       additionalProperties: false
-      required: [id, name, short_name, category, customer_field, meter_types, min_amount_kobo, max_amount_kobo, fixed_price]
+      required: [id, name, short_name, category, customer_field, meter_types, min_amount_kobo, max_amount_kobo, fixed_price, fee_on_top]
       properties:
         id:
           type: string
@@ -65847,6 +65869,12 @@ components:
         customer_field:
           type: string
           enum: [phone, meter_number, smartcard_number]
+        customer_ref_label:
+          type: string
+          description: What the biller calls the number (Meter number, IUC number), to label it with
+        requires_validation:
+          type: boolean
+          description: False for a biller that checks no customer
         meter_types:
           type: [array, 'null']
           items:
@@ -65859,6 +65887,12 @@ components:
         fixed_price:
           type: boolean
           description: Bought by product (a data plan, a bouquet) at its price
+        fee_kobo:
+          type: integer
+          description: The provider's fee on top of the amount, once the provider says it
+        fee_on_top:
+          type: boolean
+          description: The provider takes a fee on top of the amount (electricity and TV), known or not
         prefixes:
           type: array
           items:
@@ -65875,8 +65909,16 @@ components:
           type: string
         amount_kobo:
           type: integer
+          description: Its price; 0 for a plan bought at any amount (a meter's)
         validity_days:
           type: integer
+        fee_kobo:
+          type: integer
+          description: The provider's fee on top, once the provider says it
+        meter_type:
+          type: string
+          enum: [prepaid, postpaid]
+          description: An electricity plan's side
     PayReceipt:
       type: object
       additionalProperties: false

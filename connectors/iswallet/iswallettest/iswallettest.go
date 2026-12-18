@@ -95,8 +95,9 @@ type Payment struct {
 	// FeeKobo is what was taken on top of the amount (answered as
 	// fee_kobo only with PublishFees).
 	FeeKobo int64 `json:"-"`
-	key     string
-	body    string
+	// Key is the Idempotency-Key it was made under.
+	Key  string `json:"-"`
+	body string
 }
 
 // Outcome is what the next payments do.
@@ -224,7 +225,7 @@ func New() *Server {
 		byKey: map[string]*Payment{}, down: map[string]bool{}, outcome: Successful, wallets: map[string]string{}, accounts: map[string]map[string]any{},
 		subs: map[string]map[string]any{}, outflows: map[string]*Outflow{}, transfers: map[string]*Transfer{}}
 	for _, n := range []struct{ id, name string }{{"mtn", "MTN"}, {"airtel", "Airtel"}, {"glo", "Glo"}, {"9mobile", "9mobile"}} {
-		s.billers = append(s.billers, Biller{Code: n.id, Name: n.name, Category: "airtime", CustomerRefLabel: "Phone number"})
+		s.billers = append(s.billers, Biller{Code: n.id, Name: n.name + " Airtime", Category: "airtime", CustomerRefLabel: "Phone number"})
 		s.billers = append(s.billers, Biller{Code: n.id + "-data", Name: n.name + " Data", Category: "data", CustomerRefLabel: "Phone number", Plans: []Plan{
 			{Code: n.id + "-500mb", Name: "500MB, 1 day", Amount: 35_000, ValidityDays: 1},
 			{Code: n.id + "-1gb", Name: "1GB, 7 days", Amount: 100_000, ValidityDays: 7},
@@ -743,7 +744,7 @@ func (s *Server) pay(key string, body map[string]any, reply func(int, any), refu
 	}
 	s.balances[wallet] = s.balanceLocked(wallet) - amount - b.FeeKobo
 	p := &Payment{ID: fmt.Sprintf("bp_%04d", len(s.payments)+1), WalletID: wallet, BillerCode: b.Code, CustomerRef: str("customer_ref"),
-		PlanCode: plan.Code, Amount: amount, FeeKobo: b.FeeKobo, PaymentStatus: "success", FulfillmentStatus: "pending", key: key, body: string(canon)}
+		PlanCode: plan.Code, Amount: amount, FeeKobo: b.FeeKobo, PaymentStatus: "success", FulfillmentStatus: "pending", Key: key, body: string(canon)}
 	s.payments[p.ID], s.byKey[key] = p, p
 	code := http.StatusAccepted
 	if s.outcome == Successful {

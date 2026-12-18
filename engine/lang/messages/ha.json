@@ -10740,6 +10740,14 @@
       "text": "Adireshi: {address}",
       "reviewed": false
     },
+    "wa.bill.fee_on_top": {
+      "text": "Tare da kuɗin mai bayarwa, wanda za a cire daga walat tare da shi.",
+      "reviewed": false
+    },
+    "wa.bill.fee_of": {
+      "text": "Tare da kuɗin mai bayarwa na {amount}, wanda za a cire daga walat tare da shi.",
+      "reviewed": false
+    },
     "wa.bill.again": {
       "text": "An sayi irin wannan ga wannan lamba a cikin kwana ɗaya da ya wuce: duba kada a saya sau biyu.",
       "reviewed": false
@@ -10757,7 +10765,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Token ɗinka: {token} ({units}).",
+      "text": "Token ɗinka: {token}{units}.",
       "reviewed": false
     },
     "wa.bill.result.failed": {

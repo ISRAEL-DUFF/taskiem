@@ -288,6 +288,10 @@ func (c *client) listBillPlans(ctx context.Context, req connector.Request) (conn
 // codes in its message) fails, with iswallet's code kept (ErrorCode).
 func (c *client) validateBill(ctx context.Context, req connector.Request) (connector.Response, error) {
 	in := req.Input
+	if v, ok := in["requires_validation"].(bool); ok && !v {
+		// The biller checks no customer (its listing says so): nothing to ask.
+		return connector.Response{Output: map[string]any{"valid": true}}, nil
+	}
 	body := map[string]any{"biller_code": in["biller_code"], "customer_ref": in["customer_ref"]}
 	if v := str(in, "plan_code"); v != "" {
 		body["plan_code"] = v

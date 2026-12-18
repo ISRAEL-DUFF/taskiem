@@ -623,11 +623,12 @@ func TestYouBills(t *testing.T) {
 		t.Fatalf("airtime in words: %q", got)
 	}
 	w.paid(t, tolu, id)
-	got, id, _ = youSays(t, tolu, "buy 6k ikeja electricity for meter "+iswallettest.KnownMeter)
+	got, id, _ = youSays(t, tolu, "buy 6k ikeja prepaid electricity for meter "+iswallettest.KnownMeter)
 	if id == "" || !strings.Contains(got, "ADEYEMI STORES") {
 		t.Fatalf("electricity in words: %q", got)
 	}
-	// Pending at iswallet: its event reaches the money space by its wallet.
+	// Pending at iswallet: its event (four fields, no token) reaches the
+	// money space by its wallet, and the payment is looked up for its token.
 	w.sv.Next(iswallettest.Pending)
 	tolu.must(202, "POST", "/v1/me/payments/"+id+"/confirm", map[string]any{"pin": fpPin})
 	w.env.Drain(t)

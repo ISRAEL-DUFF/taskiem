@@ -10967,6 +10967,14 @@
       "reviewed": false,
       "same": true
     },
+    "wa.bill.fee_on_top": {
+      "text": "Plus di provider fee, wey dem go take from di wallet with am.",
+      "reviewed": false
+    },
+    "wa.bill.fee_of": {
+      "text": "Plus di provider fee of {amount}, wey dem go take from di wallet with am.",
+      "reviewed": false
+    },
     "wa.bill.again": {
       "text": "Dem don buy the same thing for this number for the last one day: check say you no go buy am two times.",
       "reviewed": false
@@ -10984,7 +10992,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Token: {token} ({units}).",
+      "text": "Token: {token}{units}.",
       "reviewed": false,
       "same": true
     },

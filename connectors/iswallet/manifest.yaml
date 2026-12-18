@@ -444,7 +444,8 @@ actions:
       name (and a meter's address) on a phone, meter or smartcard before it
       is paid. A customer the biller does not know (a 400 with a message)
       answers valid false; BILLER_INACTIVE and PLAN_REQUIRED fail with
-      their code.
+      their code. A biller that checks no customer (requires_validation
+      false) is not asked.
     class: read
     input:
       type: object
@@ -453,6 +454,7 @@ actions:
         biller_code:  { type: string }
         customer_ref: { type: string, description: The phone, meter or smartcard number }
         plan_code:    { type: string, description: "Needed when the biller has more than one plan (a meter's prepaid or postpaid side)" }
+        requires_validation: { type: boolean, description: "false for a biller that checks no customer: nothing is sent and it answers valid" }
     output:
       type: object
       properties:
@@ -752,6 +754,7 @@ capabilities:
       biller_code: "=input.biller_id"
       customer_ref: "=input.customer"
       plan_code: "=input.?product_code.orValue('') != '' ? input.?product_code : optional.none()"
+      requires_validation: "=input.?requires_validation"
     output:
       valid: "=output.valid"
       customer_name: "=output.?customer_name"

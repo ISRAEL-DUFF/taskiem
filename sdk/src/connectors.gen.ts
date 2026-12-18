@@ -794,7 +794,7 @@ export interface IswalletGetBalanceInput {
   wallet_id: Val<string>;
 }
 export interface IswalletGetBillPaymentInput {
-  id: Val<string>;
+  bill_payment_id: Val<string>;
 }
 export interface IswalletGetPayoutInput {
   outflow_id: Val<string>;
@@ -815,8 +815,8 @@ export interface IswalletIssueVirtualAccountsInput {
 export interface IswalletListBanksInput {
   [key: string]: Value;
 }
-export interface IswalletListBillProductsInput {
-  biller_id: Val<string>;
+export interface IswalletListBillPlansInput {
+  biller_code: Val<string>;
 }
 export interface IswalletListBillersInput {
   category: Val<"airtime" | "data" | "electricity" | "tv">;
@@ -834,12 +834,11 @@ export interface IswalletNameEnquiryInput {
   bank_code: Val<string>;
 }
 export interface IswalletPayBillInput {
-  /** Kobo */
-  amount_kobo: Val<number>;
-  biller_id: Val<string>;
-  customer: Val<string>;
-  meter_type?: Val<"prepaid" | "postpaid">;
-  product_code?: Val<string>;
+  /** Kobo, in whole naira (divisible by 100) */
+  amount: Val<number>;
+  biller_code: Val<string>;
+  customer_ref: Val<string>;
+  plan_code?: Val<string>;
   wallet_id: Val<string>;
 }
 export interface IswalletPayoutInput {
@@ -864,11 +863,13 @@ export interface IswalletTransferInput {
   to_wallet_id: Val<string>;
 }
 export interface IswalletValidateBillInput {
-  biller_id: Val<string>;
+  biller_code: Val<string>;
   /** The phone */
-  customer: Val<string>;
-  meter_type?: Val<"prepaid" | "postpaid">;
-  product_code?: Val<string>;
+  customer_ref: Val<string>;
+  /** Needed when the biller has more than one plan (a meter's prepaid or postpaid side) */
+  plan_code?: Val<string>;
+  /** false for a biller that checks no customer: nothing is sent and it answers valid */
+  requires_validation?: Val<boolean>;
 }
 export const iswallet = {
   /** Open an account number for one payment (unsafe_write) */
@@ -887,8 +888,8 @@ export const iswallet = {
   issue_virtual_accounts: (input: IswalletIssueVirtualAccountsInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "issue_virtual_accounts", input, extra),
   /** List banks (read) */
   list_banks: (input?: IswalletListBanksInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_banks", input, extra),
-  /** List a biller's products (read) */
-  list_bill_products: (input: IswalletListBillProductsInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_bill_products", input, extra),
+  /** List a biller's plans (read) */
+  list_bill_plans: (input: IswalletListBillPlansInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_bill_plans", input, extra),
   /** List billers (read) */
   list_billers: (input: IswalletListBillersInput, extra?: ConnectorExtra): StepSpec => connector("iswallet@1", "list_billers", input, extra),
   /** List the partners that issue account numbers (read) */
@@ -4016,7 +4017,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "instagram@1": ["get_account", "get_conversation", "get_profile", "mark_seen", "send_message", "send_typing"],
   "interswitch@1": ["get_payment", "get_transfer", "list_banks", "resolve_account", "transfer"],
   "invoices@1": ["create", "customer_link", "get", "list", "notify_customer", "register_account", "send", "void"],
-  "iswallet@1": ["create_dynamic_account", "create_wallet", "get_balance", "get_bill_payment", "get_payout", "issue_virtual_account", "issue_virtual_accounts", "list_banks", "list_bill_products", "list_billers", "list_providers", "list_transactions", "name_enquiry", "pay_bill", "payout", "transfer", "validate_bill"],
+  "iswallet@1": ["create_dynamic_account", "create_wallet", "get_balance", "get_bill_payment", "get_payout", "issue_virtual_account", "issue_virtual_accounts", "list_banks", "list_bill_plans", "list_billers", "list_providers", "list_transactions", "name_enquiry", "pay_bill", "payout", "transfer", "validate_bill"],
   "lenco@1": ["create_virtual_account", "get_balance", "get_transfer", "list_accounts", "list_banks", "resolve_account", "transfer"],
   "link@1": ["get_bill", "get_order", "list_bills", "low_orders", "order_step", "pay_bill", "place_order", "price_of", "reply"],
   "mailchimp@1": ["add_or_update_member", "create_campaign", "get_account", "list_audiences", "send_campaign", "tag_member"],
@@ -4303,8 +4304,9 @@ export interface CapabilityListBillProductsInput {
 /** List a biller's products: output */
 export type CapabilityListBillProductsOutput = {
   products: Array<{
-    amount_kobo: number;
+    amount_kobo?: number;
     code: string;
+    fee_kobo?: number;
     name: string;
     validity_days?: number;
   }>;
@@ -4318,12 +4320,15 @@ export type CapabilityListBillersOutput = {
   billers: Array<{
     category: "airtime" | "data" | "electricity" | "tv";
     customer_field: "phone" | "meter_number" | "smartcard_number";
+    customer_ref_label?: string;
+    fee_kobo?: number;
     fixed_price?: boolean;
     id: string;
     max_amount_kobo?: number;
     meter_types?: Array<"prepaid" | "postpaid">;
     min_amount_kobo?: number;
     name: string;
+    requires_validation?: boolean;
     short_name?: string;
   }>;
 };
@@ -4381,8 +4386,9 @@ export interface CapabilityPayBillInput {
   biller_id: Val<string>;
   currency?: Val<string>;
   customer: Val<string>;
+  /** For rails that take a meter's type apart from its plan; others ignore it */
   meter_type?: Val<"prepaid" | "postpaid">;
-  /** A data plan or bouquet, for a biller that sells by product */
+  /** A data plan, a bouquet, or a meter's prepaid or postpaid plan (list_bill_products) */
   product_code?: Val<string>;
   /** The wallet to pay from, on rails that hold several */
   source?: Val<string>;
@@ -4487,8 +4493,12 @@ export interface CapabilityValidateBillCustomerInput {
   biller_id: Val<string>;
   /** The phone, meter or smartcard number */
   customer: Val<string>;
+  /** For rails that take a meter's type apart from its plan; others ignore it */
   meter_type?: Val<"prepaid" | "postpaid">;
+  /** The plan, bouquet, or a meter's prepaid or postpaid plan (list_bill_products) */
   product_code?: Val<string>;
+  /** false for a biller that checks no customer (list_billers says so): the rail is not asked, and the number is taken as given */
+  requires_validation?: Val<boolean>;
 }
 /** Check a bill's customer: output */
 export type CapabilityValidateBillCustomerOutput = {

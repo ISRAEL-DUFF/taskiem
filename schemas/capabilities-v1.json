@@ -485,7 +485,8 @@
           "biller_id": { "type": "string" },
           "customer": { "type": "string", "description": "The phone, meter or smartcard number", "x-pii": "account_number" },
           "meter_type": { "enum": ["prepaid", "postpaid"], "description": "For rails that take a meter's type apart from its plan; others ignore it" },
-          "product_code": { "type": "string", "description": "The plan, bouquet, or a meter's prepaid or postpaid plan (list_bill_products)" }
+          "product_code": { "type": "string", "description": "The plan, bouquet, or a meter's prepaid or postpaid plan (list_bill_products)" },
+          "requires_validation": { "type": "boolean", "description": "false for a biller that checks no customer (list_billers says so): the rail is not asked, and the number is taken as given" }
         }
       },
       "output": {
