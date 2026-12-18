@@ -55,6 +55,7 @@ import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
+import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, owingChanged;
 import 'payments_page.dart' show SentPaymentsPage;
 import 'approval_card.dart' show ApprovalChatCard;
 import 'diary_fold.dart';
@@ -910,13 +911,18 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     // The menus' catalogue, read now, so a menu is drawn whole at once.
     unawaited(catalogueOf(widget.data.chats.auth).then((_) {}, onError: (Object _) {}));
     widget.data.chats.viewingTaskiem = true;
+    // A payment recorded from its sheet: its card lands here.
+    owingChanged.addListener(_owing);
     _back = widget.data.givenBack.listen((words) {
       if (_text.text.isEmpty) _text.text = words;
     });
   }
 
+  void _owing() => unawaited(widget.data.pull().catchError((Object _) {}));
+
   @override
   void dispose() {
+    owingChanged.removeListener(_owing);
     _todayLive?.cancel();
     _today.dispose();
     _sel.dispose();
@@ -1250,7 +1256,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || x.m.kind == 'debtors' || x.m.kind == 'debt_paid' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
@@ -1510,6 +1516,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
             if (card != null) {
               return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, onSaid: d.merge);
             }
+          }
+          // Who owes you, and a payment recorded (owing.dart).
+          if (m.kind == 'debtors') {
+            final card = DebtorsCardData.parse(m.text);
+            if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, card: card, now: d.chats.now);
+          }
+          if (m.kind == 'debt_paid') {
+            final card = DebtPaidData.parse(m.text);
+            if (card != null) return DebtPaidChatCard(key: ValueKey('debt-paid-${x.id}'), auth: d.chats.auth, card: card);
           }
           if (m.kind == 'spending') {
             final chart = SpendingChartData.parse(m.text);

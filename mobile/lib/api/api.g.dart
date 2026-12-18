@@ -3352,6 +3352,66 @@ class TaskiemApi {
   Future<void> youTaskiemStream({String? lastEventId}) async {
     await _t.send('GET', '/v1/me/taskiem-chat/stream', headers: {'Last-Event-ID': ?lastEventId});
   }
+
+  /// Who owes you (`GET /v1/debtors`)
+  Future<ListDebtorsResponse> listDebtors({String? reveal}) async {
+    final j = await _t.send('GET', '/v1/debtors', query: {'reveal': ?reveal});
+    return ListDebtorsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Find a customer by name (`GET /v1/debtors/search`)
+  Future<SearchDebtorsResponse> searchDebtors({String? q, String? reveal}) async {
+    final j = await _t.send('GET', '/v1/debtors/search', query: {'q': ?q, 'reveal': ?reveal});
+    return SearchDebtorsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Where a transfer can be recorded as paid into (`GET /v1/debtors/accounts`)
+  Future<ListDebtAccountsResponse> listDebtAccounts() async {
+    final j = await _t.send('GET', '/v1/debtors/accounts');
+    return ListDebtAccountsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Record a debt (`POST /v1/debtors/debts`)
+  Future<RecordDebtResponse> recordDebt({required RecordDebtRequest body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/debtors/debts', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return RecordDebtResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Preview a payment (`POST /v1/debtors/payment-plan`)
+  Future<PlanDebtPaymentResponse> planDebtPayment({required DebtPaymentIn body}) async {
+    final j = await _t.send('POST', '/v1/debtors/payment-plan', body: body.toJson());
+    return PlanDebtPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Record a payment (`POST /v1/debtors/payments`)
+  Future<RecordDebtPaymentResponse> recordDebtPayment({required DebtPaymentIn body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/debtors/payments', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return RecordDebtPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Undo a payment recorded by hand (`POST /v1/debtors/payments/{entry}/undo`)
+  Future<UndoDebtPaymentResponse> undoDebtPayment({required String entry}) async {
+    final j = await _t.send('POST', '/v1/debtors/payments/${Uri.encodeComponent(entry)}/undo');
+    return UndoDebtPaymentResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Send a reminder (`POST /v1/debtors/remind`)
+  Future<RemindDebtorsResponse> remindDebtors({required RemindDebtorsRequest body, String? idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/debtors/remind', body: body.toJson(), headers: {'Idempotency-Key': ?idempotencyKey});
+    return RemindDebtorsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Merge two customers (`POST /v1/debtors/merges`)
+  Future<CustomerMerge> mergeDebtors({required MergeDebtorsRequest body}) async {
+    final j = await _t.send('POST', '/v1/debtors/merges', body: body.toJson());
+    return CustomerMerge.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Undo a merge (`POST /v1/debtors/merges/{id}/undo`)
+  Future<CustomerMerge> undoDebtorMerge({required String id}) async {
+    final j = await _t.send('POST', '/v1/debtors/merges/${Uri.encodeComponent(id)}/undo');
+    return CustomerMerge.fromJson(j as Map<String, dynamic>);
+  }
 }
 
 class AppConfig {
@@ -7670,7 +7730,13 @@ class TaskiemMessage {
   /// /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day's
   /// orders (one card a day, written with its first order to those who work the
   /// orders), its text the OrderDayCard JSON, the day's counts when the chat is
-  /// read and, once the day has ended, closed.
+  /// read and, once the day has ended, closed; debtors the Who owes you card
+  /// under the answer to "who owes me", its text JSON `{total_kobo, count}` as
+  /// it was asked, the list read live with GET /v1/debtors; debt_paid a payment
+  /// recorded in the chat, its text JSON with `entry_id`, `customer_id`,
+  /// `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`,
+  /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and
+  /// `credit_kobo` (what of this payment was kept as their credit).
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step
@@ -8418,7 +8484,7 @@ class ChatAction {
 }
 
 class ChatField {
-  const ChatField({this.choices, this.hint, required this.key, required this.kind, required this.label, this.optional});
+  const ChatField({this.choices, this.hint, required this.key, required this.kind, required this.label, this.optional, this.picker});
 
   final List<String>? choices;
   final String? hint;
@@ -8426,6 +8492,10 @@ class ChatField {
   final String kind;
   final String label;
   final bool? optional;
+  /// How a form fills this text field: customer, the customer picker (GET
+  /// /v1/debtors/search), its value the customer's customer_id, or the name
+  /// typed for someone new.
+  final String? picker;
 
   factory ChatField.fromJson(Map<String, dynamic> j) => ChatField(
         choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => e as String).toList(),
@@ -8434,6 +8504,7 @@ class ChatField {
         kind: j['kind'] as String,
         label: j['label'] as String,
         optional: j['optional'] == null ? null : j['optional'] as bool,
+        picker: j['picker'] == null ? null : j['picker'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -8443,6 +8514,7 @@ class ChatField {
         'kind': kind,
         'label': label,
         'optional': ?optional,
+        'picker': ?picker,
       };
 }
 
@@ -32568,5 +32640,505 @@ class YouChatActionChoicesResponse {
 
   Map<String, dynamic> toJson() => {
         'fields': fields,
+      };
+}
+
+class ListDebtorsResponse {
+  const ListDebtorsResponse({required this.canMerge, required this.debtors, required this.merges, required this.revealed, required this.totalKobo});
+
+  /// Whether the caller may merge customers (the owner)
+  final bool canMerge;
+  final List<Debtor> debtors;
+  /// Customers who may be one, for the owner to merge (at most three; none to
+  /// anyone else)
+  final List<ListDebtorsResponseMergesItem> merges;
+  final bool revealed;
+  final int totalKobo;
+
+  factory ListDebtorsResponse.fromJson(Map<String, dynamic> j) => ListDebtorsResponse(
+        canMerge: j['can_merge'] as bool,
+        debtors: (j['debtors'] as List).map((e) => Debtor.fromJson(e as Map<String, dynamic>)).toList(),
+        merges: (j['merges'] as List).map((e) => ListDebtorsResponseMergesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        revealed: j['revealed'] as bool,
+        totalKobo: (j['total_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'can_merge': canMerge,
+        'debtors': debtors.map((e) => e.toJson()).toList(),
+        'merges': merges.map((e) => e.toJson()).toList(),
+        'revealed': revealed,
+        'total_kobo': totalKobo,
+      };
+}
+
+/// A customer who owes, as Who owes you shows them
+class Debtor {
+  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, required this.name, this.oldestDue, required this.open, required this.owedKobo, this.phone, this.score});
+
+  /// Their record in the book `(book:<id>),` when it keeps one
+  final String? book;
+  final int creditKobo;
+  /// Who they are to their invoices (phone:…, email:…, key:book:…); what
+  /// the other debtors routes take
+  final String customerId;
+  final int daysLate;
+  /// The oldest is due within three days, not past
+  final bool dueSoon;
+  final String? email;
+  final String name;
+  final String? oldestDue;
+  /// How many open invoices and notebook debts
+  final int open;
+  final int owedKobo;
+  final String? phone;
+  /// In a search, how well the name matches what was typed (100 the name
+  /// itself)
+  final int? score;
+
+  factory Debtor.fromJson(Map<String, dynamic> j) => Debtor(
+        book: j['book'] == null ? null : j['book'] as String,
+        creditKobo: (j['credit_kobo'] as num).toInt(),
+        customerId: j['customer_id'] as String,
+        daysLate: (j['days_late'] as num).toInt(),
+        dueSoon: j['due_soon'] as bool,
+        email: j['email'] == null ? null : j['email'] as String,
+        name: j['name'] as String,
+        oldestDue: j['oldest_due'] == null ? null : j['oldest_due'] as String,
+        open: (j['open'] as num).toInt(),
+        owedKobo: (j['owed_kobo'] as num).toInt(),
+        phone: j['phone'] == null ? null : j['phone'] as String,
+        score: j['score'] == null ? null : (j['score'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'book': ?book,
+        'credit_kobo': creditKobo,
+        'customer_id': customerId,
+        'days_late': daysLate,
+        'due_soon': dueSoon,
+        'email': ?email,
+        'name': name,
+        'oldest_due': ?oldestDue,
+        'open': open,
+        'owed_kobo': owedKobo,
+        'phone': ?phone,
+        'score': ?score,
+      };
+}
+
+class ListDebtorsResponseMergesItem {
+  const ListDebtorsResponseMergesItem({required this.a, required this.b, required this.why});
+
+  final Debtor a;
+  final Debtor b;
+  final String why;
+
+  factory ListDebtorsResponseMergesItem.fromJson(Map<String, dynamic> j) => ListDebtorsResponseMergesItem(
+        a: Debtor.fromJson(j['a'] as Map<String, dynamic>),
+        b: Debtor.fromJson(j['b'] as Map<String, dynamic>),
+        why: j['why'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'a': a.toJson(),
+        'b': b.toJson(),
+        'why': why,
+      };
+}
+
+class SearchDebtorsResponse {
+  const SearchDebtorsResponse({required this.exact, required this.matches});
+
+  final bool exact;
+  final List<Debtor> matches;
+
+  factory SearchDebtorsResponse.fromJson(Map<String, dynamic> j) => SearchDebtorsResponse(
+        exact: j['exact'] as bool,
+        matches: (j['matches'] as List).map((e) => Debtor.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'exact': exact,
+        'matches': matches.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ListDebtAccountsResponse {
+  const ListDebtAccountsResponse({required this.accounts});
+
+  final List<ListDebtAccountsResponseAccountsItem> accounts;
+
+  factory ListDebtAccountsResponse.fromJson(Map<String, dynamic> j) => ListDebtAccountsResponse(
+        accounts: (j['accounts'] as List).map((e) => ListDebtAccountsResponseAccountsItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'accounts': accounts.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ListDebtAccountsResponseAccountsItem {
+  const ListDebtAccountsResponseAccountsItem({required this.channel, required this.name, this.reported});
+
+  final String channel;
+  final String name;
+  final bool? reported;
+
+  factory ListDebtAccountsResponseAccountsItem.fromJson(Map<String, dynamic> j) => ListDebtAccountsResponseAccountsItem(
+        channel: j['channel'] as String,
+        name: j['name'] as String,
+        reported: j['reported'] == null ? null : j['reported'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'channel': channel,
+        'name': name,
+        'reported': ?reported,
+      };
+}
+
+class RecordDebtRequest {
+  const RecordDebtRequest({required this.amountKobo, this.customerId, this.description, this.dueOn, this.name, this.phone});
+
+  final int amountKobo;
+  final String? customerId;
+  final String? description;
+  final String? dueOn;
+  final String? name;
+  final String? phone;
+
+  factory RecordDebtRequest.fromJson(Map<String, dynamic> j) => RecordDebtRequest(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        customerId: j['customer_id'] == null ? null : j['customer_id'] as String,
+        description: j['description'] == null ? null : j['description'] as String,
+        dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        name: j['name'] == null ? null : j['name'] as String,
+        phone: j['phone'] == null ? null : j['phone'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'customer_id': ?customerId,
+        'description': ?description,
+        'due_on': ?dueOn,
+        'name': ?name,
+        'phone': ?phone,
+      };
+}
+
+class RecordDebtResponse {
+  const RecordDebtResponse({required this.customerId, required this.invoice});
+
+  final String customerId;
+  final CustomerInvoice invoice;
+
+  factory RecordDebtResponse.fromJson(Map<String, dynamic> j) => RecordDebtResponse(
+        customerId: j['customer_id'] as String,
+        invoice: CustomerInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customer_id': customerId,
+        'invoice': invoice.toJson(),
+      };
+}
+
+class DebtPaymentIn {
+  const DebtPaymentIn({required this.amountKobo, this.channel, required this.customerId, this.first, this.how, this.inChat});
+
+  final int amountKobo;
+  /// For a transfer, the account it went into (GET /v1/debtors/accounts)
+  final String? channel;
+  final String customerId;
+  /// Invoices chosen to pay first, in order; the rest oldest first
+  final List<String>? first;
+  final String? how;
+  /// The sheet was opened from the Taskiem chat; recording keeps the payment's
+  /// card there (a debt_paid message)
+  final bool? inChat;
+
+  factory DebtPaymentIn.fromJson(Map<String, dynamic> j) => DebtPaymentIn(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        channel: j['channel'] == null ? null : j['channel'] as String,
+        customerId: j['customer_id'] as String,
+        first: j['first'] == null ? null : (j['first'] as List).map((e) => e as String).toList(),
+        how: j['how'] == null ? null : j['how'] as String,
+        inChat: j['in_chat'] == null ? null : j['in_chat'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'channel': ?channel,
+        'customer_id': customerId,
+        'first': ?first?.map((e) => e).toList(),
+        'how': ?how,
+        'in_chat': ?inChat,
+      };
+}
+
+class PlanDebtPaymentResponse {
+  const PlanDebtPaymentResponse({required this.amountKobo, required this.creditKobo, required this.customerId, required this.leftKobo, required this.open, required this.owedKobo, required this.parts});
+
+  final int amountKobo;
+  final int creditKobo;
+  final String customerId;
+  final int leftKobo;
+  final List<PlannedPayment> open;
+  /// What they owe before the payment
+  final int owedKobo;
+  final List<PlannedPayment> parts;
+
+  factory PlanDebtPaymentResponse.fromJson(Map<String, dynamic> j) => PlanDebtPaymentResponse(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        creditKobo: (j['credit_kobo'] as num).toInt(),
+        customerId: j['customer_id'] as String,
+        leftKobo: (j['left_kobo'] as num).toInt(),
+        open: (j['open'] as List).map((e) => PlannedPayment.fromJson(e as Map<String, dynamic>)).toList(),
+        owedKobo: (j['owed_kobo'] as num).toInt(),
+        parts: (j['parts'] as List).map((e) => PlannedPayment.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'credit_kobo': creditKobo,
+        'customer_id': customerId,
+        'left_kobo': leftKobo,
+        'open': open.map((e) => e.toJson()).toList(),
+        'owed_kobo': owedKobo,
+        'parts': parts.map((e) => e.toJson()).toList(),
+      };
+}
+
+class PlannedPayment {
+  const PlannedPayment({required this.daysLate, required this.description, required this.dueKobo, this.dueOn, required this.full, required this.invoiceId, required this.number, required this.paysKobo});
+
+  final int daysLate;
+  final String description;
+  /// What it owes before the payment
+  final int dueKobo;
+  final String? dueOn;
+  final bool full;
+  final String invoiceId;
+  final String number;
+  final int paysKobo;
+
+  factory PlannedPayment.fromJson(Map<String, dynamic> j) => PlannedPayment(
+        daysLate: (j['days_late'] as num).toInt(),
+        description: j['description'] as String,
+        dueKobo: (j['due_kobo'] as num).toInt(),
+        dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        full: j['full'] as bool,
+        invoiceId: j['invoice_id'] as String,
+        number: j['number'] as String,
+        paysKobo: (j['pays_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'days_late': daysLate,
+        'description': description,
+        'due_kobo': dueKobo,
+        'due_on': ?dueOn,
+        'full': full,
+        'invoice_id': invoiceId,
+        'number': number,
+        'pays_kobo': paysKobo,
+      };
+}
+
+class RecordDebtPaymentResponse {
+  const RecordDebtPaymentResponse({required this.amountKobo, required this.creditKobo, required this.customerId, required this.entryId, required this.name, required this.owedKobo, required this.parts, required this.repeated});
+
+  final int amountKobo;
+  /// Their credit now
+  final int creditKobo;
+  final String customerId;
+  final String entryId;
+  final String name;
+  /// What they still owe
+  final int owedKobo;
+  final List<RecordDebtPaymentResponsePartsItem> parts;
+  final bool repeated;
+
+  factory RecordDebtPaymentResponse.fromJson(Map<String, dynamic> j) => RecordDebtPaymentResponse(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        creditKobo: (j['credit_kobo'] as num).toInt(),
+        customerId: j['customer_id'] as String,
+        entryId: j['entry_id'] as String,
+        name: j['name'] as String,
+        owedKobo: (j['owed_kobo'] as num).toInt(),
+        parts: (j['parts'] as List).map((e) => RecordDebtPaymentResponsePartsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        repeated: j['repeated'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'credit_kobo': creditKobo,
+        'customer_id': customerId,
+        'entry_id': entryId,
+        'name': name,
+        'owed_kobo': owedKobo,
+        'parts': parts.map((e) => e.toJson()).toList(),
+        'repeated': repeated,
+      };
+}
+
+class RecordDebtPaymentResponsePartsItem {
+  const RecordDebtPaymentResponsePartsItem({required this.amountKobo, required this.invoiceId, required this.number, required this.paid});
+
+  final int amountKobo;
+  final String invoiceId;
+  final String number;
+  /// The payment paid it in full
+  final bool paid;
+
+  factory RecordDebtPaymentResponsePartsItem.fromJson(Map<String, dynamic> j) => RecordDebtPaymentResponsePartsItem(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        invoiceId: j['invoice_id'] as String,
+        number: j['number'] as String,
+        paid: j['paid'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'invoice_id': invoiceId,
+        'number': number,
+        'paid': paid,
+      };
+}
+
+class UndoDebtPaymentResponse {
+  const UndoDebtPaymentResponse({required this.creditKobo, required this.customerId, required this.entryId, required this.owedKobo});
+
+  final int creditKobo;
+  final String customerId;
+  final String entryId;
+  final int owedKobo;
+
+  factory UndoDebtPaymentResponse.fromJson(Map<String, dynamic> j) => UndoDebtPaymentResponse(
+        creditKobo: (j['credit_kobo'] as num).toInt(),
+        customerId: j['customer_id'] as String,
+        entryId: j['entry_id'] as String,
+        owedKobo: (j['owed_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'credit_kobo': creditKobo,
+        'customer_id': customerId,
+        'entry_id': entryId,
+        'owed_kobo': owedKobo,
+      };
+}
+
+class RemindDebtorsRequest {
+  const RemindDebtorsRequest({this.all, this.customerId});
+
+  final bool? all;
+  final String? customerId;
+
+  factory RemindDebtorsRequest.fromJson(Map<String, dynamic> j) => RemindDebtorsRequest(
+        all: j['all'] == null ? null : j['all'] as bool,
+        customerId: j['customer_id'] == null ? null : j['customer_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'all': ?all,
+        'customer_id': ?customerId,
+      };
+}
+
+class RemindDebtorsResponse {
+  const RemindDebtorsResponse({required this.reminded, required this.sent});
+
+  final List<RemindDebtorsResponseRemindedItem> reminded;
+  final int sent;
+
+  factory RemindDebtorsResponse.fromJson(Map<String, dynamic> j) => RemindDebtorsResponse(
+        reminded: (j['reminded'] as List).map((e) => RemindDebtorsResponseRemindedItem.fromJson(e as Map<String, dynamic>)).toList(),
+        sent: (j['sent'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'reminded': reminded.map((e) => e.toJson()).toList(),
+        'sent': sent,
+      };
+}
+
+class RemindDebtorsResponseRemindedItem {
+  const RemindDebtorsResponseRemindedItem({required this.channels, required this.customerId, required this.dueKobo, required this.name, this.why});
+
+  final List<String> channels;
+  final String customerId;
+  final int dueKobo;
+  final String name;
+  final String? why;
+
+  factory RemindDebtorsResponseRemindedItem.fromJson(Map<String, dynamic> j) => RemindDebtorsResponseRemindedItem(
+        channels: (j['channels'] as List).map((e) => e as String).toList(),
+        customerId: j['customer_id'] as String,
+        dueKobo: (j['due_kobo'] as num).toInt(),
+        name: j['name'] as String,
+        why: j['why'] == null ? null : j['why'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'channels': channels.map((e) => e).toList(),
+        'customer_id': customerId,
+        'due_kobo': dueKobo,
+        'name': name,
+        'why': ?why,
+      };
+}
+
+class MergeDebtorsRequest {
+  const MergeDebtorsRequest({required this.from, required this.into});
+
+  final String from;
+  final String into;
+
+  factory MergeDebtorsRequest.fromJson(Map<String, dynamic> j) => MergeDebtorsRequest(
+        from: j['from'] as String,
+        into: j['into'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'into': into,
+      };
+}
+
+class CustomerMerge {
+  const CustomerMerge({required this.from, required this.fromName, required this.id, required this.into, required this.intoName, required this.invoices, required this.mergedAt, this.undoneAt});
+
+  final String from;
+  final String fromName;
+  final String id;
+  final String into;
+  final String intoName;
+  /// How many invoices moved
+  final int invoices;
+  final DateTime mergedAt;
+  final DateTime? undoneAt;
+
+  factory CustomerMerge.fromJson(Map<String, dynamic> j) => CustomerMerge(
+        from: j['from'] as String,
+        fromName: j['from_name'] as String,
+        id: j['id'] as String,
+        into: j['into'] as String,
+        intoName: j['into_name'] as String,
+        invoices: (j['invoices'] as num).toInt(),
+        mergedAt: DateTime.parse(j['merged_at'] as String),
+        undoneAt: j['undone_at'] == null ? null : DateTime.parse(j['undone_at'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'from_name': fromName,
+        'id': id,
+        'into': into,
+        'into_name': intoName,
+        'invoices': invoices,
+        'merged_at': mergedAt.toUtc().toIso8601String(),
+        'undone_at': ?undoneAt?.toUtc().toIso8601String(),
       };
 }

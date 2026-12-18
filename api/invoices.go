@@ -47,6 +47,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(read).Get("/invoice-settings", s.getInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
+	s.debtorRoutes(r) // who owes you (debtors.go)
 	s.matchingRoutes(r)
 	s.paymentClaimRoutes(r) // payments made outside Taskiem, confirmed (payment_claims.go)
 	s.receiptRoutes(r)      // receipts and credit notes (receipts.go)

@@ -6274,7 +6274,7 @@
       "reviewed": false
     },
     "wa.debt.applied": {
-      "text": "E don do: {count} debt(s) wey still dey now follow these terms.",
+      "text": "E don do: debts wey still dey now follow these terms ({count} don change).",
       "reviewed": false
     },
     "wa.debt.transfer_rail": {
@@ -6306,7 +6306,7 @@
       "reviewed": false
     },
     "wa.debt.ask_apply": {
-      "text": "Make I apply am to the {count} debt(s) wey don dey before, each one from the day dem write am?",
+      "text": "Make I apply am to the debts wey don dey before ({count} still open), each one from the day dem write am?",
       "reviewed": false
     },
     "wa.debt.nobody": {
@@ -6314,11 +6314,11 @@
       "reviewed": false
     },
     "wa.debt.who_head": {
-      "text": "{count} customer(s) dey owe you {total}:",
+      "text": "Who dey owe you: {total} in all, from {count}.",
       "reviewed": false
     },
     "wa.debt.who_line": {
-      "text": "{n}. {name}: {amount} ({lines} line(s))",
+      "text": "{n}. {name}: {amount} ({lines} still open)",
       "reviewed": false,
       "same": true
     },
@@ -6373,7 +6373,7 @@
       "reviewed": false
     },
     "wa.debt.send_recorded": {
-      "text": "Their {count} notebook line(s) go show as sent.",
+      "text": "Their notebook debts go show as sent ({count}).",
       "reviewed": false
     },
     "wa.debt.sent": {

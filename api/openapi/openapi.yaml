@@ -3507,6 +3507,477 @@ paths:
                     type: boolean
         default:
           $ref: '#/components/responses/Error'
+  /v1/debtors:
+    get:
+      operationId: listDebtors
+      tags:
+      - Invoices
+      summary: Who owes you
+      description: "Every customer with an open invoice or notebook debt, whoever they are to it (the book's, a phone's, an email's): the late first, the most days late first, then the biggest debt (docs/spec/app-finishing-touches.md, item 2). With what they owe in all and, to the owner, the customers on the list who may be one person (the same phone or email, or a name that is the other's), to merge. Names are shown, as the chat's who owes me shows them; phones and emails are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Who owes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [debtors, total_kobo, merges, can_merge, revealed]
+                properties:
+                  debtors:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Debtor'
+                  total_kobo:
+                    type: integer
+                  merges:
+                    type: array
+                    description: Customers who may be one, for the owner to merge (at most three; none to anyone else)
+                    items:
+                      type: object
+                      required: [a, b, why]
+                      properties:
+                        a:
+                          $ref: '#/components/schemas/Debtor'
+                        b:
+                          $ref: '#/components/schemas/Debtor'
+                        why:
+                          type: string
+                          enum: [phone, email, name]
+                  can_merge:
+                    type: boolean
+                    description: Whether the caller may merge customers (the owner)
+                  revealed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/search:
+    get:
+      operationId: searchDebtors
+      tags:
+      - Invoices
+      summary: Find a customer by name
+      description: "The customers whose names match what was typed, best first (at most eight): exactly, a start of it, its words in any order, a word or two off by a letter or two (ispnd finds ispend). Each with what they owe. exact is false when none is the name typed: the picker asks Did you mean. Masked as GET /v1/debtors."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 120
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matches, exact]
+                properties:
+                  matches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Debtor'
+                  exact:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/accounts:
+    get:
+      operationId: listDebtAccounts
+      tags:
+      - Invoices
+      summary: Where a transfer can be recorded as paid into
+      description: "Connected accounts (reported: their own report records the money; match it from Money in) and the accounts whose statements the business enters (a payment by transfer is recorded as paid into one)."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      responses:
+        '200':
+          description: The accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        reported:
+                          type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/debts:
+    post:
+      operationId: recordDebt
+      tags:
+      - Invoices
+      summary: Record a debt
+      description: "A notebook debt, recorded and not sent, for a customer (customer_id: of the book, or of an invoice sent, who is then kept in the book) or someone new (name, and a phone if known; a name typed in small letters is capitalised). Due on due_on, else after the credit terms. Credit the customer has counts towards it. An Idempotency-Key records it once."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_kobo]
+              properties:
+                customer_id:
+                  type: string
+                name:
+                  type: string
+                phone:
+                  type: string
+                amount_kobo:
+                  type: integer
+                description:
+                  type: string
+                due_on:
+                  type: string
+                  format: date
+      responses:
+        '201':
+          description: The debt recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoice, customer_id]
+                properties:
+                  invoice:
+                    $ref: '#/components/schemas/CustomerInvoice'
+                  customer_id:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payment-plan:
+    post:
+      operationId: planDebtPayment
+      tags:
+      - Invoices
+      summary: Preview a payment
+      description: "What a customer's payment of amount_kobo would pay: the invoices chosen first (first), then the rest oldest first, each in full or in part; what they would still owe; what would be kept as their credit; and the open invoices it does not reach, to choose instead. Nothing is recorded (docs/spec/app-finishing-touches.md, item 3)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtPaymentIn'
+      responses:
+        '200':
+          description: The plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer_id, amount_kobo, owed_kobo, parts, open, left_kobo, credit_kobo]
+                properties:
+                  customer_id:
+                    type: string
+                  amount_kobo:
+                    type: integer
+                  owed_kobo:
+                    type: integer
+                    description: What they owe before the payment
+                  parts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlannedPayment'
+                  open:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlannedPayment'
+                  left_kobo:
+                    type: integer
+                  credit_kobo:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payments:
+    post:
+      operationId: recordDebtPayment
+      tags:
+      - Invoices
+      summary: Record a payment
+      description: "A customer's payment, recorded as the plan showed it: cash, or a transfer into an account whose statements the business enters (money into a connected account is recorded by its own report, and refused here). It is the customer's money, counted towards their open invoices (the ones chosen first, then oldest first); the rest is their credit. An Idempotency-Key records it once: the same key again answers repeated true."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtPaymentIn'
+      responses:
+        '200':
+          description: The payment recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, customer_id, name, amount_kobo, parts, owed_kobo, credit_kobo, repeated]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  customer_id:
+                    type: string
+                  name:
+                    type: string
+                  amount_kobo:
+                    type: integer
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      required: [invoice_id, number, amount_kobo, paid]
+                      properties:
+                        invoice_id:
+                          type: string
+                          format: uuid
+                        number:
+                          type: string
+                        amount_kobo:
+                          type: integer
+                        paid:
+                          type: boolean
+                          description: The payment paid it in full
+                  owed_kobo:
+                    type: integer
+                    description: What they still owe
+                  credit_kobo:
+                    type: integer
+                    description: Their credit now
+                  repeated:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payments/{entry}/undo:
+    post:
+      operationId: undoDebtPayment
+      tags:
+      - Invoices
+      summary: Undo a payment recorded by hand
+      description: "A customer's payment recorded by hand (POST /v1/debtors/payments, or in the chat) taken back: each invoice it paid owes it again, its receipts are void, and the money is out of the log, so no credit is left of it. Refused (409) once the money counts for anything else, or when undone already."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The payment's entry_id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, customer_id, owed_kobo, credit_kobo]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  customer_id:
+                    type: string
+                  owed_kobo:
+                    type: integer
+                  credit_kobo:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/remind:
+    post:
+      operationId: remindDebtors
+      tags:
+      - Invoices
+      summary: Send a reminder
+      description: "One message to the customer (customer_id), or to each who owes (all), with what they owe and one way to pay it, as the chat's send Ada her balance sends. Each says what went (channels) or why nothing did. An Idempotency-Key sends each once."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customer_id:
+                  type: string
+                all:
+                  type: boolean
+      responses:
+        '200':
+          description: The reminders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reminded, sent]
+                properties:
+                  reminded:
+                    type: array
+                    items:
+                      type: object
+                      required: [customer_id, name, due_kobo, channels]
+                      properties:
+                        customer_id:
+                          type: string
+                        name:
+                          type: string
+                        due_kobo:
+                          type: integer
+                        channels:
+                          type: array
+                          items:
+                            type: string
+                        why:
+                          type: string
+                  sent:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/merges:
+    post:
+      operationId: mergeDebtors
+      tags:
+      - Invoices
+      summary: Merge two customers
+      description: "The owner makes two records of one customer one: everything of from's (their invoices, payments, credit, learnt payers and accounts) becomes into's. Each invoice keeps the name it was sent with. A customer of the book merged leaves the name lookups. Customers known by a key (a school's student, a linked business) are not merged. Undo with POST /v1/debtors/merges/{id}/undo. Owners only (403 to anyone else); audited as invoice.customer.merged."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, into]
+              properties:
+                from:
+                  type: string
+                into:
+                  type: string
+      responses:
+        '201':
+          description: Merged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerMerge'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/merges/{id}/undo:
+    post:
+      operationId: undoDebtorMerge
+      tags:
+      - Invoices
+      summary: Undo a merge
+      description: "Puts back what a merge moved: each invoice, payment, payer and account the merged customer's again, their record in the name lookups. A merge is undone once (409 after). Owners only; audited as invoice.customer.merge_undone."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerMerge'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/customer-accounts:
     post:
       operationId: registerCustomerAccount
@@ -68711,8 +69182,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed.'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day, debtors, debt_paid]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Who owes you card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and `credit_kobo` (what of this payment was kept as their credit).'
         text:
           type: string
         payment:
@@ -69149,6 +69620,10 @@ components:
           type: array
           items: {type: string}
         optional: {type: boolean}
+        picker:
+          type: string
+          enum: [customer]
+          description: 'How a form fills this text field: customer, the customer picker (GET /v1/debtors/search), its value the customer''s customer_id, or the name typed for someone new.'
     ChatRef:
       type: object
       additionalProperties: false
@@ -73915,6 +74390,111 @@ components:
         status:
           type: string
           description: sent, part_paid, overdue or paid.
+    Debtor:
+      type: object
+      description: A customer who owes, as Who owes you shows them
+      required: [customer_id, name, owed_kobo, open, days_late, due_soon, credit_kobo]
+      properties:
+        customer_id:
+          type: string
+          description: Who they are to their invoices (phone:…, email:…, key:book:…); what the other debtors routes take
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        book:
+          type: string
+          description: Their record in the book (book:<id>), when it keeps one
+        owed_kobo:
+          type: integer
+        open:
+          type: integer
+          description: How many open invoices and notebook debts
+        oldest_due:
+          type: string
+          format: date
+        days_late:
+          type: integer
+        due_soon:
+          type: boolean
+          description: The oldest is due within three days, not past
+        credit_kobo:
+          type: integer
+        score:
+          type: integer
+          description: In a search, how well the name matches what was typed (100 the name itself)
+    DebtPaymentIn:
+      type: object
+      required: [customer_id, amount_kobo]
+      properties:
+        customer_id:
+          type: string
+        amount_kobo:
+          type: integer
+        first:
+          type: array
+          description: Invoices chosen to pay first, in order; the rest oldest first
+          items:
+            type: string
+            format: uuid
+        how:
+          type: string
+          enum: [cash, transfer]
+        channel:
+          type: string
+          description: For a transfer, the account it went into (GET /v1/debtors/accounts)
+        in_chat:
+          type: boolean
+          description: The sheet was opened from the Taskiem chat; recording keeps the payment's card there (a debt_paid message)
+    PlannedPayment:
+      type: object
+      required: [invoice_id, number, description, days_late, due_kobo, pays_kobo, full]
+      properties:
+        invoice_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        description:
+          type: string
+        due_on:
+          type: string
+          format: date
+        days_late:
+          type: integer
+        due_kobo:
+          type: integer
+          description: What it owes before the payment
+        pays_kobo:
+          type: integer
+        full:
+          type: boolean
+    CustomerMerge:
+      type: object
+      required: [id, from, into, from_name, into_name, invoices, merged_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        from:
+          type: string
+        into:
+          type: string
+        from_name:
+          type: string
+        into_name:
+          type: string
+        invoices:
+          type: integer
+          description: How many invoices moved
+        merged_at:
+          type: string
+          format: date-time
+        undone_at:
+          type: string
+          format: date-time
     CustomerInvoice:
       type: object
       description: An invoice the business sends a customer. Status and paid_kobo come only from the payments counted towards it.

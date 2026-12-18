@@ -3,6 +3,7 @@ package invoicing_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -209,17 +210,23 @@ func TestBookCustomerOfSentInvoice(t *testing.T) {
 		return got
 	}
 	sent := send(invoicing.Customer{Name: "Chidi  Eze", Phone: "+2348035550001"}, 400000, "s1")
-	// A draft is not offered, nor a customer with only an email.
+	// A draft is not offered; a customer with only an email is, as their
+	// email's (docs/spec/app-finishing-touches.md, item 3: the tester's
+	// ispend was not found).
 	w.create(invoicing.Draft{Customer: invoicing.Customer{Name: "Chidinma Draft", Phone: "+2348035550009"}, AmountKobo: 1000})
 	send(invoicing.Customer{Name: "Chidiebere Mail", Email: "chidiebere@example.com"}, 1000, "s2")
 
 	var offered invoicing.BookCustomer
 	w.in(func(tx pgx.Tx) error {
 		got, err := w.inv.FindBookCustomers(ctx, tx, tenant, "chidi")
-		if err != nil || len(got) != 1 {
+		if err != nil || len(got) != 2 {
 			t.Fatalf("find: %+v %v", got, err)
 		}
-		offered = got[0]
+		// The most recently sent first.
+		if mail := got[0]; mail.Name != "Chidiebere Mail" || mail.Email != "chidiebere@example.com" || !strings.HasPrefix(mail.CustomerID, "email:") {
+			t.Errorf("an email's: %+v", mail)
+		}
+		offered = got[1]
 		if offered.Key != "" || offered.Name != "Chidi Eze" || offered.Phone != "+2348035550001" || offered.CustomerID != sent.CustomerID() ||
 			offered.Ref() != invoicing.SentRefPrefix+sent.CustomerID() {
 			t.Errorf("offered: %+v", offered)
@@ -268,9 +275,10 @@ func TestBookCustomerOfSentInvoice(t *testing.T) {
 		if err != nil || len(open) != 2 {
 			t.Errorf("one balance: %d %v", len(open), err)
 		}
-		// Now the book's own: found once, as the record.
+		// Now the book's own: found once, as the record, before the
+		// email's.
 		got, err := w.inv.FindBookCustomers(ctx, tx, tenant, "chidi")
-		if err != nil || len(got) != 1 || got[0].ID != chidi.ID {
+		if err != nil || len(got) != 2 || got[0].ID != chidi.ID || got[1].Name != "Chidiebere Mail" {
 			t.Errorf("found after: %+v %v", got, err)
 		}
 		return nil
