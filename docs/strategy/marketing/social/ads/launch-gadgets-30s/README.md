@@ -8,6 +8,9 @@ callout lines draw onto each feature. Deliberately different from the bright, be
 | --- | --- |
 | `taskiem-launch-gadgets-9x16.mp4` | Vertical, for Status, Reels and TikTok |
 | `taskiem-launch-gadgets-16x9.mp4` | Widescreen |
+| `thumbnail-9x16-1080x1920.png` | Cover for the vertical ad (also embedded in the video) |
+| `thumbnail-16x9-1920x1080.png` | Cover for the widescreen ad (also embedded in the video) |
+| `thumbnail-16x9-1280x720.jpg` | The widescreen cover at YouTube's thumbnail size |
 
 ## Shot by shot
 
