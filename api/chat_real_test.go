@@ -1,0 +1,298 @@
+package api_test
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/connectors/xenibase"
+	"github.com/israel-duff/taskiem/connectors/xenibase/xenibasetest"
+	"github.com/israel-duff/taskiem/engine/ai"
+	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/sender"
+)
+
+// The real-message suite (docs/spec/chat-understanding-plan.md, PR 1):
+// messages people sent, sent through the Taskiem chat exactly as the app
+// sends them, the whole of the chat's reading (taskiemRun, waCommand), to
+// a business with invoices, the debtor book, stock and suppliers. Kept in
+// evals/understanding/chat/real.jsonl, one case a line.
+//
+// It runs two ways here: with the model's recorded answers (each turn's
+// model, given only when the chat asks; a turn the chat should not ask
+// about has none, and asking then fails), and with no model at all (each
+// turn's rules, where the case says what the rules alone should do).
+// tools/aieval -mode messages runs the same cases against the real model.
+//
+// A case marked open is one the chat gets wrong today: it is run, its
+// failures logged, not failed; once it passes it fails, to be marked
+// done.
+
+type realCase struct {
+	ID    string     `json:"id"`
+	From  string     `json:"from"`
+	Open  string     `json:"open,omitempty"`
+	Turns []realTurn `json:"turns"`
+}
+
+type realTurn struct {
+	Say   string     `json:"say"`
+	Model *realModel `json:"model,omitempty"`
+	Want  *realWant  `json:"want,omitempty"`
+	Rules *realWant  `json:"rules,omitempty"`
+}
+
+// realModel is the model's answer, as understand.ParseWith reads it.
+type realModel struct {
+	Kind    string            `json:"kind"`
+	ID      string            `json:"id,omitempty"`
+	Values  map[string]string `json:"values,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Reply   string            `json:"reply,omitempty"`
+}
+
+// realWant is what the chat should answer: words it has and lacks, the
+// kinds of its messages (a card's kind), and whether it asked the model.
+type realWant struct {
+	Has   []string `json:"has,omitempty"`
+	Lacks []string `json:"lacks,omitempty"`
+	Kinds []string `json:"kinds,omitempty"`
+	Model *bool    `json:"model,omitempty"`
+}
+
+func loadRealCases(t *testing.T) []realCase {
+	t.Helper()
+	f, err := os.Open("../evals/understanding/chat/real.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var cases []realCase
+	seen := map[string]bool{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "//") {
+			continue
+		}
+		var c realCase
+		d := json.NewDecoder(strings.NewReader(line))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&c); err != nil {
+			t.Fatalf("real.jsonl line %d: %v", n, err)
+		}
+		if c.ID == "" || len(c.Turns) == 0 || seen[c.ID] {
+			t.Fatalf("real.jsonl line %d: no id, no turns, or the id %q twice", n, c.ID)
+		}
+		seen[c.ID] = true
+		cases = append(cases, c)
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return cases
+}
+
+// realWorld is the suite's business: Ada Foods, with invoices (ispend
+// sent one by email only, as the tester's), stock (rice, indomie) and a
+// supplier.
+type realWorld struct {
+	*billsWorld
+	model *realFake
+}
+
+// realFake answers the chat's question about a message with the turn's
+// recorded answer, and notes that it was asked.
+type realFake struct {
+	turn  *realTurn
+	asked []string
+}
+
+func (f *realFake) respond(req ai.Request) (*ai.Response, error) {
+	p := ai.PromptText(req)
+	msg := ""
+	if i, j := strings.Index(p, "<message>\n"), strings.Index(p, "\n</message>"); i >= 0 && j > i {
+		msg = p[i+len("<message>\n") : j]
+	}
+	f.asked = append(f.asked, msg)
+	m := f.turn.Model
+	if m == nil {
+		return &ai.Response{Text: `{"kind":"cannot","reply":"(no recorded answer)"}`}, nil
+	}
+	out := map[string]any{"kind": m.Kind, "id": m.ID, "command": m.Command, "reply": m.Reply}
+	var values []map[string]string
+	for k, v := range m.Values {
+		values = append(values, map[string]string{"field": k, "value": v})
+	}
+	out["values"] = values
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	return &ai.Response{Text: string(b)}, nil
+}
+
+func newRealWorld(t *testing.T, withModel bool) *realWorld {
+	t.Helper()
+	w := newBillsWorld(t, "Ada Foods")
+	pg := xenibasetest.New(t)
+	pg.AddToken(xenibasetest.Token{Secret: tablesPlatformToken, Name: "platform", Scopes: []string{"read", "write", "admin"}, ExpiresAt: time.Now().Add(365 * 24 * time.Hour)})
+	if err := w.env.Registry.Register(xenibase.New(xenibase.Options{BaseURL: pg.URL})); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.Tables = &datatables.Service{Pool: w.env.DB.App, Vault: w.env.Vault, Egress: w.env.Egress, Logger: w.srv.Logger,
+		Platform: datatables.Platform{URL: pg.URL, Token: tablesPlatformToken, Org: pg.OrgID}, ConnectorURL: pg.URL, PollInterval: time.Millisecond}
+	withStock(w.world)
+	withPurchases(w.world)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	rw := &realWorld{billsWorld: w}
+	if withModel {
+		rw.model = &realFake{}
+		w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}, Model: &ai.Fake{Respond: rw.model.respond}}
+	} else {
+		w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}}
+	}
+	owner := w.owner
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	for _, it := range []map[string]any{
+		{"name": "Rice", "quantity": 40, "unit": "bag", "price_kobo": 1500000},
+		{"name": "Indomie", "quantity": 25, "unit": "carton", "price_kobo": 850000},
+	} {
+		owner.must(201, "POST", "/v1/stock/items", it, "Idempotency-Key", it["name"].(string))
+	}
+	owner.must(201, "POST", "/v1/stock/suppliers", map[string]any{"name": "Dangote Depot", "phone": "+2348031234567"})
+	// The tester's: ispend sent an invoice by email only.
+	x := owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "ispend", "email": "pay@ispend.test"},
+		"amount_kobo": 1680000, "description": "Ear cleaner"})
+	owner.must(200, "POST", "/v1/invoices/"+x["id"].(string)+"/send", nil)
+	return rw
+}
+
+// realSaid is what the chat answered one message: its words and the kinds
+// of its messages.
+type realSaid struct {
+	words string
+	kinds []string
+}
+
+func (w *realWorld) send(t *testing.T, c *client, text string) realSaid {
+	t.Helper()
+	var got realSaid
+	var words []string
+	for _, x := range c.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any) {
+		m := x.(map[string]any)
+		if m["inbound"] == true {
+			continue
+		}
+		k, _ := m["kind"].(string)
+		got.kinds = append(got.kinds, k)
+		s, _ := m["text"].(string)
+		words = append(words, s)
+	}
+	got.words = strings.Join(words, "\n")
+	return got
+}
+
+// check answers what a reply gets wrong, "" when nothing.
+func (want *realWant) check(got realSaid, asked bool) string {
+	var wrong []string
+	for _, h := range want.Has {
+		if !strings.Contains(got.words, h) {
+			wrong = append(wrong, fmt.Sprintf("lacks %q", h))
+		}
+	}
+	for _, l := range want.Lacks {
+		if strings.Contains(got.words, l) {
+			wrong = append(wrong, fmt.Sprintf("has %q", l))
+		}
+	}
+	for _, k := range want.Kinds {
+		found := false
+		for _, g := range got.kinds {
+			found = found || g == k
+		}
+		if !found {
+			wrong = append(wrong, fmt.Sprintf("no %q message (kinds %v)", k, got.kinds))
+		}
+	}
+	if want.Model != nil && *want.Model != asked {
+		if asked {
+			wrong = append(wrong, "asked the model")
+		} else {
+			wrong = append(wrong, "did not ask the model")
+		}
+	}
+	if len(wrong) == 0 {
+		return ""
+	}
+	return strings.Join(wrong, "; ")
+}
+
+func TestChatRealMessages(t *testing.T) {
+	cases := loadRealCases(t)
+	for _, mode := range []struct {
+		name  string
+		model bool
+	}{{"model", true}, {"rules", false}} {
+		t.Run(mode.name, func(t *testing.T) {
+			w := newRealWorld(t, mode.model)
+			passed, open := 0, 0
+			for i, c := range cases {
+				// Each case in a chat of its own: a member of its own, so
+				// one case's waiting question or the chat's hourly limit
+				// never reaches the next.
+				by := addMember(t, w.world, w.owner, fmt.Sprintf("real%d%s", i, mode.name), "admin")
+				var wrong []string
+				checked := false
+				for n := range c.Turns {
+					turn := &c.Turns[n]
+					want := turn.Want
+					if !mode.model {
+						want = turn.Rules
+					}
+					asked := 0
+					if w.model != nil {
+						w.model.turn = turn
+						asked = len(w.model.asked)
+					}
+					got := w.send(t, by, turn.Say)
+					if w.model != nil && turn.Model != nil && len(w.model.asked) == asked && want != nil && want.Model == nil {
+						// A recorded answer the chat never asked for: the
+						// case expects the model to read it.
+						wrong = append(wrong, fmt.Sprintf("turn %d %q: did not ask the model", n+1, turn.Say))
+					}
+					if want == nil {
+						continue
+					}
+					checked = true
+					if w := want.check(got, w.model != nil && len(w.model.asked) > asked); w != "" {
+						wrong = append(wrong, fmt.Sprintf("turn %d %q: %s; got %q", n+1, turn.Say, w, got.words))
+					}
+				}
+				switch {
+				case !checked:
+				case c.Open != "" && len(wrong) == 0:
+					t.Errorf("%s: passes now; mark it done (remove open)", c.ID)
+				case c.Open != "":
+					open++
+					t.Logf("open %s (%s): %s", c.ID, c.Open, strings.Join(wrong, "\n\t"))
+				case len(wrong) > 0:
+					t.Errorf("%s: %s", c.ID, strings.Join(wrong, "\n\t"))
+				default:
+					passed++
+				}
+			}
+			t.Logf("%d passed, %d open, of %d", passed, open, len(cases))
+		})
+	}
+}
