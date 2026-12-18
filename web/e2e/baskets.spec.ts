@@ -198,7 +198,8 @@ test("order together in a chat: a shared basket, each their own items, placed by
   await expect(sheet.getByTestId("basket-total")).toHaveText("₦7,500");
 
   // C1: Ada chooses pick-up and closes; Bola can't change it; reopened and closed.
-  await sheet.getByTestId("basket-fulfilment").selectOption("pickup");
+  await sheet.getByTestId("basket-fulfilment").getByRole("radio", { name: "Pickup" }).click();
+  await expect(sheet.getByTestId("basket-fulfilment").getByRole("radio", { name: "Pickup" })).toBeChecked();
   await sheet.getByTestId("basket-close").click();
   await expect(sheet.getByTestId("basket-reopen")).toBeVisible();
   await expect(bSheet.getByTestId("basket-add")).toHaveCount(0, { timeout: 20_000 });

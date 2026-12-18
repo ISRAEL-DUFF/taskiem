@@ -18,12 +18,10 @@ import '../api/transport.dart';
 import '../kit/motion.dart';
 import '../kit/api_image.dart';
 import '../kit/forms.dart' show TkSwitchRow;
-import '../kit/hours.dart' show tkHoursOpenWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/market.dart' show TkSegments;
-import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkPanel, TkRoundTick, tkInitials;
+import '../kit/mobile.dart' show TkFormSheet, TkPanel, tkInitials;
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
@@ -32,6 +30,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'buyer.dart';
 import 'chats.dart';
+import 'checkout_look.dart';
 import 'deal.dart' show dealKobo, offWords;
 import 'groups.dart' show pickOneOf;
 import 'shop.dart' show AreaOffNote, areaOffWords;
@@ -299,7 +298,7 @@ class _OrderSheetState extends State<OrderSheet> {
       title: 'Where should $_biz deliver?',
       value: _zone,
       choices: [for (final z in c.zones) (z.name, z.name, (z.from ?? '').isEmpty ? '' : 'From ${z.from}')],
-      status: {for (final z in c.zones) z.name: z.feeKobo == 0 ? 'Free' : naira(z.feeKobo)},
+      status: {for (final z in c.zones) z.name: checkoutFee(z.feeKobo)},
     );
     if (v != null && mounted) setState(() => _zone = v);
   }
@@ -579,8 +578,8 @@ class _OrderSheetState extends State<OrderSheet> {
               children: [
                 // The delivery's fee on top of the items, as drawn.
                 if (fee > 0) ...[
-                  _footLine(t, 'Items', naira(bag.total)),
-                  _footLine(t, 'Delivery · $_zone', naira(fee)),
+                  CheckoutFootLine('Items', naira(bag.total)),
+                  CheckoutFootLine('Delivery · $_zone', naira(fee)),
                   const SizedBox(height: 4),
                 ],
                 Row(
@@ -618,106 +617,37 @@ class _OrderSheetState extends State<OrderSheet> {
     );
   }
 
-  /// A line over the foot's total: its words grey, its figure at the end.
-  Widget _footLine(TkTokens t, String words, String figure) => MergeSemantics(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(child: Text(words, style: tkText(size: 14, color: t.muted))),
-          const SizedBox(width: 12),
-          Text(figure, style: tkText(size: 14, color: t.muted)),
-        ],
-      ),
-    ),
-  );
-
   /// Pickup or delivery, from what the seller offers (the founder's
-  /// drawing of 18 December 2026): the switch when both; the pickup
-  /// places to choose from (two or more); where it is delivered (the
-  /// address saved, with Change) and the area with its fee.
+  /// drawing of 18 December 2026; its parts in checkout_look.dart): the
+  /// switch when both; the pickup places to choose from (two or more);
+  /// where it is delivered (the address saved, with Change) and the area
+  /// with its fee.
   Widget _how(TkTokens t) {
     final c = _checkout!;
-    final look = TkLook.of(context);
-    Widget label(String words) => Padding(
-      padding: const EdgeInsets.only(left: 4, top: 4, bottom: 6),
-      child: Semantics(header: true, child: Text(words, style: tkText(size: 13, weight: 600, color: t.muted))),
-    );
     final zone = c.zones.where((z) => z.name == _zone).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (c.pickup && c.delivery)
-          TkSegments<String>(
-            label: 'Pickup or delivery',
-            segments: const [('pickup', 'Pickup'), ('delivery', 'Delivery')],
-            icons: const {'pickup': 'b-bag', 'delivery': 'b-bike'},
-            on: _way!,
-            padding: const EdgeInsets.only(top: 6, bottom: 8),
-            onPick: _busy ? (_) {} : (v) => setState(() => _way = v),
-          ),
+        if (c.pickup && c.delivery) CheckoutWays(on: _way!, onPick: _busy ? (_) {} : (v) => setState(() => _way = v)),
         if (_way == 'pickup' && c.pickupPlaces.length >= 2) ...[
-          label('Pick up from'),
-          TkPanel(
-            children: [
-              for (final p in c.pickupPlaces)
-                MergeSemantics(
-                  child: Semantics(
-                  inMutuallyExclusiveGroup: true,
-                  checked: _placeId == p.id,
-                  child: TkListRow(
-                    title: p.name,
-                    sub: [if (p.address.isNotEmpty) p.address, if (tkHoursOpenWords(p.hours).words.isNotEmpty) tkHoursOpenWords(p.hours).words].join(' · '),
-                    icon: 'b-store',
-                    chevron: false,
-                    trailing: TkRoundTick(_placeId == p.id),
-                    onTap: _busy ? null : () => setState(() => _placeId = p.id),
-                  ),
-                  ),
-                ),
-            ],
+          const CheckoutLabel('Pick up from'),
+          CheckoutPlaces(
+            places: [for (final p in c.pickupPlaces) (id: p.id, name: p.name, address: p.address, hours: p.hours)],
+            on: _placeId,
+            onPick: _busy ? null : (id) => setState(() => _placeId = id),
           ),
         ],
         if (_way == 'delivery') ...[
-          label('Deliver to'),
+          const CheckoutLabel('Deliver to'),
           if (_address.trim().isEmpty)
             TkPanel(
               children: [
-                TkListRow(
-                  title: 'Add your delivery address',
-                  sub: 'Kept for your next orders',
-                  icon: 'b-pin',
-                  accent: true,
-                  onTap: _busy ? null : _editAddress,
-                ),
+                CheckoutAddAddress(sub: 'Kept for your next orders', onTap: _busy ? null : _editAddress),
                 if (c.zones.isNotEmpty) _zoneRow(c, zone),
               ],
             )
           else ...[
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-              decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(padding: const EdgeInsets.only(top: 1), child: ExcludeSemantics(child: TkIcon('b-pin', size: 20, color: look.accent))),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: MergeSemantics(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(_address, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text)),
-                          if (_phone.isNotEmpty) Text(_phone, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TkTextButton(label: 'Change', semantics: 'Change the delivery address', onTap: _busy ? null : _editAddress),
-                ],
-              ),
-            ),
+            CheckoutAddressCard(title: _address, sub: _phone, onChange: _busy ? null : _editAddress),
             if (c.zones.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: TkPanel(children: [_zoneRow(c, zone)])),
           ],
         ],
@@ -725,11 +655,11 @@ class _OrderSheetState extends State<OrderSheet> {
     );
   }
 
-  Widget _zoneRow(SellerCheckout c, SellerCheckoutZonesItem? zone) => TkListRow(
-    title: zone?.name ?? 'Choose an area',
-    sub: zone != null ? 'Delivery area' : '$_biz delivers to ${c.zones.length == 1 ? '1 area' : '${c.zones.length} areas'}',
-    icon: 'b-route',
-    amount: zone == null ? null : (zone.feeKobo == 0 ? 'Free' : naira(zone.feeKobo)),
+  Widget _zoneRow(SellerCheckout c, SellerCheckoutZonesItem? zone) => CheckoutAreaRow(
+    business: _biz,
+    areas: c.zones.length,
+    name: zone?.name,
+    feeKobo: zone?.feeKobo,
     onTap: _busy ? null : _pickZone,
   );
 

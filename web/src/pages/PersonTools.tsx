@@ -27,7 +27,9 @@ import {
 } from "../lib/personchat";
 import { bagChangedWords, keepTo } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
-import { pickupChoices, pickupMissing, pickupPart, weekLine, type PickupPlace } from "../lib/orderPlaces";
+import { pickupChoices, pickupMissing, pickupPart } from "../lib/orderPlaces";
+import { zoneLabel } from "../lib/sellercheckout";
+import { AddressCard, OneWay, OrderSum, OrderTotal, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
@@ -49,6 +51,9 @@ import { orderWalletPays, showWalletPay } from "../lib/walletPay";
 export type PersonTool = "shop" | "book" | "orders" | "pay";
 
 const base = (chat: string) => `/v1/me/chats/${encodeURIComponent(chat)}`;
+
+/** "Another address" among the saved ones (no saved address has this id). */
+const ANOTHER = "another";
 
 /** One of the business's tools for its customers (GET
  * /v1/me/chats/{id}/tools): its form, never its care, roles or steps. */
@@ -334,6 +339,8 @@ export function ShopSheet({
   const [picked, setPicked] = useState<string>();
   // An address typed: it stays chosen over a default that loads after.
   const [typed, setTyped] = useState(false);
+  // Change on the saved address: the saved ones (and another) as rows.
+  const [choosing, setChoosing] = useState(false);
   const [keep, setKeep] = useState(false);
   const [keepAs, setKeepAs] = useState("Home");
   const keptID = useRef("");
@@ -385,6 +392,19 @@ export function ShopSheet({
     !keepSaid &&
     !pickupMissing(how, pickups, pickupAt) &&
     (ways.length === 0 || (!!how && (how !== "delivery" || ((s?.zones.length ?? 0) === 0 || !!zone) && hasAddress)));
+  // What still stops Place order, said in the foot as the drawing does.
+  const stops =
+    lines.length === 0 || ways.length === 0
+      ? ""
+      : !how
+        ? "Choose pickup or delivery."
+        : pickupMissing(how, pickups, pickupAt)
+          ? "Choose where you pick it up."
+          : how === "delivery" && !hasAddress
+            ? "Add your delivery address."
+            : how === "delivery" && (s?.zones.length ?? 0) > 0 && !zone
+              ? "Choose a delivery area."
+              : "";
 
   const place = async () => {
     if (!ready || busy) return;
@@ -434,9 +454,14 @@ export function ShopSheet({
         Check order · {itemsWords(lines)} · {formatPrice(total)}
       </button>
     ) : step === "check" ? (
-      <button type="button" className="tk-cta" disabled={!ready || busy} onClick={() => void place()} data-testid="shop-place">
-        {busy ? "Sending…" : `Place order · ${formatPrice(total)}`}
-      </button>
+      <div className="tk-review-foot">
+        <OrderSum items={basketTotal(lines)} fee={fee} zone={zone} testid="shop-sum" />
+        <OrderTotal total={formatPrice(total)} testid="shop-total" />
+        {stops && <p className="tk-review-stops">{stops}</p>}
+        <button type="button" className="tk-cta" disabled={!ready || busy} onClick={() => void place()} data-testid="shop-place">
+          {busy ? "Sending…" : `Place order · ${formatPrice(total)}`}
+        </button>
+      </div>
     ) : undefined;
 
   return (
@@ -484,115 +509,122 @@ export function ShopSheet({
         </>
       )}
       {s && step === "check" && (
-        <div className="pc-check">
+        <div className="pc-check tk-sheet-list tk-form-body">
           {bagSaid && (
             <p className="notice" role="status" data-testid="shop-bag-changed">
               {bagSaid}
             </p>
           )}
-          <ul className="pc-lines" aria-label="Your order">
+          <ul className="tk-lines" aria-label="Your order">
             {lines.map((l) => (
               <li key={l.item_id}>
-                <span className="grow">
+                <span>
                   {l.quantity} × {l.name}
                 </span>
-                <span>{formatPrice(l.price_kobo * l.quantity)}</span>
+                <b>{formatPrice(l.price_kobo * l.quantity)}</b>
               </li>
             ))}
-            {fee > 0 && (
-              <li>
-                <span className="grow">Delivery</span>
-                <span>{formatPrice(fee)}</span>
-              </li>
-            )}
-            <li className="pc-total">
-              <span className="grow">Total</span>
-              <span>{formatPrice(total)}</span>
-            </li>
           </ul>
-          {ways.length > 1 && (
-            <fieldset className="pc-choice">
-              <legend>How do you want it?</legend>
-              <label className="switch-line">
-                <input type="radio" name="fulfilment" checked={how === "pickup"} onChange={() => (setFulfilment("pickup"), (key.current = ""))} /> <span>I'll pick it up</span>
-              </label>
-              <label className="switch-line">
-                <input type="radio" name="fulfilment" checked={how === "delivery"} onChange={() => (setFulfilment("delivery"), (key.current = ""))} /> <span>Deliver it to me</span>
-              </label>
-            </fieldset>
-          )}
-          {ways.length === 1 && pickups.length === 0 && <p className="hint">{ways[0] === "pickup" ? "You pick it up from them." : "They deliver it to you."}</p>}
-          {how === "pickup" && pickups.length > 0 && (
-            <fieldset className="pc-choice" data-testid="shop-pickup-places">
-              <legend>Pick up from</legend>
-              {pickups.map((p) => (
-                <label key={p.id} className="switch-line pc-place">
-                  <input type="radio" name="pickup-place" required checked={pickupAt === p.id} onChange={() => (setPickupAt(p.id), (key.current = ""))} />{" "}
-                  <PickupPlaceWords p={p} />
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {how === "delivery" && s.zones.length > 0 && (
-            <KitField label="Where to">
-              {/* The zone is the saved address's area: another zone, another address to save. */}
-              <select value={zone} onChange={(e) => (setZone(e.target.value), (key.current = ""), (keptID.current = ""))} required>
-                <option value="">Choose your area</option>
-                {s.zones.map((z) => (
-                  <option key={z.name} value={z.name}>
-                    {z.name} · {z.fee_kobo > 0 ? formatPrice(z.fee_kobo) : "free"}
-                  </option>
-                ))}
-              </select>
-            </KitField>
-          )}
-          {how === "delivery" && addresses.length > 0 && (
-            <fieldset className="pc-choice" data-testid="shop-saved-addresses">
-              <legend>Deliver to</legend>
-              {addresses.map((a) => (
-                <label key={a.id} className="switch-line">
-                  <input type="radio" name="saved-address" checked={chosenID === a.id} onChange={() => (setPicked(a.id), (key.current = ""))} />{" "}
-                  <span>
-                    <strong>{a.label}</strong> · {addressLine(a)}
-                  </span>
-                </label>
-              ))}
-              <label className="switch-line">
-                <input type="radio" name="saved-address" checked={!chosen} onChange={() => (setPicked(""), (key.current = ""))} /> <span>Another address</span>
-              </label>
-            </fieldset>
-          )}
-          {how === "delivery" && !chosen && (
-            <>
-              <KitField label="Your address">
-                <VoiceTextarea
-                  rows={2}
-                  maxLength={keeping ? SAVED_LINE_MAX : 300}
-                  value={address}
-                  onChange={(e) => (setAddress(e.target.value), setTyped(true), (key.current = ""), (keptID.current = ""))}
-                  required
+          {ways.length > 0 && (
+            <div className="tk-ways" data-testid="shop-ways">
+              {ways.length > 1 ? (
+                <WaySwitch ways={ways} way={how} onWay={(w) => (setFulfilment(w), (key.current = ""))} name="fulfilment" testid="shop-way" />
+              ) : (
+                ways[0] && <OneWay way={ways[0]}>{ways[0] === "pickup" ? `You pick it up from ${business}.` : `${business} delivers it to you.`}</OneWay>
+              )}
+              {how === "pickup" && pickups.length > 0 && (
+                <TickRows
+                  legend="Pick up from"
+                  rows={pickups.map(placeRow)}
+                  chosen={pickupAt}
+                  onPick={(id) => (setPickupAt(id), (key.current = ""))}
+                  name="pickup-place"
+                  testid="shop-pickup-places"
                 />
-              </KitField>
-              <KitField label="Landmark" hint="Optional. Something a rider can find.">
-                <input type="text" maxLength={200} value={landmark} onChange={(e) => (setLandmark(e.target.value), (key.current = ""), (keptID.current = ""))} />
-              </KitField>
-              {canKeep && (
-                <label className="switch-line">
-                  <input type="checkbox" checked={keep} onChange={(e) => (setKeep(e.target.checked), (key.current = ""))} data-testid="shop-keep-address" /> <span>Save this address</span>
-                </label>
               )}
-              {keeping && (
-                <KitField label="Name it" hint="Such as Home or Work.">
-                  {/* A new name after it was saved keeps the one saved: a retry does not save it twice. */}
-                  <input type="text" maxLength={40} value={keepAs} onChange={(e) => setKeepAs(e.target.value)} />
-                </KitField>
+              {how === "delivery" && (
+                <div className="tk-way-group">
+                  {choosing && addresses.length > 0 ? (
+                    <TickRows
+                      legend="Deliver to"
+                      rows={[
+                        ...addresses.map((a) => ({ id: a.id, name: a.label, line: addressLine(a), icon: "place" })),
+                        { id: ANOTHER, name: "Another address", line: "Type where it goes", icon: "plus" },
+                      ]}
+                      chosen={chosen ? chosen.id : ANOTHER}
+                      onPick={(id) => (setPicked(id === ANOTHER ? "" : id), setChoosing(false), (key.current = ""))}
+                      name="saved-address"
+                      testid="shop-saved-addresses"
+                    />
+                  ) : (
+                    <>
+                      <h3 className="tk-way-label" id="shop-deliver-to">
+                        Deliver to
+                      </h3>
+                      {chosen ? (
+                        <AddressCard
+                          labelledBy="shop-deliver-to"
+                          title={addressLine(chosen) || chosen.label}
+                          sub={[chosen.label, chosen.landmark.trim() && `Near ${chosen.landmark.trim()}`].filter(Boolean).join(" · ")}
+                          onChange={() => setChoosing(true)}
+                          testid="shop-address"
+                        />
+                      ) : (
+                        <div className="tk-addr-form" data-testid="shop-address-form">
+                          <KitField label="Address" hint="Street and area.">
+                            <VoiceTextarea
+                              rows={2}
+                              autoComplete="street-address"
+                              maxLength={keeping ? SAVED_LINE_MAX : 300}
+                              value={address}
+                              onChange={(e) => (setAddress(e.target.value), setTyped(true), (key.current = ""), (keptID.current = ""))}
+                              required
+                            />
+                          </KitField>
+                          <KitField label="Landmark" hint="Optional. Something a rider can find.">
+                            <input type="text" maxLength={200} value={landmark} onChange={(e) => (setLandmark(e.target.value), (key.current = ""), (keptID.current = ""))} />
+                          </KitField>
+                          {canKeep && (
+                            <label className="switch-line">
+                              <input type="checkbox" checked={keep} onChange={(e) => (setKeep(e.target.checked), (key.current = ""))} data-testid="shop-keep-address" /> <span>Save this address</span>
+                            </label>
+                          )}
+                          {keeping && (
+                            <KitField label="Name it" hint="Such as Home or Work.">
+                              {/* A new name after it was saved keeps the one saved: a retry does not save it twice. */}
+                              <input type="text" maxLength={40} value={keepAs} onChange={(e) => setKeepAs(e.target.value)} />
+                            </KitField>
+                          )}
+                          {keepSaid && (
+                            <p className="error" role="alert" data-testid="shop-keep-problem">
+                              {keepSaid}
+                            </p>
+                          )}
+                          {addresses.length > 0 && (
+                            <button type="button" className="tk-link" onClick={() => setChoosing(true)}>
+                              Use a saved address
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {s.zones.length > 0 && (
+                    <KitField label="Delivery area">
+                      {/* The zone is the saved address's area: another zone, another address to save. */}
+                      <select value={zone} onChange={(e) => (setZone(e.target.value), (key.current = ""), (keptID.current = ""))} required>
+                        <option value="">Choose your area</option>
+                        {s.zones.map((z) => (
+                          <option key={z.name} value={z.name}>
+                            {zoneLabel(z)}
+                          </option>
+                        ))}
+                      </select>
+                    </KitField>
+                  )}
+                </div>
               )}
-              {keepSaid && (
-                <p className="error" role="alert" data-testid="shop-keep-problem">
-                  {keepSaid}
-                </p>
-              )}
-            </>
+            </div>
           )}
           <KitField label="A note for them" hint="Optional">
             <VoiceTextarea rows={2} maxLength={500} value={note} onChange={(e) => (setNote(e.target.value), (key.current = ""))} />
@@ -1013,22 +1045,5 @@ function Done({ words }: { words: string }) {
       </span>
       {words}
     </p>
-  );
-}
-
-/** A pickup point to choose: its name, address and hours, a line each
- * (the hours as the phone says them: "Mon to Sat, 08:00–21:00"). */
-export function PickupPlaceWords({ p }: { p: PickupPlace }) {
-  const hours = weekLine(p.hours);
-  return (
-    <span className="pc-place-words">
-      <strong>{p.name}</strong>
-      {p.address && <span className="pc-place-line">{p.address}</span>}
-      {hours && (
-        <span className="pc-place-line" data-testid="pickup-place-hours">
-          {hours}
-        </span>
-      )}
-    </span>
   );
 }

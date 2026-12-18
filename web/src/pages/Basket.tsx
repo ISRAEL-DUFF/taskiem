@@ -8,7 +8,9 @@ import { changeBasket, shopPhotosVia, type BasketLine, type TheirShop } from "..
 import { toast } from "../toast";
 import { ErrorBox, Items, Row, useAction, useLoad } from "../ui";
 import { livePoll, usePeopleLive } from "./PeopleLive";
-import { PickupPlaceWords, ShopRow } from "./PersonTools";
+import { ShopRow } from "./PersonTools";
+import { OneWay, OrderSum, OrderTotal, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
+import { zoneLabel } from "../lib/sellercheckout";
 
 // Ordering together (docs/spec/people-chatting.md §10.3, §11 A and C;
 // people-chatting-5b.md C with C1, C2, C3): the basket card in a people
@@ -125,7 +127,9 @@ function BasketView({
       return get<Basket>(base(b.id));
     }, false);
   return (
-    <div className="basket" data-testid="basket" data-state={b.state}>
+    // It scrolls on its own, so it takes focus: a member reading a placed
+    // basket has nothing else to focus to scroll it by the keyboard.
+    <div className="basket tk-sheet-list tk-form-body" role="region" aria-label="The basket" tabIndex={0} data-testid="basket" data-state={b.state}>
       <section className="hero" aria-label="The basket's total" data-testid="basket-hero">
         <div className="hero-top">
           <span className="hero-label">{b.where === "group" ? "In this group" : "Between the two of you"}</span>
@@ -293,47 +297,40 @@ function BasketView({
       {can.holder && (
         <div className="pc-check basket-holder">
           {b.shop && (b.shop.pickup || b.shop.delivery) && (
-            <KitField label="Pick-up or delivery">
-              <select
-                value={b.fulfilment ?? ""}
+            <div className="tk-ways" data-testid="basket-ways">
+              {/* Chosen for everyone, so asked even with one way offered. */}
+              <WaySwitch
+                ways={[...(b.shop.pickup ? (["pickup"] as const) : []), ...(b.shop.delivery ? (["delivery"] as const) : [])]}
+                way={b.fulfilment}
+                onWay={(w) => void run(() => put(base(b.id), { fulfilment: w }), false)}
+                name={`basket-way-${b.id}`}
                 disabled={busy}
-                data-testid="basket-fulfilment"
-                onChange={(e) => void run(() => put(base(b.id), { fulfilment: e.target.value }), false)}
-              >
-                <option value="">Choose</option>
-                {b.shop.pickup && <option value="pickup">Pick-up</option>}
-                {b.shop.delivery && <option value="delivery">Delivery</option>}
-              </select>
-            </KitField>
-          )}
-          {pickup.choices.length > 0 && (
-            <fieldset className="pc-choice" data-testid="basket-pickup-places" disabled={busy}>
-              <legend>Pick up from</legend>
-              {pickup.choices.map((p) => (
-                <label key={p.id} className="switch-line pc-place">
-                  <input
-                    type="radio"
-                    name={`basket-pickup-${b.id}`}
-                    required
-                    checked={pickup.chosen?.id === p.id}
-                    onChange={() => void run(() => put(base(b.id), { pickup_place_id: p.id }), false)}
-                  />{" "}
-                  <PickupPlaceWords p={p} />
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {b.fulfilment === "delivery" && (b.shop?.zones.length ?? 0) > 0 && (
-            <KitField label="Area to deliver to">
-              <select value={b.zone ?? ""} disabled={busy} data-testid="basket-zone" onChange={(e) => void run(() => put(base(b.id), { zone: e.target.value }), false)}>
-                <option value="">Choose an area</option>
-                {b.shop?.zones.map((z) => (
-                  <option key={z.name} value={z.name}>
-                    {z.name} · {naira(z.fee_kobo)}
-                  </option>
-                ))}
-              </select>
-            </KitField>
+                testid="basket-fulfilment"
+              />
+              {pickup.choices.length > 0 && (
+                <TickRows
+                  legend="Pick up from"
+                  rows={pickup.choices.map(placeRow)}
+                  chosen={pickup.chosen?.id}
+                  onPick={(id) => void run(() => put(base(b.id), { pickup_place_id: id }), false)}
+                  name={`basket-pickup-${b.id}`}
+                  disabled={busy}
+                  testid="basket-pickup-places"
+                />
+              )}
+              {b.fulfilment === "delivery" && b.shop.zones.length > 0 && (
+                <KitField label="Delivery area">
+                  <select value={b.zone ?? ""} disabled={busy} data-testid="basket-zone" onChange={(e) => void run(() => put(base(b.id), { zone: e.target.value }), false)}>
+                    <option value="">Choose an area</option>
+                    {b.shop.zones.map((z) => (
+                      <option key={z.name} value={z.name}>
+                        {zoneLabel(z)}
+                      </option>
+                    ))}
+                  </select>
+                </KitField>
+              )}
+            </div>
           )}
           {others.length > 0 && (
             <div className="row-actions">
@@ -422,7 +419,7 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
   const noPickup = pickup.choices.length > 0 && !pickup.chosen;
   return (
     <form
-      className="pc-check"
+      className="pc-check tk-sheet-list tk-form-body"
       data-testid="basket-place-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -435,41 +432,55 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
       <p>
         You place this as your own order of {naira(b.total_kobo)} with {b.business}.
       </p>
-      <fieldset>
-        <legend>Who pays</legend>
-        <label>
-          <input type="radio" name="pay" checked={payment === "all"} onChange={() => setPayment("all")} data-testid="basket-pay-all" /> {words.all}
-        </label>
-        {each && (
-          <label>
-            <input type="radio" name="pay" checked={payment === "each"} onChange={() => setPayment("each")} data-testid="basket-pay-each" /> {words.each}
-          </label>
-        )}
+      <div className="tk-ways">
+        <TickRows
+          legend="Who pays"
+          rows={[
+            { id: "all", name: words.all, icon: "money", testid: "basket-pay-all" },
+            ...(each ? [{ id: "each", name: words.each, icon: "split", testid: "basket-pay-each" }] : []),
+          ]}
+          chosen={payment}
+          onPick={(id) => setPayment(id === "each" ? "each" : "all")}
+          name="pay"
+        />
         <p className="hint">{words.note}</p>
-      </fieldset>
+      </div>
       {b.fulfilment === "delivery" && (
-        <>
-          <KitField label="Address to deliver to">
-            <input value={address} maxLength={300} required onChange={(e) => setAddress(e.target.value)} data-testid="basket-address" />
-          </KitField>
-          <KitField label="Landmark" hint="Optional">
-            <input value={landmark} maxLength={300} onChange={(e) => setLandmark(e.target.value)} />
-          </KitField>
-        </>
+        <div className="tk-ways">
+          <div className="tk-way-group">
+            <h3 className="tk-way-label">Deliver to{b.zone ? ` · ${b.zone}` : ""}</h3>
+            <div className="tk-addr-form">
+              <KitField label="Address" hint="Street and area.">
+                <input value={address} maxLength={300} required autoComplete="street-address" onChange={(e) => setAddress(e.target.value)} data-testid="basket-address" />
+              </KitField>
+              <KitField label="Landmark" hint="Optional. Something a rider can find.">
+                <input value={landmark} maxLength={300} onChange={(e) => setLandmark(e.target.value)} />
+              </KitField>
+            </div>
+          </div>
+        </div>
       )}
       <KitField label="A note for the business" hint="Optional">
         <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
       </KitField>
-      {pickup.chosen && <p className="hint">Picked up from {pickup.chosen.name}.</p>}
+      {pickup.chosen && (
+        <div className="tk-ways">
+          <OneWay way="pickup">Picked up from {pickup.chosen.name}.</OneWay>
+        </div>
+      )}
       {noPickup && (
         <p className="warning" role="alert" data-testid="basket-place-pickup">
           Choose where you'll pick it up: go back to the basket and choose under Pick up from.
         </p>
       )}
       <ErrorBox error={act.error} />
-      <button type="submit" className="primary" disabled={act.busy || noPickup} data-testid="basket-place-send">
-        Place the order
-      </button>
+      <div className="tk-review-foot basket-place-foot">
+        <OrderSum items={b.items_kobo} fee={b.delivery_kobo} zone={b.zone} testid="basket-place-sum" />
+        <OrderTotal total={naira(b.total_kobo)} />
+        <button type="submit" className="tk-cta" disabled={act.busy || noPickup} data-testid="basket-place-send">
+          {act.busy ? "Placing…" : `Place the order · ${naira(b.total_kobo)}`}
+        </button>
+      </div>
     </form>
   );
 }
@@ -482,7 +493,7 @@ function AccountStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) 
   const act = useAction();
   return (
     <form
-      className="pc-check"
+      className="pc-check tk-sheet-list tk-form-body"
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {

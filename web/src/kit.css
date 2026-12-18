@@ -1219,6 +1219,16 @@ button.tk-owing-row { cursor: pointer; }
 .tk-review-sum { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .tk-review-sum li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .tk-dot { transition: none; } }
+/* The same parts at a person's checkouts (their shop, a basket): one way
+   to choose as a single segment, a saved address chosen from rows, and a
+   group waiting on the server dimmed. */
+.tk-way-switch.one { grid-template-columns: 1fr; }
+.tk-ways fieldset:disabled { opacity: 0.6; }
+.tk-ways fieldset:disabled .tk-way-row, .tk-ways fieldset:disabled .tk-way-opt, .tk-ways fieldset:disabled input { cursor: default; }
+.tk-addr-form .switch-line + .tk-field { margin-top: -4px; }
+/* Their shop's check and a basket scroll as one column: nothing in it
+   shrinks to fit (a card with overflow hidden would vanish). */
+.basket.tk-form-body > *, .pc-check.tk-sheet-list > * { flex-shrink: 0; }
 /* The review's buttons when Place order says the total: it takes the
    width, Ask for a quote a quiet line under it (the drawing). */
 .tk-foot-two.stack { flex-direction: column-reverse; gap: 4px; }

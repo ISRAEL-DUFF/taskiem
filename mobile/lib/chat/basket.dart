@@ -18,7 +18,6 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show TkStepper;
-import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
@@ -29,6 +28,8 @@ import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'checkout_look.dart';
+import 'groups.dart' show pickOneOf;
 import 'my_chat.dart' show sayFailure;
 import 'people_live.dart';
 import 'words.dart';
@@ -400,7 +401,7 @@ class _BasketSheetState extends State<BasketSheet> {
           ),
         if (buttons.isNotEmpty) ...[const SizedBox(height: 12), TkButtonRow(buttons.take(2).toList()), for (final more in buttons.skip(2)) ...[const SizedBox(height: 8), more]],
         if (can.holder) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
           _HolderControls(
             basket: b,
             others: others,
@@ -433,64 +434,83 @@ class _HolderControls extends StatelessWidget {
   final ValueChanged<String> onHand;
   final VoidCallback onCancel;
 
+  /// Delivery, with its area: the areas to choose from first, when the
+  /// shop has them (nothing sent until one is).
+  Future<void> _deliver(BuildContext context) async {
+    final shop = basket.shop!;
+    if (shop.zones.isEmpty) return onWay('delivery', null);
+    final v = await pickOneOf(
+      context,
+      title: 'Where should ${basket.business} deliver?',
+      value: basket.fulfilment == 'delivery' ? basket.zone : null,
+      choices: [for (final z in shop.zones) (z.name, z.name, 'Shared equally')],
+      status: {for (final z in shop.zones) z.name: checkoutFee(z.feeKobo)},
+    );
+    if (v != null) onWay('delivery', v);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final shop = basket.shop;
-    final rows = <Widget>[
-      if (shop?.pickup ?? false)
-        TkListRow(
-          title: 'Pick-up',
-          sub: 'Someone collects it',
-          icon: 'b-store',
-          square: look.teal,
-          status: basket.fulfilment == 'pickup' ? 'Chosen' : null,
-          statusTone: CardTone.lime,
-          onTap: busy ? null : () => onWay('pickup', null),
-        ),
-      if (shop?.delivery ?? false)
-        for (final z in shop!.zones.isEmpty ? [null] : shop.zones)
-          TkListRow(
-            title: z == null ? 'Delivery' : 'Delivery to ${z.name}',
-            sub: z == null ? 'To the address given when placing' : '${naira(z.feeKobo)}, shared equally',
-            icon: 'b-bike',
-            square: look.violet,
-            status: basket.fulfilment == 'delivery' && (z == null || basket.zone == z.name) ? 'Chosen' : null,
-            statusTone: CardTone.lime,
-            onTap: busy ? null : () => onWay('delivery', z?.name),
-          ),
-    ];
+    final pickup = shop?.pickup ?? false;
+    final delivery = shop?.delivery ?? false;
+    final way = basket.fulfilment ?? '';
+    final zone = shop?.zones.where((z) => z.name == basket.zone).firstOrNull;
     // Two or more pickup points: which one, as the app's checkout (phase 7).
-    final places = (shop?.pickupPlaces?.length ?? 0) > 1 && basket.fulfilment == 'pickup' ? shop!.pickupPlaces! : const <PickupPlace>[];
+    final places = (shop?.pickupPlaces?.length ?? 0) > 1 && way == 'pickup' ? shop!.pickupPlaces! : const <PickupPlace>[];
+    // One way offered: a row to choose it, ticked once it is.
+    Widget only(String value) => MergeSemantics(
+      child: Semantics(
+        checked: way == value,
+        child: TkListRow(
+          title: value == 'pickup' ? 'Pickup' : 'Delivery',
+          sub: value == 'pickup' ? 'Someone collects it' : 'To the address given when placing',
+          icon: value == 'pickup' ? 'b-bag' : 'b-bike',
+          chevron: false,
+          trailing: TkRoundTick(way == value),
+          onTap: busy ? null : () => value == 'pickup' ? onWay('pickup', null) : _deliver(context),
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (rows.isNotEmpty) TkSection(title: 'Pick-up or delivery', inset: 56, children: rows),
-        if (places.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          TkSection(
-            title: 'Pick up from',
-            inset: 56,
+        if (pickup || delivery) ...[
+          const CheckoutLabel('Pick-up or delivery', section: true),
+          if (pickup && delivery)
+            // The switch: Delivery asks for the area first, as before.
+            CheckoutWays(
+              on: way,
+              padding: const EdgeInsets.only(bottom: 4),
+              onPick: (v) {
+                if (busy || (v == way && (v == 'pickup' || zone != null || shop!.zones.isEmpty))) return;
+                v == 'pickup' ? onWay('pickup', null) : _deliver(context);
+              },
+            )
+          else if (!(delivery && way == 'delivery' && shop!.zones.isNotEmpty))
+            TkPanel(children: [only(pickup ? 'pickup' : 'delivery')]),
+        ],
+        if (way == 'delivery' && delivery && shop!.zones.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          TkPanel(
             children: [
-              for (final p in places)
-                Semantics(
-                  selected: basket.pickupPlaceId == p.id,
-                  child: TkListRow(
-                    key: ValueKey('pickup ${p.id}'),
-                    title: p.name,
-                    titleLines: 2,
-                    sub: [
-                      if ((p.address ?? '').trim().isNotEmpty) p.address!.trim(),
-                      if (_hoursLine(p).isNotEmpty) _hoursLine(p),
-                    ].join(' · '),
-                    subLines: 3,
-                    icon: 'b-store',
-                    chevron: false,
-                    trailing: TkTick(basket.pickupPlaceId == p.id),
-                    onTap: busy || basket.pickupPlaceId == p.id ? null : () => onPickupPlace(p.id),
-                  ),
-                ),
+              CheckoutAreaRow(
+                business: basket.business,
+                areas: shop.zones.length,
+                name: zone?.name,
+                feeKobo: zone?.feeKobo,
+                sub: 'Delivery area · shared equally',
+                onTap: busy ? null : () => _deliver(context),
+              ),
             ],
+          ),
+        ],
+        if (places.isNotEmpty) ...[
+          const CheckoutLabel('Pick up from', section: true),
+          CheckoutPlaces(
+            places: [for (final p in places) (id: p.id, name: p.name, address: p.address ?? '', hours: p.hours?.toJson())],
+            on: basket.pickupPlaceId,
+            onPick: busy ? null : (id) => id == basket.pickupPlaceId ? null : onPickupPlace(id),
           ),
         ],
         if (others.isNotEmpty) ...[
@@ -628,6 +648,19 @@ class _PlaceStepState extends State<_PlaceStep> {
     super.dispose();
   }
 
+  Future<void> _editAddress() async {
+    final r = await showTkSheet<TypedAddress>(
+      context,
+      (_) => TkAppLook(child: AddressSheet(address: _address.text, landmark: _landmark.text, landmarkMax: 300)),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _address.text = r.address;
+      _landmark.text = r.landmark;
+      _error = null;
+    });
+  }
+
   Future<void> _place() async {
     final b = widget.basket;
     if (b.fulfilment == 'delivery' && _address.text.trim().isEmpty) return setState(() => _error = 'Write the address to deliver to.');
@@ -676,16 +709,34 @@ class _PlaceStepState extends State<_PlaceStep> {
                 ],
               ),
               Text(basketPayNote(each, b.business), style: tkHint(t)),
-              if (b.fulfilment == 'delivery') ...[
-                TkKitField(label: 'Address to deliver to', child: TkTextBox(controller: _address, max: 300)),
-                TkKitField(label: 'Landmark', hint: 'Optional', child: TkTextBox(controller: _landmark, max: 300)),
-              ],
+              // Where it goes, as every checkout shows it (checkout_look.dart):
+              // the green row until it is typed in the address sheet, then
+              // the card with Change.
+              if (b.fulfilment == 'delivery')
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const CheckoutLabel('Deliver to', section: true),
+                    if (_address.text.trim().isEmpty)
+                      TkPanel(children: [CheckoutAddAddress(onTap: _busy ? null : _editAddress)])
+                    else
+                      CheckoutAddressCard(title: _address.text.trim(), sub: _landmark.text.trim(), onChange: _busy ? null : _editAddress),
+                  ],
+                ),
               TkKitField(label: 'A note for the business', hint: 'Optional', child: TkTextBox(controller: _note, max: 500)),
               if (_error != null) TkErrorBox(_error!),
             ],
           ),
         ),
-        Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: TkCta(label: 'Place the order', onTap: _busy ? null : _place)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: CheckoutFoot(
+            itemsKobo: b.itemsKobo,
+            area: b.fulfilment == 'delivery' && b.deliveryKobo > 0 ? (b.zone ?? '') : null,
+            feeKobo: b.deliveryKobo,
+            button: TkCta(label: 'Place the order', onTap: _busy ? null : _place),
+          ),
+        ),
       ],
     );
   }
@@ -757,7 +808,3 @@ class _AccountStepState extends State<_AccountStep> {
     );
   }
 }
-
-/// A pickup point's week in a line ("Mon to Sat, 08:00–21:00"), as the
-/// app's checkout says it.
-String _hoursLine(PickupPlace p) => tkHoursSummary(tkHoursWeek(p.hours?.toJson()));

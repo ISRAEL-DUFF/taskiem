@@ -65,13 +65,12 @@ import {
   checkoutMissing,
   checkoutTotal,
   deliveryFee,
-  deliveryWords,
   firstChoice,
   offersWay,
   type CheckoutChoice,
   type SellerCheckout,
 } from "../lib/sellercheckout";
-import { CheckoutWays } from "./CheckoutWays";
+import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
 // The buyer's tools in a conversation with a supplier (docs/spec/chat-tools.md
 // §5, phase 3): an order from their price list (the Buyer design), the
@@ -555,17 +554,8 @@ export function OrderSheet({
           </div>
         ) : (
           <div className="tk-review-foot">
-            {fee > 0 && !offering && (
-              <ul className="tk-review-sum" data-testid="order-sum">
-                <li>
-                  <span>Items</span>
-                  <span>{formatPrice(bag.total)}</span>
-                </li>
-                <li>
-                  <span>{deliveryWords(way.zone)}</span>
-                  <span>{formatPrice(fee)}</span>
-                </li>
-              </ul>
+            {!offering && (
+              <OrderSum items={bag.total} fee={fee} zone={way.zone} />
             )}
             <div className="tk-review-total">
               <span>{offering ? "Your offer" : "Total"}</span>

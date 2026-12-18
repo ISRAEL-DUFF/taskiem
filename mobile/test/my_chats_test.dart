@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:taskiem/kit/api_image.dart' show NetImage;
+import 'package:taskiem/kit/hours.dart' show tkHoursNow;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
@@ -469,11 +470,20 @@ void main() {
     await press(t, find.bySemanticsLabel('Check out, ₦5,000'));
     expect(find.text('2 × Jollof rice'), findsOneWidget);
     expect(find.text('You pay once Mama’s Kitchen accepts your order. They’ll send the pay link here.'), findsOneWidget);
-    await press(t, find.text('Deliver it to me'));
+    await press(t, find.text('Delivery'));
     await press(t, find.textContaining('Place order'));
     expect(find.text('Choose where to deliver to.'), findsOneWidget);
-    await press(t, find.text('Yaba · ₦1,000'));
+    // The area from its picker, with its fee; the address in its sheet.
+    await press(t, find.text('Choose an area'));
+    expect(find.text('₦1,000'), findsOneWidget);
+    await press(t, find.text('Yaba'));
+    await press(t, find.text('Add your delivery address'));
     await typeIn(t, find.ancestor(of: find.text('Address'), matching: find.byType(TkKitField)), '12 Herbert Macaulay Way');
+    await press(t, find.text('Use this address'));
+    expect(find.text('12 Herbert Macaulay Way'), findsOneWidget);
+    // The foot: the items, the delivery to its area, the total.
+    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('₦6,000'), findsOneWidget);
     await press(t, find.text('Place order · ₦6,000'));
     expect(find.text('Too many tries. Wait a moment and try again.'), findsOneWidget);
     await press(t, find.text('Place order · ₦6,000'));
@@ -501,6 +511,8 @@ void main() {
   for (final mode in [TkMode.light, TkMode.dark]) {
   testWidgets('two pickup points: Pick up from is chosen before the order goes, and sent (${mode.name})', (t) async {
     phone(t);
+    tkHoursNow = () => DateTime.utc(2026, 12, 18, 10); // Friday, 11:00 in Lagos
+    addTearDown(() => tkHoursNow = DateTime.now);
     final api = conversation(c: chat(offers: 'no', ask: false));
     final week = {
       'days': [
@@ -536,10 +548,11 @@ void main() {
     await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
     await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
     await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
-    // Pickup is chosen first: where from, with each place's address.
+    // Pickup is chosen first: where from, with each place's address and
+    // whether it is open now.
     expect(find.text('Pick up from'), findsOneWidget);
     expect(find.text('Ikeja kitchen'), findsOneWidget);
-    expect(find.text('12 Allen Avenue, Ikeja · Mon to Sat, 08:00–21:00'), findsOneWidget);
+    expect(find.text('12 Allen Avenue, Ikeja · Open until 21:00'), findsOneWidget);
     expect(find.text('4 Admiralty Way, Lekki Phase 1'), findsOneWidget);
     await snap(t, 'checkout-pickup-${mode.name}');
     await press(t, find.textContaining('Place order'));
@@ -548,9 +561,9 @@ void main() {
     await press(t, find.text('Lekki shop'));
     await snap(t, 'checkout-pickup-chosen-${mode.name}');
     // Delivery: no pickup point asked.
-    await press(t, find.text('Deliver it to me'));
+    await press(t, find.text('Delivery'));
     expect(find.text('Pick up from'), findsNothing);
-    await press(t, find.text('I’ll pick it up'));
+    await press(t, find.text('Pickup'));
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single), {
       'lines': [

@@ -1,25 +1,256 @@
+import type { ReactNode } from "react";
 import { Icon } from "../icons";
 import { KitField } from "../kit";
 import {
   checkoutWays,
+  deliveryWords,
   placeLine,
   zoneLabel,
   type CheckoutChoice,
   type SellerCheckout,
   type Way,
 } from "../lib/sellercheckout";
+import { formatPrice } from "../lib/storefront";
 
-// Pickup or delivery on the review of an order to a linked supplier
-// (docs/spec/business-links.md, "Pickup or delivery"; the approved
-// drawing): a switch when the seller offers both, its pickup places as
-// rows, our delivery address as a card with Change, and its areas with
-// their fees. A seller offering neither: nothing (the caller shows none).
+// Pickup or delivery at a checkout, in the approved drawing (docs/spec/
+// business-links.md, "Pickup or delivery"): a switch when both are
+// offered, the pickup places as rows with their hours and a round tick,
+// the address as a soft card with Change, the area with its fee, and the
+// foot's Items / Delivery · area / Total. The parts are shared: a
+// business's order to a linked supplier (CheckoutWays, below), a person's
+// order from a shop (ShopSheet in PersonTools.tsx) and a basket people
+// order together (Basket.tsx). Put them inside a `.tk-ways`.
 
-const WAY_WORDS: Record<Way, { label: string; icon: string }> = {
+export const WAY_WORDS: Record<Way, { label: string; icon: string }> = {
   pickup: { label: "Pickup", icon: "bag" },
   delivery: { label: "Delivery", icon: "bike" },
 };
 
+/** Pickup | Delivery: radios drawn as a segmented switch. */
+export function WaySwitch({
+  ways,
+  way,
+  onWay,
+  name,
+  disabled,
+  testid,
+}: {
+  ways: Way[];
+  way: Way | "" | undefined;
+  onWay: (w: Way) => void;
+  /** The radios' group name, unique on the page. */
+  name: string;
+  disabled?: boolean;
+  testid?: string;
+}) {
+  return (
+    <fieldset
+      className={`tk-way-switch${ways.length === 1 ? " one" : ""}`}
+      disabled={disabled}
+      data-testid={testid}
+    >
+      <legend className="sr-only">How you get it</legend>
+      {ways.map((w) => (
+        <label key={w} className="tk-way-opt">
+          <input
+            type="radio"
+            name={name}
+            checked={way === w}
+            onChange={() => onWay(w)}
+          />
+          <Icon name={WAY_WORDS[w].icon} />
+          {WAY_WORDS[w].label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The one way offered, said: "You pick it up from Mama's Kitchen." */
+export function OneWay({
+  way,
+  children,
+  testid,
+}: {
+  way: Way;
+  children: ReactNode;
+  testid?: string;
+}) {
+  return (
+    <p className="tk-form-now" data-testid={testid}>
+      <Icon name={WAY_WORDS[way].icon} />
+      {children}
+    </p>
+  );
+}
+
+/** A row to choose: a place, a saved address, another address. */
+export interface WayRow {
+  id: string;
+  name: string;
+  /** The line under its name: an address. */
+  line?: string;
+  /** Its hours now ("Open now, closes at 18:00"), green when open. */
+  hours?: string;
+  open?: boolean;
+  icon?: string;
+  /** The row's radio, for tests. */
+  testid?: string;
+}
+
+/** A pickup place as a row, its hours from now. */
+export function placeRow(
+  p: { id: string; name: string } & Parameters<typeof placeLine>[0],
+): WayRow {
+  const l = placeLine(p);
+  return {
+    id: p.id,
+    name: p.name,
+    line: l.address,
+    hours: l.hours,
+    open: l.open,
+  };
+}
+
+/** Rows with a round tick, one chosen. */
+export function TickRows({
+  legend,
+  rows,
+  chosen,
+  onPick,
+  name,
+  disabled,
+  testid,
+  icon = "store",
+}: {
+  legend: string;
+  rows: WayRow[];
+  chosen: string | undefined;
+  onPick: (id: string) => void;
+  name: string;
+  disabled?: boolean;
+  testid?: string;
+  icon?: string;
+}) {
+  return (
+    <fieldset className="tk-way-group" disabled={disabled} data-testid={testid}>
+      <legend className="tk-way-label">{legend}</legend>
+      {rows.map((r) => (
+        <label key={r.id} className="tk-way-row">
+          <Icon name={r.icon ?? icon} />
+          <span className="tk-way-words">
+            <b>{r.name}</b>
+            {(r.line || r.hours) && (
+              <small>
+                {r.line}
+                {r.line && r.hours && " · "}
+                {r.hours && (
+                  <span className={r.open ? "tk-open" : "tk-shut"}>
+                    {r.hours}
+                  </span>
+                )}
+              </small>
+            )}
+          </span>
+          <input
+            type="radio"
+            name={name}
+            className="tk-dot"
+            checked={chosen === r.id}
+            onChange={() => onPick(r.id)}
+            data-testid={r.testid}
+          />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The address it goes to, as a soft card with Change. */
+export function AddressCard({
+  labelledBy,
+  title,
+  sub,
+  onChange,
+  testid,
+}: {
+  /** The id of the heading over it ("Deliver to"). */
+  labelledBy: string;
+  title: ReactNode;
+  sub?: ReactNode;
+  onChange?: () => void;
+  testid?: string;
+}) {
+  return (
+    <div
+      className="tk-addr"
+      aria-labelledby={labelledBy}
+      role="group"
+      data-testid={testid}
+    >
+      <Icon name="place" />
+      <span className="tk-way-words">
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      {onChange && (
+        <button type="button" className="tk-link" onClick={onChange}>
+          Change<span className="sr-only"> where it is delivered</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The foot's lines over the total: Items, then Delivery · area with its
+ * fee; nothing without a fee. */
+export function OrderSum({
+  items,
+  fee,
+  zone,
+  testid = "order-sum",
+}: {
+  items: number;
+  fee: number;
+  zone: string | null | undefined;
+  testid?: string;
+}) {
+  if (fee <= 0) return null;
+  return (
+    <ul className="tk-review-sum" data-testid={testid}>
+      <li>
+        <span>Items</span>
+        <span>{formatPrice(items)}</span>
+      </li>
+      <li>
+        <span>{deliveryWords(zone)}</span>
+        <span>{formatPrice(fee)}</span>
+      </li>
+    </ul>
+  );
+}
+
+/** The foot's Total line. */
+export function OrderTotal({
+  total,
+  label = "Total",
+  testid,
+}: {
+  total: ReactNode;
+  label?: string;
+  testid?: string;
+}) {
+  return (
+    <div className="tk-review-total" data-testid={testid}>
+      <span>{label}</span>
+      <b>{total}</b>
+    </div>
+  );
+}
+
+// A business's order to a linked supplier: what the seller offers, its
+// pickup places, our delivery address and its areas. A seller offering
+// neither: nothing (the caller shows none).
 export function CheckoutWays({
   checkout: c,
   choice,
@@ -35,68 +266,35 @@ export function CheckoutWays({
   const set = (part: Partial<CheckoutChoice>) =>
     onChange({ ...choice, ...part });
   const saved = c.deliver_to.address.trim() !== "";
+  const first = ways[0];
   return (
     <div className="tk-ways" data-testid="checkout-ways">
       {ways.length > 1 ? (
-        <fieldset className="tk-way-switch">
-          <legend className="sr-only">How you get it</legend>
-          {ways.map((w) => (
-            <label key={w} className="tk-way-opt">
-              <input
-                type="radio"
-                name="checkout-way"
-                checked={choice.way === w}
-                onChange={() => set({ way: w })}
-              />
-              <Icon name={WAY_WORDS[w].icon} />
-              {WAY_WORDS[w].label}
-            </label>
-          ))}
-        </fieldset>
+        <WaySwitch
+          ways={ways}
+          way={choice.way}
+          onWay={(w) => set({ way: w })}
+          name="checkout-way"
+        />
       ) : (
-        ways[0] && (
-          <p className="tk-form-now" data-testid="checkout-one-way">
-            <Icon name={WAY_WORDS[ways[0]].icon} />
-            {ways[0] === "pickup"
+        first && (
+          <OneWay way={first} testid="checkout-one-way">
+            {first === "pickup"
               ? `You pick it up from ${seller}.`
               : `${seller} delivers it to you.`}
-          </p>
+          </OneWay>
         )
       )}
 
       {choice.way === "pickup" && c.pickup_places.length > 0 && (
-        <fieldset className="tk-way-group" data-testid="checkout-places">
-          <legend className="tk-way-label">Pick up from</legend>
-          {c.pickup_places.map((p) => {
-            const line = placeLine(p);
-            return (
-              <label key={p.id} className="tk-way-row">
-                <Icon name="store" />
-                <span className="tk-way-words">
-                  <b>{p.name}</b>
-                  {(line.address || line.hours) && (
-                    <small>
-                      {line.address}
-                      {line.address && line.hours && " · "}
-                      {line.hours && (
-                        <span className={line.open ? "tk-open" : "tk-shut"}>
-                          {line.hours}
-                        </span>
-                      )}
-                    </small>
-                  )}
-                </span>
-                <input
-                  type="radio"
-                  name="checkout-place"
-                  className="tk-dot"
-                  checked={choice.placeId === p.id}
-                  onChange={() => set({ placeId: p.id })}
-                />
-              </label>
-            );
-          })}
-        </fieldset>
+        <TickRows
+          legend="Pick up from"
+          rows={c.pickup_places.map(placeRow)}
+          chosen={choice.placeId}
+          onPick={(id) => set({ placeId: id })}
+          name="checkout-place"
+          testid="checkout-places"
+        />
       )}
 
       {choice.way === "delivery" && (
@@ -105,31 +303,19 @@ export function CheckoutWays({
             Deliver to
           </h3>
           {saved && !choice.typing ? (
-            <div
-              className="tk-addr"
-              aria-labelledby="checkout-deliver-to"
-              role="group"
-              data-testid="checkout-address"
-            >
-              <Icon name="place" />
-              <span className="tk-way-words">
-                <b>{c.deliver_to.address}</b>
-                {c.deliver_to.phone && <small>{c.deliver_to.phone}</small>}
-              </span>
-              <button
-                type="button"
-                className="tk-link"
-                onClick={() =>
-                  set({
-                    typing: true,
-                    address: c.deliver_to.address,
-                    phone: c.deliver_to.phone,
-                  })
-                }
-              >
-                Change<span className="sr-only"> where it is delivered</span>
-              </button>
-            </div>
+            <AddressCard
+              labelledBy="checkout-deliver-to"
+              title={c.deliver_to.address}
+              sub={c.deliver_to.phone}
+              testid="checkout-address"
+              onChange={() =>
+                set({
+                  typing: true,
+                  address: c.deliver_to.address,
+                  phone: c.deliver_to.phone,
+                })
+              }
+            />
           ) : (
             <div className="tk-addr-form" data-testid="checkout-address-form">
               <KitField

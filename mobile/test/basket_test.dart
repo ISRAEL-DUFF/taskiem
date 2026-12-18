@@ -10,7 +10,8 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/basket.dart';
 import 'package:taskiem/chat/people_cards.dart' show PeopleShare, showPeopleShareMenu;
 import 'package:taskiem/chat/words.dart' show CardTone;
-import 'package:taskiem/kit/mobile.dart' show TkTick;
+import 'package:taskiem/kit/mobile.dart' show TkRoundTick;
+import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -222,8 +223,69 @@ void main() {
       await press(t, find.text('Ikeja branch'));
       expect(api.body(api.sent('PUT', '/v1/me/baskets/b1').single), {'fulfilment': 'pickup', 'pickup_place_id': 'p2'});
       expect(find.text('Choose where you\'ll pick it up.'), findsNothing);
-      bool ticked(String id) => t.widget<TkTick>(find.descendant(of: find.byKey(ValueKey('pickup $id')), matching: find.byType(TkTick))).on;
+      bool ticked(String id) => t.widget<TkRoundTick>(find.descendant(of: find.byKey(ValueKey('pickup $id')), matching: find.byType(TkRoundTick))).on;
       expect((ticked('p1'), ticked('p2')), (false, true));
+      await drain(t);
+    });
+  }
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('delivery: the switch asks the area first, the area row with its fee, the address in its sheet when placing (${mode.name})', (t) async {
+      phone(t, 1400);
+      final api = Api();
+      Map<String, dynamic> withWay(String? f, String? zone, {String state = 'closed'}) {
+        final j = basketJson(state: state);
+        (j['shop'] as Map)
+          ..['delivery'] = true
+          ..['zones'] = [
+            {'name': 'Yaba', 'fee_kobo': 150000},
+            {'name': 'Lekki', 'fee_kobo': 300000},
+          ];
+        if (f != null) j['fulfilment'] = f;
+        if (zone != null) j['zone'] = zone;
+        if (zone == 'Yaba') {
+          j['delivery_kobo'] = 150000;
+          j['total_kobo'] = 900000;
+        }
+        return j;
+      }
+
+      var b = withWay('pickup', null);
+      api.routes['GET /v1/me/baskets/b1'] = (_) => b;
+      api.routes['PUT /v1/me/baskets/b1'] = (r) => b = withWay(api.body(r)['fulfilment'] as String?, api.body(r)['zone'] as String?);
+      api.routes['POST /v1/me/baskets/b1/place'] = (_) => {'basket': b, 'order': {'reference': 'MA-1'}};
+      await t.pumpWidget(TaskiemApp(mode: mode, home: BasketSheet(auth: api.auth(), id: 'b1', every: const Duration(hours: 1))));
+      await settle(t);
+      await t.scrollUntilVisible(find.text('Delivery'), 200, scrollable: find.byType(Scrollable).last);
+      await settle(t);
+      // Delivery: nothing sent until its area is chosen.
+      await press(t, find.text('Delivery'));
+      expect(find.text('Where should Mama’s Kitchen deliver?'), findsOneWidget);
+      expect(find.text('₦1,500'), findsOneWidget);
+      await snap(t, 'basket-areas-${mode.name}');
+      expect(api.sent('PUT', '/v1/me/baskets/b1'), isEmpty);
+      await press(t, find.text('Yaba'));
+      expect(api.body(api.sent('PUT', '/v1/me/baskets/b1').single), {'fulfilment': 'delivery', 'zone': 'Yaba'});
+      expect(find.text('Delivery area · shared equally'), findsOneWidget);
+      await snap(t, 'basket-delivery-${mode.name}');
+      // Placing: the address typed in its sheet, sent as before.
+      await t.scrollUntilVisible(find.text('Place the order'), -200, scrollable: find.byType(Scrollable).last);
+      await press(t, find.text('Place the order'));
+      expect(find.text('Add your delivery address'), findsOneWidget);
+      expect(find.text('Delivery · Yaba'), findsOneWidget);
+      await press(t, find.text('Place the order').last);
+      expect(find.text('Write the address to deliver to.'), findsOneWidget);
+      await press(t, find.text('Add your delivery address'));
+      Finder box(String label) => find.descendant(of: find.ancestor(of: find.text(label), matching: find.byType(TkKitField)), matching: find.byType(EditableText));
+      await t.enterText(box('Address'), '7 Allen Avenue, Ikeja');
+      await t.enterText(box('Landmark'), 'Blue gate');
+      await settle(t);
+      await press(t, find.text('Use this address'));
+      expect(find.text('7 Allen Avenue, Ikeja'), findsOneWidget);
+      await snap(t, 'basket-place-${mode.name}');
+      await press(t, find.text('Place the order').last);
+      expect(api.body(api.sent('POST', '/v1/me/baskets/b1/place').single),
+          {'payment': 'all', 'address': '7 Allen Avenue, Ikeja', 'landmark': 'Blue gate', 'note': '', 'total_kobo': 900000});
       await drain(t);
     });
   }

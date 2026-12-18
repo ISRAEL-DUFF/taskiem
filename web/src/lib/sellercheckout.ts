@@ -132,11 +132,12 @@ export function zoneLabel(z: SellerZone): string {
   return [z.name, z.fee_kobo > 0 ? formatPrice(z.fee_kobo) : "Free", z.from ? `from ${z.from}` : ""].filter(Boolean).join(" · ");
 }
 
-/** A pickup place's line under its name: its address, and whether it is
+/** A pickup place's line under its name (a supplier's, or a shop's
+ * for a person): its address, and whether it is
  * open now from its hours ("Open now, closes at 18:00"). */
-export function placeLine(p: SellerPickupPlace, now: Date = new Date()): { address: string; hours: string; open: boolean } {
+export function placeLine(p: { address?: string; hours?: Parameters<typeof hoursLine>[0] }, now: Date = new Date()): { address: string; hours: string; open: boolean } {
   const h = hoursLine(p.hours, now);
-  return { address: p.address, hours: h.line, open: h.open };
+  return { address: p.address ?? "", hours: h.line, open: h.open };
 }
 
 /** The delivery line on an order: "Delivery · Yaba", "Delivery". */

@@ -20,6 +20,7 @@ import 'package:taskiem/chat/discover_settings.dart';
 import 'package:taskiem/chat/door.dart' show yourOrderStatus;
 import 'package:taskiem/chat/words.dart' show listTime;
 import 'package:taskiem/chat/your_orders.dart';
+import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
@@ -417,15 +418,24 @@ void main() {
       await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
     }
 
+    // The area from its picker, with its fee.
+    Future<void> pickArea(WidgetTester t) async {
+      await press(t, find.text('Choose an area'));
+      expect(find.text('₦500'), findsOneWidget);
+      await press(t, find.text('Yaba'));
+    }
+
     testWidgets('a typed address saved: named Home, its zone as its area, kept to 200', (t) async {
       phone(t);
       final api = shop();
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
-      await press(t, find.text('Save this address'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
+      await press(t, find.byType(TkSwitch));
       expect(find.text('Name it'), findsOneWidget);
       await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
+      await press(t, find.text('Use this address'));
       await press(t, find.textContaining('Place order'));
       expect(api.body(api.sent('POST', '/v1/me/addresses').single), {'label': 'Home', 'line': '7 Allen Avenue, Ikeja', 'area': 'Yaba'});
       await drain(t);
@@ -436,14 +446,16 @@ void main() {
       final api = shop();
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
       await typeIn(t, field('Address'), 'x' * 250);
-      await press(t, find.text('Save this address'));
-      // The box says it is over, and Place order waits until it is not
-      // (a page's Save waits while any long box is over: voice.md §31).
+      await press(t, find.byType(TkSwitch));
+      // The box says it is over, and Use this address waits until it is
+      // not (a sheet's Save waits while any long box is over: voice.md §31).
       expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget);
-      await t.tap(find.textContaining('Place order'), warnIfMissed: false);
+      await t.tap(find.text('Use this address'), warnIfMissed: false);
       await t.pump();
+      expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget, reason: 'the sheet stays');
       expect(api.sent('POST', '/v1/me/chats/c1/orders'), isEmpty);
       await drain(t);
     });
@@ -453,7 +465,9 @@ void main() {
       final api = shop(saved: [for (var i = 0; i < 20; i++) address('a$i', 'Place $i', def: i == 0)]);
       await openChat(t, api);
       await toCheck(t);
+      await press(t, find.text('Change'));
       await press(t, find.text('Another address'));
+      expect(find.text('Address'), findsOneWidget);
       expect(find.text('Save this address'), findsNothing);
       await drain(t);
     });
@@ -464,8 +478,10 @@ void main() {
       final api = shop(late: late.future);
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
       await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
+      await press(t, find.text('Use this address'));
       late.complete({'addresses': [address('a1', 'Home', def: true)]});
       await settle(t);
       await press(t, find.textContaining('Place order'));
