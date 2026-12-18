@@ -7594,7 +7594,8 @@ class TaskiemMessage {
   /// debt_paid a payment recorded in the chat, its text JSON with `entry_id`,
   /// `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts`
   /// (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they
-  /// still owe) and `credit_kobo` (their credit).
+  /// still owe) and `credit_kobo` (what of this payment was kept as their
+  /// credit).
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step
