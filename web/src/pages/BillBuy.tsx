@@ -420,7 +420,7 @@ function BillForm({
   // A meter is checked on its side (its company's plan): once it is said.
   const sideNeeded = category === "electricity" && (biller?.meter_types?.length ?? 2) > 1;
   const sideOrPlan = meterType ?? (category === "electricity" ? product?.code : undefined);
-  const checkKey = biller && field !== "phone" && digits && !numberProblem && (!sideNeeded || sideOrPlan) ? `${biller.id}/${digits}/${sideOrPlan ?? ""}` : "";
+  const checkKey = biller && field !== "phone" && digits && !numberProblem && (!sideNeeded || sideOrPlan) ? `${biller.id}/${digits}/${meterType ?? ""}/${category === "electricity" ? (product?.code ?? "") : ""}` : "";
   useEffect(() => {
     if (!checkKey || !biller) return;
     let live = true;
@@ -439,7 +439,18 @@ function BillForm({
             setFound({ ...r, for: checkKey });
             if (r.meter_type && !meterType) setMeterType(r.meter_type);
           },
-          (e: unknown) => live && setError(e),
+          (e: unknown) => {
+            if (!live) return;
+            // An electricity company whose plans don't say which side they
+            // are: its plans are shown to pick from, then checked again.
+            const w = whichOf(e);
+            if (w?.code === "which_product" && w.products.length > 0) {
+              setProducts(w.products);
+              setAsk((a) => ({ ...a, product: w.message }));
+              return;
+            }
+            setError(e);
+          },
         )
         .finally(() => live && setChecking(false));
     }, 350);

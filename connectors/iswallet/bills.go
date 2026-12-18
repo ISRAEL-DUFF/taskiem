@@ -63,12 +63,11 @@ var billRefusals = map[string]string{
 func BillRefusal(code string) string { return billRefusals[code] }
 
 // billRefusalOf is the refusal a failed bill call is, by iswallet's code;
-// a limit's code is not confirmed yet, so any refusal naming a limit is
-// one; a 400 that says the biller does not know the customer, with no code
-// iswallet types, is an unknown customer. "" when err is no such refusal.
-// validating is whether the call only asked about the customer, so any
-// such 400 is about the customer.
-func billRefusalOf(err error, validating bool) string {
+// a limit's code is not confirmed yet, so a refusal that says a wallet's
+// limit was reached is one; a 400 that says the biller does not know the
+// customer, with no code iswallet types, is an unknown customer. "" when
+// err is no such refusal.
+func billRefusalOf(err error) string {
 	var ce codeError
 	if !errors.As(err, &ce) {
 		return ""
@@ -79,10 +78,10 @@ func billRefusalOf(err error, validating bool) string {
 	if ce.status < 400 || ce.status >= 500 || ce.status == http.StatusTooManyRequests || retryable[ce.code] {
 		return ""
 	}
-	if strings.Contains(ce.code, "LIMIT") || strings.Contains(strings.ToLower(ce.msg), "limit") {
+	if strings.Contains(ce.code, "LIMIT") || walletLimit(ce.msg) {
 		return "LIMIT_EXCEEDED"
 	}
-	if ce.status == http.StatusBadRequest && unknownCustomer(ce, validating) {
+	if ce.status == http.StatusBadRequest && unknownCustomer(ce) {
 		return UnknownCustomer
 	}
 	return ""
@@ -92,21 +91,47 @@ func billRefusalOf(err error, validating bool) string {
 var typedBillCodes = []string{"PLAN_REQUIRED", "BILLER_INACTIVE", "FRACTIONAL_AMOUNT", "INSUFFICIENT_FUNDS", "LIMIT_EXCEEDED", "DUPLICATE_REFERENCE", "IDEMPOTENCY_KEY_REUSED"}
 
 // customerWords are what a 400 about the customer says.
-var customerWords = []string{"customer", "meter", "smartcard", "phone", "not found", "could not be validated", "verif", "invalid account"}
+var customerWords = []string{"customer", "meter", "smartcard", "iuc", "phone", "not found", "could not be validated", "verif", "invalid account", "account number"}
+
+// notCustomerWords are what a 400 about something else Taskiem sent says
+// (a plan or biller not known, a field refused): never the customer's.
+var notCustomerWords = []string{"field", "plan", "biller_code", "biller code", "customer_ref", "character", "length", "required", "wallet", "amount", "idempotency"}
 
 // unknownCustomer is whether a 400 says the biller does not know the
-// customer: iswallet answers it with a message and no typed code. A 400
-// naming a field (an unknown field refused) is Taskiem's mistake, not the
-// customer's; paying, the message must also be about the customer.
-func unknownCustomer(ce codeError, validating bool) bool {
+// customer: iswallet answers it with a message and no typed code. Only a
+// message about the customer is one, checking or paying alike; a 400
+// naming a plan, the biller's code or a field is Taskiem's mistake (an
+// old plan, an unknown field refused), not the customer's.
+func unknownCustomer(ce codeError) bool {
 	if slices.Contains(typedBillCodes, ce.code) {
 		return false
 	}
 	m := strings.ToLower(ce.msg)
-	if strings.Contains(m, "field") {
+	if slices.ContainsFunc(notCustomerWords, func(w string) bool { return strings.Contains(m, w) }) {
 		return false
 	}
-	return validating || slices.ContainsFunc(customerWords, func(w string) bool { return strings.Contains(m, w) })
+	return slices.ContainsFunc(customerWords, func(w string) bool { return strings.Contains(m, w) })
+}
+
+// walletLimit is whether a refusal's message says a wallet's limit was
+// reached (iswallet's code for it is not confirmed): a limit on the
+// wallet, a day or a transaction, never a field's length or a rate.
+func walletLimit(msg string) bool {
+	m := strings.ToLower(msg)
+	if !strings.Contains(m, "limit") {
+		return false
+	}
+	for _, w := range []string{"length", "character", "rate limit", "too many", "field"} {
+		if strings.Contains(m, w) {
+			return false
+		}
+	}
+	for _, w := range []string{"wallet", "daily", "day", "transaction", "tier", "kyc", "spend", "balance", "monthly", "single"} {
+		if strings.Contains(m, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // billCategory is a Taskiem category as iswallet names it: tv is cable_tv.
@@ -298,7 +323,7 @@ func (c *client) validateBill(ctx context.Context, req connector.Request) (conne
 	}
 	var r map[string]any
 	err := c.do(ctx, req, http.MethodPost, "/v1/bills/validate", body, &r)
-	switch code := billRefusalOf(err, true); code {
+	switch code := billRefusalOf(err); code {
 	case UnknownCustomer:
 		return connector.Response{Output: map[string]any{"valid": false}}, nil
 	case "BILLER_INACTIVE", "PLAN_REQUIRED":
@@ -444,7 +469,7 @@ func (c *client) payBill(ctx context.Context, req connector.Request) (connector.
 	}
 	var r map[string]any
 	id, err := c.doID(ctx, req, http.MethodPost, "/v1/bills/payments", body, &r)
-	if code := billRefusalOf(err, false); code != "" {
+	if code := billRefusalOf(err); code != "" {
 		// Refused before any money moved: a failed payment, said so.
 		return connector.Response{Output: map[string]any{"status": "failed", "reason": BillRefusal(code), "failure_type": code, "request_id": id}}, nil
 	}

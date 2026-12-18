@@ -514,6 +514,26 @@ class _BuyBillPageState extends State<BuyBillPage> {
         ),
       );
       if (mounted && _checkedFor == key) setState(() => _check = r);
+    } on ApiError catch (e) {
+      // An electricity company whose plans don't say which side they are:
+      // its plans are offered to pick from, then the meter is checked again.
+      final options = e.body['options'];
+      if (e.body['code'] == 'which_product' && options is List && options.isNotEmpty && mounted && _checkedFor == key) {
+        setState(() => _checking = false);
+        final list = [for (final o in options) BillProduct.fromJson(o as Map<String, dynamic>)];
+        final code = await pickOneOf(context, title: e.message, choices: [for (final p in list) (p.code, p.name, _productLine(p))]);
+        final p = list.where((x) => x.code == code).firstOrNull;
+        if (!mounted || _checkedFor != key) return;
+        if (p == null) {
+          setState(() => _checkError = e.message);
+          return;
+        }
+        setState(() => (_products = list, _product = p, _meterType = (p.meterType ?? _meterType)));
+        // Checked again, on the plan picked.
+        _numberChanged();
+        return;
+      }
+      if (mounted && _checkedFor == key) setState(() => _checkError = errorWords(e));
     } on Object catch (e) {
       if (mounted && _checkedFor == key) setState(() => _checkError = errorWords(e));
     } finally {

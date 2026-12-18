@@ -249,3 +249,37 @@ func TestBillsNotReadableLeftOut(t *testing.T) {
 		t.Fatalf("plans: %v %v %q", plans, err, buf.String())
 	}
 }
+
+// TestBillRefusalOfWords: a 400 is an unknown customer only when it is
+// about the customer (never an old plan, a biller's code or a field), and
+// a limit only when it is a wallet's (never a field's length or a rate).
+func TestBillRefusalOfWords(t *testing.T) {
+	refused := func(status int, code, msg string) error {
+		return codeError{code: code, status: status, msg: msg, err: errors.New(msg)}
+	}
+	for _, c := range []struct {
+		status    int
+		code, msg string
+		want      string
+	}{
+		{400, "", "customer could not be validated by the biller", UnknownCustomer},
+		{400, "VALIDATION_ERROR", "Invalid meter number", UnknownCustomer},
+		{400, "", "Smartcard not found", UnknownCustomer},
+		{400, "VALIDATION_ERROR", "plan_code is invalid for biller", ""},
+		{400, "VALIDATION_ERROR", "no plan IKEDC-OLD on biller ikeja-electric", ""},
+		{400, "VALIDATION_ERROR", "unknown biller_code", ""},
+		{400, "VALIDATION_ERROR", "field meter_type is not allowed", ""},
+		{400, "VALIDATION_ERROR", "validation failed", ""},
+		{400, "LIMIT_EXCEEDED", "", "LIMIT_EXCEEDED"},
+		{403, "DAILY_LIMIT_REACHED", "", "LIMIT_EXCEEDED"},
+		{422, "", "Wallet daily limit reached", "LIMIT_EXCEEDED"},
+		{400, "", "single transaction limit exceeded", "LIMIT_EXCEEDED"},
+		{400, "VALIDATION_ERROR", "customer_ref exceeds the 20-character limit", ""},
+		{400, "VALIDATION_ERROR", "rate limit: too many requests", ""},
+		{400, "BILLER_INACTIVE", "biller is not active", "BILLER_INACTIVE"},
+	} {
+		if got := billRefusalOf(refused(c.status, c.code, c.msg)); got != c.want {
+			t.Errorf("%d %s %q: got %q, want %q", c.status, c.code, c.msg, got, c.want)
+		}
+	}
+}

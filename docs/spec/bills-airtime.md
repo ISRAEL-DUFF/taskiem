@@ -89,7 +89,7 @@ and `currency_code` (iswallet derives them from the biller).
 | --- | --- | --- |
 | `GET /v1/bills/billers?category=` | Billers of a category (`airtime`, `data`, `electricity`, `cable_tv`) | `billers: [{biller_code, name, category, requires_validation, customer_ref_label, …}]`; a biller marked inactive is left out. Taskiem derives `customer_field` from the category (phone, meter_number, smartcard_number) |
 | `GET /v1/bills/billers/{biller_code}/plans` | A biller's plans: data plans, bouquets, a disco's prepaid and postpaid sides | `plans: [{plan_code, name, amount?, validity_days?}]`; a plan with no amount is bought at any amount |
-| `POST /v1/bills/validate` | Checks a customer | `{biller_code, customer_ref, plan_code?}` → one `customer` object whose fields depend on the aggregator (name, address, current plan, read under the names they may come by). An unknown customer is a **400 with a message, no typed code**: read as `valid` false. `PLAN_REQUIRED` (several plans, none said; the codes in its message) and `BILLER_INACTIVE` fail with their code. A biller whose listing says `requires_validation: false` is not asked |
+| `POST /v1/bills/validate` | Checks a customer | `{biller_code, customer_ref, plan_code?}` → one `customer` object whose fields depend on the aggregator (name, address, current plan, read under the names they may come by). An unknown customer is a **400 with a message, no typed code**: read as `valid` false when the message is about the customer (customer, meter, smartcard, phone, not found…) and names no plan, biller code or field (an old plan or a field refused is Taskiem's mistake: an error, never "we couldn't find that number"). `PLAN_REQUIRED` (several plans, none said; the codes in its message) and `BILLER_INACTIVE` fail with their code. A biller whose listing says `requires_validation: false` is not asked |
 | `POST /v1/bills/payments` | Pays from a wallet (Idempotency-Key) | `{wallet_id, biller_code, customer_ref, amount, plan_code?}` → the payment: `{bill_payment_id, wallet_id, biller_code, plan_code, amount, payment_status, fulfillment_status, fulfillment_token?, failure_type?, failure_reason?}`; 202 while delivery is pending, 200 when terminal |
 | `GET /v1/bills/payments/{bill_payment_id}` | A payment now (only the client's wallets) | as above |
 | `GET /v1/requests/{key}` | What became of a key (crash recovery, `kind: bill_payment`) | `resource_id`, the payment to fetch; 404: nothing posted, safe to resend |
@@ -100,8 +100,9 @@ Refusals of a payment after which nothing moved answer `failed` with why, in
 words: an unknown customer (the 400), `BILLER_INACTIVE` ("unavailable right
 now": final, never retried), `PLAN_REQUIRED`, `FRACTIONAL_AMOUNT` (never sent:
 refused before), `INSUFFICIENT_FUNDS` (the fee may make the debit exceed the
-amount), a limit (`LIMIT_EXCEEDED` is not confirmed: any 4xx whose code or
-message names a limit), `WALLET_NOT_OWNED_BY_CLIENT` (403) and
+amount), a limit (`LIMIT_EXCEEDED` is not confirmed: any 4xx whose code names a
+limit, or whose message says a wallet's, a day's or a transaction's limit,
+never a field's length or a rate), `WALLET_NOT_OWNED_BY_CLIENT` (403) and
 `WALLET_NOT_FOUND` (404). The same key with another body
 (`IDEMPOTENCY_KEY_REUSED`, or `DUPLICATE_REFERENCE`) parks the step for a
 person.
@@ -400,9 +401,13 @@ All five calls differed; Taskiem adapts to iswallet's names (§4).
   as the biller calls it (`customer_ref_label`); data and TV by plan;
   airtime and electricity by amount from ₦100 (Taskiem's least; no most
   unless iswallet gives one), whole naira (`whole_naira`, before anything is
-  sent). A meter's side is its disco's plan: the one chosen, the only one,
-  or the side said; otherwise asked (`which_product`, "Is it a prepaid or
-  postpaid … meter?"), never tried one side then the other. A smartcard or
+  sent). A meter's side is its disco's plan: the one chosen, the only one
+  unless it plainly says the other side, or the side said (by the words
+  prepaid or postpaid in a plan's name or code); otherwise asked
+  (`which_product`, "Is it a prepaid or postpaid … meter?", the plans to
+  pick from, on the web and in the app when the meter is checked too),
+  never tried one side then the other. A company whose only plan is the
+  other side than the one said refuses it (`meter_side`). A smartcard or
   phone checked where iswallet wants a plan is asked with one of the
   biller's. An unknown customer reads "We couldn't find that … with …"; a
   withdrawn biller is `biller_inactive`. `fee_on_top` and `fee_quote_kobo`

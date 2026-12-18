@@ -550,17 +550,21 @@ triggers:
     verify: { scheme: hmac_sha256_timestamped, header: X-iSpend-Signature, timestamp_header: X-iSpend-Timestamp, tolerance: 5m, secret_field: webhook_secret }
     # No reversed: iswallet has no such state (5 December 2026).
     events: [wallet.bill.completed, wallet.bill.failed]
-    event_type: =body.event_type
-    dedup: =body.id
+    # Read for every event the platform's subscription (event_types ["*"])
+    # brings, those of no trigger too (this trigger is the first a platform
+    # delivery is read with): one with no event_type, id, wallet_id or data
+    # must still be read, then acknowledged as ignored, never refused (a
+    # refusal is retried ten times and dead-lettered by iswallet).
+    event_type: "=string(body.?event_type.orValue(''))"
+    dedup: "=string(body.?id.orValue(''))"
     # The payment's id (data.bill_payment_id; data.id or data.payment's
     # once iswallet puts the payment on the event); an event of another
-    # kind (this trigger is the first a platform delivery is read with)
-    # names its wallet.
+    # kind names its wallet.
     correlation: >-
-      =!has(body.data) ? body.wallet_id
+      =!has(body.data) || type(body.data) != map ? string(body.?wallet_id.orValue(''))
       : has(body.data.bill_payment_id) ? string(body.data.bill_payment_id)
-      : has(body.data.payment) && has(body.data.payment.bill_payment_id) ? string(body.data.payment.bill_payment_id)
-      : has(body.data.id) ? string(body.data.id) : body.wallet_id
+      : has(body.data.payment) && type(body.data.payment) == map && has(body.data.payment.bill_payment_id) ? string(body.data.payment.bill_payment_id)
+      : has(body.data.id) ? string(body.data.id) : string(body.?wallet_id.orValue(''))
     route: { key: =body.wallet_id, field: wallet_ids }
   outflow_event:
     type: webhook

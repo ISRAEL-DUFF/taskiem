@@ -622,6 +622,33 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('plans that do not say their side: the meter check offers them, then checks on the one picked', (t) async {
+      phone(t, height: 844);
+      final api = _Api();
+      final plans = [
+        {'code': 'IKEDC_TOKEN', 'name': 'Ikeja Electric Token', 'amount_kobo': 0},
+        {'code': 'IKEDC_BILL', 'name': 'Ikeja Electric Bill', 'amount_kobo': 0},
+      ];
+      api.routes['GET /v1/bills/billers'] = (r) => {'billers': _discos};
+      api.routes['POST /v1/bills/validate'] = (r) {
+        final b = jsonDecode(r.body) as Map<String, dynamic>;
+        if (b['product_code'] == null) return _json({'error': 'Is it a prepaid or postpaid Ikeja Electric meter?', 'code': 'which_product', 'options': plans}, 409);
+        return {'valid': true, 'customer_name': 'ADEYEMI STORES', 'address': '12 Allen Avenue, Ikeja', 'product_code': b['product_code']};
+      };
+      await open(t, api, 'electricity');
+      await press(t, find.bySemanticsLabel('Which electricity company?'));
+      await press(t, find.text('Ikeja Electric'));
+      await t.enterText(boxes().at(0), '45012345678');
+      await settle(t);
+      await press(t, find.text('Prepaid'));
+      // Not stuck on the question: the company's plans to pick from.
+      expect(find.text('Ikeja Electric Token'), findsOneWidget);
+      await press(t, find.text('Ikeja Electric Token'));
+      expect(api.sent('POST', '/v1/bills/validate').last['product_code'], 'IKEDC_TOKEN');
+      expect(find.text('ADEYEMI STORES'), findsOneWidget);
+      await drain(t);
+    });
+
     testWidgets('a saved meter fills the company and the number; its side said', (t) async {
       phone(t, height: 844);
       final api = _Api();

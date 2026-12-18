@@ -287,6 +287,36 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   await shot(page, "8-meter-code-page");
 });
 
+// A company whose plans do not say which side they are (their names hold
+// neither prepaid nor postpaid): the meter's check answers which_product
+// with them, and they are offered to pick, never left as an error the
+// person cannot get past; the meter is then checked on the plan picked.
+test("electricity: plans that do not say their side are offered, then the meter checked on the one picked", async ({ page }) => {
+  await business(page);
+  const plans = [
+    { code: "IKEDC_TOKEN", name: "Ikeja Electric Token", amount_kobo: 0 },
+    { code: "IKEDC_BILL", name: "Ikeja Electric Bill", amount_kobo: 0 },
+  ];
+  const checked: Record<string, unknown>[] = [];
+  await page.route("**/v1/bills/validate", (r) => {
+    const b = r.request().postDataJSON() as Record<string, unknown>;
+    checked.push(b);
+    if (!b.product_code) {
+      return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Is it a prepaid or postpaid Ikeja Electric meter?", code: "which_product", options: plans }) });
+    }
+    return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ valid: true, customer_name: "ADEYEMI STORES", address: "12 Allen Avenue, Ikeja", product_code: b.product_code }) });
+  });
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-electricity").click();
+  await sheet.getByRole("group", { name: "Which electricity company?" }).getByRole("button", { name: "Ikeja Electric" }).click();
+  await sheet.getByTestId("bill-number").fill("45012345678");
+  await sheet.getByRole("group", { name: "Prepaid or postpaid?" }).getByRole("button", { name: "Prepaid" }).click();
+  const which = sheet.getByRole("group", { name: "Which plan?" });
+  await which.getByRole("button", { name: "Ikeja Electric Token" }).click();
+  await expect(sheet.getByTestId("bill-found").getByTestId("bill-found-name")).toHaveText("ADEYEMI STORES");
+  expect(checked.at(-1)?.product_code).toBe("IKEDC_TOKEN");
+});
+
 test("the chat's card for buy 1GB data for @adeyemi", async ({ page }) => {
   test.setTimeout(150_000);
   await business(page);

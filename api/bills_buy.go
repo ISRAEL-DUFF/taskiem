@@ -262,6 +262,10 @@ func meterPlan(list []billProduct, code, side string) (*billProduct, bool) {
 	case 0:
 		return nil, true
 	case 1:
+		// The only plan, unless it plainly says the other side.
+		if side != "" && list[0].MeterType != "" && list[0].MeterType != side {
+			return nil, false
+		}
 		return &list[0], true
 	}
 	if side == "" {
@@ -279,8 +283,13 @@ func meterPlan(list []billProduct, code, side string) (*billProduct, bool) {
 	return nil, false
 }
 
-// askMeterPlan asks which of an electricity biller's plans.
-func askMeterPlan(b biller, products []billProduct) error {
+// askMeterPlan asks which of an electricity biller's plans; a company
+// whose one plan is the other side than the one said refuses it rather
+// than sell that side.
+func askMeterPlan(b biller, products []billProduct, side string) error {
+	if len(products) == 1 && side != "" && products[0].MeterType != "" && products[0].MeterType != side {
+		return refusePay(http.StatusConflict, "meter_side", fmt.Sprintf("%s sells %s meters only here: check the meter's side, or choose another company.", b.short(), products[0].MeterType))
+	}
 	return billChoices("which_product", "Is it a prepaid or postpaid "+b.short()+" meter?", products)
 }
 
@@ -538,7 +547,7 @@ func (s *Server) validateBillCustomer(w http.ResponseWriter, r *http.Request) {
 		}
 		plan, ok := meterPlan(products, in.ProductCode, in.MeterType)
 		if !ok {
-			s.payFail(w, r, askMeterPlan(b, products))
+			s.payFail(w, r, askMeterPlan(b, products, in.MeterType))
 			return
 		}
 		code = ""
@@ -900,7 +909,7 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 		}
 		pr, ok := meterPlan(products, in.ProductCode, in.MeterType)
 		if !ok {
-			return payment{}, askMeterPlan(b, products)
+			return payment{}, askMeterPlan(b, products, in.MeterType)
 		}
 		if pr != nil {
 			product = pr
@@ -953,7 +962,7 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 		if perr != nil {
 			return payment{}, perr
 		}
-		return payment{}, askMeterPlan(b, products)
+		return payment{}, askMeterPlan(b, products, "")
 	}
 	if err != nil {
 		return payment{}, err
