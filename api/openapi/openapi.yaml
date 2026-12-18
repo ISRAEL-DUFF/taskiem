@@ -65805,7 +65805,7 @@ components:
     PaymentBill:
       type: object
       additionalProperties: false
-      required: [category, biller_id, biller, customer_field, customer, has_token, fee_on_top, requires_validation]
+      required: [category, biller_id, biller, customer_field, customer, has_token]
       description: What a purchase buys (docs/spec/bills-airtime.md). The number is masked; a meter's address and, once paid, a prepaid meter's token are given on the payment read alone (GET /v1/payments/{id}), to who may see it.
       properties:
         category:
@@ -65855,7 +65855,7 @@ components:
     BillBiller:
       type: object
       additionalProperties: false
-      required: [id, name, short_name, category, customer_field, meter_types, min_amount_kobo, max_amount_kobo, fixed_price, fee_on_top]
+      required: [id, name, short_name, category, customer_field, meter_types, min_amount_kobo, max_amount_kobo, fixed_price]
       properties:
         id:
           type: string

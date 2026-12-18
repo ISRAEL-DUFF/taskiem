@@ -86,10 +86,19 @@ int? _koboOf(Object? v) => v is num ? v.toInt() : null;
 
 /// The fee before paying, in words (paying people H7, Settled 4 and 7):
 /// "₦45,000 + ₦25 fee", that the fee shows after paying, or the wallet's
-/// route (lib/payments.ts feeWords).
+/// route (lib/payments.ts feeWords); a purchase's, the provider's on top
+/// or none.
 String payFeeWords(Payment p) {
   if (p.route == 'wallet') return 'Taskiem wallet · arrives at once, no fee';
   final fee = _koboOf(p.feeQuoteKobo);
+  final bill = p.bill;
+  if (bill != null) {
+    // A purchase: none on airtime and data; on electricity and TV the
+    // provider's, on top of the amount (lib/billbuy.ts billFeeWords).
+    if (bill.feeOnTop != true) return 'No fee';
+    if (fee == null) return "Plus the provider's fee, taken with it";
+    return "${naira(p.amountKobo)} + ${naira(fee)} provider's fee";
+  }
   if (fee == null) return 'The fee shows after paying';
   return '${naira(p.amountKobo)} + ${naira(fee)} fee';
 }
@@ -1602,7 +1611,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       children: [
         top,
         // A prepaid meter's token, to type into the meter: first.
-        if (token.isNotEmpty) BillToken(token: token, units: p.bill!.units is String ? p.bill!.units as String : null),
+        if (token.isNotEmpty) BillToken(token: token),
         // The receipt carries the token (bills-airtime.md, settled 5
         // December 2026): said before it is shared.
         if (token.isNotEmpty && paid)

@@ -4,8 +4,9 @@
 // of four with Copy; buying from Airtime, data and bills in the flows
 // people know from their banks' apps (airtime: the number picks its
 // network, a network tapped, Saved and My number, quick amounts within the
-// range; data: plans by how long they last; electricity: the meter checked,
-// a saved meter filling the company, type and number; TV: Renew the
+// range; data: plans by how long they last; electricity: the meter's side
+// said, then the meter checked on it (iswallet: a side is its company's
+// plan), a saved meter filling the company and number; TV: Renew the
 // bouquet it is on), the purchase's body checked; a kind with nothing to
 // buy just now said in words; and the server's no_provider, which_biller
 // and which_product answers.
@@ -57,9 +58,9 @@ Map<String, dynamic> billPayment(
   String? address,
   String status = 'prepared',
   String? token,
-  String? units,
   bool hasToken = false,
   String? guess,
+  int? feeQuote,
 }) => {
   'id': id,
   'kind': 'bill',
@@ -79,7 +80,7 @@ Map<String, dynamic> billPayment(
   'status': status,
   'reason': null,
   'fee_kobo': status == 'paid' ? 10000 : null,
-  'fee_quote_kobo': 10000,
+  'fee_quote_kobo': feeQuote,
   'balance_kobo': 25000000,
   'run_id': null,
   'started_from': 'tools',
@@ -100,8 +101,10 @@ Map<String, dynamic> billPayment(
     'product': product,
     'meter_type': meterType,
     'network_guess': guess,
-    'units': units,
+    'units': null,
     'has_token': hasToken,
+    'fee_on_top': category == 'electricity' || category == 'tv',
+    'requires_validation': true,
     'address': ?address,
     'token': ?token,
   },
@@ -127,7 +130,7 @@ Map<String, dynamic> light(String id, {String status = 'prepared', String? token
   status: status,
   hasToken: status == 'paid',
   token: token,
-  units: status == 'paid' ? '44.4 kWh' : null,
+  feeQuote: 10000,
 );
 
 Map<String, dynamic> tv(String id) => billPayment(
@@ -151,15 +154,20 @@ const networkPrefixes = {
   '9mobile': ['0809', '0817', '0818', '0909'],
 };
 
-Map<String, dynamic> biller(String id, String name, String category, {String field = 'phone', bool fixed = false, List<String>? meterTypes, int min = 5000, int max = 5000000}) => {
+/// A biller as the server answers it on iswallet: no most, Taskiem's
+/// least (₦100) for those bought by amount, the provider's fee on top for
+/// electricity and TV.
+Map<String, dynamic> biller(String id, String name, String category, {String field = 'phone', bool fixed = false, List<String>? meterTypes, int min = 10000, int max = 0, String? label}) => {
   'id': id,
   'name': name,
   'short_name': name,
   'category': category,
   'customer_field': field,
-  'min_amount_kobo': min,
+  'min_amount_kobo': fixed ? 0 : min,
   'max_amount_kobo': max,
   'fixed_price': fixed,
+  'fee_on_top': category == 'electricity' || category == 'tv',
+  'customer_ref_label': ?label,
   'meter_types': ?meterTypes,
   'prefixes': ?(category == 'airtime' || category == 'data' ? networkPrefixes[name] : null),
 };
@@ -179,8 +187,8 @@ List<Map<String, dynamic>> _plans(String id) => [
 ];
 
 final _discos = [
-  biller('ikeja-electric', 'Ikeja Electric', 'electricity', field: 'meter_number', meterTypes: ['prepaid', 'postpaid'], min: 100000, max: 50000000),
-  biller('eko-electric', 'Eko Electric', 'electricity', field: 'meter_number', meterTypes: ['prepaid', 'postpaid'], min: 100000, max: 50000000),
+  biller('ikeja-electric', 'Ikeja Electric', 'electricity', field: 'meter_number', label: 'Meter number'),
+  biller('eko-electric', 'Eko Electric', 'electricity', field: 'meter_number', label: 'Meter number'),
 ];
 final _tvs = [biller('dstv', 'DStv', 'tv', field: 'smartcard_number', fixed: true), biller('gotv', 'GOtv', 'tv', field: 'smartcard_number', fixed: true)];
 final _bouquets = [
@@ -323,7 +331,8 @@ void main() {
       expect(find.text('Ready to buy'), findsOneWidget);
       expect(find.text('₦500 MTN airtime'), findsOneWidget);
       expect(find.text('MTN ••4567'), findsOneWidget);
-      expect(find.text('₦500 + ₦100 fee'), findsOneWidget);
+      // Airtime is face value: no fee.
+      expect(find.text('No fee'), findsOneWidget);
       expect(find.bySemanticsLabel('Check and pay'), findsOneWidget);
       // No Smarto's Change on a purchase.
       expect(find.textContaining('Change'), findsNothing);
@@ -346,7 +355,7 @@ void main() {
       expect(find.text('₦10,000 Ikeja Electric prepaid'), findsOneWidget);
       expect(find.text('ADEYEMI STORES'), findsOneWidget);
       expect(find.text('Meter ••5678 · 12 Allen Avenue, Ikeja'), findsOneWidget);
-      expect(find.text('₦10,000 + ₦100 fee'), findsOneWidget);
+      expect(find.text("₦10,000 + ₦100 provider's fee"), findsOneWidget);
       await snap(t, 'bill-card');
       await looks(t, 'bill-card');
       // Check and pay opens its Confirm: what is bought, the name found.
@@ -374,7 +383,7 @@ void main() {
     });
   });
 
-  testWidgets('the token: in groups of four, with its units, and Copy', (t) async {
+  testWidgets('the token: in groups of four, and Copy (iswallet says no units)', (t) async {
     phone(t, height: 844);
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -386,7 +395,8 @@ void main() {
     api.routes['GET /v1/payments/b5'] = (_) => {'payment': light('b5', status: 'paid', token: '1234-5678-9012-3456-7890')};
     await card(t, api, 'b5', status: 'paid');
     expect(find.text('1234 5678 9012 3456 7890'), findsOneWidget);
-    expect(find.text('Token for the meter · 44.4 kWh'), findsOneWidget);
+    expect(find.text('Token for the meter'), findsOneWidget);
+    expect(find.textContaining('kWh'), findsNothing);
     expect(find.text('Fee ₦100'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Copy the token'));
     expect(copied, '12345678901234567890');
@@ -564,10 +574,10 @@ void main() {
       final b = jsonDecode(r.body) as Map<String, dynamic>;
       if (b['customer'] != '45012345678') return {'valid': false};
       if (b['meter_type'] == 'postpaid') return {'valid': false};
-      return {'valid': true, 'customer_name': 'ADEYEMI STORES', 'address': '12 Allen Avenue, Ikeja', 'meter_type': 'prepaid', 'min_amount_kobo': 100000};
+      return {'valid': true, 'customer_name': 'ADEYEMI STORES', 'address': '12 Allen Avenue, Ikeja', 'meter_type': 'prepaid', 'product_code': 'ikeja-electric-prepaid'};
     }
 
-    testWidgets('the meter checked and its name shown; a quick amount', (t) async {
+    testWidgets('the side said, the meter checked on it and its name shown; a quick amount', (t) async {
       phone(t, height: 844);
       final api = _Api();
       api.routes['GET /v1/bills/billers'] = (r) => {'billers': _discos};
@@ -578,19 +588,28 @@ void main() {
       await press(t, find.text('Ikeja Electric'));
       expect(find.text('Prepaid'), findsOneWidget);
       expect(find.text('Postpaid'), findsOneWidget);
-      await t.enterText(boxes().at(0), '45099999999');
-      await settle(t);
-      expect(find.textContaining('No meter with that number at Ikeja Electric'), findsOneWidget);
+      // Labelled as the biller calls it.
+      expect(find.text('Meter number'), findsOneWidget);
       await t.enterText(boxes().at(0), '45012345678');
       await settle(t);
-      // The type is the biller's to say until one is tapped.
-      expect(api.sent('POST', '/v1/bills/validate').last, {'biller_id': 'ikeja-electric', 'customer': '45012345678'});
+      // A meter's side is its company's plan: nothing is checked before it
+      // is said, never one side and then the other.
+      expect(api.sent('POST', '/v1/bills/validate'), isEmpty);
+      await press(t, find.text('Postpaid'));
+      expect(api.sent('POST', '/v1/bills/validate').last, {'biller_id': 'ikeja-electric', 'category': 'electricity', 'customer': '45012345678', 'meter_type': 'postpaid'});
+      expect(find.textContaining("We couldn't find that number with Ikeja Electric"), findsOneWidget);
+      await press(t, find.text('Prepaid'));
+      expect(api.sent('POST', '/v1/bills/validate').last, {'biller_id': 'ikeja-electric', 'category': 'electricity', 'customer': '45012345678', 'meter_type': 'prepaid'});
       expect(find.text('ADEYEMI STORES'), findsOneWidget);
       expect(find.text('12 Allen Avenue, Ikeja'), findsOneWidget);
-      // ₦1,000 to ₦500,000: all five offered.
+      // From ₦100, no most: all five offered.
       for (final a in ['₦1,000', '₦2,000', '₦5,000', '₦10,000', '₦20,000']) {
         expect(find.bySemanticsLabel(a), findsOneWidget, reason: a);
       }
+      // Whole naira only.
+      await t.enterText(boxes().at(1), '1000.50');
+      await settle(t);
+      expect(find.text('Bills are bought in whole naira, like 500 or 1,000.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('₦10,000'));
       await snap(t, 'bills-electricity');
       await looks(t, 'bills-electricity');
@@ -603,7 +622,7 @@ void main() {
       await drain(t);
     });
 
-    testWidgets('a saved meter fills the company, the type and the number', (t) async {
+    testWidgets('a saved meter fills the company and the number; its side said', (t) async {
       phone(t, height: 844);
       final api = _Api();
       api.saved = SavedStub(
@@ -611,8 +630,8 @@ void main() {
       );
       api.routes['GET /v1/bills/billers'] = (r) => {
         'billers': [
-          biller('eko-electric', 'Eko Electric', 'electricity', field: 'meter_number', meterTypes: ['postpaid', 'prepaid'], min: 100000, max: 50000000),
-          biller('ikeja-electric', 'Ikeja Electric', 'electricity', field: 'meter_number', meterTypes: ['postpaid', 'prepaid'], min: 100000, max: 50000000),
+          biller('eko-electric', 'Eko Electric', 'electricity', field: 'meter_number'),
+          biller('ikeja-electric', 'Ikeja Electric', 'electricity', field: 'meter_number'),
         ],
       };
       api.routes['POST /v1/bills/validate'] = check;
@@ -622,10 +641,11 @@ void main() {
       await press(t, find.text('The shop’s meter'));
       expect(find.text('Ikeja Electric'), findsOneWidget);
       expect(find.text('45012345678'), findsOneWidget);
+      // Not checked until its side is said.
+      expect(find.text('ADEYEMI STORES'), findsNothing);
+      expect(t.widget<TkChoiceChips<String>>(find.byType(TkChoiceChips<String>)).on, '');
+      await press(t, find.text('Prepaid'));
       expect(find.text('ADEYEMI STORES'), findsOneWidget);
-      // Postpaid is the biller's first, but the meter is prepaid.
-      final chips = t.widget<TkChoiceChips<String>>(find.byType(TkChoiceChips<String>));
-      expect(chips.on, 'prepaid');
       await t.enterText(boxes().at(1), '5000');
       await settle(t);
       await press(t, find.text('Continue'));

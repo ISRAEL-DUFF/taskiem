@@ -20370,7 +20370,7 @@ class Payment {
 /// meter's address and, once paid, a prepaid meter's token are given on the
 /// payment read alone (GET /v1/payments/{id}), to who may see it.
 class PaymentBill {
-  const PaymentBill({this.address, required this.biller, required this.billerId, required this.category, required this.customer, required this.customerField, this.customerName, required this.feeOnTop, required this.hasToken, this.meterType, this.networkGuess, this.product, this.productCode, required this.requiresValidation, this.token, this.units});
+  const PaymentBill({this.address, required this.biller, required this.billerId, required this.category, required this.customer, required this.customerField, this.customerName, this.feeOnTop, required this.hasToken, this.meterType, this.networkGuess, this.product, this.productCode, this.requiresValidation, this.token, this.units});
 
   /// A meter's address, as the company has it
   final String? address;
@@ -20384,7 +20384,7 @@ class PaymentBill {
   final Object? customerName;
   /// The provider takes its fee on top of the amount (electricity and TV); the
   /// payment's fee_quote_kobo is it when known
-  final bool feeOnTop;
+  final bool? feeOnTop;
   final bool hasToken;
   final Object? meterType;
   /// A phone's network as its prefix shows it, when the network bought on was
@@ -20394,7 +20394,7 @@ class PaymentBill {
   final Object? product;
   final Object? productCode;
   /// The biller checks the customer before it is paid
-  final bool requiresValidation;
+  final bool? requiresValidation;
   /// A prepaid meter's token, once paid
   final String? token;
   /// What a prepaid token buys (45.2 kWh), once paid, on rails that say it
@@ -20409,13 +20409,13 @@ class PaymentBill {
         customer: j['customer'] as String,
         customerField: j['customer_field'] as String,
         customerName: j['customer_name'],
-        feeOnTop: j['fee_on_top'] as bool,
+        feeOnTop: j['fee_on_top'] == null ? null : j['fee_on_top'] as bool,
         hasToken: j['has_token'] as bool,
         meterType: j['meter_type'],
         networkGuess: j['network_guess'],
         product: j['product'],
         productCode: j['product_code'],
-        requiresValidation: j['requires_validation'] as bool,
+        requiresValidation: j['requires_validation'] == null ? null : j['requires_validation'] as bool,
         token: j['token'] == null ? null : j['token'] as String,
         units: j['units'],
       );
@@ -20428,13 +20428,13 @@ class PaymentBill {
         'customer': customer,
         'customer_field': customerField,
         'customer_name': ?customerName,
-        'fee_on_top': feeOnTop,
+        'fee_on_top': ?feeOnTop,
         'has_token': hasToken,
         'meter_type': ?meterType,
         'network_guess': ?networkGuess,
         'product': ?product,
         'product_code': ?productCode,
-        'requires_validation': requiresValidation,
+        'requires_validation': ?requiresValidation,
         'token': ?token,
         'units': ?units,
       };
@@ -21247,7 +21247,7 @@ class ListBillBillersResponse {
 }
 
 class BillBiller {
-  const BillBiller({required this.category, required this.customerField, this.customerRefLabel, this.feeKobo, required this.feeOnTop, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, this.prefixes, this.requiresValidation, required this.shortName});
+  const BillBiller({required this.category, required this.customerField, this.customerRefLabel, this.feeKobo, this.feeOnTop, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, this.prefixes, this.requiresValidation, required this.shortName});
 
   final String category;
   final String customerField;
@@ -21258,7 +21258,7 @@ class BillBiller {
   final int? feeKobo;
   /// The provider takes a fee on top of the amount (electricity and TV), known
   /// or not
-  final bool feeOnTop;
+  final bool? feeOnTop;
   /// Bought by product (a data plan, a bouquet) at its price
   final bool fixedPrice;
   final String id;
@@ -21279,7 +21279,7 @@ class BillBiller {
         customerField: j['customer_field'] as String,
         customerRefLabel: j['customer_ref_label'] == null ? null : j['customer_ref_label'] as String,
         feeKobo: j['fee_kobo'] == null ? null : (j['fee_kobo'] as num).toInt(),
-        feeOnTop: j['fee_on_top'] as bool,
+        feeOnTop: j['fee_on_top'] == null ? null : j['fee_on_top'] as bool,
         fixedPrice: j['fixed_price'] as bool,
         id: j['id'] as String,
         maxAmountKobo: (j['max_amount_kobo'] as num).toInt(),
@@ -21296,7 +21296,7 @@ class BillBiller {
         'customer_field': customerField,
         'customer_ref_label': ?customerRefLabel,
         'fee_kobo': ?feeKobo,
-        'fee_on_top': feeOnTop,
+        'fee_on_top': ?feeOnTop,
         'fixed_price': fixedPrice,
         'id': id,
         'max_amount_kobo': maxAmountKobo,
