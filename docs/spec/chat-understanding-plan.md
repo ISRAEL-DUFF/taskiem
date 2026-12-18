@@ -119,9 +119,16 @@ The model is told plainly that the window is earlier messages, for meaning only 
 
 **Tests.** The suite's they-paid case passes and its `open` comes off; new cases: "send her the balance" after "Ada owes 5,000"; "no, I meant Ade" changing what is waiting; a name only Taskiem said refused; a window cleared by cancel, by a Yes and by sign-out not given; a typed answer under a card in the app; WhatsApp and the app kept apart; masking across the window; the request's three parts and its cache marks.
 
-**For the founder to choose:**
-- **A.** The app's and WhatsApp's conversations kept apart (proposed), or one conversation per person across them?
-- **B.** In the app and on the web, the missing question asked in words under the card (proposed), or the card alone, with typed words still answering it?
+**Chosen (18 December 2026):** the app's and WhatsApp's conversations kept apart; in the app and on the web, the missing question asked in words under the card.
+
+**Built (18 December 2026), in PR #299:**
+- The card and the question under it (`modelPicked`), its values in words ("Someone paid: ispend, ₦17,000. Cash, or transfer?"); the tester's "They paid 17,000" now ends at "Record ₦17,000 from ispend in cash?". Under a card, an answer is a few words (at most 6) that fit the question (one of its choices, a value of its kind); anything else (a longer message, words that do not fit, a whole command) lets the question go and is read as a new message, the model told what was waiting, so "who owes me" there is Who owes you, not "that doesn't look like an amount".
+- The window (`api/chat_window.go`): read from `chat_history` as designed; Taskiem's buttons given by their titles, a card as what it was; the business's name before a chat app's words left out. Masked with the message (`maskWithEarlier`). What is waiting given in words (`waitingWords`).
+- The request in three parts (`understand.RequestFor`): the rules (with what the earlier messages are for) and the person's commands, both kept by the provider; then the tools, the earlier messages, what is waiting, Taskiem's own reading of the message (moved out of the commands, so they stay the same) and the message.
+- Grounding (`groundEarlier`): a value the message does not hold is looked for in the person's own earlier words only; one found there is logged as leaning. Every change is already read back (PR 1), so leaning changes nothing else yet.
+- Cleared (`chat_windows`, migration 01524): cancel or stop; Yes or No to something waiting; signing out (this business) and "sign out everywhere" (every business); 15 minutes.
+- Other languages: the window is given wherever the model is asked (after the commands there, as before).
+- Tests: the suite (21 cases, all passing with the model's answers: a value from the person's earlier words, never a number only Taskiem said, cleared by cancel and by a No; the question under a card answered, and let go); the app's and WhatsApp's windows apart, and signing out (`TestChatWindowIsTheChannelsOwn`); the request's parts (`TestRequestWithTheConversation`).
 
 ### PR 3: measured, and kept right (about a day, then ongoing)
 

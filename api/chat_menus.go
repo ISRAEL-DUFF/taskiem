@@ -82,6 +82,10 @@ type chatSteps struct {
 	// is the name offered for it.
 	Paste  bool   `json:"paste,omitempty"`
 	SaveAs string `json:"save_as,omitempty"`
+	// Card: asked under an action's card in the app or on the web (the
+	// model's pick with a value missing): a short answer answers it; a
+	// longer message is a new one, the model told what was waiting.
+	Card bool `json:"card,omitempty"`
 }
 
 // cards reports whether the conversation draws menus as cards: the
@@ -545,6 +549,17 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 		}
 	}
 	v := strings.TrimSpace(text)
+	// Asked under a card: a message of more than a few words, or a whole
+	// command, is a new message, not this answer; the model is told what
+	// was waiting, so a long answer is still read as one
+	// (chat-understanding-plan.md, PR 2).
+	if st.Card && (len(strings.Fields(v)) > cardAnswerWords || !answerFits(fl, st.Offered, v) || s.wholeCommand(ctx, c, v)) {
+		c.waitingWas = s.waitingWords(c)
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return err
+		}
+		return s.waCommand(ctx, c)
+	}
 	// A payment typed whole ("send 22k to 9128940507 moniepoint"), or
 	// account details sent again, while a question waits: the questions
 	// let go, and it is read as itself.
@@ -629,6 +644,34 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	st.Values[fl.Key], st.Tries = v, 0
 	return s.stepsNext(ctx, c, a, st, "")
 }
+
+// answerFits reports whether words could answer a question of the field:
+// one of its choices (or a choice's number), else a value of its kind.
+// Under a card, words that do not fit are a new message (stepsAnswer).
+func answerFits(fl chatField, offered []string, v string) bool {
+	if n, err := strconv.Atoi(strings.Trim(v, " #.")); err == nil && n >= 1 && n <= len(offered) {
+		return true
+	}
+	if strings.EqualFold(v, "skip") && fl.Optional {
+		return true
+	}
+	if fl.Kind == "choice" && len(fl.Choices) > 0 {
+		return slices.ContainsFunc(fl.Choices, func(ch string) bool { return strings.EqualFold(ch, v) })
+	}
+	if ref, _, ok := strings.Cut(v, refSep); ok && (fl.Kind == "order" || fl.Kind == "booking") {
+		v = strings.TrimSpace(ref)
+	}
+	if fl.Kind == "money" {
+		if amount, _, ok := strings.Cut(v, " for "); ok {
+			v = strings.TrimSpace(amount)
+		}
+	}
+	return v != "" && stepsCheck(fl.Kind, v) == ""
+}
+
+// cardAnswerWords is the most words an answer to a question asked under a
+// card has: "0803 111 2222", "cash", "for the diesel generator".
+const cardAnswerWords = 6
 
 // stepsWrong asks again with why, at most twice, then leaves it.
 func (s *Server) stepsWrong(ctx context.Context, c *chat, a chatAction, st *chatSteps, why string) error {

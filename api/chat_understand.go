@@ -14,6 +14,7 @@ package api
 // never confirms: yes, no, cancel and a button's own words are refused.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,6 +45,61 @@ import (
 // placeholder.
 func maskForModel(text string) understanding.Masked {
 	return understanding.Read(text, understanding.Options{}).Mask()
+}
+
+// groundEarlier checks the values the message did not hold (refused)
+// against the person's own earlier words: each found there is taken
+// (leaned), the rest stay refused. Values already taken are kept.
+func (s *Server) groundEarlier(ctx context.Context, c *chat, words string, a chatAction, given, values map[string]string, refused []string) (
+	out map[string]string, still, leaned []string) {
+	out = values
+	if out == nil {
+		out = map[string]string{}
+	}
+	if strings.TrimSpace(words) == "" {
+		return out, refused, nil
+	}
+	again := map[string]string{}
+	for _, k := range refused {
+		if v := given[k]; v != "" {
+			again[k] = v
+		}
+	}
+	known := s.chatKnown(ctx, c, knownKindsFor([]chatAction{a}))
+	got, _ := groundValues(understanding.Read(words, understanding.Options{Known: known}), a, again, known)
+	for _, k := range refused {
+		if v, ok := got[k]; ok && again[k] != "" {
+			out[k] = v
+			leaned = append(leaned, k)
+			continue
+		}
+		still = append(still, k)
+	}
+	return out, still, leaned
+}
+
+// earlierSep stands between the earlier messages and the message while
+// they are masked together: no reader takes it for anything.
+const earlierSep = "\n§§§\n"
+
+// maskWithEarlier masks the earlier messages and the message under one
+// mask (chat-understanding-plan.md, PR 2): each number has one placeholder
+// wherever it is, and one the model copies from an earlier message comes
+// back as written. It answers the message's mask, whose Text is the
+// message alone, and the earlier messages masked.
+func maskWithEarlier(earlier, text string) (understanding.Masked, string) {
+	if strings.TrimSpace(earlier) == "" || strings.Contains(earlier+text, strings.TrimSpace(earlierSep)) {
+		return maskForModel(text), ""
+	}
+	m := maskForModel(earlier + earlierSep + text)
+	before, after, ok := strings.Cut(m.Text, earlierSep)
+	if !ok {
+		// The separator did not come through the reader whole: the message
+		// alone, as before.
+		return maskForModel(text), ""
+	}
+	m.Text = after
+	return m, before
 }
 
 // unmaskResult puts the digits back where the model's answer copies a
@@ -240,23 +296,30 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
+	// The conversation before it, this channel's (chat_window.go): the
+	// earlier messages and what is waiting, given for meaning only.
+	window := s.chatWindow(ctx, c)
+	earlier := windowWords(window)
 	// The model reads the message with its numbers hidden; what it gives
-	// back is read against the message as written. The engine's reading of
-	// it, put with the commands, is hidden under the same placeholders.
-	masked := maskForModel(text)
-	commands := s.modelCatalogue(ctx, c) + masked.Hide(engineHint(c.engine))
+	// back is read against the message as written. The earlier messages
+	// are hidden under the same mask, so a number from them comes back as
+	// written; the engine's reading too.
+	masked, maskedEarlier := maskWithEarlier(earlier, text)
+	hint := masked.Hide(engineHint(c.engine))
 	if c.engine == nil || c.engine.Action == "" {
-		commands += accountHint(masked, text)
+		hint += accountHint(masked, text)
 	}
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
-	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, tools, info, 0).Estimate(), chatAIReservation)
+	in := understand.Input{Text: masked.Text, Commands: s.modelCatalogue(ctx, c), Tools: tools, Lang: info, Earlier: maskedEarlier,
+		Waiting: masked.Hide(cmp.Or(s.waitingWords(c), c.waitingWas)), Hint: hint}
+	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.RequestFor(in, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return false, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
-	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, tools, info)
+	res, resp, err := (&understand.Helper{Provider: model}).UnderstandIn(ctx, in)
 	res, unmasked := unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
@@ -288,7 +351,18 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 			// engine (chat_engine.go): one it does not hold is asked for.
 			a, _ := chatActionByID(res.ID)
 			var refused []string
+			given := res.Values
 			res.Values, refused = s.groundModel(ctx, c, text, a, res.Values)
+			// Not in the message: the person's own earlier words in the
+			// window may hold it ("ispend", then "They paid 17,000"),
+			// never Taskiem's (chat-understanding-plan.md, PR 2).
+			if len(refused) > 0 && len(window) > 0 {
+				var leaned []string
+				res.Values, refused, leaned = s.groundEarlier(ctx, c, personWords(window), a, given, res.Values, refused)
+				if len(leaned) > 0 {
+					s.Logger.Info("chat understanding: values from earlier in the conversation", "action", a.ID, "fields", leaned)
+				}
+			}
 			if len(refused) > 0 {
 				s.Logger.Info("chat understanding: the model's values not in the message", "action", a.ID, "fields", refused)
 			}
@@ -642,21 +716,19 @@ func (s *Server) modelPicked(ctx context.Context, c *chat, res understand.Result
 		return s.stepsDone(ctx, c, a, &chatSteps{Action: a.ID, Values: values})
 	}
 	// In the app and on the web: the action's row, picked and filled in,
-	// opens its form there (M4).
+	// opens its form there (M4); and under it the first question missing,
+	// in words, kept waiting as on WhatsApp, so typed words answer it
+	// (chat-understanding-plan.md, PR 2: "questions asked twice").
 	if c.cards() {
-		return s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
-			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))})
-	}
-	st := &chatSteps{Action: a.ID, Values: values}
-	before := ""
-	if len(values) > 0 {
-		var given []string
-		for _, f := range a.Fields {
-			if v := values[f.Key]; v != "" {
-				given = append(given, whatsapp.SafeText(v))
-			}
+		if err := s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
+			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))}); err != nil {
+			return err
 		}
-		before = c.t("menu.taken", "title", word(c.lang.Tag, titleWordID(a), a.Title), "values", strings.Join(given, ", "))
+	}
+	st := &chatSteps{Action: a.ID, Values: values, Card: c.cards()}
+	before := ""
+	if given := valuesInWords(a, values); given != "" {
+		before = c.t("menu.taken", "title", word(c.lang.Tag, titleWordID(a), a.Title), "values", given)
 	}
 	return s.stepsNext(ctx, c, a, st, before)
 }

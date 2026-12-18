@@ -257,6 +257,9 @@ type chat struct {
 	// what it said when it could not help, said if nothing else does.
 	modelTried  bool
 	modelCannot string
+	// waitingWas is what was waiting when this message let it go (a long
+	// message under a card's question), for the model to be told.
+	waitingWas string
 	// typedSeen: the message was looked at as a typed command (chat_typed.go),
 	// once, whatever reads it again; unread: nothing read it as a command.
 	typedSeen, unread bool
@@ -998,7 +1001,14 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waPayrollReports(ctx, c, text); done || err != nil {
 		return err
 	}
+	// Something waiting for Yes or No, answered: the subject is closed, and
+	// what was said before is not given to the model again (chat_window.go).
+	if c.state == stateConfirming && (cmd == "yes" || cmd == "no") {
+		defer s.clearWindow(ctx, c)
+	}
 	if cmd == "cancel" || cmd == "stop" {
+		// Cancelled: the conversation starts afresh for the model too.
+		s.clearWindow(ctx, c)
 		if c.state == stateIdle {
 			return c.say(ctx, s, c.t("wa.nothing_to_cancel"))
 		}

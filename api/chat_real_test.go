@@ -69,6 +69,10 @@ type realWant struct {
 	Lacks []string `json:"lacks,omitempty"`
 	Kinds []string `json:"kinds,omitempty"`
 	Model *bool    `json:"model,omitempty"`
+	// EarlierHas and EarlierLacks: words the earlier messages given to the
+	// model must hold, and must not (PR 2, the conversation).
+	EarlierHas   []string `json:"earlier_has,omitempty"`
+	EarlierLacks []string `json:"earlier_lacks,omitempty"`
 }
 
 func loadRealCases(t *testing.T) []realCase {
@@ -118,6 +122,8 @@ type realWorld struct {
 type realFake struct {
 	turn  *realTurn
 	asked []string
+	// earlier is what the last request held as earlier messages.
+	earlier string
 }
 
 func (f *realFake) respond(req ai.Request) (*ai.Response, error) {
@@ -127,6 +133,10 @@ func (f *realFake) respond(req ai.Request) (*ai.Response, error) {
 		msg = p[i+len("<message>\n") : j]
 	}
 	f.asked = append(f.asked, msg)
+	f.earlier = ""
+	if i, j := strings.Index(p, "<earlier>\n"), strings.Index(p, "\n</earlier>"); i >= 0 && j > i {
+		f.earlier = p[i+len("<earlier>\n") : j]
+	}
 	m := f.turn.Model
 	if m == nil {
 		return &ai.Response{Text: `{"kind":"cannot","reply":"(no recorded answer)"}`}, nil
@@ -206,9 +216,20 @@ func (w *realWorld) send(t *testing.T, c *client, text string) realSaid {
 	return got
 }
 
-// check answers what a reply gets wrong, "" when nothing.
-func (want *realWant) check(got realSaid, asked bool) string {
+// check answers what a reply gets wrong, "" when nothing; earlier is
+// what the model was given as earlier messages.
+func (want *realWant) check(got realSaid, asked bool, earlier string) string {
 	var wrong []string
+	for _, h := range want.EarlierHas {
+		if !strings.Contains(earlier, h) {
+			wrong = append(wrong, fmt.Sprintf("earlier lacks %q (earlier %q)", h, earlier))
+		}
+	}
+	for _, l := range want.EarlierLacks {
+		if strings.Contains(earlier, l) {
+			wrong = append(wrong, fmt.Sprintf("earlier has %q", l))
+		}
+	}
 	for _, h := range want.Has {
 		if !strings.Contains(got.words, h) {
 			wrong = append(wrong, fmt.Sprintf("lacks %q", h))
@@ -278,7 +299,11 @@ func TestChatRealMessages(t *testing.T) {
 						continue
 					}
 					checked = true
-					if w := want.check(got, w.model != nil && len(w.model.asked) > asked); w != "" {
+					earlier := ""
+					if w.model != nil && len(w.model.asked) > asked {
+						earlier = w.model.earlier
+					}
+					if w := want.check(got, w.model != nil && len(w.model.asked) > asked, earlier); w != "" {
 						wrong = append(wrong, fmt.Sprintf("turn %d %q: %s; got %q", n+1, turn.Say, w, got.words))
 					}
 				}
@@ -330,5 +355,44 @@ func TestChatYourInvoicesCountsThemAll(t *testing.T) {
 	lines := strings.Split(got, "\n")
 	if len(lines) < 3 || !strings.Contains(lines[1], "Customer 7") || !strings.Contains(lines[1], "late") || !strings.Contains(lines[2], "Customer 3") {
 		t.Fatalf("the late first: %q", got)
+	}
+}
+
+// The conversation given to the model is the channel's own: what was said
+// in the app is never given with a WhatsApp message, and the other way
+// round; signing out clears it (chat-understanding-plan.md, PR 2, chosen
+// 18 December 2026).
+func TestChatWindowIsTheChannelsOwn(t *testing.T) {
+	w := newRealWorld(t, true)
+	w.model.turn = &realTurn{}
+	owner := addMember(t, w.world, w.owner, "window-admin", "admin")
+	const on = "+2348010000941"
+	w.bind(t, owner, on)
+	w.send(t, owner, "the generator took 12,000 diesel this morning")
+	w.waWorld.say(t, on, "our shop sign fell down in the rain today")
+
+	asked := func(say func()) string {
+		t.Helper()
+		n := len(w.model.asked)
+		say()
+		if len(w.model.asked) == n {
+			t.Fatal("the model was not asked")
+		}
+		return w.model.earlier
+	}
+	web := asked(func() { w.send(t, owner, "record that as money spent please") })
+	if !strings.Contains(web, "generator took 12,000 diesel") || strings.Contains(web, "shop sign") {
+		t.Fatalf("the app's: %q", web)
+	}
+	wa := asked(func() { w.waWorld.say(t, on, "record that as money spent please") })
+	if !strings.Contains(wa, "shop sign fell down") || strings.Contains(wa, "generator") {
+		t.Fatalf("WhatsApp's: %q", wa)
+	}
+
+	// Signed out, then in again: nothing said before is given.
+	owner.must(204, "POST", "/v1/auth/logout", nil)
+	again := w.login(t, "window-admin@acme.test", pw)
+	if got := asked(func() { w.send(t, again, "record that as money spent please") }); got != "" {
+		t.Fatalf("after signing out: %q", got)
 	}
 }

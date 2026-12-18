@@ -617,10 +617,14 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			if _, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok)); err != nil {
 				return err
 			}
-			// Signed out: the orders they were on are let go (busy day).
+			// Signed out: the orders they were on are let go (busy day), and
+			// the chat's conversation is not given to the model again
+			// (chat_window.go).
 			if p.UserID != uuid.Nil {
-				_, err := orderqueue.ReleaseAllTx(r.Context(), tx, p.TenantID, p.UserID)
-				return err
+				if _, err := orderqueue.ReleaseAllTx(r.Context(), tx, p.TenantID, p.UserID); err != nil {
+					return err
+				}
+				return clearWindowsTx(r.Context(), tx, p.TenantID, p.UserID)
 			}
 			return nil
 		})
