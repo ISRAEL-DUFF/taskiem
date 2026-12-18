@@ -1717,7 +1717,7 @@ func (o *Orders) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference
 		return nil, fmt.Errorf("%w: no text", sender.ErrInvalid)
 	}
 	var channels []string
-	overAllowance := false
+	overAllowance, smsFallback := false, false
 	var trade, chat *Order
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		ord, err := o.GetOrder(ctx, tx, tenant, reference)
@@ -1755,29 +1755,46 @@ func (o *Orders) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference
 			}
 			text = strings.ReplaceAll(text, "{link}", link)
 		}
-		if ord.Customer.Phone != "" {
-			queued, err := o.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeConfirmation,
-				To: ord.Customer.Phone, SenderName: c.Name, Text: smsText(c.Name, text), Key: key + ":sms"})
-			switch {
-			case errors.Is(err, sender.ErrAllowance):
-				overAllowance = true // the email, if any, still goes
-			case err != nil:
-				return err
-			case queued:
-				channels = append(channels, "sms")
-			}
-		}
+		// Email first, SMS only if the email fails: an SMS to one who gave
+		// an email too is held, standing in for it, and sent only if the
+		// email's attempt fails (sender.Message.FallbackFor). An email that
+		// cannot be queued (a bad address, too many to it) leaves the SMS
+		// to go at once.
+		emailKey, emailed := key+":email", false
 		if ord.Customer.Email != "" {
 			if subject == "" {
 				subject = c.Name + ": " + reference
 			}
 			queued, err := o.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.Email, Purpose: sender.PurposeConfirmation,
-				To: ord.Customer.Email, SenderName: c.Name, Subject: subject, Text: text, Key: key + ":email"})
-			if err != nil {
+				To: ord.Customer.Email, SenderName: c.Name, Subject: subject, Text: text, Key: emailKey})
+			switch {
+			case errors.Is(err, sender.ErrInvalid), errors.Is(err, sender.ErrRecipientLimit):
+				o.log().Warn("storefront: an email to a customer was not queued; the SMS goes", "reference", reference, "err", err)
+			case err != nil:
 				return err
+			default:
+				emailed = true
+				if queued {
+					channels = append(channels, "email")
+				}
 			}
-			if queued {
-				channels = append(channels, "email")
+		}
+		if ord.Customer.Phone != "" {
+			m := sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeConfirmation,
+				To: ord.Customer.Phone, SenderName: c.Name, Text: smsText(c.Name, text), Key: key + ":sms"}
+			if emailed {
+				m.FallbackFor = emailKey
+			}
+			queued, err := o.Messages.Enqueue(ctx, tx, m)
+			switch {
+			case errors.Is(err, sender.ErrAllowance):
+				overAllowance = true // the email, if any, still goes
+			case err != nil:
+				return err
+			case queued && emailed:
+				smsFallback = true
+			case queued:
+				channels = append(channels, "sms")
 			}
 		}
 		return nil
@@ -1812,6 +1829,9 @@ func (o *Orders) NotifyCustomer(ctx context.Context, tenant uuid.UUID, reference
 	out := map[string]any{"reference": reference, "queued": channels}
 	if overAllowance {
 		out["sms_over_allowance"] = true
+	}
+	if smsFallback {
+		out["sms_if_email_fails"] = true
 	}
 	return out, err
 }

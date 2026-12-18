@@ -232,15 +232,35 @@ func (w *Worker) record(ctx context.Context, tenant uuid.UUID, c claimed, o outc
 	return db.InTenantTx(ctx, w.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if o.retry {
 			wait := backoff[min(c.attempts, len(backoff))-1]
-			_, err := tx.Exec(ctx, `UPDATE platform_messages SET next_attempt_at = now() + $3::interval, last_error = $4
-				WHERE tenant_id = $1 AND id = $2`, tenant, c.id, wait.String(), errText)
+			if _, err := tx.Exec(ctx, `UPDATE platform_messages SET next_attempt_at = now() + $3::interval, last_error = $4
+				WHERE tenant_id = $1 AND id = $2`, tenant, c.id, wait.String(), errText); err != nil {
+				return err
+			}
+			return w.settleStandIns(ctx, tx, tenant, c.id, false)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE platform_messages SET status = $3, provider = NULLIF($4, ''), provider_ref = NULLIF($5, ''),
+			segments = NULLIF($6, 0), last_error = NULLIF($7, ''), finished_at = now(), recipient = NULL, body = NULL
+			WHERE tenant_id = $1 AND id = $2`, tenant, c.id, o.status, o.provider, o.ref, o.segments, errText); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE platform_messages SET status = $3, provider = NULLIF($4, ''), provider_ref = NULLIF($5, ''),
-			segments = NULLIF($6, 0), last_error = NULLIF($7, ''), finished_at = now(), recipient = NULL, body = NULL
-			WHERE tenant_id = $1 AND id = $2`, tenant, c.id, o.status, o.provider, o.ref, o.segments, errText)
-		return err
+		return w.settleStandIns(ctx, tx, tenant, c.id, o.status == "sent")
 	})
+}
+
+// settleStandIns settles the messages held to stand in for one just tried
+// (Message.FallbackFor): dropped when it was sent, released to be sent at
+// once when its attempt failed, whatever its own retries do later (an
+// email retried for hours would bring a payment link too late). One that
+// may have gone (unknown) releases them too: told twice beats never.
+func (w *Worker) settleStandIns(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, sent bool) error {
+	if sent {
+		_, err := tx.Exec(ctx, `UPDATE platform_messages SET status = 'dropped', last_error = 'not needed: the message it stood in for was sent',
+			finished_at = now(), recipient = NULL, body = NULL WHERE tenant_id = $1 AND fallback_for = $2 AND status = 'held'`, tenant, id)
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE platform_messages SET status = 'pending', next_attempt_at = now()
+		WHERE tenant_id = $1 AND fallback_for = $2 AND status = 'held'`, tenant, id)
+	return err
 }
 
 func (w *Worker) limiter(provider string) *rate.Limiter {

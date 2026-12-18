@@ -81,6 +81,11 @@ type Message struct {
 	// ExpiresAt drops the message if it could not be sent by then. Codes
 	// default to CodeTTL from now.
 	ExpiresAt time.Time
+	// FallbackFor is the key of a message queued before (its email) that
+	// this one stands in for: it is held, sent only if that one's attempt
+	// fails, and dropped, costing nothing, when it is sent. Queued as
+	// usual when that one already failed; not queued when it was sent.
+	FallbackFor string
 }
 
 // Queue validates and queues messages.
@@ -117,6 +122,22 @@ func (q *Queue) Enqueue(ctx context.Context, tx pgx.Tx, m Message) (bool, error)
 	if exists {
 		return false, nil
 	}
+	status, fallbackFor := "pending", (*uuid.UUID)(nil)
+	if m.FallbackFor != "" {
+		var first uuid.UUID
+		var firstStatus string
+		err := tx.QueryRow(ctx, `SELECT id, status FROM platform_messages WHERE tenant_id = $1 AND dedup_key = $2`, m.Tenant, m.FallbackFor).Scan(&first, &firstStatus)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			// Nothing to stand in for: sent as any message.
+		case err != nil:
+			return false, err
+		case firstStatus == "sent":
+			return false, nil
+		case firstStatus == "pending":
+			status, fallbackFor = "held", &first
+		}
+	}
 	if m.Channel == SMS && m.Purpose != PurposeCode && q.Allowance != nil {
 		allowed, err := q.Allowance(ctx, m.Tenant)
 		if err != nil {
@@ -126,7 +147,9 @@ func (q *Queue) Enqueue(ctx context.Context, tx pgx.Tx, m Message) (bool, error)
 			var used int64
 			// Sign-in codes sent to its customers count too
 			// (customer_message_charges, docs/spec/taskiem-for-everyone.md §15).
+			// A stand-in dropped because its email went cost nothing.
 			if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND channel = 'sms'
+				AND NOT (status = 'dropped' AND fallback_for IS NOT NULL)
 				AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
 				+ (SELECT count(*) FROM customer_message_charges WHERE tenant_id = $1 AND channel = 'sms'
 				AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`, m.Tenant).Scan(&used); err != nil {
@@ -164,9 +187,9 @@ func (q *Queue) Enqueue(ctx context.Context, tx pgx.Tx, m Message) (bool, error)
 	if !m.ExpiresAt.IsZero() {
 		expires = &m.ExpiresAt
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO platform_messages (id, tenant_id, channel, purpose, dedup_key, subject_id, recipient, body, sender_name, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (tenant_id, dedup_key) DO NOTHING`,
-		uuid.Must(uuid.NewV7()), m.Tenant, m.Channel, m.Purpose, m.Key, subject, recipient, body, m.SenderName, expires)
+	tag, err := tx.Exec(ctx, `INSERT INTO platform_messages (id, tenant_id, channel, purpose, dedup_key, subject_id, recipient, body, sender_name, expires_at, status, fallback_for)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (tenant_id, dedup_key) DO NOTHING`,
+		uuid.Must(uuid.NewV7()), m.Tenant, m.Channel, m.Purpose, m.Key, subject, recipient, body, m.SenderName, expires, status, fallbackFor)
 	if err != nil {
 		return false, err
 	}

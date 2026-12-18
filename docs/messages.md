@@ -34,6 +34,16 @@ It is built and idle until something queues a message: the storefront and form m
 
 A process that stops halfway through a send leaves the message to be tried again after 10 minutes. That can send it twice, the price of never losing one.
 
+## Email first, SMS only if the email fails
+
+A storefront's customer who gave an email and a phone is told by email first (`storefront.Orders.NotifyCustomer`). The SMS is queued **held**, standing in for that email (`sender.Message.FallbackFor`, `platform_messages.fallback_for`, migration 01525):
+
+- the email is sent: the SMS is dropped, never sent, and costs none of the SMS allowance;
+- the email's attempt fails (retried later or not: the mail server not answering, email not set up, or refused for good): the SMS is released and goes on the next pass. It does not wait for the email's retries, which back off for hours, too late for a payment link; if a retried email gets through later, the customer has both;
+- an email address that cannot be queued (invalid, or too many to it): the SMS goes at once, as for a customer who gave only a phone.
+
+A bounce that comes back after the mail server took the email is not heard: nothing reads bounces yet.
+
 ## For operators
 
 | Variable | Default | |
