@@ -1,79 +1,108 @@
-# The chat's understanding: build plan (item 4)
+# The chat's understanding: build plan (item 4), model first
 
-The finishing touches' item 4 (`docs/spec/app-finishing-touches.md`), with 3c to 3f from the tester's report of 16 December 2026: simple requests misread, questions asked again, answers sent away to the web. Drafted 18 December 2026 from the code as it is on `main`; nothing here is built yet.
+The finishing touches' item 4 (`docs/spec/app-finishing-touches.md`), with 3c to 3f from the tester's report of 16 December 2026: simple requests misread, questions asked again, answers sent away to the web. Drafted 18 December 2026 from the code on `main`; **model first** chosen by the founder the same day: the model reads what people write in their own words, the rules check what it read and do the work. Nothing here is built yet.
+
+## The approach
+
+| A message that is… | Read by | Why |
+| --- | --- | --- |
+| a button, a menu row, a form, an answer to a question waiting, a number picking from a list | the chat as now | already exact |
+| a command in its own form ("invoice Ada 25,000 for rice", "show rice", "/stock", "@Dangote 10 bags of rice") | the command as now | exact, instant, free |
+| anything else typed in the person's own words | **the model first**, with the conversation so far; the rules check every value and do it | everyday words, any language, what was said before |
+| anything, when the model is not there (not on the plan, the budget spent, the provider down) | the rules alone, improved | the chat still works without it |
+
+What does not change: the model never does anything by itself. It answers with one of the person's actions and its values (or a question, or "Taskiem can't do that"); every value is checked against what the person wrote; anything that changes money or a record is read back for a Yes; a payment still needs the PIN or passkey.
 
 ## What is there today
 
-Taskiem's chat already has an understanding engine (`docs/spec/understanding.md`, `engine/understanding`): readers for money, names, banks, dates, places and things; **frames** per action; 27 actions it reads by their words (`chatIntents`, `api/chat_engine.go:199`); a model asked only when the rules are unsure, every value it gives checked against the message (`api/chat_understand.go`); and a corpus of 200 messages with a pass bar (`evals/understanding/chat/messages.jsonl`, `TestEngineChatCorpus` in `api/chat_engine_internal_test.go`).
+Most of what this needs is built (`docs/spec/understanding.md`, `docs/spec/chat-menus.md` §8):
 
-The misreads are not the engine being weak at reading. Three things in how a message gets to it:
+- **The model path** (`waUnderstand`, `api/chat_understand.go:176`; `engine/ai/understand`): the person's catalogue of actions and commands, their saved things' names and the business's tools sent with the message; numbers of eight digits or more masked before it leaves (`maskForModel`); a structured answer of six kinds (action with values, topic, command, ask, cannot, tool); the model's action and values checked (`knownToModel`, `groundModel`: a value not in the message is not used); within the plan's AI feature (`aiOnPlan`, `billing.FeatureAI`, set per plan by the operator), the business's monthly budget (`aiBudget`, `reserveAI`) and 30 an hour a chat (`understandPerHour`); each call recorded with its tokens and outcome, no words (`recordModelCall`, `ai_interactions`).
+- **The rules** (`engine/understanding`, `chatIntents` in `api/chat_engine.go:199`): readers for money, names, banks, dates, places and things, 27 actions by their words, and the checks the model's values go through (`Analysis.Check`).
+- **The corpus**: 200 messages for the rules (`evals/understanding/chat/messages.jsonl`, `TestEngineChatCorpus`), and the payments corpus with recorded model answers run offline in CI and with the real model nightly (`tools/aieval`, `.github/workflows/ai-eval.yml`).
 
-1. **The first command that claims a message wins, and the engine comes last.** A message goes through about sixty handlers in order (`waCommand`, `api/whatsapp_chat.go:934`): buttons, pending answers, then the idle commands, each a fixed form (`invoice …`, `show …`, anything with `@`…). Only a message no handler claimed reaches the engine (`:1563`), then the model (`:1568`). A handler that claims too much answers in its own terms, however wrong.
-2. **Some things people ask have no reading.** "Who owes me" is a fixed form (`whoOwesRe`, `api/chat_debtors.go:84`); the engine has no action for it, nor for listing invoices, nor for an order paid.
-3. **Nothing is remembered between messages** but one question waiting (`chat_sessions`, one row a chat, deleted when idle; `saveSession`, `api/whatsapp_chat.go:909`). In the app and on the web, an action read with a value missing becomes a menu card with the values in it, **and no question is kept**: the next words typed are read as a new message (`api/chat_understand.go:559-564`). The model is sent the message alone (`engine/ai/understand/understand.go:114`), never what was said before, except when it asked a question itself.
+What makes it misread now:
 
-And the corpus tests the engine alone (`engineRead`, one message), never the way a message is routed, so a message can pass it and still be taken by a handler before the engine sees it.
+1. **The model comes last.** A message goes through about sixty handlers first (`waCommand`, `api/whatsapp_chat.go:934`); only one no handler claimed reaches the rules (`:1563`) and then the model (`:1568`). A handler that claims too much answers in its own terms: any `@` is an order from a linked supplier (`api/whatsapp_purchases.go:362`), any "show …" is the shop's (`api/whatsapp_storefront.go:179`).
+2. **The model sees one message.** It is sent the message alone (`understand.Request`, `engine/ai/understand/understand.go:114`), never what was said before, except the one it asked about itself.
+3. **Nothing is remembered.** One question waiting at most (`chat_sessions`, deleted when idle). In the app and on the web, an action read with a value missing shows its card and **keeps no question** (`api/chat_understand.go:559-564`): the next words are read as new.
+4. **A guess is asked as a command**: "I think you mean: */invoices*. Shall I do it?" (`api/chat_understand.go:278`).
+5. **Some answers are a link**: "/invoices" and Your invoices answer with a page on the web (`api/chat_tool_requests.go:144`, `opensPage`).
+6. **Nothing tests a message the whole way**: the corpus reads messages with the rules alone, never through the chat's routing, and never with the model's answer.
 
 ## The tester's messages, traced
 
-| Message | What answered | Why (code) | What the engine reads if it got there |
+| Message | What answered | Why | Model first |
 | --- | --- | --- | --- |
-| "I want to issue an invoice of 1500 naira to @iSpend" | "You are not linked with iSpend…" | Any `@` goes to orders from a linked supplier: `waPurchaseCommand` → `waMentionOrder` (`api/whatsapp_purchases.go:362`, `api/mentions.go:268`), reached from the shop and stock commands before invoices | Nothing: `money.invoice` reads "invoice NAME AMOUNT" only, and iSpend (an email customer) is not among the names it knows (`api/chat_known.go` passes the book's customers only) |
-| "Show me the people owing me" | "Nothing in your catalogue is called me the people owing me" | "show me …" is the shop's (`waStockCommand` → `waShopCommand` → `waShopChange("show", …)`, `api/whatsapp_stock.go:104`, `api/whatsapp_storefront.go:179`) | `owe.add` with **who = "Show"**: a debt for someone called Show (not sure, so not done, but wrong) |
-| "I have a due invoice" | "I think you mean: */invoices*. Shall I do it?" | No command or engine reading; the model answered the command `/invoices` and the chat asks before any command it doesn't know to be harmless (`api/chat_understand.go:278`) | Nothing |
-| "/invoices" | A link to the web | The tools list answers every tool with its link (`waToolsCommand`, `api/chat_tool_requests.go:144`); the menu's Your invoices opens the page | (a command) |
-| "ispend paid 17,000" | "No one called ispend owes you" | Fixed in #296 (the book found no email customer) | Nothing (lower case, not a known name) |
-| "the order is paid" | "Can't mark an order paid; record a sale?" | No command or reading for an order paid: orders move only to ready, delivered, collected (`api/whatsapp_storefront.go:128`); the model named the nearest action, Record a sale | "mark order TK-A1B2C3 as paid" is read as **looking the order up**, sure (`orders.one`) |
-| "ispend", "They paid 17,000", "Their name is ispend" | The same questions again | In the app, the action's card was shown and nothing kept; each message read alone | Nothing for any of the three alone |
+| "I want to issue an invoice of 1500 naira to @iSpend" | "You are not linked with iSpend…" | `@` taken as a supplier order (`waMentionOrder`) | Not a command in its form: the model reads Send an invoice, iSpend, ₦1,500; checked; "Send iSpend an invoice for ₦1,500?" Yes |
+| "Show me the people owing me" | "Nothing in your catalogue is called me the people owing me" | "show …" taken by the shop; the rules read a debt for someone called "Show" | The model reads Who owes you; the card is shown at once |
+| "I have a due invoice" | "I think you mean: */invoices*. Shall I do it?" | the model's guess asked as a command | Your invoices, shown at once, in the chat |
+| "/invoices" | a link to the web | tools answer with links | Your invoices in the chat, with See all on the web |
+| "ispend", "They paid 17,000", "Their name is ispend" | the same questions again | nothing kept between messages | The model is given the conversation: ispend's payment of ₦17,000, read back for a Yes |
+| "the order is paid" | "record a sale?" | no action for an order paid | A new action, Mark an order paid, which the model can pick |
 
 ## The plan
 
-Two pull requests. The first is the test suite, the routing, the missing readings and how a guess is asked, with no new storage. The second is memory, after a short design agreed with you.
+Three pull requests.
 
-### PR 1: real messages pass (about two days)
+### PR 1: model first, and the suite that measures it (about two and a half days)
 
-**1. The real-message suite (first, so every fix is measured).** A test that sends messages through the chat exactly as the app does (`taskiemRun`, the whole of `waCommand`), to a test business with invoices, the debtor book, stock, purchases, a page, a linked supplier and a saved person, and checks the answer: which action it took (or none), what it changed (an invoice made, a debt recorded, nothing), and words the reply must or must not say. Cases can be several messages in turn ("ispend" / "They paid 17,000"). Kept in `evals/understanding/chat/real.jsonl`, run by `go test ./api` on every PR. It starts with every message from the testers' reports, a few variants of each (other wordings, Pidgin, lower case, with and without `@`), and the corpus's invoice and debt messages sent the whole way. A case known to fail is marked so, and the mark taken off as each fix lands; nothing is skipped. To say which handler claimed a message, the chat notes the handler's name on the message (for tests and the server's log, never the words).
+**1. The real-message suite, first.** Messages sent through the chat exactly as the app sends them (`taskiemRun`, the whole of `waCommand`), to a test business with invoices, the debtor book, stock, purchases, a page, a linked supplier and saved people, checking what was done (the action, what it changed: an invoice made, a debt recorded, nothing) and words the reply must or must not say. Cases can be several messages long. Kept in `evals/understanding/chat/real.jsonl`. It runs two ways, as the payments corpus does:
+- **with the model's recorded answers**, in `go test ./api` on every PR (no model needed: the answer a case expects from the model is in the case, and the chat's checks run on it);
+- **with the real model**, nightly and on demand (a new `tools/aieval -mode messages`; `-mode chat` is the tables suite), to see the model still answers what the recordings say; a case it now answers differently is shown, not silently passed;
+- **and with no model**, to keep the chat working on plans without AI.
 
-**2. Commands that claim too much give way** (`api/whatsapp_purchases.go`, `api/whatsapp_stock.go`, `api/whatsapp_storefront.go`, `api/whatsapp_invoices.go`):
-- `@` is an order from a supplier only when the message is an order (an order word, "buy", "order", "get … from", "I need", or lines with how many); otherwise it goes on. In the Taskiem chat, `@name` of a saved person or a customer is that person (an invoice to `@iSpend`).
-- "show me …" is the shop's only when the rest names a product or a category; a sentence ("show me the people owing me") goes on.
-- `invoice …` claims the word "invoice" or "bill" only, not "invoices" or "invoiced"; the form takes "naira" after the amount, "₦ 1500" with a space, and "to" before the name ("invoice to Ada 1500").
-- A command that cannot read the message it claimed (a bad form) says how to write it only when the message began with its word; otherwise it lets the engine read it.
+It starts with every message from the testers' reports, variants of each (other wordings, Pidgin, all lower case, with and without `@`), and the corpus's invoice and debt messages sent the whole way. The chat notes which handler took a message (for tests and the server's log, never the words), so a failure says where.
 
-**3. The readings that are missing** (`api/chat_engine.go`, `api/chat_known.go`, the corpus):
-- **Invoices in everyday words**: "issue / raise / create / make / prepare / send an invoice", "an invoice of ₦1,500 to iSpend", "invoice iSpend 1500 naira", "send iSpend an invoice for 1,500"; the customer after "to" or "for", the amount with "naira".
-- **Every customer is a name the engine knows**: the customers of invoices sent to a phone or an email, not only the book's (the same list Who owes you's search uses, `SearchCustomers`), so "iSpend" is read as a customer.
-- **Who owes you, asked**: "who owes me", "show me the people owing me", "customers owing", "my debtors", "how much am I owed": answers with the Who owes you card. "owing me" and "owe me" never record a debt.
-- **Your invoices, asked**, answered in the chat, not with a link: "my invoices", "unpaid / due / overdue invoices", "I have a due invoice", and `/invoices`: how many are open and what they come to, the late ones first (number, customer, how late), Record a payment and See all.
-- **An order paid**: "mark TK-A1B2C3 (as) paid", "TK-A1B2C3 has paid", "they paid for TK-A1B2C3 by transfer": records the order's payment as the Orders tab does (cash, or a transfer to match), with Undo; never read as looking the order up.
+**2. The model first for the person's own words** (`api/whatsapp_chat.go`, `api/chat_understand.go`). An idle typed message that is not a command in its own form goes to the model before the commands of the idle block (`:1265`), when the model is there. "In its own form" is a check that already exists for answers to the model (`wholeCommand`, `api/chat_understand.go:401`): grown to every command of the idle block (a slash command, "show" followed by a product or category, "@" a linked supplier with lines, "invoice NAME AMOUNT", "cash in 20k", the rules' own sure readings…). The model's answer is done as now: an action through its form or its questions, a command through the commands, a question asked and waited for.
 
-**4. When unsure, ask the thing itself, filled in** (`api/chat_understand.go`):
-- A guess that only shows something (your invoices, who owes you, a stock count) is shown at once; nothing to undo.
-- A guess that changes something asks in words with what was read: "Send iSpend an invoice for ₦1,500?" with Yes and Change (Change opens the form filled in), never "I think you mean: */invoices*".
-- The model's guess names the action and its values; the chat says it, never a command's text.
+**3. The commands give way when the model is not there too** (`api/whatsapp_purchases.go`, `api/whatsapp_stock.go`, `api/whatsapp_storefront.go`, `api/whatsapp_invoices.go`): `@` is a supplier order only when the message is an order; "show me …" is the shop's only when the rest names a product or category; `invoice` claims that word only (not "invoices"), and its form takes "naira" after the amount and "to" before the name. So with no model, these messages reach the rules and then the menus, never a wrong answer.
 
-**Done when**: every message in the testers' reports does what they meant (in the suite, the whole way through), the 200-message corpus still passes its bar, the invoice and debt suites pass, and nothing that worked before changes (the chat's existing tests).
+**4. The actions the model can pick** (`api/chat_actions.go`):
+- **Your invoices, in the chat**: how many are open and what they come to, the late ones first (number, customer, how late), Record a payment and See all; for "/invoices", "my invoices", "I have a due invoice".
+- **Who owes you** (exists; shown at once, as the card).
+- **Mark an order paid**: cash or a transfer to match, as the Orders tab records it, with Undo.
+- **Every customer known by name**: the customers of invoices sent to a phone or an email, not only the book's, sent with the saved names (the list Who owes you's search uses).
 
-### PR 2: remembering what was said (design first, then about two days)
+**5. How the answer is said** (`api/chat_understand.go`):
+- An action that only shows something is shown at once.
+- An action that changes something is read back in words with what was read: "Send iSpend an invoice for ₦1,500?" Yes, Change (the form filled in). Never a command's text.
+- "Taskiem can't do that" names what is nearest, as now.
 
-**What it fixes**: "ispend" / "They paid 17,000" / "Their name is ispend" asked again; "she", "them", "that one"; "no, I meant Ade".
+**Done when**: every message in the testers' reports does what they meant with the model's recorded answers and does no harm without the model; the rules' corpus, the invoice, debt and order suites, and the chat's existing tests pass.
 
-The design to agree before building:
-- **In the app and on the web, an action with a value missing keeps its question** as on WhatsApp: the card shows, and the next words typed answer it (the amount, the name), unless they stand alone as a new request. This is the one change that alone stops the questions asked three times.
-- **A short memory of the conversation**, kept a few minutes (15 to start), one per person a chat: the last action with its values, and the last customer, supplier, order and amount named. It lets a message lean on the one before: "They paid 17,000" after "ispend" is ispend's payment; "send her the balance" after "Ada owes 5,000" is Ada's. Names in it sealed, as the chat's history is; gone at the end of the window, on "cancel", and when the person signs out.
-- **Corrections**: "no, I meant Ade", "not 5,000, 15,000", "change it to transfer" change the action waiting or the one just done (with Undo where it was done).
-- **The model, when it is asked, is told the last few messages** (masked as now) and what is waiting, so its reading of "Their name is ispend" is the answer to the question.
-- A case in the suite for each, several messages long.
+### PR 2: the conversation (design agreed first, then about two days)
 
-**To decide with you before PR 2**: how long the memory lasts (15 minutes?); whether a pronoun ever does something without asking (proposal: never; "send her the balance" always reads the name back); and whether testers get a "That's not what I meant" button that keeps the exchange for us to review (useful, but it keeps people's words: their consent first).
+**1. The model is given the conversation**: the last few messages within 15 minutes (the person's and Taskiem's, masked as now) and what is waiting (the action and the values read, the question asked). "They paid 17,000" after "ispend" is read as ispend's payment; "send her the balance" after "Ada owes 5,000" as Ada's; "no, I meant Ade" changes what is waiting.
 
-### After: languages and real messages
+**2. Checked against the conversation, not the message alone.** A value the model gives must be in this message **or in what was said in the window** (`groundModel`): ispend from the message before, never a name nobody wrote. A name that comes from an earlier message, or from "her" or "they", is always read back before anything is done ("ispend paid ₦17,000?"), never done by itself.
 
-The new readings' words in Pidgin, Yoruba, Hausa and Igbo, as drafts until reviewed by speakers (as the rest of the engine's). Each tester's report adds its messages to the suite in the PR that fixes it, so a misread fixed stays fixed.
+**3. In the app and on the web, an action with a value missing keeps its question** as on WhatsApp: the card shows, and the next words typed answer it, unless they stand alone as a new request (`api/chat_understand.go:559-564`).
+
+**4. What is kept**: the last messages are already in `chat_history` (sealed, 90 days); the window reads them back. What is waiting stays in `chat_sessions` as now. Nothing new kept about people.
+
+**5. Cost**: the catalogue, the same for every message of a person, sent so the provider keeps it (`ai.SystemBlock{Cache: true}`), so each message pays mainly for its own words and the window.
+
+### PR 3: measured, and kept right (about a day, then ongoing)
+
+- The cost per message and per business, from `ai_interactions` (tokens only), on staging for two weeks before it goes to every business: the budget each plan needs.
+- The nightly real-model run of the suite, failing loudly when the model's answers drift.
+- Each tester's report adds its messages to the suite in the PR that fixes it.
+- The new words in Pidgin, Yoruba, Hausa and Igbo for the rules' path, as drafts until speakers review them.
+
+## To decide before PR 1 ships to everyone
+
+1. **Which plans have the model** (the plan's AI feature, set by the operator). Without it, a business gets the rules alone (improved by PR 1's step 3, but not everyday words).
+2. **A budget per business** and what happens when it is spent: the rules alone for the rest of the month, said once in the chat? PR 3 gives the real cost first.
+3. **The model provider's data processing terms (AI1)**: the model will read most typed messages, and in PR 2 the last few messages with them (numbers masked; names as written).
+4. **The window**: 15 minutes?
+5. **A pronoun never acts by itself**: always read back (proposed).
+6. **"That's not what I meant"** for testers, keeping the exchange for review: useful, but it keeps people's words, so with their consent.
 
 ## Risks and how they are handled
 
-- **A command that worked stops working** when it gives way: every existing command test runs, and the suite holds each command's own forms ("show rice", "@Dangote 10 bags").
-- **The engine acts on a wrong reading**: it acts with no model only when sure, as now; the new readings add cases that must not be sure (questions, "don't", two amounts).
-- **The model is not always there** (plan, budget): every fix here works with the rules alone; the model only reads what they leave.
-- **Memory saying the wrong person**: it never acts by itself on a pronoun; it reads the name back.
+- **The model reads wrong**: it never acts alone; values are checked against what was written; changes are read back for a Yes; the suite with recorded answers runs on every PR and the real model nightly.
+- **The model is slow or down**: about a second or two more for typed sentences only (commands, buttons and forms stay instant); when it fails, the rules answer as today.
+- **A command that worked stops working**: commands in their own form are never sent to the model; the suite holds each one ("show rice", "@Dangote 10 bags").
+- **Cost**: only typed sentences go to the model, within the plan and the budget, 30 an hour a chat; the catalogue cached; measured before going wide.
+- **Privacy**: numbers masked as now; no words kept by the model's records; the provider's terms (AI1) before it goes to every business.
