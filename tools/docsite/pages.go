@@ -50,6 +50,7 @@ var internal = []struct{ pattern, why string }{
 	{"spec/*", "the internal product specification and build plan"},
 	{"strategy/*", "strategy proposals and the user-story catalogue, for the team"},
 	{"strategy/*/*", "the marketing kit's card maker, for the team"},
+	{"strategy/*/*/*", "the marketing kit's social posts, for the team"},
 	{"security/*", "the threat model, self-review and pen-test scope"},
 	{"decisions/*", "architecture decision records for the team"},
 	{"integrations/iswallet-answers-*", "correspondence with a partner"},
