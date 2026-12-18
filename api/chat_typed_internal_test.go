@@ -80,7 +80,8 @@ func TestTypedInFull(t *testing.T) {
 		"add rider Musa 08031234567 Yaba":      true,
 		"show me the people owing me":          false,
 		"can you tell me if Ada owes anything": false,
-		"build something that reminds customers who owe me every Friday": true, // the builder reads it
+		// "build …" is the builder's to read.
+		"build something that reminds customers who owe me every Friday": true,
 		"received the goods from the man yesterday":                      false,
 		"remind Ada about the cake tomorrow":                             false,
 		"invoice ispend for the ear cleaner last week":                   false,

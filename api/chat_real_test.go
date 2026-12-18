@@ -77,7 +77,7 @@ func loadRealCases(t *testing.T) []realCase {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var cases []realCase
 	seen := map[string]bool{}
 	sc := bufio.NewScanner(f)
