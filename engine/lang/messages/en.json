@@ -12489,6 +12489,16 @@
       "reviewed": true,
       "context": "A meter's address, as the electricity company has it"
     },
+    "wa.bill.fee_on_top": {
+      "text": "Plus the provider's fee, taken from the wallet with it.",
+      "reviewed": false,
+      "context": "Before a light or TV bill is confirmed: the provider's fee, not yet known, is debited on top of the amount"
+    },
+    "wa.bill.fee_of": {
+      "text": "Plus the provider's fee of {amount}, taken from the wallet with it.",
+      "reviewed": false,
+      "context": "Before a light or TV bill is confirmed: the provider's fee, known, debited on top of the amount"
+    },
     "wa.bill.again": {
       "text": "The same was bought for this number in the last day: check it is not bought twice.",
       "reviewed": true,
@@ -12510,9 +12520,9 @@
       "context": "A purchase prepared from the chat was paid"
     },
     "wa.bill.result.token": {
-      "text": "Token: {token} ({units}).",
+      "text": "Token: {token}{units}.",
       "reviewed": true,
-      "context": "A prepaid meter's token and the units it buys, after a light bill was paid"
+      "context": "A prepaid meter's token after a light bill was paid; {units} is empty, or the units it buys in brackets with a space before, on rails that say them"
     },
     "wa.bill.result.failed": {
       "text": "Not bought: {what} for {who}. {reason} The money is back in your wallet.",

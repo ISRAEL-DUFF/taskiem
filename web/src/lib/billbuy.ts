@@ -24,18 +24,30 @@ export interface BillBiller {
   max_amount_kobo: number;
   /** Bought by product (a data plan, a bouquet) at its price. */
   fixed_price: boolean;
+  /** What the biller calls the number ("Meter number", "IUC number"). */
+  customer_ref_label?: string;
+  /** False for a biller that checks no customer. */
+  requires_validation?: boolean;
+  /** The provider's fee on top, once it says it. */
+  fee_kobo?: number;
+  /** The provider takes a fee on top of the amount (electricity, TV). */
+  fee_on_top?: boolean;
   /** Airtime and data only: the first digits of the network's numbers
    * ("0803"), from Nigeria's table. Missing: nothing is guessed, the
    * person taps the network. */
   prefixes?: string[] | null;
 }
 
-/** GET /v1/bills/billers/{id}/products: a data plan or a bouquet. */
+/** GET /v1/bills/billers/{id}/products: a data plan, a bouquet, or an
+ * electricity company's prepaid or postpaid plan (amount_kobo 0: bought
+ * at any amount). */
 export interface BillProduct {
   code: string;
   name: string;
   amount_kobo: number;
   validity_days?: number;
+  fee_kobo?: number;
+  meter_type?: MeterType;
 }
 
 /** POST /v1/bills/validate's answer. */
@@ -47,6 +59,8 @@ export interface BillCheckAnswer {
   min_amount_kobo?: number;
   outstanding_kobo?: number;
   meter_type?: MeterType;
+  /** The plan it was checked with. */
+  product_code?: string;
 }
 
 /** What a purchase buys, on its payment (Payment.bill). */
@@ -62,8 +76,12 @@ export interface PaymentBill {
   product?: string | null;
   meter_type?: MeterType | null;
   network_guess?: string | null;
+  /** What a token buys, on rails that say it (iswallet does not). */
   units?: string | null;
   has_token: boolean;
+  /** The provider takes its fee on top of the amount (electricity, TV). */
+  fee_on_top?: boolean;
+  requires_validation?: boolean;
   /** A meter's address: on the payment read alone. */
   address?: string;
   /** A prepaid meter's token, once paid: on the payment read alone. */
@@ -93,13 +111,19 @@ export function customerWords(f: CustomerField): string {
   return { phone: "Phone number", meter_number: "Meter number", smartcard_number: "Smartcard or IUC number" }[f];
 }
 
+/** The number's label: the biller's own words for it when it gives
+ * them ("IUC number"), else customerWords. */
+export function customerLabel(f: CustomerField, b?: Pick<BillBiller, "customer_ref_label"> | null): string {
+  return b?.customer_ref_label?.trim() || customerWords(f);
+}
+
 /** Over the name a biller found: "The name on the meter". */
 export function nameLabel(f: CustomerField): string {
   return { phone: "Buying for", meter_number: "The name on the meter", smartcard_number: "The name on the smartcard" }[f];
 }
 
 /** A plan or bouquet as a choice: "1GB, 7 days · ₦1,000". */
-export const productLine = (p: Pick<BillProduct, "name" | "amount_kobo">) => `${p.name} · ${naira(p.amount_kobo)}`;
+export const productLine = (p: Pick<BillProduct, "name" | "amount_kobo">) => (p.amount_kobo > 0 ? `${p.name} · ${naira(p.amount_kobo)}` : p.name);
 
 /** A number typed with spaces, dashes or +234, as its digits ("0803…"). */
 export function billDigits(typed: string): string {
@@ -128,6 +152,7 @@ export function billAmountProblem(b: Pick<BillBiller, "min_amount_kobo" | "max_a
   const k = payAmountKobo(typed);
   if (k === undefined) return null;
   if (Number.isNaN(k)) return "Type an amount, like 500 or 1k.";
+  if (k % 100 !== 0) return "Bills are bought in whole naira, like 500 or 1,000.";
   if (b.min_amount_kobo > 0 && k < b.min_amount_kobo) return `${b.short_name} sells from ${naira(b.min_amount_kobo)}.`;
   if (b.max_amount_kobo > 0 && k > b.max_amount_kobo) return `${b.short_name} sells up to ${naira(b.max_amount_kobo)} at a time.`;
   return null;
@@ -156,6 +181,15 @@ export function billWhat(x: Pick<Payment, "amount_kobo" | "bank_name"> & { bill?
     case "tv":
       return b.product || `${biller} TV`;
   }
+}
+
+/** A purchase's fee before it is confirmed: none on airtime and data; on
+ * electricity and TV the provider's, on top of the amount, said in naira
+ * once it is known. */
+export function billFeeWords(x: Pick<Payment, "amount_kobo" | "fee_quote_kobo"> & { bill?: Pick<PaymentBill, "fee_on_top"> | null }): string {
+  if (!x.bill?.fee_on_top) return "No fee";
+  if (x.fee_quote_kobo != null) return `${naira(x.amount_kobo)} + ${naira(x.fee_quote_kobo)} provider's fee`;
+  return "Plus the provider's fee, taken with it";
 }
 
 /** A prepaid meter's token in groups of four, as it is typed into the
@@ -222,7 +256,7 @@ export function billBody(f: BillForm, from: "tools" | "chat" = "tools", where?: 
   if (f.product) body.product_code = f.product.code;
   if (f.payee.trim()) body.payee = "@" + f.payee.trim().replace(/^@/, "");
   else body.customer = billDigits(f.number);
-  if (!f.product) {
+  if (!f.product || !(f.product.amount_kobo > 0)) {
     const k = payAmountKobo(f.amount);
     if (k !== undefined && !Number.isNaN(k)) body.amount_kobo = k;
   }

@@ -1,0 +1,34 @@
+{
+  "capability": "get_bill_payment",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "payout_id": "bp_3"
+  },
+  "exchanges": [
+    {
+      "name": "bill_failed_delivery",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/payments/bp_3"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "bill_payment_id": "bp_3",
+          "wallet_id": "6f1e",
+          "amount": 1000000,
+          "payment_status": "success",
+          "fulfillment_status": "failed",
+          "failure_type": "REQUERY_EXHAUSTED",
+          "failure_reason": "no answer from the aggregator after 10 requeries"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "status": "failed",
+    "reason": "no answer from the aggregator after 10 requeries"
+  }
+}

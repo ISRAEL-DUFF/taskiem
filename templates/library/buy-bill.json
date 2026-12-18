@@ -2,7 +2,7 @@
   "id": "buy-bill",
   "title": "Buy airtime, data, electricity or TV, safely",
   "summary": "Buys airtime, data, electricity or a TV subscription from your wallet once someone who may pay confirms it; the phone, meter or smartcard is checked with the biller first.",
-  "description": "Taskiem's own workflow for buying bills (the chat and the Pay sheet). The person buying confirms it with a PIN, fingerprint or passkey in Taskiem, which approves it here; over the payer's limit it waits for the owner's approval instead. Then the phone, meter or smartcard is checked with the biller, the bill is paid once from the wallet (a retry never pays twice), Taskiem waits for the biller to confirm and records how it ended on the purchase, with a prepaid meter's token and units. A purchase the biller refuses or fails takes no money: it is back in the wallet.",
+  "description": "Taskiem's own workflow for buying bills (the chat and the Pay sheet). The person buying confirms it with a PIN, fingerprint or passkey in Taskiem, which approves it here; over the payer's limit it waits for the owner's approval instead. Then the phone, meter or smartcard is checked with the biller (unless the biller checks none), the bill is paid once from the wallet (a retry never pays twice), Taskiem waits for the biller to confirm and records how it ended on the purchase, with a prepaid meter's token. A purchase the biller refuses or fails takes no money: it is back in the wallet.",
   "category": "payments",
   "tags": [
     "managed"
@@ -48,7 +48,7 @@
   "definition": {
     "schema": "wd/v1",
     "id": "wf_buyBill",
-    "version": 1,
+    "version": 2,
     "name": "Buy a bill, safely",
     "trigger": {
       "type": "manual"
@@ -65,7 +65,7 @@
           "customer",
           "amount_kobo",
           "product_code",
-          "meter_type",
+          "requires_validation",
           "needs_ok",
           "needs",
           "account"
@@ -104,7 +104,7 @@
           "biller_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 20,
+            "maxLength": 60,
             "title": "Biller"
           },
           "customer": {
@@ -123,17 +123,12 @@
             "type": "string",
             "maxLength": 80,
             "title": "Plan or bouquet",
-            "description": "Empty when bought by amount"
+            "description": "A data plan, a bouquet, or a meter's prepaid or postpaid plan; empty when the biller has none"
           },
-          "meter_type": {
-            "type": "string",
-            "enum": [
-              "",
-              "prepaid",
-              "postpaid"
-            ],
-            "title": "Meter type",
-            "description": "Empty unless it is electricity"
+          "requires_validation": {
+            "type": "boolean",
+            "title": "The biller checks the number",
+            "description": "False for a biller that checks no customer: it is not asked"
           },
           "needs_ok": {
             "type": "boolean",
@@ -217,8 +212,8 @@
         "input": {
           "biller_id": "=trigger.body.biller_id",
           "customer": "=trigger.body.customer",
-          "meter_type": "=trigger.body.meter_type",
-          "product_code": "=trigger.body.product_code"
+          "product_code": "=trigger.body.product_code",
+          "requires_validation": "=trigger.body.requires_validation"
         },
         "retry": {
           "max": 5,
@@ -278,7 +273,6 @@
           "customer": "=trigger.body.customer",
           "amount_kobo": "=trigger.body.amount_kobo",
           "product_code": "=trigger.body.product_code",
-          "meter_type": "=trigger.body.meter_type",
           "source": "{{funding_account}}"
         },
         "effect": {

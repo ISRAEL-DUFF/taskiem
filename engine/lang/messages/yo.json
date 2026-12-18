@@ -10834,6 +10834,14 @@
       "text": "Àdírẹ́sì: {address}",
       "reviewed": false
     },
+    "wa.bill.fee_on_top": {
+      "text": "Pẹ̀lú owó olùpèsè, tí wọ́n máa yọ kúrò nínú àpò pẹ̀lú rẹ̀.",
+      "reviewed": false
+    },
+    "wa.bill.fee_of": {
+      "text": "Pẹ̀lú owó olùpèsè {amount}, tí wọ́n máa yọ kúrò nínú àpò pẹ̀lú rẹ̀.",
+      "reviewed": false
+    },
     "wa.bill.again": {
       "text": "A ti ra ohun kan náà fún nọ́ńbà yìí ní ọjọ́ kan sẹ́yìn: ṣàyẹ̀wò pé a kò rà á lẹ́ẹ̀mejì.",
       "reviewed": false
@@ -10851,7 +10859,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Token rẹ: {token} ({units}).",
+      "text": "Token rẹ: {token}{units}.",
       "reviewed": false
     },
     "wa.bill.result.failed": {

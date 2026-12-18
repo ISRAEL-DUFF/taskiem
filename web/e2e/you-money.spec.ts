@@ -7,7 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { axe, describe } from "./a11y";
 
 // Money on You on the web (docs/spec/personal-money.md §8, web end to end),
-// against the real server and the stand-in iswallet (tools/fakeiswallet) on
+// against the real server and the fake iswallet (tools/fakeiswallet) on
 // the port serve.sh points Taskiem's own iswallet test client at: a person
 // who came in with their phone opens their wallet with their email and BVN,
 // saves Your bank account (named by the bank), sets a PIN, withdraws with
@@ -63,7 +63,7 @@ test.beforeAll(async () => {
     if (await busy(walletPort)) return;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  throw new Error("the stand-in iswallet did not start");
+  throw new Error("the fake iswallet did not start");
 });
 
 test.afterAll(async () => {
@@ -261,7 +261,7 @@ async function must<T>(r: Promise<{ status(): number; text(): Promise<string>; j
   return (await res.json()) as T;
 }
 
-/** The person's wallet opened (the stand-in iswallet), with its number. */
+/** The person's wallet opened (the fake iswallet), with its number. */
 async function openWallet(req: APIRequestContext, email: string, bvn: string) {
   const r = await req.post("/v1/me/wallet", { headers: H, data: { email, bvn } });
   expect([200, 201, 202]).toContain(r.status());

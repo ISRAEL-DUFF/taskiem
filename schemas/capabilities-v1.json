@@ -428,7 +428,10 @@
                 "meter_types": { "type": "array", "items": { "enum": ["prepaid", "postpaid"] } },
                 "min_amount_kobo": { "type": "integer" },
                 "max_amount_kobo": { "type": "integer" },
-                "fixed_price": { "type": "boolean", "description": "Bought by product (a data plan, a bouquet) at its price, not any amount" }
+                "fixed_price": { "type": "boolean", "description": "Bought by product (a data plan, a bouquet) at its price, not any amount" },
+                "customer_ref_label": { "type": "string", "description": "What the biller calls the customer's number, to label it: Meter number, Smartcard number" },
+                "requires_validation": { "type": "boolean", "description": "Whether the biller checks the customer before a payment" },
+                "fee_kobo": { "type": "integer", "description": "The provider's fee on each payment, on top of its amount, when the rail says" }
               }
             }
           }
@@ -437,7 +440,7 @@
     },
     "list_bill_products": {
       "title": "List a biller's products",
-      "description": "A network's data plans, a TV provider's bouquets, each at its price.",
+      "description": "A network's data plans, a TV provider's bouquets, each at its price; an electricity company's prepaid and postpaid plans.",
       "classes": ["read"],
       "input": {
         "type": "object",
@@ -457,12 +460,13 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["code", "name", "amount_kobo"],
+              "required": ["code", "name"],
               "properties": {
                 "code": { "type": "string" },
                 "name": { "type": "string" },
-                "amount_kobo": { "type": "integer" },
-                "validity_days": { "type": "integer" }
+                "amount_kobo": { "type": "integer", "description": "Its price; absent or 0 for a product bought at any amount (a meter's prepaid or postpaid plan)" },
+                "validity_days": { "type": "integer" },
+                "fee_kobo": { "type": "integer", "description": "The provider's fee on top, when the rail says" }
               }
             }
           }
@@ -480,8 +484,9 @@
         "properties": {
           "biller_id": { "type": "string" },
           "customer": { "type": "string", "description": "The phone, meter or smartcard number", "x-pii": "account_number" },
-          "meter_type": { "enum": ["prepaid", "postpaid"] },
-          "product_code": { "type": "string" }
+          "meter_type": { "enum": ["prepaid", "postpaid"], "description": "For rails that take a meter's type apart from its plan; others ignore it" },
+          "product_code": { "type": "string", "description": "The plan, bouquet, or a meter's prepaid or postpaid plan (list_bill_products)" },
+          "requires_validation": { "type": "boolean", "description": "false for a biller that checks no customer (list_billers says so): the rail is not asked, and the number is taken as given" }
         }
       },
       "output": {
@@ -500,7 +505,7 @@
     },
     "pay_bill": {
       "title": "Pay a bill",
-      "description": "Airtime, data, electricity or TV, paid from a wallet. Answers as a payout: pending until the rail says, with a prepaid meter's token and units once known.",
+      "description": "Airtime, data, electricity or TV, paid from a wallet. Answers as a payout: pending until the rail says, with a prepaid meter's token (and units, on rails that say them) once known. The provider's fee may be taken on top of the amount.",
       "classes": ["idempotent_write", "reconcilable_write"],
       "input": {
         "type": "object",
@@ -511,8 +516,8 @@
           "customer": { "type": "string", "x-pii": "account_number" },
           "amount_kobo": { "type": "integer", "minimum": 1 },
           "currency": { "type": "string", "default": "NGN" },
-          "product_code": { "type": "string", "description": "A data plan or bouquet, for a biller that sells by product" },
-          "meter_type": { "enum": ["prepaid", "postpaid"] },
+          "product_code": { "type": "string", "description": "A data plan, a bouquet, or a meter's prepaid or postpaid plan (list_bill_products)" },
+          "meter_type": { "enum": ["prepaid", "postpaid"], "description": "For rails that take a meter's type apart from its plan; others ignore it" },
           "source": { "type": "string", "description": "The wallet to pay from, on rails that hold several" }
         }
       },
@@ -525,7 +530,7 @@
           "status": { "enum": ["settled", "pending", "failed"], "description": "pending until the rail reports it; failed only when no money left" },
           "fee_kobo": { "type": "integer" },
           "token": { "type": "string", "description": "A prepaid meter's token", "x-pii": "other" },
-          "units": { "type": "string", "description": "What the token buys: 45.2 kWh" },
+          "units": { "type": "string", "description": "What the token buys (45.2 kWh), on rails that say it" },
           "reason": { "type": "string", "description": "Why it failed, in the rail's words" }
         }
       }

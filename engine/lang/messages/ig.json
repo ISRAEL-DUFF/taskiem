@@ -10832,6 +10832,14 @@
       "text": "Adreesị: {address}",
       "reviewed": false
     },
+    "wa.bill.fee_on_top": {
+      "text": "Gbakwunyere ụgwọ onye na-enye ọrụ, a ga-ewepụ ya n'obere akpa ya na ya.",
+      "reviewed": false
+    },
+    "wa.bill.fee_of": {
+      "text": "Gbakwunyere ụgwọ onye na-enye ọrụ nke {amount}, a ga-ewepụ ya n'obere akpa ya na ya.",
+      "reviewed": false
+    },
     "wa.bill.again": {
       "text": "Azụrụla otu ihe ahụ maka nọmba a n'ime otu ụbọchị gara aga: lelee ka a ghara ịzụta ya ugboro abụọ.",
       "reviewed": false
@@ -10849,7 +10857,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Token gị: {token} ({units}).",
+      "text": "Token gị: {token}{units}.",
       "reviewed": false
     },
     "wa.bill.result.failed": {

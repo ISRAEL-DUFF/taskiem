@@ -6,8 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"slices"
-	"sort"
 	"time"
 
 	"github.com/israel-duff/taskiem/connectors/iswallet"
@@ -20,7 +18,8 @@ const iswalletUsage = `usage: taskiem iswallet subscribe|status|unsubscribe [-mo
 Taskiem's own iswallet client (decision 0052; docs/runbooks/iswallet-platform.md),
 for the mode's key (TASKIEM_ISWALLET_CLIENT_KEY, or _TEST_CLIENT_KEY):
   subscribe     make the client's one subscription for the mode, every
-                wallet event to TASKIEM_HOOKS_URL/platform/iswallet@1?mode=,
+                event (event_types ["*"], as iswallet advises) to
+                TASKIEM_HOOKS_URL/platform/iswallet@1?mode=,
                 and print its signing secret, shown once: set it as
                 TASKIEM_ISWALLET_WEBHOOK_SECRET (or _TEST_WEBHOOK_SECRET)
   status ID     the subscription's state and iswallet's last delivery to us
@@ -76,7 +75,7 @@ func iswalletCmd(ctx context.Context, args []string, stdout io.Writer) error {
 		// second subscription (rotating the secret) is a new one, not the
 		// first answered again without its secret.
 		name := "taskiem-platform-" + *mode + "-" + time.Now().UTC().Format("20060102T150405Z")
-		st, err := reg.Create(ctx, call, connector.RemoteSpec{Name: name, URL: platformHookURL(cfg.HooksURL, *mode), Events: platformEvents(c.Manifest)})
+		st, err := reg.Create(ctx, call, connector.RemoteSpec{Name: name, URL: platformHookURL(cfg.HooksURL, *mode), Events: platformEvents})
 		if err != nil {
 			return fmt.Errorf("iswallet: subscribing: %w", err)
 		}
@@ -109,20 +108,9 @@ func platformHookURL(hooks, mode string) string {
 	return hooks + "/platform/iswallet@1?mode=" + mode
 }
 
-// platformEvents is every event the connector's routed triggers send: the
-// platform's one subscription carries them all.
-func platformEvents(m *connector.Manifest) []string {
-	var out []string
-	for _, t := range m.Triggers {
-		if t.Route == nil {
-			continue
-		}
-		for _, e := range t.Events {
-			if !slices.Contains(out, e) {
-				out = append(out, e)
-			}
-		}
-	}
-	sort.Strings(out)
-	return out
-}
+// platformEvents are the events the platform's one subscription carries:
+// every event, as iswallet advises (5 December 2026), so an event iswallet
+// adds later (or one missing from its documented list, as
+// wallet.bill.completed and wallet.bill.failed were) is not missed. The
+// platform hook acknowledges an event no trigger sends as ignored.
+var platformEvents = []string{"*"}

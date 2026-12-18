@@ -692,7 +692,7 @@ func TestTemplateWorkflowTests(t *testing.T) {
 // (decision 0044): no other rail declares what they need yet.
 var oneRail = map[string]string{
 	"refund-with-approval": "only Paystack refunds (OPay's refund is not declared yet)",
-	"buy-bill":             "only iswallet sells bills (docs/spec/bills-airtime.md: built against the interface asked of iswallet)",
+	"buy-bill":             "only iswallet sells bills (docs/spec/bills-airtime.md, on iswallet's bills API)",
 }
 
 // Every template on rails expands, as a run would, on each built-in rail

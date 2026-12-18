@@ -1,0 +1,42 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL108",
+    "customer": "08031234567",
+    "amount_kobo": 6000000,
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_limit",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "X-Request-ID": "req_limit"
+        },
+        "body": {
+          "error": {
+            "code": "TIER_LIMIT_EXCEEDED",
+            "message": "per-payment limit for TIER_1 exceeded",
+            "request_id": "req_limit"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "req_limit",
+    "status": "failed",
+    "reason": "The wallet's limit is reached. Nothing was taken."
+  }
+}

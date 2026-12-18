@@ -2115,7 +2115,7 @@ class TaskiemApi {
     return ListBillBillersResponse.fromJson(j as Map<String, dynamic>);
   }
 
-  /// A biller's data plans or bouquets (`GET /v1/bills/billers/{id}/products`)
+  /// A biller's data plans, bouquets or meter plans (`GET /v1/bills/billers/{id}/products`)
   Future<ListBillProductsResponse> listBillProducts({required String id}) async {
     final j = await _t.send('GET', '/v1/bills/billers/${Uri.encodeComponent(id)}/products');
     return ListBillProductsResponse.fromJson(j as Map<String, dynamic>);
@@ -20707,7 +20707,7 @@ class Payment {
 /// meter's address and, once paid, a prepaid meter's token are given on the
 /// payment read alone (GET /v1/payments/{id}), to who may see it.
 class PaymentBill {
-  const PaymentBill({this.address, required this.biller, required this.billerId, required this.category, required this.customer, required this.customerField, this.customerName, required this.hasToken, this.meterType, this.networkGuess, this.product, this.productCode, this.token, this.units});
+  const PaymentBill({this.address, required this.biller, required this.billerId, required this.category, required this.customer, required this.customerField, this.customerName, this.feeOnTop, required this.hasToken, this.meterType, this.networkGuess, this.product, this.productCode, this.requiresValidation, this.token, this.units});
 
   /// A meter's address, as the company has it
   final String? address;
@@ -20719,6 +20719,9 @@ class PaymentBill {
   final String customerField;
   /// The name the biller found on it
   final Object? customerName;
+  /// The provider takes its fee on top of the amount (electricity and TV); the
+  /// payment's fee_quote_kobo is it when known
+  final bool? feeOnTop;
   final bool hasToken;
   final Object? meterType;
   /// A phone's network as its prefix shows it, when the network bought on was
@@ -20727,9 +20730,12 @@ class PaymentBill {
   /// The data plan or bouquet
   final Object? product;
   final Object? productCode;
+  /// The biller checks the customer before it is paid
+  final bool? requiresValidation;
   /// A prepaid meter's token, once paid
   final String? token;
-  /// What a prepaid token buys (45.2 kWh), once paid
+  /// What a prepaid token buys (45.2 kWh), once paid, on rails that say it
+  /// (iswallet does not)
   final Object? units;
 
   factory PaymentBill.fromJson(Map<String, dynamic> j) => PaymentBill(
@@ -20740,11 +20746,13 @@ class PaymentBill {
         customer: j['customer'] as String,
         customerField: j['customer_field'] as String,
         customerName: j['customer_name'],
+        feeOnTop: j['fee_on_top'] == null ? null : j['fee_on_top'] as bool,
         hasToken: j['has_token'] as bool,
         meterType: j['meter_type'],
         networkGuess: j['network_guess'],
         product: j['product'],
         productCode: j['product_code'],
+        requiresValidation: j['requires_validation'] == null ? null : j['requires_validation'] as bool,
         token: j['token'] == null ? null : j['token'] as String,
         units: j['units'],
       );
@@ -20757,11 +20765,13 @@ class PaymentBill {
         'customer': customer,
         'customer_field': customerField,
         'customer_name': ?customerName,
+        'fee_on_top': ?feeOnTop,
         'has_token': hasToken,
         'meter_type': ?meterType,
         'network_guess': ?networkGuess,
         'product': ?product,
         'product_code': ?productCode,
+        'requires_validation': ?requiresValidation,
         'token': ?token,
         'units': ?units,
       };
@@ -21574,10 +21584,18 @@ class ListBillBillersResponse {
 }
 
 class BillBiller {
-  const BillBiller({required this.category, required this.customerField, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, this.prefixes, required this.shortName});
+  const BillBiller({required this.category, required this.customerField, this.customerRefLabel, this.feeKobo, this.feeOnTop, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, this.prefixes, this.requiresValidation, required this.shortName});
 
   final String category;
   final String customerField;
+  /// What the biller calls the number (Meter number, IUC number), to label it
+  /// with
+  final String? customerRefLabel;
+  /// The provider's fee on top of the amount, once the provider says it
+  final int? feeKobo;
+  /// The provider takes a fee on top of the amount (electricity and TV), known
+  /// or not
+  final bool? feeOnTop;
   /// Bought by product (a data plan, a bouquet) at its price
   final bool fixedPrice;
   final String id;
@@ -21589,11 +21607,16 @@ class BillBiller {
   /// Taskiem's own table, so a number typed picks its network; none for
   /// electricity and TV
   final List<String>? prefixes;
+  /// False for a biller that checks no customer
+  final bool? requiresValidation;
   final String shortName;
 
   factory BillBiller.fromJson(Map<String, dynamic> j) => BillBiller(
         category: j['category'] as String,
         customerField: j['customer_field'] as String,
+        customerRefLabel: j['customer_ref_label'] == null ? null : j['customer_ref_label'] as String,
+        feeKobo: j['fee_kobo'] == null ? null : (j['fee_kobo'] as num).toInt(),
+        feeOnTop: j['fee_on_top'] == null ? null : j['fee_on_top'] as bool,
         fixedPrice: j['fixed_price'] as bool,
         id: j['id'] as String,
         maxAmountKobo: (j['max_amount_kobo'] as num).toInt(),
@@ -21601,12 +21624,16 @@ class BillBiller {
         minAmountKobo: (j['min_amount_kobo'] as num).toInt(),
         name: j['name'] as String,
         prefixes: j['prefixes'] == null ? null : (j['prefixes'] as List).map((e) => e as String).toList(),
+        requiresValidation: j['requires_validation'] == null ? null : j['requires_validation'] as bool,
         shortName: j['short_name'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'category': category,
         'customer_field': customerField,
+        'customer_ref_label': ?customerRefLabel,
+        'fee_kobo': ?feeKobo,
+        'fee_on_top': ?feeOnTop,
         'fixed_price': fixedPrice,
         'id': id,
         'max_amount_kobo': maxAmountKobo,
@@ -21614,6 +21641,7 @@ class BillBiller {
         'min_amount_kobo': minAmountKobo,
         'name': name,
         'prefixes': ?prefixes?.map((e) => e).toList(),
+        'requires_validation': ?requiresValidation,
         'short_name': shortName,
       };
 }
@@ -21633,16 +21661,23 @@ class ListBillProductsResponse {
 }
 
 class BillProduct {
-  const BillProduct({required this.amountKobo, required this.code, required this.name, this.validityDays});
+  const BillProduct({required this.amountKobo, required this.code, this.feeKobo, this.meterType, required this.name, this.validityDays});
 
+  /// Its price; 0 for a plan bought at any amount (a meter's)
   final int amountKobo;
   final String code;
+  /// The provider's fee on top, once the provider says it
+  final int? feeKobo;
+  /// An electricity plan's side
+  final String? meterType;
   final String name;
   final int? validityDays;
 
   factory BillProduct.fromJson(Map<String, dynamic> j) => BillProduct(
         amountKobo: (j['amount_kobo'] as num).toInt(),
         code: j['code'] as String,
+        feeKobo: j['fee_kobo'] == null ? null : (j['fee_kobo'] as num).toInt(),
+        meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
         name: j['name'] as String,
         validityDays: j['validity_days'] == null ? null : (j['validity_days'] as num).toInt(),
       );
@@ -21650,22 +21685,28 @@ class BillProduct {
   Map<String, dynamic> toJson() => {
         'amount_kobo': amountKobo,
         'code': code,
+        'fee_kobo': ?feeKobo,
+        'meter_type': ?meterType,
         'name': name,
         'validity_days': ?validityDays,
       };
 }
 
 class ValidateBillCustomerRequest {
-  const ValidateBillCustomerRequest({required this.billerId, required this.customer, this.meterType, this.productCode});
+  const ValidateBillCustomerRequest({required this.billerId, this.category, required this.customer, this.meterType, this.productCode});
 
   final String billerId;
+  /// The biller's category, so it is found at once
+  final String? category;
   /// The phone, meter or smartcard number
   final String customer;
   final String? meterType;
+  /// The plan, bouquet or meter plan chosen
   final String? productCode;
 
   factory ValidateBillCustomerRequest.fromJson(Map<String, dynamic> j) => ValidateBillCustomerRequest(
         billerId: j['biller_id'] as String,
+        category: j['category'] == null ? null : j['category'] as String,
         customer: j['customer'] as String,
         meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
         productCode: j['product_code'] == null ? null : j['product_code'] as String,
@@ -21673,6 +21714,7 @@ class ValidateBillCustomerRequest {
 
   Map<String, dynamic> toJson() => {
         'biller_id': billerId,
+        'category': ?category,
         'customer': customer,
         'meter_type': ?meterType,
         'product_code': ?productCode,
@@ -21680,17 +21722,19 @@ class ValidateBillCustomerRequest {
 }
 
 class ValidateBillCustomerResponse {
-  const ValidateBillCustomerResponse({this.address, this.currentProduct, this.customerName, this.meterType, this.minAmountKobo, this.outstandingKobo, required this.valid});
+  const ValidateBillCustomerResponse({this.address, this.currentProduct, this.customerName, this.meterType, this.minAmountKobo, this.outstandingKobo, this.productCode, required this.valid});
 
   final String? address;
   /// A smartcard's bouquet now
   final String? currentProduct;
   final String? customerName;
-  /// The meter's type, as the biller took it
+  /// The meter's side it was checked on
   final String? meterType;
   final int? minAmountKobo;
   /// A postpaid meter's debt
   final int? outstandingKobo;
+  /// The plan it was checked with
+  final String? productCode;
   final bool valid;
 
   factory ValidateBillCustomerResponse.fromJson(Map<String, dynamic> j) => ValidateBillCustomerResponse(
@@ -21700,6 +21744,7 @@ class ValidateBillCustomerResponse {
         meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
         minAmountKobo: j['min_amount_kobo'] == null ? null : (j['min_amount_kobo'] as num).toInt(),
         outstandingKobo: j['outstanding_kobo'] == null ? null : (j['outstanding_kobo'] as num).toInt(),
+        productCode: j['product_code'] == null ? null : j['product_code'] as String,
         valid: j['valid'] as bool,
       );
 
@@ -21710,6 +21755,7 @@ class ValidateBillCustomerResponse {
         'meter_type': ?meterType,
         'min_amount_kobo': ?minAmountKobo,
         'outstanding_kobo': ?outstandingKobo,
+        'product_code': ?productCode,
         'valid': valid,
       };
 }
@@ -32414,16 +32460,20 @@ class YouBillProductsResponse {
 }
 
 class YouValidateBillRequest {
-  const YouValidateBillRequest({required this.billerId, required this.customer, this.meterType, this.productCode});
+  const YouValidateBillRequest({required this.billerId, this.category, required this.customer, this.meterType, this.productCode});
 
   final String billerId;
+  /// The biller's category, so it is found at once
+  final String? category;
   /// The phone, meter or smartcard number
   final String customer;
   final String? meterType;
+  /// The plan, bouquet or meter plan chosen
   final String? productCode;
 
   factory YouValidateBillRequest.fromJson(Map<String, dynamic> j) => YouValidateBillRequest(
         billerId: j['biller_id'] as String,
+        category: j['category'] == null ? null : j['category'] as String,
         customer: j['customer'] as String,
         meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
         productCode: j['product_code'] == null ? null : j['product_code'] as String,
@@ -32431,6 +32481,7 @@ class YouValidateBillRequest {
 
   Map<String, dynamic> toJson() => {
         'biller_id': billerId,
+        'category': ?category,
         'customer': customer,
         'meter_type': ?meterType,
         'product_code': ?productCode,
@@ -32438,17 +32489,19 @@ class YouValidateBillRequest {
 }
 
 class YouValidateBillResponse {
-  const YouValidateBillResponse({this.address, this.currentProduct, this.customerName, this.meterType, this.minAmountKobo, this.outstandingKobo, required this.valid});
+  const YouValidateBillResponse({this.address, this.currentProduct, this.customerName, this.meterType, this.minAmountKobo, this.outstandingKobo, this.productCode, required this.valid});
 
   final String? address;
   /// A smartcard's bouquet now
   final String? currentProduct;
   final String? customerName;
-  /// The meter's type, as the biller took it
+  /// The meter's side it was checked on
   final String? meterType;
   final int? minAmountKobo;
   /// A postpaid meter's debt
   final int? outstandingKobo;
+  /// The plan it was checked with
+  final String? productCode;
   final bool valid;
 
   factory YouValidateBillResponse.fromJson(Map<String, dynamic> j) => YouValidateBillResponse(
@@ -32458,6 +32511,7 @@ class YouValidateBillResponse {
         meterType: j['meter_type'] == null ? null : j['meter_type'] as String,
         minAmountKobo: j['min_amount_kobo'] == null ? null : (j['min_amount_kobo'] as num).toInt(),
         outstandingKobo: j['outstanding_kobo'] == null ? null : (j['outstanding_kobo'] as num).toInt(),
+        productCode: j['product_code'] == null ? null : j['product_code'] as String,
         valid: j['valid'] as bool,
       );
 
@@ -32468,6 +32522,7 @@ class YouValidateBillResponse {
         'meter_type': ?meterType,
         'min_amount_kobo': ?minAmountKobo,
         'outstanding_kobo': ?outstandingKobo,
+        'product_code': ?productCode,
         'valid': valid,
       };
 }
