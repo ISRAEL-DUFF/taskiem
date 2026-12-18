@@ -105,11 +105,14 @@ type paymentPays struct {
 	// Settled: once paid, its order or invoice counted it, or its share
 	// card is marked paid.
 	Settled bool `json:"settled"`
+	// OwnBank: an invoice paid into the business's own bank account (it
+	// has no wallet nor payments connection, invoice_bank.go).
+	OwnBank bool `json:"own_bank,omitempty"`
 }
 
 // paysCol is a payment's paymentPays, as paymentCols reads it.
 const paysCol = `(SELECT jsonb_build_object('kind', y.kind, 'title', y.title, 'business_id', y.business_id, 'reference', y.reference,
-	'chat_id', y.chat_id, 'group_id', y.group_id, 'settled', y.settled_at IS NOT NULL) FROM you_pays y WHERE y.payment_id = payments.id)`
+	'chat_id', y.chat_id, 'group_id', y.group_id, 'settled', y.settled_at IS NOT NULL, 'own_bank', y.to_own_bank) FROM you_pays y WHERE y.payment_id = payments.id)`
 
 // youPaysTarget is what is paid, read now: how much is due, and where it
 // goes.
@@ -127,6 +130,10 @@ type youPaysTarget struct {
 	number    string
 	bank      string
 	wallet    bool
+	// ownBank: an invoice paid into the business's own bank account (it
+	// has no wallet and no collection account, invoice_bank.go): counted
+	// once the transfer goes through.
+	ownBank bool
 }
 
 // refusePays is a refusal of paying from the wallet, its words the
@@ -476,6 +483,23 @@ func (s *Server) youPaysCollect(ctx context.Context, t *youPaysTarget, noWallet 
 		return err
 	}
 	if !ok {
+		// An invoice of a business with neither: its own bank account,
+		// where it has set one and no rail takes its invoices (a rail that
+		// failed just now is no reason to send the money elsewhere).
+		if t.kind == "invoice" {
+			var b *cardBankAccount
+			if err := s.tenantTx(ctx, *t.business, func(tx pgx.Tx) error {
+				var err error
+				b, err = s.cardBankAccountTx(ctx, tx, *t.business)
+				return err
+			}); err != nil {
+				return err
+			}
+			if b != nil {
+				t.number, t.bank, t.ownBank = b.AccountNumber, b.BankName, true
+				return nil
+			}
+		}
 		return errPaysNoAccount
 	}
 	t.number, t.bank = number, bank
@@ -692,9 +716,10 @@ func (s *Server) youPaysPrepare(ctx context.Context, p *Principal, req youPaysRe
 	}
 	prepared := x.ID
 	err = s.tenantTx(ctx, p.TenantID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO you_pays (payment_id, tenant_id, person_id, kind, target, business_id, reference, chat_id, group_id, friend_id, to_wallet, title, amount_kobo)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-			x.ID, p.TenantID, p.UserID, t.kind, t.key, t.business, t.reference, t.chat, t.group, t.friend, x.Route == "wallet", t.title, t.amount); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO you_pays (payment_id, tenant_id, person_id, kind, target, business_id, reference, chat_id, group_id, friend_id, to_wallet, title, amount_kobo, to_own_bank)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+			x.ID, p.TenantID, p.UserID, t.kind, t.key, t.business, t.reference, t.chat, t.group, t.friend, x.Route == "wallet", t.title, t.amount,
+			t.ownBank && x.Route != "wallet"); err != nil {
 			return err
 		}
 		var err error
@@ -744,6 +769,8 @@ type youPaysRow struct {
 	chat      *uuid.UUID
 	group     *uuid.UUID
 	toWallet  bool
+	// toOwnBank: paid into the business's own bank account (invoice_bank.go).
+	toOwnBank bool
 	state     string
 	settled   bool
 	payoutRef *string
@@ -759,10 +786,10 @@ type youPaysRow struct {
 }
 
 const youPaysRowCols = `y.payment_id, y.person_id, y.kind, y.business_id, y.reference, y.chat_id, y.group_id, y.to_wallet, y.state, y.settled_at IS NOT NULL, p.payout_ref, y.amount_kobo,
-	COALESCE(y.outcome, ''), y.undone_at IS NOT NULL`
+	COALESCE(y.outcome, ''), y.undone_at IS NOT NULL, y.to_own_bank`
 
 func (y *youPaysRow) dest() []any {
-	return []any{&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount, &y.outcome, &y.undone}
+	return []any{&y.payment, &y.person, &y.kind, &y.business, &y.reference, &y.chat, &y.group, &y.toWallet, &y.state, &y.settled, &y.payoutRef, &y.amount, &y.outcome, &y.undone, &y.toOwnBank}
 }
 
 func scanYouPays(row pgx.Row) (*youPaysRow, error) {
@@ -833,7 +860,7 @@ func (s *Server) youPaysFresh(r *http.Request, id uuid.UUID) error {
 	case err != nil:
 	case t.amount != x.AmountKobo:
 		err = refusePays(http.StatusConflict, "changed", "you.pays.changed_amount", "amount", invoicing.Naira(t.amount), "was", invoicing.Naira(x.AmountKobo))
-	case t.number != number || t.wallet != y.toWallet:
+	case t.number != number || t.wallet != y.toWallet || t.ownBank != y.toOwnBank:
 		err = errPaysMoved
 	default:
 		// The same number at another bank is another account.
@@ -1063,7 +1090,8 @@ func (s *Server) settleYouPaysOf(ctx context.Context, space uuid.UUID) (int, err
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+youPaysRowCols+`, y.tries FROM you_pays y JOIN payments p ON p.id = y.payment_id
 			WHERE y.tenant_id = $1 AND y.next_at <= now()
-			  AND (y.state = 'paid' AND y.settled_at IS NULL OR y.state = 'ended' AND y.outcome = 'marked' AND y.undone_at IS NULL)
+			  AND (y.state = 'paid' AND y.settled_at IS NULL
+			       OR y.state = 'ended' AND (y.outcome = 'marked' OR y.to_own_bank AND y.outcome = 'counted') AND y.undone_at IS NULL)
 			ORDER BY y.created_at LIMIT 20`, space)
 		if err != nil {
 			return err
@@ -1081,8 +1109,13 @@ func (s *Server) settleYouPaysOf(ctx context.Context, space uuid.UUID) (int, err
 	var errs []error
 	for _, y := range list {
 		if y.state == "ended" {
-			// A share card it marked paid, sent back by the bank since.
-			done, err := s.undoYouShare(ctx, space, y)
+			// A share card it marked paid, or an invoice it counted into
+			// the business's own account, sent back by the bank since.
+			undo := s.undoYouShare
+			if y.toOwnBank {
+				undo = s.undoYouOwnBank
+			}
+			done, err := undo(ctx, space, y)
 			if err != nil {
 				s.warn("you: unmarking a share whose payment was sent back; tried again later", "payment", y.payment, "err", err)
 				errs = append(errs, err)
@@ -1143,6 +1176,11 @@ func (s *Server) settleYouPay(ctx context.Context, space uuid.UUID, y youPaysRow
 	switch {
 	case y.kind == "share":
 		return s.settleYouShare(ctx, space, y)
+	case y.toOwnBank:
+		// Into the business's own bank account: no provider of the
+		// business's tells of it, so its line is written from the payer's
+		// side, now the transfer went through (invoice_bank.go).
+		return s.settleYouOwnBank(ctx, space, y)
 	case !y.toWallet:
 		// Paid into its collection account: the business's provider tells
 		// of it, and its matching counts it exactly (by the account).
@@ -1261,8 +1299,14 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 		if s.Invoices == nil {
 			return nil, "not_counted", nil
 		}
+		// Into the business's own bank account: counted under that
+		// channel, not the wallet's (invoice_bank.go).
+		conn := runtime.WalletTransferChannel
+		if y.toOwnBank {
+			conn, by = ownBankChannel, "system:"+ownBankChannel
+		}
 		k, err := s.Invoices.CountPayment(ctx, sp, business, y.reference, invoicing.PaymentIn{AmountKobo: amount, PaymentID: entry.String(), EntryID: &entry,
-			Connection: runtime.WalletTransferChannel, How: "exact", By: by, Reasons: reasons})
+			Connection: conn, How: "exact", By: by, Reasons: reasons})
 		switch {
 		case errors.Is(err, invoicing.ErrNothingDue):
 			// Paid twice: a transfer paid the invoice first. The wallet's

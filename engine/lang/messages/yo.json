@@ -286,6 +286,22 @@
       "text": "{name}: àṣẹ yín {reference} ti ṣetán ní {place}.",
       "reviewed": false
     },
+    "invoice.bank_account.changed.title": {
+      "text": "Àkáǹtì báńkì yín fún gbígba owó ti yí padà",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Àwọn oníbàárà ń san sí {account} báyìí. Bí kò bá ṣe ọ̀kan nínú àwọn olówó ló ṣe èyí, yí i padà kí ẹ sì wo ẹni tó lè wọlé.",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "A ti yọ àkáǹtì báńkì yín fún gbígba owó kúrò",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Àwọn oníbàárà kò lè san sínú rẹ̀ láti inú àwọn ìwé owó yín mọ́.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Oníbàárà kan kò lè sanwó lórí ayélujára",
       "reviewed": false

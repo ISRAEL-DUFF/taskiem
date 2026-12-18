@@ -23406,6 +23406,107 @@ paths:
                 $ref: '#/components/schemas/BusinessProfile'
         default:
           $ref: '#/components/responses/Error'
+  /v1/invoice-settings/bank-account:
+    get:
+      operationId: getBankAccount
+      tags:
+      - Invoices
+      summary: The business's own bank account
+      description: 'Where customers pay an invoice when the business has no Taskiem wallet and no payments connection takes its invoices: shown on the invoice''s page, PDF and the customer''s invoice card, and paid into by bank transfer from a Taskiem wallet. Null when none is set.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccountView'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putBankAccount
+      tags:
+      - Invoices
+      summary: Set the business's own bank account
+      description: 'By an owner who confirms with a passkey or authenticator code (403 `step_up: required` without one): it is where customers'' money goes. The name is the bank''s where a payments connection can ask it; without one, account_name is required and kept as typed. Every owner is told of the change. 400 for a number that is not 10 digits or no bank.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [bank_name, account_number]
+              properties:
+                bank_name:
+                  type: string
+                  maxLength: 100
+                bank_code:
+                  type: string
+                  maxLength: 20
+                account_number:
+                  type: string
+                account_name:
+                  type: string
+                  maxLength: 200
+                  description: The name on the account, as the bank shows it; needed when no payments connection can ask the bank
+                totp:
+                  type: string
+                passkey:
+                  type: object
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccountView'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteBankAccount
+      tags:
+      - Invoices
+      summary: Take off the business's own bank account
+      description: By an owner who confirms with a passkey or authenticator code. Every owner is told.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                totp:
+                  type: string
+                passkey:
+                  type: object
+      responses:
+        '200':
+          description: Taken off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccountView'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/invoice-settings:
     get:
       operationId: getInvoiceSettings
@@ -67529,6 +67630,9 @@ components:
         settled:
           type: boolean
           description: 'Once paid: the order or invoice counted it (wallet to wallet), it was paid into its collection account (the business''s matching counts it as it hears of it), or the share card is marked paid.'
+        own_bank:
+          type: boolean
+          description: An invoice paid by bank transfer into the business's own bank account (it has no Taskiem wallet nor payments connection); counted once the transfer goes through
     PaymentBill:
       type: object
       additionalProperties: false
@@ -70536,6 +70640,46 @@ components:
           type: boolean
         stars:
           type: integer
+    CardBankAccount:
+      type: object
+      additionalProperties: false
+      description: A business's own bank account, for its customer to pay an invoice into
+      required: [bank_name, account_number, account_name]
+      properties:
+        bank_name:
+          type: string
+        account_number:
+          type: string
+        account_name:
+          type: string
+    BankAccountView:
+      type: object
+      required: [bank_account]
+      properties:
+        bank_account:
+          oneOf:
+          - type: 'null'
+          - type: object
+            additionalProperties: false
+            required: [bank_name, account_number, account_name, name_checked, in_use, set_at]
+            properties:
+              bank_name:
+                type: string
+              bank_code:
+                type: string
+              account_number:
+                type: string
+              account_name:
+                type: string
+              name_checked:
+                type: boolean
+                description: The name is the bank's (asked through a payments connection); else the owner typed it
+              in_use:
+                type: boolean
+                description: Nothing else takes the business's invoices' payments (no payments connection or Taskiem wallet giving account numbers or card links), so the account is shown on them and paid into from wallets
+              set_at:
+                type: string
+                format: date-time
     CustomerCard:
       type: object
       additionalProperties: false
@@ -70568,10 +70712,12 @@ components:
           description: Live, on invoice, order and pay cards; when it was paid in full
         ways_to_pay:
           type: array
-          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a transfer number is open.'
+          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat), `bank` (an invoice of a business that takes no transfer to a one-time number but has its own bank account: `bank_account` is where to pay, shown on the card) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`; to a business with only its bank account, a bank transfer into it, the invoice counted paid once it goes through). Both stay while a transfer number is open.'
           items:
             type: string
-            enum: [transfer, wallet]
+            enum: [transfer, bank, wallet]
+        bank_account:
+          $ref: '#/components/schemas/CardBankAccount'
         invoice:
           $ref: '#/components/schemas/OrderInvoice'
         rated:

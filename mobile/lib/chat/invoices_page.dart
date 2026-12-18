@@ -29,6 +29,7 @@ import 'attachments.dart' show handOffFile;
 import 'doc_thread.dart' show DocThread;
 import '../voice/voice_notes.dart' show VoiceAboutPage;
 import 'claims.dart' show claimHowWords, openConfirmClaim, openDeclineClaim;
+import 'invoice_bank.dart' show BankAccountChange, bankAccountLine, bankAccountOf, bankAccountPath, openBankAccountSheet, ownBankPaymentWords, paidIntoOwnBank;
 import 'invoice_match.dart' show CustomerMatching, InvoiceMatchPage, groupSuggestions, suggestionsPath;
 import 'money_sheets.dart' show InvoiceActions, dateLabel, invoiceActions, invoicePath, invoiceStatus, owing;
 import 'product_form.dart' show SaveKey, formKey;
@@ -481,6 +482,11 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
   String? _undoError;
   int _asked = 0;
 
+  /// The business's own bank account, read once a payment was paid into
+  /// it from a customer's wallet (its row says "Into GTBank ••6789").
+  Map<String, dynamic>? _ownBank;
+  bool _ownBankRead = false;
+
   Auth get _auth => widget.auth;
 
   @override
@@ -511,6 +517,17 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
           if (mounted && asked == _asked) setState(() => _claims = _maps(cl['claims']));
         } on Object {
           // The invoice shows without them.
+        }
+      }
+      // Paid from a customer's wallet into the business's own bank account:
+      // which account, for its row (docs/spec/invoice-bank-account.md).
+      if (!_ownBankRead && _maps(x['payments']).any(paidIntoOwnBank)) {
+        _ownBankRead = true;
+        try {
+          final b = bankAccountOf(await _auth.transport.send('GET', bankAccountPath));
+          if (mounted) setState(() => _ownBank = b);
+        } on Object {
+          // The row says "Into your bank account".
         }
       }
       // A school's receipts for the payments counted (docs/schools.md#receipts).
@@ -963,6 +980,10 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
           () {
             final p = r.payment;
             final undone = r.undoneBy != null;
+            // Paid from a customer's wallet into the business's own bank
+            // account, as drawn: "From Tolu's Taskiem wallet" over "Into
+            // GTBank ••6789 · <when>".
+            final own = paidIntoOwnBank(p) ? ownBankPaymentWords(p, _ownBank) : null;
             final strike = undone ? TextDecoration.lineThrough : null;
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -978,7 +999,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                           children: [
                             Expanded(
                               child: Text(
-                                '${paymentHowLine(p)}${undone ? ' · Undone' : ''}',
+                                '${own?.how ?? paymentHowLine(p)}${undone ? ' · Undone' : ''}',
                                 style: tkText(size: 15, weight: 600, color: t.text).copyWith(decoration: strike),
                               ),
                             ),
@@ -988,7 +1009,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                         ),
                         Text(
                           [
-                            paymentWhoLine(p),
+                            own?.into ?? paymentWhoLine(p),
                             fmtTime(_str(p['created_at'])),
                             if (_receipts[_str(p['id'])] == null) _str(p['receipt_number']),
                           ].where((s) => s.isNotEmpty).join(' · '),
@@ -2014,6 +2035,11 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
   bool _applyOpen = false;
   String _said = '';
   String? _creditError;
+  // The business's own bank account (invoice_bank.dart): null for none;
+  // the row only once it was read.
+  Map<String, dynamic>? _bank;
+  bool _bankRead = false;
+  bool _bankOpen = false;
 
   List<TextEditingController> get _boxes => [_prefix, _next, _connection, _other];
 
@@ -2079,6 +2105,63 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
+    await _loadBank();
+  }
+
+  Future<void> _loadBank() async {
+    try {
+      final b = bankAccountOf(await widget.auth.transport.send('GET', bankAccountPath));
+      if (mounted) setState(() => (_bank = b, _bankRead = true));
+    } on Object {
+      // Not read (an older server): the row is not shown.
+    }
+  }
+
+  bool get _owner => (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
+
+  /// Your bank account tapped (owners): its sheet, then the row as saved.
+  Future<void> _openBank() async {
+    if (_bankOpen) return;
+    _bankOpen = true;
+    final BankAccountChange? out;
+    try {
+      out = await openBankAccountSheet(context, widget.auth, _bank);
+    } finally {
+      _bankOpen = false;
+    }
+    if (out == null || !mounted) return;
+    setState(() => _bank = out!.account);
+    showTkToast(context, out.account == null ? 'Bank account taken off' : 'Bank account saved');
+  }
+
+  /// The row under Getting paid: the account, and whether customers see it.
+  Widget _bankRow() {
+    final a = _bank;
+    final owner = _owner && widget.auth.can('invoice.manage');
+    final inUse = a?['in_use'] == true;
+    final t = TkTheme.tokens(context);
+    return TkSection(
+      inset: 56,
+      children: [
+        TkListRow(
+          title: 'Your bank account',
+          sub: bankAccountLine(a),
+          subLines: 2,
+          icon: 'b-bank',
+          square: TkLook.of(context).blue,
+          chevron: owner,
+          status: a == null ? null : (inUse ? 'In use' : 'Not in use'),
+          under: a == null || inUse ? null : Text('Your payments connection takes invoices', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+          semanticsLabel: [
+            'Your bank account',
+            bankAccountLine(a),
+            if (a != null) inUse ? 'In use' : 'Not in use: your payments connection takes invoices',
+            if (!owner) 'Only an owner changes it',
+          ].join(', '),
+          onTap: owner ? _openBank : null,
+        ),
+      ],
+    );
   }
 
   /// invoices.ts settingsProblem.
@@ -2156,6 +2239,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
             ),
           ),
           heading('Getting paid'),
+          if (_bankRead) _bankRow(),
           IgnorePointer(
             ignoring: !manage,
             child: card([
