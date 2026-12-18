@@ -262,6 +262,26 @@
       "text": "Ẹ má bínú, a kò lè gba àṣẹ yín {reference}. A ó dá owó yín {total} padà.",
       "reviewed": false
     },
+    "customer.order_lapsed_refund": {
+      "text": "A kò san owó àṣẹ yín {reference} tán lásìkò, nítorí náà a ti fagilé e. A ó dá {paid} tí ẹ san padà fún yín.",
+      "reviewed": false
+    },
+    "order.refund_due.title": {
+      "text": "Dá {paid} padà fún {reference}",
+      "reviewed": false
+    },
+    "order.refund_due.body": {
+      "text": "{customer} san {paid} ṣùgbọ́n kò san gbogbo àṣẹ náà tán lásìkò, nítorí náà ó ti parí. Dá owó náà padà, lẹ́yìn náà sàmì sí i pé ẹ ti dá a padà.",
+      "reviewed": false
+    },
+    "order.refund_due.someone": {
+      "text": "Oníbàárà náà",
+      "reviewed": false
+    },
+    "order.late_share.body": {
+      "text": "Ẹnì kan san ìpín {paid} lẹ́yìn tí {reference} ti parí, nítorí náà kò lè kà á. Dá a padà fún ẹni tó san án; ìwé owó ní ìsanwó náà.",
+      "reviewed": false
+    },
     "customer.order_link_expired": {
       "text": "Ìjápọ̀ ìsanwó fún {reference} ti parí, nítorí náà a ti fagilé àṣẹ náà. Ẹ lè tún ra.",
       "reviewed": false

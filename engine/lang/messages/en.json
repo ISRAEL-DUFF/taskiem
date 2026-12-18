@@ -314,6 +314,31 @@
       "reviewed": true,
       "context": "SMS to a customer: a paid order was declined"
     },
+    "customer.order_lapsed_refund": {
+      "text": "Your order {reference} was not paid in full in time, so it is cancelled. The {paid} you paid will be sent back to you.",
+      "reviewed": true,
+      "context": "To a customer: an order paid in parts closed before it was paid in full; what they paid comes back"
+    },
+    "order.refund_due.title": {
+      "text": "Send back {paid} for {reference}",
+      "reviewed": true,
+      "context": "Notice to a business at once: an order closed owing money back to its customer"
+    },
+    "order.refund_due.body": {
+      "text": "{customer} paid {paid} but not the whole order in time, so it closed. Send it back, then mark it refunded.",
+      "reviewed": true,
+      "context": "Notice body; {customer} is the customer's name"
+    },
+    "order.refund_due.someone": {
+      "text": "The customer",
+      "reviewed": true,
+      "context": "Stands for the customer in order.refund_due.body when the order has no name"
+    },
+    "order.late_share.body": {
+      "text": "A share of {paid} was paid after {reference} closed, so it could not count. Send it back to whoever paid it; the money log has the payment.",
+      "reviewed": true,
+      "context": "Notice body to a business at once: someone paid their share of an order after the order closed"
+    },
     "customer.order_link_expired": {
       "text": "The payment link for {reference} has expired, so the order is cancelled. You are welcome to order again.",
       "reviewed": true,

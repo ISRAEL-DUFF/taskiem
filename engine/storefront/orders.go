@@ -123,6 +123,13 @@ type Orders struct {
 	// AfterPaid hears of an order a payment moved to paid, after the
 	// payment is counted (dispatch tells the rider at the door).
 	AfterPaid func(ctx context.Context, tenant uuid.UUID, ord Order) error
+	// RefundDue hears of money of a customer's that waits to be sent back
+	// with nobody having decided it (the business is told at once,
+	// busy-day.md): an order part paid and not in full by its time, so
+	// refund_due (late 0), or a share of late kobo paid after its order
+	// could no longer take it. nil tells nothing; a failure is the hook's
+	// own.
+	RefundDue func(ctx context.Context, tenant uuid.UUID, ord Order, late int64)
 	// Started hears of an order whose run has just started (the Taskiem
 	// chat's page order card, api/chat_page_order.go); nil tells nothing.
 	// A failure is the hook's own: the order goes on.
@@ -1235,11 +1242,11 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			}
 		case d.expires != nil && o.now().After(*d.expires):
 			var decided bool
+			var next string
 			if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 				// Part paid (a share, a part matched to it) and not in full by
 				// now: never silently expired, but refund_due, the business
 				// told to send back what was paid (as a declined paid order).
-				var next string
 				err := tx.QueryRow(ctx, `UPDATE storefront_orders SET status = CASE WHEN paid_kobo > 0 THEN 'refund_due' ELSE 'expired' END, updated_at = now()
 					WHERE tenant_id = $1 AND id = $2 AND status = 'awaiting_payment'
 					RETURNING decided_at IS NOT NULL, status`, tenant, d.id).Scan(&decided, &next)
@@ -1264,10 +1271,21 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 				errs = append(errs, err)
 				continue
 			}
+			// Money to send back: the customer told what they paid comes
+			// back, in place of the lapse's own words, and the business at
+			// once.
+			refund := ""
+			if next == "refund_due" {
+				refund = o.lapsedRefund(ctx, tenant, d.reference, d.kind != "booking")
+			}
 			// A booking's run is ended and the customer told: its slot is
 			// free again.
 			if d.kind == "booking" {
-				if err := o.endBooking(ctx, tenant, d.reference, d.run, "The payment link for "+d.reference+" has expired, so the booking is cancelled. You are welcome to book again.", "expired:"+d.reference); err != nil {
+				text := "The payment link for " + d.reference + " has expired, so the booking is cancelled. You are welcome to book again."
+				if refund != "" {
+					text = refund
+				}
+				if err := o.endBooking(ctx, tenant, d.reference, d.run, text, "expired:"+d.reference); err != nil {
 					errs = append(errs, err)
 				}
 				continue
@@ -1275,7 +1293,7 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 			// An order confirmed from a customer's message (phase 2): they
 			// are told in their thread; nothing of its stock went.
 			if d.kind == "chat" {
-				if o.ChatNotify != nil {
+				if o.ChatNotify != nil && next != "refund_due" {
 					var ord Order
 					err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 						var err error

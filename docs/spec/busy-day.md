@@ -226,9 +226,23 @@ record and the summaries are in the person's language.
 
 What only a person can answer goes at once whatever is chosen: an offer
 from a linked business, a delivery offered to the business's riders, and
-any approval that is not a shop order's own step. A customer's request to
-cancel, a failed payment and complaints do not exist as notices yet: when
-they are built, they go at once too.
+any approval that is not a shop order's own step, and a customer's money
+waiting to be sent back with nobody having decided it:
+
+- an order part paid (shares, or parts matched to it) and not in full by
+  its time closes as refund due. The people who manage the shop hear at
+  once ("Send back ₦1,000 for ORD-…", opening the order, where it is marked
+  refunded), and the customer hears that what they paid comes back (in
+  place of "not paid in time"; a booking's own message says it);
+- a share paid after its order closed is refund due on its own, and they
+  hear at once too ("A share of ₦2,000 was paid after ORD-… closed").
+
+Both come from `storefront.Orders.RefundDue` (`api/order_refund_due.go`).
+A card that is declined or a checkout left is not told: the customer sees
+it on the card page and pays again, or the order lapses unpaid. A customer's
+request to cancel was set aside (the chat with the business carries it),
+and complaints do not exist as notices yet: when they are built, they go
+at once too.
 
 ## Phase 5: what is made daily (migrations 01516, 01517)
 

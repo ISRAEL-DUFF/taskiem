@@ -262,6 +262,26 @@
       "text": "Ndo, anyị enweghị ike ịnabata iwu gị {reference}. A ga-alaghachi gị ego gị {total}.",
       "reviewed": false
     },
+    "customer.order_lapsed_refund": {
+      "text": "Akwụghị ụgwọ order gị {reference} niile n'oge, ya mere akagburu ya. A ga-eweghachiri gị {paid} ị kwụrụ.",
+      "reviewed": false
+    },
+    "order.refund_due.title": {
+      "text": "Weghachi {paid} maka {reference}",
+      "reviewed": false
+    },
+    "order.refund_due.body": {
+      "text": "{customer} kwụrụ {paid} mana o kwụghị ụgwọ order ahụ niile n'oge, ya mere o mechiri. Weghachi ego ahụ, wee kaa ya akara na eweghachiri ya.",
+      "reviewed": false
+    },
+    "order.refund_due.someone": {
+      "text": "Onye ahịa ahụ",
+      "reviewed": false
+    },
+    "order.late_share.body": {
+      "text": "Mmadụ kwụrụ òkè {paid} mgbe {reference} mechiri, ya mere enweghị ike ịgụ ya. Weghachi ya nye onye kwụrụ ya; akwụkwọ ego nwere ụgwọ ahụ.",
+      "reviewed": false
+    },
     "customer.order_link_expired": {
       "text": "Njikọ ịkwụ ụgwọ maka {reference} agwụla, ya mere a kagburu iwu ahụ. Ị nwere ike ịzụ ọzọ.",
       "reviewed": false
