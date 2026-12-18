@@ -42,15 +42,14 @@ func (s *Server) waOrderPaid(ctx context.Context, c *chat, ref, how string) erro
 	if !ok || err != nil {
 		return err
 	}
-	if o.PaidAt != nil && o.PayToKobo == nil {
+	// What it asks for now: the rest of its deposit or total, or of an
+	// open later step (a balance, an instalment).
+	amount := o.AskedKobo()
+	if amount <= 0 {
 		return c.say(ctx, s, c.t("wa.order_paid.already", "ref", ref))
 	}
 	if !o.Matchable() {
 		return c.say(ctx, s, c.t("wa.order_paid.cannot", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
-	}
-	amount := o.Payable()
-	if o.PayToKobo != nil {
-		amount = *o.PayToKobo - o.PaidKobo
 	}
 	who := strings.Join(strings.Fields(o.Customer.Name), " ")
 	if who == "" {
