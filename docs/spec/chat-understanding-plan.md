@@ -109,7 +109,7 @@ The model is told plainly that the window is earlier messages, for meaning only 
 
 **3. Checked against the window, and read back when it leans on it.** A value the model gives must be in the message (as now); if not there, in the **person's own** earlier messages in the window (never Taskiem's words: a number Taskiem said is never taken as one the person gave), or one of the business's known things (a customer, a product) as now. Any value taken from the window marks the answer as leaning: a change is then always read back (PR 1 already reads back every change; leaning also stops the few that run at once, the self-reading ones, from being shown as anything but a question), and an action that only shows something is shown, as it changes nothing.
 
-**4. The window is cleared** (a time kept per person, business and channel, `chat_windows`, migration 01524; messages before it are not given):
+**4. The window is cleared** (a time kept per person, business and channel, `chat_windows`, migration 01525; messages before it are not given):
 - on *cancel* or *stop*;
 - when something is done: a Yes that a change was waiting for, and No to a read-back (the subject is closed);
 - on sign-out (that person's windows, every channel);
@@ -126,7 +126,7 @@ The model is told plainly that the window is earlier messages, for meaning only 
 - The window (`api/chat_window.go`): read from `chat_history` as designed; Taskiem's buttons given by their titles, a card as what it was; the business's name before a chat app's words left out. Masked with the message (`maskWithEarlier`). What is waiting given in words (`waitingWords`).
 - The request in three parts (`understand.RequestFor`): the rules (with what the earlier messages are for) and the person's commands, both kept by the provider; then the tools, the earlier messages, what is waiting, Taskiem's own reading of the message (moved out of the commands, so they stay the same) and the message.
 - Grounding (`groundEarlier`): a value the message does not hold is looked for in the person's own earlier words only; one found there is logged as leaning. Every change is already read back (PR 1), so leaning changes nothing else yet.
-- Cleared (`chat_windows`, migration 01524): cancel or stop; Yes or No to something waiting; signing out (this business) and "sign out everywhere" (every business); 15 minutes.
+- Cleared (`chat_windows`, migration 01525): cancel or stop; Yes or No to something waiting; signing out (this business) and "sign out everywhere" (every business); 15 minutes.
 - Other languages: the window is given wherever the model is asked (after the commands there, as before).
 - Tests: the suite (21 cases, all passing with the model's answers: a value from the person's earlier words, never a number only Taskiem said, cleared by cancel and by a No; the question under a card answered, and let go); the app's and WhatsApp's windows apart, and signing out (`TestChatWindowIsTheChannelsOwn`); the request's parts (`TestRequestWithTheConversation`).
 
