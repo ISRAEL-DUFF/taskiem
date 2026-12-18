@@ -1424,7 +1424,20 @@ func (d *Dispatch) tellCustomer(ctx context.Context, tenant uuid.UUID, ord store
 	}
 	l := d.Orders.CustomerLanguage(ctx, tenant)
 	text := lang.Default().Text(l, id, append([]string{"reference", ord.Reference}, kv...)...)
-	_, err := d.Orders.NotifyCustomer(ctx, tenant, ord.Reference, text, "", "delivery:"+key+":"+ord.Reference)
+	var err error
+	if step, ok := storefront.StepOfSay[strings.TrimPrefix(id, "customer.")]; ok {
+		// A step of the order: shown on its card in the app; elsewhere
+		// told where it matters (storefront.StepTold).
+		k := "delivery:" + key + ":" + ord.Reference
+		if step == storefront.StepOnTheWay {
+			// One "on its way" whoever says it first: the business's move
+			// (api tellMoved) or the rider's pickup.
+			k = "step:" + step + ":" + ord.Reference
+		}
+		_, err = d.Orders.NotifyStep(ctx, tenant, ord.Reference, step, text, "", k)
+	} else {
+		_, err = d.Orders.NotifyCustomer(ctx, tenant, ord.Reference, text, "", "delivery:"+key+":"+ord.Reference)
+	}
 	if errors.Is(err, sender.ErrInvalid) || errors.Is(err, sender.ErrAllowance) || errors.Is(err, sender.ErrRecipientLimit) {
 		d.log().Warn("dispatch: the customer was not told", "reference", ord.Reference, "err", err)
 		return nil

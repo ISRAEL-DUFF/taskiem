@@ -119,6 +119,27 @@ func (s *Stock) ReturnOrderTx(ctx context.Context, tx pgx.Tx, tenant, order uuid
 	return nil
 }
 
+// ReturnProductTx puts back what an order took of one product, taken off
+// the order before it was made (storefront.ProductReturner, "We're out for
+// today"), in the transaction that takes it off. Keyed as ReturnOrderTx
+// keys the row, so the order ending later puts back nothing twice.
+func (s *Stock) ReturnProductTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, product, reference string) error {
+	var change int64
+	var m Movement
+	err := tx.QueryRow(ctx, `SELECT stock_item_id::text, item, change FROM stock_movements WHERE tenant_id = $1 AND reason = 'order' AND key = $2`,
+		tenant, "order:"+order.String()+":"+product).Scan(&m.ItemID, &m.Item, &change)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // not counted, or not accepted yet: nothing was taken
+	}
+	if err != nil || change >= 0 {
+		return err
+	}
+	d := -change
+	_, err = RecordTx(ctx, tx, tenant, Move{ItemID: m.ItemID, Item: m.Item, Reason: Order, Delta: &d, Note: "Put back: taken off the order",
+		Reference: reference, Actor: "order " + reference, Key: "order-back:" + order.String() + ":" + product})
+	return err
+}
+
 func likePrefix(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s) + "%"
 }

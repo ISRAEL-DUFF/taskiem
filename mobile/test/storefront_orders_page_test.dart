@@ -224,6 +224,63 @@ void main() {
     expect(find.bySemanticsLabel('Call 08031234567'), findsOneWidget);
   });
 
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('an open order at a business with two places: Move to another place posts the place picked (${mode.name})', (t) async {
+      const main = '00000000-0000-0000-0000-000000000001', ikeja = '00000000-0000-0000-0000-000000000002';
+      http.Response ok(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+      final r = await serve(
+        t,
+        // The order's own place, as the server reads it (opened from a chat: no place given).
+        (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+        order: _order(more: {'stage': 'working', 'place_id': main}),
+        mode: mode,
+        also: (req) async => switch ((req.method, req.url.path)) {
+          ('GET', '/v1/order-settings') => ok({
+            'places': [
+              {'id': main, 'name': 'Main', 'main': true},
+              {'id': ikeja, 'name': 'Ikeja branch', 'address': '12 Allen Avenue', 'main': false},
+            ],
+          }),
+          ('POST', '/v1/orders/OR-5K2Q/place') => ok({'reference': 'OR-5K2Q', 'place_id': ikeja}),
+          _ => null,
+        },
+      );
+      expect(find.text('Now at Main'), findsOneWidget);
+      await snap(t, 'order-move-place-${mode.name}');
+      expect(find.bySemanticsLabel(RegExp('^Move order OR-5K2Q to another place')), findsOneWidget);
+      await t.tap(find.text('Move to another place'));
+      await settle(t);
+      expect(find.text('Main'), findsNothing, reason: 'the place it is at is not a choice');
+      expect(find.text('12 Allen Avenue'), findsOneWidget);
+      await snap(t, 'order-move-place-picker-${mode.name}');
+      await t.tap(find.text('Ikeja branch'));
+      await settle(t);
+      expect(r.sent, contains('POST /v1/orders/OR-5K2Q/place {"place_id":"$ikeja"}'));
+      expect(find.text('Moved OR-5K2Q to Ikeja branch'), findsOneWidget);
+      expect(find.text('Now at Ikeja branch'), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+    });
+  }
+
+  testWidgets('one place, or an order done: no Move to another place', (t) async {
+    http.Response ok(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(more: {'stage': 'working'}),
+      also: (req) async => req.url.path == '/v1/order-settings'
+          ? ok({
+              'places': [
+                {'id': 'p1', 'name': 'Main', 'main': true},
+              ],
+            })
+          : null,
+    );
+    expect(find.text('Move to another place'), findsNothing);
+    await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: _order(status: 'completed', more: {'stage': 'done'}));
+    expect(find.text('Move to another place'), findsNothing);
+  });
+
   testWidgets('a rider’s steps said by voice: said by voice on the row, the lines the rider said, no Play while not playable (V6)', (t) async {
     await serve(
       t,

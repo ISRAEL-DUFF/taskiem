@@ -30,7 +30,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	`POST /v1/me/phone/(start|verify)|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
 	`GET /v1/me/invitations|POST /v1/me/invitations/[^/]+/(accept|decline)|POST /v1/auth/logout|` +
 	// A person's chats with businesses (customer_door.go, stage 2).
-	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
+	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|photo|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
 	`POST /v1/me/chats/[^/]+/(messages|files|read|typing|block|report|orders|orders/confirm|bookings)|DELETE /v1/me/chats/[^/]+/block|PATCH /v1/me/chats/[^/]+/messages/[^/]+|(GET|DELETE) /v1/me/chats/[^/]+/messages/[^/]+/voice|` +
 	`(GET|POST) /v1/me/chats/[^/]+/invoices/[^/]+/transfer|` +
 	`POST /v1/me/chats/[^/]+/invoices/[^/]+/declare|` +

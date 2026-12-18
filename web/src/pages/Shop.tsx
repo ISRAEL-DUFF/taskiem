@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { get } from "../api";
 import { Icon } from "../icons";
 import { KitEmpty, KitLoading } from "../kit";
-import { changeBasket, sizeWords, type BasketLine, type ShopItem, type TheirShop } from "../lib/personchat";
+import { changeBasket, shopPhotosVia, sizeWords, type BasketLine, type ShopItem, type TheirShop } from "../lib/personchat";
 import { bagChangedWords, categories, fromPrice, keepTo, pricesDiffer, recentItems, savedItems, shownItems, soldOut, toggleSaved, viewedItem } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
 import { inUnits, quantitySteps, type ShopTerms } from "../lib/businessshop";
@@ -90,7 +90,10 @@ export function ShopView({
   /** Check out: the shop's sheet, at its checkout, with the bag. */
   onCheckout: (lines: BasketLine[]) => void;
 }) {
-  const shop = useLoad(() => get<TheirShop>(`/v1/me/chats/${encodeURIComponent(chat)}/shop`), [chat]);
+  const shop = useLoad(
+    () => get<TheirShop>(`/v1/me/chats/${encodeURIComponent(chat)}/shop`).then((s) => shopPhotosVia(s, `/v1/me/chats/${encodeURIComponent(chat)}`)),
+    [chat],
+  );
   return <ShopFrame bagKey={chat} keptKey={businessId} shop={shop} {...rest} />;
 }
 

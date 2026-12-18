@@ -227,6 +227,9 @@ func (s *Server) placeBasket(w http.ResponseWriter, r *http.Request) {
 		lines = append(lines, orderLine{ItemID: l.ItemID, Quantity: l.Quantity})
 	}
 	note := basketNote(view, realName, in.Note)
+	if b.str(b.Fulfilment) == "pickup" {
+		to.PickupPlace = b.PickupPlace
+	}
 	var placed doorOrder
 	for range 3 {
 		placed, _, err = s.placeAppOrder(ctx, person, chat.ID.String(), key, *phone, lines, b.str(b.Fulfilment), b.str(b.Zone), to, in.AddressID != nil, note, in.Payment == "each")

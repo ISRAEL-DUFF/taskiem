@@ -21,6 +21,7 @@ import '../theme/theme.dart';
 import 'alerts.dart' show alertCardLook, alertTile;
 import 'approve.dart' show ApproveSheet;
 import 'cards.dart' show CardButton, CardPill, CardProgress;
+import 'groups.dart' show askSure;
 import 'order_pickers.dart' show GiveRiderSheet;
 import 'words.dart' show CardTone, deliverySteps, naira, orderSteps;
 
@@ -267,6 +268,32 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
     }
   }
 
+  /// Cancel on an order the business took and can no longer fulfil (no
+  /// way for the customer to pay, out of stock): asked first; the
+  /// customer is told, and a payment they made is due back.
+  Future<void> _cancel() async {
+    if (_busy) return;
+    final c = _now;
+    final sure = await askSure(
+      context,
+      title: 'Cancel order ${c.reference}?',
+      body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
+      ok: 'Cancel order',
+      danger: true,
+    );
+    if (!sure || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.auth.transport.send('POST', '/v1/storefront/orders/${Uri.encodeComponent(c.reference)}/cancel', body: const {});
+      if (mounted) showTkToast(context, 'Order ${c.reference} cancelled. The customer is told');
+      await _again();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -362,6 +389,12 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
                 if (may && c.assign && c.rider == null) ...[
                   const SizedBox(height: 12),
                   CardButton(label: 'Assign rider', semantics: 'Assign rider: $kicker', primary: true, busy: _busy, onTap: () => unawaited(_assign())),
+                ],
+                // Taken, not yet with a rider: the business can still let it
+                // go (no way to pay, out of stock), never left stuck.
+                if (may && c.rider == null && const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(c.status)) ...[
+                  const SizedBox(height: 8),
+                  CardButton(label: 'Cancel order', semantics: 'Cancel order: $kicker', busy: _busy, onTap: () => unawaited(_cancel())),
                 ],
               ],
             ],

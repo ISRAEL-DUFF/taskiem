@@ -129,6 +129,9 @@ type Server struct {
 	// Brands read how a business's pages look (look.go); nil draws every
 	// page in the default look.
 	Brands Brands
+	// Pickups read a shop's pickup points (pickups.go); nil offers no
+	// choice of where to collect.
+	Pickups PickupPlaces
 	// PreviewDomain is where storefronts serve as <slug>.<domain> (the
 	// first public domain): a storefront's /qr.png is that address. Without
 	// one, the address the page was asked for.

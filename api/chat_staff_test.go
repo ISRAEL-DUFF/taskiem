@@ -73,8 +73,9 @@ func TestCashierShift(t *testing.T) {
 	cashier.must(403, "POST", "/v1/chat-handover", map[string]any{"cash_counted_kobo": 0})
 	cashier.must(403, "GET", "/v1/chat-briefing", nil)
 
-	// A linked business orders: the cashier is told, sees the card, and
-	// accepts it.
+	// A linked business orders: the cashier is told and accepts it (in the
+	// Orders tab: the busy day of orders gives an order no card of its own
+	// in the Taskiem chat).
 	buyer.must(200, "POST", "/v1/stock/setup", nil)
 	bRice := buyer.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice", "quantity": 1, "unit": "bag"}, "Idempotency-Key", "br")["item"].(map[string]any)["id"].(string)
 	sup := buyer.must(201, "POST", "/v1/stock/suppliers", map[string]any{"name": "Dangote", "phone": "0803 123 4991"})["supplier"].(map[string]any)["id"].(string)
@@ -92,8 +93,8 @@ func TestCashierShift(t *testing.T) {
 	for _, x := range cashier.must(200, "GET", "/v1/chat-alerts", nil)["alerts"].([]any) {
 		seen = seen || x.(map[string]any)["kind"] == "new_order" && x.(map[string]any)["reference"] == ref
 	}
-	if !seen {
-		t.Fatal("no new order card for the cashier")
+	if seen {
+		t.Fatal("an order's own card for the cashier")
 	}
 	if r := w.say(t, cashOn, "orders"); strings.Contains(r, "not allowed") || strings.Contains(r, "can't") {
 		t.Fatalf("the cashier's orders: %q", r)

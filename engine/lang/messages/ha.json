@@ -282,6 +282,10 @@
       "text": "{name}: odar ku {reference} ta shirya.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: odar ku {reference} ta shirya a {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Abokin ciniki bai iya biya ta intanet ba",
       "reviewed": false
@@ -8424,6 +8428,83 @@
       "text": "Za ka biya idan ya iso.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Yi haƙuri, {item} ya ƙare yau, don haka mun cire shi daga odar ka {reference}. Odar ka yanzu {total} ce.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} na kan hanyar dawowa katin ka; zai iso maka cikin kwanakin aiki 5 zuwa 10.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "Za mu mayar maka da {amount}.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "An mayar maka da {amount} na {item} a odar ka {reference}.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "oda 1",
+      "reviewed": false
+    },
+    "orders.count_many": {
+      "text": "oda {n}",
+      "reviewed": false
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} an gama",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} an soke",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "Sabuwar oda 1",
+      "reviewed": false
+    },
+    "orders.summary.new_many": {
+      "text": "Sababbin oda {n}",
+      "reviewed": false
+    },
+    "orders.summary.finish_one": {
+      "text": "Oda 1 da za a kammala",
+      "reviewed": false
+    },
+    "orders.summary.finish_many": {
+      "text": "Oda {n} da za a kammala",
+      "reviewed": false
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} an karɓa da kansu",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} suna jira",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} da za a kammala",
+      "reviewed": false
+    },
+    "customer.order_on_way": {
+      "text": "Odar ka {reference} tana kan hanya.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "An kawo odar ka {reference}. Na gode.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Na gode da ka karɓi odar ka {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "An karɓi kuɗinka, na gode: {reference}. Muna shirya shi.",
       "reviewed": false
@@ -8467,6 +8548,18 @@
     },
     "customer.order_pickup": {
       "text": "Za ka zo ka karɓa",
+      "reviewed": false
+    },
+    "customer.order_pickup_which": {
+      "text": "Daga wane shago za ka zo ka karɓa?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Ka amsa da lambar shagon don ka tabbatar da odarka, ko ka gaya mana abin da za a canza.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Karɓa a {place}",
       "reviewed": false
     },
     "customer.order_note": {

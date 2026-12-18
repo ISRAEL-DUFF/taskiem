@@ -2,6 +2,7 @@ import type { CreditNoteCard, ReceiptCard } from "./linkchat";
 import type { LinkPreview } from "./linkchat";
 import type { VoiceParts } from "./customervoice";
 import type { FileFacts } from "./chatfiles";
+import type { OrderCardLive } from "./orderCard";
 // A person's chats with businesses (docs/spec/taskiem-for-everyone.md §8,
 // §9, §15): what the person's side of the API answers (GET /v1/me/chats…,
 // GET /v1/chat-links/{code}, GET /v1/me/storefront-orders), and the words
@@ -59,6 +60,10 @@ export interface AppCard {
   pay_from_wallet?: boolean;
   /** What its own wallet is paying of it now (on its way): "Paying ₦X…", no Pay. */
   wallet_paying_kobo?: number;
+  /** An order card's order as it is now, given each time the chat is read
+   * (busy-day.md phase 6): its steps, where it is, what was taken off, its
+   * usual time, and Rate your order (the person's side). */
+  order?: OrderCardLive;
 }
 
 /** A photo, voice note or file of an app message, with its facts
@@ -162,11 +167,25 @@ export interface OrderConfirm {
   draft_id: string;
   button: string;
   pay_button?: string;
+  /** The business asks which shop you pick it up from: a button for each
+   * (its name and address) in place of Confirm, each your yes collected
+   * there. */
+  places?: ConfirmPlace[];
+}
+
+/** A shop to pick the order up from, under an order sent to confirm. */
+export interface ConfirmPlace {
+  id: string;
+  name: string;
+  address?: string;
+  button: string;
 }
 
 /** What a press of Confirm did (POST /v1/me/chats/{id}/orders/confirm). */
 export interface OrderConfirmed {
-  status: "confirmed" | "already" | "held";
+  /** choose_place: Confirm pressed on an order the business asks which
+   * shop you pick it up from; you are asked in the chat. */
+  status: "confirmed" | "already" | "held" | "choose_place";
   reference?: string;
   /** Confirm and pay: the page to pay on. */
   url?: string;
@@ -180,6 +199,8 @@ export function confirmedWords(r: Pick<OrderConfirmed, "status" | "reference">, 
       return `${business} changed the order. They'll get back to you`;
     case "already":
       return "You confirmed it already";
+    case "choose_place":
+      return "Choose the shop you'll pick it up from";
     default:
       return r.reference ? `Order ${r.reference} confirmed` : "Order confirmed";
   }
@@ -187,8 +208,13 @@ export function confirmedWords(r: Pick<OrderConfirmed, "status" | "reference">, 
 
 /** Which of Confirm and Confirm and pay a business's message shows: none
  * on your own, one still sending, or one not sent to confirm. */
-export function confirmButtons(m: Pick<PersonMessage, "mine" | "local" | "confirm">): { draft: string; confirm: string; pay?: string } | null {
+export function confirmButtons(
+  m: Pick<PersonMessage, "mine" | "local" | "confirm">,
+): { draft: string; confirm: string; pay?: string; places?: ConfirmPlace[] } | null {
   if (m.mine || m.local || !m.confirm?.button) return null;
+  // Which shop: a button for each, in place of Confirm and Confirm and pay.
+  const places = (m.confirm.places ?? []).filter((p) => !!p.button);
+  if (places.length > 0) return { draft: m.confirm.draft_id, confirm: m.confirm.button, places };
   return { draft: m.confirm.draft_id, confirm: m.confirm.button, pay: m.confirm.pay_button || undefined };
 }
 
@@ -212,6 +238,8 @@ export interface ChatLinkCard {
   /** The ways to chat the link offers, in order. */
   choices?: ("whatsapp" | "taskiem")[];
 }
+
+import type { PickupPlace } from "./orderPlaces";
 
 /** An item of their shop. */
 export interface ShopItem {
@@ -247,7 +275,21 @@ export interface TheirShop {
   pickup: boolean;
   delivery: boolean;
   zones: ShopZone[];
+  /** Where an order may be collected, when the business has two or more
+   * pickup points: an order for pickup names one (pickup_place_id). */
+  pickup_places?: PickupPlace[];
   payment: "at_order" | "after_accept" | "none" | string;
+}
+
+/** A shop's items with their photos read through Taskiem's own address
+ * (base: the chat's or the basket's, e.g. /v1/me/chats/{id}): the web app
+ * shows pictures of its own address only, and the business's photos live
+ * in its storage; there they are kept by the browser a day. */
+export function shopPhotosVia<T extends { items: ShopItem[] }>(shop: T, base: string): T {
+  return {
+    ...shop,
+    items: shop.items.map((it) => (it.photo && /^https?:\/\//.test(it.photo) ? { ...it, photo: `${base}/photo?item=${encodeURIComponent(it.id)}&w=640` } : it)),
+  };
 }
 
 /** One of the person's orders or bookings with the business. */

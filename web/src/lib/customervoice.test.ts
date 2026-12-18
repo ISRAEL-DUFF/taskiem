@@ -5,6 +5,7 @@ import {
   doorVoiceSub,
   draftChanged,
   makeOrderBody,
+  makeOrderShops,
   doorVoiceURL,
   isNotice,
   keptDay,
@@ -61,6 +62,7 @@ describe("customers' voice notes (voice V7)", () => {
     expect(makeOrderBody({ version: 3 })).toEqual({ version: 3 });
     expect(makeOrderBody({ version: 0 })).toEqual({ version: 0 });
     expect(makeOrderBody({})).toEqual({});
+    expect(makeOrderBody({ version: 3 }, "p2")).toEqual({ version: 3, pickup_place_id: "p2" });
     expect(draftChanged(new ApiError(409, "draft_changed", [], { error: "draft_changed", message: "The order changed: look again." }))).toBe("The order changed: look again.");
     expect(draftChanged(new ApiError(409, "draft_changed", [], { error: "draft_changed" }))).toMatch(/changed since it was shown/);
     expect(draftChanged(new ApiError(409, "other", [], { error: "other" }))).toBeNull();
@@ -137,5 +139,25 @@ describe("customers' voice notes (voice V7)", () => {
         ],
       }),
     ).toBe("₦10,000 on Fri 11 Dec · ₦35,000 on Fri 8 Jan");
+  });
+});
+
+describe("Make the order on a pickup with two or more shops", () => {
+  const draft = (over: Record<string, unknown> = {}) =>
+    ({ id: "d1", chat_id: "c1", status: "open", lines: [], delivery_kobo: 0, items_kobo: 0, total_kobo: 0, questions: 0, ready: true, version: 1, by_reader: false, created_at: "", updated_at: "", ...over }) as never;
+  const SHOPS = [
+    { id: "p1", name: "Ikeja kitchen" },
+    { id: "p2", name: "Lekki shop", address: "4 Admiralty Way" },
+  ];
+  it("asks which shop first when none is chosen on its draft", () => {
+    expect(makeOrderShops({ draft_id: "d1", delivery: "" }, { orders: [draft({ fulfilment: "pickup" })], pickup_places: SHOPS })).toEqual(SHOPS);
+  });
+  it("does not ask with one chosen, one shop, a delivery, or no draft", () => {
+    expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "pickup", pickup_place_id: "p2" })], pickup_places: SHOPS })).toEqual([]);
+    expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "pickup" })], pickup_places: SHOPS.slice(0, 1) })).toEqual([]);
+    expect(makeOrderShops({ draft_id: "d1", delivery: "Yaba" }, { orders: [draft({ fulfilment: "delivery" })], pickup_places: SHOPS })).toEqual([]);
+    expect(makeOrderShops({ draft_id: "d1" }, { orders: [draft({ fulfilment: "delivery" })], pickup_places: SHOPS })).toEqual([]);
+    expect(makeOrderShops({ draft_id: "gone" }, { orders: [draft({ fulfilment: "pickup" })], pickup_places: SHOPS })).toEqual([]);
+    expect(makeOrderShops({ draft_id: "d1" }, null)).toEqual([]);
   });
 });

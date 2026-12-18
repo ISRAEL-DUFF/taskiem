@@ -47,6 +47,7 @@ import { browserEnv, enableYouPush, pushSupport, serverKey, thisSubscription, yo
 import { useThread } from "../lib/useThread";
 import { EmptyState, ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
+import { RateSheet } from "./OrderCard";
 import { CustomerInvoiceCard } from "./PayByTransfer";
 import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
 import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
@@ -427,6 +428,8 @@ export function PersonChatPage() {
     nav(`${loc.pathname}${loc.search}`, { replace: true, state: left });
   }, []);
   const [reporting, setReporting] = useState(false);
+  // Rate your order, from an order's card (busy-day.md phase 6).
+  const [rating, setRating] = useState<string>();
   // Their tools (made tools T5): read when the tools button opens.
   const [theirs, setTheirs] = useState<CustomerTool[]>([]);
   const [their, setTheir] = useState<{ tool: CustomerTool; from?: DOMRect; values?: Record<string, unknown>; n: number }>();
@@ -698,10 +701,13 @@ export function PersonChatPage() {
   const app = appURL();
   // Confirm or Confirm and pay under an order sent to confirm: kept as
   // your message and taken as your yes; Confirm and pay offers its page.
-  const confirmOrder = (button: string, draft: string, pay: boolean) =>
+  // A shop's button (the business asks which shop you pick it up from)
+  // is your yes collected there; Confirm on such an order answers
+  // choose_place, and the shops are asked in the chat.
+  const confirmOrder = (button: string, draft: string, pay: boolean, place?: string) =>
     act.run(async () => {
-      const r = await post<OrderConfirmed>(`${base}/orders/confirm`, { button, client_id: `confirm:${draft}:${pay ? "pay" : "yes"}` });
-      toast(confirmedWords(r, name), "success", r.url ? { href: r.url, linkText: "Pay now" } : {});
+      const r = await post<OrderConfirmed>(`${base}/orders/confirm`, { button, client_id: `confirm:${draft}:${place ? `place:${place}` : pay ? "pay" : "yes"}` });
+      toast(confirmedWords(r, name), r.status === "choose_place" ? "info" : "success", r.url ? { href: r.url, linkText: "Pay now" } : {});
       await pull(false).catch(setPollError);
       loadOrders();
     }, false);
@@ -902,6 +908,7 @@ export function PersonChatPage() {
                 <AppCardView
                   card={card}
                   mine={m.mine}
+                  onRate={card.type === "order" && card.reference ? () => setRating(card.reference) : undefined}
                   actions={
                     (card.type === "pay" || card.type === "invoice") && card.url ? (
                       <>
@@ -970,6 +977,22 @@ export function PersonChatPage() {
                 const btns = confirmButtons(m);
                 if (!btns) return null;
                 return (
+                  btns.places ? (
+                  <span className="pc-confirm pc-confirm-places" role="group" aria-label="Which shop will you pick it up from?" data-testid="order-confirm-places">
+                    {btns.places.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="tk-btn"
+                        disabled={act.busy}
+                        onClick={() => void confirmOrder(p.button, btns.draft, false, p.id)}
+                      >
+                        <span className="pc-confirm-place-name">{p.name}</span>
+                        {p.address && <span className="pc-confirm-place-line">{p.address}</span>}
+                      </button>
+                    ))}
+                  </span>
+                  ) : (
                   <span className="pc-confirm" role="group" aria-label="Confirm the order" data-testid="order-confirm">
                     <button type="button" className={`tk-btn${btns.pay ? "" : " primary"}`} disabled={act.busy} onClick={() => void confirmOrder(btns.confirm, btns.draft, false)}>
                       Confirm
@@ -980,6 +1003,7 @@ export function PersonChatPage() {
                       </button>
                     )}
                   </span>
+                  )
                 );
               })()}
               {warn && (
@@ -1146,6 +1170,14 @@ export function PersonChatPage() {
           card={sharing.item ? { type: "product", business_id: c.business, item_id: sharing.item.id } : { type: "business", business_id: c.business }}
           what={sharing.item ? sharing.item.name : c.name}
           onClose={() => setSharing(undefined)}
+        />
+      )}
+      {rating && (
+        <RateSheet
+          chat={id}
+          reference={rating}
+          onClose={() => setRating(undefined)}
+          onRated={() => void pull(false).catch(setPollError)}
         />
       )}
       {c && reporting && (

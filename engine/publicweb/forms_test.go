@@ -416,6 +416,11 @@ func TestStatusPage(t *testing.T) {
 		{OrderState{Status: "declined", Kind: "order"}, []string{"declined"}, false},
 		{OrderState{Status: "completed", Kind: "order"}, []string{"complete"}, false},
 		{OrderState{Status: "expired", Kind: "order"}, []string{"expired"}, false},
+		// Accepted, paid after acceptance: its way to pay comes here (the
+		// page updates itself), or the business contacts them; expired, it
+		// was accepted, not "not sent".
+		{OrderState{Status: "accepted", Kind: "order", Payment: "after_accept"}, []string{"will send you a way to pay here, or contact you about paying"}, true},
+		{OrderState{Status: "expired", Kind: "order", Payment: "after_accept"}, []string{"accepted it, but it was not paid for in time"}, false},
 		{OrderState{Status: "cancelled", Kind: "order"}, []string{"cancelled"}, false},
 		{OrderState{Status: "refund_due", Kind: "order"}, []string{"refunded"}, false},
 		// Paid in parts (fronts F5): what is paid of what it costs, and a

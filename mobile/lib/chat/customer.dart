@@ -47,6 +47,7 @@ import 'composer.dart' show EditDraft, EditingStrip, Pickers;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
+import 'groups.dart' show pickOneOf;
 import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
 import 'cards.dart' show chatCardColor, onChatCard;
@@ -383,10 +384,14 @@ class CustomerData extends ChangeNotifier {
   /// the staff's own order path; the message comes back with its order.
   /// [version] is the draft's version the card showed: changed since, the
   /// server refuses it (`draft_changed`) and the thread is read again.
-  Future<String> makeOrder(String message, {int? version}) async {
+  Future<String> makeOrder(String message, {int? version, String? pickupPlaceId}) async {
     final Object? out;
     try {
-      out = await chats.auth.transport.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/make_order', body: {'version': ?version});
+      out = await chats.auth.transport.send(
+        'POST',
+        '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/make_order',
+        body: {'version': ?version, 'pickup_place_id': ?pickupPlaceId},
+      );
     } on Object catch (e) {
       if (voiceDraftChanged(e) != null) await _pull(first: false);
       rethrow;
@@ -395,6 +400,21 @@ class CustomerData extends ChangeNotifier {
     final o = out is Map ? (out['order'] is Map ? out['order'] as Map : out) : const {};
     final ref = o['order_reference'] ?? o['reference'] ?? o['ref'];
     return ref is String ? ref : '';
+  }
+
+  /// The shops to choose from before Make the order (phase 7): the
+  /// business's pickup places, when it has two or more and the order read
+  /// from the message ([draftId], else the one made from [message]) is for
+  /// pickup with no shop on it yet; empty otherwise (nothing to ask).
+  Future<List<Map<String, dynamic>>> makeOrderShops({required String draftId, required String message}) async {
+    final r = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders');
+    if (r is! Map) return const [];
+    final shops = [for (final p in (r['pickup_places'] as List? ?? const [])) if (p is Map) p.cast<String, dynamic>()];
+    if (shops.length < 2) return const [];
+    final drafts = [for (final o in (r['orders'] as List? ?? const [])) if (o is Map) o.cast<String, dynamic>()];
+    final d = drafts.where((o) => draftId.isNotEmpty ? o['id'] == draftId : o['message_id'] == message).lastOrNull;
+    if (d == null || d['fulfilment'] != 'pickup' || ((d['pickup_place_id'] as String?) ?? '').isNotEmpty) return const [];
+    return shops;
   }
 
   /// Record the promise to pay in a parent's voice note (voice V7): the
@@ -1095,7 +1115,21 @@ class _CustomerScreenState extends State<CustomerScreen> {
             order: v.order!,
             busy: _voiceBusy,
             onMake: () => _voiceAct(() async {
-              final ref = await d.makeOrder(m.id, version: v.order!.version);
+              // For pickup from a business with several shops: which one
+              // first (the server refuses it without).
+              final shops = await d.makeOrderShops(draftId: v.order!.draftId, message: m.id);
+              String? shop;
+              if (shops.isNotEmpty) {
+                if (!mounted) return '';
+                shop = await pickOneOf(
+                  context,
+                  title: 'Where will they pick it up?',
+                  icon: 'b-store',
+                  choices: [for (final p in shops) ('${p['id']}', '${p['name'] ?? ''}', '${p['address'] ?? ''}'.trim())],
+                );
+                if (shop == null) return '';
+              }
+              final ref = await d.makeOrder(m.id, version: v.order!.version, pickupPlaceId: shop);
               return ref.isEmpty ? 'Order made' : 'Order made: $ref';
             }),
             onChange: () => _voiceAct(() async {

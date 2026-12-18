@@ -232,6 +232,29 @@ void main() {
     await looks(t, 'page-order-rider');
   });
 
+  testWidgets('Waiting for payment, no way to pay: Cancel order, asked first, the card read again', (t) async {
+    phone(t);
+    final api = _Api();
+    var cancelled = 0;
+    api.routes['POST /v1/storefront/orders/AK-7QX4KD/cancel'] = (_) {
+      cancelled++;
+      return {'order': {'reference': 'AK-7QX4KD', 'status': 'cancelled'}};
+    };
+    api.routes['GET /v1/taskiem-chat/page-orders/m0'] = (_) => {
+      'message': {'id': 'm0', 'channel': 'web', 'inbound': false, 'kind': 'page_order', 'created_at': '2026-12-10T09:00:00Z', 'text': jsonEncode(_card({'status': 'cancelled'}))},
+    };
+    await t.pumpWidget(_app(api.auth(), [_card({'status': 'awaiting_payment', 'paid': false, 'payment': 'after_accept'})]));
+    await settle(t);
+    expect(find.text('Cancel order'), findsOneWidget);
+    await t.tap(find.text('Cancel order'));
+    await settle(t);
+    expect(find.text('Cancel order AK-7QX4KD?'), findsOneWidget);
+    await t.tap(find.text('Cancel order').last);
+    await settle(t);
+    expect(cancelled, 1);
+    expect(find.text('Cancel order'), findsNothing, reason: 'cancelled, read again');
+  });
+
   testWidgets('a person who cannot handle orders sees no buttons', (t) async {
     phone(t);
     final api = _Api();

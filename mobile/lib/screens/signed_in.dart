@@ -6,6 +6,7 @@ import '../chat/ratings_page.dart' show RatingsPage;
 import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
+import '../chat/order_notices.dart' show OrderNoticesSection, readOrderNotices;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -59,6 +60,9 @@ class _SignedInScreenState extends State<SignedInScreen> {
   List<Map<String, dynamic>>? _keys;
   AIPhotoReading? _aiPhoto;
 
+  /// How the person hears of orders; null for those who do not work them.
+  String? _orderNotices;
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +96,10 @@ class _SignedInScreenState extends State<SignedInScreen> {
       _quiet(() async {
         final r = (await widget.auth.transport.send('GET', '/v1/me/passkeys') as Map)['passkeys'] as List;
         if (mounted) setState(() => _keys = [for (final k in r) (k as Map).cast<String, dynamic>()]);
+      }),
+      _quiet(() async {
+        final m = await readOrderNotices(widget.auth);
+        if (mounted) setState(() => _orderNotices = m);
       }),
       if (!widget.auth.personal)
         _quiet(() async {
@@ -214,6 +222,9 @@ class _SignedInScreenState extends State<SignedInScreen> {
               ),
           ],
         ),
+        // How the person hears of orders (busy-day.md, phase 4): their own
+        // choice, for those who work the orders.
+        if (_orderNotices case final mode?) OrderNoticesSection(auth: widget.auth, mode: mode),
         if (prefs != null) _Appearance(prefs: prefs),
         // Always shown: the phone, the PIN and the fingerprint need no list loaded.
           TkSection(

@@ -33,6 +33,9 @@ import { parseMoneyWeek } from "../lib/moneyweek";
 import { ChatLeakCard } from "./ChatLeakCard";
 import { ChatPageOrderCard } from "./ChatPageOrderCard";
 import { parsePageOrder } from "../lib/pageorder";
+import { ChatOrderDayCard, OrdersBar, useOrdersToday } from "./ChatOrderDay";
+import { parseOrderDay } from "../lib/orderDay";
+import { areaOn } from "../lib/areas";
 import { parseLeak } from "../lib/chatleak";
 import { ChatAccountCard } from "./ChatAccountCard";
 import { parseAccountCard } from "../lib/chataccount";
@@ -513,14 +516,23 @@ export function TaskiemPane({
   // open the polling only reconciles.
   const chat = useChatLive();
   const connected = chat.connected;
+  // The day's orders (busy-day phase 4): the pinned bar and today's card,
+  // for those who work the orders (as the app shows Orders), read again
+  // when Taskiem's chat brings something (an order's notice comes so; a
+  // linked business's message or a payroll's does not).
+  const [streamed, setStreamed] = useState(0);
   useEffect(
     () =>
       chat.subscribe((e) => {
-        if (e.type === "taskiem")
-          setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
+        if (e.type !== "taskiem") return;
+        setStreamed((n) => n + 1);
+        setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
       }),
     [chat],
   );
+  const worksOrders =
+    !you && can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
+  const today = useOrdersToday(worksOrders, `${streamed}/${last ?? ""}`);
   useEffect(() => {
     const t = setInterval(
       () => {
@@ -685,6 +697,7 @@ export function TaskiemPane({
           )
         }
       />
+      {worksOrders && <OrdersBar today={today} />}
       <ErrorBox error={error ?? act.error ?? c.fileError} />
       <ChatStream
         items={messages}
@@ -850,6 +863,17 @@ export function TaskiemPane({
                     may={can("invoice.manage")}
                     onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
                   />
+                </div>
+              );
+          }
+          // The day's orders: one card a day, today's live from the bar's
+          // counts (ChatOrderDay.tsx).
+          if (m.kind === "order_day") {
+            const card = parseOrderDay(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatOrderDayCard card={card} today={today} />
                 </div>
               );
           }

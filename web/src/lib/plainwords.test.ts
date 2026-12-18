@@ -116,6 +116,22 @@ const OWNER_FILES = [
   // Waiting for the customer, above the Orders list.
   "pages/WaitingOrders.tsx",
   "lib/waitingorders.ts",
+  // The order queue (busy day, phase 2): a desk's Orders page and its words.
+  "pages/OrderQueue.tsx",
+  "lib/orderQueue.ts",
+  "pages/OrderSettings.tsx",
+  "lib/orderSettings.ts",
+  // Places (busy-day.md, phase 7): Settings › Places, a place, Staff by place.
+  "pages/OrderPlaces.tsx",
+  "lib/orderPlaces.ts",
+  // What is made daily (busy day, phase 5): an item's page, To make today, money to send back.
+  "pages/MadeDaily.tsx",
+  "lib/madeDaily.ts",
+  // A busy day's Taskiem chat (busy day, phase 4): the pinned bar, the day card,
+  // and Order notifications under Settings > Notifications.
+  "pages/ChatOrderDay.tsx",
+  "lib/orderDay.ts",
+  "pages/NotificationSettings.tsx",
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",
@@ -151,6 +167,9 @@ const OWNER_FILES = [
   "pages/PersonChats.tsx",
   "pages/PersonTools.tsx",
   "pages/AppCards.tsx",
+  // An order's card as it is now, on both sides of the chat (busy-day.md phase 6).
+  "pages/OrderCard.tsx",
+  "lib/orderCard.ts",
   "pages/ChatLinkPage.tsx",
   "pages/Discover.tsx",
   "pages/DiscoverSettings.tsx",

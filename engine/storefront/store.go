@@ -172,6 +172,10 @@ type Item struct {
 	// Stock is how many are left (whole sales its stock item covers), when
 	// a stock item counts it: read with the copy, never kept in it.
 	Stock *int64 `json:"stock,omitempty"`
+	// SoldOutToday: sold out for today alone (made daily or to order, at
+	// today's limit, or out for today): back the business's next day. Read
+	// with the counts, never kept on the published copy.
+	SoldOutToday bool `json:"-"`
 	// A service's length, customers at once and time kept free after.
 	DurationMinutes int `json:"duration_minutes,omitempty"`
 	Capacity        int `json:"capacity,omitempty"`

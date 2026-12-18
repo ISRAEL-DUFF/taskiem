@@ -94,7 +94,7 @@ func (w *sellWorld) newHost(t *testing.T) {
 	pp := w.env.DB.PublicPool(t, 2)
 	formKey, _ := storefront.FormKey(bytes.Repeat([]byte{4}, 32))
 	keys := w.forms.Keys
-	host := &publicweb.Server{Lookup: publicweb.DBLookup(pp), Origins: publicweb.DBOrigins(pp), Storefronts: publicweb.DBStorefronts(pp),
+	host := &publicweb.Server{Lookup: publicweb.DBLookup(pp), Origins: publicweb.DBOrigins(pp), Storefronts: publicweb.DBStorefronts(pp), Pickups: publicweb.DBPickupPlaces(pp),
 		Submit: publicweb.DBSubmit(pp), OrderStatus: publicweb.DBOrderStatus(pp), Forms: publicweb.DBForms(pp), Reach: publicweb.DBReach(pp),
 		FormHost: reachFormHost, FormKeys: &keys, FormKey: formKey, InboxKey: w.key, PreviewDomain: "shops.test", Logger: slog.New(slog.DiscardHandler),
 		Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour), Submissions: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
@@ -216,6 +216,7 @@ func TestFormThatSellsEndToEnd(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT COALESCE(template_id, '') FROM workflow_versions WHERE workflow_id = $1 AND version = 1`, wf).Scan(&tpl); err != nil || tpl != "dispatch-orders" {
 		t.Fatalf("the order form's workflow: %q %v", tpl, err)
 	}
+	paystackConnected(t, w.world, ada)
 	ada.must(200, "PUT", "/v1/storefront/actions/"+actionID, map[string]any{"enabled": true, "label": "Order the ear cleaner", "payment": "after_accept", "options": map[string]any{
 		"delivery": true, "pay_on_delivery": true, "zones": []map[string]any{{"name": "Lekki", "fee_kobo": 150000}, {"name": "Yaba", "fee_kobo": 0}},
 		"notice": "Do not order if you are not ready to receive it in 2 to 4 days."}})

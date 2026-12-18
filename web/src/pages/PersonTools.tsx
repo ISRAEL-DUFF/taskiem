@@ -16,6 +16,7 @@ import {
   payWords,
   plainItem,
   theirErrorWords,
+  shopPhotosVia,
   sizeWords,
   stateWords,
   type BasketLine,
@@ -26,6 +27,7 @@ import {
 } from "../lib/personchat";
 import { bagChangedWords, keepTo } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
+import { pickupChoices, pickupMissing, pickupPart, weekLine, type PickupPlace } from "../lib/orderPlaces";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
@@ -314,7 +316,7 @@ export function ShopSheet({
   onClose: () => void;
   onPlaced: (o: DoorOrder) => void;
 }) {
-  const shop = useLoad(() => get<TheirShop>(`${base(chat)}/shop`), [chat]);
+  const shop = useLoad(() => get<TheirShop>(`${base(chat)}/shop`).then((s) => shopPhotosVia(s, base(chat))), [chat]);
   const [lines, setLines] = useState<BasketLine[]>(() => basket ?? []);
   const [sizeOf, setSizeOf] = useState<Record<string, string>>({});
   const [step, setStep] = useState<"items" | "check" | "done">(basket ? "check" : "items");
@@ -322,6 +324,8 @@ export function ShopSheet({
   const [zone, setZone] = useState("");
   const [address, setAddress] = useState("");
   const [landmark, setLandmark] = useState("");
+  // The pickup point chosen, when the business has two or more.
+  const [pickupAt, setPickupAt] = useState("");
   // The person's saved addresses (§13): one is picked, or one is typed
   // and, when they ask, saved. Without them (or when they cannot be read)
   // the address is typed as before.
@@ -375,7 +379,12 @@ export function ShopSheet({
   const canKeep = !!saved.data && addresses.length < MAX_ADDRESSES;
   const keeping = keep && canKeep;
   const keepSaid = keeping ? keepProblem(address, addresses.length) : null;
-  const ready = lines.length > 0 && !keepSaid && (ways.length === 0 || (!!how && (how !== "delivery" || ((s?.zones.length ?? 0) === 0 || !!zone) && hasAddress)));
+  const pickups = pickupChoices(s?.pickup_places);
+  const ready =
+    lines.length > 0 &&
+    !keepSaid &&
+    !pickupMissing(how, pickups, pickupAt) &&
+    (ways.length === 0 || (!!how && (how !== "delivery" || ((s?.zones.length ?? 0) === 0 || !!zone) && hasAddress)));
 
   const place = async () => {
     if (!ready || busy) return;
@@ -407,6 +416,7 @@ export function ShopSheet({
         ...(addressID ? { address_id: addressID } : {}),
         ...(delivering && !addressID && landmark.trim() ? { landmark: landmark.trim() } : {}),
         note: note.trim(),
+        ...pickupPart(how, pickups, pickupAt),
       });
       setPlaced(out.order);
       setStep("done");
@@ -511,7 +521,18 @@ export function ShopSheet({
               </label>
             </fieldset>
           )}
-          {ways.length === 1 && <p className="hint">{ways[0] === "pickup" ? "You pick it up from them." : "They deliver it to you."}</p>}
+          {ways.length === 1 && pickups.length === 0 && <p className="hint">{ways[0] === "pickup" ? "You pick it up from them." : "They deliver it to you."}</p>}
+          {how === "pickup" && pickups.length > 0 && (
+            <fieldset className="pc-choice" data-testid="shop-pickup-places">
+              <legend>Pick up from</legend>
+              {pickups.map((p) => (
+                <label key={p.id} className="switch-line pc-place">
+                  <input type="radio" name="pickup-place" required checked={pickupAt === p.id} onChange={() => (setPickupAt(p.id), (key.current = ""))} />{" "}
+                  <PickupPlaceWords p={p} />
+                </label>
+              ))}
+            </fieldset>
+          )}
           {how === "delivery" && s.zones.length > 0 && (
             <KitField label="Where to">
               {/* The zone is the saved address's area: another zone, another address to save. */}
@@ -992,5 +1013,22 @@ function Done({ words }: { words: string }) {
       </span>
       {words}
     </p>
+  );
+}
+
+/** A pickup point to choose: its name, address and hours, a line each
+ * (the hours as the phone says them: "Mon to Sat, 08:00–21:00"). */
+export function PickupPlaceWords({ p }: { p: PickupPlace }) {
+  const hours = weekLine(p.hours);
+  return (
+    <span className="pc-place-words">
+      <strong>{p.name}</strong>
+      {p.address && <span className="pc-place-line">{p.address}</span>}
+      {hours && (
+        <span className="pc-place-line" data-testid="pickup-place-hours">
+          {hours}
+        </span>
+      )}
+    </span>
   );
 }

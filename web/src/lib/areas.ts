@@ -36,6 +36,7 @@ export const AREA_NAMES: Record<AreaKey, string> = {
  * mirrors the server's list (api/areas.go); the server is what refuses. */
 const PAGE_AREAS: [string, AreaKey][] = [
   ["/storefront/orders", "orders"],
+  ["/orders", "orders"],
   ["/trade-orders", "orders"],
   ["/storefront/stock", "stock"],
   ["/storefront/price-lists", "stock"],

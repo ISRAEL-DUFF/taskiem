@@ -61,6 +61,9 @@ func TestPageOrderCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.srv.ChatHooks()
+	// The cards as before the busy day of orders (phase 4 writes none;
+	// TestOrderDayChat).
+	w.srv.PageOrderCards = true
 	// The order workflow's steps record what is decided.
 	if err := w.env.Registry.Register(sfconn.New(w.orders)); err != nil {
 		t.Fatal(err)

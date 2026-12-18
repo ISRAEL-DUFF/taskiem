@@ -1047,6 +1047,9 @@ func (s *Server) customerMakeOrder(w http.ResponseWriter, r *http.Request) {
 	// {"version"}: the draft's version as shown (suggested_order.version).
 	var req struct {
 		Version *int `json:"version"`
+		// PickupPlaceID: for pickup, the shop it is collected from, as
+		// Confirm takes it (needed when there are two or more).
+		PickupPlaceID *string `json:"pickup_place_id"`
 	}
 	if r.ContentLength != 0 {
 		if err := decodeBody(r, &req); err != nil {
@@ -1078,7 +1081,7 @@ func (s *Server) customerMakeOrder(w http.ResponseWriter, r *http.Request) {
 	if req.Version != nil {
 		version = *req.Version
 	}
-	s.confirmDraft(w, r, draft.String(), version, true)
+	s.confirmDraftAt(w, r, draft.String(), version, true, req.PickupPlaceID)
 }
 
 // draftChanged is Make the order's answer to a draft changed since it

@@ -530,3 +530,54 @@ class TkChipRow extends StatelessWidget {
     );
   }
 }
+
+/// One chip that opens a choice of a few (Place: Lekki shop ▾), on its
+/// own line over a page's other chips: soft, the words and a caret after
+/// them, pressed in 48 px (TapArea); the screen opens `pickOneOf` from [onTap].
+class TkPickChip extends StatelessWidget {
+  const TkPickChip({super.key, required this.words, required this.onTap, this.said, this.padding = const EdgeInsets.fromLTRB(16, 0, 16, 4)});
+
+  /// What it shows ("Place: Lekki shop").
+  final String words;
+
+  /// What a screen reader hears ("Place: Lekki shop. Change the place").
+  final String? said;
+  final VoidCallback? onTap;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    return Padding(
+      padding: padding,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TapArea(
+          child: Semantics(
+            button: true,
+            label: said ?? words,
+            excludeSemantics: true,
+            onTap: onTap,
+            child: TkPress(
+              onTap: onTap,
+              scale: 0.95,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 34),
+                padding: const EdgeInsets.fromLTRB(14, 4, 10, 4),
+                decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(999)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: Text(words, maxLines: 2, style: tkText(size: 14, weight: 600, color: look.icon))),
+                    const SizedBox(width: 4),
+                    TkIcon('b-caret', size: 16, stroke: 2.2, color: look.icon),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

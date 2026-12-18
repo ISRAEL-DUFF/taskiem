@@ -1,0 +1,2 @@
+{"request":{"method":"POST","path":"/refund","body":{"transaction":"tsk_ab12cd34ef56gh78ij90kl12mn34op56","amount":150000}},
+ "response":{"status":200,"body":{"status":true,"message":"Refund has been queued for processing","data":{"id":3018285,"amount":150000,"currency":"NGN","status":"pending","transaction":{"reference":"tsk_ab12cd34ef56gh78ij90kl12mn34op56"}}}}}

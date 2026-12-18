@@ -60,6 +60,8 @@ type Payments interface {
 	// Refund returns a payment in full; a second refund of the same
 	// payment reports the first.
 	Refund(ctx context.Context, tenant uuid.UUID, connection, providerRef, note string) (status string, err error)
+	// RefundPart returns part of a payment, kobo of it.
+	RefundPart(ctx context.Context, tenant uuid.UUID, connection, providerRef string, kobo int64, note string) (status string, err error)
 }
 
 // PaymentRequest is one checkout page.
@@ -92,6 +94,11 @@ type Orders struct {
 	// Cancel cancels a run (runtime.Store.CancelRun), when a booking is
 	// moved or cancelled.
 	Cancel func(ctx context.Context, ref runtime.RunRef, by string, reverse bool) error
+	// TakesMoney says whether a form's connection can take a customer's
+	// money online now (TakesMoneyTx in production): a payment link is
+	// refused for good, said on the order, when it cannot. Nil: not
+	// checked (a stand-in provider takes anything).
+	TakesMoney func(ctx context.Context, tx pgx.Tx, connection string) (bool, error)
 	// MoneyLog, when set, records a payment the payment check finds, as
 	// the provider's event would, and the order's payment counts that
 	// entry (matched.go): one entry and one match whichever is heard first.
@@ -210,11 +217,32 @@ type Order struct {
 	// PaidInShares: paid only by its shares' own pay links (an order placed
 	// together, each paying their share; Submission.InShares).
 	PaidInShares bool `json:"paid_in_shares,omitempty"`
-	subject      string
-	storefront   uuid.UUID
-	action       uuid.UUID
-	paymentRef   string
-	customerEnv  map[string]any
+	// Stage is where the order is in the business's day, the same for
+	// every kind of order (orderqueue.Stages): to_accept, awaiting,
+	// working, working2, ready, on_the_way, done or cancelled. PlaceID is
+	// the place it belongs to; TakenBy who is on it ("I'm on it"), since
+	// TakenAt, last moving it at TakenActiveAt (orderqueue.Taken reads
+	// whether that still holds).
+	Stage   string    `json:"stage,omitempty"`
+	PlaceID uuid.UUID `json:"-"`
+	// Place is PlaceID as an order's own page shows it (nil elsewhere).
+	Place         *uuid.UUID `json:"place_id,omitempty"`
+	TakenBy       *uuid.UUID `json:"-"`
+	TakenAt       *time.Time `json:"-"`
+	TakenActiveAt *time.Time `json:"-"`
+	// AcceptedByItself: its place accepts every order (auto-accept), and
+	// accepted it so.
+	AcceptedByItself bool `json:"accepted_by_itself,omitempty"`
+	// PartRefundedKobo is what was given back (or is owed back) for items
+	// taken off the order once paid (RemoveItem, "We're out for today").
+	PartRefundedKobo int64 `json:"part_refunded_kobo,omitempty"`
+	// OnIt is who is on it now, filled by the order's own page.
+	OnIt        any `json:"taken,omitempty"`
+	subject     string
+	storefront  uuid.UUID
+	action      uuid.UUID
+	paymentRef  string
+	customerEnv map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers
@@ -234,7 +262,9 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
-	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares`
+	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares,
+	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
+	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -242,7 +272,8 @@ func scanOrder(r pgx.Row) (Order, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.Kind, &x.Status, &x.customerEnv, &x.subject, &basket, &x.TotalKobo, &x.Fulfilment, &x.Payment, &x.PaymentURL,
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
-		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares)
+		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares,
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -607,6 +638,31 @@ func smsText(senderName, text string) string {
 // record seals the customer and writes the order, at the table's prices
 // when they changed. A booking keeps the slot it held.
 func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submission, pc PriceChange, changed bool, note string) (Order, error) {
+	// Where it goes (busy day phase 7): the pickup place chosen, the place
+	// serving its delivery area, else the main place.
+	var pickup *uuid.UUID
+	if id, err := uuid.Parse(sub.PickupPlace); err == nil && sub.Fulfilment != "delivery" {
+		pickup = &id
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO business_places (tenant_id, name, main) VALUES ($1, 'Main', true) ON CONFLICT (tenant_id) WHERE main DO NOTHING`, x.tenant); err != nil {
+		return Order{}, err
+	}
+	var place uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT taskiem_route_place($1, $2, $3, $4)`, x.tenant, sub.Fulfilment, sub.Zone, pickup).Scan(&place); err != nil {
+		return Order{}, err
+	}
+	if sub.Kind == "order" || sub.Kind == "app" {
+		// Today's limits at its place, checked again with their counts
+		// locked: orders sent together may each have seen the last one left
+		// (made_daily.go).
+		over, err := OverDailyTx(ctx, tx, x.tenant, place, sub.Basket)
+		if err != nil {
+			return Order{}, err
+		}
+		if len(over) > 0 {
+			pc, changed = dropOver(sub, pc, changed, over)
+		}
+	}
 	envPhone, err := o.Vault.SealTx(ctx, tx, x.tenant, "phone", sub.Customer.Phone)
 	if err != nil {
 		return Order{}, err
@@ -729,12 +785,12 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	// The submission names its action and front (fronts §5.5).
 	if tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
 		total_kobo, fulfilment, payment, expires_at, status_key, deposit_kobo, service_id, service_name, starts_at, ends_at, price_change, note, zone, delivery_kobo,
-		action_id, front_id, answers, instalments, waitlist, person_id, paid_in_shares)
-		SELECT $1, $2, $3, $29, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, a.id, a.front_id, $26, $27, $28, $30, $31
+		action_id, front_id, answers, instalments, waitlist, person_id, paid_in_shares, place_id)
+		SELECT $1, $2, $3, $29, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, a.id, a.front_id, $26, $27, $28, $30, $31, $32
 		  FROM storefront_actions a WHERE a.storefront_id = $3 AND `+actionOf("$25", "$4"),
 		id, x.tenant, x.storefront, x.kind, x.reference, x.statusHash, status, customer, subject, basket, sub.TotalKobo, fulfilment, payment, expires,
 		key, deposit, serviceID, serviceName, starts, ends, change, noteArg, zone, delivery, x.action, answers, max(1, min(MaxInstalments, sub.Instalments)), sub.Waitlist,
-		storedKind, person, inShares); err != nil {
+		storedKind, person, inShares, place); err != nil {
 		return Order{}, err
 	} else if tag.RowsAffected() == 0 {
 		return Order{}, fmt.Errorf("storefront: no %s action for this storefront", x.kind)
@@ -862,12 +918,14 @@ func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order,
 	})
 }
 
-// RefundKobo is what a refund gives back: what was paid.
+// RefundKobo is what a refund gives back: what was paid, less what was
+// already given back for items taken off it.
 func (x Order) RefundKobo() int64 {
+	paid := x.Payable()
 	if x.PaidKobo > 0 {
-		return x.PaidKobo
+		paid = x.PaidKobo
 	}
-	return x.Payable()
+	return max(paid-x.PartRefundedKobo, 0)
 }
 
 // Payable is what is paid online: the deposit, or the total.
@@ -1302,10 +1360,42 @@ func (o *Orders) Decide(ctx context.Context, tenant uuid.UUID, reference, decisi
 	if err != nil {
 		return out, err
 	}
+	if decision == "complete" {
+		o.tellDone(ctx, tenant, reference)
+	}
 	if accepted == nil {
 		return out, nil
 	}
 	return o.afterAccept(ctx, tenant, *accepted, out)
+}
+
+// tellDone tells a customer their order is done (delivered, or collected),
+// where they hear of it (StepTold), unless a rider delivered it: the
+// rider's tap tells it, with the link to rate it.
+func (o *Orders) tellDone(ctx context.Context, tenant uuid.UUID, reference string) {
+	var ord Order
+	var rider bool
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		if ord, err = o.GetOrder(ctx, tx, tenant, reference); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries WHERE tenant_id = $1 AND order_id = $2 AND status IN ('accepted', 'picked_up', 'arrived', 'delivered'))`,
+			tenant, ord.ID).Scan(&rider)
+	}); err != nil {
+		o.log().Warn("storefront: telling a customer their order is done", "reference", reference, "err", err)
+		return
+	}
+	if rider || ord.Status != "completed" || ord.Kind == "trade" || o.Messages == nil {
+		return
+	}
+	say := "order_done_pickup"
+	if ord.Fulfilment == "delivery" {
+		say = "order_done_delivery"
+	}
+	if _, err := o.NotifySay(ctx, tenant, reference, say, "", "reference", reference); err != nil {
+		o.log().Warn("storefront: telling a customer their order is done", "reference", reference, "err", err)
+	}
 }
 
 // DecideTx is Decide's decision in the caller's transaction (a linked
@@ -1540,6 +1630,28 @@ func (o *Orders) PaymentLink(ctx context.Context, tenant uuid.UUID, reference st
 	}
 	if ord.Payable() < 100 {
 		return nil, fmt.Errorf("%w: %s has nothing to pay online", ErrDecision, reference)
+	}
+	// No way to take the money (no Paystack connected, no wallet that
+	// receives money): refused for good, not tried again, and said on the
+	// order, where the business sees it, for them to cancel it or take the
+	// money another way. The customer's page says to contact them.
+	takes := true
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if o.TakesMoney == nil {
+			return nil
+		}
+		var err error
+		if takes, err = o.TakesMoney(ctx, tx, connection); err != nil || takes {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			tenant, ord.ID, "Your customer could not be sent a way to pay: connect Paystack, or set up your Taskiem wallet to receive money. Cancel the order, or take the money another way.")
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if !takes {
+		return nil, fmt.Errorf("%s: %w", reference, ErrNoWayToPay)
 	}
 	if !card {
 		// Another rail's form: the link is the order's status page, where

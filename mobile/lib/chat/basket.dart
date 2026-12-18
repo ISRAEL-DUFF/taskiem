@@ -18,6 +18,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show TkStepper;
+import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
@@ -405,6 +406,7 @@ class _BasketSheetState extends State<BasketSheet> {
             others: others,
             busy: _busy,
             onWay: (f, z) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: f, zone: z))),
+            onPickupPlace: (id) => _do(() => _api.putBasket(id: b.id, body: PutBasketRequest(fulfilment: 'pickup', pickupPlaceId: id))),
             onHand: (id) => _do(() => _api.handBasket(id: b.id, body: HandBasketRequest(personId: id)), 'Handed on'),
             onCancel: () => _do(() => _api.cancelBasket(id: b.id), 'Basket cancelled'),
           ),
@@ -420,11 +422,14 @@ class _BasketSheetState extends State<BasketSheet> {
 }
 
 class _HolderControls extends StatelessWidget {
-  const _HolderControls({required this.basket, required this.others, required this.busy, required this.onWay, required this.onHand, required this.onCancel});
+  const _HolderControls({required this.basket, required this.others, required this.busy, required this.onWay, required this.onPickupPlace, required this.onHand, required this.onCancel});
   final Basket basket;
   final List<BasketMember> others;
   final bool busy;
   final void Function(String fulfilment, String? zone) onWay;
+
+  /// Pick up from: the shop chosen of its two or more pickup places.
+  final ValueChanged<String> onPickupPlace;
   final ValueChanged<String> onHand;
   final VoidCallback onCancel;
 
@@ -455,10 +460,39 @@ class _HolderControls extends StatelessWidget {
             onTap: busy ? null : () => onWay('delivery', z?.name),
           ),
     ];
+    // Two or more pickup points: which one, as the app's checkout (phase 7).
+    final places = (shop?.pickupPlaces?.length ?? 0) > 1 && basket.fulfilment == 'pickup' ? shop!.pickupPlaces! : const <PickupPlace>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (rows.isNotEmpty) TkSection(title: 'Pick-up or delivery', inset: 56, children: rows),
+        if (places.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          TkSection(
+            title: 'Pick up from',
+            inset: 56,
+            children: [
+              for (final p in places)
+                Semantics(
+                  selected: basket.pickupPlaceId == p.id,
+                  child: TkListRow(
+                    key: ValueKey('pickup ${p.id}'),
+                    title: p.name,
+                    titleLines: 2,
+                    sub: [
+                      if ((p.address ?? '').trim().isNotEmpty) p.address!.trim(),
+                      if (_hoursLine(p).isNotEmpty) _hoursLine(p),
+                    ].join(' · '),
+                    subLines: 3,
+                    icon: 'b-store',
+                    chevron: false,
+                    trailing: TkTick(basket.pickupPlaceId == p.id),
+                    onTap: busy || basket.pickupPlaceId == p.id ? null : () => onPickupPlace(p.id),
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (others.isNotEmpty) ...[
           const SizedBox(height: 12),
           TkSection(
@@ -723,3 +757,7 @@ class _AccountStepState extends State<_AccountStep> {
     );
   }
 }
+
+/// A pickup point's week in a line ("Mon to Sat, 08:00–21:00"), as the
+/// app's checkout says it.
+String _hoursLine(PickupPlace p) => tkHoursSummary(tkHoursWeek(p.hours?.toJson()));

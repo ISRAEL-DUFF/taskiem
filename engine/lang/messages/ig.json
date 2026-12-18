@@ -282,6 +282,10 @@
       "text": "{name}: iwu gị {reference} adịla njikere.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: iwu gị {reference} adịla njikere na {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Onye ahịa enweghị ike ịkwụ ụgwọ n'ịntanetị",
       "reviewed": false
@@ -8423,6 +8427,83 @@
       "text": "Ị ga-akwụ ụgwọ mgbe o ruru gị.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Ndo, {item} agwụla taa, n'ihi ya anyị wepụrụ ya n'ọda gị {reference}. Ọda gị bụ {total} ugbu a.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} na-alọghachi na kaadị gị; ọ ga-eru gị n'ime ụbọchị ọrụ 5 ruo 10.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "Anyị ga-eziga gị {amount} azụ.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "E zigaghachiri gị {amount} maka {item} n'ọda gị {reference}.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "ọda 1",
+      "reviewed": false
+    },
+    "orders.count_many": {
+      "text": "ọda {n}",
+      "reviewed": false
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} emechara",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} kagburu",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "Ọda ọhụrụ 1",
+      "reviewed": false
+    },
+    "orders.summary.new_many": {
+      "text": "Ọda ọhụrụ {n}",
+      "reviewed": false
+    },
+    "orders.summary.finish_one": {
+      "text": "Ọda 1 ka a ga-emecha",
+      "reviewed": false
+    },
+    "orders.summary.finish_many": {
+      "text": "Ọda {n} ka a ga-emecha",
+      "reviewed": false
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} nabatara onwe ha",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} na-eche",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} ka a ga-emecha",
+      "reviewed": false
+    },
+    "customer.order_on_way": {
+      "text": "Ọda gị {reference} nọ n'ụzọ.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "E bugara gị ọda gị {reference}. Daalụ.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Daalụ maka ịnara ọda gị {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "Anatala ụgwọ gị, daalụ: {reference}. Anyị na-akwado ya.",
       "reviewed": false
@@ -8466,6 +8547,18 @@
     },
     "customer.order_pickup": {
       "text": "Ị ga-abịa were ya",
+      "reviewed": false
+    },
+    "customer.order_pickup_which": {
+      "text": "Kedu ụlọ ahịa ị ga-abịa were ya?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Zaghachi na nọmba ụlọ ahịa ahụ iji kwado iwu gị, ma ọ bụ gwa anyị ihe a ga-agbanwe.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Were ya na {place}",
       "reviewed": false
     },
     "customer.order_note": {
