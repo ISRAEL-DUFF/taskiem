@@ -4,7 +4,7 @@
   "use strict";
   var form = document.querySelector("form[data-order]");
   if (!form) return;
-  var out = form.querySelector("[data-total]");
+  var opened = Date.now();
   var inputs = form.querySelectorAll("input[data-price]");
   var zone = form.querySelector("select[name=zone]");
   function naira(k) {
@@ -18,6 +18,12 @@
       var q = parseInt(inputs[i].value, 10);
       var p = parseInt(inputs[i].getAttribute("data-price"), 10);
       var most = parseInt(inputs[i].getAttribute("max"), 10) || 20;
+      // A choice's price adds to its line's, on the one-page form.
+      var line = inputs[i].closest(".line"), picks = line ? line.querySelectorAll("select.opt") : [];
+      for (var j = 0; j < picks.length; j++) {
+        var o = picks[j].options[picks[j].selectedIndex];
+        p += (o && parseInt(o.getAttribute("data-add"), 10)) || 0;
+      }
       if (q > 0 && q <= most && p >= 0) total += q * p;
     }
     // The area's fee, while delivery is chosen.
@@ -32,13 +38,21 @@
     var later = form.querySelector("input[name=pay]:checked"), off = !!(later && later.value === "on_delivery");
     var split = form.querySelectorAll(".bag-split"), el = function (x) { return form.querySelector(x); };
     var pct = parseInt(form.getAttribute("data-deposit-pct"), 10) || 0, due = total + fee, part = Math.floor((due * pct + 99) / 100);
-    var dep = el("[data-deposit]"), bal = el("[data-balance]"), now = el("[data-pay-now]"), lat = el("[data-pay-later]");
+    var dep = el("[data-deposit]"), bal = el("[data-balance]"), all = function (x, fn) { var l = form.querySelectorAll(x); for (var k = 0; k < l.length; k++) fn(l[k]); };
     if (!(pct > 0 && pct < 100 && part >= 100 && part < due)) { off = off || pct > 0; part = due; }
     for (var s = 0; s < split.length; s++) split[s].hidden = off;
     if (dep && bal) { dep.textContent = naira(part); bal.textContent = naira(due - part); }
-    if (el("[data-pay]")) el("[data-pay]").textContent = naira(part);
-    if (lat) { lat.hidden = !(later && later.value === "on_delivery"); now.hidden = !lat.hidden; }
-    out.textContent = total > 0 ? "Total: " + naira(total + fee) + (fee > 0 ? " with " + naira(fee) + " delivery" : "") : "";
+    all("[data-pay]", function (x) { x.textContent = naira(part); });
+    var paysLater = !!(later && later.value === "on_delivery");
+    if (el("[data-pay-later]")) {
+      all("[data-pay-later]", function (x) { x.hidden = !paysLater; });
+      all("[data-pay-now]", function (x) { x.hidden = paysLater; });
+    }
+    all("[data-total]", function (x) { x.textContent = total > 0 ? "Total: " + naira(total + fee) + (fee > 0 ? " with " + naira(fee) + " delivery" : "") : ""; });
+    // Pickup or delivery: only the fields the way chosen needs (C4).
+    if (form.querySelector("input[name=fulfilment]")) {
+      all("[data-for]", function (x) { x.hidden = !how || how.value !== x.getAttribute("data-for"); });
+    }
   }
   function step(input, by, label) {
     var b = document.createElement("button");
@@ -93,7 +107,17 @@
   // Sent once on a slow connection; back on the page frees the button.
   if ((form.getAttribute("method") || "").toLowerCase() === "post") {
     var sends = form.querySelectorAll("button[type=submit]");
-    form.addEventListener("submit", function () {
+    form.addEventListener("submit", function (ev) {
+      // Sent in the first seconds (autofill, one tap): it waits a moment
+      // and goes by itself, rather than being refused as too fast (C8).
+      var wait = opened + 3500 - Date.now();
+      if (wait > 0 && form.requestSubmit) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        for (var i = 0; i < sends.length; i++) sends[i].disabled = true;
+        setTimeout(function () { opened = 0; for (var i = 0; i < sends.length; i++) sends[i].disabled = false; form.requestSubmit(); }, wait);
+        return;
+      }
       setTimeout(function () { for (var i = 0; i < sends.length; i++) sends[i].disabled = true; }, 0);
     });
     window.addEventListener("pageshow", function () { for (var i = 0; i < sends.length; i++) sends[i].disabled = false; });

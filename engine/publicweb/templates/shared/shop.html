@@ -89,10 +89,10 @@ show (data-cart-line). */}}
 </aside>
 </form>{{end}}{{end}}
 
-{{/* The bag on the details step: a summary beside the details, its
-     quantities and choices kept in hidden fields, the server pricing
-     the order from the catalogue as it always did. It ends with the
-     form's button: Pay, and how much, when the order is paid now. */}}
+{{/* The bag on the details step: a summary above the details (beside
+     them on a wide screen), its quantities and choices kept in hidden
+     fields, the server pricing the order from the catalogue as it always
+     did. On a wide screen it ends with the form's button. */}}
 {{define "bagsummary"}}{{$w := .Brand.Words}}<section class="bag-sum" aria-labelledby="bag-sum-h">
 {{template "bagmark" .}}
 <div class="bag-head"><h2 id="bag-sum-h" class="bag-h">{{$w.Your}}</h2>{{with .ChangeHref}}<a href="{{.}}">Change</a>{{end}}</div>
@@ -103,11 +103,22 @@ show (data-cart-line). */}}
   {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
   {{end}}</div>
 {{end}}
+{{if and .Delivery (not .Zones)}}<p class="bag-hint" data-for="delivery">Delivery fee: confirmed by {{.Business}}.</p>{{end}}
 <p class="total" data-total aria-live="polite">Total: {{.Subtotal}}</p>
 {{template "bagsplit" .}}
-<button class="btn btn-primary btn-brand btn-block pdp-go" type="submit">{{if .PayNow}}<span data-pay-now>Pay <span data-pay>{{or .Deposit .Subtotal}}</span>{{if .Deposit}} deposit{{end}}</span>{{if .PayOnDelivery}}<span data-pay-later hidden>Send order</span>{{end}}{{else}}Send order{{end}}</button>
-{{with .Whats}}<p class="bag-hint">We confirm your {{$w.Bag}} on WhatsApp.</p>{{end}}
+<div class="co-side">{{template "cobutton" .}}</div>
+{{with .Whats}}<p class="bag-hint">{{$.Business}} may message you on WhatsApp about your {{$w.Bag}}.</p>{{end}}
 </section>{{end}}
+
+{{/* Checkout's button: Pay, and how much, when the order is paid now. */}}
+{{define "cobutton"}}<button class="btn btn-primary btn-brand btn-block pdp-go" type="submit">{{if .PayNow}}<span data-pay-now>Pay <span data-pay>{{or .Deposit .Subtotal}}</span>{{if .Deposit}} deposit{{end}}</span>{{if .PayOnDelivery}}<span data-pay-later hidden>Send order</span>{{end}}{{else}}Send order{{end}}</button>{{end}}
+
+{{/* On a phone checkout's summary is on top, so the total and the button
+     come again at the foot, after the details (shopping plan C6). */}}
+{{define "cosend"}}<div class="co-send">
+<p class="total" data-total aria-live="polite">Total: {{.Subtotal}}</p>
+{{template "cobutton" .}}
+</div>{{end}}
 
 {{/* The parts of a storefront page every look shows the same way: what
 comes after the catalogue (about, hours, address, more fronts) and the

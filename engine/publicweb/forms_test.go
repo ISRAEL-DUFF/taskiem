@@ -314,7 +314,7 @@ func TestFormRefusals(t *testing.T) {
 		gone   string // a value the refusal must not show again
 	}{
 		{"honeypot", func(v url.Values) { v.Set("website", "http://spam.test") }, true, 400, "could not be sent", ""},
-		{"too fast", func(url.Values) {}, false, 422, "Please check your details and send again.", ""},
+		{"too fast", func(url.Values) {}, false, 422, "Just a moment, then send again.", ""},
 		{"bad phone", func(v url.Values) { v.Set("phone", "12345") }, true, 422, "Nigerian mobile number", `value="12345"`},
 		{"no name", func(v url.Values) { v.Set("name", " ") }, true, 422, "your name", ""},
 		{"bad email", func(v url.Values) { v.Set("email", "ada@") }, true, 422, "email address", `value="ada@"`},
@@ -936,7 +936,7 @@ func TestFoodOptionsOnTheForm(t *testing.T) {
 		t.Fatal("the dish's time")
 	}
 	body, tok := e.form(t, "/food/a/order")
-	if !strings.Contains(body, `<select class="opt" name="o.1.0" aria-label="Size">`) || !strings.Contains(body, `<option value="1">Large (&#43;₦500)</option>`) {
+	if !strings.Contains(body, `<select class="opt" name="o.1.0" aria-label="Size">`) || !strings.Contains(body, `<option value="1" data-add="50000">Large (&#43;₦500)</option>`) {
 		t.Fatalf("the dish's choices: %s", body)
 	}
 	*e.now = e.now.Add(20 * time.Second)
@@ -1267,5 +1267,30 @@ func TestShopPagesAsDesigned(t *testing.T) {
 	}
 	if bag := get(e.h, "GET", sfHost, "/studio/a/order?step=bag&q.2=1").Body.String(); !strings.Contains(bag, "<h1>Your booking</h1>") || !strings.Contains(bag, ">Add another service</a>") {
 		t.Errorf("the bag step: %s", bag)
+	}
+}
+
+// Checkout (shopping plan P3): the summary first, the total and the button
+// again at the foot for a phone, the fields for delivery marked so a script
+// puts them away when pickup is chosen, the fee said when the business set
+// no areas, and the one-page form's lines with their photos and the price
+// of each choice.
+func TestCheckoutAsDesigned(t *testing.T) {
+	p := orderPage()
+	p.Items[2].Photo = storefront.Image{"320": "https://img.test/2.jpg"}
+	e := formServer(t, p)
+	body, _ := e.form(t, "/a/order?step=details&q.2=2")
+	for _, want := range []string{`class="bag-sum"`, `<div class="co-side">`, `<div class="co-send">`,
+		`<div class="field" data-for="delivery"><label for="f-address">`, `data-for="delivery">Delivery fee: confirmed by`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("checkout: no %q", want)
+		}
+	}
+	if strings.Index(body, `class="bag-sum"`) > strings.Index(body, `name="name"`) {
+		t.Error("checkout: the summary comes after the details")
+	}
+	one, _ := e.form(t, "/a/order")
+	if !strings.Contains(one, `<img class="line-img" src="https://img.test/2.jpg"`) {
+		t.Error("the one-page form: no photo on the line")
 	}
 }

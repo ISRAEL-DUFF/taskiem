@@ -285,7 +285,7 @@
 
   // A bag or details page: the cart is what it shows. A details page whose
   // cart was just sent says so rather than filling the cart again.
-  var sync = d.querySelector("[data-cart-sync]"), notice;
+  var sync = d.querySelector("[data-cart-sync]"), notices = [];
   function fromPage() {
     var l = [];
     each("[data-cart-line]", function (e) {
@@ -301,15 +301,20 @@
   function pageSent() {
     S = load();
     var sent = S.s[P], l = fromPage(), form = sync && sync.closest("form");
-    if (notice) { notice.parentNode.removeChild(notice); notice = null; }
+    notices.forEach(function (x) { x.parentNode.removeChild(x); });
+    notices = [];
     if (sent && sent.at > Date.now() - DAY && sent.g === sig(l) && form && form.method === "post") {
-      notice = el("p", "notice cart-sent");
-      notice.setAttribute("role", "status");
-      notice.appendChild(d.createTextNode("Already sent: " + sent.r + ". "));
-      if (local(sent.h)) { var a = el("a", "", "See your order"); a.href = sent.h; notice.appendChild(a); }
-      var go = form.querySelector(".bag-sum [type=submit]") || form.querySelector("[type=submit]");
-      go.parentNode.insertBefore(notice, go);
-      each("[type=submit]", function (b) { b.classList.add("cart-gone"); }, form);
+      // Said where each button was: the summary's on a wide screen, the
+      // foot's on a phone.
+      each("[type=submit]", function (b) {
+        var n = el("p", "notice cart-sent");
+        n.setAttribute("role", "status");
+        n.appendChild(d.createTextNode("Already sent: " + sent.r + ". "));
+        if (local(sent.h)) { var a = el("a", "", "See your order"); a.href = sent.h; n.appendChild(a); }
+        b.parentNode.insertBefore(n, b);
+        notices.push(n);
+        b.classList.add("cart-gone");
+      }, form);
       return true;
     }
     if (form) each("[type=submit]", function (b) { b.classList.remove("cart-gone"); }, form);

@@ -3,7 +3,7 @@
 <head>
 {{template "meta" .}}{{template "og" .}}</head>
 <body class="sf fx{{if .Ordering}} has-sticky{{end}}">
-{{with .Closed}}{{else}}{{if .Ordering}}<aside class="fx-strip" aria-label="Ordering">Order online, pay securely.{{if .M.WhatsLink}} We confirm on WhatsApp.{{end}}</aside>{{end}}{{end}}
+{{with .Closed}}{{else}}{{if .Ordering}}<aside class="fx-strip" aria-label="Ordering">{{$pays := false}}{{range .Forms}}{{if and (eq .Ref "order") (ne .Payment "none")}}{{$pays = true}}{{end}}{{end}}Order online{{if $pays}}, pay securely{{end}}.{{if .M.WhatsLink}} We confirm on WhatsApp.{{end}}</aside>{{end}}{{end}}
 <header class="fx-top">
   <a class="fx-link" href="#shop">Shop</a>
   <a class="fx-name" href="{{if .Home}}{{.Home}}{{else}}#{{end}}">{{.M.Card.Name}}</a>

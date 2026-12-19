@@ -131,7 +131,7 @@
 
 /* Checkout: the details, and beside them what is ordered, with Pay. */
 .co { display: flex; flex-direction: column; }
-.co .bag-sum { order: 99; display: flex; flex-direction: column; gap: .5rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--ln); border-radius: 24px; background: var(--card, var(--bg, #fff)); }
+.co .bag-sum { order: -1; display: flex; flex-direction: column; gap: .5rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--ln); border-radius: 24px; background: var(--card, var(--bg, #fff)); }
 .bag-row { align-items: center; }
 .bag-what { flex: 1; min-width: 0; }
 .bag-thumb-s { width: 56px; height: 56px; border-radius: 14px; }
@@ -196,3 +196,20 @@ html .gx-grid { grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%)
 html .kx-main > .front, html .sl-main > .front, html .gx-main > .front, html .fx-main > .front { padding: 0; background: none; border: 0; }
 html .kx-main > .front > :not(:last-child), html .sl-main > .front > :not(:last-child), html .gx-main > .front > :not(:last-child), html .fx-main > .front > :not(:last-child) { display: none; }
 @media (min-width: 40rem) { html nav.days { flex-wrap: wrap; overflow: visible; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; } }
+
+/* Checkout (shopping plan P3): the summary on top, the total and the
+   button again at the foot on a phone; the fields for the way not chosen
+   put away; each line of the one-page form with its photo, a choice on a
+   row of its own under the name. */
+.co .bag-sum { margin-bottom: 1rem; }
+.co-send { display: flex; flex-direction: column; gap: .5rem; margin-top: 1.25rem; }
+.co-send .total { margin: 0; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.co .co-side { display: none; }
+@media (min-width: 60rem) { .co .co-side { display: block; } html .co .co-send { display: none; } }
+[data-for][hidden] { display: none !important; }
+html .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; row-gap: .5rem; }
+html .line > :not(.line-img):not(label):not(.stepper):not(.qty):not(.badge):not(select) { min-width: 0; }
+html .line > .badge { justify-self: end; }
+html .line-img { width: 52px; height: 52px; flex: none; border-radius: 12px; object-fit: cover; background: var(--brand-soft, var(--soft, #eee)); }
+html .line label { min-width: 0; }
+html .line select.opt { grid-column: 1 / -1; max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }

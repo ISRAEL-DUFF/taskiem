@@ -46,7 +46,7 @@ async function shop(req: APIRequestContext, look: string): Promise<string> {
   await must(req.put("/v1/settings/brand", { headers: H, data: { theme: look, color: "#0b6e4f", logo: "", cover: "" } }), 200);
   const made = (await (await req.post("/v1/templates/storefront-order/instantiate", { headers: H, data: { params: {}, name: "Orders" } })).json()) as { id: string };
   await must(req.post(`/v1/workflows/${made.id}/versions/1/publish`, { headers: H }), 200);
-  await must(req.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", options: { pickup: true } } }), 200);
+  await must(req.put("/v1/storefront/actions/order", { headers: H, data: { enabled: true, payment: "after_accept", options: { pickup: true, delivery: true, zones: [{ name: "Yaba", fee_kobo: 100000 }] } } }), 200);
   await must(req.post("/v1/storefront/publish", { headers: H }), 200);
   sql(`UPDATE storefronts SET catalogue_synced_at = now() WHERE tenant_id = '${tenant}'`);
   const items = [
@@ -111,23 +111,42 @@ for (const look of LOOKS) {
     await expect(page).toHaveURL(/step=details/);
     expect(new URL(page.url()).searchParams.get("q.2")).toBe("2");
     expect(new URL(page.url()).searchParams.get("o.1.0")).toBe("1");
+    // Checkout (P3): the summary first; Pickup or Delivery chosen first,
+    // then only the fields it needs; the area's fee added to the total.
+    const address = page.locator("textarea[name=address]");
+    await expect(address).toBeHidden();
+    await page.locator("input[name=fulfilment][value=delivery]").evaluate((r: HTMLInputElement) => r.click());
+    await expect(address).toBeVisible();
+    await page.locator("select[name=zone]").selectOption("Yaba");
+    await expect(page.locator(".co-send [data-total]")).toHaveText("Total: ₦38,000 with ₦1,000 delivery");
+    await page.locator("input[name=fulfilment][value=pickup]").evaluate((r: HTMLInputElement) => r.click());
+    await expect(address).toBeHidden();
+    await expect(page.locator(".co-send [data-total]")).toHaveText("Total: ₦37,000");
     await page.locator("input[name=name]").fill("Bola Ade");
     await page.locator("input[name=phone]").fill("0803 555 1234");
-    await page.waitForTimeout(3500); // a person takes a few seconds
-    await page.locator(".bag-sum [type=submit]").click();
-    await expect(page).toHaveURL(/\/o\//);
+    // Sent at once (autofill, one tap): it waits a moment and goes, not
+    // refused as too fast (C8).
+    await page.locator(".co-send [type=submit]").click();
+    await expect(page).toHaveURL(/\/o\//, { timeout: 10_000 });
 
     // Sent: the cart is empty, and going back says it was sent.
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("taskiem-cart") ?? "{}") as { o: Record<string, unknown> });
     expect(cart.o["/a/order"]).toBeUndefined();
     await page.goBack();
-    await expect(page.getByText(/^Already sent: /)).toBeVisible();
+    await expect(page.locator(".cart-sent:visible")).toHaveCount(1);
     await page.goto(site + "/");
     await expect(page.locator("a.sticky [data-bag-show]").first()).toBeHidden();
     // Adding again is a new order: the sent one no longer holds Send back.
     await page.getByRole("button", { name: /^Add( to bag)? Puff-puff$/ }).click();
     expect(await page.evaluate(() => (JSON.parse(localStorage.getItem("taskiem-cart") ?? "{}") as { s: Record<string, unknown> }).s["/a/order"])).toBeUndefined();
     await page.getByRole("button", { name: "One fewer Puff-puff" }).click();
+
+    // The one-page form (C3): a paid choice counts in the total.
+    await page.goto(site + "/a/order");
+    await page.getByRole("button", { name: "One more Party pack" }).click();
+    await page.locator("select.opt").selectOption({ label: "Large (+₦5,000)" });
+    await expect(page.locator("[data-total]:visible").first()).toHaveText("Total: ₦30,000");
+    await page.goto(site + "/");
 
     // A wide screen (plan P2): the cart in the header, no bar; nothing
     // wider than the page at a tablet's or a desktop's width.
