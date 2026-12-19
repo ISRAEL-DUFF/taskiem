@@ -198,7 +198,7 @@ type otherItem struct{ Name, Price, Small, Href string }
 func othersFor(items []storefront.Item, it storefront.Item, base string) []otherItem {
 	var same, rest []otherItem
 	for _, x := range items {
-		if x.ID == it.ID || x.ID == "" || !(orderable(x) || pickable(x)) || x.PriceKobo == nil {
+		if x.ID == it.ID || x.ID == "" || (!orderable(x) && !pickable(x)) || x.PriceKobo == nil {
 			continue
 		}
 		o := otherItem{Name: x.Name, Price: storefront.FormatNaira(*x.PriceKobo), Small: x.Photo.Near(320), Href: base + "/i/" + url.PathEscape(x.ID)}
