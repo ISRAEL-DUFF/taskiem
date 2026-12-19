@@ -144,6 +144,14 @@ void main() {
         if (req.method == 'GET') {
           return switch (p) {
             '/v1/supplier-prices' => ok({'suppliers': [_list]}),
+            // A seller offering neither pickup nor delivery: placed as before.
+            '/v1/supplier-prices/L1/checkout' => ok({
+              'pickup': false,
+              'delivery': false,
+              'zones': <Object>[],
+              'pickup_places': <Object>[],
+              'deliver_to': {'address': '', 'phone': ''},
+            }),
             '/v1/item-links/L1' => ok({
               'item_links': [memory('Oloyin beans', 'stock', sellerItem: 'beans', stockItemId: 'si-rice', stockItem: 'Rice', labelId: 'lb-pack', label: 'Packaging')],
             }),

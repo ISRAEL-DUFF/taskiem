@@ -1180,3 +1180,57 @@ button.tk-owing-row { cursor: pointer; }
 .tk-owing-struck { text-decoration: line-through; color: var(--muted); }
 .tk-owing .tk-alert-acts { flex-wrap: nowrap; margin-top: 12px; }
 .tk-owing .tk-alert-acts > * { flex: 1 1 0; min-width: 0; padding-inline: 8px; justify-content: center; text-align: center; }
+
+/* Pickup or delivery on the review of an order to a linked supplier
+   (CheckoutWays.tsx; docs/spec/business-links.md, "Pickup or delivery"):
+   a two-way switch, the seller's places as rows with a round tick, our
+   delivery address as a soft card. */
+.tk-ways { display: flex; flex-direction: column; gap: 14px; }
+.tk-ways fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tk-way-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; background: var(--tk-soft); border-radius: 14px; }
+.tk-way-opt { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 11px; font-size: 15px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.tk-way-opt svg { width: 19px; height: 19px; flex: none; }
+.tk-way-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tk-way-opt:has(input:checked) { background: var(--panel); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px rgba(14, 15, 12, 0.14); }
+.tk-way-opt:has(input:checked) svg { color: var(--accent); }
+.tk-way-opt:has(input:focus-visible) { box-shadow: var(--ring); }
+.tk-way-group { display: flex; flex-direction: column; gap: 10px; }
+.tk-way-label { margin: 2px 0 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tk-way-group > .tk-way-label + .tk-way-row { margin-top: -6px; }
+.tk-way-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.tk-way-row > svg, .tk-addr > svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.tk-addr > svg { color: var(--accent); margin-top: 1px; }
+.tk-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tk-way-words b { font-size: 16px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.tk-way-words small { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.tk-open { color: var(--ok); }
+.tk-shut { color: var(--warn); }
+.tk-dot { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 50%; border: 2px solid var(--border-strong); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.tk-dot::after { content: ""; width: 9px; height: 5px; border: 2.4px solid var(--primary-text); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.tk-dot:checked { background: var(--primary); border-color: var(--primary); }
+.tk-dot:checked::after { opacity: 1; }
+.tk-addr { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: var(--tk-soft); border-radius: 16px; }
+.tk-ways .tk-link { flex: none; align-self: center; min-height: 36px; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 650; font-size: 14.5px; }
+.tk-ways .tk-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.tk-addr-form { display: flex; flex-direction: column; gap: 14px; }
+.tk-addr-form .tk-link { align-self: flex-start; }
+.tk-addr-form .switch-line { align-self: flex-start; border: 0; padding: 0; font-size: 15px; min-height: 40px; }
+.tk-addr-form .switch-line input { width: 20px; height: 20px; accent-color: var(--primary); }
+.tk-review-sum { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tk-review-sum li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .tk-dot { transition: none; } }
+/* The same parts at a person's checkouts (their shop, a basket): one way
+   to choose as a single segment, a saved address chosen from rows, and a
+   group waiting on the server dimmed. */
+.tk-way-switch.one { grid-template-columns: 1fr; }
+.tk-ways fieldset:disabled { opacity: 0.6; }
+.tk-ways fieldset:disabled .tk-way-row, .tk-ways fieldset:disabled .tk-way-opt, .tk-ways fieldset:disabled input { cursor: default; }
+.tk-addr-form .switch-line + .tk-field { margin-top: -4px; }
+/* Their shop's check and a basket scroll as one column: nothing in it
+   shrinks to fit (a card with overflow hidden would vanish). */
+.basket.tk-form-body > *, .pc-check.tk-sheet-list > * { flex-shrink: 0; }
+/* The review's buttons when Place order says the total: it takes the
+   width, Ask for a quote a quiet line under it (the drawing). */
+.tk-foot-two.stack { flex-direction: column-reverse; gap: 4px; }
+.tk-foot-two.stack > * { flex: none; }
+.tk-foot-two.stack .tk-btn.ghost, .tk-foot-two.stack .tk-btn.ghost:hover:not(:disabled) { min-height: 44px; border-color: transparent; background: none; color: var(--accent); }

@@ -598,7 +598,15 @@ type Purchase struct {
 	// link, and the seller's side as mirrored (its status, a word, the
 	// lines it proposes instead, when it delivered); a cancel asked after
 	// acceptance, and Not all came, are ours.
-	LinkID        *uuid.UUID     `json:"link_id,omitempty"`
+	LinkID *uuid.UUID `json:"link_id,omitempty"`
+	// How it is had, as the buyer chose from what the seller offers
+	// (business-links.md, "Pickup or delivery"): pickup (at PickupPlace,
+	// its name and address, when the seller has several) or delivery to
+	// its area (Zone), whose fee DeliveryKobo is part of TotalKobo.
+	Fulfilment    *string        `json:"fulfilment,omitempty"`
+	Zone          *string        `json:"zone,omitempty"`
+	DeliveryKobo  int64          `json:"delivery_kobo,omitempty"`
+	PickupPlace   *string        `json:"pickup_place,omitempty"`
 	SellerStatus  *string        `json:"seller_status,omitempty"`
 	SellerNote    *string        `json:"seller_note,omitempty"`
 	Change        []PurchaseLine `json:"change,omitempty"`
@@ -640,7 +648,8 @@ func (x Purchase) Words() string {
 const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.status, o.note, o.drafted_by, o.approved_by, o.sent_at,
 	o.confirmed_at, o.confirmed_how, o.counter, o.counter_at, o.received_at, o.cancelled_at, o.received_kobo, o.paid_kobo, o.created_at,
 	o.link_id, o.seller_status, o.seller_note, o.change, o.delivered_at, o.cancel_asked_at, o.short_at, o.short, o.invoiced_at,
-	o.offer, o.deal_history, o.deal_until`
+	o.offer, o.deal_history, o.deal_until,
+	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
@@ -648,7 +657,8 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.SupplierID, &x.Supplier, &x.TotalKobo, &x.Status, &x.Note, &x.DraftedBy, &x.ApprovedBy, &x.SentAt,
 		&x.ConfirmedAt, &x.ConfirmedHow, &x.Counter, &x.CounterAt, &x.ReceivedAt, &x.CancelledAt, &x.ReceivedKobo, &x.PaidKobo, &x.CreatedAt,
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
-		&x.Offer, &x.DealHistory, &x.DealUntil)
+		&x.Offer, &x.DealHistory, &x.DealUntil,
+		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}

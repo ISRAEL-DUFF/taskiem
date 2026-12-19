@@ -800,8 +800,23 @@ businesses with several"). `chat/order_places.dart`:
   when the person works two or more places; its sheet shows each place's
   to accept. Under All places an order's line starts with its place.
 - **Checkout**: with two or more pickup points and pickup chosen, "Pick up
-  from" rows (name, address · hours) with a tick; placing without one
-  says "Choose where you'll pick it up."
+  from" rows (name, address · whether open now) with a round tick; placing
+  without one says "Choose where you'll pick it up."
+- **Every checkout's pickup or delivery** (18 December 2026, the founder's
+  drawing; `chat/checkout_look.dart`): a business's order review, a
+  person's Check your order and ordering together draw it the same.
+  Pickup | Delivery as a switch with the bag and the bike (only when both
+  are offered); "Pick up from" rows with a round tick; "Deliver to" a soft
+  card (the pin, the address or the saved address's name over its line,
+  Change in green) or, with none, the green row "Add your delivery
+  address"; the area one row with its fee (Free for none) opening "Where
+  should <business> deliver?" with each fee; the foot Items, Delivery ·
+  area, Total over the button. A person's Change lists their saved
+  addresses and Another address; an address is typed in the "Deliver to"
+  sheet (Address, Landmark, Save this address and Name it, Use this
+  address). The basket's Delivery asks its area before anything is saved;
+  its address is typed in the same sheet when placing. What each sends is
+  as before.
 - **Putting places in order** (17 December 2026, review): the list is in
   its order (the first place that serves an area gets its orders; the
   note says "the first place that serves the customer's area"). With two

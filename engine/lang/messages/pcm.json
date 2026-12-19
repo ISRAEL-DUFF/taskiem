@@ -437,6 +437,27 @@
       "text": "Sorry, we no fit take your order {reference}. We go return your {total}.",
       "reviewed": false
     },
+    "customer.order_lapsed_refund": {
+      "text": "Your order {reference} no pay finish on time, so we don cancel am. We go return the {paid} wey you pay.",
+      "reviewed": false
+    },
+    "order.refund_due.title": {
+      "text": "Return {paid} for {reference}",
+      "reviewed": false
+    },
+    "order.refund_due.body": {
+      "text": "{customer} pay {paid} but e no pay the whole order on time, so e don close. Return the money, then mark am as refunded.",
+      "reviewed": false
+    },
+    "order.refund_due.someone": {
+      "text": "The customer",
+      "reviewed": false,
+      "same": true
+    },
+    "order.late_share.body": {
+      "text": "Person pay share of {paid} after {reference} don close, so e no fit count. Return am give whoever pay am; the money log get the payment.",
+      "reviewed": false
+    },
     "customer.order_link_expired": {
       "text": "The payment link for {reference} don expire, so the order don cancel. You fit order again.",
       "reviewed": false

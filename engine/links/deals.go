@@ -277,7 +277,7 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 	if err := stock.SaveLinesTx(ctx, tx, id, lines); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2, change = NULL, seller_status = 'received', offer = true, updated_at = now()
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2 + delivery_kobo, change = NULL, seller_status = 'received', offer = true, updated_at = now()
 		WHERE id = $1`, id, total); err != nil {
 		return nil, err
 	}

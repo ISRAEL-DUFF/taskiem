@@ -516,9 +516,9 @@ for (const width of [390, 360])
     await check(page, "your bag", width);
     await browse.getByTestId("shop-checkout").click();
     const shop = page.getByTestId("shop-sheet");
-    await shop.getByLabel("Deliver it to me").check();
-    await shop.getByLabel("Where to").selectOption("Ikeja");
-    await shop.getByLabel("Your address").fill("12 Allen Avenue");
+    await shop.getByTestId("shop-way").getByRole("radio", { name: "Delivery" }).check();
+    await shop.getByRole("combobox", { name: /^Delivery area/ }).selectOption("Ikeja");
+    await shop.getByRole("textbox", { name: /^Address/ }).fill("12 Allen Avenue");
     await expect(shop.getByTestId("shop-place")).toHaveText("Place order · ₦14,000");
     await check(page, "checking an order", width);
     await page.screenshot({ path: `test-results/person-order-${width}.png` });

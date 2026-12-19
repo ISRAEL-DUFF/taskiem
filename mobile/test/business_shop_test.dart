@@ -19,6 +19,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/shop.dart';
 import 'package:taskiem/kit/api_image.dart' show ApiImage;
+import 'package:taskiem/kit/hours.dart' show tkHoursNow;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/look.dart' show TkCallout;
 import 'package:taskiem/main.dart';
@@ -77,7 +78,17 @@ http.Response _ok(Object body) => http.Response(jsonEncode(body), 200, headers: 
 
 /// The answers a supplier's shop and the order sheet read; what is sent,
 /// written down.
-Future<http.Response?> Function(http.Request) _server(List<String> sent, List<String> bodies, {Map<String, Object>? list}) => (req) async {
+/// A seller who offers neither pickup nor delivery: the order is placed
+/// as it always was.
+const _offersNothing = {
+  'pickup': false,
+  'delivery': false,
+  'zones': <Object>[],
+  'pickup_places': <Object>[],
+  'deliver_to': {'address': '', 'phone': ''},
+};
+
+Future<http.Response?> Function(http.Request) _server(List<String> sent, List<String> bodies, {Map<String, Object>? list, Map<String, Object>? checkout}) => (req) async {
   final p = req.url.path;
   final treat = treatAnswers(req);
   if (treat != null) return treat;
@@ -86,6 +97,7 @@ Future<http.Response?> Function(http.Request) _server(List<String> sent, List<St
       '/v1/supplier-prices' => _ok({
         'suppliers': [list ?? _list],
       }),
+      '/v1/supplier-prices/L1/checkout' => _ok(checkout ?? _offersNothing),
       '/v1/item-links/L1' => _ok({'item_links': <Object>[]}),
       '/v1/stock/suppliers' => _ok({
         'suppliers': [
@@ -139,7 +151,16 @@ void main() {
   );
 
   /// Their shop, opened as the conversation opens it.
-  Future<ChatsData> open(WidgetTester t, {bool supplies = true, Prefs? prefs, TkMode mode = TkMode.light, String? item, Size size = const Size(390, 844), Map<String, Object>? list}) async {
+  Future<ChatsData> open(
+    WidgetTester t, {
+    bool supplies = true,
+    Prefs? prefs,
+    TkMode mode = TkMode.light,
+    String? item,
+    Size size = const Size(390, 844),
+    Map<String, Object>? list,
+    Map<String, Object>? checkout,
+  }) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -147,7 +168,7 @@ void main() {
     bodies.clear();
     asked.clear();
     final f = Fixture('chats');
-    final chats = ChatsData(f.auth(also: _server(sent, bodies, list: list)), now: () => f.at, prefs: prefs)..load();
+    final chats = ChatsData(f.auth(also: _server(sent, bodies, list: list, checkout: checkout)), now: () => f.at, prefs: prefs)..load();
     await t.pumpWidget(TaskiemApp(mode: mode, home: ShopScreen(source: source(chats, supplies: supplies), item: item)));
     await settle(t);
     return chats;
@@ -262,11 +283,16 @@ void main() {
     // The order sheet's own review.
     expect(find.text('Review your order'), findsOneWidget);
     expect(find.text('6 × Canvas sneaker – 42'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pickup'), findsNothing);
+    expect(find.text('Deliver to'), findsNothing);
     await press(t, find.bySemanticsLabel('Place order'));
     expect(sent, ['POST /v1/supplier-prices/L1/order', 'POST /v1/stock/purchases/P1/send']);
     expect(jsonDecode(bodies.single)['lines'], [
       {'seller_item_id': 's42', 'quantity': 6, 'treatment': 'record', 'label_id': 'lb-pack'},
     ]);
+    // A seller offering neither pickup nor delivery: nothing asked, and
+    // the order says nothing of it.
+    expect((jsonDecode(bodies.single) as Map).keys.toSet(), {'lines', 'note'});
     expect(find.text('Order sent to Bayo Rice Mills: ₦48,000'), findsOneWidget);
     await t.pump(const Duration(seconds: 2));
     await settle(t);
@@ -274,6 +300,159 @@ void main() {
     expect(ShopBag.of('link:L1').lines, isEmpty);
     expect(find.text('Your bag'), findsNothing);
     await t.pumpWidget(const SizedBox());
+  });
+
+  group('pickup or delivery, as the seller offers', () {
+    const places = [
+      {
+        'id': 'pl-ikeja',
+        'name': 'Ikeja mill',
+        'address': '4 Mill Road',
+        'pickup': true,
+        'zones': ['Ikeja'],
+        'hours': {
+          'days': [
+            [{'open': '08:00', 'close': '18:00'}],
+            [{'open': '08:00', 'close': '18:00'}],
+            [{'open': '08:00', 'close': '18:00'}],
+            [{'open': '08:00', 'close': '18:00'}],
+            [{'open': '08:00', 'close': '18:00'}],
+            <Object>[],
+            <Object>[],
+          ],
+        },
+      },
+      {
+        'id': 'pl-ojota',
+        'name': 'Ojota depot',
+        'address': '12 Ojota Road',
+        'pickup': true,
+        'zones': ['Yaba', 'Surulere'],
+        'hours': {
+          'days': [
+            [{'open': '14:00', 'close': '20:00'}],
+            [{'open': '14:00', 'close': '20:00'}],
+            [{'open': '14:00', 'close': '20:00'}],
+            [{'open': '14:00', 'close': '20:00'}],
+            [{'open': '14:00', 'close': '20:00'}],
+            <Object>[],
+            <Object>[],
+          ],
+        },
+      },
+    ];
+    const zones = [
+      {'name': 'Ikeja', 'fee_kobo': 150000, 'from': 'Ikeja mill'},
+      {'name': 'Yaba', 'fee_kobo': 250000, 'from': 'Ojota depot'},
+      {'name': 'Lekki', 'fee_kobo': 0},
+    ];
+    Map<String, Object> checkout({bool pickup = true, bool delivery = true, String address = '14 Herbert Macaulay Way, Yaba', List<Object> pickupPlaces = places}) => {
+      'pickup': pickup,
+      'delivery': delivery,
+      'zones': zones,
+      'pickup_places': pickupPlaces,
+      'deliver_to': {'address': address, 'phone': address.isEmpty ? '' : '0803 123 4567'},
+    };
+
+    setUp(() => tkHoursNow = () => DateTime.utc(2026, 12, 18, 10)); // Friday, 11:00 in Lagos
+    tearDown(() => tkHoursNow = DateTime.now);
+
+    /// Oloyin beans in the bag, then the review.
+    Future<void> review(WidgetTester t) async {
+      await press(t, find.bySemanticsLabel('Add Oloyin beans to the bag'));
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      await press(t, find.bySemanticsLabel(RegExp('^View bag')));
+      await press(t, find.bySemanticsLabel(RegExp('^Review order, ')));
+      expect(find.text('Review your order'), findsOneWidget);
+    }
+
+    Map<String, dynamic> placed() => jsonDecode(bodies.single) as Map<String, dynamic>;
+
+    testWidgets('both offered: the switch; pickup from one of two places, chosen before Place order', (t) async {
+      await open(t, checkout: checkout());
+      await review(t);
+      expect(find.bySemanticsLabel('Pickup'), findsOneWidget);
+      expect(find.bySemanticsLabel('Delivery'), findsOneWidget);
+      expect(find.text('Pick up from'), findsOneWidget);
+      expect(find.text('4 Mill Road · Open until 18:00'), findsOneWidget);
+      expect(find.text('12 Ojota Road · Opens 14:00'), findsOneWidget);
+      // No place chosen: Place order waits.
+      await press(t, find.bySemanticsLabel('Place order'));
+      expect(sent, isEmpty);
+      await press(t, find.bySemanticsLabel(RegExp('^Ojota depot')));
+      await press(t, find.bySemanticsLabel('Place order'));
+      expect(sent, ['POST /v1/supplier-prices/L1/order', 'POST /v1/stock/purchases/P1/send']);
+      expect(placed()['fulfilment'], 'pickup');
+      expect(placed()['pickup_place_id'], 'pl-ojota');
+      expect(placed().containsKey('zone'), isFalse);
+      expect(find.text('Order sent to Bayo Rice Mills: ₦30,000'), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('delivery to the saved address: its area chosen by it, its fee in the total; another area picked', (t) async {
+      await open(t, checkout: checkout());
+      await review(t);
+      await press(t, find.bySemanticsLabel('Delivery'));
+      expect(find.text('Deliver to'), findsOneWidget);
+      expect(find.text('14 Herbert Macaulay Way, Yaba'), findsOneWidget);
+      expect(find.text('0803 123 4567'), findsOneWidget);
+      // The address says Yaba: that area, its fee at the foot.
+      expect(find.text('Delivery area'), findsOneWidget);
+      expect(find.text('Delivery · Yaba'), findsOneWidget);
+      expect(find.text('₦32,500'), findsOneWidget);
+      // Another area, from the sheet.
+      await press(t, find.bySemanticsLabel(RegExp('^Yaba')));
+      expect(find.text('Where should Bayo Rice Mills deliver?'), findsOneWidget);
+      expect(find.text('From Ikeja mill'), findsOneWidget);
+      expect(find.text('Free'), findsOneWidget);
+      await press(t, find.bySemanticsLabel(RegExp('^Ikeja')).last);
+      expect(find.text('Delivery · Ikeja'), findsOneWidget);
+      expect(find.text('₦31,500'), findsOneWidget);
+      await press(t, find.bySemanticsLabel('Place order'));
+      expect(placed()['fulfilment'], 'delivery');
+      expect(placed()['zone'], 'Ikeja');
+      // The saved address: not sent again.
+      expect(placed().containsKey('deliver_to'), isFalse);
+      expect(placed().containsKey('pickup_place_id'), isFalse);
+      expect(find.text('Order sent to Bayo Rice Mills: ₦31,500'), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('delivery only, the first time: no switch; the address added and saved, the area chosen, then Place order', (t) async {
+      await open(t, checkout: checkout(pickup: false, address: '', pickupPlaces: const []));
+      await review(t);
+      expect(find.bySemanticsLabel('Pickup'), findsNothing);
+      expect(find.text('Add your delivery address'), findsOneWidget);
+      expect(find.text('Choose an area'), findsOneWidget);
+      expect(find.text('Bayo Rice Mills delivers to 3 areas'), findsOneWidget);
+      await press(t, find.bySemanticsLabel('Place order'));
+      expect(sent, isEmpty);
+      await press(t, find.bySemanticsLabel(RegExp('^Add your delivery address')));
+      expect(find.text('Save as our delivery address'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel(RegExp('^Address')));
+      await t.pump();
+      t.testTextInput.enterText('3 Allen Avenue, Ikeja');
+      await t.pump();
+      await t.tap(find.bySemanticsLabel(RegExp('^Phone at the door')));
+      await t.pump();
+      t.testTextInput.enterText('08091112222');
+      await t.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await press(t, find.bySemanticsLabel('Use this address'));
+      expect(find.text('3 Allen Avenue, Ikeja'), findsOneWidget);
+      // The address names Ikeja: that area.
+      expect(find.text('Delivery · Ikeja'), findsOneWidget);
+      await press(t, find.bySemanticsLabel('Place order'));
+      expect(placed()['fulfilment'], 'delivery');
+      expect(placed()['zone'], 'Ikeja');
+      expect(placed()['deliver_to'], {'address': '3 Allen Avenue, Ikeja', 'phone': '08091112222'});
+      expect(placed()['save_deliver_to'], isTrue);
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('List: the plain list of the same, its bag the shop’s', (t) async {

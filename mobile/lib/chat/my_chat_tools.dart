@@ -19,18 +19,17 @@ import '../kit/forms.dart' show CloseSoon;
 import '../kit/kit.dart';
 import '../kit/list.dart';
 import '../kit/look.dart' show tkTabular;
-import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkPanel, TkSection, TkTick;
+import '../kit/mobile.dart' show TkListRow, TkPanel, TkSection;
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
-import 'give_task.dart' show TkPillChoice;
-import '../kit/icon.dart';
 import 'book_sheet.dart' show showBookSheet, whenLabel;
 import 'chats.dart' show ChatAvatar;
+import 'checkout_look.dart';
+import 'groups.dart' show pickOneOf;
 import 'door.dart';
 import 'addresses.dart' show addressLine, maxSavedAddresses, maxSavedLine;
 import 'my_chat.dart';
@@ -259,9 +258,6 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
 
   void _set(String id, int n) => setState(() => n <= 0 ? _bag.remove(id) : _bag[id] = n);
 
-  /// A pickup point's week in a line ("Mon to Sat, 08:00–21:00").
-  static String _hoursLine(PickupPlace p) => tkHoursSummary(tkHoursWeek(p.hours?.toJson()));
-
   /// The shop's pickup points, when it has two or more.
   List<PickupPlace> get _pickupPlaces => (_shop?.pickupPlaces?.length ?? 0) > 1 ? _shop!.pickupPlaces! : const [];
 
@@ -342,8 +338,6 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   /// Another can be saved: fewer than the most a person keeps.
   bool get _canSave => _saved.length < maxSavedAddresses;
 
-  void _choose(String? id) => setState(() => (_addressId = id, _chose = true));
-
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -361,7 +355,13 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
       footer: s == null || !s.open || _count == 0
           ? null
           : _checkout
-          ? TkCta(label: _busy ? 'Placing…' : 'Place order · $total', onTap: _busy || _fulfilment.isEmpty ? null : _place)
+          ? CheckoutFoot(
+              itemsKobo: _subtotal,
+              // The delivery's fee over the total, once its area is chosen.
+              area: _fulfilment == 'delivery' && _zone != null ? _zone : null,
+              feeKobo: _fee,
+              button: TkCta(label: _busy ? 'Placing…' : 'Place order · $total', onTap: _busy || _fulfilment.isEmpty ? null : _place),
+            )
           : BagBar(count: count, total: total, onGo: () => setState(() => _checkout = true)),
       body: s == null
           ? ListView(children: [if (_loadError != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkErrorBox(_loadError!)) else const TkLoading(label: 'Loading their shop…')])
@@ -456,115 +456,127 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
     );
   }
 
+  /// The saved address chosen, if one.
+  SavedAddress? get _savedChosen => _saved.where((a) => a.id == _addressId).firstOrNull;
+
+  /// Where it is delivered: a saved address picked from those kept (and
+  /// Another address), or one typed in the address sheet.
+  Future<void> _changeAddress() async {
+    if (_saved.isNotEmpty) {
+      final v = await pickOneOf(
+        context,
+        title: 'Deliver to',
+        value: _addressId ?? (_address.text.trim().isEmpty ? null : 'new'),
+        choices: [for (final a in _saved) (a.id, a.label, addressLine(a)), ('new', 'Another address', _address.text.trim())],
+      );
+      if (v == null || !mounted) return;
+      if (v != 'new') return setState(() => (_addressId = v, _chose = true, _error = null));
+    }
+    if (!mounted) return;
+    final r = await showTkSheet<TypedAddress>(
+      context,
+      (_) => TkAppLook(
+        child: AddressSheet(
+          address: _address.text,
+          landmark: _landmark.text,
+          // Hidden at the most a person keeps.
+          save: _canSave ? _saveIt : null,
+          name: _saveAs.text,
+          savedMax: maxSavedLine,
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      _address.text = r.address;
+      _landmark.text = r.landmark;
+      _saveIt = r.save;
+      _saveAs.text = r.name;
+      _addressId = null;
+      _chose = true;
+      _error = null;
+    });
+  }
+
+  Future<void> _pickZone(MyChatShopResponse s) async {
+    final v = await pickOneOf(
+      context,
+      title: 'Where should ${d.name} deliver?',
+      value: _zone,
+      choices: [for (final z in s.zones) (z.name, z.name, '')],
+      status: {for (final z in s.zones) z.name: checkoutFee(z.feeKobo)},
+    );
+    if (v != null && mounted) setState(() => (_zone = v, _error = null));
+  }
+
   Widget _checkoutBody(TkTokens t, MyChatShopResponse s) {
     final th = _things;
-    // The app's own: a row ticked when chosen (as Start something's).
-    Widget choice(bool on, String words, VoidCallback onTap, {String icon = 'b-check'}) => Semantics(
-          selected: on,
-          child: TkListRow(
-            title: words,
-            icon: icon,
-            square: TkLook.of(context).teal,
-            chevron: false,
-            trailing: on ? TkIcon('b-check', size: 20, stroke: 2.4, color: TkLook.of(context).limeInk) : const SizedBox(width: 20),
-            onTap: onTap,
-          ),
-        );
+    final zone = s.zones.where((z) => z.name == _zone).firstOrNull;
+    final area = s.zones.isEmpty
+        ? null
+        : CheckoutAreaRow(business: d.name, areas: s.zones.length, name: zone?.name, feeKobo: zone?.feeKobo, onTap: _busy ? null : () => _pickZone(s));
+    final saved = _savedChosen;
+    final typed = _address.text.trim();
+    final only = s.pickupPlaces?.length == 1 ? s.pickupPlaces!.single : null;
     return TkFormBody(
       children: [
-        TkFormGroup(children: [
-          TkLines([
-            for (final e in _bag.entries) ('${e.value} × ${th[e.key]?.name ?? ''}', naira((th[e.key]?.price ?? 0) * e.value)),
-            if (_fee > 0) ('Delivery', naira(_fee)),
-          ]),
-        ]),
-        // How you get it: the app's switch when both are offered.
+        CheckoutLines([for (final e in _bag.entries) ('${e.value} × ${th[e.key]?.name ?? ''}', naira((th[e.key]?.price ?? 0) * e.value))]),
+        // How you get it: the switch when both are offered (the founder's
+        // drawing of 18 December 2026, checkout_look.dart).
         if (s.pickup && s.delivery)
-          TkChips<String>(
-            label: 'How you get it',
-            padding: EdgeInsets.zero,
-            chips: const [('pickup', 'I’ll pick it up'), ('delivery', 'Deliver it to me')],
-            on: _fulfilment,
-            onPick: (v) => setState(() => _fulfilment = v),
-          )
-        else if (s.pickup || s.delivery)
-          TkFormGroup(
-            title: 'How you get it',
-            children: [
-              if (s.pickup) choice(_fulfilment == 'pickup', 'I’ll pick it up', () => setState(() => _fulfilment = 'pickup'), icon: 'b-bag'),
-              if (s.delivery) choice(_fulfilment == 'delivery', 'Deliver it to me', () => setState(() => _fulfilment = 'delivery'), icon: 'b-truck'),
-            ],
-          )
-        else
+          CheckoutWays(on: _fulfilment, padding: const EdgeInsets.only(top: 2), onPick: _busy ? (_) {} : (v) => setState(() => (_fulfilment = v, _error = null)))
+        else if (!s.pickup && !s.delivery)
           Text('${d.name} will tell you here how you get it.', style: tkFormNow(t)),
-        // Two or more pickup points: which one, as rows with a tick.
-        if (_fulfilment == 'pickup' && _pickupPlaces.isNotEmpty)
-          TkFormGroup(
-            title: 'Pick up from',
+        // Two or more pickup points: which one, as rows with a round tick;
+        // one: where it is.
+        if (_fulfilment == 'pickup' && (_pickupPlaces.isNotEmpty || only != null))
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final p in _pickupPlaces)
-                Semantics(
-                  selected: _pickupPlace == p.id,
-                  child: TkListRow(
-                    title: p.name,
-                    titleLines: 2,
-                    sub: [
-                      if ((p.address ?? '').trim().isNotEmpty) p.address!.trim(),
-                      if (_hoursLine(p).isNotEmpty) _hoursLine(p),
-                    ].join(' · '),
-                    subLines: 3,
-                    icon: 'b-store',
-                    chevron: false,
-                    trailing: TkTick(_pickupPlace == p.id),
-                    onTap: () => setState(() => (_pickupPlace = p.id, _error = null)),
-                  ),
+              const CheckoutLabel('Pick up from'),
+              if (_pickupPlaces.isNotEmpty)
+                CheckoutPlaces(
+                  places: [for (final p in _pickupPlaces) (id: p.id, name: p.name, address: p.address ?? '', hours: p.hours?.toJson())],
+                  on: _pickupPlace,
+                  onPick: _busy ? null : (id) => setState(() => (_pickupPlace = id, _error = null)),
+                )
+              else
+                TkPanel(
+                  children: [
+                    TkListRow(
+                      title: only!.name,
+                      titleLines: 2,
+                      sub: checkoutPlaceLine((id: only.id, name: only.name, address: only.address ?? '', hours: only.hours?.toJson())),
+                      subLines: 3,
+                      icon: 'b-store',
+                      chevron: false,
+                    ),
+                  ],
                 ),
             ],
           ),
         if (_fulfilment == 'delivery')
-          TkFormGroup(
-            title: 'Deliver to',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // The areas as the app's chips, each with its fee.
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [for (final z in s.zones) TkPillChoice(label: '${z.name} · ${naira(z.feeKobo)}', on: _zone == z.name, onTap: () => setState(() => _zone = z.name))],
-              ),
-            ],
-          ),
-        if (_fulfilment == 'delivery')
-          TkFormGroup(
-            title: _saved.isEmpty ? null : 'Address',
-            children: [
-              // A saved address (§13), or one typed here.
-              for (final a in _saved)
-                Semantics(
-                  selected: _addressId == a.id,
-                  child: TkListRow(
-                    title: a.label,
-                    sub: addressLine(a),
-                    icon: 'b-pin',
-                    square: TkLook.of(context).orange,
-                    chevron: false,
-                    trailing: _addressId == a.id ? TkIcon('b-check', size: 20, stroke: 2.4, color: TkLook.of(context).limeInk) : const SizedBox(width: 20),
-                    onTap: () => _choose(a.id),
+              const CheckoutLabel('Deliver to'),
+              // A saved address (§13), or one typed in the address sheet.
+              if (saved == null && typed.isEmpty)
+                TkPanel(children: [CheckoutAddAddress(onTap: _busy ? null : _changeAddress), ?area])
+              else ...[
+                if (saved != null)
+                  CheckoutAddressCard(title: saved.label, sub: addressLine(saved), onChange: _busy ? null : _changeAddress)
+                else
+                  CheckoutAddressCard(
+                    title: typed,
+                    sub: _landmark.text.trim(),
+                    onChange: _busy ? null : _changeAddress,
                   ),
-                ),
-              if (_saved.isNotEmpty) choice(_addressId == null, 'Another address', () => _choose(null), icon: 'b-plus'),
-              if (_addressId == null) ...[
-                // A saved address is at most 200 letters: so is one typed
-                // to be saved.
-                TkKitField(label: 'Address', child: TkTextBox(controller: _address, lines: 2, max: _saveIt && _canSave ? maxSavedLine : 300)),
-                TkKitField(label: 'Landmark', hint: 'Optional: what the rider looks for', child: TkTextBox(controller: _landmark, max: 200)),
-                // Hidden at the most a person keeps.
-                if (_canSave)
-                  Semantics(checked: _saveIt, child: TkListRow(title: 'Save this address', leading: TkCheckbox(checked: _saveIt), onTap: () => setState(() => _saveIt = !_saveIt))),
-                if (_saveIt && _canSave) TkKitField(label: 'Name it', hint: 'Home, unless you name it', child: TkTextBox(controller: _saveAs, max: 40)),
+                if (area != null) Padding(padding: const EdgeInsets.only(top: 4), child: TkPanel(children: [area])),
               ],
             ],
           ),
-        TkFormGroup(children: [TkKitField(label: 'Note for them', hint: 'Optional', child: TkTextBox(controller: _note, lines: 2, max: 500))]),
+        TkKitField(label: 'Note for them', hint: 'Optional', child: TkTextBox(controller: _note, lines: 2, max: 500)),
         Text(payWords(s.payment, d.name), style: tkFormNow(t)),
         if (_error != null) TkErrorBox(_error!),
       ],

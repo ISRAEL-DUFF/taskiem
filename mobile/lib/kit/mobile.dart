@@ -818,7 +818,12 @@ class TkListRow extends StatelessWidget {
     this.under,
     this.foot,
     this.amountStruck = false,
+    this.accent = false,
   });
+
+  /// The title and icon in the accent: a row that adds what is missing
+  /// (Add your delivery address), as drawn.
+  final bool accent;
 
   /// The amount struck through and grey (a cancelled sale's): what it
   /// came to, no longer owed.
@@ -950,7 +955,7 @@ class TkListRow extends StatelessWidget {
         CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
         // A thing's icon on a grey round; a person's or business's letters
         // on their own colour, as WhatsApp's.
-        _ when icon != null => (tkFaceGrey(context), danger ? t.danger : look.icon),
+        _ when icon != null => (tkFaceGrey(context), danger ? t.danger : (accent ? look.accent : look.icon)),
         _ => tkFaceTint(context, letters ?? title),
       };
       face = Container(
@@ -1033,7 +1038,7 @@ class TkListRow extends StatelessWidget {
                         // A setting's words wrap beside its switch, as drawn.
                         maxLines: titleLines ?? (trailing is TkSwitch ? 2 : 1),
                         overflow: TextOverflow.ellipsis,
-                        style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: danger ? t.danger : t.text),
+                        style: tkText(size: 16, weight: accent ? 600 : 500, lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.

@@ -171,6 +171,14 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('delivered to an area: its fee on the bill, in the total', (t) async {
+    await open(t, _order('received', more: {'fulfilment': 'delivery', 'zone': 'Yaba', 'delivery_kobo': 250000, 'total_kobo': 1750000}));
+    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('₦2,500'), findsOneWidget);
+    expect(find.text('₦17,500'), findsWidgets);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a change at our prices, and a decline with why', (t) async {
     final sent = await open(t, _order('received'));
     await t.tap(find.bySemanticsLabel('Change'));
