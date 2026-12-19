@@ -2,7 +2,7 @@
 
 The founder, 19 December 2026: "The storefront pages and fronts don't behave like a real e-commerce application. When a user taps on the + button, instead of adding to cart like a real e-commerce store, it just opens up another page that has a list of other products. Store fronts and pages should work as e-commerce platforms." Raised from a real shop on a phone (Gee Global Nuts, bold look): + opened the long order form, the order form showed grey squares instead of photos, the floating "Ready to order?" bar sat over the products, and "Order now" wrapped onto two lines.
 
-Agreed 19 December 2026 (all six decisions below); open for the founder's additions before anything is built. It replaces item 1 of [app-finishing-touches.md](app-finishing-touches.md) (no feedback when adding to the cart), which is one of the issues below (W1).
+Agreed 19 December 2026: the six decisions below, and the founder's additions (desktop and tablet, H and P2). Final; built in the order of its seven steps. It replaces item 1 of [app-finishing-touches.md](app-finishing-touches.md) (no feedback when adding to the cart), which is one of the issues below (W1).
 
 ## How the issues were found
 
