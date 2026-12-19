@@ -221,6 +221,7 @@ chatCard
 linkChatCard
 linkChatRefs
 listSupplierPrices
+sellerCheckout
 
 # Settings: your email, your linked chats and the approval PIN, chat tools (M3, S2-S5)
 addEmail

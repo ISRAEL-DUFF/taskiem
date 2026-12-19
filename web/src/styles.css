@@ -1542,6 +1542,8 @@ th { background: var(--panel-2); }
 .run-facts { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 20px; }
 .lines-total { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 0; padding: 0 16px; font-size: 16px; }
+.lines-total.lines-fee { font-size: 14px; color: var(--muted); }
+.lines-fee + .lines-total { margin-top: 6px; }
 .hero-amount.words { font-size: 28px; }
 
 /* Get started: numbered steps, a tick when done, the action as a button. */

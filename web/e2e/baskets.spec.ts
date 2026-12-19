@@ -197,8 +197,10 @@ test("order together in a chat: a shared basket, each their own items, placed by
   await expect(sheet.getByTestId("basket-person")).toHaveCount(2, { timeout: 20_000 });
   await expect(sheet.getByTestId("basket-total")).toHaveText("₦7,500");
 
-  // C1: Ada chooses pick-up and closes; Bola can't change it; reopened and closed.
-  await sheet.getByTestId("basket-fulfilment").selectOption("pickup");
+  // C1: the business offers pick-up only: said, not asked (no switch); Ada
+  // closes; Bola can't change it; reopened and closed.
+  await expect(sheet.getByTestId("basket-one-way")).toContainText("You pick it up from");
+  await expect(sheet.getByTestId("basket-fulfilment")).toHaveCount(0);
   await sheet.getByTestId("basket-close").click();
   await expect(sheet.getByTestId("basket-reopen")).toBeVisible();
   await expect(bSheet.getByTestId("basket-add")).toHaveCount(0, { timeout: 20_000 });

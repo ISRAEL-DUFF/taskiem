@@ -413,6 +413,26 @@
       "text": "Yi haƙuri, ba za mu iya karɓar odar ku {reference} ba. Za a mayar muku da kuɗin ku {total}.",
       "reviewed": false
     },
+    "customer.order_lapsed_refund": {
+      "text": "Ba a biya odar ku {reference} gaba ɗaya a kan lokaci ba, don haka an soke ta. Za a mayar muku da {paid} da kuka biya.",
+      "reviewed": false
+    },
+    "order.refund_due.title": {
+      "text": "Mayar da {paid} na {reference}",
+      "reviewed": false
+    },
+    "order.refund_due.body": {
+      "text": "{customer} ya biya {paid} amma bai biya odar gaba ɗaya a kan lokaci ba, don haka ta rufe. Mayar da kuɗin, sannan ku nuna an mayar.",
+      "reviewed": false
+    },
+    "order.refund_due.someone": {
+      "text": "Abokin cinikin",
+      "reviewed": false
+    },
+    "order.late_share.body": {
+      "text": "An biya kaso na {paid} bayan {reference} ta rufe, don haka ba za a iya ƙirga shi ba. Mayar da shi ga wanda ya biya; littafin kuɗi yana da biyan.",
+      "reviewed": false
+    },
     "customer.order_link_expired": {
       "text": "Hanyar biyan kuɗi don {reference} ta ƙare, don haka an soke odar. Kuna iya sake yin odar.",
       "reviewed": false

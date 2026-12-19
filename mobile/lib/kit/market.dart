@@ -337,9 +337,13 @@ class TkProductGrid extends StatelessWidget {
 /// The segmented switch over a page's lists (Products, Services,
 /// Businesses): a soft track, the one chosen a raised pill on it.
 class TkSegments<T> extends StatelessWidget {
-  const TkSegments({super.key, required this.label, required this.segments, required this.on, required this.onPick, this.padding = const EdgeInsets.fromLTRB(16, 2, 16, 8)});
+  const TkSegments({super.key, required this.label, required this.segments, required this.on, required this.onPick, this.padding = const EdgeInsets.fromLTRB(16, 2, 16, 8), this.icons = const {}});
   final String label;
   final List<(T, String)> segments;
+
+  /// An icon before a segment's words, by its value (Pickup's bag,
+  /// Delivery's bike): grey, in the accent on the one chosen.
+  final Map<T, String> icons;
   final T on;
   final ValueChanged<T> onPick;
   final EdgeInsets padding;
@@ -383,11 +387,20 @@ class TkSegments<T> extends StatelessWidget {
                           // Large text: smaller to fit, never cut.
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              words,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: tkText(size: 14, weight: v == on ? 600 : 500, color: v == on ? t.text : t.muted),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (icons[v] != null) ...[
+                                  TkIcon(icons[v]!, size: 18, color: v == on ? look.accent : t.muted),
+                                  const SizedBox(width: 7),
+                                ],
+                                Text(
+                                  words,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: tkText(size: 14, weight: v == on ? 600 : 500, color: v == on ? t.text : t.muted),
+                                ),
+                              ],
                             ),
                           ),
                         ),

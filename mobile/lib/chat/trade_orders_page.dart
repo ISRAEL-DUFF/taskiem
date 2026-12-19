@@ -392,7 +392,9 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
       ),
       TkSection(
         title: 'What they ordered',
-        children: [_bill(t, _maps(o['lines']), short: (o['short'] as List?)?.whereType<num>().toList())],
+        children: [
+          _bill(t, _maps(o['lines']), short: (o['short'] as List?)?.whereType<num>().toList(), fee: _int(o['delivery_kobo']), zone: _str(o['zone'])),
+        ],
       ),
       if (manage && status == 'received' && _own.isNotEmpty) _OwnItems(auth: _auth, order: o, own: _own, onDone: _load),
       if (change.isNotEmpty) TkSection(title: 'Your change', children: [_bill(t, change)]),
@@ -405,9 +407,11 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
 
   /// LinesTable, as a bill: each item, how many at what each, what was
   /// proposed, delivered and counted, and which of your items it is.
-  Widget _bill(TkTokens t, List<Map<String, dynamic>> lines, {List<num>? short}) {
+  Widget _bill(TkTokens t, List<Map<String, dynamic>> lines, {List<num>? short, int fee = 0, String zone = ''}) {
     final look = TkLook.of(context);
-    final total = lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo']));
+    // The delivery's fee on top of the lines (business-links.md, "Pickup
+    // or delivery").
+    final total = lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo'])) + fee;
     return TkBill(
       lines: [
         for (var i = 0; i < lines.length; i++)
@@ -444,6 +448,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
               amount: price > 0 ? naira(_int(l['quantity']) * price) : '—',
             );
           }(),
+        if (fee > 0) (name: zone.isEmpty ? 'Delivery' : 'Delivery · $zone', sub: '', under: null, amount: naira(fee)),
       ],
       total: naira(total),
     );

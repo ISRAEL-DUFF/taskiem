@@ -1391,6 +1391,9 @@ func serve(ctx context.Context, args []string) error {
 			// An order confirmed from a customer's message tells them in
 			// their WhatsApp thread (chat-five-more-flows.md, phase 2).
 			e.orders.ChatNotify = srv.ChatNotify
+			// An order that closed owing money back tells the business at
+			// once (busy-day.md).
+			e.orders.RefundDue = srv.OrderRefundDue
 		}
 		if e.invoices != nil {
 			// A linked business's terms set its invoices' due dates, and a

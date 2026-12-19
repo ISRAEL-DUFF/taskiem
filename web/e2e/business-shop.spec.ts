@@ -263,3 +263,84 @@ test("their shop's List is the plain list on the same bag; Ask about this begins
   await expect(shop).toHaveCount(0);
   await expect(pane.getByLabel("Message")).toHaveValue("About Oloyin beans, ₦30,000: is it still available?");
 });
+
+test("their shop's review: pickup or delivery from what they offer, their places, our address and the area's fee in the total", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const { buyer, link, name } = await linked(browser, { width: 390, height: 844 });
+  const sent = await trade(buyer, link, name);
+  // The seller offers both: two pickup places, two areas; no address of ours saved yet.
+  const nine = { open: "08:00", close: "20:00" };
+  await buyer.route(`**/v1/supplier-prices/${link}/checkout`, (r) =>
+    r.fulfill(
+      json({
+        pickup: true,
+        delivery: true,
+        zones: [
+          { name: "Yaba", fee_kobo: 250_000, from: "Ojota depot" },
+          { name: "Lekki", fee_kobo: 0, from: "Lekki shop" },
+        ],
+        pickup_places: [
+          { id: "11111111-1111-4111-8111-111111111111", name: "Ikeja mill", address: "4 Mill Road", hours: { days: [[nine], [nine], [nine], [nine], [nine], [nine], [nine]] }, pickup: true, zones: [] },
+          { id: "22222222-2222-4222-8222-222222222222", name: "Ojota depot", address: "12 Ojota Road", pickup: true, zones: ["Yaba"] },
+        ],
+        deliver_to: { address: "", phone: "" },
+      }),
+    ),
+  );
+  await buyer.goto(`/chat?with=${link}`);
+  const shop = buyer.getByTestId("shop");
+  await buyer.getByTestId("chat-pane").getByRole("button", { name: "Their shop" }).click();
+  await shop.getByRole("button", { name: "Add Ofada rice, 50kg to the bag" }).click();
+  await shop.getByTestId("shop-bag-bar").click();
+  await shop.getByTestId("shop-checkout").click();
+  const order = buyer.getByTestId("order-sheet");
+  await expect(order.getByRole("heading", { name: "Review your order" })).toBeVisible();
+
+  // Pickup first (no address saved): their places to choose from, Place order waiting for one.
+  const ways = order.getByTestId("checkout-ways");
+  await expect(ways.getByRole("radio", { name: "Pickup" })).toBeChecked();
+  const places = ways.getByTestId("checkout-places");
+  await expect(places.getByRole("radio")).toHaveCount(2);
+  await expect(places).toContainText("4 Mill Road ·");
+  await expect(places).toContainText("12 Ojota Road");
+  const placeBtn = order.getByRole("button", { name: /^Place order/ });
+  await expect(placeBtn).toBeDisabled();
+  await expect(order).toContainText("Choose where you pick it up.");
+  await places.getByRole("radio", { name: /Ikeja mill/ }).check();
+  await expect(placeBtn).toHaveText("Place order · ₦90,000");
+  expect(await buyer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await axeBoth(buyer, "the review, pickup from their places");
+  await shots(buyer, "b2b-pickup");
+
+  // Delivery: our address typed the first time, then their area, its fee on the total.
+  await ways.getByRole("radio", { name: "Delivery" }).check();
+  await expect(placeBtn).toBeDisabled();
+  await expect(order).toContainText("Add your delivery address.");
+  await ways.getByRole("textbox", { name: /^Address/ }).fill("14 Herbert Macaulay Way, by the stadium");
+  await ways.getByRole("textbox", { name: /^Phone at the door/ }).fill("0803 123 4567");
+  await expect(ways.getByRole("checkbox", { name: "Save as our delivery address" })).toBeChecked();
+  await expect(order).toContainText("Choose a delivery area.");
+  const area = ways.getByRole("combobox", { name: /^Delivery area/ });
+  await expect(area.locator("option")).toHaveText(["Choose an area", "Yaba · ₦2,500 · from Ojota depot", "Lekki · Free · from Lekki shop"]);
+  await area.selectOption("Yaba");
+  const sum = order.getByTestId("order-sum");
+  await expect(sum).toContainText("Items₦90,000");
+  await expect(sum).toContainText("Delivery · Yaba₦2,500");
+  await expect(order.locator(".tk-review-total")).toContainText("₦92,500");
+  await expect(placeBtn).toHaveText("Place order · ₦92,500");
+  expect(await buyer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await axeBoth(buyer, "the review, delivery to an area");
+  await shots(buyer, "b2b-delivery");
+
+  await placeBtn.click();
+  await expect(buyer.getByRole("status").filter({ hasText: `Order sent to ${name}: ₦92,500` })).toBeVisible();
+  const body = sent.find((x) => x.path.endsWith("/order"))?.body as Record<string, unknown>;
+  expect(body).toMatchObject({
+    lines: [{ seller_item_id: "rice", quantity: 2 }],
+    fulfilment: "delivery",
+    zone: "Yaba",
+    deliver_to: { address: "14 Herbert Macaulay Way, by the stadium", phone: "0803 123 4567" },
+    save_deliver_to: true,
+  });
+  expect(body.pickup_place_id).toBeUndefined();
+});

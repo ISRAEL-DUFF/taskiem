@@ -16233,6 +16233,30 @@ paths:
                   type: integer
                   minimum: 1
                   description: With offer, a total for the whole order
+                fulfilment:
+                  type: string
+                  enum: [pickup, delivery]
+                  description: 'How it is had, from what the seller offers (GET .../checkout): needed when it offers both; a seller offering neither takes none (delivered to your saved address, else picked up)'
+                zone:
+                  type: string
+                  description: For delivery, one of the seller's areas; its fee is added to the order and its invoice
+                pickup_place_id:
+                  type: string
+                  format: uuid
+                  description: For pickup, one of the seller's pickup places, when it has two or more
+                deliver_to:
+                  type: object
+                  additionalProperties: false
+                  required: [address, phone]
+                  properties:
+                    address:
+                      type: string
+                    phone:
+                      type: string
+                  description: For delivery, where to and the number a rider calls; else your saved address
+                save_deliver_to:
+                  type: boolean
+                  description: Keep deliver_to as your address for next time
       responses:
         '201':
           description: Done
@@ -16245,6 +16269,34 @@ paths:
                 properties:
                   purchase:
                     type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/supplier-prices/{link}/checkout:
+    get:
+      operationId: sellerCheckout
+      tags:
+      - Links
+      summary: How a linked supplier's orders are had
+      description: 'What the seller offers a business ordering from it: pickup, delivery to its areas with their fees (and, with several places, the place each comes from), its pickup places when it has two or more, and where your orders are delivered.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerCheckout'
         default:
           $ref: '#/components/responses/Error'
   /v1/item-links/{link}:
@@ -70640,6 +70692,61 @@ components:
           type: boolean
         stars:
           type: integer
+    SellerCheckout:
+      type: object
+      additionalProperties: false
+      required: [pickup, delivery, zones, pickup_places, deliver_to]
+      properties:
+        pickup:
+          type: boolean
+        delivery:
+          type: boolean
+        zones:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, fee_kobo]
+            properties:
+              name:
+                type: string
+              fee_kobo:
+                type: integer
+              from:
+                type: string
+                description: The place it is delivered from, when the seller has several
+        pickup_places:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, address, pickup, zones]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              address:
+                type: string
+              hours:
+                type: object
+                additionalProperties: true
+              pickup:
+                type: boolean
+              zones:
+                type: array
+                items:
+                  type: string
+        deliver_to:
+          type: object
+          additionalProperties: false
+          required: [address, phone]
+          properties:
+            address:
+              type: string
+            phone:
+              type: string
     CardBankAccount:
       type: object
       additionalProperties: false
@@ -73772,6 +73879,12 @@ components:
           type: string
           enum: [pickup, delivery]
           description: delivery when the buyer said where its orders are delivered
+        zone:
+          type: string
+          description: The seller's delivery area the buyer chose
+        delivery_kobo:
+          type: integer
+          description: Its delivery fee, part of total_kobo
         ready_at:
           type: string
           format: date-time

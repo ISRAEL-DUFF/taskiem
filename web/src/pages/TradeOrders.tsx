@@ -22,6 +22,7 @@ import { PlaceSaveOffer } from "./SaveAfter";
 import { useAuth } from "../auth";
 import { naira, toKobo } from "../lib/invoices";
 import { daysValue } from "../lib/statements";
+import { deliveryWords } from "../lib/sellercheckout";
 import {
   buyerSteps,
   linesTotal,
@@ -297,7 +298,13 @@ export function TradeOrderPage() {
             </div>
           )}
           {o.note && <p className="hint">Their note: “{o.note}”</p>}
-          <LinesCard lines={o.lines} short={o.short} buyer={o.buyer_name} />
+          <LinesCard
+            lines={o.lines}
+            short={o.short}
+            buyer={o.buyer_name}
+            zone={o.zone}
+            deliveryKobo={o.delivery_kobo ?? 0}
+          />
           {can("storefront.manage") && o.status === "received" && (
             <OwnItems o={o} onDone={reload} />
           )}
@@ -388,18 +395,31 @@ function LinesCard({
   lines,
   short,
   buyer,
+  zone,
+  deliveryKobo,
 }: {
   lines: TradeLine[];
   short?: number[];
   buyer: string;
+  /** The delivery they chose, at its area's fee: on top of the lines. */
+  zone?: string;
+  deliveryKobo: number;
 }) {
   return (
     <section className="card" aria-labelledby="trade-lines">
       <h2 id="trade-lines">What {buyer} ordered</h2>
       <LinesTable lines={lines} short={short} />
+      {deliveryKobo > 0 && (
+        <p className="lines-total lines-fee" data-testid="trade-delivery">
+          <span>{deliveryWords(zone)}</span>
+          <span className="sf-price">{naira(deliveryKobo)}</span>
+        </p>
+      )}
       <p className="lines-total">
         <span>Total</span>
-        <strong className="sf-price">{naira(linesTotal(lines))}</strong>
+        <strong className="sf-price">
+          {naira(linesTotal(lines) + deliveryKobo)}
+        </strong>
       </p>
     </section>
   );
@@ -1244,6 +1264,11 @@ export function PurchasePage() {
               </div>
             </dl>
           </section>
+          {p.pickup_place && (
+            <p className="hint" data-testid="purchase-pickup">
+              Pick up from {p.pickup_place}
+            </p>
+          )}
           {sellerLine(p) && (
             <div className="notice" role="status" data-testid="purchase-seller">
               {sellerLine(p)}
@@ -1291,6 +1316,15 @@ export function PurchasePage() {
                 ))}
               </tbody>
             </table>
+            {(p.delivery_kobo ?? 0) > 0 && (
+              <p
+                className="lines-total lines-fee"
+                data-testid="purchase-delivery"
+              >
+                <span>{deliveryWords(p.zone)}</span>
+                <span className="sf-price">{naira(p.delivery_kobo ?? 0)}</span>
+              </p>
+            )}
           </section>
           {p.change && p.seller_status === "changed" && (
             <section

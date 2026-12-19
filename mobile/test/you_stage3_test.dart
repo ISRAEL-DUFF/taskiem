@@ -15,6 +15,7 @@ import 'package:taskiem/chat/discover.dart' show hoursAfterMark;
 import 'package:taskiem/chat/discover_settings.dart';
 import 'package:taskiem/chat/find_look.dart' show FindCard, FindRow;
 import 'package:taskiem/kit/hours.dart';
+import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
@@ -595,9 +596,17 @@ void main() {
 
     await openChat(t, api);
     await toCheck();
-    expect(find.text('Home'), findsOneWidget, reason: 'a saved address as a row: its name, the address under it');
+    expect(find.text('Home'), findsOneWidget, reason: 'the default saved address as the card: its name, the address under it');
     expect(find.text('12 Herbert Macaulay Way, Yaba'), findsWidgets);
+    // Change: the saved addresses to pick from, and Another address (once
+    // the bag's toast has gone from over the picker's rows).
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    await press(t, find.text('Change'));
+    expect(find.text('Another address'), findsOneWidget);
     await press(t, find.text('Work'));
+    expect(find.text('Work'), findsOneWidget, reason: 'the one picked as the card');
+    await looks(t, 'shop-checkout-delivery');
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').last), {
       'lines': [
@@ -610,12 +619,15 @@ void main() {
     await settle(t);
 
     await toCheck();
+    await press(t, find.text('Change'));
     await press(t, find.text('Another address'));
     Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
     await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
     await typeIn(t, field('Landmark'), 'Blue gate');
-    await press(t, find.text('Save this address'));
+    await press(t, find.byType(TkSwitch));
     await typeIn(t, field('Name it'), 'Mum');
+    await press(t, find.text('Use this address'));
+    expect(find.text('7 Allen Avenue, Ikeja'), findsOneWidget, reason: 'the typed address as the card');
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').last), {
       'lines': [

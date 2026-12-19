@@ -60,6 +60,17 @@ import {
   type Choices,
 } from "./TreatLine";
 import { VoiceTextarea } from "../voiceType";
+import {
+  checkoutBody,
+  checkoutMissing,
+  checkoutTotal,
+  deliveryFee,
+  firstChoice,
+  offersWay,
+  type CheckoutChoice,
+  type SellerCheckout,
+} from "../lib/sellercheckout";
+import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
 // The buyer's tools in a conversation with a supplier (docs/spec/chat-tools.md
 // §5, phase 3): an order from their price list (the Buyer design), the
@@ -244,6 +255,22 @@ export function OrderSheet({
   const [done, setDone] = useState<string>();
   const [shut, setShut] = useState(false);
   const bag = bagOf(list?.items ?? [], qty);
+  // Pickup or delivery, from what the seller offers (a seller offering
+  // neither: nothing asked, the order as before). Unread, it offers none.
+  const checkout = useLoad(
+    () =>
+      browse
+        ? Promise.resolve(null)
+        : get<SellerCheckout>(
+            `/v1/supplier-prices/${encodeURIComponent(link)}/checkout`,
+          ).catch((): null => null),
+    [link, browse],
+  );
+  const [chosen, setChosen] = useState<CheckoutChoice>();
+  const way = chosen ?? firstChoice(checkout.data);
+  const asksWay = offersWay(checkout.data);
+  const fee = deliveryFee(checkout.data, way);
+  const wayMissing = checkoutMissing(checkout.data, way);
   // A product's sizes under its minimum, together.
   const short = (list?.items ?? []).find((it) => {
     const n = (it.sizes ?? []).reduce((a, z) => a + (qty[z.item_id] ?? 0), 0);
@@ -382,7 +409,8 @@ export function OrderSheet({
       }
       // The same bag, note and offer is the same order: drafted once.
       const deal = offering ? { offer: true, total_kobo: offerKobo } : {};
-      const what = JSON.stringify([lines, note.trim(), deal]);
+      const how = checkoutBody(checkout.data, way);
+      const what = JSON.stringify([lines, note.trim(), deal, how]);
       let order = m.orders[what];
       if (!order) {
         let out: { purchase: Purchase };
@@ -390,7 +418,7 @@ export function OrderSheet({
           out = await postOnce<{ purchase: Purchase }>(
             `/v1/supplier-prices/${encodeURIComponent(link)}/order`,
             keyOf(`order-${what}`),
-            { lines, note: note.trim(), ...deal },
+            { lines, note: note.trim(), ...deal, ...how },
           );
         } catch (e) {
           // Many to keep track of: asked first (TrackAskBox).
@@ -429,7 +457,7 @@ export function OrderSheet({
       finish(
         offering
           ? `Offer sent to ${business}: ${formatPrice(offerKobo)}`
-          : `Order sent to ${business}: ${formatPrice(bag.total)}`,
+          : `Order sent to ${business}: ${formatPrice(bag.total + fee)}`,
       );
     } catch (e) {
       setError(e);
@@ -457,12 +485,16 @@ export function OrderSheet({
   // No list shared: their storefront, at its prices.
   const storefront = list?.name === STOREFRONT_PRICES;
   // Everything placing reads is here; what still stops it, said.
-  const loaded = !!suppliers.data && !!own.data && !!links.data;
+  const loaded =
+    !!suppliers.data &&
+    !!own.data &&
+    !!links.data &&
+    checkout.data !== undefined;
   const stops = !loaded
     ? undefined
     : stockOff
       ? "Start keeping your stock on Taskiem to place the order."
-      : undefined;
+      : wayMissing || undefined;
   return (
     <Sheet
       title={
@@ -522,6 +554,9 @@ export function OrderSheet({
           </div>
         ) : (
           <div className="tk-review-foot">
+            {!offering && (
+              <OrderSum items={bag.total} fee={fee} zone={way.zone} />
+            )}
             <div className="tk-review-total">
               <span>{offering ? "Your offer" : "Total"}</span>
               <b>
@@ -531,12 +566,14 @@ export function OrderSheet({
                     <s className="tk-was">{formatPrice(bag.total)}</s>
                   </>
                 ) : (
-                  formatPrice(bag.total)
+                  formatPrice(checkoutTotal(bag.total, checkout.data, way))
                 )}
               </b>
             </div>
             {stops && <p className="tk-review-stops">{stops}</p>}
-            <div className="tk-foot-two">
+            <div
+              className={`tk-foot-two${asksWay && !offering ? " stack" : ""}`}
+            >
               {can("chat.trade") && (
                 <button
                   type="button"
@@ -551,11 +588,22 @@ export function OrderSheet({
                 type="button"
                 className="tk-cta"
                 disabled={
-                  busy || !loaded || stockOff || !!offerProblem || !answered
+                  busy ||
+                  !loaded ||
+                  stockOff ||
+                  !!offerProblem ||
+                  !answered ||
+                  !!wayMissing
                 }
                 onClick={() => void place()}
               >
-                {busy ? "Sending…" : offering ? "Send offer" : "Place order"}
+                {busy
+                  ? "Sending…"
+                  : offering
+                    ? "Send offer"
+                    : asksWay && !wayMissing
+                      ? `Place order · ${formatPrice(checkoutTotal(bag.total, checkout.data, way))}`
+                      : "Place order"}
               </button>
             </div>
           </div>
@@ -828,6 +876,14 @@ export function OrderSheet({
               </li>
             ))}
           </ul>
+          {checkout.data && asksWay && (
+            <CheckoutWays
+              checkout={checkout.data}
+              choice={way}
+              onChange={setChosen}
+              seller={business}
+            />
+          )}
           {treatedLines.length > 0 && (
             <div data-testid="treat-lines">
               <p className="tk-form-now">
@@ -937,8 +993,9 @@ export function OrderSheet({
             />
           </KitField>
           <p className="tk-form-now">
-            Delivery and payment as you agree in the chat. The invoice arrives
-            here.
+            {asksWay
+              ? "Payment as you agree in the chat. The invoice arrives here."
+              : "Delivery and payment as you agree in the chat. The invoice arrives here."}
           </p>
           <ErrorBox error={error} />
         </div>
