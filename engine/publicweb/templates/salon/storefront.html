@@ -3,6 +3,7 @@
 <head>
 {{template "meta" .}}{{template "og" .}}</head>
 <body class="sf sl{{if .Ordering}} has-sticky{{end}}">
+{{template "sfcart" .}}
 <header class="sl-top">
   <a class="sl-name" href="{{if .Home}}{{.Home}}{{else}}#{{end}}">{{.M.Card.Name}}</a>
   {{range .Forms}}{{if eq .Kind "booking"}}<a class="btn btn-primary btn-small" href="{{$.Base}}/a/{{.Ref}}">Book now</a>{{end}}{{end}}
@@ -38,7 +39,7 @@
 </section>{{end}}{{end}}
 {{template "sfinfo" .}}
 </main>
-{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}"><a class="sticky" href="{{.Base}}/a/order" data-bag-link data-bag-show hidden><span class="sticky-sum"><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go">View {{.Brand.Words.Bag}}&nbsp;{{template "i-next"}}</span></a></nav>{{end}}
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span class="sticky-sum"><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go">View {{.Brand.Words.Bag}}&nbsp;{{template "i-next"}}</span></a></nav>{{end}}
 {{template "sffoot" .}}
 </body>
 </html>

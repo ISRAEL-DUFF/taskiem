@@ -45,3 +45,14 @@ form.in-cart .cart-step button { width: 32px; height: 32px; }
 .cart-step { position: relative; z-index: 1; }
 :where(button.add) { padding: 0; background: transparent; font: inherit; cursor: pointer; }
 .cart-gone { display: none !important; }
+/* A wide screen (shopping plan P2): the cart's button at the top, no bar. */
+.bar-bag { margin-left: auto; }
+.sf-cartpill { display: none; }
+@media (min-width: 64rem) {
+  .sticky-nav { display: none; }
+  .has-sticky .foot { padding-bottom: 1.5rem; }
+  .sf-cartpill { position: fixed; top: 1rem; right: max(1rem, calc((100% - 78rem) / 2)); z-index: 30; display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 1.125rem; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-weight: 700; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .sf-cartpill b { min-width: 1.5rem; padding: 0 .375rem; border-radius: 999px; background: var(--on-brand); color: var(--brand); text-align: center; }
+  .cart-toast { bottom: 1.5rem; }
+}
+.sf-cartpill[hidden] { display: none !important; }

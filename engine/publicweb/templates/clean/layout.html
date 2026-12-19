@@ -15,6 +15,7 @@ everything. A business's pages open with a bar: back, logo, name. */}}
 {{with .Home}}<a class="bar-back" href="{{.}}" aria-label="Back to {{$.Business}}">{{template "i-back"}}</a>{{end}}
 {{template "mark" .}}
 <span class="bar-name">{{with .Home}}<a class="sf-back" href="{{.}}">{{$.Business}}</a>{{else}}{{.Business}}{{end}}</span>
+{{with .BagHref}}<a class="sf-pill bar-bag" href="{{.}}?step=bag" data-cart-open data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}
 </header>
 <main class="page">
 {{end}}

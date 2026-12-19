@@ -149,3 +149,21 @@
 .pdp-q { display: inline-flex; align-items: center; border: 1.5px solid var(--fg, currentColor); border-radius: 999px; }
 .pdp-q .qty { width: 3rem; border: 0; background: none; color: inherit; text-align: center; }
 .is-out span{text-decoration:line-through}.is-out .sw{opacity:.4}img.sw{object-fit:cover}
+
+/* Every screen (shopping plan P2). A shop's own pages (an item, the bag,
+   checkout) are wide; a form or an order's page keeps a reading width;
+   the footer stays at the foot of a short page. */
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+body > main { flex: 1 0 auto; width: 100%; }
+main.page:has(.pdp, .bag, .co) { max-width: 76rem; }
+body:not(.sf) main.page:not(:has(.pdp, .bag, .co)) { max-width: 40rem; }
+body > .bar { padding-inline: max(1rem, calc((100% - 40rem) / 2 + 1rem)); }
+body:has(.pdp, .bag, .co) > .bar { padding-inline: max(1rem, calc((100% - 76rem) / 2 + 1rem)); }
+.pdp-main { container-type: inline-size; }
+.pdp-main h1 { font-size: clamp(1.75rem, 8cqi, 3.5rem); line-height: 1.05; }
+@media (min-width: 48rem) {
+  .pdp { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 4vw, 4rem); }
+  .pdp-media { position: sticky; top: 1rem; }
+  .bag { flex-wrap: nowrap; }
+  .bag-box { position: sticky; top: 1rem; }
+}

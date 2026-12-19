@@ -128,6 +128,9 @@ notices before it. A look's stylesheet draws them. */}}
 
 {{define "sfcontact"}}{{with .M.ChatLink}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-chat"}}Chat with us</a>{{end}}{{with .M.WhatsLink}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-whatsapp"}}WhatsApp</a>{{end}}{{with .Phone}}<a class="btn" href="tel:{{.}}">{{template "i-call"}}Call</a>{{end}}{{end}}
 
+{{/* The cart's button on a wide screen, where the bar is not shown. */}}
+{{define "sfcart"}}{{if .Ordering}}<a class="sf-cartpill" href="{{.Base}}/a/order" data-bag-link data-bag-show hidden>{{template "i-bag"}}<span>{{.Brand.Words.Your}}</span> <b data-bag-n></b><span class="sr"> items</span></a>{{end}}{{end}}
+
 {{define "sffoot"}}<footer class="foot sf-foot">
 <p class="sf-foot-name">{{.M.Card.Name}}</p>
 {{with .M.Card.Tagline}}<p class="sf-foot-line">{{.}}</p>{{end}}
