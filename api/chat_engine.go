@@ -603,6 +603,16 @@ func wordIn(run, words string) bool {
 	return w != "" && strings.Contains(norm(run), " "+w+" ")
 }
 
+// writtenIn reports whether a name is written word for word in the
+// message and is none of the action's own words ("invoice", "owes").
+func writtenIn(text, name string, actionWords []string) bool {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "@")
+	if name == "" || !wordIn(text, name) {
+		return false
+	}
+	return !slices.ContainsFunc(actionWords, func(w string) bool { return strings.EqualFold(strings.TrimSpace(w), noPossessive(name)) })
+}
+
 // noPossessive is a name without the 's people put after it ("Ada's
 // balance": Ada).
 func noPossessive(s string) string {
@@ -676,7 +686,11 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 		if fl.Key == in.Who && in.Who != "" && len(in.WhoIs) > 0 {
 			// One of the business's own people the words name, as they
 			// write them ("Mama Tunde" in the book, Tunde on the team).
-			if e, said, found := knownOne(an, in.WhoIs); found && whoPlaced(an, in, e) {
+			var cues []string
+			for _, cs := range in.After {
+				cues = append(cues, cs...)
+			}
+			if e, said, found := knownOneBefore(an, in.WhoIs, cues); found && whoPlaced(an, in, e) {
 				values[fl.Key] = said
 				if in.WhoNext && in.After != nil {
 					// What they are to do: all after "<name> to".
@@ -1257,12 +1271,15 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			}
 			continue
 		}
-		defer func(key string) {
-			// Refused: what the engine read for it instead, if anything.
-			if _, ok := out[key]; !ok && reads && mine[key] != "" {
+		defer func(key string, fd understanding.Field) {
+			// Refused: asked, never replaced by the engine's guess of who
+			// (the model decides; the rules only check it: "Taskiem" in
+			// what an invoice is for is never its customer). A value the
+			// message says in one way only (its one amount) stands.
+			if _, ok := out[key]; !ok && reads && mine[key] != "" && fd.Kind != understanding.KindName && fd.Kind != understanding.KindKnown {
 				out[key] = mine[key]
 			}
-		}(fl.Key)
+		}(fl.Key, fd)
 		if !reads && fl.Kind != "choice" && an != nil && !numbersHeld(an, said) {
 			// Free words with a number the message does not hold (an
 			// order's number, a note with an amount or an account): never
@@ -1304,11 +1321,16 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			continue
 		}
 		v, ok := an.Check(fd, said)
-		if !ok && fl.Kind == "money" && an != nil && numbersHeld(an, said) {
+		if !ok && fl.Kind == "money" && an != nil {
 			// A bare number the person wrote ("bill ispend for the
-			// cleaner, 1500"): theirs, though not written as money.
-			if kobo, isMoney := parseKobo(strings.ReplaceAll(said, " ", "")); isMoney {
-				v, ok = understanding.Value{Value: said, Kobo: kobo}, true
+			// cleaner, 1500"): theirs, though not written as money. Only
+			// one number written as it is in the message, digits and
+			// commas alone: never two joined ("1 500"), nor a "k" the
+			// person did not write.
+			if n := strings.TrimSpace(said); bareNumber.MatchString(n) && numberWritten(an.Text, n) {
+				if kobo, isMoney := parseKobo(strings.ReplaceAll(n, ",", "")); isMoney {
+					v, ok = understanding.Value{Value: n, Kobo: kobo}, true
+				}
 			}
 		}
 		if fd.Kind == understanding.KindName {
@@ -1319,6 +1341,11 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			switch {
 			case ok && nameSaid(an, v.Value, words):
 			case nameSaid(an, said, words):
+				v, ok = understanding.Value{Value: noPossessive(said)}, true
+			case an != nil && writtenIn(an.Text, said, words):
+				// Written word for word in the message, as people write a
+				// business's name ("invoice ismarty"), not capitalised:
+				// the model's reading of who, never an action's own word.
 				v, ok = understanding.Value{Value: noPossessive(said)}, true
 			default:
 				v, ok = an.Check(understanding.Field{Kind: understanding.KindKnown}, said)
@@ -1342,6 +1369,15 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 
 // saidNumbers are the numbers in free words, and a number's placeholder.
 var saidNumbers = regexp.MustCompile(`\[[A-Z]+_\d+[^\]]*\]|\d[\d,.]*`)
+
+// bareNumber is one number in digits, its thousands with commas or not.
+var bareNumber = regexp.MustCompile(`^[0-9]{1,3}(?:,[0-9]{3})+$|^[0-9]+$`)
+
+// numberWritten reports whether the message holds n as a number of its
+// own ("…cleaner, 1500.": 1500), not a part of a longer one.
+func numberWritten(text, n string) bool {
+	return regexp.MustCompile(`(?:^|[^0-9,.])` + regexp.QuoteMeta(n) + `(?:[^0-9,]|[.,][^0-9]|[.,]?$)`).MatchString(text)
+}
 
 // numbersHeld reports whether every number in free words the model gave
 // is one the message holds ("20 yards of ankara fabric" for "ankara, 20

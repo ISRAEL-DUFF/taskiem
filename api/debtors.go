@@ -154,10 +154,14 @@ func (s *Server) searchDebtors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The others a name may mean (who_search.go): linked businesses,
-	// customers who chatted, saved people and accounts.
-	if err := s.moreDebtorMatches(r.Context(), p.TenantID, q, &out); err != nil {
-		s.fail(w, r, err)
-		return
+	// customers who chatted, saved people and accounts. Their names are
+	// opened to be compared, so a search typed fast is limited, as the
+	// customer chats' is (the book and invoices are always searched).
+	if q != "" && s.limiter("debtor-search-more:"+p.Actor(), 500*time.Millisecond, 20).Allow() {
+		if err := s.moreDebtorMatches(r.Context(), p.TenantID, q, &out); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if out.Matches == nil {
 		out.Matches = []invoicing.CustomerMatch{}

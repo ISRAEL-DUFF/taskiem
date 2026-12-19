@@ -408,7 +408,7 @@ func (s *Server) waOwes(ctx context.Context, c *chat, name string, kobo int64, d
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
-	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(name), " "), AmountKobo: kobo, Description: strings.TrimSpace(desc)}
+	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo, Description: strings.TrimSpace(desc)}
 	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err
@@ -630,7 +630,7 @@ func (s *Server) waCustomerPaid(ctx context.Context, c *chat, name string, kobo 
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
-	d := &chatDebt{Op: "paid", Name: strings.Join(strings.Fields(name), " "), AmountKobo: kobo, How: how}
+	d := &chatDebt{Op: "paid", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo, How: how}
 	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err

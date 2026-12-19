@@ -139,6 +139,17 @@ The model is told plainly that the window is earlier messages, for meaning only 
 - The budget sized again from the cost measured (decision 2), and "paused until 1 …" said once when a business's budget is spent.
 - The new words in Pidgin, Yoruba, Hausa and Igbo for the rules' path, as drafts until speakers review them.
 
+### The model decides (19 December 2026, the founder's ask)
+
+The founder's test, "I want to issue an invoice to ismarty for testing Taskiem" from the Taskiem business, went to the model, which read it right, and was then undone around it: the check refused "ismarty" (only a capitalised name, a common Nigerian one or a known customer passed), and put the rules' own reading in its place, "Taskiem", the one customer it knew in the words (in the book from testing). So the model is made the decider, and the rules only check it:
+- **The check asks, never substitutes a name** (`groundValues`, `api/chat_engine.go`): a name the model gives that the message writes word for word is taken, in any case (`writtenIn`), never one of the action's own words; a name refused is asked ("Who is it for?"), never replaced by the rules' reading of who. A value the message says one way only (its one amount) still stands for a wrong one.
+- **The model gets the business's people**, by name only where they are businesses (`modelBusinessLine`, `modelPeopleHint`, `api/chat_understand.go`): the business's own name (never the customer, the one who owes or the one paid), the businesses linked with it (up to 100), and of its customers only those the message itself names; the book is never sent.
+- **Every language to the model first** (`modelCanRead`): Yorùbá, Hausa, Igbo and Pidgin as English, told the person's language; the word lists and the intent routing read after it, and when the model is not there.
+- **Only a command word alone skips the model** (`ownForm`): a word list's command with more words after it ("status of my order from yesterday") is the person's own words, for the model first; the commands read it after when the model cannot help. Buttons, `/` shortcuts, exact command forms ("invoice Ada 25,000") are as before.
+- **A message about a linked business is never sent to it unless it is one** (`toolsDirect`, `api/chat_tools.go`): with chat tools on, "@Ismarty owes me 100 for a refund" was sent to Ismarty (the founder's tester saw it there); words of an invoice or a debt are now Taskiem's to do, a private debt.
+- With no model (AI off the plan, the budget spent, the hourly limit), the rules read as before, now knowing linked businesses by name, never the business's own name as the customer, and a name after "for" left out when one is said before it.
+- Tests: `TestGroundModelLowercaseName`, `TestModelToldTheBusinessesPeople`, `TestMentionedDebtNotSentToTheBusiness`, `TestInvoiceToLinkedBusinessByName`, the real-message suite's `invoice-lowercase-name`; `TestChatEngineReadsBeforeTheModel` and `TestWhatsAppModelRoutesOtherLanguages` changed for the new order.
+
 ## Decided (18 December 2026)
 
 1. **Every plan has the model**, each with a monthly budget (the plan's AI feature on for every plan; the operator sets it).

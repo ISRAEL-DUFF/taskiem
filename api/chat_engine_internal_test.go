@@ -150,7 +150,10 @@ func TestGroundValues(t *testing.T) {
 	if got, refused := groundValues(an, person, map[string]string{"who": "@chidi", "amount": "30,000", "for": "a delivery"}, opt.Known); got["who"] != "@chidi" || got["amount"] != "30000" || len(refused) > 0 {
 		t.Errorf("person %v refused %v", got, refused)
 	}
-	if got, refused := groundValues(an, person, map[string]string{"who": "musa", "amount": "50000"}, opt.Known); got["who"] != "chidi" || got["amount"] != "30000" || len(refused) != 2 {
+	// A name the model made up is asked, never swapped for the one the
+	// rules read (the model decides; who is never guessed); its one amount
+	// stands.
+	if got, refused := groundValues(an, person, map[string]string{"who": "musa", "amount": "50000"}, opt.Known); got["who"] != "" || got["amount"] != "30000" || len(refused) != 2 {
 		t.Errorf("made up: %v refused %v", got, refused)
 	}
 	// A saved thing the message calls otherwise: the person's own, kept;
@@ -375,8 +378,8 @@ func TestGroundValuesNamed(t *testing.T) {
 	}
 	owe, _ := chatActionByID("owe.add")
 	an = understanding.Read("Ada owes me 5k for rice", opt)
-	if got, refused := groundValues(an, owe, map[string]string{"who": "owes", "amount": "5000"}, known); got["who"] != "Ada" || !slices.Contains(refused, "who") {
-		t.Errorf("a verb as a name: %v refused %v", got, refused)
+	if got, refused := groundValues(an, owe, map[string]string{"who": "owes", "amount": "5000"}, known); got["who"] != "" || !slices.Contains(refused, "who") {
+		t.Errorf("a verb as a name, asked: %v refused %v", got, refused)
 	}
 	if got, _ := groundValues(an, owe, map[string]string{"who": "Ada", "amount": "5000"}, known); got["who"] != "Ada" {
 		t.Errorf("a name: %v", got)

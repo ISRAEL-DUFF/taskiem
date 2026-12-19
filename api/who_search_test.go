@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
@@ -150,5 +153,83 @@ func TestWhoSearchCustomerChat(t *testing.T) {
 	again := w.alpha.must(200, "GET", "/v1/debtors/search?q=Ngozi%20Bakery", nil)["matches"].([]any)
 	if len(again) != 1 || again[0].(map[string]any)["from"] != nil || again[0].(map[string]any)["book"] == nil || again[0].(map[string]any)["credit_kobo"] != float64(30000) {
 		t.Fatalf("in the book with their credit, once: %v", again)
+	}
+}
+
+// "I want to issue an invoice to <a linked business> for testing Taskiem",
+// with a customer called Taskiem in the book: the invoice is for the linked
+// business named after "to", never the name in what it is for; and it goes
+// into its bills, with no phone or email asked.
+func TestInvoiceToLinkedBusinessByName(t *testing.T) {
+	w := newWAWorld(t)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	seller, _, _, _ := linkedPair(t, w)
+	const sn = "+2348010000471"
+	w.bind(t, seller, sn)
+	w.say(t, sn, "credit terms none")
+	w.say(t, sn, "Taskiem owes 100")
+	w.say(t, sn, "skip")
+	w.say(t, sn, "yes")
+	r := w.say(t, sn, "I want to issue an invoice to Ada's Kitchen for testing Taskiem")
+	if !strings.Contains(r, "Ada's Kitchen") || strings.Contains(r, "Send an invoice: Taskiem") {
+		t.Fatalf("who the invoice is for: %q", r)
+	}
+	w.say(t, sn, "cancel")
+	// The business's own name (in the book from testing) is never the
+	// customer, wherever it is said.
+	w.say(t, sn, "Dangote Stores owes 100")
+	w.say(t, sn, "skip")
+	w.say(t, sn, "yes")
+	r = w.say(t, sn, "issue an invoice for testing Dangote Stores to Ada's Kitchen")
+	if strings.Contains(r, "Send an invoice: Dangote Stores") {
+		t.Fatalf("its own name as the customer: %q", r)
+	}
+	w.say(t, sn, "cancel")
+	r = w.say(t, sn, "I want to issue an invoice to Ada's Kitchen for testing Taskiem")
+	if strings.Contains(r, "How much") {
+		r = w.say(t, sn, "50")
+	}
+	if !strings.Contains(r, "a business on Taskiem you are linked with") || strings.Contains(r, "phone number or email") {
+		t.Fatalf("into its bills, nothing asked: %q", r)
+	}
+}
+
+// The model is told who the business is (never the customer), the
+// businesses linked with it by name, and only the customers the message
+// itself names: never the rest of the book.
+func TestModelToldTheBusinessesPeople(t *testing.T) {
+	w := newWAWorld(t)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	fake := &ai.Fake{Respond: func(req ai.Request) (*ai.Response, error) {
+		return &ai.Response{Text: `{"kind":"cannot","command":"","reply":"Not that."}`}, nil
+	}}
+	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}, Model: fake}
+	seller, _, _, _ := linkedPair(t, w)
+	const sn = "+2348010000491"
+	w.bind(t, seller, sn)
+	w.say(t, sn, "credit terms none")
+	for _, who := range []string{"Bisi Ade", "Zainab Musa"} {
+		w.say(t, sn, who+" owes 100")
+		w.say(t, sn, "skip")
+		w.say(t, sn, "yes")
+	}
+	w.say(t, sn, "cancel") // the conversation so far is let go
+	before := len(fake.Requests())
+	w.say(t, sn, "could you sort out the bill for Bisi Ade and the crates for Ada's Kitchen please")
+	reqs := fake.Requests()[before:]
+	if len(reqs) == 0 {
+		t.Fatal("the model was not asked")
+	}
+	p := ai.PromptText(reqs[0])
+	for _, want := range []string{`This business is "Dangote Stores"`, `"Ada's Kitchen"`, `Customers of this business the message names: "Bisi Ade"`} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("not told %q: %s", want, p)
+		}
+	}
+	if strings.Contains(p, "Zainab") {
+		i := strings.Index(p, "Zainab")
+		t.Fatalf("a customer the message does not name was sent: …%s…", p[max(0, i-300):min(len(p), i+100)])
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -79,12 +80,13 @@ func (s *Server) groundEarlier(ctx context.Context, c *chat, words string, a cha
 }
 
 // modelCanRead reports whether the model would read this person's own
-// words now: English (other languages are read by the rules and their own
-// routing first), the model there and on the plan, the budget not spent,
+// words now, in any language (told the person's, it reads Yorùbá, Hausa,
+// Igbo and Pidgin as it reads English; the word lists read after it, and
+// when it is not there): the model there and on the plan, the budget not spent,
 // the chat's hourly limit not reached (looked at, not used: understandWith
 // takes its turn).
 func (s *Server) modelCanRead(ctx context.Context, c *chat) (bool, error) {
-	if c.p == nil || s.chatModel() == nil || c.lang.Tag != "" && c.lang.Tag != lang.EN || !s.aiOnPlan(ctx, c) {
+	if c.p == nil || s.chatModel() == nil || !s.aiOnPlan(ctx, c) {
 		return false, nil
 	}
 	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
@@ -260,15 +262,18 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 // cannot help, or is not there, the commands read the message as before
 // (false), its words kept for the short answer if nothing does.
 func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (bool, error) {
-	// In another language the word lists and the model's routing read
-	// first, as before (waModelIntent): modelCanRead says no there.
 	if c.understood || c.modelTried || c.state != stateIdle {
 		return false, nil
 	}
 	// The model's own gates first, before anything is read for it (a
 	// business without the model pays nothing for this step).
 	if ok, err := s.modelCanRead(ctx, c); !ok || err != nil {
-		return false, err
+		if err != nil {
+			// The budget could not be read: the commands read the message
+			// as before, never left unanswered.
+			s.Logger.Warn("chat: whether the model may read", "err", err)
+		}
+		return false, nil
 	}
 	if s.ownForm(ctx, c, text) {
 		return false, nil
@@ -308,7 +313,7 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 	// are hidden under the same mask, so a number from them comes back as
 	// written; the engine's reading too.
 	masked, maskedEarlier := maskWithEarlier(earlier, text)
-	hint := masked.Hide(engineHint(c.engine))
+	hint := masked.Hide(engineHint(c.engine) + s.modelPeopleHint(ctx, c, text))
 	if c.engine == nil || c.engine.Action == "" {
 		hint += accountHint(masked, text)
 	}
@@ -692,7 +697,59 @@ func (s *Server) modelCatalogue(ctx context.Context, c *chat) string {
 	if line := s.savedNamesLine(ctx, c); line != "" {
 		b.WriteString("\n" + line + "\n")
 	}
+	// Who the business is, and the businesses linked with it, by name: a
+	// business's name, never a person's (its customers' names are not
+	// sent; those the message names are, beside it: modelPeopleHint).
+	b.WriteString(s.modelBusinessLine(ctx, c))
 	return b.String()
+}
+
+// modelBusinessLine tells the model the business's own name (never the one
+// invoiced, owing or paid) and the businesses linked with it, which may be
+// invoiced, owe or be paid by their names, written however the person
+// writes them.
+func (s *Server) modelBusinessLine(ctx context.Context, c *chat) string {
+	var b strings.Builder
+	if c.tenant.Name != "" {
+		fmt.Fprintf(&b, "\nThis business is %q: it is never the customer, the one who owes or the one paid.\n", c.tenant.Name)
+	}
+	var names []string
+	_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		ls, _, err := links.ListTx(ctx, tx)
+		for _, l := range ls {
+			if l.State == links.Active && strings.TrimSpace(l.Name) != "" && len(names) < 100 {
+				names = append(names, fmt.Sprintf("%q", l.Name))
+			}
+		}
+		return err
+	})
+	if len(names) > 0 {
+		b.WriteString("Businesses linked with this one (each may be invoiced, owe or be paid by its name): " + strings.Join(names, ", ") + ".\n")
+	}
+	return b.String()
+}
+
+// modelPeopleHint names the business's customers the message itself names
+// (from the book and its invoices), for the model to take as written: none
+// other is sent.
+func (s *Server) modelPeopleHint(ctx context.Context, c *chat, text string) string {
+	if s.Invoices == nil || !c.p.Can(PermInvoiceManage) {
+		return ""
+	}
+	known := s.chatKnown(ctx, c, customers)
+	if len(known) == 0 {
+		return ""
+	}
+	var names []string
+	for _, e := range understanding.Read(text, understanding.Options{Known: known}).KnownOf(customers) {
+		if n := noPossessive(text[e.Span.Start:e.Span.End]); n != "" && !slices.Contains(names, n) {
+			names = append(names, fmt.Sprintf("%q", n))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "\nCustomers of this business the message names: " + strings.Join(names, ", ") + ".\n"
 }
 
 // knownToModel reports whether the model's action or topic is the
@@ -838,8 +895,11 @@ func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
 	// A word list's command ("balance", "help", "language yo", "switch
 	// Acme", "find rice"); those whose words after it say what money or
 	// things moved are read whole (wholeCommand) or by the model.
+	// Only the command's word alone: with more words after it, the words
+	// are the person's own, for the model first (the commands read them
+	// after it when it cannot help).
 	m, matched := lang.MatchIntent(t, c.lang.Match())
-	if matched && (strings.TrimSpace(m.Arg) == "" || !freeWordsIntent[m.Intent]) {
+	if matched && strings.TrimSpace(m.Arg) == "" {
 		return true
 	}
 	if typedInFull(t) || matched && m.Language != lang.EN && typedActionID(t, m, matched) != "" {
@@ -853,12 +913,6 @@ func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
 	}
 	return s.wholeCommand(ctx, c, t)
 }
-
-// freeWordsIntent are the word lists' commands whose words after them are
-// the person's own: an invoice, money spent or cashed, a sale, stock in or
-// off, a debt, a payment, a question ("build …" is the builder's to read).
-var freeWordsIntent = map[lang.Intent]bool{lang.IntentInvoice: true, lang.IntentExpense: true, lang.IntentCashIn: true, lang.IntentCashOut: true,
-	lang.IntentSold: true, lang.IntentReceived: true, lang.IntentTakeOff: true, lang.IntentOwes: true, lang.IntentPaid: true, lang.IntentAsk: true}
 
 // savedNameAlone is a saved thing's name alone: "@mum", "@car-insurance".
 var savedNameAlone = regexp.MustCompile(`^@[\p{L}\p{N}][\p{L}\p{N}_.-]*$`)
