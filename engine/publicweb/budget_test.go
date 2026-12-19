@@ -16,7 +16,7 @@ import (
 // under them.
 const (
 	maxPageHTML   = 60 << 10 // per page, before images
-	maxStylesPage = 36 << 10 // the stylesheets a page loads: its theme's (a skin's, on top of the theme it is drawn on), its colour's and the shop sheet every page has
+	maxStylesPage = 48 << 10 // the stylesheets a page loads: its theme's (a skin's, on top of the theme it is drawn on), its colour's, the shop sheet every page has and the cart's; about 10 KB compressed, with layouts for phones, tablets and desktops (decision 0077, shopping plan P2)
 	maxBasketJS   = 24 << 10 // the basket's scripts, which an order page loads together: the total (order.js) and the cart (cart.js, decision 0077)
 	maxScriptTot  = 32 << 10 // the scripts one kind of page may load together: a shop's (the basket, the item sheet, copying), a form's (framing, device fields)
 )
@@ -69,7 +69,8 @@ func TestPageBudget(t *testing.T) {
 		}
 	}
 	// A page loads one theme's stylesheet, and its colour's.
-	colour := len(brand.PaletteOf("#0b6e4f").CSS()) + len(assets[strings.TrimPrefix(assetNames["item-sheet.css"], staticPrefix)].body)
+	colour := len(brand.PaletteOf("#0b6e4f").CSS()) + len(assets[strings.TrimPrefix(assetNames["item-sheet.css"], staticPrefix)].body) +
+		len(assets[strings.TrimPrefix(assetNames["cart.css"], staticPrefix)].body)
 	for _, theme := range brand.Themes {
 		a, ok := assets[strings.TrimPrefix(assetNames["theme-"+theme+".css"], staticPrefix)]
 		if !ok {

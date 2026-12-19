@@ -45,7 +45,7 @@
     {{range $j, $it := .Items}}
     {{if and (eq $j 0) .Large}}<img class="feature" src="{{.Large}}" srcset="{{.Small}} 320w, {{.Large}} 800w" sizes="(min-width: 40rem) 38rem, 100vw" alt="{{.Name}}" loading="lazy" decoding="async">{{end}}
     <article class="row{{if or (not .Available) .SoldOut}} is-unavailable{{end}}">
-      {{if and (gt $j 0) .Small}}<img class="row-img" src="{{.Small}}" alt="{{.Name}}" width="64" height="64" loading="lazy" decoding="async">{{end}}
+      {{with .Small}}<img class="row-img{{if eq $j 0}} row-img-first{{end}}" src="{{.}}" alt="{{$it.Name}}" width="64" height="64" loading="lazy" decoding="async">{{end}}
       <div class="row-text">
         <h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
         {{with .Description}}<p class="row-sub">{{.}}</p>{{end}}{{if .ReadyIn}}<p class="row-sub">Ready in {{.ReadyIn}} min</p>{{end}}
