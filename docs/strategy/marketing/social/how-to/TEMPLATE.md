@@ -13,6 +13,9 @@ The first one, [`ordering-together/`](ordering-together/), is the reference buil
 - **Length:** 55–75 s. Aim for 6–9 s per step; no step under 5 s.
 - **Formats:** 9:16 (1080×1920), for Shorts, Reels, Status and TikTok, and 16:9 (1920×1080), for YouTube. Both are 30 fps, H.264 CRF 17, AAC 256k, at −14 LUFS.
 - **Steps:** 3 to 7. If a task needs more, split it into two videos.
+- **The "ways" form:** when a task can be done more than one way (episode 2, paying people), each way is one section.
+  The header reads `WAY n OF N`, with an N-part progress bar, and each way's voice still names every tap in order.
+  Such a video may run to about 80 s.
 
 ### Structure
 
@@ -118,8 +121,11 @@ wordmark alone.
 2. **Key frames:** make key-frame sheets every 3 s, and close-ups at each screen change (frame difference over 10 fps).
 3. **Taps:** find every tap and where it is. Detect the app's lime tap ring as new lime pixels that weren't
    there 1 s before or after: `G−B > 75`, `R−B > 55`, `G > 215`, `R < 235`. That gives the tap time and its (x, y) on screen.
-4. **Real names:** check for any real bank or brand name on screen. Paint it out by blending the rows above and below, then paste
-   back only the glyphs that stay.
+4. **Real names:** check for any real bank or brand name on screen.
+   - **Banks:** **always replace a real bank with "Mulbos Bank"**, our made-up bank, redrawn in Inter (the app's font) with the
+     colour sampled from each frame, so a field such as "Which bank is it with?" never ends up empty. Use `_toolkit/ep2/banks.py`:
+     list each line's source-time range, a still to measure it on, its box, and the old and new text.
+   - **Other brands:** for any other real brand, paint it out by blending the rows above and below, then paste back only the glyphs that stay.
 
 ### Step 2: Check it against the code
 
@@ -151,6 +157,8 @@ wordmark alone.
 
 ### Step 5: Cut the voice
 
+- **Word timings:** if the voice take comes back without word timings, get them from faster-whisper with `word_timestamps=True`.
+  Look for the line boundaries by text, since pauses inside a sentence can be as long as the gaps between lines.
 - **Where to cut:** cut each line at the middle of the real silence nearest its boundary (−55 dB runs ≥ 80 ms). Word timings run
   0.1–0.3 s late, so never cut on them.
 - **Trim and fade:** trim each line to its sound above −50 dB, with 40 ms before and 80 ms after, and a 30 ms fade at each end.
@@ -169,7 +177,7 @@ wordmark alone.
 
 - **Renderer:** `howto.py v|h out.mp4 [t0 t1]` draws each frame in Python (PIL) and pipes it to ffmpeg. Render four chunks in parallel,
   join them with `concat`, then mux with `mix.wav`.
-- **Mix:** `mix.py` lays out the voice lines and the music (ducked) with the sound effects, then runs loudnorm.
+- **Mix:** `mix.py` lays out the voice lines and the music (ducked) with the sound effects, then runs loudnorm. Use the cumulative-sum moving average (as in `ep2/mix.py`) for the ducking envelope; `np.convolve` with a long kernel takes minutes.
 - **Test frames first:** render test PNGs at key moments: the problem, the title, each step's tap, the recap and the end card.
 
 ### Step 8: Check (every time)
@@ -229,4 +237,5 @@ The scripts used for the first video are in [`_toolkit/`](_toolkit/). To use the
 | Episode | Task | Status |
 | --- | --- | --- |
 | 1 | [Order together](ordering-together/) | Done |
-| 2 | | |
+| 2 | [Pay the people you owe](pay-the-people-you-owe/) (3 ways) | Done |
+| 3 | | |
