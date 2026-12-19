@@ -14,7 +14,8 @@
     {{with $line}}<p class="kx-tagline">{{.}}</p>{{end}}
     {{with .M.Card.About}}<p class="kx-lead">{{.}}</p>{{end}}
     <p class="kx-cta">
-      {{if .HasItems}}<a class="btn btn-primary" href="#menu">See the menu</a>{{end}}
+      {{with .Buy}}<a class="btn btn-primary" href="{{.Href}}">{{.Label}}</a>{{end}}
+      {{if .HasItems}}<a class="btn btn-primary" href="#menu">{{or .SeeLabel "See the menu"}}</a>{{end}}
       {{range .Forms}}{{if eq .Kind "booking"}}<a class="btn" href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a>{{end}}{{end}}
       {{with .M.ChatLink}}<a class="btn" href="{{.}}" rel="noopener">Chat with us</a>{{end}}
       {{with .M.WhatsLink}}<a class="btn" href="{{.}}" rel="noopener">Order on WhatsApp</a>{{end}}
@@ -34,15 +35,15 @@
 {{if .HasItems}}<div id="menu">
 {{range $i, $s := .Sections}}
 <section id="s{{$i}}" aria-label="{{if .Title}}{{.Title}}{{else}}Catalogue{{end}}">
-  <h2>{{if .Title}}{{.Title}}{{else}}Today's plates{{end}}</h2>
+  <h2>{{if .Title}}{{.Title}}{{else}}{{or $.ListTitle "Today's plates"}}{{end}}</h2>
   <ul class="kx-grid">
     {{range .Items}}
     <li class="kx-card{{if or (not .Available) .SoldOut}} is-unavailable{{end}}">
       <a class="kx-img" href="{{if .ID}}{{$.Base}}/i/{{.ID}}{{else}}#{{end}}" tabindex="-1" aria-hidden="true">{{if .Small}}<img src="{{.Small}}" srcset="{{.Small}} 320w, {{.Large}} 800w" sizes="(min-width: 900px) 18vw, 45vw" alt="" loading="lazy" decoding="async">{{else}}{{template "i-photo"}}{{end}}</a>
       <div class="kx-meta">
         <div><h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
-        <p class="price">{{.Price}}</p>{{if .Few}}<span class="badge badge-few">Few left</span>{{end}}{{if .ReadyIn}}<p class="item-sub">Ready in {{.ReadyIn}} min</p>{{end}}</div>
-        {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add add-choose" href="{{$.Base}}/i/{{.ID}}">Choose<span class="sr"> {{.Name}}</span></a>{{else}}<form class="kx-buy" method="get" action="{{$.Base}}/a/order" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.ID}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{end}}
+        <p class="price">{{.Price}}{{with .Unit}}<small class="unit"> {{.}}</small>{{end}}</p>{{with .When}}<span class="when">{{.}}</span>{{end}}{{if .Few}}<span class="badge badge-few">Few left</span>{{end}}{{if .ReadyIn}}<p class="item-sub">Ready in {{.ReadyIn}} min</p>{{end}}</div>
+        {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add add-choose" href="{{$.Base}}/i/{{.ID}}">Choose<span class="sr"> {{.Name}}</span></a>{{else}}<form class="kx-buy" method="get" action="{{$.Base}}/a/order" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.ID}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{else if and $.Buy .Available}}<a class="add add-choose" href="{{$.Buy.Href}}?item={{.ID}}">{{$.Buy.Card}}<span class="sr"> {{.Name}}</span></a>{{end}}
       </div>
     </li>
     {{end}}

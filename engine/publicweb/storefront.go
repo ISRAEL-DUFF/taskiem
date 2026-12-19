@@ -279,6 +279,12 @@ type storefrontData struct {
 	// matched: the catalogue is narrowed to them.
 	Search string
 	Found  int
+	// Buy is a front's form for what it lists when it sells no bag (hire,
+	// a space, tickets, a class, a quote; fronts F1-F4); SeeLabel and
+	// ListTitle its words for the link down to its list and the list's
+	// heading ("" for the look's own).
+	Buy                 *buyView
+	SeeLabel, ListTitle string
 }
 
 // searchTerm is the visitor's search from ?q=, trimmed and kept short.
@@ -345,6 +351,9 @@ type item struct {
 	// Max is the most one order may take (the stock left, or the cap), for
 	// a card's own quantity.
 	Max int
+	// Unit is what the price is for on a front's list ("a day"); When is
+	// when and where an event or class is (fronts F9).
+	Unit, When string
 }
 
 // pic is one photo of an item's gallery.
@@ -476,6 +485,15 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 	}
 	if !s.formsOpen() {
 		d.Forms, d.Ordering = nil, false
+	}
+	if d.Forms != nil {
+		d.buyFront(f)
+	}
+	// The other fronts, and the home page's link (fronts F15).
+	for _, o := range p.Model.Fronts {
+		if o.Slug != "" && o.Slug != f.Slug {
+			d.Fronts = append(d.Fronts, frontCard{Name: o.Name, Tagline: o.Tagline, Href: "/" + o.Slug})
+		}
 	}
 	d.cart()
 	if q != "" {

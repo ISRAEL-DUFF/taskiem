@@ -268,3 +268,7 @@ html .is-unavailable img, html .is-unavailable .kx-img, html .is-unavailable .th
 .rcpt-btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .rcpt-btns .btn { flex: 1 1 8rem; }
 .rcpt-back { margin: 1rem 0 0; }
+
+/* A front's list (shopping plan P6): a price's unit, an event's date. */
+.unit { font-weight: 400; font-size: .85em; color: var(--muted, #55524d); }
+.when { display: block; color: var(--muted, #55524d); font-size: .85rem; }

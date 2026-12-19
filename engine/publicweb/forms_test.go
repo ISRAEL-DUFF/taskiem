@@ -1388,3 +1388,45 @@ func TestStatusReceipt(t *testing.T) {
 		t.Errorf("a receipt that cannot be read: %d", w.Code)
 	}
 }
+
+// A front that sells no bag (shopping plan P6, fronts F1-F4, F9): its
+// cards and header lead to its own form, the item chosen; its prices say
+// what they are for; its item pages offer the form, not "Orders are not
+// open"; and the form opens with the item chosen. In every look.
+func TestHireFrontSells(t *testing.T) {
+	for _, theme := range brand.Themes {
+		hire := uuid.New()
+		p := orderPage()
+		home := storefront.PublicFront{Slug: "", Kind: "shop", Name: "Home"}
+		for _, a := range p.Model.Actions {
+			a.Slug, a.Form = a.Kind, storefront.BuiltinForm(a.Kind)
+			home.Actions = append(home.Actions, a)
+		}
+		tools := storefront.PublicFront{Slug: "tools", Kind: "hire", Name: "Party hire",
+			Blocks:  []storefront.PublicBlock{{Kind: "list", Config: json.RawMessage(`{"table": "00000000-0000-0000-0000-000000000002", "table_name": "kit", "columns": {"name": "name"}}`)}},
+			Actions: []storefront.PublicAction{{ID: &hire, Slug: "hire", Kind: "hire", Label: "Hire", Payment: "after_accept", Form: storefront.BuiltinForm("hire")}}}
+		p.Model.Fronts = []storefront.PublicFront{home, tools}
+		p.Lists = map[string][]storefront.Item{"kit": {{ID: "c1", Name: "Canopy", PriceKobo: kobo(1500000), Available: true, Capacity: 4},
+			{ID: "c2", Name: "Chairs", PriceKobo: kobo(20000), Available: true, Capacity: 200}}}
+		e := formServer(t, p)
+		withBrand(e.s, brand.Brand{Theme: theme})
+		e.h = e.s.Handler()
+		page := get(e.h, "GET", sfHost, "/tools").Body.String()
+		for _, want := range []string{`href="/tools/a/hire?item=c1">Hire<span class="sr"> Canopy</span></a>`, `<small class="unit"> a day</small>`} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: the front's page: no %q", theme, want)
+			}
+		}
+		if theme != "clean" && theme != "bold" && theme != "editorial" && !strings.Contains(page, `class="btn btn-primary" href="/tools/a/hire">Hire</a>`) && !strings.Contains(page, `href="/tools/a/hire">Hire</a>`) {
+			t.Errorf("%s: no Hire in the header", theme)
+		}
+		item := get(e.h, "GET", sfHost, "/tools/i/c1").Body.String()
+		if !strings.Contains(item, `href="/tools/a/hire?item=c1">Hire</a>`) || strings.Contains(item, "Orders are not open") {
+			t.Errorf("%s: the item's page does not offer the front's form", theme)
+		}
+		form, _ := e.form(t, "/tools/a/hire?item=c1")
+		if !strings.Contains(form, `<option value="c1" selected>`) {
+			t.Errorf("%s: the form does not open with the item chosen", theme)
+		}
+	}
+}

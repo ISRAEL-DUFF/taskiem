@@ -413,6 +413,12 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	if r.Method != http.MethodPost {
 		f.stepFor(r.URL.Query())
 		f.Packages.choose(r.URL.Query())
+		// Opened from an item's page or card (fronts F4): that item chosen.
+		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.Hire != nil {
+			for i := range f.Hire.Items {
+				f.Hire.Items[i].Selected = f.Hire.Items[i].ID == item
+			}
+		}
 		if z := r.URL.Query().Get("zone"); z != "" {
 			for i := range f.Zones {
 				f.Zones[i].Selected = f.Zones[i].Name == z

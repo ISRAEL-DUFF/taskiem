@@ -31,9 +31,10 @@ show (data-cart-line). */}}
      the kicker above the name itself. Choices are chips; the button says
      what it adds, and the sum as the choices change (item.js). */}}
 {{define "itembody"}}{{$w := .Brand.Words}}{{if not .Brand.Shop}}{{with .Kicker}}<p class="pdp-kicker">{{.}}</p>{{end}}{{end}}
-    {{with .It.Price}}<p class="pdp-price">{{.}}</p>{{end}}
+    {{with .It.Price}}<p class="pdp-price">{{.}}{{with $.It.Unit}}<small class="unit"> {{.}}</small>{{end}}</p>{{end}}{{with .It.When}}<p class="pdp-meta">{{.}}</p>{{end}}
     {{with .It.Description}}<p class="pdp-desc">{{.}}</p>{{end}}
-    {{if .Book}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Book}}">Choose a time</a>{{with .DepositNote}}<p class="pdp-meta">{{.}}</p>{{end}}</div>
+    {{if .Buy}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Buy}}">{{.BuyLabel}}</a></div>
+    {{else if .Book}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Book}}">Choose a time</a>{{with .DepositNote}}<p class="pdp-meta">{{.}}</p>{{end}}</div>
     {{else if .Add}}<form method="get" action="{{.Action}}" class="pdp-form" data-cart data-cart-page data-name="{{.It.Name}}" data-img="{{.It.Small}}" data-run{{with .SizeData}} data-sizes="{{.}}"{{end}}>
       <input type="hidden" name="step" value="bag">
       {{range .Sizes}}{{$in := .Input}}{{$k := .Kind}}<fieldset class="pdp-opt pdp-opt-{{$k}} pdp-size" data-size-choice="{{.Name}}"><legend>{{.Name}}</legend>

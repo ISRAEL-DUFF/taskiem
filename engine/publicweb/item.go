@@ -53,6 +53,10 @@ type itemData struct {
 	Others      []otherItem
 	Section     string
 	SectionName string
+	// Buy is the front's own form with the item chosen, on a front that
+	// sells no bag (hire, a space, tickets, a class, a quote; fronts F2,
+	// F4); BuyLabel its button.
+	Buy, BuyLabel string
 	// Sizes are, on a product sold in sizes and colours, its choices to
 	// pick one by; SizeData is them for the page's script (sizes.go).
 	Sizes    []sizePick
@@ -168,6 +172,14 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	}
 	if d.Lang == "" {
 		d.Lang = "en"
+	}
+	if b, kind := frontBuy(base, actions); b != nil && !hasBasket && it.Available && p.Status != "closed" && !p.OrdersPaused && s.formsOpen() && d.Book == "" {
+		d.Note, d.Buy, d.BuyLabel = "", b.Href+"?item="+url.QueryEscape(it.ID), b.Label
+		var cal *storefront.Calendar
+		if f, ok := frontOf(p, strings.TrimPrefix(base, "/")); ok {
+			cal = f.ListCalendar()
+		}
+		d.It.Unit, d.It.When = unitOf(kind, cal), whenOf(it)
 	}
 	d.Section, d.SectionName = sectionOf(items, it, home)
 	// Others only where they can be ordered: on a shop taking orders, for
