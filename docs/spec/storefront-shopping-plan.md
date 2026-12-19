@@ -2,7 +2,7 @@
 
 The founder, 19 December 2026: "The storefront pages and fronts don't behave like a real e-commerce application. When a user taps on the + button, instead of adding to cart like a real e-commerce store, it just opens up another page that has a list of other products. Store fronts and pages should work as e-commerce platforms." Raised from a real shop on a phone (Gee Global Nuts, bold look): + opened the long order form, the order form showed grey squares instead of photos, the floating "Ready to order?" bar sat over the products, and "Order now" wrapped onto two lines.
 
-This plan is for agreement before anything is built. It replaces item 1 of [app-finishing-touches.md](app-finishing-touches.md) (no feedback when adding to the cart), which is one of the issues below (W1).
+Agreed 19 December 2026 (all six decisions below); open for the founder's additions before anything is built. It replaces item 1 of [app-finishing-touches.md](app-finishing-touches.md) (no feedback when adding to the cart), which is one of the issues below (W1).
 
 ## How the issues were found
 
@@ -28,10 +28,10 @@ A real shop keeps the cart on the page: + adds in place, says so, and the count 
 
 1. **The cart uses JavaScript, and the old rules go.** Decided 19 December 2026 ([decision 0077](../decisions/0077-shop-pages-as-a-real-shop.md)). The pages were built to work without JavaScript and to send no cookies ([0042](../decisions/0042-public-page-themes.md), [0036](../decisions/0036-storefronts.md)); the first design still had a small basket script ([storefronts 5.2](storefronts.md)), but fronts then carried the bag in the address, and the script that keeps a bag (`bagpill.js`) was only ever turned on for the skins. Modern shops have neither rule. So: + adds in place, the cart opens in a drawer, and the cart is kept in the browser (its storage, or a cookie carrying only the cart). Kept: a light page (budgets raised, still in CI), no business's own code, the CSP, no trackers, the server pricing every order.
 2. **One cart for the whole business, or one for each page?** Decided with 0077: one cart across the shop and its Food and Shop fronts (things ordered and delivered together, one order, one payment). Hire, Spaces, Tickets and Classes keep their own forms, with dates and seats, but take several items at once (F5).
-3. **The one-page order form ("Order now" with every item at 0) goes.** + adds to the cart; "Order now" opens the cart, or the menu when it is empty. The form stays only where there is no catalogue (a form with no items). *Proposed: yes.*
+3. **The one-page order form ("Order now" with every item at 0) goes.** + adds to the cart; "Order now" opens the cart, or the menu when it is empty. The form stays only where there is no catalogue (a form with no items). Decided 19 December 2026.
 4. **Every look gets the same cart** (clean, bold, editorial included), each in its own style. Decided with 0077.
-5. **Delivery fees shown before sending.** The buyer picks their area from the business's delivery areas (not typed), and the fee is shown and added to the total. *Proposed: yes;* where the business set no fee for an area, "Delivery fee: confirmed by {business}".
-6. **Extras that can be several or none** ("add Plantain and Egg", or nothing) need option groups that take any number of choices. Today a group is one choice, the first pre-picked (`storefront/options.go`, `forms.go:248-263`). It changes the catalogue's shape, the app's and the web's product forms. *Proposed: yes, but in its own later step (P6).*
+5. **Delivery fees shown before sending.** The buyer picks their area from the business's delivery areas (not typed), and the fee is shown and added to the total. Decided 19 December 2026; where the business set no fee for an area, "Delivery fee: confirmed by {business}".
+6. **Extras that can be several or none** ("add Plantain and Egg", or nothing) need option groups that take any number of choices. Today a group is one choice, the first pre-picked (`storefront/options.go`, `forms.go:248-263`). It changes the catalogue's shape, the app's and the web's product forms. Decided 19 December 2026, in its own later step (P6).
 
 ## The issues
 
