@@ -218,8 +218,9 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 		do = func() error { return s.waOrderPaid(ctx, c, ref, m[2]) }
 	case s.Orders != nil && orderCashUndoCmd.MatchString(cmd):
 		need = PermOrders
-		ref := strings.ToUpper(orderCashUndoCmd.FindStringSubmatch(cmd)[1])
-		do = func() error { return s.waOrderCashUndo(ctx, c, ref) }
+		m := orderCashUndoCmd.FindStringSubmatch(cmd)
+		ref := strings.ToUpper(m[1])
+		do = func() error { return s.waOrderCashUndo(ctx, c, ref, m[2]) }
 	case s.Orders != nil && orderCmd.MatchString(cmd):
 		need = PermOrders
 		m := orderCmd.FindStringSubmatch(cmd)

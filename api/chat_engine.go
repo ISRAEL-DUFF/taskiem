@@ -1304,6 +1304,13 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			continue
 		}
 		v, ok := an.Check(fd, said)
+		if !ok && fl.Kind == "money" && an != nil && numbersHeld(an, said) {
+			// A bare number the person wrote ("bill ispend for the
+			// cleaner, 1500"): theirs, though not written as money.
+			if kobo, isMoney := parseKobo(strings.ReplaceAll(said, " ", "")); isMoney {
+				v, ok = understanding.Value{Value: said, Kobo: kobo}, true
+			}
+		}
 		if fd.Kind == understanding.KindName {
 			// A person's name the message holds, written as a name (never
 			// "owes"), or one of the person's saved things it names

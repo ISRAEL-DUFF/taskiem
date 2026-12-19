@@ -24,6 +24,11 @@ const (
 	windowMax  = 10
 )
 
+// answersConfirm are the answers to something waiting for Yes or No that
+// close it (waUnderstandReply's, the confirmations'): the window is
+// cleared after them.
+var answersConfirm = map[string]bool{"yes": true, "y": true, "confirm": true, "send": true, "no": true, "n": true}
+
 // windowChannels are the channels a conversation with Taskiem is on.
 var windowChannels = []string{"whatsapp", "telegram", "slack", "web"}
 

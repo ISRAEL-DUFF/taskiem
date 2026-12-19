@@ -314,6 +314,10 @@ func (s *Invoices) CustomerNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	rows, err = tx.Query(ctx, `WITH last AS (
 		SELECT DISTINCT ON (customer_id) customer_id, customer, COALESCE(sent_at, recorded_at, created_at) AS at FROM customer_invoices
 		WHERE tenant_id = $1 AND status NOT IN ('draft', 'void') AND customer_id NOT LIKE 'key:%'
+		-- An invoice a merge moved keeps the name it was sent with: the
+		-- one merged away, not a name of the customer it now counts as.
+		AND id NOT IN (SELECT (inv->>'id')::uuid FROM customer_merges m, jsonb_array_elements(m.moved->'invoices') inv
+			WHERE m.tenant_id = $1 AND m.undone_at IS NULL)
 		ORDER BY customer_id, COALESCE(sent_at, recorded_at, created_at) DESC, id),
 	owes AS (SELECT DISTINCT customer_id FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+`)
 	SELECT last.customer FROM last LEFT JOIN owes o ON o.customer_id = last.customer_id

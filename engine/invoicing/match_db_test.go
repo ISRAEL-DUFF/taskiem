@@ -136,4 +136,30 @@ func TestCustomerNames(t *testing.T) {
 	if got := names(0); len(got) != 0 {
 		t.Errorf("none: %q", got)
 	}
+	// ispend merged into Paid Up Ltd: "ispend" is no longer known, though
+	// its invoice, the newest, now counts as Paid Up's and keeps the name it
+	// was sent with; undone, it is known again.
+	var paidUpID, ispendID string
+	w.in(func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT customer_id FROM customer_invoices WHERE tenant_id = $1 AND total_kobo = 100000`, tenant).Scan(&paidUpID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT customer_id FROM customer_invoices WHERE tenant_id = $1 AND total_kobo = 1680000`, tenant).Scan(&ispendID)
+	})
+	var m invoicing.Merge
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		m, err = w.inv.MergeCustomers(ctx, tx, tenant, ispendID, paidUpID, "user:owner")
+		return err
+	})
+	if got := names(10); len(got) != 2 || got[0] != "xenos" || got[1] != "Paid Up Ltd" {
+		t.Errorf("merged: %q", got)
+	}
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.inv.UndoMerge(ctx, tx, tenant, m.ID, "user:owner")
+		return err
+	})
+	if got := names(10); len(got) != 3 {
+		t.Errorf("undone: %q", got)
+	}
 }

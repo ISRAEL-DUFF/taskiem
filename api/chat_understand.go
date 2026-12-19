@@ -78,6 +78,21 @@ func (s *Server) groundEarlier(ctx context.Context, c *chat, words string, a cha
 	return out, still, leaned
 }
 
+// modelCanRead reports whether the model would read this person's own
+// words now: English (other languages are read by the rules and their own
+// routing first), the model there and on the plan, the budget not spent,
+// the chat's hourly limit not reached (looked at, not used: understandWith
+// takes its turn).
+func (s *Server) modelCanRead(ctx context.Context, c *chat) (bool, error) {
+	if c.p == nil || s.chatModel() == nil || c.lang.Tag != "" && c.lang.Tag != lang.EN || !s.aiOnPlan(ctx, c) {
+		return false, nil
+	}
+	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
+		return false, err
+	}
+	return s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Tokens() >= 1, nil
+}
+
 // earlierSep stands between the earlier messages and the message while
 // they are masked together: no reader takes it for anything.
 const earlierSep = "\n§§§\n"
@@ -246,26 +261,14 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 // (false), its words kept for the short answer if nothing does.
 func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (bool, error) {
 	// In another language the word lists and the model's routing read
-	// first, as before (waModelIntent); the person's own words in English
-	// go to the model first.
-	if c.lang.Tag != "" && c.lang.Tag != lang.EN {
+	// first, as before (waModelIntent): modelCanRead says no there.
+	if c.understood || c.modelTried || c.state != stateIdle {
 		return false, nil
 	}
-	if c.understood || c.modelTried || c.state != stateIdle || c.p == nil || s.chatModel() == nil {
-		return false, nil
-	}
-	// The model's own gates first, before anything is read for it: the
-	// plan's AI, the budget, the chat's hourly limit (looked at, not used:
-	// understandWith takes its turn). A business without the model pays
-	// nothing for this step.
-	if !s.aiOnPlan(ctx, c) {
-		return false, nil
-	}
-	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
+	// The model's own gates first, before anything is read for it (a
+	// business without the model pays nothing for this step).
+	if ok, err := s.modelCanRead(ctx, c); !ok || err != nil {
 		return false, err
-	}
-	if s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Tokens() < 1 {
-		return false, nil
 	}
 	if s.ownForm(ctx, c, text) {
 		return false, nil
@@ -400,12 +403,11 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 	if !unmasked || understoodRefused(c, res.Command) {
 		return false, nil
 	}
-	if understoodAtOnce(res.Command) {
-		return true, s.waUnderstood(ctx, c, res.Command)
-	}
 	// One of the catalogue's commands: that action, with the values its
 	// words hold, done or read back in words as the action's own is
-	// (modelPicked), never the command's text.
+	// (modelPicked), never the command's text. First, before one that
+	// asks by itself is run as given: its values are the model's, checked
+	// against the person's words like any action's.
 	if id := typedActionID(res.Command, lang.Match{}, false); id != "" {
 		if a, ok := chatActionByID(id); ok && s.mayAct(c, s.chatAreas(ctx, c), a) {
 			kinds := knownKindsFor([]chatAction{a})
@@ -414,9 +416,30 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 			if er.Action == a.ID {
 				values = sureValues(er.Values, er.Unsure)
 			}
+			// What the engine did not read, as the command's shape holds it.
+			for k, v := range typedValues(a, res.Command) {
+				if _, ok := values[k]; !ok && v != "" {
+					values[k] = v
+				}
+			}
+			// The command is the model's words: each value checked against
+			// the person's, as an action's are (the message, then their own
+			// earlier words, never Taskiem's); one refused is asked.
+			given := values
+			var refused []string
+			values, refused = s.groundModel(ctx, c, text, a, values)
+			if len(refused) > 0 && len(window) > 0 {
+				values, refused, _ = s.groundEarlier(ctx, c, personWords(window), a, given, values, refused)
+			}
+			if len(refused) > 0 {
+				s.Logger.Info("chat understanding: the model's command's values not in the person's words", "action", a.ID, "fields", refused)
+			}
 			c.engine = nil
 			return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: a.ID, Values: values})
 		}
+	}
+	if understoodAtOnce(res.Command) {
+		return true, s.waUnderstood(ctx, c, res.Command)
 	}
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: res.Command}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
 		return true, err
@@ -483,7 +506,14 @@ func understoodButtons(c *chat) []whatsapp.Button {
 func (s *Server) waUnderstood(ctx context.Context, c *chat, command string) error {
 	c.in.Text, c.in.Reply, c.in.Quoted = command, "", ""
 	c.understood = true
-	return s.waCommand(ctx, c)
+	err := s.waCommand(ctx, c)
+	// Something carried out (an action read at once, or Yes to one): what
+	// was said before is not given to the model again; a command that asks
+	// questions of its own keeps them in its session, not the window.
+	if err == nil && c.state == stateIdle {
+		s.clearWindow(ctx, c)
+	}
+	return err
 }
 
 // waUnderstandReply answers what the model's help left waiting: Yes or No
@@ -531,7 +561,8 @@ func (s *Server) changeReadBack(ctx context.Context, c *chat, a chatAction, valu
 		return s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
 			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))})
 	}
-	return s.stepsNext(ctx, c, a, &chatSteps{Action: a.ID, Values: map[string]string{}}, c.t("menu.change_words"))
+	// Each question again, with what was read: "same" keeps it.
+	return s.stepsNext(ctx, c, a, &chatSteps{Action: a.ID, Values: map[string]string{}, Was: values}, c.t("menu.change_words"))
 }
 
 // standsAlone reports whether a message is a request of its own, not an

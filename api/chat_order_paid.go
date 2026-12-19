@@ -29,8 +29,10 @@ import (
 var orderPaidCmd = regexp.MustCompile(`^(?:mark\s+)?(?:the\s+)?(?:order\s+)?` + bookingRef +
 	`\s+(?:as\s+|is\s+|has\s+been\s+|been\s+)?paid(?:\s+(?:in\s+|by\s+|with\s+|via\s+)?(cash|transfer|bank transfer))?$`)
 
-// orderCashUndoCmd is the Undo of an order marked paid in cash.
-var orderCashUndoCmd = regexp.MustCompile(`^undo cash ` + bookingRef + `$`)
+// orderCashUndoCmd is the Undo of an order marked paid in cash: the
+// order, and the very payment its button was shown for (the nonce of its
+// money log reference), so an older Undo never takes back a newer payment.
+var orderCashUndoCmd = regexp.MustCompile(`^undo cash ` + bookingRef + `(?: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$`)
 
 // orderCashRef is the money log reference of cash for an order marked paid
 // in the chat: the order's, and this time's (each its own entry).
@@ -180,7 +182,7 @@ func (s *Server) shopOrderPaidCash(ctx context.Context, c *chat, sh *chatShop) e
 		s.Logger.Warn("chat: after an order paid in cash", "reference", sh.Reference, "err", err)
 	}
 	return c.say(ctx, s, c.t("wa.order_paid.cash_done", "ref", sh.Reference, "amount", storefront.FormatNaira(amount)),
-		whatsapp.Button{ID: "undo cash " + strings.ToLower(sh.Reference), Title: c.t("button.undo")})
+		whatsapp.Button{ID: "undo cash " + strings.ToLower(sh.Reference) + " " + sh.Nonce, Title: c.t("button.undo")})
 }
 
 // shopOrderPaidTransfer matches the transfer offered to the order, as
@@ -214,10 +216,19 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 	return c.say(ctx, s, c.t("wa.order_paid.transfer_done", "ref", sh.Reference, "amount", storefront.FormatNaira(amount)))
 }
 
+// cashUndoPattern is the money log reference an Undo takes back: the
+// payment its button named, or, typed with none, the order's latest.
+func cashUndoPattern(ref, nonce string) string {
+	if nonce != "" {
+		return orderCashRef(ref, nonce)
+	}
+	return "order-cash:" + ref + ":%"
+}
+
 // waOrderCashUndo takes back the last cash an order was marked paid with
 // in the chat: the payment off the order, the cash in reversed, as Undo
 // on an order confirmed paid in cash does (undoDraftCash).
-func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref string) error {
+func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref, nonce string) error {
 	if c.p.Environment != "" {
 		return c.say(ctx, s, c.t("wa.order_paid.denied", "org", c.tenant.Name))
 	}
@@ -238,7 +249,7 @@ func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref string) error
 			JOIN money_entries e ON e.id = p.entry_id AND e.tenant_id = p.tenant_id
 			WHERE p.tenant_id = $1 AND o.reference = $2 AND e.reference LIKE $3 AND p.undoes IS NULL
 			AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)
-			ORDER BY p.created_at DESC LIMIT 1`, c.tenant.ID, ref, "order-cash:"+ref+":%").Scan(&payment, &entry)
+			ORDER BY p.created_at DESC LIMIT 1`, c.tenant.ID, ref, cashUndoPattern(ref, nonce)).Scan(&payment, &entry)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return storefront.ErrDecision
 		}

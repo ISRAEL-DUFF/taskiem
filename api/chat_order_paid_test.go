@@ -51,8 +51,24 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 	if paid(ref) {
 		t.Fatal("paid before Yes")
 	}
-	if r := say("yes"); !strings.Contains(r, ref+" is paid: ₦3,000 in cash.") || !paid(ref) {
-		t.Fatalf("cash: %q", r)
+	// The Undo shown names this very payment.
+	undoOf := func(msgs []any) string {
+		t.Helper()
+		for _, x := range msgs {
+			bs, _ := x.(map[string]any)["buttons"].([]any)
+			for _, b := range bs {
+				if id, _ := b.(map[string]any)["id"].(string); strings.HasPrefix(id, "undo cash "+low+" ") {
+					return id
+				}
+			}
+		}
+		t.Fatalf("no Undo in %v", msgs)
+		return ""
+	}
+	first := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "yes"})["messages"].([]any)
+	undoFirst := undoOf(first)
+	if !paid(ref) {
+		t.Fatalf("cash: %v", first)
 	}
 	if r := say("mark " + ref + " paid in cash"); !strings.Contains(r, ref+" is already paid.") {
 		t.Fatalf("again: %q", r)
@@ -81,10 +97,14 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 	if r := say("undo cash " + low); !strings.Contains(r, "can't be undone now") {
 		t.Fatalf("undo twice: %q", r)
 	}
-	// Marked paid in cash again after Undo: its own cash, recorded.
+	// Marked paid in cash again after Undo: its own cash, recorded; the
+	// first payment's Undo, pressed again, never takes back this one.
 	say("order " + low + " paid cash")
 	if r := say("yes"); !strings.Contains(r, ref+" is paid: ₦3,000 in cash.") || !paid(ref) {
 		t.Fatalf("cash after undo: %q", r)
+	}
+	if r := say(undoFirst); !strings.Contains(r, "can't be undone now") || !paid(ref) {
+		t.Fatalf("the first Undo again: %q", r)
 	}
 
 	// By transfer: none yet, said; one that came in, offered and used.

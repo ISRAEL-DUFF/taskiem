@@ -396,3 +396,44 @@ func TestChatWindowIsTheChannelsOwn(t *testing.T) {
 		t.Fatalf("after signing out: %q", got)
 	}
 }
+
+// The question under a card (chat-understanding-plan.md, PR 2), when the
+// model cannot read what is typed (here, no longer there): words that do
+// not fit are asked again, as before, never dropped with the values read.
+func TestChatCardQuestionStaysWithoutTheModel(t *testing.T) {
+	w := newRealWorld(t, true)
+	by := addMember(t, w.world, w.owner, "card-admin", "admin")
+	w.model.turn = &realTurn{Model: &realModel{Kind: "action", ID: "products.add", Values: map[string]string{"name": "Fried yam"}}}
+	if got := w.send(t, by, "can you put a new product on my page called fried yam").words; !strings.Contains(got, "What's its price?") {
+		t.Fatalf("asked: %q", got)
+	}
+	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}}
+	if got := w.send(t, by, "it will be two thousand five hundred naira only").words; !strings.Contains(got, "Send an amount, like 12,000 or 12k.") {
+		t.Fatalf("without the model: %q", got)
+	}
+	if got := w.send(t, by, "₦2,500").words; !strings.Contains(got, "Add a product: Fried yam, ₦2,500.") {
+		t.Fatalf("answered after: %q", got)
+	}
+}
+
+// Change on WhatsApp asks each question again with what was read, and
+// "same" keeps it (review fix: never asked from nothing).
+func TestChatChangeKeepsWhatWasRead(t *testing.T) {
+	w := newRealWorld(t, true)
+	by := addMember(t, w.world, w.owner, "change-admin", "admin")
+	const on = "+2348010000942"
+	w.bind(t, by, on)
+	w.model.turn = &realTurn{Model: &realModel{Kind: "action", ID: "products.add", Values: map[string]string{"name": "Egg roll", "price": "500"}}}
+	if got := w.waWorld.say(t, on, "can you put a new product on my page, egg roll for ₦500"); !strings.Contains(got, "Add a product: Egg roll, ₦500.") {
+		t.Fatalf("read back: %q", got)
+	}
+	if got := w.waWorld.say(t, on, "change"); !strings.Contains(got, "Let's change it.") || !strings.Contains(got, "Now: Egg roll. Send *same* to keep it.") {
+		t.Fatalf("change: %q", got)
+	}
+	if got := w.waWorld.say(t, on, "same"); !strings.Contains(got, "Now: ₦500. Send *same* to keep it.") {
+		t.Fatalf("the name kept: %q", got)
+	}
+	if got := w.waWorld.say(t, on, "₦700"); !strings.Contains(got, "Add a product: Egg roll, ₦700.") {
+		t.Fatalf("the price changed: %q", got)
+	}
+}

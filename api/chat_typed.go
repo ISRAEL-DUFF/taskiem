@@ -195,6 +195,50 @@ func typedInFull(text string) bool {
 	return false
 }
 
+// typedValues reads a catalogue command's values back out of it, by the
+// command's own shape ("invoice {who} {amount}[ for {for}]" over "invoice
+// ispend 1500 for ear cleaner"): what the model's command says, to be
+// checked against the person's words before anything is taken. Nil when
+// the command is not in its shape.
+func typedValues(a chatAction, command string) map[string]string {
+	if a.Make == nil {
+		return nil
+	}
+	cmd := strings.Trim(strings.Join(strings.Fields(command), " "), " ?!.")
+	for _, withOptional := range []bool{true, false} {
+		v := map[string]string{}
+		for _, fl := range a.Fields {
+			if fl.Optional && !withOptional {
+				continue
+			}
+			v[fl.Key] = typedSentinel + fl.Key + typedSentinel
+		}
+		parts := strings.Split(a.Make(v), typedSentinel)
+		var b strings.Builder
+		var keys []string
+		for i, part := range parts {
+			if i%2 == 0 {
+				b.WriteString(regexp.QuoteMeta(part))
+				continue
+			}
+			b.WriteString(`(.+?)`)
+			keys = append(keys, part)
+		}
+		re, err := regexp.Compile(`(?i)^` + b.String() + `$`)
+		if err != nil {
+			continue
+		}
+		if m := re.FindStringSubmatch(cmd); m != nil {
+			out := map[string]string{}
+			for i, k := range keys {
+				out[k] = strings.TrimSpace(m[i+1])
+			}
+			return out
+		}
+	}
+	return nil
+}
+
 // typedFreeWords are the catalogue's actions whose values are the
 // person's own words, so their pattern fits nearly any sentence after its
 // first word: an invoice, money spent or cashed, a sale, stock in or off,

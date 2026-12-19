@@ -4,6 +4,16 @@
   "status": "Source. Every message Taskiem sends people over WhatsApp, USSD and SMS; context says where.",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "Now: {value}. Send *same* to keep it.",
+      "reviewed": true,
+      "context": "Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": true,
+      "context": "the word that keeps a value as it was, when changing what was read back"
+    },
     "wa.order_paid.denied": {
       "text": "Only someone who manages {org}'s money can match a transfer to an order. You can mark it paid in cash.",
       "reviewed": true,

@@ -86,6 +86,9 @@ type chatSteps struct {
 	// model's pick with a value missing): a short answer answers it; a
 	// longer message is a new one, the model told what was waiting.
 	Card bool `json:"card,omitempty"`
+	// Was are the values read back before Change: each question shows its
+	// own, and "same" keeps it.
+	Was map[string]string `json:"was,omitempty"`
 }
 
 // cards reports whether the conversation draws menus as cards: the
@@ -447,6 +450,9 @@ func (s *Server) stepsNext(ctx context.Context, c *chat, a chatAction, st *chatS
 	for k, v := range st.Values {
 		ask = strings.ReplaceAll(ask, "{"+k+"}", v)
 	}
+	if was := st.Was[next.Key]; was != "" {
+		ask += " " + c.t("menu.now_keep", "value", valuesInWords(chatAction{Fields: []chatField{*next}}, map[string]string{next.Key: was}))
+	}
 	if before != "" {
 		ask = before + "\n" + ask
 	}
@@ -549,11 +555,13 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 		}
 	}
 	v := strings.TrimSpace(text)
-	// Asked under a card: a message of more than a few words, or a whole
-	// command, is a new message, not this answer; the model is told what
-	// was waiting, so a long answer is still read as one
+	// Asked under a card: a whole command is a new message, not this
+	// answer; so, when the model can read it (told what was waiting, so a
+	// long answer is still read as one), is a message of more than a few
+	// words or words that do not fit. A button pressed always answers;
+	// without the model the question stays, asked again as before
 	// (chat-understanding-plan.md, PR 2).
-	if st.Card && (len(strings.Fields(v)) > cardAnswerWords || !answerFits(fl, st.Offered, v) || s.wholeCommand(ctx, c, v)) {
+	if st.Card && c.in.Reply == "" && s.cardLetsGo(ctx, c, fl, st.Offered, v) {
 		c.waitingWas = s.waitingWords(c)
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
@@ -595,6 +603,10 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	if strings.EqualFold(v, "skip") && fl.Optional {
 		st.Values[fl.Key] = ""
 		return s.stepsNext(ctx, c, a, st, "")
+	}
+	// Changing what was read back: "same" keeps this one.
+	if was := st.Was[fl.Key]; was != "" && strings.EqualFold(strings.Trim(v, " .!"), c.t("menu.same_word")) {
+		v = was
 	}
 	if fl.Kind == "choice" && len(fl.Choices) > 0 {
 		match := ""
@@ -643,6 +655,19 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	}
 	st.Values[fl.Key], st.Tries = v, 0
 	return s.stepsNext(ctx, c, a, st, "")
+}
+
+// cardLetsGo reports whether words typed under a card's question are a
+// new message rather than its answer.
+func (s *Server) cardLetsGo(ctx context.Context, c *chat, fl chatField, offered []string, v string) bool {
+	if s.wholeCommand(ctx, c, v) {
+		return true
+	}
+	if len(strings.Fields(v)) <= cardAnswerWords && answerFits(fl, offered, v) {
+		return false
+	}
+	ok, _ := s.modelCanRead(ctx, c)
+	return ok
 }
 
 // answerFits reports whether words could answer a question of the field:
@@ -733,10 +758,14 @@ func readBackFirst(a chatAction) bool {
 // what is missing and reads itself back with Yes before anything changes:
 // an invoice, money spent or cashed, a payment (with a passkey), an order
 // paid, a new item, an order to a supplier, a list's row, a workflow built,
-// a debt, a booking moved, cancelled or a day off.
+// a debt, a booking moved, cancelled or a day off, a balance sent, a task
+// given, a workflow run, a thing saved or shared, a school's reminders.
+// Every action that asks (doesAsks) is here today; one that would change
+// something without asking is read back first by leaving it out.
 var asksItself = map[string]bool{"money.invoice": true, "money.spent": true, "money.cash": true, "pay.person": true, "pay.account": true,
 	"orders.paid": true, "stock.new": true, "stock.count": true, "buying.order": true, "riders.auto": true, "lists.add": true, "lists.new": true,
-	"auto.build": true, "owe.add": true, "bookings.move": true, "bookings.cancel": true, "bookings.off": true}
+	"auto.build": true, "owe.add": true, "bookings.move": true, "bookings.cancel": true, "bookings.off": true,
+	"owe.send": true, "staff.give": true, "auto.run": true, "saved.add": true, "saved.share": true, "school.remind": true}
 
 // readsItselfBack are the changes whose command shows what it will do, in
 // words with its values, and asks Yes itself.

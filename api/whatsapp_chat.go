@@ -1003,7 +1003,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	// Something waiting for Yes or No, answered: the subject is closed, and
 	// what was said before is not given to the model again (chat_window.go).
-	if c.state == stateConfirming && (cmd == "yes" || cmd == "no") {
+	if c.state == stateConfirming && answersConfirm[cmd] {
 		defer s.clearWindow(ctx, c)
 	}
 	if cmd == "cancel" || cmd == "stop" {

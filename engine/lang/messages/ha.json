@@ -4,6 +4,17 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "Yanzu: {value}. Aika *same* don a bar shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
+    },
     "wa.order_paid.denied": {
       "text": "Wanda ke kula da kuɗin {org} ne kaɗai zai iya haɗa tura kuɗi da oda. Kuna iya alamta an biya da tsabar kuɗi.",
       "reviewed": false,
