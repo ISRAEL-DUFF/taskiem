@@ -22,7 +22,7 @@ It opens with the problem, then teaches the feature in six numbered steps.
 | 42.6–50.3 s | Step 5: Place it and choose who pays | "Place the order, and choose who pays: you pay all, or each pays their share." |
 | 50.3–60 s | Step 6: Pay from your wallet | "Pay from your wallet, with your PIN. Done." |
 | 60–65 s | Recap: three ticked lines | "One basket. Everyone's order. One payment to the business." |
-| 65–70 s | End card: wordmark, line, taskiem.ng | "Taskiem. Order together, the easy way." |
+| 65–70 s | End card: logo and wordmark, line, taskiem.ng | "Taskiem. Order together, the easy way." |
 
 ### Layout
 
@@ -36,4 +36,4 @@ It opens with the problem, then teaches the feature in six numbered steps.
 - **The step 1 button:** in the code it is "the +" of a people chat, but on screen it is the four-square button beside the message box, so the voice describes it that way.
 - **Wording matches the app (`api/people_baskets.go`, `mobile/lib/chat/basket.dart`):** the holder closes and places the basket, and the placer chooses "I'll pay all" or "Each pays their share". Each share is that person's items plus an equal part of the delivery.
 - **Brand:** lime appears only on pine. Names are from the demo (Office lunch, Ada's Kitchen, Bola Ige, Kemi Ade). There are no generated pictures.
-- **Made with ElevenLabs:** the voice is eleven_v4, Ifeoma Odumodu (Nigerian narrator). The music is Eleven Music (light Afro-pop, eased to 70 s), and the sound effects are tap, swoosh and chime.
+- **Made with ElevenLabs:** the voice is eleven_v4, Ifeoma Odumodu (Nigerian narrator). The music is Eleven Music (light Afro-pop, eased to 70 s, kept low under the voice), and the sound effects are tap, swoosh and chime.

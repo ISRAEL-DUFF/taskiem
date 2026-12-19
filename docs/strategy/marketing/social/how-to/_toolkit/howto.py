@@ -346,19 +346,36 @@ def recap(c, t):
         alpha_text(c, row(i, s), k * kout, round(22 * (1 - k)))
 
 
+MARK = Image.open(D + 'mark_rev.png').convert('RGBA')
+
+
+@functools.lru_cache(maxsize=2)
+def lockup():
+    """the relay mark beside the reversed wordmark: gap = half the mark's width."""
+    ww = 540 if V else 600
+    wm = wordmark(ww, True)
+    mh = round(wm.height * 1.18)
+    mk = MARK.resize((mh, mh), Image.LANCZOS)
+    gap = mh // 2
+    im = Image.new('RGBA', (mh + gap + ww, max(mh, wm.height)), (0, 0, 0, 0))
+    im.paste(mk, (0, (im.height - mh) // 2), mk)
+    im.paste(wm, (mh + gap, (im.height - wm.height) // 2 + round(wm.height * 0.06)), wm)
+    return im
+
+
 def end_card(c, t):
     k = ease((t - 65.1) / 0.5)
     if k <= 0:
         return
-    wm = WM_BIG
-    a = wm.getchannel('A').point(lambda v: int(v * k))
-    x = (W - wm.width) // 2
-    y = (760 if V else 330) - round(16 * (1 - k))
-    c.paste(wm, (x, y), a)
+    lk = lockup()
+    a = lk.getchannel('A').point(lambda v: int(v * k))
+    x = (W - lk.width) // 2
+    y = (760 if V else 320) - round(16 * (1 - k))
+    c.paste(lk, (x, y), a)
     k2 = ease((t - 66.0) / 0.5)
 
     def f(d, dy):
-        y2 = y + wm.height + (90 if V else 70)
+        y2 = y + lk.height + (100 if V else 90)
         d.text((W / 2, y2 + dy), 'Order together, the easy way.', font=font('xb', 58 if V else 60), fill=WHITE + (255,), anchor='mt')
         d.text((W / 2, y2 + (110 if V else 100) + dy), 'taskiem.ng', font=font('monob', 46), fill=LIME + (255,), anchor='mt')
     alpha_text(c, f, k2, round(16 * (1 - k2)))

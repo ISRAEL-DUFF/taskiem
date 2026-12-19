@@ -18,7 +18,7 @@ env=(np.convolve(np.abs(voice),np.ones(2400)/2400,'same')>0.004).astype(np.float
 k=int(.3*sr); env=np.convolve(env,np.ones(k)/k,'same')
 g=1-0.5*env; fade=np.ones(N,np.float32); fl=int(1.0*sr); fade[-fl:]=np.linspace(1,0,fl)
 fi=int(0.25*sr); fade[:fi]=np.linspace(0,1,fi)
-out=mus*(0.5*g*fade)[:,None]+voice[:,None]
+out=mus*(0.33*g*fade)[:,None]+voice[:,None]
 taps=[15.2,18.4,21.9,26.7,29.0,30.4,31.2,32.9,40.2,44.4,49.6,52.0,52.9,56.6]
 sw=[8.1,11.85,20.0,26.4,34.5,42.6,50.3,60.0]
 fx=[('tap',t,0.35) for t in taps]+[('swoosh',t,0.3) for t in sw]+[('chime',53.95,0.35),('chime',65.2,0.3)]

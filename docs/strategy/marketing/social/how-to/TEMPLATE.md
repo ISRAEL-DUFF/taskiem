@@ -22,7 +22,7 @@ The first one, [`ordering-together/`](ordering-together/), is the reference buil
 | **2. Title card** | 8–12 s | A pine panel rises: `HOW TO` (lime, mono), the task name (white, ExtraBold), "on Taskiem, in N steps", the wordmark | "Here's how to {task} on Taskiem." |
 | **3. Steps 1…N** | 12 s to N×7 s | The pine panel becomes the step header. The phone shows the real recording, with the camera zooming onto each tap. | "Step one. {what to tap / what happens}." |
 | **4. Recap** | 5 s | The panel fills the screen again: three lines, each with a lime tick | Three short benefit lines, each landing as its tick appears |
-| **5. End card** | 5 s | Wordmark, one closing line (white), `taskiem.ng` (lime, mono) | "Taskiem. {closing line}." |
+| **5. End card** | 5 s | **The logo lockup**: the Relay mark beside the reversed wordmark. Then one closing line (white) and `taskiem.ng` (lime, mono). | "Taskiem. {closing line}." |
 
 ### Writing the script
 
@@ -62,6 +62,16 @@ The first one, [`ordering-together/`](ordering-together/), is the reference buil
 
 **Fonts:** Plus Jakarta Sans ExtraBold and Medium, and JetBrains Mono (Bold).
 
+**The closing logo, always:** wherever the video names Taskiem at the end, show the **logo and the wordmark together**, never the
+wordmark alone.
+
+- **Files:** the mark is `docs/brand/relay/mark-reversed.svg` (a lime tile with the pine "t", for pine backgrounds). The wordmark is
+  the reversed wordmark (white, with the i's dot lime).
+- **Lockup:** the mark sits to the left, its height about 1.18× the wordmark's height, with a gap of half the mark's width
+  (`docs/brand/README.md`). Centre the lockup.
+- **Sizes:** in 9:16, a wordmark 540 px wide with the top of the lockup at y = 760; in 16:9, 600 px wide with the top at y = 320.
+- **Spacing:** the closing line sits 100 px (9:16) or 90 px (16:9) below the lockup.
+
 ### Motion
 
 - **Pine panel:**
@@ -80,7 +90,8 @@ The first one, [`ordering-together/`](ordering-together/), is the reference buil
 - **Narrator:** one voice for the whole series. **Ifeoma Odumodu** (`reGkImJki7uJOve2F4A0`), eleven_v4. Use `[warmly]` for the
   problem, `[brightly]` for the title and steps, and `[confidently]` for the end line.
 - **Music:** Eleven Music, a light Afro-pop tutorial bed, 110 BPM, instrumental, with no drops. Generate it to the planned length, or ease
-  it with `atempo` (keep within ±10 %). It sits under the voice, ducked by about 50 % while she speaks, with a 0.25 s fade in and a 1 s fade out.
+  it with `atempo` (keep within ±10 %). Keep it **in the background**: music gain is **0.33** before loudnorm (voice 1.0). It is ducked by
+  about 50 % more while she speaks, with a 0.25 s fade in and a 1 s fade out. The first cut used 0.5 and was too loud; don't go above 0.33.
 - **Sound effects:**
   - a soft UI tap on every tap (vol 0.35);
   - a light swoosh at each panel change or new step (0.3);
