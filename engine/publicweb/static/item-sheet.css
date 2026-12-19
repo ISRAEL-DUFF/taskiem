@@ -147,5 +147,5 @@
 .sf-pill { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 1rem; border-radius: 999px; background: var(--fg, #14110f); color: var(--bg, #fff); font-weight: 700; text-decoration: none; }
 .sf-pill[hidden] { display: none; }
 .pdp-q { display: inline-flex; align-items: center; border: 1.5px solid var(--fg, currentColor); border-radius: 999px; }
-.pdp-q .qty { width: 3rem; border: 0; background: none; text-align: center; }
+.pdp-q .qty { width: 3rem; border: 0; background: none; color: inherit; text-align: center; }
 .is-out span{text-decoration:line-through}.is-out .sw{opacity:.4}img.sw{object-fit:cover}

@@ -173,6 +173,10 @@ Seven steps, each its own PR, in this order (the first is the founder's complain
 - The plain looks load the cart; each look styles its drawer and bar.
 - The web chat's shop: the app's toast with View bag on every add (W1, W2).
 
+*Built 19 December 2026* (`engine/publicweb/static/cart.js`, `cart.css`; `web/e2e/storefront-cart.spec.ts` in every look). Two differences from the above:
+- Without JavaScript nothing needs saying: + is a small form that opens the bag's own page with the item in it, so the page still sells.
+- One cart across the shop and its Food and Shop fronts, sent as one order (decision 2), is not in it. Each order form (the shop's, each front's) has its own cart in the browser. One order across fronts needs the order engine to price, check stock and daily limits against more than one list per order (`storefront/orders.go` `checkPrices` reads one list for an action), so it is a step of its own, **P1b**, before P6.
+
 **P2. Every look on every screen (H1-H20).** A layout for phones, tablets and desktops in every look:
 - a content width of about 1,200-1,280 px on desktop for the home and item pages, header, content and footer on the same edges; clean, bold and editorial given desktop designs, not only a wider column;
 - product grids that fill the row with cards of one size: about 4 across from 1,280 px, 3 at 1,024, 2-3 at 768 (`auto-fill`, never a stretched last card);

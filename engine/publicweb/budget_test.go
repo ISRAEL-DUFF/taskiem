@@ -17,8 +17,8 @@ import (
 const (
 	maxPageHTML   = 60 << 10 // per page, before images
 	maxStylesPage = 36 << 10 // the stylesheets a page loads: its theme's (a skin's, on top of the theme it is drawn on), its colour's and the shop sheet every page has
-	maxBasketJS   = 10 << 10 // the basket's scripts, which an order page loads together: the total and − + (order.js) and the bag (bagpill.js)
-	maxScriptTot  = 16 << 10 // the scripts one kind of page may load together: a shop's (the basket, the item sheet, copying), a form's (framing, device fields)
+	maxBasketJS   = 24 << 10 // the basket's scripts, which an order page loads together: the total (order.js) and the cart (cart.js, decision 0077)
+	maxScriptTot  = 32 << 10 // the scripts one kind of page may load together: a shop's (the basket, the item sheet, copying), a form's (framing, device fields)
 )
 
 func TestPageBudget(t *testing.T) {
@@ -39,7 +39,7 @@ func TestPageBudget(t *testing.T) {
 		}
 	}
 	var basket int
-	kinds := map[string][]string{"shop": {"order.js", "bagpill.js", "item.js", "copy.js"}, "form": {"form-embed.js", "form-device.js"}, "selling": {"sell.js", "form-embed.js", "keep.js"}, "family": {"family-ask.js"}, "orders": {"orders.js"}}
+	kinds := map[string][]string{"shop": {"order.js", "cart.js", "item.js", "copy.js"}, "form": {"form-embed.js", "form-device.js"}, "selling": {"sell.js", "form-embed.js", "keep.js"}, "family": {"family-ask.js"}, "orders": {"orders.js"}}
 	var every []string
 	for _, names := range kinds {
 		every = append(every, names...)
@@ -49,7 +49,7 @@ func TestPageBudget(t *testing.T) {
 			t.Errorf("%s: a script no page kind is counted with; add it to one", name)
 		}
 	}
-	for _, name := range []string{"order.js", "bagpill.js"} {
+	for _, name := range []string{"order.js", "cart.js"} {
 		a, ok := assets[strings.TrimPrefix(assetNames[name], staticPrefix)]
 		if !ok {
 			t.Fatalf("no %s", name)

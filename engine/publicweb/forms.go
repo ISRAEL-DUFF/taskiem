@@ -442,7 +442,7 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 		f.PayOnDelivery = act.Delivery && act.PayOnDelivery && act.Payment != "none"
 		f.PayNow, f.Whats = act.Payment == "at_order", p.Model.WhatsLink
 		if !embed {
-			f.BagHref = f.Action
+			f.BagHref, f.CartHome = f.Action, f.Home
 		}
 		if act.Payment != "none" && act.DepositPercent > 0 && act.DepositPercent < 100 {
 			f.DepositPercent = act.DepositPercent

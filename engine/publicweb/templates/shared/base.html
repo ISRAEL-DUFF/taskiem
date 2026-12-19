@@ -7,7 +7,8 @@ link preview, and a form's hidden fields. Each theme draws the rest. */}}
 {{end}}<link rel="stylesheet" href="{{asset "item-sheet.css"}}">
 <link rel="stylesheet" href="{{asset .Brand.ThemeCSS}}">
 <link rel="stylesheet" href="{{.Brand.CSS}}">
-{{if .Brand.BagPill}}<script src="{{asset "bagpill.js"}}" defer></script>
+{{if or .BagHref .CartSent}}<link rel="stylesheet" href="{{asset "cart.css"}}">
+<script src="{{asset "cart.js"}}" defer data-cart-order="{{.BagHref}}" data-cart-home="{{.CartHome}}" data-cart-word="{{.Brand.Words.Bag}}" data-cart-your="{{.Brand.Words.Your}}" data-cart-more="{{.Brand.Words.More}}"></script>
 {{end}}{{end}}
 
 {{define "og"}}<title>{{.M.Card.Name}}</title>

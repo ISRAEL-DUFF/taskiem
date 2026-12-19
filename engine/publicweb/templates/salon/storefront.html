@@ -2,12 +2,12 @@
 <html lang="{{.Lang}}">
 <head>
 {{template "meta" .}}{{template "og" .}}</head>
-<body class="sf sl">
-<div class="sl-top">
+<body class="sf sl{{if .Ordering}} has-sticky{{end}}">
+<header class="sl-top">
   <a class="sl-name" href="{{if .Home}}{{.Home}}{{else}}#{{end}}">{{.M.Card.Name}}</a>
   {{range .Forms}}{{if eq .Kind "booking"}}<a class="btn btn-primary btn-small" href="{{$.Base}}/a/{{.Ref}}">Book now</a>{{end}}{{end}}
-</div>
-<section class="sl-hero">
+</header>
+<section class="sl-hero" aria-label="{{.M.Card.Name}}">
   <div class="sl-copy">
     {{if .OpenKnown}}<p class="sl-kicker">{{if .OpenNow}}Open now{{else}}Closed now{{end}}{{with .M.Card.Area}} · {{.}}{{end}}</p>{{else}}{{with .M.Card.Area}}<p class="sl-kicker">{{.}}</p>{{end}}{{end}}
     {{$a := accent (or .M.Card.Tagline .M.Card.Name)}}<h1>{{index $a 0}}{{with index $a 1}} <em>{{.}}</em>{{end}}</h1>
@@ -33,11 +33,12 @@
   <ul class="sl-products">{{range .Items}}<li class="sl-product{{if or (not .Available) .SoldOut}} is-unavailable{{end}}">
     {{if .Small}}<img class="thumb" src="{{.Small}}" srcset="{{.Small}} 320w, {{.Large}} 800w" sizes="64px" alt="" loading="lazy" decoding="async">{{else}}<span class="thumb thumb-icon">{{template "i-photo"}}</span>{{end}}
     <div class="item-text"><h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3><p class="item-sub">{{.Price}}</p>{{if .Few}}<span class="badge badge-few">Few left</span>{{end}}</div>
-    {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add" href="{{$.Base}}/i/{{.ID}}" aria-label="Choose {{.Name}}">{{template "i-plus"}}</a>{{else}}<a class="add" href="{{$.Base}}/a/order?item={{.ID}}" aria-label="Add {{.Name}}">{{template "i-plus"}}</a>{{end}}{{end}}
+    {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add" href="{{$.Base}}/i/{{.ID}}" aria-label="Choose {{.Name}}">{{template "i-plus"}}</a>{{else}}<form class="buy" method="get" action="{{$.Base}}/a/order" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.ID}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{end}}
   </li>{{end}}</ul>
 </section>{{end}}{{end}}
 {{template "sfinfo" .}}
 </main>
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}"><a class="sticky" href="{{.Base}}/a/order" data-bag-link data-bag-show hidden><span class="sticky-sum"><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go">View {{.Brand.Words.Bag}}&nbsp;{{template "i-next"}}</span></a></nav>{{end}}
 {{template "sffoot" .}}
 </body>
 </html>

@@ -136,8 +136,11 @@ type pageData struct {
 	Lang  string
 	Look  look
 	// BagHref is the order this page's bag belongs to, for the shop
-	// looks' bag in the header ("" for none).
-	BagHref string
+	// looks' bag in the header ("" for none). A page with one loads the
+	// cart (cart.js, decision 0077), and CartHome is where its menu is.
+	BagHref, CartHome string
+	// CartSent is an order's page: the cart it was sent from is emptied.
+	CartSent bool
 }
 
 // Brand is the page's look, the default when it has none.

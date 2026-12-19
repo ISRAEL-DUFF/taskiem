@@ -1,8 +1,9 @@
 {{/* A shop's own pages, the same in every theme (the theme draws the page
 around them and the colours through its variables): an item's page, and
 an order's two steps, the bag and then the details. Nothing here needs a
-script and nothing is kept in a cookie: the bag is in the address and in
-the form's own fields. */}}
+script: the bag is in the address and in the form's own fields. The cart
+(cart.js, decision 0077) adds in place, and reads the bag these pages
+show (data-cart-line). */}}
 
 {{/* An item's page: its photo, words, price, its choices and a quantity,
      and Add to bag (or why there is nothing to press). */}}
@@ -33,7 +34,7 @@ the form's own fields. */}}
     {{with .It.Price}}<p class="pdp-price">{{.}}</p>{{end}}
     {{with .It.Description}}<p class="pdp-desc">{{.}}</p>{{end}}
     {{if .Book}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Book}}">Choose a time</a>{{with .DepositNote}}<p class="pdp-meta">{{.}}</p>{{end}}</div>
-    {{else if .Add}}<form method="get" action="{{.Action}}" class="pdp-form" data-merge data-run{{with .SizeData}} data-sizes="{{.}}"{{end}}>
+    {{else if .Add}}<form method="get" action="{{.Action}}" class="pdp-form" data-cart data-cart-page data-name="{{.It.Name}}" data-img="{{.It.Small}}" data-run{{with .SizeData}} data-sizes="{{.}}"{{end}}>
       <input type="hidden" name="step" value="bag">
       {{range .Sizes}}{{$in := .Input}}{{$k := .Kind}}<fieldset class="pdp-opt pdp-opt-{{$k}} pdp-size" data-size-choice="{{.Name}}"><legend>{{.Name}}</legend>
       {{range .Values}}<label class="pdp-choice{{if .Out}} is-out{{end}}"><input type="radio" name="{{$in}}" value="{{.Value}}" required{{if .Out}} disabled{{end}}{{with .Large}} data-photo="{{.}}"{{end}}>{{if .Photo}}<img class="sw" src="{{.Photo}}" alt="" width="36" height="36" loading="lazy">{{else if eq $k "colour"}}<i class="sw {{swatch .Value}}" aria-hidden="true"></i>{{end}}<span>{{.Value}}</span>{{if .Out}}<span class="sr"> (none left)</span>{{end}}</label>
@@ -56,7 +57,9 @@ the form's own fields. */}}
 {{define "bagsplit"}}{{if .Deposit}}<p class="bag-split bag-dep"><span>Deposit today</span> <strong data-deposit>{{.Deposit}}</strong></p>
 <p class="bag-split bag-bal"><span>{{.Brand.Words.Balance}}</span> <span data-balance>{{.Balance}}</span></p>{{end}}{{end}}
 
-{{define "bagmark"}}<span hidden data-bag-count="{{.BagCount}}" data-bag-total="{{.Subtotal}}" data-bag-href="{{.ChangeHref}}"></span>{{end}}
+{{define "bagmark"}}<span hidden data-cart-sync></span>{{end}}
+
+{{define "cartline"}} data-cart-line data-key="{{.Key}}" data-name="{{.Name}}" data-price="{{.UnitKobo}}" data-qty="{{.Qty}}" data-max="{{.Max}}" data-img="{{.Small}}" data-choices="{{.Choices}}" data-opts="{{range .Hidden}}{{.Name}}={{.Value}}&amp;{{end}}"{{end}}
 
 {{define "bagstep"}}{{$w := .Brand.Words}}{{if not .Bag}}<div class="bag bag-empty">
 <span hidden data-bag-clear></span>
@@ -65,7 +68,7 @@ the form's own fields. */}}
 </div>{{else}}<form method="get" action="{{.Action}}" class="bag" data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}>
 {{template "bagmark" .}}
 <input type="hidden" name="step" value="details">
-<ul class="bag-items" aria-label="{{$w.Your}}">{{range .Bag}}<li class="bag-line">
+<ul class="bag-items" aria-label="{{$w.Your}}">{{range .Bag}}<li class="bag-line"{{template "cartline" .}}>
   {{if .Small}}<img class="bag-thumb" src="{{.Small}}" alt="" width="96" height="96" loading="lazy">{{end}}
   <div class="bag-text">
   <div class="bag-top"><label for="q-{{.N}}" class="line-name">{{.Name}}</label><span class="bag-amt">{{.Line}}</span></div>
@@ -93,7 +96,7 @@ the form's own fields. */}}
 {{define "bagsummary"}}{{$w := .Brand.Words}}<section class="bag-sum" aria-labelledby="bag-sum-h">
 {{template "bagmark" .}}
 <div class="bag-head"><h2 id="bag-sum-h" class="bag-h">{{$w.Your}}</h2>{{with .ChangeHref}}<a href="{{.}}">Change</a>{{end}}</div>
-{{range .Bag}}<div class="bag-row">
+{{range .Bag}}<div class="bag-row"{{template "cartline" .}}>
   {{if .Small}}<img class="bag-thumb bag-thumb-s" src="{{.Small}}" alt="" width="56" height="56" loading="lazy">{{end}}
   <span class="bag-what">{{.Qty}} × {{.Name}}{{with .Choices}} <span class="bag-opts">{{.}}</span>{{end}}</span><span class="bag-amt">{{.Line}}</span>
   <input type="hidden" name="q.{{.Key}}" value="{{.Qty}}" max="{{.Max}}" data-price="{{.UnitKobo}}">
