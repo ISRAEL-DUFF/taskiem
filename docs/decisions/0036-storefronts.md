@@ -2,6 +2,8 @@
 
 Date: 2026-10-19 · Status: **Accepted** 2026-10-20, as amended below (spec: [storefronts](../spec/storefronts.md); built: S1 to S4, [storefronts](../storefronts.md))
 
+Amended 19 December 2026 by [0077](0077-shop-pages-as-a-real-shop.md): point 4 (pages small for 3G and cheap phones: kept as a byte budget, not a ban on scripts) and point 6 (no cookies: a cookie carrying only the cart is allowed).
+
 ## Context
 
 The chat-first strategy targets small Nigerian businesses that run on WhatsApp and have no website. They need to be found and ordered from, but a website is out of reach, and the forms and automations behind one more so. Taskiem has no hosted forms (open question Q10 in the Xenibase plan), though it has most of what a small public page needs behind it: data tables, schema-generated forms, approvals in chat, payment and SMS connectors, PII sealing and custom-domain verification.

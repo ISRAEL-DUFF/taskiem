@@ -26,10 +26,10 @@ A real shop keeps the cart on the page: + adds in place, says so, and the count 
 
 ## Decisions for the founder
 
-1. **The cart needs the page's script.** + adds in place, the cart opens in a drawer over the page, and the cart is kept in the browser (a cookie-free store, as now) and sent with checkout. Without a script the page still works as today (the address carries the bag), but one item at a time. *Proposed: yes.* Every shop in the list above does the same.
-2. **One cart for the whole business, or one for each page?** Proposed: one cart across the shop and its Food and Shop fronts (things ordered and delivered together, one order, one payment). Hire, Spaces, Tickets and Classes keep their own forms, with dates and seats, but take several items at once (F5).
+1. **The cart uses JavaScript, and the old rules go.** Decided 19 December 2026 ([decision 0077](../decisions/0077-shop-pages-as-a-real-shop.md)). The pages were built to work without JavaScript and to send no cookies ([0042](../decisions/0042-public-page-themes.md), [0036](../decisions/0036-storefronts.md)); the first design still had a small basket script ([storefronts 5.2](storefronts.md)), but fronts then carried the bag in the address, and the script that keeps a bag (`bagpill.js`) was only ever turned on for the skins. Modern shops have neither rule. So: + adds in place, the cart opens in a drawer, and the cart is kept in the browser (its storage, or a cookie carrying only the cart). Kept: a light page (budgets raised, still in CI), no business's own code, the CSP, no trackers, the server pricing every order.
+2. **One cart for the whole business, or one for each page?** Decided with 0077: one cart across the shop and its Food and Shop fronts (things ordered and delivered together, one order, one payment). Hire, Spaces, Tickets and Classes keep their own forms, with dates and seats, but take several items at once (F5).
 3. **The one-page order form ("Order now" with every item at 0) goes.** + adds to the cart; "Order now" opens the cart, or the menu when it is empty. The form stays only where there is no catalogue (a form with no items). *Proposed: yes.*
-4. **Every look gets the same cart** (clean, bold, editorial included), each in its own style. *Proposed: yes.*
+4. **Every look gets the same cart** (clean, bold, editorial included), each in its own style. Decided with 0077.
 5. **Delivery fees shown before sending.** The buyer picks their area from the business's delivery areas (not typed), and the fee is shown and added to the total. *Proposed: yes;* where the business set no fee for an area, "Delivery fee: confirmed by {business}".
 6. **Extras that can be several or none** ("add Plantain and Egg", or nothing) need option groups that take any number of choices. Today a group is one choice, the first pre-picked (`storefront/options.go`, `forms.go:248-263`). It changes the catalogue's shape, the app's and the web's product forms. *Proposed: yes, but in its own later step (P6).*
 
@@ -129,7 +129,7 @@ A real shop keeps the cart on the page: + adds in place, says so, and the count 
 
 - The server prices every order from its own copy of the catalogue, never from the page, and holds hire and tickets atomically when sent: the new cart sends only items and quantities.
 - The skins' bag page is a good base (thumbnails, each price, −/+, Remove, summary); the item page (large photo, size chips, running total on Add); the checkout's Change link; sold-out items marked on the grid; refused empty orders; a pressed Send disabled against a double tap; paying on the status page (Pay, bank transfer with its account and time left, refreshing by itself).
-- No cookies: the cart is kept in the browser's own storage and in the address, as now.
+- No tracking: the only thing kept is the cart, in the browser (0077).
 
 ## The plan
 
@@ -138,7 +138,7 @@ Six steps, each its own PR, in this order (the first is the founder's complaint)
 **P1. The cart (A1-A14, W1, W2).** One cart for every look, kept in the page:
 - + adds in place: the button becomes − n +, a short message "Puff-puff is in your bag · View bag", the count on the header's bag bumps, and the fixed bar at the foot shows "3 items · ₦12,500 · View bag" (not over the last card: the page leaves room for it).
 - The cart opens in a drawer over the page (lines with photos, −/+, Remove, subtotal, delivery said, Checkout); closing it leaves the buyer where they were.
-- Kept in the browser per business (decision 2), sent with checkout; the address keeps working without a script, one item at a time.
+- Kept in the browser per business (decision 2), sent with checkout; an old link carrying a bag in its address fills the cart. Without JavaScript the page says to turn it on, or offers the business's WhatsApp (0077).
 - Emptied once the order is sent (A9); back after sending says "Already sent: TK-…" with its link, not a second order (C7).
 - The one-page form goes as the place + leads (decision 3); "Order now" opens the cart or the menu.
 - The plain looks load the cart; each look styles its drawer and bar.
