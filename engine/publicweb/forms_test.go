@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -433,6 +434,9 @@ func TestStatusPage(t *testing.T) {
 		// A deposit said as one, with the rest (shopping plan D4).
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, DueKobo: 450200, AskedKobo: 135060, PaymentURL: "https://checkout.paystack.test/dep"},
 			[]string{`>Pay ₦1,350.60 deposit</a>`, "The rest, ₦3,151.40 of ₦4,502, is paid when it is ready."}, false},
+		// A class's first instalment is not a deposit.
+		{OrderState{Status: "awaiting_payment", Kind: "class", TotalKobo: 300000, DueKobo: 300000, AskedKobo: 100000, PaymentURL: "https://checkout.paystack.test/i1"},
+			[]string{`>Pay ₦1,000, the first instalment</a>`, "is paid in your later instalments."}, false},
 		// A quote is paid as a quote, not an order (D3).
 		{OrderState{Status: "awaiting_payment", Kind: "quote", TotalKobo: 450200, PaymentURL: "https://checkout.paystack.test/q"}, []string{"Pay for your quote "}, false},
 	} {
@@ -1320,6 +1324,12 @@ func TestItemPageOffersOthers(t *testing.T) {
 	if !strings.Contains(body, "You might like") || !strings.Contains(body, `href="/i/2"`) || strings.Contains(body, `<a href="/i/1">`) {
 		t.Errorf("an unavailable item's page does not offer others: %s", body)
 	}
+	// A shop not taking orders offers nothing it cannot sell either.
+	p.Status = "closed"
+	e = formServer(t, p)
+	if body := get(e.h, "GET", sfHost, "/i/1").Body.String(); strings.Contains(body, "You might like") {
+		t.Error("a closed shop offers others")
+	}
 }
 
 // An order's page as a receipt (shopping plan P5): its lines with their
@@ -1352,8 +1362,29 @@ func TestStatusReceipt(t *testing.T) {
 	if strings.Contains(body, "Total: ₦3,001") {
 		t.Error("the total is said twice")
 	}
-	e.inbox.states[ref] = OrderState{Status: "processing", Kind: "order"}
-	if body := get(e.h, "GET", sfHost, loc).Body.String(); strings.Contains(body, "What you ordered") {
-		t.Error("a receipt while the order is in the inbox")
+	for _, st := range []string{"processing", "price_changed"} {
+		e.inbox.states[ref] = OrderState{Status: st, Kind: "order"}
+		if body := get(e.h, "GET", sfHost, loc).Body.String(); strings.Contains(body, "What you ordered") {
+			t.Errorf("a receipt while %s", st)
+		}
+	}
+	// An area the customer typed (no areas on the form) is theirs: not
+	// named on a link that may be passed on.
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{Basket: []storefront.Line{{ID: "2", Name: "Dish number 2", Quantity: 1, LineKobo: 150050}}, Fulfilment: "delivery", Zone: "12 Adeola St"}, true, nil
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "order", TotalKobo: 150050}
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); strings.Contains(body, "Adeola") || !strings.Contains(body, `<p class="rcpt-way">Delivery</p>`) {
+		t.Error("the customer's typed area is on the page")
+	}
+	// A receipt that cannot be read leaves the page, and its Pay, as it was.
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{}, false, errors.New("the database is away")
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 150050, PaymentURL: "https://checkout.paystack.test/x"}
+	if w := get(e.h, "GET", sfHost, loc); w.Code != 200 || !strings.Contains(w.Body.String(), "Pay ₦1,500.50") {
+		t.Errorf("a receipt that cannot be read: %d", w.Code)
 	}
 }

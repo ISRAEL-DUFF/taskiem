@@ -231,12 +231,21 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 	if !embed {
 		d.Whats, d.Phone, d.Shop = p.Model.WhatsLink, p.Model.Card.Phone, d.Home
 	}
-	if s.Receipt == nil || o.Status == "processing" || (o.Kind != "order" && o.Kind != "quote") {
+	// Not while it waits in the inbox, nor while a new price waits on the
+	// customer (the basket and total are the old ones until it is taken).
+	if s.Receipt == nil || o.Status == "processing" || o.Status == "price_changed" || (o.Kind != "order" && o.Kind != "quote") {
 		return nil
 	}
 	r, ok, err := s.Receipt(ctx, ref, storefront.StatusHash(key))
-	if err != nil || !ok || len(r.Basket) == 0 {
-		return err
+	if err != nil {
+		// The receipt is extra: the page, and its Pay, without it.
+		if !errors.Is(err, context.Canceled) {
+			s.Logger.Error("public host: order receipt", "err", err)
+		}
+		return nil
+	}
+	if !ok || len(r.Basket) == 0 {
+		return nil
 	}
 	items, actions := p.Items, p.Model.Home().Actions
 	if r.FrontSlug != "" {
@@ -272,8 +281,10 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 			}
 		}
 	case "delivery":
+		// Named only when it is one of the business's areas: an area the
+		// customer typed is theirs, and the link may be passed on.
 		v.Way = "Delivery"
-		if r.Zone != "" {
+		if isZone(actions, r.Zone) {
 			v.Way = "Delivery to " + r.Zone
 		}
 		switch {
@@ -312,6 +323,18 @@ func kindWord(kind string) string {
 		return "place"
 	}
 	return "order"
+}
+
+// isZone: zone is one of the order form's areas.
+func isZone(actions []storefront.PublicAction, zone string) bool {
+	if a, ok := findAction(actions, "order"); ok && zone != "" {
+		for _, z := range a.Zones {
+			if z.Name == zone {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // freeZone: zone is one of the order form's areas, delivered free.
@@ -479,10 +502,15 @@ func statusWords(d *statusData, o OrderState) {
 			pay = storefront.FormatNaira(o.AskedKobo)
 		}
 		// A deposit is said as one, with what is left (shopping plan D4).
+		// A class's first part is an instalment, the rest paid in parts
+		// later (fronts F5), never a deposit.
 		deposit := o.AskedKobo > 0 && o.PaidKobo == 0 && o.AskedKobo < o.DueKobo
-		rest := ""
+		rest, word := "", " deposit"
 		if deposit {
 			rest = "The rest, " + storefront.FormatNaira(o.DueKobo-o.AskedKobo) + " of " + storefront.FormatNaira(o.DueKobo) + ", is paid when it is ready."
+			if o.Kind == "class" {
+				rest, word = "The rest, "+storefront.FormatNaira(o.DueKobo-o.AskedKobo)+" of "+storefront.FormatNaira(o.DueKobo)+", is paid in your later instalments.", ", the first instalment"
+			}
 		}
 		if o.Payment == "shares" {
 			// Ordered together, each paying their share (people-chatting 5b
@@ -496,14 +524,14 @@ func statusWords(d *statusData, o OrderState) {
 			d.PayURL, d.PayLabel = u, "Pay "+pay
 			d.Lines = []string{d.heldLine(false), "You pay " + b + " through their payment provider. Never share a PIN or one-time code with anyone."}
 			if deposit {
-				d.PayLabel += " deposit"
+				d.PayLabel += word
 				d.Lines = append(d.Lines, rest)
 			}
 		} else if d.transferOnly() {
 			d.Headline = "Pay for your " + kindWord(o.Kind) + " " + d.Reference
 			d.Lines = []string{d.heldLine(false), "Pay " + pay + " by bank transfer to the account number " + b + " gives you here."}
 			if deposit {
-				d.Lines[1] = "Pay the " + pay + " deposit by bank transfer to the account number " + b + " gives you here."
+				d.Lines[1] = "Pay " + pay + word + ", by bank transfer to the account number " + b + " gives you here."
 				d.Lines = append(d.Lines, rest)
 			}
 		} else {

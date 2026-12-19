@@ -170,7 +170,9 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 		d.Lang = "en"
 	}
 	d.Section, d.SectionName = sectionOf(items, it, home)
-	if !d.Add && d.Book == "" {
+	// Others only where they can be ordered: on a shop taking orders, for
+	// an item that cannot be.
+	if open := hasBasket && s.formsOpen() && p.Status != "closed" && !p.OrdersPaused; open && !x.Orderable && d.Book == "" {
 		d.Others = othersFor(items, it, base)
 	}
 	s.render(w, r, http.StatusOK, "item.html", d)
@@ -184,7 +186,7 @@ type otherItem struct{ Name, Price, Small, Href string }
 func othersFor(items []storefront.Item, it storefront.Item, base string) []otherItem {
 	var same, rest []otherItem
 	for _, x := range items {
-		if x.ID == it.ID || x.ID == "" || !orderable(x) || x.PriceKobo == nil {
+		if x.ID == it.ID || x.ID == "" || !(orderable(x) || pickable(x)) || x.PriceKobo == nil {
 			continue
 		}
 		o := otherItem{Name: x.Name, Price: storefront.FormatNaira(*x.PriceKobo), Small: x.Photo.Near(320), Href: base + "/i/" + url.PathEscape(x.ID)}

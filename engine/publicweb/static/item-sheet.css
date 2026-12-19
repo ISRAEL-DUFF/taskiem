@@ -207,12 +207,12 @@ html .kx-main > .front > :not(:last-child), html .sl-main > .front > :not(:last-
 .co .co-side { display: none; }
 @media (min-width: 60rem) { .co .co-side { display: block; } html .co .co-send { display: none; } }
 [data-for][hidden] { display: none !important; }
-html .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; row-gap: .5rem; }
-html .line > :not(.line-img):not(label):not(.stepper):not(.qty):not(.badge):not(select) { min-width: 0; }
-html .line > .badge { justify-self: end; }
-html .line-img { width: 52px; height: 52px; flex: none; border-radius: 12px; object-fit: cover; background: var(--brand-soft, var(--soft, #eee)); }
-html .line label { min-width: 0; }
-html .line select.opt { grid-column: 1 / -1; max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }
+form[data-order] .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; row-gap: .5rem; }
+form[data-order] .line > :not(.line-img):not(label):not(.stepper):not(.qty):not(.badge):not(select) { min-width: 0; }
+form[data-order] .line > .badge { justify-self: end; }
+form[data-order] .line-img { width: 52px; height: 52px; flex: none; border-radius: 12px; object-fit: cover; background: var(--brand-soft, var(--soft, #eee)); }
+form[data-order] .line label { min-width: 0; }
+form[data-order] .line select.opt { grid-column: 1 / -1; max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }
 
 /* The grid and the item page (shopping plan P4). */
 .pdp-plus { color: inherit; font-weight: 500; opacity: .85; }

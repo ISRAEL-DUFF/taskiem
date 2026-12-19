@@ -35,7 +35,10 @@
     }
     // No deposit paying at the door; one is ₦1 or more and less than the
     // whole (as the server takes it). The button says what is paid now.
-    var later = form.querySelector("input[name=pay]:checked"), off = !!(later && later.value === "on_delivery");
+    // Paying when it arrives is for delivery only, as the server takes it:
+    // with Pickup chosen it is paid now, whatever the hidden choice says.
+    var ways = !!form.querySelector("input[name=fulfilment]"), delivering = !ways || !!(how && how.value === "delivery");
+    var later = form.querySelector("input[name=pay]:checked"), off = !!(later && later.value === "on_delivery") && delivering;
     var split = form.querySelectorAll(".bag-split"), el = function (x) { return form.querySelector(x); };
     var pct = parseInt(form.getAttribute("data-deposit-pct"), 10) || 0, due = total + fee, part = Math.floor((due * pct + 99) / 100);
     var dep = el("[data-deposit]"), bal = el("[data-balance]"), all = function (x, fn) { var l = form.querySelectorAll(x); for (var k = 0; k < l.length; k++) fn(l[k]); };
@@ -43,7 +46,7 @@
     for (var s = 0; s < split.length; s++) split[s].hidden = off;
     if (dep && bal) { dep.textContent = naira(part); bal.textContent = naira(due - part); }
     all("[data-pay]", function (x) { x.textContent = naira(part); });
-    var paysLater = !!(later && later.value === "on_delivery");
+    var paysLater = !!(later && later.value === "on_delivery") && delivering;
     if (el("[data-pay-later]")) {
       all("[data-pay-later]", function (x) { x.hidden = !paysLater; });
       all("[data-pay-now]", function (x) { x.hidden = paysLater; });

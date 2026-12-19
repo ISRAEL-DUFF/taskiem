@@ -356,6 +356,14 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		f.Hire = spaceField(p.Items, *cal, s.now(), act.DepositPercent)
 	case "tickets", "class":
 		f.Hire = countField(p.Items, act, s.now())
+		// Free events and classes are not paid for: the button says Send.
+		free := true
+		for _, it := range p.Items {
+			if it.PriceKobo != nil && *it.PriceKobo > 0 {
+				free = false
+			}
+		}
+		f.PayFirst = f.PayFirst && !free
 	}
 	f.Look = s.lookFor(r.Context(), site.Tenant, f.Business)
 	refuse := http.StatusOK
@@ -619,7 +627,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 			f.Error = "Not that many places are left in that class. Choose fewer, or another class."
 			if act.WaitingList && f.Hire != nil {
 				f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
-				f.Hire.Waitlist = true
+				f.Hire.Waitlist, f.PayFirst = true, false
 			}
 		}
 		s.showForm(w, r, http.StatusConflict, f, v.Get(tokenField))
