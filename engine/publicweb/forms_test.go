@@ -1280,11 +1280,14 @@ func TestCheckoutAsDesigned(t *testing.T) {
 	p.Items[2].Photo = storefront.Image{"320": "https://img.test/2.jpg"}
 	e := formServer(t, p)
 	body, _ := e.form(t, "/a/order?step=details&q.2=2")
-	for _, want := range []string{`class="bag-sum"`, `<div class="co-side">`, `<div class="co-send">`,
-		`<div class="field" data-for="delivery"><label for="f-address">`, `data-for="delivery">Delivery fee: confirmed by`} {
+	for _, want := range []string{`class="bag-sum"`, `<div class="co-side">`, `<div class="co-send">`, `data-for="delivery">Delivery fee: confirmed by`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("checkout: no %q", want)
 		}
+	}
+	// Each look names its field boxes its own way (field, box, ln).
+	if !regexp.MustCompile(`<div class="[a-z]+" data-for="delivery"><label for="f-address">`).MatchString(body) {
+		t.Error("checkout: the address is not marked as delivery's")
 	}
 	if strings.Index(body, `class="bag-sum"`) > strings.Index(body, `name="name"`) {
 		t.Error("checkout: the summary comes after the details")
