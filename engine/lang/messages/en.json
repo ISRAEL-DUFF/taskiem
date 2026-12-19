@@ -4,6 +4,156 @@
   "status": "Source. Every message Taskiem sends people over WhatsApp, USSD and SMS; context says where.",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "Now: {value}. Send *same* to keep it.",
+      "reviewed": true,
+      "context": "Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": true,
+      "context": "the word that keeps a value as it was, when changing what was read back"
+    },
+    "wa.order_paid.denied": {
+      "text": "Only someone who manages {org}'s money can match a transfer to an order. You can mark it paid in cash.",
+      "reviewed": true,
+      "context": "marking an order paid: the person may not match a transfer, or uses a key limited to one environment"
+    },
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nShall I do it?",
+      "reviewed": true,
+      "context": "a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Change",
+      "reviewed": true,
+      "context": "a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Let's change it.",
+      "reviewed": true,
+      "context": "before a change's questions are asked again"
+    },
+    "button.undo": {
+      "text": "Undo",
+      "reviewed": true,
+      "context": "a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "{ref} is already paid.",
+      "reviewed": true,
+      "context": "an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "{ref} can't be marked paid now: it is {status}.",
+      "reviewed": true,
+      "context": "an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "the customer",
+      "reviewed": true,
+      "context": "an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "Mark {ref} paid in cash: {amount} from {name}?",
+      "reviewed": true,
+      "context": "shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "How was {ref} paid ({amount})?",
+      "reviewed": true,
+      "context": "asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Cash",
+      "reviewed": true,
+      "context": "a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Transfer",
+      "reviewed": true,
+      "context": "a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "No transfer of {amount} has come in yet for {ref}. When it comes, it is matched to the order.",
+      "reviewed": true,
+      "context": "no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "Use the {amount} transfer that came in {when} for {ref} ({name})?",
+      "reviewed": true,
+      "context": "a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "It is the latest of {count} transfers of that amount.",
+      "reviewed": true,
+      "context": "more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} changed since, so nothing was done. Look at it again: *order {ref}*",
+      "reviewed": true,
+      "context": "the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "{ref} is paid: {amount} in cash.",
+      "reviewed": true,
+      "context": "an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "Sent for a second OK before {ref} counts as paid.",
+      "reviewed": true,
+      "context": "the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "{ref} is paid: the {amount} transfer is counted for it.",
+      "reviewed": true,
+      "context": "a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "That can't be undone now: {ref} has moved on, or the cash was taken back already.",
+      "reviewed": true,
+      "context": "Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "Undone: {ref} is not paid, and the cash is taken back.",
+      "reviewed": true,
+      "context": "Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Your invoices not paid yet: {count}, {amount} still due.",
+      "reviewed": true,
+      "context": "the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "No invoices are waiting to be paid. To send one: *invoice Ada 25,000 for rice*",
+      "reviewed": true,
+      "context": "no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "late",
+      "reviewed": true,
+      "context": "an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "due {date}",
+      "reviewed": true,
+      "context": "when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "{left} left of {total}",
+      "reviewed": true,
+      "context": "an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "And {count} more on the Invoices page.",
+      "reviewed": true,
+      "context": "more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "All your invoices: {link}",
+      "reviewed": true,
+      "context": "the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Too many wrong codes. Ask the agent for a new code.",
       "reviewed": true,
@@ -990,7 +1140,7 @@
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "For what?",
+      "text": "For what? Send skip if nothing.",
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -1010,7 +1160,7 @@
       "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
     },
     "menu.money.invoices.line": {
-      "text": "Sent, paid, and late",
+      "text": "Not paid yet, the late first",
       "reviewed": true,
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -1073,6 +1223,26 @@
       "text": "{title}: open it in Taskiem on the web.",
       "reviewed": true,
       "context": "A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Mark an order paid",
+      "reviewed": true,
+      "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "In cash, or a transfer that came in",
+      "reviewed": true,
+      "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Which order?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Cash, or transfer?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Mark ready or delivered",
@@ -1598,11 +1768,6 @@
       "text": "By class, with what they owe",
       "reviewed": true,
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nShall I do it?",
-      "reviewed": true,
-      "context": "The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Waiting for your approval",

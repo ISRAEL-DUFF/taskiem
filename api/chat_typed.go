@@ -26,6 +26,12 @@ type typedPattern struct {
 	// literal is how much of the pattern is its own words: the more, the
 	// surer ("order … to …" over "order …").
 	literal int
+	// fixed is how much of it is words of its own, a choice's left out:
+	// "{do} {name}" ("show me …") has none.
+	fixed int
+	// lead: it starts with words of its own ("invoice …"), not a value
+	// ("{who} owes {amount}" matches any sentence with " owes ").
+	lead bool
 }
 
 var (
@@ -47,7 +53,7 @@ func typedPatternsOf() map[string][]typedPattern {
 			if a.Make == nil {
 				if a.Shortcut != "" && len(a.Fields) == 0 && !strings.HasPrefix(a.Shortcut, "/") {
 					cmd := normalizeCommand(a.Shortcut)
-					typedPatterns[a.ID] = []typedPattern{{regexp.MustCompile(`^` + regexp.QuoteMeta(cmd) + `$`), len(cmd)}}
+					typedPatterns[a.ID] = []typedPattern{{regexp.MustCompile(`^` + regexp.QuoteMeta(cmd) + `$`), len(cmd), len(cmd), true}}
 				}
 				continue
 			}
@@ -73,11 +79,12 @@ func typedPatternsOf() map[string][]typedPattern {
 func typedPatternOf(a chatAction, made string) (typedPattern, bool) {
 	parts := strings.Split(strings.ToLower(made), typedSentinel)
 	var b strings.Builder
-	literal := 0
+	literal, fixed := 0, 0
 	for i, part := range parts {
 		if i%2 == 0 {
 			b.WriteString(regexp.QuoteMeta(part))
 			literal += len(strings.Trim(part, " @"))
+			fixed += len(strings.Trim(part, " @"))
 			continue
 		}
 		var fl chatField
@@ -105,7 +112,7 @@ func typedPatternOf(a chatAction, made string) (typedPattern, bool) {
 	if literal < 3 {
 		return typedPattern{}, false
 	}
-	return typedPattern{regexp.MustCompile(`^` + b.String() + `$`), literal}, true
+	return typedPattern{regexp.MustCompile(`^` + b.String() + `$`), literal, fixed, strings.TrimSpace(strings.Trim(parts[0], "@")) != ""}, true
 }
 
 // typedIntentActions are the commands of the word lists in each language,
@@ -160,6 +167,86 @@ func typedActionID(text string, m lang.Match, matched bool) string {
 	}
 	return ""
 }
+
+// typedInFull reports whether a message is a catalogue's command typed
+// in full, by a pattern that starts with words of its own ("who owes me",
+// "order TK-A1B2C3 ready"). One made only of a choice and values ("{do}
+// {name}": "show me the people owing me"), one that starts with a value
+// ("{who} owes {amount}": "can you tell me if Ada owes anything"), and the
+// actions whose values are the person's own words (typedFreeWords:
+// "received …", "invoice …") are not: whole, those are
+// wholeCommand's to say; else the model reads them first. "build …" is a
+// command typed in full: its goal is the builder's to read.
+func typedInFull(text string) bool {
+	cmd := normalizeCommand(text)
+	if cmd == "" {
+		return false
+	}
+	for _, a := range chatActions {
+		if typedFreeWords[a.ID] {
+			continue
+		}
+		for _, p := range typedPatternsOf()[a.ID] {
+			if p.fixed >= 3 && p.lead && p.re.MatchString(cmd) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typedValues reads a catalogue command's values back out of it, by the
+// command's own shape ("invoice {who} {amount}[ for {for}]" over "invoice
+// ispend 1500 for ear cleaner"): what the model's command says, to be
+// checked against the person's words before anything is taken. Nil when
+// the command is not in its shape.
+func typedValues(a chatAction, command string) map[string]string {
+	if a.Make == nil {
+		return nil
+	}
+	cmd := strings.Trim(strings.Join(strings.Fields(command), " "), " ?!.")
+	for _, withOptional := range []bool{true, false} {
+		v := map[string]string{}
+		for _, fl := range a.Fields {
+			if fl.Optional && !withOptional {
+				continue
+			}
+			v[fl.Key] = typedSentinel + fl.Key + typedSentinel
+		}
+		parts := strings.Split(a.Make(v), typedSentinel)
+		var b strings.Builder
+		var keys []string
+		for i, part := range parts {
+			if i%2 == 0 {
+				b.WriteString(regexp.QuoteMeta(part))
+				continue
+			}
+			b.WriteString(`(.+?)`)
+			keys = append(keys, part)
+		}
+		re, err := regexp.Compile(`(?i)^` + b.String() + `$`)
+		if err != nil {
+			continue
+		}
+		if m := re.FindStringSubmatch(cmd); m != nil {
+			out := map[string]string{}
+			for i, k := range keys {
+				out[k] = strings.TrimSpace(m[i+1])
+			}
+			return out
+		}
+	}
+	return nil
+}
+
+// typedFreeWords are the catalogue's actions whose values are the
+// person's own words, so their pattern fits nearly any sentence after its
+// first word: an invoice, money spent or cashed, a sale, stock in or off,
+// goods received, a debt, a payment, a reminder, a
+// task, a row added, a reminder to a student's family.
+var typedFreeWords = map[string]bool{"money.invoice": true, "money.spent": true, "money.cash": true, "sales.sell": true, "stock.add": true,
+	"stock.adjust": true, "buying.got": true, "owe.add": true, "owe.paid": true, "saved.remind": true, "staff.give": true,
+	"lists.add": true, "school.remind": true}
 
 // typedUse is the action a message the person typed is the command of,
 // when it is one they may use and nothing else has counted it: not a

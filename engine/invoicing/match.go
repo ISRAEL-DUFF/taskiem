@@ -275,6 +275,75 @@ func (s *Invoices) SearchCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	return out, nil
 }
 
+// CustomerNames are the names of the business's customers, at most
+// limit: the book's first, the most recent first (in their search form, as
+// kept); then, while there is room, those of invoices sent to a phone or an
+// email the book does not keep, those who owe first, then the most recent
+// (opened, never stored in a searchable form). The chat knows them by name
+// ("invoice ispend 1500", chat-understanding-plan.md). Each read is capped
+// by what is left of limit, so a large book costs no more than limit rows
+// and at most limit names opened.
+func (s *Invoices) CustomerNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]string, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)'
+		AND merged_into IS NULL ORDER BY created_at DESC LIMIT $2`, tenant, limit)
+	if err != nil {
+		return nil, err
+	}
+	book, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(n string) {
+		n = strings.Join(strings.Fields(n), " ")
+		if k := SearchForm(n); n != "" && !seen[k] && len(out) < limit {
+			seen[k] = true
+			out = append(out, n)
+		}
+	}
+	for _, n := range book {
+		add(n)
+	}
+	if len(out) >= limit {
+		return out, nil
+	}
+	rows, err = tx.Query(ctx, `WITH last AS (
+		SELECT DISTINCT ON (customer_id) customer_id, customer, COALESCE(sent_at, recorded_at, created_at) AS at FROM customer_invoices
+		WHERE tenant_id = $1 AND status NOT IN ('draft', 'void') AND customer_id NOT LIKE 'key:%'
+		-- An invoice a merge moved keeps the name it was sent with: the
+		-- one merged away, not a name of the customer it now counts as.
+		AND id NOT IN (SELECT (inv->>'id')::uuid FROM customer_merges m, jsonb_array_elements(m.moved->'invoices') inv
+			WHERE m.tenant_id = $1 AND m.undone_at IS NULL)
+		ORDER BY customer_id, COALESCE(sent_at, recorded_at, created_at) DESC, id),
+	owes AS (SELECT DISTINCT customer_id FROM customer_invoices WHERE tenant_id = $1 AND status IN `+openStatuses+`)
+	SELECT last.customer FROM last LEFT JOIN owes o ON o.customer_id = last.customer_id
+	WHERE NOT EXISTS (SELECT 1 FROM invoice_customers b WHERE b.tenant_id = $1 AND b.customer_id = last.customer_id AND b.merged_into IS NULL)
+	ORDER BY o.customer_id IS NOT NULL DESC, last.at DESC, last.customer_id LIMIT $2`, tenant, limit-len(out))
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return nil, err
+	}
+	for _, env := range sealed {
+		v, err := s.openSealed(ctx, tx, tenant, env)
+		if err != nil {
+			return nil, err
+		}
+		raw, _ := json.Marshal(v)
+		var c Customer
+		if v != nil && json.Unmarshal(raw, &c) == nil {
+			add(c.Name)
+		}
+	}
+	return out, nil
+}
+
 type invoiceCustomer struct {
 	customer string
 	cust     Customer

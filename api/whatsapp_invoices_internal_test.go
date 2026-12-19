@@ -71,6 +71,12 @@ func TestParseInvoiceCommand(t *testing.T) {
 		{"invoice Ada lots for rice", "", 0, "", false},
 		{"invoice Ada 0.50", "", 0, "", false},
 		{"invoices", "", 0, "", false},
+		// As people write it (the tester's, chat-understanding-plan.md).
+		{"invoice ispend 1500 naira", "ispend", 150000, "", true},
+		{"invoice to ispend 1500 naira for ear cleaner", "ispend", 150000, "ear cleaner", true},
+		{"invoice of 1500 naira to ispend", "ispend", 150000, "", true},
+		{"invoice 1500 to Bola Ade for rice", "Bola Ade", 150000, "rice", true},
+		{"invoice Back to School Ltd 5k", "Back to School Ltd", 500000, "", true},
 		{"pay Ada 25000", "", 0, "", false},
 	} {
 		name, kobo, what, ok := parseInvoiceCommand(c.in)

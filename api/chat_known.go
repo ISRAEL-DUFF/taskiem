@@ -90,13 +90,10 @@ func (s *Server) businessKnown(ctx context.Context, c *chat, kinds []string) []u
 			// The book's names as it searches them (folded): a customer's
 			// name is sealed, its search form is not. An erased customer's
 			// is "(erased)": never a name.
+			// With the customers of invoices sent to a phone or an email
+			// (the tester's ispend, chat-understanding-plan.md).
 			warn("customers", s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-				rows, err := tx.Query(ctx, `SELECT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)' AND merged_into IS NULL
-					ORDER BY created_at DESC LIMIT $2`, c.tenant.ID, maxKnownOfKind)
-				if err != nil {
-					return err
-				}
-				list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+				list, err := s.Invoices.CustomerNames(ctx, tx, c.tenant.ID, maxKnownOfKind)
 				for _, n := range list {
 					out = append(out, understanding.Known{ID: n, Kind: knownCustomer, Name: n, Nicknames: knownFirstName(n)})
 				}

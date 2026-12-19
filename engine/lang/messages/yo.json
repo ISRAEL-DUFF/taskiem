@@ -4,6 +4,157 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "Ó jẹ́: {value}. Fi *same* ránṣẹ́ kí ó wà bẹ́ẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
+    },
+    "wa.order_paid.denied": {
+      "text": "Ẹni tó ń bójú tó owó {org} nìkan ló lè so ìfiránṣẹ́ mọ́ ìbéèrè. Ẹ lè sàmì sí i pé wọ́n san owó ọwọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: marking an order paid: the person may not match a transfer, or uses a key limited to one environment"
+    },
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nṢé kí n ṣe é?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Yí i padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Ẹ jẹ́ ká yí i padà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: before a change's questions are asked again"
+    },
+    "button.undo": {
+      "text": "Dá padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "Wọ́n ti san {ref} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "A kò lè sàmì sí {ref} pé wọ́n ti san báyìí: ó wà ní {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "oníbàárà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "Ṣé kí n sàmì sí {ref} pé wọ́n san owó ní ọwọ́: {amount} láti ọ̀dọ̀ {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "Báwo ni wọ́n ṣe san {ref} ({amount})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Owó ọwọ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Ìfiránṣẹ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "Kò sí ìfiránṣẹ́ {amount} tí ó tíì wọlé fún {ref}. Nígbà tí ó bá dé, a ó so ó mọ́ ọ̀já náà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "Ṣé kí n lo ìfiránṣẹ́ {amount} tí ó wọlé {when} fún {ref} ({name})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "Òun ni èyí tó kẹ́yìn nínú ìfiránṣẹ́ {count} ti iye yẹn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} ti yí padà, nítorí náà mi ò ṣe nǹkan kan. Ẹ wò ó lẹ́ẹ̀kan sí i: *order {ref}*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "Wọ́n ti san {ref}: {amount} ní owó ọwọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "A ti fi ránṣẹ́ fún ìfọwọ́sí ẹnì kejì kí {ref} tó di sísan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "Wọ́n ti san {ref}: a ti ka ìfiránṣẹ́ {amount} fún un.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "A kò lè dá a padà báyìí: {ref} ti tẹ̀síwájú, tàbí a ti dá owó náà padà tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "A ti dá a padà: {ref} kò tíì di sísan, a sì ti mú owó náà kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Àwọn ìwé owó yín tí wọn kò tíì san: {count}, {amount} ṣì kù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "Kò sí ìwé owó tí ó ń dúró de sísan. Láti fi ọ̀kan ránṣẹ́: *invoice Ada 25,000 for rice*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "ti pẹ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "ọjọ́ sísan {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "{left} kù nínú {total}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "Àti {count} míì lójú ewé Invoices.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "Gbogbo ìwé owó yín: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Kóòdù tí kò tọ́ ti pọ̀ jù. Béèrè kóòdù tuntun lọ́wọ́ aṣojú náà.",
       "reviewed": false
@@ -904,7 +1055,7 @@
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "Fún kí ni?",
+      "text": "Fún kí ni? Fi skip ránṣẹ́ bí kò bá sí.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -924,7 +1075,7 @@
       "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
     },
     "menu.money.invoices.line": {
-      "text": "Tí a fi ránṣẹ́, tí a san, àti tí ó pẹ́",
+      "text": "Àwọn tí wọn kò tíì san, àwọn tó ti pẹ́ kọ́kọ́",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -987,6 +1138,26 @@
       "text": "{title}: ẹ ṣí i nínú Taskiem lórí wẹ́ẹ̀bù.",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Sàmì sí ìbéèrè pé wọ́n ti san",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "Ní owó ọwọ́, tàbí ìfiránṣẹ́ tó ti wọlé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Ìbéèrè wo?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Cash ni, tàbí transfer?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Ṣetán tàbí ti dé",
@@ -1512,11 +1683,6 @@
       "text": "Ní kíláàsì, pẹ̀lú ohun tí wọ́n jẹ",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nṢé kí n ṣe é?",
-      "reviewed": false,
-      "context": "Draft, not reviewed: The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Ń dúró de ìfọwọ́sí yín",
