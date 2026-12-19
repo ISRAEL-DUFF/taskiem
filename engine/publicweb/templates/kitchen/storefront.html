@@ -10,7 +10,8 @@
 <section class="kx-hero" aria-label="{{.M.Card.Name}}">
   <div class="kx-copy">
     {{if .OpenKnown}}<p class="kx-pill {{if .OpenNow}}is-open{{else}}is-closed{{end}}">{{if .OpenNow}}Open now{{else}}Closed now{{end}}</p>{{end}}
-    {{$a := accent (or .M.Card.Tagline .M.Card.Name)}}<h1>{{index $a 0}}{{with index $a 1}} <em>{{.}}</em>{{end}}</h1>
+    {{$title := .M.Card.Name}}{{$line := .M.Card.Tagline}}{{with .Front}}{{$title = .Name}}{{$line = .Tagline}}{{end}}{{$a := accent $title}}<h1>{{index $a 0}}{{with index $a 1}} <em>{{.}}</em>{{end}}</h1>
+    {{with $line}}<p class="kx-tagline">{{.}}</p>{{end}}
     {{with .M.Card.About}}<p class="kx-lead">{{.}}</p>{{end}}
     <p class="kx-cta">
       {{if .HasItems}}<a class="btn btn-primary" href="#menu">See the menu</a>{{end}}

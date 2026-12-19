@@ -14,7 +14,7 @@
 {{if gt (len .Sections) 1}}<nav class="gx-cats" aria-label="Aisles">{{range $i, $s := .Sections}}{{if .Title}}<a href="#s{{$i}}">{{$pic := ""}}{{range .Items}}{{if and (not $pic) .Small}}{{$pic = .Small}}{{end}}{{end}}<span class="gx-dot c{{$i}}" aria-hidden="true">{{if $pic}}<img src="{{$pic}}" alt="" width="64" height="64" loading="lazy" decoding="async">{{else}}{{initial .Title}}{{end}}</span>{{.Title}}</a>{{end}}{{end}}</nav>{{end}}
 {{if not .Search}}<section class="gx-promo">
   <div><p class="gx-tag">{{if .OpenKnown}}{{if .OpenNow}}Open now{{else}}Closed now{{end}}{{else}}Welcome{{end}}</p>
-  <h1>{{.M.Card.Name}}</h1>
+  {{$title := .M.Card.Name}}{{with .Front}}{{$title = .Name}}{{end}}<h1>{{$title}}</h1>
   {{with .M.Card.About}}<p>{{.}}</p>{{end}}
   <p class="gx-cta">{{if .HasItems}}<a class="btn btn-light" href="#shop">Shop now</a>{{end}}{{with .M.ChatLink}}<a class="btn btn-ghost" href="{{.}}" rel="noopener">Chat with us</a>{{end}}{{with .M.WhatsLink}}<a class="btn btn-ghost" href="{{.}}" rel="noopener">WhatsApp</a>{{end}}</p></div>
   {{with .Brand.Cover}}<img class="gx-promo-img" src="{{.}}" srcset="{{.}} 800w, {{$.Brand.CoverLarge}} 2000w" sizes="(min-width: 900px) 30vw, 0px" alt="">{{end}}
@@ -36,6 +36,6 @@
 {{template "sfinfo" .}}
 </main>
 {{template "sffoot" .}}
-{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}"><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span data-bag-hide>Checkout</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>{{template "i-next"}}</span></a></nav>{{end}}
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span data-bag-hide>Checkout</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>{{template "i-next"}}</span></a></nav>{{end}}
 </body>
 </html>

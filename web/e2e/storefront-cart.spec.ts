@@ -120,6 +120,21 @@ for (const look of LOOKS) {
     await expect(page.getByText(/^Already sent: /)).toBeVisible();
     await page.goto(site + "/");
     await expect(page.locator("a.sticky [data-bag-show]").first()).toBeHidden();
+
+    // A wide screen (plan P2): the cart in the header, no bar; nothing
+    // wider than the page at a tablet's or a desktop's width.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: /^Add( to bag)? Meat pie$/ }).click();
+    await expect(page.locator(".sticky-nav")).toBeHidden();
+    await expect(page.locator("[data-bag-n]:visible").first()).toHaveText("1");
+    await a11y(page, `${look}: the page at 1440 px`);
+    for (const width of [768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of ["/", "/i/1", "/a/order?step=details&q.3=1"]) {
+        await page.goto(site + path);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `${look} ${path} at ${width}`).toBeLessThanOrEqual(width);
+      }
+    }
     expect(errors).toEqual([]);
   });
 }
