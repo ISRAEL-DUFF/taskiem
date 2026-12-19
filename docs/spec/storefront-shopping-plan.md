@@ -31,7 +31,7 @@ A real shop keeps the cart on the page: + adds in place, says so, and the count 
 3. **The one-page order form ("Order now" with every item at 0) goes.** + adds to the cart; "Order now" opens the cart, or the menu when it is empty. The form stays only where there is no catalogue (a form with no items). Decided 19 December 2026.
 4. **Every look gets the same cart** (clean, bold, editorial included), each in its own style. Decided with 0077.
 5. **Delivery fees shown before sending.** The buyer picks their area from the business's delivery areas (not typed), and the fee is shown and added to the total. Decided 19 December 2026; where the business set no fee for an area, "Delivery fee: confirmed by {business}".
-6. **Extras that can be several or none** ("add Plantain and Egg", or nothing) need option groups that take any number of choices. Today a group is one choice, the first pre-picked (`storefront/options.go`, `forms.go:248-263`). It changes the catalogue's shape, the app's and the web's product forms. Decided 19 December 2026, in its own later step (P6).
+6. **Extras that can be several or none** ("add Plantain and Egg", or nothing) need option groups that take any number of choices. Today a group is one choice, the first pre-picked (`storefront/options.go`, `forms.go:248-263`). It changes the catalogue's shape, the app's and the web's product forms. Decided 19 December 2026, in its own later step (P7).
 
 ## The issues
 
@@ -118,6 +118,35 @@ A real shop keeps the cart on the page: + adds in place, says so, and the count 
 | F16 | Front's own button drawn as secondary in plain looks; the hourly studio starts on an invalid time; a full class's waiting list is found only after a failed send | `clean/storefront.html:15`; `space.go:38-48`; `forms.go:607-611` | all | polish |
 | F17 | Bookings: one service per booking, no photos for services, a page load per day tapped | `clean/booking.html` | all | polish to hurts |
 
+### H. Desktop and tablet
+
+Found 19 December 2026 at 1440, 1280, 1024 and 768 px, after the founder: "If you look at the fronts and pages, they are not good in desktop displays. They look distorted." The phone checks above were at 390 and 360 px only. Nothing scrolls sideways at any width; the faults are width, scale and alignment. (The business's own Pages, decision 0072, are not public pages: they are not in this plan.)
+
+| # | Issue | Where | Looks | How bad |
+|---|---|---|---|---|
+| H1 | Every page is a phone column (608-640 px) in the middle of the screen, with about 400 px empty on each side, while some bars run full width; no desktop layout at all | `.page`, `.card`, `.masthead` at `max-width: 40rem` (`theme-clean.css:17,36`, `theme-bold.css:15`, `theme-editorial.css:20,40`); the only `@media` rules change the cover's height | clean, bold, editorial | broken |
+| H2 | Item page: two columns inside 608 px (a 300 px photo, a 274 px text column), the title sized by the screen (68 px) so it breaks over 3-4 lines | `item-sheet.css:29-30` (two columns from 48rem inside the 40rem page), `:98` (`5.4vw`) | clean, bold, editorial | broken |
+| H3 | Checkout: two columns inside 608 px (a 256 px form, inputs 224 px), names and labels wrapping | `item-sheet.css:138-141` | clean, bold, editorial | broken |
+| H4 | The bag's summary falls below the items instead of beside them, edges not lined up | `item-sheet.css:119-127` (flex-wrap wider than the page) | clean, bold, editorial | poor |
+| H5 | Bold: the tagline, the area and a status page's reference stick to the far left while everything else is centred | `theme-bold.css:33` (`.lede`), `:42` (`.facts`) override `:23` | bold | broken |
+| H6 | Editorial: the order bar is a black band the whole screen wide, its words at the left edge and its arrow at the right | `theme-editorial.css:68` | editorial | broken |
+| H7 | An empty tinted band 220-320 px tall across the top when the business has no cover photo; at 1440 x 900 it is all of editorial's first screen | `.cover` (`theme-clean.css:34,142`; `theme-editorial.css:38,135`) | clean, editorial | poor |
+| H8 | Editorial lists the first item of each section with a 600 × 375 photo and the rest with 64 px thumbnails | `theme-editorial.css:55` (`.feature`) and `:58` (`.row-img`) | editorial | poor |
+| H9 | Product grids fill the left half: 6 fixed columns of about 167 px, so 3 items take half a row and 1 takes a sixth; names wrap, + squashed, "Sold out" on two lines | `.kx-grid`, `.fx-grid` `repeat(6, 1fr)` (`theme-kitchen.css:73`, `theme-fashion.css:73`) | kitchen, fashion, salon | broken |
+| H10 | Grocery stretches the last cards of a section: one item becomes a card the width of the page, with a 1060 × 240 strip of photo and a 1060 px Add | `theme-grocery.css:56` (`auto-fit` with `1fr`), `:58` | grocery | broken |
+| H11 | The tagline is the giant headline (88-112 px, up to 7 lines): no product on the first screen at 1024, and the front's own name is a small panel lower down | `theme-kitchen.css:45`, `theme-salon.css:41`, `theme-fashion.css:103` | kitchen, salon, fashion | poor |
+| H12 | Forms, Pay buttons and status pages stretched to 1080 px (inputs 1048 px, a 1080 px Send); the one-page form's stepper 900 px from its item's name | `.kx-narrow` and its copies at `max-width: 70rem` (`theme-kitchen.css:86`, salon, grocery, fashion); `.btn-block` | kitchen, fashion, salon, grocery | poor |
+| H13 | The floating bar is phone-shaped on desktop: 608 px centred over a 1080 px grid (covering chips, names and prices), fashion's over its hero even with an empty bag, clean and bold over the first product's price | `.sticky` (`theme-clean.css:73`, `theme-kitchen.css:100`, `theme-grocery.css:104`, `theme-fashion.css:100`) | all | poor |
+| H14 | Opening hours and "Where to find us" stretched across 1,000 px, each day 1,000 px from its hours; fashion's hours an unstyled table | `theme-clean.css:68-70`; none in `theme-fashion.css` | kitchen, salon, grocery, fashion | poor |
+| H15 | The One product page's photo is a square of about 930 px, taller than the screen, the next one cut off; no product layout for desktop | `oneproduct.css:14`, `:30-33` | kitchen, fashion, salon, grocery | broken |
+| H16 | Tablet portrait (768): the phone layout with a hero photo filling the first screen (728 × 728 to 728 × 910) and a 4,000-6,500 px page; nothing between 600 and 900 px | desktop rules start at 900 px (`theme-kitchen.css:71`, `theme-salon.css:66`, `theme-grocery.css:74`, `theme-fashion.css:71`) | kitchen, fashion, salon, grocery | poor |
+| H17 | Edges not lined up: the header bar full width while the content is centred (clean, editorial); header and footer 72rem against 70rem content (fashion), 66rem against 70rem (salon); bold's tab line; kitchen's and salon's chips 16 px past the content's edge | `.bar` (`theme-clean.css:77`); `theme-fashion.css:32` against `:86`; `theme-salon.css:37` against `:82`; `.chips` (`theme-clean.css:52`) | all | polish |
+| H18 | The booking's row of days runs past the column, cut off ("Sun 27 D…"), with no arrows for a mouse | `.days` (`theme-clean.css:120`) | clean, kitchen | polish |
+| H19 | Grocery's fronts put search, the front's panel and categories above the business's hero | `grocery/storefront.html` | grocery | poor |
+| H20 | Short pages end with the footer mid-screen | `body` | all | polish |
+
+What holds up on desktop: the bag and checkout of kitchen and grocery (two columns, the summary beside), and the item pages of the four skins at 1024 and up (photo beside details); fashion's home is the closest to a real shop.
+
 ### W. The Taskiem web chat's shop
 
 | # | Issue | Where | How bad |
@@ -133,7 +162,7 @@ A real shop keeps the cart on the page: + adds in place, says so, and the count 
 
 ## The plan
 
-Six steps, each its own PR, in this order (the first is the founder's complaint).
+Seven steps, each its own PR, in this order (the first is the founder's complaint).
 
 **P1. The cart (A1-A14, W1, W2).** One cart for every look, kept in the page:
 - + adds in place: the button becomes − n +, a short message "Puff-puff is in your bag · View bag", the count on the header's bag bumps, and the fixed bar at the foot shows "3 items · ₦12,500 · View bag" (not over the last card: the page leaves room for it).
@@ -144,19 +173,30 @@ Six steps, each its own PR, in this order (the first is the founder's complaint)
 - The plain looks load the cart; each look styles its drawer and bar.
 - The web chat's shop: the app's toast with View bag on every add (W1, W2).
 
-**P2. Checkout (C1-C9).** One short page: the cart's summary on top with photos and Change; Pickup or Delivery chosen first, and only the fields it needs; the area picked from the business's areas with its fee added (decision 5); the total with delivery; the right words per look and kind; "too fast" said kindly ("Just a moment, then send again"), never as an error in the details.
+**P2. Every look on every screen (H1-H20).** A layout for phones, tablets and desktops in every look:
+- a content width of about 1,200-1,280 px on desktop for the home and item pages, header, content and footer on the same edges; clean, bold and editorial given desktop designs, not only a wider column;
+- product grids that fill the row with cards of one size: about 4 across from 1,280 px, 3 at 1,024, 2-3 at 768 (`auto-fill`, never a stretched last card);
+- the business's name as the heading, the tagline as a line under it, sizes capped, so products show on the first screen;
+- the item page in two columns sized by its own container (the title by the column, not the screen); the One product page the same;
+- the bag and checkout side by side in every look, the summary staying in view as the page scrolls;
+- forms and status pages at a reading width (about 560-640 px), never stretched;
+- on desktop the cart in the header (P1's drawer from the side), no floating bar; on phones the bar never over content;
+- a step for tablets (768-1,024 px);
+- each look's own fixes (H5-H8, H14, H17-H20).
 
-**P3. The grid and the item page (B1-B13).** The photo opens the item; a fixed Add bar with −/+ on the item page; the price right on load and following the option, the option's price on its chip; "Choose" on items with sizes; a sold-out page with others like it; products higher on the page; the floating bar never over content, never wrapping; 44 px targets; each look's fixes (bold's white quantity, editorial's bag, the empty bag's button).
+**P3. Checkout (C1-C9).** One short page: the cart's summary on top with photos and Change; Pickup or Delivery chosen first, and only the fields it needs; the area picked from the business's areas with its fee added (decision 5); the total with delivery; the right words per look and kind; "too fast" said kindly ("Just a moment, then send again"), never as an error in the details.
 
-**P4. After the order (D1-D5).** The status page as a receipt: items with photos and quantities, subtotal, delivery and total, pickup place or delivery address, what happens next, Pay, WhatsApp and Call the business, Back to the shop; words per kind (tickets with their codes, hire with its dates and return, a deposit said as one); hire and spaces cancel and move where bookings can; the question's confirmation with a copy and when to expect a reply.
+**P4. The grid and the item page (B1-B13).** The photo opens the item; a fixed Add bar with −/+ on the item page; the price right on load and following the option, the option's price on its chip; "Choose" on items with sizes; a sold-out page with others like it; products higher on the page; the floating bar never over content, never wrapping; 44 px targets; each look's fixes (bold's white quantity, editorial's bag, the empty bag's button).
 
-**P5. Fronts (F1-F16).** Every front can be bought from in every look (F1-F4); hire, tickets, spaces and classes take several items at once (F5), with delivery for hire (F6), a running total (F7), what is free shown before sending (F8), units, dates and venues (F9); a front's own words, photo, blocks and links to the others (F12-F15); Food's own hours (F10); the small ones (F16). Bookings (F17) in the same step: several services in one visit, photos.
+**P5. After the order (D1-D5).** The status page as a receipt: items with photos and quantities, subtotal, delivery and total, pickup place or delivery address, what happens next, Pay, WhatsApp and Call the business, Back to the shop; words per kind (tickets with their codes, hire with its dates and return, a deposit said as one); hire and spaces cancel and move where bookings can; the question's confirmation with a copy and when to expect a reply.
 
-**P6. Extras that take several or none (decision 6, F11).** Option groups of "choose any" with a most, on the product forms in the app and on the web, and on the pages; a note per dish.
+**P6. Fronts (F1-F16).** Every front can be bought from in every look (F1-F4); hire, tickets, spaces and classes take several items at once (F5), with delivery for hire (F6), a running total (F7), what is free shown before sending (F8), units, dates and venues (F9); a front's own words, photo, blocks and links to the others (F12-F15); Food's own hours (F10); the small ones (F16). Bookings (F17) in the same step: several services in one visit, photos.
 
-Each step: tests in `engine/publicweb` for what the server answers, a browser test per look for the flow (add three items without leaving the page, checkout, the receipt), screenshots of every look at 390 and 360 px looked at before the PR, and the sample shop of `preview_test.go` given photos, sizes and extras so the previews show what a real shop does.
+**P7. Extras that take several or none (decision 6, F11).** Option groups of "choose any" with a most, on the product forms in the app and on the web, and on the pages; a note per dish.
+
+Each step: tests in `engine/publicweb` for what the server answers, a browser test per look for the flow (add three items without leaving the page, checkout, the receipt), screenshots of every look at 360, 390, 768, 1,024 and 1,440 px looked at before the PR, and the sample shop of `preview_test.go` given photos, sizes and extras so the previews show what a real shop does.
 
 ## Not in this plan
 
 - Payment providers, and how money is matched: unchanged.
-- The business's side (the Orders tab, the app's and the web's product forms) except where P6 needs them.
+- The business's side (the Orders tab, the app's and the web's product forms) except where P7 needs them.
