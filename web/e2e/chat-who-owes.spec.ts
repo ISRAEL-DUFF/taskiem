@@ -146,3 +146,109 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await expect(done).toContainText("ispend owes what it paid again.");
   });
 }
+
+// Many who owe (the founder's drawing of 19 December 2026): the card shows
+// four and See all opens the page; ✕ folds it into one line, kept after a
+// reload, and Show opens it again. The page: the total on pine, a search
+// by name or number, chips, 20 rows then Show more, a row opens the
+// customer. At 390 px, light and dark, nothing scrolling sideways.
+test("who owes you, with many: four on the card, folded, and the page", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const shots = process.env.WHO_OWES_SHOTS;
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const r = await page.request.post("/v1/signup", {
+    headers: H,
+    data: { tenant: `Ada Kitchen ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@owing.test`, name: "Ada Obi", password: "correct horse battery" },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  const MANY = [
+    debtor("k:1", "Sule Bello", 6_500_000, { days_late: 38, oldest_due: "2026-11-09", phone: "+2348031234567" }),
+    debtor("k:2", "Xenos cloud technologies", 2_170_000, { open: 2, days_late: 12, oldest_due: "2026-12-05" }),
+    debtor("k:3", "ismarty", 940_000, { open: 2, due_soon: true, oldest_due: "2026-12-20" }),
+    debtor("k:4", "Vedhub smart phones", 50_000),
+    ...Array.from({ length: 44 }, (_, i) => debtor(`k:${i + 5}`, `Customer ${i + 5}`, 100_000 * (i + 1), { days_late: i < 11 ? 3 : 0, due_soon: i >= 11 && i < 15, oldest_due: "2026-12-16" })),
+  ];
+  const total = MANY.reduce((n, d) => n + d.owed_kobo, 0);
+  const at = new Date().toISOString();
+  await page.route("**/v1/taskiem-chat", (q) =>
+    q.request().method() === "GET"
+      ? q.fulfill(json({ messages: [{ id: "m-many", channel: "web", inbound: false, kind: "debtors", created_at: at, text: JSON.stringify({ total_kobo: total, count: 48 }) }] }))
+      : q.fallback());
+  await page.route("**/v1/debtors", (q) => q.fulfill(json({ debtors: MANY, total_kobo: total, can_merge: true, revealed: false, merges: [] })));
+  await page.route("**/v1/debtors/payment-plan", (q) => q.fulfill(json({ ...plan(0), parts: [] })));
+  const shoot = async (name: string) => {
+    if (!shots) return;
+    for (const scheme of ["light", "dark"] as const) {
+      await page.evaluate((t) => (t === "dark" ? (document.documentElement.dataset.theme = "dark") : delete document.documentElement.dataset.theme), scheme);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${shots}/${name}-${scheme}.png` });
+    }
+    await page.evaluate(() => delete document.documentElement.dataset.theme);
+  };
+
+  await page.goto("/chat?with=taskiem");
+  const pane = page.getByTestId("taskiem-pane");
+  const card = pane.getByTestId("debtors-card");
+  await expect(card).toContainText("48 customers · 13 late");
+  await expect(card.getByRole("list", { name: "Who owes you" }).getByRole("listitem")).toHaveCount(4);
+  await expect(card).toContainText("Sule Bello");
+  await expect(card).not.toContainText("Customer 5");
+  await expect(card.getByText(/Show all/)).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  await shoot("card-open");
+  await axeBoth(page, "who owes you, with many");
+
+  // ✕ folds it into one line, kept after a reload; Show opens it.
+  await card.getByRole("button", { name: "Close Who owes you" }).click();
+  const folded = pane.getByTestId("debtors-folded");
+  await expect(folded).toContainText(`Who owes you · ₦${(total / 100).toLocaleString("en-NG")} · 48 customers`);
+  await expect(card).toHaveCount(0);
+  await shoot("card-folded");
+  await axeBoth(page, "who owes you, folded");
+  await page.reload();
+  await expect(pane.getByTestId("debtors-folded")).toBeVisible();
+  await expect(pane.getByTestId("debtors-card")).toHaveCount(0);
+  await pane.getByTestId("debtors-folded").getByRole("button", { name: "Show Who owes you" }).click();
+  await expect(card).toBeVisible();
+
+  // See all 48: the page.
+  await card.getByRole("link", { name: "See all 48" }).click();
+  await expect(page).toHaveURL(/\/money\/owed$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Who owes you" })).toBeVisible();
+  const hero = page.getByTestId("owed-hero");
+  await expect(hero).toContainText("Owed to you");
+  await expect(hero).toContainText("48 customers · 13 late");
+  const rows = page.getByTestId("owed-rows").getByRole("listitem");
+  await expect(rows).toHaveCount(20);
+  await shoot("page");
+  await axeBoth(page, "the who owes you page");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: /^Show more/ }).click();
+  await expect(rows).toHaveCount(40);
+  await page.getByRole("button", { name: /^Show more/ }).click();
+  await expect(rows).toHaveCount(48);
+  await expect(page.getByRole("button", { name: /^Show more/ })).toHaveCount(0);
+
+  // Chips and the search.
+  await page.getByRole("button", { name: "Late 13" }).click();
+  await expect(rows).toHaveCount(13);
+  await page.getByRole("button", { name: "Due soon 5" }).click();
+  await expect(rows).toHaveCount(5);
+  await page.getByRole("button", { name: "Biggest first" }).click();
+  await expect(rows.first()).toContainText("Sule Bello");
+  await expect(rows.nth(1)).toContainText("Customer 48");
+  await page.getByRole("button", { name: "All 48" }).click();
+  const search = page.getByRole("searchbox", { name: "Search a name or number" });
+  await search.fill("0803 123");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Sule Bello");
+  await search.fill("ismar");
+  await expect(rows).toHaveCount(1);
+  await search.fill("nobody like this");
+  await expect(page.getByText("No one who owes matches “nobody like this”.")).toBeVisible();
+  await search.fill("ismarty");
+
+  // A row opens the customer, as on the card.
+  await rows.first().getByRole("button").click();
+  await expect(page.getByTestId("customer-owing")).toContainText("Owes ₦9,400");
+});

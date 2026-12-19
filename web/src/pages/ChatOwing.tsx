@@ -8,13 +8,17 @@ import {
   OWING_CHANGED,
   accountChannel,
   debtsWords,
+  foldedLine,
+  isFolded,
   lateWords,
+  owedSub,
   owesLine,
   owesTone,
   owingChanged,
   partLine,
   pickedNames,
   rowLine,
+  setFolded,
   type DebtPaidCard,
   type Debtor,
   type DebtorsCard,
@@ -22,10 +26,11 @@ import {
   type PaymentPlan,
 } from "../lib/owing";
 import { toast } from "../toast";
+import { Icon } from "../icons";
 import { ErrorBox } from "../ui";
 import { KitField, Sheet } from "../kit";
 import { ChatAvatar } from "./ChatAvatar";
-import { useConfirm } from "./ConfirmSheet";
+import { useConfirm, type Ask } from "./ConfirmSheet";
 import { FormFrame } from "./FormFrame";
 
 // Who owes you in the web chat (docs/spec/app-finishing-touches.md, items 2
@@ -36,7 +41,7 @@ import { FormFrame } from "./FormFrame";
 const newKey = (what: string) => `${what}-${crypto.randomUUID()}`;
 
 /** A customer as a row: their initials, name, what they owe. */
-function DebtorRow({ d, amount, onPick }: { d: Debtor; amount?: boolean; onPick?: () => void }) {
+export function DebtorRow({ d, amount, onPick }: { d: Debtor; amount?: boolean; onPick?: () => void }) {
   const line = amount ? rowLine(d) : owesLine(d);
   const inside = (
     <>
@@ -375,11 +380,32 @@ function MergeSheet({ a, b, onClose }: { a: Debtor; b: Debtor; onClose: (merged?
   );
 }
 
-/** The Who owes you card: the total, a row each, late first; two who may be
- * one, to merge; Remind all (asked first) and Record payment. Read live. */
-export function DebtorsChatCard({ card, may }: { card: DebtorsCard; may: boolean }) {
+/** Remind everyone who owes, asked first; says how it went. Shared by the
+ * Who owes you card and its page. */
+export async function remindAllDebtors(count: number, confirm: (a: Ask) => Promise<boolean>, onError: (e: unknown) => void) {
+  if (!(await confirm({ title: `Send to ${count} customers?`, body: "Each gets what they owe and a way to pay.", ok: "Send" }))) return;
+  try {
+    const r = await postOnce<{ sent: number; reminded: unknown[] }>("/v1/debtors/remind", newKey("remind"), { all: true });
+    const missed = r.reminded.length - r.sent;
+    toast(r.sent === 0 ? "Nothing went: no one could be reached" : missed > 0 ? `Sent to ${r.sent}; ${missed} could not be reached` : `Sent to ${r.sent}`, r.sent === 0 ? "error" : "success");
+  } catch (e) {
+    onError(e);
+  }
+}
+
+/** The page of everyone who owes (WhoOwes.tsx). */
+export const WHO_OWES_PATH = "/money/owed";
+
+/** How many rows the card shows; the rest are on the page. */
+const CARD_ROWS = 4;
+
+/** The Who owes you card: the total, four rows, late first then biggest,
+ * See all on its own page; two who may be one, to merge; Remind all (asked
+ * first) and Record payment. Read live. ✕ folds it into one line, kept
+ * folded in this browser for the message it is in. */
+export function DebtorsChatCard({ card, may, id }: { card: DebtorsCard; may: boolean; id?: string }) {
   const [list, setList] = useState<DebtorsList>();
-  const [all, setAll] = useState(false);
+  const [folded, fold] = useState(() => (id ? isFolded(id) : false));
   const [open, setOpen] = useState<Debtor>();
   const [paying, setPaying] = useState(false);
   const [merging, setMerging] = useState<{ a: Debtor; b: Debtor }>();
@@ -397,38 +423,48 @@ export function DebtorsChatCard({ card, may }: { card: DebtorsCard; may: boolean
   const count = list ? debtors.length : card.count;
   const late = debtors.filter((d) => d.days_late > 0).length;
   const merge = list?.can_merge ? list.merges[0] : undefined;
-  const shown = all ? debtors : debtors.slice(0, 6);
-  const remindAll = async () => {
-    if (!(await confirm({ title: `Send to ${debtors.length} customers?`, body: "Each gets what they owe and a way to pay.", ok: "Send" }))) return;
-    try {
-      const r = await postOnce<{ sent: number; reminded: unknown[] }>("/v1/debtors/remind", newKey("remind"), { all: true });
-      const missed = r.reminded.length - r.sent;
-      toast(r.sent === 0 ? "Nothing went: no one could be reached" : missed > 0 ? `Sent to ${r.sent}; ${missed} could not be reached` : `Sent to ${r.sent}`, r.sent === 0 ? "error" : "success");
-    } catch (e) {
-      setError(e);
-    }
+  const shown = debtors.slice(0, CARD_ROWS);
+  const setFold = (v: boolean) => {
+    fold(v);
+    if (id) setFolded(id, v);
   };
+  const close = (
+    <button type="button" className="tk-owing-close" aria-label="Close Who owes you" onClick={() => setFold(true)}>
+      <Icon name="close" />
+    </button>
+  );
+  if (folded)
+    return (
+      <p className="tk-diary-pill tk-owing-folded" data-testid="debtors-folded">
+        <span className="tk-diary-words">{list && debtors.length === 0 ? "Who owes you · nobody now" : foldedLine(total, count)}</span>
+        <button type="button" className="link" onClick={() => setFold(false)}>
+          Show<span className="sr-only"> Who owes you</span>
+        </button>
+      </p>
+    );
   if (list && debtors.length === 0)
     return (
       <article className="tk-chart tk-owing" aria-label="Who owes you: nobody" data-testid="debtors-card">
+        {close}
         <span className="tk-owing-kicker">Who owes you</span>
         <p>Nobody owes you anything now.</p>
       </article>
     );
   return (
     <article className="tk-chart tk-owing" aria-label={`Who owes you: ${naira(total)}`} data-testid="debtors-card">
+      {close}
       <span className="tk-owing-kicker">Who owes you</span>
       <b className="tk-chart-total">{naira(total)}</b>
-      <span className="tk-owing-sub">{[count === 1 ? "1 customer" : `${count} customers`, late > 0 ? `${late} late` : ""].filter(Boolean).join(" · ")}</span>
+      <span className="tk-owing-sub">{owedSub(count, late)}</span>
       <ul className="tk-owing-rows" aria-label="Who owes you">
         {shown.map((d) => (
           <DebtorRow key={d.customer_id} d={d} amount onPick={() => setOpen(d)} />
         ))}
       </ul>
       {debtors.length > shown.length && (
-        <button type="button" className="link" onClick={() => setAll(true)}>
-          Show all {debtors.length}
-        </button>
+        <Link className="tk-owing-all" to={WHO_OWES_PATH}>
+          See all {debtors.length}
+        </Link>
       )}
       {merge && !merged && (
         <span className="tk-owing-merge">
@@ -457,7 +493,7 @@ export function DebtorsChatCard({ card, may }: { card: DebtorsCard; may: boolean
       <ErrorBox error={error} />
       {may && (
         <span className="tk-alert-acts">
-          <button type="button" className="tk-alert-soft" disabled={debtors.length === 0} onClick={() => void remindAll()}>
+          <button type="button" className="tk-alert-soft" disabled={debtors.length === 0} onClick={() => void remindAllDebtors(debtors.length, confirm, setError)}>
             Remind all
           </button>
           <button type="button" className="tk-alert-go" onClick={() => setPaying(true)}>
@@ -482,12 +518,15 @@ export function CustomerOwingSheet({
   others,
   onClose,
   onMerged,
+  inChat = true,
 }: {
   d: Debtor;
   may: boolean;
   owner: boolean;
   others: Debtor[];
   onClose: () => void;
+  /** Opened from the chat's card: a payment recorded is kept there as a card. */
+  inChat?: boolean;
   onMerged?: (m: { id: string; from_name: string; into_name: string }) => void;
 }) {
   const [debts, setDebts] = useState<PaymentPlan>();
@@ -509,7 +548,7 @@ export function CustomerOwingSheet({
       setError(e);
     }
   };
-  if (paying) return <SomeonePaidSheet who={d} inChat onClose={onClose} />;
+  if (paying) return <SomeonePaidSheet who={d} inChat={inChat} onClose={onClose} />;
   if (merging) return <MergeSheet a={d} b={merging} onClose={(m) => (m && onMerged?.(m), onClose())} />;
   const contact = d.phone ?? d.email ?? "";
   return (

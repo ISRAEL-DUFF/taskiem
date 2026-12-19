@@ -917,7 +917,7 @@ export function TaskiemPane({
             if (card)
               return (
                 <div className="tk-chart-row" data-msg={m.id}>
-                  <DebtorsChatCard card={card} may={can("invoice.manage")} />
+                  <DebtorsChatCard card={card} may={can("invoice.manage")} id={m.id} />
                 </div>
               );
           }

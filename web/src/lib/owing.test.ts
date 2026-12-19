@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { accountChannel, dueDay, lateWords, owesLine, parseDebtPaid, parseDebtors, partLine, pickedNames, rowLine, shownValue, type Debtor } from "./owing";
+import { describe, expect, it, vi } from "vitest";
+import { accountChannel, dueDay, foldedLine, isFolded, owedFilter, owedSub, setFolded, lateWords, owesLine, parseDebtPaid, parseDebtors, partLine, pickedNames, rowLine, shownValue, type Debtor } from "./owing";
 
 // Who owes you's words, as the phone app's owing.dart says them.
 const now = new Date(2026, 11, 17, 22, 5);
@@ -41,5 +41,51 @@ describe("who owes you", () => {
     expect(parseDebtors("nope")).toBeNull();
     expect(parseDebtPaid('{"entry_id":"e","name":"ispend","amount_kobo":1,"owed_kobo":0,"credit_kobo":0,"customer_id":"c"}')?.how).toBe("cash");
     expect(parseDebtPaid("{}")).toBeNull();
+  });
+
+  it("says the total's line and the folded card as drawn", () => {
+    expect(owedSub(48, 12)).toBe("48 customers · 12 late");
+    expect(owedSub(1, 0)).toBe("1 customer");
+    expect(foldedLine(128_450_000, 48)).toBe("Who owes you · ₦1,284,500 · 48 customers");
+    expect(foldedLine(50_000, 1)).toBe("Who owes you · ₦500 · 1 customer");
+  });
+
+  it("finds by name or phone digits, and keeps late, due soon or biggest first", () => {
+    const list = [
+      d({ customer_id: "a", name: "Sule Bello", owed_kobo: 6_500_000, days_late: 38, phone: "+2348031234567" }),
+      d({ customer_id: "b", name: "ismarty", owed_kobo: 940_000, due_soon: true }),
+      d({ customer_id: "c", name: "Ada Okafor", owed_kobo: 4_820_000, phone: "•••4321" }),
+    ];
+    const ids = (x: Debtor[]) => x.map((y) => y.customer_id);
+    expect(ids(owedFilter(list, "", "all"))).toEqual(["a", "b", "c"]);
+    expect(ids(owedFilter(list, "", "late"))).toEqual(["a"]);
+    expect(ids(owedFilter(list, "", "soon"))).toEqual(["b"]);
+    expect(ids(owedFilter(list, "", "big"))).toEqual(["a", "c", "b"]);
+    expect(ids(owedFilter(list, "  SULE ", "all"))).toEqual(["a"]);
+    expect(ids(owedFilter(list, "0803 123", "all"))).toEqual(["a"]);
+    expect(ids(owedFilter(list, "4321", "all"))).toEqual(["c"]);
+    expect(ids(owedFilter(list, "sule", "soon"))).toEqual([]);
+  });
+
+  it("keeps a card folded per message, and opens without storage", () => {
+    // No storage at all (as here, outside a browser): open, and no throw.
+    expect(isFolded("m1")).toBe(false);
+    expect(() => setFolded("m1", true)).not.toThrow();
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    try {
+      expect(isFolded("m1")).toBe(false);
+      setFolded("m1", true);
+      expect(isFolded("m1")).toBe(true);
+      expect(isFolded("m2")).toBe(false);
+      setFolded("m1", false);
+      expect(isFolded("m1")).toBe(false);
+      kept.set("taskiem.owing.folded", "not json");
+      expect(isFolded("m1")).toBe(false);
+      setFolded("m1", true);
+      expect(isFolded("m1")).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

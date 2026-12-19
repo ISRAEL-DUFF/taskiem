@@ -159,3 +159,59 @@ export const shownValue = (f: { picker?: string }, v: string) => (f.picker === "
  * chat reads itself again, a Who owes you card its list. */
 export const OWING_CHANGED = "taskiem:owing-changed";
 export const owingChanged = () => window.dispatchEvent(new Event(OWING_CHANGED));
+
+/** Under the Who owes you total: "48 customers · 12 late". */
+export function owedSub(count: number, late: number): string {
+  return [count === 1 ? "1 customer" : `${count} customers`, late > 0 ? `${late} late` : ""].filter(Boolean).join(" · ");
+}
+
+/** The Who owes you card folded: "Who owes you · ₦1,284,500 · 48 customers". */
+export function foldedLine(total_kobo: number, count: number): string {
+  return `Who owes you · ${naira(total_kobo)} · ${count === 1 ? "1 customer" : `${count} customers`}`;
+}
+
+/** The Who owes you page's chips. */
+export type OwedChip = "all" | "late" | "soon" | "big";
+
+/** Who a search and a chip leave, in the order shown: the server's (late
+ * first, then biggest), or biggest first. A search matches a name, or the
+ * digits of a phone number. */
+export function owedFilter(list: Debtor[], search: string, chip: OwedChip): Debtor[] {
+  const q = search.trim().toLowerCase();
+  const digits = q.replace(/\D/g, "");
+  const found = list.filter((d) => {
+    if (chip === "late" && d.days_late <= 0) return false;
+    if (chip === "soon" && !d.due_soon) return false;
+    if (!q) return true;
+    if (d.name.toLowerCase().includes(q)) return true;
+    return digits.length > 0 && (d.phone ?? "").replace(/\D/g, "").includes(digits.replace(/^0/, ""));
+  });
+  return chip === "big" ? [...found].sort((a, b) => b.owed_kobo - a.owed_kobo) : found;
+}
+
+const FOLDED_KEY = "taskiem.owing.folded";
+
+/** The messages whose card is folded, as kept; [] when none or unreadable. */
+function foldedIds(): string[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]") as unknown;
+    return Array.isArray(kept) ? kept.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether the Who owes you card in a message is folded, as kept in this
+ * browser. Without storage, every card is open. */
+export const isFolded = (id: string): boolean => foldedIds().includes(id);
+
+/** Keep the card in a message folded, or open again (the last 200 kept). */
+export function setFolded(id: string, folded: boolean): void {
+  const ids = foldedIds().filter((x) => x !== id);
+  if (folded) ids.push(id);
+  try {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify(ids.slice(-200)));
+  } catch {
+    // no storage: open each time
+  }
+}
