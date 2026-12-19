@@ -430,6 +430,11 @@ func TestStatusPage(t *testing.T) {
 			[]string{"Paid ₦2,000 of ₦4,502.", "₦2,502 is due now.", `href="https://checkout.paystack.test/bal" rel="noopener noreferrer">Pay the balance, ₦2,502</a>`}, false},
 		{OrderState{Status: "accepted", Kind: "order", TotalKobo: 450200, DueKobo: 450200, PaidKobo: 200000, AskedKobo: 100000, PaymentURL: "https://checkout.paystack.test/part"},
 			[]string{"₦1,000 is due now.", `>Pay ₦1,000</a>`}, false},
+		// A deposit said as one, with the rest (shopping plan D4).
+		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, DueKobo: 450200, AskedKobo: 135060, PaymentURL: "https://checkout.paystack.test/dep"},
+			[]string{`>Pay ₦1,350.60 deposit</a>`, "The rest, ₦3,151.40 of ₦4,502, is paid when it is ready."}, false},
+		// A quote is paid as a quote, not an order (D3).
+		{OrderState{Status: "awaiting_payment", Kind: "quote", TotalKobo: 450200, PaymentURL: "https://checkout.paystack.test/q"}, []string{"Pay for your quote "}, false},
 	} {
 		e.inbox.states[ref] = c.state
 		w := get(e.h, "GET", sfHost, loc)
@@ -1314,5 +1319,41 @@ func TestItemPageOffersOthers(t *testing.T) {
 	body := get(e.h, "GET", sfHost, "/i/1").Body.String()
 	if !strings.Contains(body, "You might like") || !strings.Contains(body, `href="/i/2"`) || strings.Contains(body, `<a href="/i/1">`) {
 		t.Errorf("an unavailable item's page does not offer others: %s", body)
+	}
+}
+
+// An order's page as a receipt (shopping plan P5): its lines with their
+// photos, the sums, how it is had, the business to ask and the way back to
+// the shop; none while the order is still in the inbox.
+func TestStatusReceipt(t *testing.T) {
+	p := orderPage()
+	p.Items[1].Photo = storefront.Image{"320": "https://img.test/2.jpg"}
+	p.Model.Actions[0].Zones = []storefront.Zone{{Name: "Yaba", FeeKobo: 0}}
+	e := formServer(t, p)
+	_, tok := e.form(t, "/a/order")
+	*e.now = e.now.Add(10 * time.Second)
+	v := goodOrder(tok)
+	v.Set("zone", "Yaba")
+	loc := e.post("/a/order", v).Header().Get("Location")
+	ref := strings.TrimPrefix(strings.Split(loc, "?")[0], "/o/")
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{Basket: []storefront.Line{{ID: "2", Name: "Dish number 2", Quantity: 2, PriceKobo: 150050, LineKobo: 300100,
+			Options: []storefront.LineOption{{Name: "Size", Choice: "Large"}}}}, Fulfilment: "delivery", Zone: "Yaba"}, true, nil
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "order", TotalKobo: 300100}
+	body := get(e.h, "GET", sfHost, loc).Body.String()
+	for _, want := range []string{"What you ordered", `<img src="https://img.test/2.jpg"`, "2 × Dish number 2", "<span>Large</span>", "₦3,001",
+		"<dt>Delivery</dt><dd>Free</dd>", "Delivery to Yaba", "Questions?", `href="tel:`, `class="btn btn-block" href="/">Back to`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("receipt: no %q", want)
+		}
+	}
+	if strings.Contains(body, "Total: ₦3,001") {
+		t.Error("the total is said twice")
+	}
+	e.inbox.states[ref] = OrderState{Status: "processing", Kind: "order"}
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); strings.Contains(body, "What you ordered") {
+		t.Error("a receipt while the order is in the inbox")
 	}
 }

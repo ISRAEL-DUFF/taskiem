@@ -250,3 +250,21 @@ html .bag-empty .btn-primary { color: var(--on-brand); }
    readable (the whole card faded fell under the contrast words need). */
 html .kx-card.is-unavailable, html .sl-product.is-unavailable, html .gx-card.is-unavailable, html .fx-piece.is-unavailable { opacity: 1; }
 html .is-unavailable img, html .is-unavailable .kx-img, html .is-unavailable .thumb { opacity: .5; }
+
+/* An order's page as a receipt (shopping plan P5). */
+.rcpt, .rcpt-contact { margin: 1.25rem 0 0; }
+.rcpt h2, .rcpt-contact h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.rcpt-lines { margin: 0; padding: 0; list-style: none; }
+.rcpt-lines li { display: flex; align-items: center; gap: .75rem; padding: .625rem 0; border-top: 1px solid var(--ln); }
+.rcpt-lines img, .rcpt-img { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--brand-soft, #eee); }
+.rcpt-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rcpt-what span { color: var(--muted, #55524d); font-size: .875rem; }
+.rcpt-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rcpt-sums { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: 0; padding: .75rem 0 0; border-top: 1px solid var(--ln); }
+.rcpt-sums dt, .rcpt-sums dd { margin: 0; }
+.rcpt-sums dd { text-align: right; font-variant-numeric: tabular-nums; }
+.rcpt-sums .rcpt-total { padding-top: .375rem; font-size: 1.15rem; font-weight: 800; }
+.rcpt-way { margin: .75rem 0 0; color: var(--muted, #55524d); }
+.rcpt-btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.rcpt-btns .btn { flex: 1 1 8rem; }
+.rcpt-back { margin: 1rem 0 0; }

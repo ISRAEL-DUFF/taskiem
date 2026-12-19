@@ -150,6 +150,9 @@ type Server struct {
 	// customer's status page.
 	Submit      Submit
 	OrderStatus OrderStatus
+	// Receipt reads an order's lines for its status page (shopping plan
+	// P5); nil shows none.
+	Receipt ReadReceipt
 	// Submissions limits form submissions per client address; nil uses
 	// formguard.SubmissionsPerIP.
 	Submissions *formguard.Limiter

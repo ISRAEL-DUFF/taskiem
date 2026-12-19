@@ -49,6 +49,26 @@ type statusData struct {
 	Embed   bool
 	Origins string
 	Sent    string
+	// Receipt is what was ordered and how it is had (shopping plan P5);
+	// Whats and Phone are the business, for a question; Shop is back to
+	// the shop, the front it was ordered from.
+	Receipt *receiptView
+	Whats   string
+	Phone   string
+	Shop    string
+}
+
+// receiptView is an order's receipt on its status page.
+type receiptView struct {
+	Lines                     []receiptLine
+	Subtotal, Delivery, Total string
+	// Way is how it is had: "Pickup from …" or "Delivery to …".
+	Way string
+}
+
+type receiptLine struct {
+	Qty                          int
+	Name, Choices, Amount, Small string
 }
 
 type changeButton struct {
@@ -196,8 +216,114 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 			return d, err
 		}
 	}
+	if err := s.receipt(ctx, &d, p, ref, key, o, embed); err != nil {
+		return d, err
+	}
 	d.Title = d.Headline
 	return d, nil
+}
+
+// receipt gives an order's status page what was ordered, how it is had and
+// the way back to its shop and to the business (shopping plan P5): read
+// once it is an order, not while it waits in the inbox. Nothing of the
+// customer: the link may be passed on.
+func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, ref, key string, o OrderState, embed bool) error {
+	if !embed {
+		d.Whats, d.Phone, d.Shop = p.Model.WhatsLink, p.Model.Card.Phone, d.Home
+	}
+	if s.Receipt == nil || o.Status == "processing" || (o.Kind != "order" && o.Kind != "quote") {
+		return nil
+	}
+	r, ok, err := s.Receipt(ctx, ref, storefront.StatusHash(key))
+	if err != nil || !ok || len(r.Basket) == 0 {
+		return err
+	}
+	items, actions := p.Items, p.Model.Home().Actions
+	if r.FrontSlug != "" {
+		if f, found := frontOf(p, r.FrontSlug); found {
+			items, actions = p.Lists[f.ListTable()], f.Actions
+			if !embed {
+				d.Shop, d.Home = "/"+f.Slug, "/"+f.Slug
+			}
+		}
+	}
+	photos := map[string]string{}
+	for _, it := range items {
+		photos[it.ID] = it.Photo.Near(320)
+	}
+	v := &receiptView{}
+	var sub int64
+	for _, l := range r.Basket {
+		var choices []string
+		for _, c := range l.Options {
+			choices = append(choices, c.Choice)
+		}
+		v.Lines = append(v.Lines, receiptLine{Qty: l.Quantity, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.ID]})
+		sub += l.LineKobo
+	}
+	v.Subtotal, v.Total = storefront.FormatNaira(sub), storefront.FormatNaira(o.TotalKobo)
+	switch r.Fulfilment {
+	case "pickup":
+		v.Way = "Pickup"
+		if r.PlaceName != "" {
+			v.Way = "Pickup from " + r.PlaceName
+			if r.PlaceAddress != "" {
+				v.Way += ", " + r.PlaceAddress
+			}
+		}
+	case "delivery":
+		v.Way = "Delivery"
+		if r.Zone != "" {
+			v.Way = "Delivery to " + r.Zone
+		}
+		switch {
+		case r.DeliveryKobo != nil:
+			v.Delivery = storefront.FormatNaira(*r.DeliveryKobo)
+		case freeZone(actions, r.Zone):
+			v.Delivery = "Free"
+		default:
+			v.Delivery = "Confirmed by " + d.Business
+		}
+	}
+	d.Receipt = v
+	// The total is the receipt's now, not a line of its own.
+	kept := d.Lines[:0]
+	for _, l := range d.Lines {
+		if !strings.HasPrefix(l, "Total: ") {
+			kept = append(kept, l)
+		}
+	}
+	d.Lines = kept
+	return nil
+}
+
+// kindWord is what a submission is called to the customer.
+func kindWord(kind string) string {
+	switch kind {
+	case "quote":
+		return "quote"
+	case "hire":
+		return "hire"
+	case "space":
+		return "booking"
+	case "tickets":
+		return "tickets"
+	case "class":
+		return "place"
+	}
+	return "order"
+}
+
+// freeZone: zone is one of the order form's areas, delivered free.
+func freeZone(actions []storefront.PublicAction, zone string) bool {
+	if a, ok := findAction(actions, "order"); ok && zone != "" {
+		for _, z := range a.Zones {
+			if z.Name == zone && z.FeeKobo == 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // cutoff is how close to a booking's start it may still be changed; ok is
@@ -304,7 +430,7 @@ func statusWords(d *statusData, o OrderState) {
 			d.Lines = []string{"Contact " + b + " directly if you still need an answer."}
 		default:
 			d.Headline = "Your question was sent"
-			d.Lines = []string{b + " will reply by SMS or a call."}
+			d.Lines = []string{b + " has your question and will reply by SMS or a call, to the number you gave.", "Keep this page: it says when they have answered."}
 		}
 		return
 	case "quote":
@@ -352,20 +478,34 @@ func statusWords(d *statusData, o OrderState) {
 		if o.AskedKobo > 0 {
 			pay = storefront.FormatNaira(o.AskedKobo)
 		}
+		// A deposit is said as one, with what is left (shopping plan D4).
+		deposit := o.AskedKobo > 0 && o.PaidKobo == 0 && o.AskedKobo < o.DueKobo
+		rest := ""
+		if deposit {
+			rest = "The rest, " + storefront.FormatNaira(o.DueKobo-o.AskedKobo) + " of " + storefront.FormatNaira(o.DueKobo) + ", is paid when it is ready."
+		}
 		if o.Payment == "shares" {
 			// Ordered together, each paying their share (people-chatting 5b
 			// C2): no page for the whole of it here, so no one pays it twice.
 			d.Headline = "Your order " + d.Reference + " is waiting for its shares"
 			d.Lines = []string{"Each person pays their own share from the basket in Taskiem. " + b + " gets the order once every share is paid."}
 		} else if u := payLink(o.PaymentURL); u != "" {
-			d.Headline = "Pay for your order " + d.Reference
+			d.Headline = "Pay for your " + kindWord(o.Kind) + " " + d.Reference
 			// The card page charges what it was made for: the deposit, when
 			// the order has one.
 			d.PayURL, d.PayLabel = u, "Pay "+pay
 			d.Lines = []string{d.heldLine(false), "You pay " + b + " through their payment provider. Never share a PIN or one-time code with anyone."}
+			if deposit {
+				d.PayLabel += " deposit"
+				d.Lines = append(d.Lines, rest)
+			}
 		} else if d.transferOnly() {
-			d.Headline = "Pay for your order " + d.Reference
+			d.Headline = "Pay for your " + kindWord(o.Kind) + " " + d.Reference
 			d.Lines = []string{d.heldLine(false), "Pay " + pay + " by bank transfer to the account number " + b + " gives you here."}
+			if deposit {
+				d.Lines[1] = "Pay the " + pay + " deposit by bank transfer to the account number " + b + " gives you here."
+				d.Lines = append(d.Lines, rest)
+			}
 		} else {
 			d.Headline, d.Refresh = "We have your order "+d.Reference, true
 			d.Lines = []string{"We are preparing your payment. This page will update in a moment."}

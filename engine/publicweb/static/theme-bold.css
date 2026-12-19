@@ -201,3 +201,4 @@ body:has(.pdp, .bag, .co, .op) .hero > * { max-width: 74rem; }
   .hero-shop .more { grid-area: more; justify-content: flex-end; width: auto; }
   .sf .grid { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.25rem; }
 }
+.dark .rcpt-way, .dark .rcpt-what span { color: var(--dim); }

@@ -136,6 +136,10 @@ for (const look of LOOKS) {
     // refused as too fast (C8).
     await page.locator(".co-send [type=submit]").click();
     await expect(page).toHaveURL(/\/o\//, { timeout: 10_000 });
+    // The order's page (P5): the way back to the shop. (Still being sent
+    // here, it refreshes itself, which axe counts against it; the receipt
+    // is checked in engine/publicweb.)
+    await expect(page.locator(".rcpt-back a")).toBeVisible();
 
     // Sent: the cart is empty, and going back says it was sent.
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("taskiem-cart") ?? "{}") as { o: Record<string, unknown> });

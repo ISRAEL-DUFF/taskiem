@@ -142,6 +142,19 @@ notices before it. A look's stylesheet draws them. */}}
 
 {{define "sfcontact"}}{{with .M.ChatLink}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-chat"}}Chat with us</a>{{end}}{{with .M.WhatsLink}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-whatsapp"}}WhatsApp</a>{{end}}{{with .Phone}}<a class="btn" href="tel:{{.}}">{{template "i-call"}}Call</a>{{end}}{{end}}
 
+{{/* An order's page as a receipt (shopping plan P5): what was ordered,
+     what it came to and how it is had; then the business, and back to
+     the shop. Nothing of the customer. */}}
+{{define "receipt"}}{{with .Receipt}}<section class="rcpt" aria-labelledby="rcpt-h"><h2 id="rcpt-h">What you ordered</h2>
+<ul class="rcpt-lines">{{range .Lines}}<li>{{if .Small}}<img src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="rcpt-img" aria-hidden="true"></span>{{end}}<span class="rcpt-what"><strong>{{.Qty}} × {{.Name}}</strong>{{with .Choices}}<span>{{.}}</span>{{end}}</span><span class="rcpt-amt">{{.Amount}}</span></li>
+{{end}}</ul>
+<dl class="rcpt-sums"><dt>Subtotal</dt><dd>{{.Subtotal}}</dd>{{with .Delivery}}<dt>Delivery</dt><dd>{{.}}</dd>{{end}}<dt class="rcpt-total">Total</dt><dd class="rcpt-total">{{.Total}}</dd></dl>
+{{with .Way}}<p class="rcpt-way">{{.}}</p>{{end}}</section>{{end}}{{end}}
+
+{{define "statuscontact"}}{{if or .Whats .Phone}}<section class="rcpt-contact" aria-labelledby="rcpt-c-h"><h2 id="rcpt-c-h">Questions?</h2>
+<p class="rcpt-btns">{{with .Whats}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-whatsapp"}}WhatsApp</a>{{end}}{{with .Phone}}<a class="btn" href="tel:{{.}}">{{template "i-call"}}Call</a>{{end}}</p></section>{{end}}
+{{with .Shop}}<p class="rcpt-back"><a class="btn btn-block" href="{{.}}">Back to {{$.Business}}</a></p>{{end}}{{end}}
+
 {{/* The cart's button on a wide screen, where the bar is not shown. */}}
 {{define "sfcart"}}{{if .Ordering}}<nav class="sf-cartnav" aria-label="View {{.Brand.Words.Bag}}"><a class="sf-cartpill" href="{{.Base}}/a/order" data-bag-link data-bag-show hidden>{{template "i-bag"}}<span>{{.Brand.Words.Your}}</span> <b data-bag-n></b><span class="sr"> items</span></a></nav>{{end}}{{end}}
 

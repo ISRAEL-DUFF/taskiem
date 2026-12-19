@@ -8,7 +8,7 @@
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
 <div class="dark">
 {{range .Lines}}<p>{{.}}</p>
-{{end}}{{with .PayURL}}<a class="btn btn-brand btn-block btn-big" href="{{.}}"{{if $.NewTab}} target="_blank"{{end}} rel="noopener noreferrer">{{$.PayLabel}}</a>
+{{end}}{{template "receipt" .}}{{with .PayURL}}<a class="btn btn-brand btn-block btn-big" href="{{.}}"{{if $.NewTab}} target="_blank"{{end}} rel="noopener noreferrer">{{$.PayLabel}}</a>
 <p class="hint">{{template "i-lock"}} Never share your card PIN or OTP.</p>{{end}}
 </div>
 {{with .Transfer}}{{template "ordertransfer" .}}{{end}}
@@ -21,4 +21,4 @@
 </form>
 {{end}}
 {{if .Links}}<nav class="links">{{range .Links}}<a class="btn btn-ghost btn-block" href="{{.Href}}">{{.Label}}</a> {{end}}</nav>{{end}}
-{{template "sfembeddone" .}}{{template "ffoot" .}}
+{{template "statuscontact" .}}{{template "sfembeddone" .}}{{template "ffoot" .}}

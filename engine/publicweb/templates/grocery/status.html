@@ -8,7 +8,7 @@
 {{if .CartSent}}<span hidden data-bag-clear data-cart-ref="{{.Reference}}"></span>{{end}}
 {{range .Lines}}<p>{{.}}</p>
 {{end}}</div>
-{{with .PayURL}}<p><a class="btn btn-primary btn-block btn-big" href="{{.}}"{{if $.NewTab}} target="_blank"{{end}} rel="noopener noreferrer">{{$.PayLabel}}</a></p>
+{{template "receipt" .}}{{with .PayURL}}<p><a class="btn btn-primary btn-block btn-big" href="{{.}}"{{if $.NewTab}} target="_blank"{{end}} rel="noopener noreferrer">{{$.PayLabel}}</a></p>
 <p class="hint center">{{template "i-lock"}} Never share your card PIN or OTP.</p>{{end}}
 {{with .Transfer}}{{template "ordertransfer" .}}{{end}}
 {{with .Rate}}{{template "orderrate" .}}{{end}}
@@ -20,4 +20,4 @@
 </form>
 {{end}}
 {{if .Links}}<nav class="links">{{range .Links}}<a class="btn btn-block" href="{{.Href}}">{{.Label}}</a> {{end}}</nav>{{end}}
-{{template "sfembeddone" .}}{{template "ffoot" .}}
+{{template "statuscontact" .}}{{template "sfembeddone" .}}{{template "ffoot" .}}
