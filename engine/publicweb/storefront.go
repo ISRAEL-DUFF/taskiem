@@ -315,13 +315,10 @@ func (d *storefrontData) search(q string) {
 }
 
 // cart gives a page that takes orders its cart (decision 0077): the order
-// it belongs to, and where the menu is.
+// it belongs to.
 func (d *storefrontData) cart() {
 	if d.Ordering {
-		d.BagHref, d.CartHome = d.Base+"/a/order", d.Base
-		if d.CartHome == "" {
-			d.CartHome = "/"
-		}
+		d.BagHref = d.Base + "/a/order"
 	}
 }
 

@@ -24,7 +24,7 @@
   if (!P) { var f0 = d.querySelector("form[data-cart]"); P = f0 && f0.getAttribute("action"); }
   P = P && local(P) ? P.split("?")[0] : "";
   function word(k, dflt) { return (mark && mark.getAttribute("data-cart-" + k)) || dflt; }
-  var BAG = word("word", "bag"), YOUR = word("your", "Your " + BAG), MORE = word("more", "Keep shopping"), HOME = word("home", "/");
+  var BAG = word("word", "bag"), YOUR = word("your", "Your " + BAG), MORE = word("more", "Keep shopping");
 
   // A copy of o without the keys gone says are gone.
   function without(o, gone) {
@@ -70,10 +70,15 @@
     return (p || P) + "?" + q;
   }
 
+  function bagHref() { return checkout().replace("?step=details", "?step=bag"); }
+
   // Adding: the same item with the same choices adds to its line; other
   // choices are a line of their own, <id>~2 to ~9, as the server reads them.
+  // A cart changed by hand is a new one, never the order already sent.
+  function unsent() { S.s = without(S.s, function (x) { return x === P; }); }
   function add(x) {
     var l = lines(), key = "", k, y, i;
+    unsent();
     for (i = 0; i < l.length && !key; i++) {
       y = l[i];
       if (y.id === x.id && same(y.o || {}, x.o || {})) { y.q = Math.min(y.m || 20, y.q + x.q); key = y.k; }
@@ -90,6 +95,7 @@
     return true;
   }
   function change(key, by, to) {
+    unsent();
     var l = lines().filter(function (x) {
       if (x.k !== key) return true;
       x.q = to != null ? to : Math.min(x.m || 20, x.q + by);
@@ -225,6 +231,10 @@
   function draw() {
     var l = lines(), n = count(l), on = n > 0;
     each("[data-bag-n]", function (x) { x.textContent = n; });
+    each("a[data-bag-link], a[data-cart-open]", function (x) {
+      if (!x.hasAttribute("data-href")) x.setAttribute("data-href", x.getAttribute("href"));
+      x.setAttribute("href", on ? bagHref() : x.getAttribute("data-href"));
+    });
     each("[data-bag-items]", function (x) { x.textContent = n === 1 ? "item" : "items"; });
     each("[data-bag-t]", function (x) { x.textContent = naira(total(l)); });
     each("[data-bag-show]", function (x) { x.hidden = !on; });
@@ -256,7 +266,7 @@
       draw();
       say(x.n + " is in your " + BAG);
       var pq = f.querySelector(".pdp-q input");
-      if (pq) pq.value = 1;
+      if (pq) { pq.value = 1; pq.dispatchEvent(new w.Event("input", { bubbles: true })); }
     });
   }
   each("form[data-cart]", adder);
@@ -266,12 +276,11 @@
   d.addEventListener("click", function (ev) {
     var a = ev.target.closest && ev.target.closest("a[href]");
     if (!a || !P || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
-    if (a.getAttribute("href") !== P && !a.hasAttribute("data-cart-open")) return;
-    ev.preventDefault();
-    if (count(lines())) { open(a); return; }
+    if (a.getAttribute("href") !== P && !a.hasAttribute("data-cart-open") && !a.hasAttribute("data-bag-link")) return;
     var menu = d.querySelector("main section[id^='s'], .items");
-    if (menu) menu.scrollIntoView({ behavior: "smooth" });
-    else if (local(HOME)) w.location.assign(HOME);
+    if (count(lines())) { ev.preventDefault(); open(a); return; }
+    if (menu) { ev.preventDefault(); menu.scrollIntoView({ behavior: "smooth" }); }
+    // No menu on this page: the link goes where it says, the order form.
   });
 
   // A bag or details page: the cart is what it shows. A details page whose
@@ -306,8 +315,16 @@
     if (form) each("[type=submit]", function (b) { b.classList.remove("cart-gone"); }, form);
     return false;
   }
-  if (P && d.querySelector("[data-bag-clear]") && !d.querySelector("[data-cart-ref]")) setLines([]);
-  else if (P && sync && !pageSent()) setLines(fromPage());
+  // A bag or details page drawn again (a refusal, a change) is no send.
+  if (sync && S.p) { S.p = null; save(); }
+  if (P && sync && !pageSent()) setLines(fromPage());
+  // Remove on the bag's own page takes the line out of the cart too.
+  each(".bag-remove", function (r) {
+    r.addEventListener("click", function () {
+      var row = r.closest("[data-cart-line]");
+      if (row) change(row.getAttribute("data-key"), 0, 0);
+    });
+  });
 
   // Sending: the cart waits to be emptied until the order's page shows.
   each("form[method=post][data-order]", function (f) {
@@ -322,7 +339,7 @@
     });
   });
   var sentMark = d.querySelector("[data-cart-ref]");
-  if (sentMark && S.p && S.p.at > Date.now() - DAY && local(S.p.p)) {
+  if (sentMark && S.p && S.p.at > Date.now() - 10 * 6e4 && local(S.p.p)) {
     S.s[S.p.p] = { r: sentMark.getAttribute("data-cart-ref"), h: w.location.pathname + w.location.search, g: S.p.g, at: Date.now() };
     var sent = S.p.p;
     S.o = without(S.o, function (x) { return x === sent; });

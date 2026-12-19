@@ -133,7 +133,7 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	act, hasOrder := findAction(actions, "order")
 	if hasOrder {
 		d.Pickup, d.Delivery, d.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
-		d.BagHref, d.CartHome = base+"/a/"+act.Ref(), home
+		d.BagHref = base + "/a/" + act.Ref()
 	}
 	hasBasket := hasOrder && storefront.HasWidget(storefront.EffectiveForm(act.Form, act.Kind), "basket")
 	switch {

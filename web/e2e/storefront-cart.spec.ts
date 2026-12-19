@@ -84,11 +84,15 @@ for (const look of LOOKS) {
     await page.getByRole("button", { name: "One more Puff-puff" }).click();
     await expect(page.locator("form[data-cart] .cart-step b")).toHaveText("2");
 
-    // An item's page adds with its choice, and stays.
+    // An item's page adds with its choice, and stays; its button's sum
+    // follows the quantity going back to 1.
     await page.goto(site + "/i/1");
     await page.locator("label", { hasText: "Large" }).click();
     await page.locator("form[data-cart] [type=submit]").click();
     await expect(page).toHaveURL(site + "/i/1");
+    await expect(page.locator("[data-run-total]")).toHaveText("· ₦30,000");
+    // The bag's links carry the cart: opened in a new tab, it is all there.
+    expect(await page.locator("a[data-bag-link]").first().getAttribute("href")).toMatch(/step=bag.*q\.2=2/);
     await page.getByRole("button", { name: /^View / }).click();
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();
@@ -120,6 +124,10 @@ for (const look of LOOKS) {
     await expect(page.getByText(/^Already sent: /)).toBeVisible();
     await page.goto(site + "/");
     await expect(page.locator("a.sticky [data-bag-show]").first()).toBeHidden();
+    // Adding again is a new order: the sent one no longer holds Send back.
+    await page.getByRole("button", { name: /^Add( to bag)? Puff-puff$/ }).click();
+    expect(await page.evaluate(() => (JSON.parse(localStorage.getItem("taskiem-cart") ?? "{}") as { s: Record<string, unknown> }).s["/a/order"])).toBeUndefined();
+    await page.getByRole("button", { name: "One fewer Puff-puff" }).click();
 
     // A wide screen (plan P2): the cart in the header, no bar; nothing
     // wider than the page at a tablet's or a desktop's width.
