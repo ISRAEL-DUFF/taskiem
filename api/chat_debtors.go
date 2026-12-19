@@ -71,6 +71,11 @@ type chatDebt struct {
 	// Days are the credit terms chosen (0: no fixed time) for terms.
 	Days  int    `json:"days,omitempty"`
 	Nonce string `json:"nonce,omitempty"`
+	// Link is the linked business the customer is (or whose private record
+	// it is), and Invoiceable whether it buys from this one, so may be sent
+	// an invoice instead of a private debt.
+	Link        string `json:"link,omitempty"`
+	Invoiceable bool   `json:"invoiceable,omitempty"`
 }
 
 // use makes f the customer the conversation is about.
@@ -365,8 +370,22 @@ func (s *Server) pickList(ctx context.Context, c *chat, found []invoicing.BookCu
 				return err
 			}
 			line := fmt.Sprintf("%d. %s", i+1, whatsapp.SafeText(f.Name))
+			// Where one not yet in the book was found, to tell two of a
+			// name apart.
+			var from []string
+			switch {
+			case strings.HasPrefix(f.Key, whoLinkPrefix):
+				from = append(from, c.t("wa.debt.from_link"))
+			case strings.HasPrefix(f.Key, whoChatPrefix):
+				from = append(from, c.t("wa.debt.from_chat"))
+			case strings.HasPrefix(f.Key, whoSavedPrefix):
+				from = append(from, c.t("wa.debt.from_saved"))
+			}
 			if f.Phone != "" {
-				line += " (" + whatsapp.MaskValue("phone", f.Phone) + ")"
+				from = append(from, whatsapp.MaskValue("phone", f.Phone))
+			}
+			if len(from) > 0 {
+				line += " (" + strings.Join(from, ", ") + ")"
 			}
 			lines = append(lines, line+": "+c.t("wa.debt.owes_short", "amount", invoicing.Naira(due)))
 		}
@@ -390,7 +409,7 @@ func (s *Server) waOwes(ctx context.Context, c *chat, name string, kobo int64, d
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
 	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(name), " "), AmountKobo: kobo, Description: strings.TrimSpace(desc)}
-	found, best, err := s.waFindDebtor(ctx, c, d.Name)
+	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err
 	}
@@ -467,6 +486,9 @@ func termsWords(c *chat, days int) string {
 // due, and what they will owe in all.
 func (s *Server) waOwesConfirm(ctx context.Context, c *chat, d *chatDebt, st invoicing.Settings) error {
 	d.Phase, d.Nonce = "confirm", uuid.NewString()
+	if err := s.debtLink(ctx, c, d); err != nil {
+		return err
+	}
 	var before, credit int64
 	if d.Key != "" || d.Phone != nil {
 		if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
@@ -503,8 +525,17 @@ func (s *Server) waOwesConfirm(ctx context.Context, c *chat, d *chatDebt, st inv
 	} else if on := invoicing.CreditDue(st, time.Now()); on != "" {
 		due = c.t("wa.debt.due_on", "date", humanDate(on))
 	}
+	total := invoicing.Naira(before + d.AmountKobo - min(credit, d.AmountKobo))
+	switch {
+	case d.Link != "" && d.Invoiceable:
+		return c.say(ctx, s, c.t("wa.debt.confirm_owes_linked", "name", whatsapp.SafeText(d.Name), "amount", invoicing.Naira(d.AmountKobo), "due", due,
+			"total", total), tableYesButtons(c)...)
+	case d.Link != "":
+		return c.say(ctx, s, c.t("wa.debt.confirm_owes_private", "name", whatsapp.SafeText(d.Name), "amount", invoicing.Naira(d.AmountKobo), "due", due,
+			"total", total), tableYesButtons(c)...)
+	}
 	return c.say(ctx, s, c.t("wa.debt.confirm_owes", "name", whatsapp.SafeText(d.Name), "amount", invoicing.Naira(d.AmountKobo), "due", due,
-		"total", invoicing.Naira(before+d.AmountKobo-min(credit, d.AmountKobo))), tableYesButtons(c)...)
+		"total", total), tableYesButtons(c)...)
 }
 
 // humanDate is a date as a message shows it: 13 Nov 2026.
@@ -547,6 +578,12 @@ func (s *Server) waOwesNow(ctx context.Context, c *chat, d *chatDebt) error {
 				phone, _ = v.(string)
 			}
 			if cust, err = s.Invoices.NewBookCustomer(ctx, tx, c.tenant.ID, d.Name, phone, c.p.Actor()); err != nil {
+				return err
+			}
+		} else if isWhoRef(d.Key) {
+			// Someone who chatted, a saved person or a linked business: in
+			// the book from now on (a linked business's record private).
+			if cust, err = s.whoBook(ctx, tx, c.tenant.ID, d.Key, c.p.Actor()); err != nil {
 				return err
 			}
 		} else if strings.HasPrefix(d.Key, invoicing.SentRefPrefix) {
@@ -594,7 +631,7 @@ func (s *Server) waCustomerPaid(ctx context.Context, c *chat, name string, kobo 
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
 	d := &chatDebt{Op: "paid", Name: strings.Join(strings.Fields(name), " "), AmountKobo: kobo, How: how}
-	found, best, err := s.waFindDebtor(ctx, c, d.Name)
+	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err
 	}
@@ -674,6 +711,9 @@ func (s *Server) waPaidAccount(ctx context.Context, c *chat, d *chatDebt) error 
 // waPaidConfirm reads the payment back: what they owe after it, and what
 // will be kept as their credit.
 func (s *Server) waPaidConfirm(ctx context.Context, c *chat, d *chatDebt) error {
+	if err := s.debtLink(ctx, c, d); err != nil {
+		return err
+	}
 	var owed int64
 	if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		var err error
@@ -695,6 +735,10 @@ func (s *Server) waPaidConfirm(ctx context.Context, c *chat, d *chatDebt) error 
 	if extra := d.AmountKobo - owed; extra > 0 {
 		msg += "\n" + c.t("wa.debt.extra_credit", "amount", invoicing.Naira(extra))
 	}
+	if d.Link != "" {
+		// Their Taskiem invoices are theirs to pay from their bills.
+		msg += "\n" + c.t("wa.debt.paid_private", "name", whatsapp.SafeText(d.Name))
+	}
 	return c.say(ctx, s, msg, tableYesButtons(c)...)
 }
 
@@ -705,6 +749,14 @@ func (s *Server) waPaidConfirm(ctx context.Context, c *chat, d *chatDebt) error 
 func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	var paid debtPaid
 	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
+		if isWhoRef(d.Key) {
+			// Paid by someone not yet in the book: in it from now on.
+			cust, err := s.whoBook(ctx, tx, c.tenant.ID, d.Key, c.p.Actor())
+			if err != nil {
+				return err
+			}
+			d.use(cust)
+		}
 		var err error
 		paid, err = s.recordDebtPayment(ctx, tx, c.tenant.ID, debtPayment{Customer: d.Customer, Name: d.Name, AmountKobo: d.AmountKobo, How: d.How,
 			Channel: d.Channel, Key: "chat:" + d.Nonce, By: c.p.Actor(), Reason: "recorded in chat"})
@@ -818,7 +870,7 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 		switch {
 		case ok && n >= 1 && n <= len(d.Pick):
 			if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-				cust, err := s.Invoices.BookCustomerByRef(ctx, tx, c.tenant.ID, d.Pick[n-1])
+				cust, err := s.whoByRef(ctx, tx, c.tenant.ID, d.Pick[n-1])
 				d.use(cust)
 				return err
 			}); err != nil {
@@ -932,6 +984,10 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 		case "no", "n":
 			_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 			return c.say(ctx, s, c.t("wa.debt.not_recorded"))
+		case "invoice", "invoice them", "bill", "bill them":
+			if d.Op == "owes" && d.Link != "" && d.Invoiceable {
+				return s.waDebtToInvoice(ctx, c, d)
+			}
 		}
 		return c.say(ctx, s, c.t("wa.rows.reminder"), tableYesButtons(c)...)
 	}

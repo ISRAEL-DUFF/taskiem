@@ -43,6 +43,12 @@ type Debtor struct {
 	// DueSoon is a due date within dueSoonDays, not past.
 	DueSoon    bool  `json:"due_soon"`
 	CreditKobo int64 `json:"credit_kobo"`
+	// From is where a search found someone not yet in the book or on an
+	// invoice: link (a linked business), chat (a customer who chatted) or
+	// saved (a saved person or account); their CustomerID is then a ref
+	// (link:…, chat:…, saved:…) a payment to them takes, making them a
+	// customer of the book (a linked business's record private).
+	From string `json:"from,omitempty"`
 }
 
 // Debtors lists every customer who owes, late first (the latest first),

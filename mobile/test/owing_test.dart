@@ -180,6 +180,11 @@ void main() {
     expect(owesLine(s, _now), 'Owes ₦6,500 · 1 debt · 38 days late');
     expect(lateWords(v, _now), 'due tomorrow');
     expect(owesLine(Debtor.fromJson(_debtors[2]), _now), 'Owes ₦21,700 · 2 debts');
+    // Found outside the book: where.
+    for (final (from, words) in [('link', 'A linked business'), ('chat', 'Chatted with you'), ('saved', 'Saved')]) {
+      final d = Debtor.fromJson({..._debtors[2], 'customer_id': '$from:x', 'from': from, 'owed_kobo': 0, 'open': 0});
+      expect(owesLine(d, _now), words);
+    }
     expect(dueDay('2026-12-18', _now), 'tomorrow');
     expect(dueDay('2026-12-22', _now), 'Tue');
     expect(dueDay('2026-11-09', _now), '9 Nov');

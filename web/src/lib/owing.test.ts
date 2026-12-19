@@ -15,6 +15,10 @@ describe("who owes you", () => {
     expect(rowLine(soon, now)).toBe("2 debts · due tomorrow");
     expect(owesLine(d({ owed_kobo: 2_170_000, open: 2 }), now)).toBe("Owes ₦21,700 · 2 debts");
     expect(owesLine(d({ credit_kobo: 20_000 }), now)).toBe("Owes nothing · ₦200 credit");
+    // Found outside the book: where.
+    expect(owesLine(d({ from: "link" }), now)).toBe("A linked business");
+    expect(owesLine(d({ from: "chat" }), now)).toBe("Chatted with you");
+    expect(owesLine(d({ from: "saved" }), now)).toBe("Saved");
   });
   it("says due dates as people do", () => {
     expect(dueDay("2026-12-17", now)).toBe("today");

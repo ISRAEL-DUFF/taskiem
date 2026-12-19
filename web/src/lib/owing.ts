@@ -18,6 +18,8 @@ export interface Debtor {
   due_soon: boolean;
   credit_kobo: number;
   score?: number;
+  /** In a search, found outside the book: a linked business, a customer who chatted, or someone saved; customer_id is then a ref a payment takes. */
+  from?: "link" | "chat" | "saved";
 }
 
 export interface DebtorsList {
@@ -113,7 +115,11 @@ export function lateWords(d: Debtor, now: Date = new Date()): string {
 }
 
 /** "Owes ₦55,000 · 1 debt", then how late. */
+const FROM_WORDS = { link: "A linked business", chat: "Chatted with you", saved: "Saved" } as const;
+
 export function owesLine(d: Debtor, now: Date = new Date()): string {
+  // Found outside the book: where, as the chat's pick says it.
+  if (d.from) return FROM_WORDS[d.from];
   if (d.owed_kobo <= 0) return d.credit_kobo > 0 ? `Owes nothing · ${naira(d.credit_kobo)} credit` : "Owes nothing";
   const late = lateWords(d, now);
   return [`Owes ${naira(d.owed_kobo)}`, debtsWords(d.open), late].filter(Boolean).join(" · ");

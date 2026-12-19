@@ -71,6 +71,14 @@ String dueDay(String on, DateTime now) {
 /// What a customer owes, in a picker's or a sheet's line: "Owes ₦55,000 ·
 /// 1 debt", then how late.
 String owesLine(Debtor d, DateTime now) {
+  // Found outside the book: where, as the chat's pick says it.
+  final from = switch (d.from) {
+    'link' => 'A linked business',
+    'chat' => 'Chatted with you',
+    'saved' => 'Saved',
+    _ => null,
+  };
+  if (from != null) return from;
   if (d.owedKobo <= 0) return d.creditKobo > 0 ? 'Owes nothing · ${naira(d.creditKobo)} credit' : 'Owes nothing';
   final late = lateWords(d, now);
   return ['Owes ${naira(d.owedKobo)}', debtsWords(d.open), if (late.isNotEmpty) late].join(' · ');

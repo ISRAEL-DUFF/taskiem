@@ -527,7 +527,7 @@
     "invoice.bank_account.changed.body": {
       "text": "Customers now pay into {account}. If none of your owners did this, change it back and check who can sign in.",
       "reviewed": true,
-      "context": "Notice body; {account} is the bank and the account's last four digits, e.g. GTBank \u2022\u20226789"
+      "context": "Notice body; {account} is the bank and the account's last four digits, e.g. GTBank ••6789"
     },
     "invoice.bank_account.removed.title": {
       "text": "Your bank account for payments was taken off",
@@ -13608,6 +13608,36 @@
       "text": "Your shop still shows the old price. It will update within 15 minutes.",
       "reviewed": true,
       "context": "After a price change saved that could not reach the shop yet"
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Record that {name} owes {amount}? {due}\n{name} will owe {total} in all. Only your business sees this: {name} is not told.\n\nReply *yes*, *invoice* to send {name} an invoice into their bills instead, or *cancel*.",
+      "reviewed": true,
+      "context": "a private debt of a linked business read back for yes, with the choice to invoice it instead"
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Record that {name} owes {amount}? {due}\n{name} will owe {total} in all. Only your business sees this: {name} is not told.\n\nReply *yes* or *cancel*.",
+      "reviewed": true,
+      "context": "a private debt of a linked business that buys nothing from this one, read back for yes"
+    },
+    "wa.debt.paid_private": {
+      "text": "This is your own record of {name}. Their invoices on Taskiem are not changed: they pay those from their bills.",
+      "reviewed": true,
+      "context": "under a payment read back for a linked business: it counts on the private record only"
+    },
+    "wa.debt.from_link": {
+      "text": "a linked business",
+      "reviewed": true,
+      "context": "in a pick list, after a name: it is a business linked with this one"
+    },
+    "wa.debt.from_chat": {
+      "text": "chatted with you",
+      "reviewed": true,
+      "context": "in a pick list, after a name: a customer who chatted with the business"
+    },
+    "wa.debt.from_saved": {
+      "text": "saved",
+      "reviewed": true,
+      "context": "in a pick list, after a name: someone the business saved"
     }
   }
 }
