@@ -11809,6 +11809,30 @@
     "wa.shop.price_late": {
       "text": "Ṣọ́ọ̀bù rẹ ṣì ń fi iye àtijọ́ hàn. Yóò yípadà láàrin ìṣẹ́jú 15.",
       "reviewed": false
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Ṣé kí a kọ ọ́ pé {name} jẹ {amount}? {due}\n{name} yóò jẹ {total} lápapọ̀. Iṣẹ́ yín nìkan ló máa rí èyí: a kò ní sọ fún {name}.\n\nẸ dáhùn *yes*, *invoice* láti fi invoice ránṣẹ́ sí àwọn bills {name} dípò, tàbí *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Ṣé kí a kọ ọ́ pé {name} jẹ {amount}? {due}\n{name} yóò jẹ {total} lápapọ̀. Iṣẹ́ yín nìkan ló máa rí èyí: a kò ní sọ fún {name}.\n\nẸ dáhùn *yes* tàbí *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.paid_private": {
+      "text": "Àkọsílẹ̀ tiyín nípa {name} nìyí. Àwọn invoice wọn lórí Taskiem kò yí padà: wọ́n ń san wọ́n láti inú bills wọn.",
+      "reviewed": false
+    },
+    "wa.debt.from_link": {
+      "text": "iṣẹ́ tí ẹ so pọ̀",
+      "reviewed": false
+    },
+    "wa.debt.from_chat": {
+      "text": "ti bá yín sọ̀rọ̀",
+      "reviewed": false
+    },
+    "wa.debt.from_saved": {
+      "text": "tí ẹ fi pamọ́",
+      "reviewed": false
     }
   }
 }

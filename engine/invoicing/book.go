@@ -232,6 +232,69 @@ func (s *Invoices) BookCustomerByCustomer(ctx context.Context, tx pgx.Tx, tenant
 	return s.bookByCustomer(ctx, tx, tenant, customerID)
 }
 
+// BookCustomerByLink is the book's private record of a linked business
+// (a debt recorded against it in the chat, never sent to it):
+// ErrNotFound when none was made.
+func (s *Invoices) BookCustomerByLink(ctx context.Context, tx pgx.Tx, tenant, business uuid.UUID) (BookCustomer, error) {
+	c, err := s.scanBook(ctx, tx, tenant, tx.QueryRow(ctx, `SELECT `+bookCols+` FROM invoice_customers
+		WHERE tenant_id = $1 AND link_business = $2 AND merged_into IS NULL`, tenant, business))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return BookCustomer{}, ErrNotFound
+	}
+	return c, err
+}
+
+// LinkBookCustomer is the book's private record of a linked business,
+// made under its name the first time: a customer of the book with no
+// phone, whose debts are the business's own notes, never an invoice the
+// other business sees.
+func (s *Invoices) LinkBookCustomer(ctx context.Context, tx pgx.Tx, tenant, business uuid.UUID, name, by string) (BookCustomer, error) {
+	if c, err := s.BookCustomerByLink(ctx, tx, tenant, business); err == nil || !errors.Is(err, ErrNotFound) {
+		return c, err
+	}
+	c, err := s.NewBookCustomer(ctx, tx, tenant, name, "", by)
+	if err != nil {
+		return c, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE invoice_customers SET link_business = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, c.ID, business)
+	return c, err
+}
+
+// LinkOfBook is the linked business a book record stands for, if any.
+func (s *Invoices) LinkOfBook(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, key string) (uuid.UUID, bool, error) {
+	if !strings.HasPrefix(key, BookKeyPrefix) {
+		return uuid.Nil, false, nil
+	}
+	id, err := uuid.Parse(strings.TrimPrefix(key, BookKeyPrefix))
+	if err != nil {
+		return uuid.Nil, false, ErrNotFound
+	}
+	var b *uuid.UUID
+	err = tx.QueryRow(ctx, `SELECT link_business FROM invoice_customers WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&b)
+	if errors.Is(err, pgx.ErrNoRows) || b == nil {
+		return uuid.Nil, false, nil
+	}
+	return *b, err == nil, err
+}
+
+// LinkedBooks are the linked businesses the book keeps a private record
+// of, each with that record's key.
+func (s *Invoices) LinkedBooks(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[uuid.UUID]string, error) {
+	rows, err := tx.Query(ctx, `SELECT link_business, id FROM invoice_customers WHERE tenant_id = $1 AND link_business IS NOT NULL AND merged_into IS NULL`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]string{}
+	for rows.Next() {
+		var b, id uuid.UUID
+		if err := rows.Scan(&b, &id); err != nil {
+			return nil, err
+		}
+		out[b] = BookKeyPrefix + id.String()
+	}
+	return out, rows.Err()
+}
+
 // BookNames are the names the book keeps for customer ids (phones'
 // subjects), read at once: only the name is opened. One not in the book,
 // or erased, is not in the answer.

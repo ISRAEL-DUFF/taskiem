@@ -152,9 +152,22 @@ func (s *Server) shopOrderPaidCash(ctx context.Context, c *chat, sh *chatShop) e
 	if sh.PriceKobo == nil {
 		return nil
 	}
+	// Checked again on Yes: rights may have changed since it was asked.
+	if c.p.Environment != "" {
+		return c.say(ctx, s, c.t("wa.order_paid.denied", "org", c.tenant.Name))
+	}
 	amount := *sh.PriceKobo
 	var counted storefront.Counted
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		// Only an order of the person's places, as on every road to one.
+		o, err := s.Orders.GetOrder(ctx, tx, c.tenant.ID, sh.Reference)
+		if err != nil {
+			return err
+		}
+		place := o.PlaceID
+		if err := orderInMyPlacesTx(ctx, tx, c.p, &place); err != nil {
+			return err
+		}
 		entry, _, err := s.moneyLog().RecordTx(ctx, tx, c.tenant.ID, moneylog.Entry{Direction: "in", Kind: "cash", Status: "settled", Channel: "cash",
 			Reference: orderCashRef(sh.Reference, sh.Nonce), AmountKobo: &amount, Source: "entered", Description: "Cash for order " + sh.Reference,
 			EnteredBy: c.p.Actor()})
@@ -174,6 +187,9 @@ func (s *Server) shopOrderPaidCash(ctx context.Context, c *chat, sh *chatShop) e
 	})
 	if errors.Is(err, storefront.ErrDecision) {
 		return c.say(ctx, s, c.t("wa.order_paid.changed", "ref", sh.Reference))
+	}
+	if errors.Is(err, storefront.ErrNoOrder) || errors.Is(err, errNotYourPlace) {
+		return c.say(ctx, s, c.t("wa.shop.no_order", "ref", sh.Reference))
 	}
 	if err != nil {
 		return err

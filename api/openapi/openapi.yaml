@@ -74726,6 +74726,10 @@ components:
         score:
           type: integer
           description: In a search, how well the name matches what was typed (100 the name itself)
+        from:
+          type: string
+          enum: [link, chat, saved]
+          description: "In a search, someone found outside the book and invoices: a linked business, a customer who chatted, or a saved person or account. customer_id is then a ref (link:…, chat:…, saved:…) that a payment takes, making them a customer of the book; a linked business's record is private, never an invoice it sees."
     DebtPaymentIn:
       type: object
       required: [customer_id, amount_kobo]

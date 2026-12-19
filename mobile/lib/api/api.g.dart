@@ -32862,7 +32862,7 @@ class ListDebtorsResponse {
 
 /// A customer who owes, as Who owes you shows them
 class Debtor {
-  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, required this.name, this.oldestDue, required this.open, required this.owedKobo, this.phone, this.score});
+  const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, this.from, required this.name, this.oldestDue, required this.open, required this.owedKobo, this.phone, this.score});
 
   /// Their record in the book `(book:<id>),` when it keeps one
   final String? book;
@@ -32874,6 +32874,12 @@ class Debtor {
   /// The oldest is due within three days, not past
   final bool dueSoon;
   final String? email;
+  /// In a search, someone found outside the book and invoices: a linked
+  /// business, a customer who chatted, or a saved person or account.
+  /// customer_id is then a ref (link:…, chat:…, saved:…) that a payment
+  /// takes, making them a customer of the book; a linked business's record is
+  /// private, never an invoice it sees.
+  final String? from;
   final String name;
   final String? oldestDue;
   /// How many open invoices and notebook debts
@@ -32891,6 +32897,7 @@ class Debtor {
         daysLate: (j['days_late'] as num).toInt(),
         dueSoon: j['due_soon'] as bool,
         email: j['email'] == null ? null : j['email'] as String,
+        from: j['from'] == null ? null : j['from'] as String,
         name: j['name'] as String,
         oldestDue: j['oldest_due'] == null ? null : j['oldest_due'] as String,
         open: (j['open'] as num).toInt(),
@@ -32906,6 +32913,7 @@ class Debtor {
         'days_late': daysLate,
         'due_soon': dueSoon,
         'email': ?email,
+        'from': ?from,
         'name': name,
         'oldest_due': ?oldestDue,
         'open': open,

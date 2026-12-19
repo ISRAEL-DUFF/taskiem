@@ -12058,6 +12058,31 @@
     "wa.shop.price_late": {
       "text": "Your shop still dey show the old price. E go change inside 15 minutes.",
       "reviewed": false
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Na only your business go see am: {name} no go know.\n\nReply *yes*, *invoice* make we send {name} invoice for dem bills instead, or *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Na only your business go see am: {name} no go know.\n\nReply *yes* or *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.paid_private": {
+      "text": "Na your own record of {name} be dis. Dem invoices for Taskiem no change: dem dey pay those ones from dem bills.",
+      "reviewed": false
+    },
+    "wa.debt.from_link": {
+      "text": "business wey una link",
+      "reviewed": false
+    },
+    "wa.debt.from_chat": {
+      "text": "don chat with you",
+      "reviewed": false
+    },
+    "wa.debt.from_saved": {
+      "text": "saved",
+      "reviewed": false,
+      "same": true
     }
   }
 }

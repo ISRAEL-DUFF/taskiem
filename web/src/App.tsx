@@ -145,6 +145,7 @@ import { SchoolAccountsPage } from "./pages/SchoolAccounts";
 import { SchoolPaymentsPage } from "./pages/SchoolPayments";
 import { SchoolReceiptsPage } from "./pages/SchoolReceipts";
 import { SchoolDebtorsPage } from "./pages/SchoolDebtors";
+import { WhoOwesPage } from "./pages/WhoOwes";
 import {
   GateHome,
   SchoolClearancePage,
@@ -1103,6 +1104,7 @@ function SignedIn() {
                       element={<MoneyTransaction />}
                     />
                     <Route path="/money/fees" element={<MoneyFees />} />
+                    <Route path="/money/owed" element={<WhoOwesPage />} />
                     <Route path="/payments" element={<PaymentsPage />} />
                     <Route path="/payments/several" element={<PayListPage />} />
                     <Route

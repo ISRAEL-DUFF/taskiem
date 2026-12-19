@@ -16,9 +16,11 @@ import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
-import '../kit/look.dart' show TkCallout, TkFace, tkFigure;
+import '../kit/list.dart' show TkLoading, TkSearchBox;
+import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkFace, tkFigure;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
+import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -71,6 +73,14 @@ String dueDay(String on, DateTime now) {
 /// What a customer owes, in a picker's or a sheet's line: "Owes ₦55,000 ·
 /// 1 debt", then how late.
 String owesLine(Debtor d, DateTime now) {
+  // Found outside the book: where, as the chat's pick says it.
+  final from = switch (d.from) {
+    'link' => 'A linked business',
+    'chat' => 'Chatted with you',
+    'saved' => 'Saved',
+    _ => null,
+  };
+  if (from != null) return from;
   if (d.owedKobo <= 0) return d.creditKobo > 0 ? 'Owes nothing · ${naira(d.creditKobo)} credit' : 'Owes nothing';
   final late = lateWords(d, now);
   return ['Owes ${naira(d.owedKobo)}', debtsWords(d.open), if (late.isNotEmpty) late].join(' · ');
@@ -582,10 +592,15 @@ class DebtorsCardData {
   }
 }
 
-/// The card's shell, as the Taskiem chat's other cards (alertCardLook).
-Widget _cardShell(BuildContext context, {required String label, required List<Widget> children}) {
+/// The card's shell, as the Taskiem chat's other cards (alertCardLook);
+/// with [onClose], a grey ✕ in its top right corner.
+Widget _cardShell(BuildContext context, {required String label, required List<Widget> children, VoidCallback? onClose}) {
   final t = TkTheme.tokens(context);
   final dark = TkTheme.of(context).mode == TkMode.dark;
+  final body = Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  );
   return Align(
     alignment: Alignment.centerLeft,
     child: Container(
@@ -595,13 +610,42 @@ Widget _cardShell(BuildContext context, {required String label, required List<Wi
         container: true,
         label: label,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           decoration: alertCardLook(t, dark),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          child: onClose == null
+              ? body
+              : Stack(
+                  children: [
+                    body,
+                    Positioned(top: 0, right: 0, child: _CloseButton(onTap: onClose)),
+                  ],
+                ),
         ),
       ),
     ),
   );
+}
+
+/// The card's ✕: grey, 48 px to a finger.
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  // Its own node: the card's words are merged into the card.
+  Widget build(BuildContext context) => MergeSemantics(child: Semantics(
+    button: true,
+    label: 'Close Who owes you',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: TkPress(
+      onTap: onTap,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: Center(child: TkIcon('b-x', size: 20, stroke: 2, color: TkTheme.tokens(context).muted)),
+      ),
+    ),
+  ));
 }
 
 Widget _buttons(List<Widget> two) => Padding(
@@ -615,14 +659,74 @@ Widget _buttons(List<Widget> two) => Padding(
   ),
 );
 
-/// Who owes you, as a card: the total, a row each, late first; two who may
-/// be one, to merge; Remind all and Record payment. The list is read live,
-/// so it is right whenever the chat is read.
+/// "48 customers · 12 late".
+String debtorsCountWords(int count, int late) => [count == 1 ? '1 customer' : '$count customers', if (late > 0) '$late late'].join(' · ');
+
+/// The Who owes you cards closed on this phone, by message id: kept in the
+/// phone's own store (the signed-in business's), and in memory where the
+/// phone keeps none (a test, the web preview).
+final _closedDebtors = <String>{};
+const _closedKey = 'debtors_closed';
+
+bool debtorsClosed(Auth auth, String id) {
+  try {
+    final kept = auth.local?.read(_closedKey);
+    if (kept is List && kept.contains(id)) return true;
+  } on Object {
+    // Read from memory alone.
+  }
+  return _closedDebtors.contains(id);
+}
+
+void _keepClosed(Auth auth, String id, bool closed) {
+  closed ? _closedDebtors.add(id) : _closedDebtors.remove(id);
+  try {
+    final kept = auth.local?.read(_closedKey);
+    final ids = [
+      if (kept is List) ...kept.whereType<String>().where((x) => x != id),
+      if (closed) id,
+    ];
+    // The last 100 are enough: an old card is far up the chat.
+    auth.local?.write(_closedKey, ids.length > 100 ? ids.sublist(ids.length - 100) : ids);
+  } on Object {
+    // Kept in memory alone.
+  }
+}
+
+/// Remind all, asked first: each customer who owes gets what they owe and
+/// a way to pay (the card's and the page's button).
+Future<void> remindAllDebtors(BuildContext context, Auth auth, int n, {ValueChanged<bool>? busy}) async {
+  final sure = await askSure(context, title: 'Send to $n customers?', body: 'Each gets what they owe and a way to pay.', ok: 'Send');
+  if (!sure || !context.mounted) return;
+  busy?.call(true);
+  try {
+    final r = await auth.api.remindDebtors(body: const RemindDebtorsRequest(all: true), idempotencyKey: 'remind-${uuid4()}');
+    if (!context.mounted) return;
+    final missed = r.reminded.length - r.sent;
+    showTkToast(context, r.sent == 0 ? 'Nothing went: no one could be reached' : (missed > 0 ? 'Sent to ${r.sent}; $missed could not be reached' : 'Sent to ${r.sent}'), error: r.sent == 0);
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, errorWords(e), error: true);
+  } finally {
+    busy?.call(false);
+  }
+}
+
+/// Who owes you, as a card: the total, the first four (late first, then
+/// the biggest), See all for the rest on its own page; two who may be one,
+/// to merge; Remind all and Record payment. The list is read live, so it is
+/// right whenever the chat is read. ✕ folds it to one line where it was
+/// (remembered on the phone), Show opens it again.
 class DebtorsChatCard extends StatefulWidget {
-  const DebtorsChatCard({super.key, required this.auth, required this.card, this.now});
+  const DebtorsChatCard({super.key, required this.auth, required this.id, required this.card, this.now});
   final Auth auth;
+
+  /// The message it is: what a closed card is remembered by.
+  final String id;
   final DebtorsCardData card;
   final DateTime Function()? now;
+
+  /// Rows on the card; the rest are on the page.
+  static const rows = 4;
 
   @override
   State<DebtorsChatCard> createState() => _DebtorsChatCardState();
@@ -631,7 +735,7 @@ class DebtorsChatCard extends StatefulWidget {
 class _DebtorsChatCardState extends State<DebtorsChatCard> {
   ListDebtorsResponse? _list;
   bool _busy = false;
-  bool _all = false;
+  late bool _closed = debtorsClosed(widget.auth, widget.id);
 
   @override
   void initState() {
@@ -655,21 +759,18 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
     }
   }
 
-  Future<void> _remindAll(int n) async {
-    final sure = await askSure(context, title: 'Send to $n customers?', body: 'Each gets what they owe and a way to pay.', ok: 'Send');
-    if (!sure || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final r = await widget.auth.api.remindDebtors(body: const RemindDebtorsRequest(all: true), idempotencyKey: 'remind-${uuid4()}');
-      if (!mounted) return;
-      final missed = r.reminded.length - r.sent;
-      showTkToast(context, r.sent == 0 ? 'Nothing went: no one could be reached' : (missed > 0 ? 'Sent to ${r.sent}; $missed could not be reached' : 'Sent to ${r.sent}'), error: r.sent == 0);
-    } on Object catch (e) {
-      if (mounted) showTkToast(context, errorWords(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  void _close(bool closed) {
+    _keepClosed(widget.auth, widget.id, closed);
+    setState(() => _closed = closed);
   }
+
+  void _seeAll() => unawaited(
+    Navigator.of(context).push(
+      TkRoute<void>(
+        pageBuilder: (_, _, _) => WhoOwesPage(auth: widget.auth, initial: _list, now: widget.now),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -682,35 +783,57 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
     final count = l == null ? widget.card.count : list.length;
     final late = list.where((d) => d.daysLate > 0).length;
     final may = widget.auth.can('invoice.manage');
-    final shown = _all ? list : list.take(6).toList();
+    final shown = list.take(DebtorsChatCard.rows).toList();
     final merge = l != null && l.canMerge ? l.merges.firstOrNull : null;
+    final nobody = (l != null && list.isEmpty) || (l == null && count == 0);
+    if (_closed) {
+      return _DebtorsClosed(
+        words: nobody ? 'Who owes you · nobody' : 'Who owes you · ${naira(total)} · ${count == 1 ? '1 customer' : '$count customers'}',
+        onShow: () => _close(false),
+      );
+    }
     if (l != null && list.isEmpty) {
       return _cardShell(
         context,
         label: 'Who owes you: nobody',
+        onClose: () => _close(true),
         children: [
-          Text('Who owes you', style: tkText(size: 13, weight: 500, color: t.muted)),
+          Padding(
+            padding: const EdgeInsets.only(right: 36),
+            child: Text('Who owes you', style: tkText(size: 13, weight: 500, color: t.muted)),
+          ),
           const SizedBox(height: 4),
-          Text('Nobody owes you anything now.', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
+          Padding(
+            padding: const EdgeInsets.only(right: 24),
+            child: Text('Nobody owes you anything now.', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
+          ),
         ],
       );
     }
     return _cardShell(
       context,
       label: 'Who owes you: ${naira(total)}',
+      onClose: () => _close(true),
       children: [
-        Text('Who owes you', style: tkText(size: 13, weight: 500, color: t.muted)),
+        Padding(
+          padding: const EdgeInsets.only(right: 36),
+          child: Text('Who owes you', style: tkText(size: 13, weight: 500, color: t.muted)),
+        ),
         const SizedBox(height: 2),
-        Text(naira(total), style: tkFigure(context)),
+        Padding(
+          padding: const EdgeInsets.only(right: 24),
+          child: Text(naira(total), style: tkFigure(context)),
+        ),
         const SizedBox(height: 2),
-        Text([count == 1 ? '1 customer' : '$count customers', if (late > 0) '$late late'].join(' · '), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+        Text(debtorsCountWords(count, late), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
         const SizedBox(height: 4),
         for (final d in shown) debtorRow(context, d, amount: true, now: now, onTap: () => unawaited(openCustomerOwing(context, widget.auth, d))),
         if (list.length > shown.length)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: TapArea(
-              child: TkLink(label: 'Show all ${list.length}', bold: true, onTap: () => setState(() => _all = true)),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TkLink(label: 'See all ${list.length}', bold: true, onTap: _seeAll),
             ),
           ),
         if (merge != null)
@@ -734,12 +857,260 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
         if (may)
           _buttons([
             TapArea(
-              child: AlertPill(label: 'Remind all', named: 'Who owes you', kind: 'soft', height: 44, onTap: _busy || list.isEmpty ? null : () => unawaited(_remindAll(list.length))),
+              child: AlertPill(
+                label: 'Remind all',
+                named: 'Who owes you',
+                kind: 'soft',
+                height: 44,
+                onTap: _busy || list.isEmpty ? null : () => unawaited(remindAllDebtors(context, widget.auth, list.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
+              ),
             ),
             TapArea(
               child: AlertPill(label: 'Record payment', named: 'Who owes you', height: 44, onTap: () => unawaited(openSomeonePaid(context, widget.auth, inChat: true))),
             ),
           ]),
+      ],
+    );
+  }
+}
+
+/// A closed Who owes you card: one line where it was, as the chat's
+/// notices (DiaryLine's small box), with Show to open it again.
+class _DebtorsClosed extends StatelessWidget {
+  const _DebtorsClosed({required this.words, required this.onShow});
+  final String words;
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 480),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+          decoration: BoxDecoration(
+            color: t.panel,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 1)],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  label: '$words. Closed',
+                  excludeSemantics: true,
+                  child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: t.text)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Show Who owes you',
+                excludeSemantics: true,
+                onTap: onShow,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onShow,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: Center(widthFactor: 1, child: TkLink(label: 'Show', bold: true, onTap: onShow)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- Who owes you, everyone (See all on the card) ---
+
+/// Whom the page shows: everyone, the late, those due soon, or everyone
+/// biggest first.
+enum _Show { all, late, soon, big }
+
+/// Does [d] answer what was typed: their name (as typed, anywhere in it)
+/// or their phone's digits (0803… and +234803… alike).
+bool debtorMatches(Debtor d, String typed) {
+  final q = typed.trim().toLowerCase();
+  if (q.isEmpty) return true;
+  if (d.name.toLowerCase().contains(q)) return true;
+  final digits = q.replaceAll(RegExp(r'\D'), '');
+  if (digits.length < 3) return false;
+  final phone = (d.phone ?? (d.customerId.startsWith('phone:') ? d.customerId.substring(6) : '')).replaceAll(RegExp(r'\D'), '');
+  if (phone.isEmpty) return false;
+  if (phone.contains(digits)) return true;
+  return digits.startsWith('0') && phone.contains('234${digits.substring(1)}');
+}
+
+/// Everyone who owes, on its own page (the founder's drawing, 19 December
+/// 2026): the total on top, a search by name or number, Late, Due soon and
+/// Biggest first, 20 rows then Show more; a row opens the customer as on
+/// the card; Remind all and Record payment at the foot.
+class WhoOwesPage extends StatefulWidget {
+  const WhoOwesPage({super.key, required this.auth, this.initial, this.now});
+  final Auth auth;
+
+  /// What the card had read, shown while the page reads again.
+  final ListDebtorsResponse? initial;
+  final DateTime Function()? now;
+
+  /// Rows drawn at first, and with each Show more.
+  static const step = 20;
+
+  @override
+  State<WhoOwesPage> createState() => _WhoOwesPageState();
+}
+
+class _WhoOwesPageState extends State<WhoOwesPage> {
+  late ListDebtorsResponse? _list = widget.initial;
+  String? _error;
+  final _search = TextEditingController();
+  _Show _on = _Show.all;
+  int _shown = WhoOwesPage.step;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() => _shown = WhoOwesPage.step));
+    owingChanged.addListener(_load);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    owingChanged.removeListener(_load);
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await widget.auth.api.listDebtors();
+      if (mounted) setState(() => (_list = r, _error = null));
+    } on Object catch (e) {
+      if (mounted && _list == null) setState(() => _error = errorWords(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final now = widget.now?.call() ?? DateTime.now();
+    final l = _list;
+    final all = l?.debtors ?? const <Debtor>[];
+    final late = all.where((d) => d.daysLate > 0).length;
+    final soon = all.where((d) => d.dueSoon).length;
+    final may = widget.auth.can('invoice.manage');
+    final found = [
+      for (final d in all)
+        if ((_on != _Show.late || d.daysLate > 0) && (_on != _Show.soon || d.dueSoon) && debtorMatches(d, _search.text)) d,
+    ];
+    if (_on == _Show.big) found.sort((a, b) => b.owedKobo.compareTo(a.owedKobo));
+    final drawn = found.take(_shown).toList();
+    final typed = _search.text.trim();
+    return TkPageScreen(
+      title: 'Who owes you',
+      backLabel: 'Back to Taskiem',
+      onRefresh: _load,
+      under: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Semantics(
+              container: true,
+              label: 'Owed to you: ${naira(l?.totalKobo ?? 0)}. ${debtorsCountWords(all.length, late)}',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TkEyebrow('Owed to you', color: t.muted),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(l == null ? '…' : naira(l.totalKobo), style: tkFigure(context)),
+                  ),
+                  const SizedBox(height: 4),
+                  if (l != null) Text(debtorsCountWords(all.length, late), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                ],
+              ),
+            ),
+          ),
+          TkSearchBox(controller: _search, hint: 'Search a name or number', margin: const EdgeInsets.fromLTRB(16, 0, 16, 0)),
+          if (all.isNotEmpty)
+            TkChips<_Show>(
+              label: 'Show',
+              chips: [
+                (_Show.all, 'All ${all.length}'),
+                (_Show.late, 'Late $late'),
+                (_Show.soon, 'Due soon $soon'),
+                (_Show.big, 'Biggest first'),
+              ],
+              off: {
+                if (late == 0 && _on != _Show.late) _Show.late: 'Nobody is late',
+                if (soon == 0 && _on != _Show.soon) _Show.soon: 'Nothing is due soon',
+              },
+              on: _on,
+              onPick: (v) => setState(() => (_on = v, _shown = WhoOwesPage.step)),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            ),
+        ],
+      ),
+      foot: may
+          ? TkButtonRow([
+              TkSmallButton(
+                label: 'Remind all',
+                semantics: 'Remind all who owe you',
+                onPressed: _busy || all.isEmpty ? null : () => unawaited(remindAllDebtors(context, widget.auth, all.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
+              ),
+              TkSmallButton(label: 'Record payment', primary: true, onPressed: () => unawaited(openSomeonePaid(context, widget.auth))),
+            ])
+          : null,
+      children: [
+        if (_error case final e?)
+          TkCallout(leading: TkIcon('b-alert', size: 22, color: look.redInk), title: 'Who owes you did not load', sub: e, color: look.red)
+        else if (l == null)
+          const TkLoading(rows: 6, label: 'Loading who owes you…')
+        else if (all.isEmpty)
+          const TkSection(
+            children: [TkListRow(title: 'Nobody owes you anything now', icon: 'b-check-ring', chevron: false)],
+          )
+        else if (found.isEmpty)
+          TkSection(
+            children: [
+              TkListRow(
+                title: 'Nothing matches',
+                sub: typed.isEmpty ? 'Try another filter' : 'Nobody owing is “$typed”',
+                icon: 'b-search',
+                chevron: false,
+              ),
+            ],
+          )
+        else ...[
+          TkSection(
+            children: [for (final d in drawn) debtorRow(context, d, amount: true, now: now, onTap: () => unawaited(openCustomerOwing(context, widget.auth, d, inChat: false)))],
+          ),
+          if (found.length > drawn.length)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Center(
+                child: TkSmallButton(
+                  label: 'Show more',
+                  semantics: 'Show more who owe you, ${found.length - drawn.length} more',
+                  onPressed: () => setState(() => _shown += WhoOwesPage.step),
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
@@ -786,19 +1157,22 @@ Future<void> mergeTwo(BuildContext context, Auth auth, Debtor a, Debtor b) async
 
 // --- A customer's sheet (drawing 6) ---
 
-Future<void> openCustomerOwing(BuildContext context, Auth auth, Debtor d) => showTkSheet<void>(
+/// [inChat]: opened from the chat's card, so a payment recorded is kept
+/// there as a card; from the Who owes you page, not.
+Future<void> openCustomerOwing(BuildContext context, Auth auth, Debtor d, {bool inChat = true}) => showTkSheet<void>(
   context,
   (_) => TkAppLook(
-    child: CustomerOwingSheet(auth: auth, debtor: d),
+    child: CustomerOwingSheet(auth: auth, debtor: d, inChat: inChat),
   ),
 );
 
 /// One customer: what they owe, each debt, Record payment, Send a
 /// reminder, Merge with another customer (the owner).
 class CustomerOwingSheet extends StatefulWidget {
-  const CustomerOwingSheet({super.key, required this.auth, required this.debtor});
+  const CustomerOwingSheet({super.key, required this.auth, required this.debtor, this.inChat = true});
   final Auth auth;
   final Debtor debtor;
+  final bool inChat;
 
   @override
   State<CustomerOwingSheet> createState() => _CustomerOwingSheetState();
@@ -933,7 +1307,7 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
               waits: false,
               onTap: () {
                 Navigator.of(context).pop();
-                unawaited(openSomeonePaid(context, widget.auth, who: d, inChat: true));
+                unawaited(openSomeonePaid(context, widget.auth, who: d, inChat: widget.inChat));
               },
             ),
             const SizedBox(height: 10),

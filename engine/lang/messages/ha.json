@@ -11808,6 +11808,30 @@
     "wa.shop.price_late": {
       "text": "Shagonka har yanzu yana nuna tsohon farashi. Zai sabunta cikin minti 15.",
       "reviewed": false
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "A rubuta cewa {name} yana bin {amount}? {due}\n{name} zai bi {total} gaba ɗaya. Kasuwancinku kaɗai zai gani: ba za a gaya wa {name} ba.\n\nAmsa da *yes*, *invoice* don aika wa {name} invoice a cikin bills ɗinsu maimakon haka, ko *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "A rubuta cewa {name} yana bin {amount}? {due}\n{name} zai bi {total} gaba ɗaya. Kasuwancinku kaɗai zai gani: ba za a gaya wa {name} ba.\n\nAmsa da *yes* ko *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.paid_private": {
+      "text": "Wannan rikodinku ne na {name}. Invoices ɗinsu a Taskiem ba su canza ba: suna biyan su daga bills ɗinsu.",
+      "reviewed": false
+    },
+    "wa.debt.from_link": {
+      "text": "kasuwancin da aka haɗa",
+      "reviewed": false
+    },
+    "wa.debt.from_chat": {
+      "text": "ya yi muku hira",
+      "reviewed": false
+    },
+    "wa.debt.from_saved": {
+      "text": "an adana",
+      "reviewed": false
     }
   }
 }

@@ -1520,7 +1520,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
           // Who owes you, and a payment recorded (owing.dart).
           if (m.kind == 'debtors') {
             final card = DebtorsCardData.parse(m.text);
-            if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, card: card, now: d.chats.now);
+            if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now);
           }
           if (m.kind == 'debt_paid') {
             final card = DebtPaidData.parse(m.text);

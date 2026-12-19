@@ -128,6 +128,7 @@ export function MoneyTabs() {
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
       <NavLink to="/money/fees">Fees</NavLink>
+      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/owed">Who owes you</NavLink>}
       <AreaPageTabs areas={["money"]} />
       {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
       {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}

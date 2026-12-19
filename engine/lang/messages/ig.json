@@ -11808,6 +11808,30 @@
     "wa.shop.price_late": {
       "text": "Ụlọ ahịa gị ka na-egosi ọnụahịa ochie. Ọ ga-agbanwe n'ime nkeji 15.",
       "reviewed": false
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Dee na {name} ji {amount}? {due}\n{name} ga-eji {total} n'ozuzu. Ọ bụ naanị azụmahịa gị ga-ahụ nke a: a gaghị agwa {name}.\n\nZaa *yes*, *invoice* iji ziga {name} invoice n'ime bills ha kama, ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Dee na {name} ji {amount}? {due}\n{name} ga-eji {total} n'ozuzu. Ọ bụ naanị azụmahịa gị ga-ahụ nke a: a gaghị agwa {name}.\n\nZaa *yes* ma ọ bụ *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.paid_private": {
+      "text": "Nke a bụ ndekọ nke gị banyere {name}. Invoice ha na Taskiem agbanweghị: ha na-akwụ ha site na bills ha.",
+      "reviewed": false
+    },
+    "wa.debt.from_link": {
+      "text": "azụmahịa ejikọtara",
+      "reviewed": false
+    },
+    "wa.debt.from_chat": {
+      "text": "kparịtara gị ụka",
+      "reviewed": false
+    },
+    "wa.debt.from_saved": {
+      "text": "echekwara",
+      "reviewed": false
     }
   }
 }
