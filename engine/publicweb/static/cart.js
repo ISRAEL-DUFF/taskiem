@@ -26,6 +26,12 @@
   function word(k, dflt) { return (mark && mark.getAttribute("data-cart-" + k)) || dflt; }
   var BAG = word("word", "bag"), YOUR = word("your", "Your " + BAG), MORE = word("more", "Keep shopping"), HOME = word("home", "/");
 
+  // A copy of o without the keys gone says are gone.
+  function without(o, gone) {
+    var out = {};
+    for (var k in o) if (has.call(o, k) && !gone(k)) out[k] = o[k];
+    return out;
+  }
   // The store: {o: {path: {l: [lines], t}}, s: {path: sent}, p: pending}.
   // A line is {k: key, id, n: name, c: choices, u: unit kobo, q, m: most,
   // i: photo, o: {group: choice}}.
@@ -34,14 +40,16 @@
     try { v = JSON.parse(w.localStorage.getItem(K)); } catch { /* storage off */ }
     if (!v || typeof v !== "object") v = {};
     v.o = v.o || {}; v.s = v.s || {};
-    for (var p in v.o) if (has.call(v.o, p) && !(v.o[p].t > Date.now() - 14 * DAY)) delete v.o[p];
+    v.o = without(v.o, function (p) { return !(v.o[p].t > Date.now() - 14 * DAY); });
     return v;
   }
   var S = load();
   function save() { try { w.localStorage.setItem(K, JSON.stringify(S)); } catch { /* storage off */ } }
   function lines(p) { return (S.o[p || P] && S.o[p || P].l) || []; }
   function setLines(l, p) {
-    if (l.length) S.o[p || P] = { l: l, t: Date.now() }; else delete S.o[p || P];
+    var k = p || P;
+    if (l.length) S.o[k] = { l: l, t: Date.now() };
+    else S.o = without(S.o, function (x) { return x === k; });
     save();
   }
   function count(l) { var n = 0; l.forEach(function (x) { n += x.q; }); return n; }
@@ -316,8 +324,9 @@
   var sentMark = d.querySelector("[data-cart-ref]");
   if (sentMark && S.p && S.p.at > Date.now() - DAY && local(S.p.p)) {
     S.s[S.p.p] = { r: sentMark.getAttribute("data-cart-ref"), h: w.location.pathname + w.location.search, g: S.p.g, at: Date.now() };
-    delete S.o[S.p.p];
-    delete S.p;
+    var sent = S.p.p;
+    S.o = without(S.o, function (x) { return x === sent; });
+    S.p = null;
     save();
   }
 
