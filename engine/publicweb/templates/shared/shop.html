@@ -40,17 +40,20 @@ show (data-cart-line). */}}
       {{range .Values}}<label class="pdp-choice{{if .Out}} is-out{{end}}"><input type="radio" name="{{$in}}" value="{{.Value}}" required{{if .Out}} disabled{{end}}{{with .Large}} data-photo="{{.}}"{{end}}>{{if .Photo}}<img class="sw" src="{{.Photo}}" alt="" width="36" height="36" loading="lazy">{{else if eq $k "colour"}}<i class="sw {{swatch .Value}}" aria-hidden="true"></i>{{end}}<span>{{.Value}}</span>{{if .Out}}<span class="sr"> (none left)</span>{{end}}</label>
       {{end}}</fieldset>
       {{end}}      {{range .Options}}{{$in := .Input}}{{$k := optkind .Name}}<fieldset class="pdp-opt pdp-opt-{{$k}}"><legend>{{.Name}}</legend>
-      {{range .Choices}}<label class="pdp-choice"><input type="radio" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}>{{if eq $k "colour"}}<i class="sw {{swatch .Name}}" aria-hidden="true"></i>{{end}}<span>{{if eq $k "size"}}{{.Name}}{{else}}{{.Label}}{{end}}</span></label>
+      {{range .Choices}}<label class="pdp-choice"><input type="radio" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}>{{if eq $k "colour"}}<i class="sw {{swatch .Name}}" aria-hidden="true"></i>{{end}}<span>{{.Name}}{{with .Plus}}<small class="pdp-plus"> {{.}}</small>{{end}}</span></label>
       {{end}}</fieldset>
-      {{end}}<div class="pdp-qty"><label for="pdp-qty">Quantity</label>
+      {{end}}<div class="pdp-buy"><div class="pdp-qty"><label for="pdp-qty">Quantity</label>
       <span class="pdp-q"><input id="pdp-qty" class="qty" type="number" name="q.{{.It.ID}}" value="1" min="1" max="{{.Max}}" step="1" inputmode="numeric" data-stepper="{{.It.Name}}"></span></div>
       <div class="pdp-cta"><button class="btn btn-primary btn-brand btn-block pdp-go" type="submit" data-price="{{.It.PriceKobo}}">{{$w.Add}}{{with .It.Price}}<span class="pdp-run" data-run-total>· {{.}}</span>{{end}}</button>
-      {{if or .It.ReadyIn .DepositNote}}<p class="pdp-meta">{{if .It.ReadyIn}}Ready in about {{.It.ReadyIn}} minutes. {{end}}{{.DepositNote}}</p>{{end}}</div>
+      </div></div>
+      {{if or .It.ReadyIn .DepositNote}}<p class="pdp-meta">{{if .It.ReadyIn}}Ready in about {{.It.ReadyIn}} minutes. {{end}}{{.DepositNote}}</p>{{end}}
     </form>
     {{else if not .It.Available}}<p class="pdp-note">Unavailable for now.</p>
     {{else if .It.SoldOut}}<p class="pdp-note">{{if .It.SoldOutToday}}Sold out today.{{else}}Sold out.{{end}}</p>
     {{else if .Note}}<p class="pdp-note">{{.Note}}{{with .Whats}} <a href="{{.}}" rel="noopener">Message {{$.Business}} on WhatsApp</a> to order.{{else}}{{with .Phone}} Call <a href="tel:{{.}}">{{.}}</a> to order.{{end}}{{end}}</p>
-    {{end}}{{end}}
+    {{end}}{{with .Others}}<section class="pdp-others" aria-labelledby="pdp-others-h"><h2 id="pdp-others-h">You might like</h2>
+    <ul>{{range .}}<li><a href="{{.Href}}">{{if .Small}}<img src="{{.Small}}" alt="" width="96" height="96" loading="lazy" decoding="async">{{else}}<span class="pdp-others-img" aria-hidden="true"></span>{{end}}<span class="pdp-others-n">{{.Name}}</span><span class="pdp-others-p">{{.Price}}</span></a></li>{{end}}</ul>
+    {{with $.Section}}<p><a class="pdp-others-back" href="{{.}}">{{with $.SectionName}}More {{.}}{{else}}Back to {{$.Business}}{{end}}</a></p>{{end}}</section>{{end}}{{end}}
 
 {{/* The bag, as a step of its own: what is in it, to change or take out,
      then Continue. A GET form, so the bag goes on in the address. */}}

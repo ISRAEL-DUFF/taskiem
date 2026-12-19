@@ -242,6 +242,8 @@ type formChoice struct {
 	Name      string
 	PriceKobo int64
 	Selected  bool
+	// Plus is what the choice adds, "+₦500" ("" for nothing), for its chip.
+	Plus string
 }
 
 // optionInput is the name of a dish's choice in one of its groups.
@@ -258,7 +260,11 @@ func formOptions(it storefront.Item, key string) []formOption {
 			if c.PriceKobo > 0 {
 				label += " (+" + storefront.FormatNaira(c.PriceKobo) + ")"
 			}
-			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0})
+			plus := ""
+			if c.PriceKobo > 0 {
+				plus = "+" + storefront.FormatNaira(c.PriceKobo)
+			}
+			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0, Plus: plus})
 		}
 		out = append(out, o)
 	}

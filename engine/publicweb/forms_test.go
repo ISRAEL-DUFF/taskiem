@@ -1297,3 +1297,22 @@ func TestCheckoutAsDesigned(t *testing.T) {
 		t.Error("the one-page form: no photo on the line")
 	}
 }
+
+// The item page (shopping plan P4): a choice says what it adds; one that
+// cannot be ordered offers others, its section's first, and the way back
+// to its section.
+func TestItemPageOffersOthers(t *testing.T) {
+	p := orderPage() // item 1 is unavailable
+	p.Items[1].Options = storefront.ParseOptions(`[{"name": "Size", "choices": ["Regular", {"name": "Large", "price": 500}]}]`)
+	e := formServer(t, p)
+	if body := get(e.h, "GET", sfHost, "/i/2").Body.String(); !strings.Contains(body, `<small class="pdp-plus"> &#43;₦500</small>`) {
+		t.Error("a choice does not say what it adds")
+	}
+	if body := get(e.h, "GET", sfHost, "/i/2").Body.String(); strings.Contains(body, "You might like") {
+		t.Error("an item that can be ordered offers others")
+	}
+	body := get(e.h, "GET", sfHost, "/i/1").Body.String()
+	if !strings.Contains(body, "You might like") || !strings.Contains(body, `href="/i/2"`) || strings.Contains(body, `<a href="/i/1">`) {
+		t.Errorf("an unavailable item's page does not offer others: %s", body)
+	}
+}

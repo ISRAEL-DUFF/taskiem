@@ -85,6 +85,6 @@
 <p>Powered by Taskiem · <a href="/report">Report this page</a></p>
 <p class="safety">Taskiem never asks for card details, PINs or OTPs. {{template "safety"}}</p>
 </footer>
-{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}"><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span data-bag-hide>Start your order</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>→</span></a></nav>{{end}}
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span data-bag-hide>Start your order</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>→</span></a></nav>{{end}}
 </body>
 </html>

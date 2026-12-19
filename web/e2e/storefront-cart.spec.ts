@@ -53,6 +53,7 @@ async function shop(req: APIRequestContext, look: string): Promise<string> {
     { id: "1", name: "Party pack", price_kobo: 2500000, available: true, category: "Small chops", options: [{ name: "Size", choices: [{ name: "Regular", price_kobo: 0 }, { name: "Large", price_kobo: 500000 }] }] },
     { id: "2", name: "Puff-puff", price_kobo: 350000, available: true, category: "Small chops" },
     { id: "3", name: "Meat pie", price_kobo: 480000, available: true, category: "Pastries" },
+    { id: "4", name: "Chin chin", price_kobo: 300000, available: false, category: "Pastries" },
   ];
   const rows = items.map((it, i) => `('${it.id}', ${i}, '${JSON.stringify(it)}')`).join(", ");
   sql(
@@ -86,8 +87,15 @@ for (const look of LOOKS) {
 
     // An item's page adds with its choice, and stays; its button's sum
     // follows the quantity going back to 1.
+    // The grid (P4): an item with choices says Choose rather than +.
+    await expect(page.getByRole("link", { name: "Choose Party pack" })).toBeVisible();
     await page.goto(site + "/i/1");
+    // The item page (P4): the Add bar in view on a phone; a choice says
+    // what it adds, and the big price follows it.
+    await expect(page.locator(".pdp-buy")).toBeInViewport();
+    await expect(page.locator("label", { hasText: "Large" })).toContainText("+₦5,000");
     await page.locator("label", { hasText: "Large" }).click();
+    await expect(page.locator(".pdp-price")).toHaveText("₦30,000");
     await page.locator("form[data-cart] [type=submit]").click();
     await expect(page).toHaveURL(site + "/i/1");
     await expect(page.locator("[data-run-total]")).toHaveText("· ₦30,000");
@@ -140,6 +148,19 @@ for (const look of LOOKS) {
     await page.getByRole("button", { name: /^Add( to bag)? Puff-puff$/ }).click();
     expect(await page.evaluate(() => (JSON.parse(localStorage.getItem("taskiem-cart") ?? "{}") as { s: Record<string, unknown> }).s["/a/order"])).toBeUndefined();
     await page.getByRole("button", { name: "One fewer Puff-puff" }).click();
+
+    // An item that cannot be ordered offers others (P4), and back to the
+    // shop by a link comes back where the buyer was.
+    await page.goto(site + "/i/4");
+    await expect(page.getByRole("heading", { name: "You might like" })).toBeVisible();
+    await expect(page.locator(".pdp-others a").first()).toHaveAttribute("href", "/i/3");
+    await page.goto(site + "/");
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.locator('a.item-open[href="/i/3"]').click();
+    await expect(page).toHaveURL(site + "/i/3");
+    await page.locator('a[href="/"]').first().click();
+    await expect(page).toHaveURL(site + "/");
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
 
     // The one-page form (C3): a paid choice counts in the total.
     await page.goto(site + "/a/order");

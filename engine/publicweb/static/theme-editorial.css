@@ -195,3 +195,4 @@ body:not(.sf):not(:has(.pdp, .bag, .co, .op)) > .mast { padding-inline: max(1.25
   .sf .masthead h1 { font-size: 4rem; }
   .sf .page section[id] { column-gap: 4rem; }
 }
+.bag-box, .co .bag-sum { border-radius: 0; }

@@ -123,7 +123,8 @@
     x.c = x.c.join(", ");
     return x;
   }
-  function label(e) { var s = e.parentNode.querySelector("span"); return (s ? s.textContent : e.value).replace(/\s*\(\+.*$/, ""); }
+  // A choice's name, without what it adds ("Large", not "Large +₦500").
+  function label(e) { var s = e.parentNode.querySelector("span"), t = s && s.firstChild; return ((t && t.nodeType === 3 ? t.nodeValue : s && s.textContent) || e.value).replace(/\s*\(?\+₦.*$/, "").trim(); }
 
   // The note that says what was added, with a way to the bag.
   var toast, toastT;
@@ -351,6 +352,27 @@
     S.p = null;
     save();
   }
+
+  // Back to the shop by a link (an item's Back, the business's name):
+  // where the buyer was on it, not its top (B11). Kept for the session.
+  function ses() { try { return w.sessionStorage; } catch { return null; } }
+  var SK = "taskiem-scroll:" + w.location.pathname, ss = ses();
+  if (d.querySelector("[id^='s'] [data-cart], section[id^='s']")) {
+    w.addEventListener("pagehide", function () { try { ss.setItem(SK, String(Math.round(w.scrollY))); } catch { /* storage off */ } });
+    try {
+      if (ss && ss.getItem("taskiem-back") === w.location.pathname && !w.location.hash) {
+        var y = int(ss.getItem(SK), 0);
+        if (y > 0) w.scrollTo(0, y);
+      }
+      if (ss) ss.removeItem("taskiem-back");
+    } catch { /* storage off */ }
+  }
+  d.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[href]");
+    if (a && a.origin === w.location.origin && !a.hash && a.pathname !== w.location.pathname) {
+      try { ss.setItem("taskiem-back", a.pathname); } catch { /* storage off */ }
+    }
+  }, true);
 
   w.addEventListener("pageshow", function (ev) { if (ev.persisted) { S = load(); if (sync) pageSent(); draw(); } });
   w.addEventListener("storage", function (ev) { if (ev.key === K) { S = load(); draw(); } });
