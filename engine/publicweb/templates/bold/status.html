@@ -3,6 +3,7 @@
 {{end}}{{template "fbody" .}}
 <h1>{{.Headline}}</h1>
 <p class="lede">Reference <strong>{{.Reference}}</strong></p>
+{{if .CartSent}}<span hidden data-bag-clear data-cart-ref="{{.Reference}}"></span>{{end}}
 {{template "fmain" .}}
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
 <div class="dark">

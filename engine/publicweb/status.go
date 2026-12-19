@@ -87,6 +87,8 @@ func (s *Server) serveStatus(w http.ResponseWriter, r *http.Request, site Site, 
 			d.Sent = sent
 		}
 	}
+	// Sent from this browser, its cart is emptied (cart.js).
+	d.CartSent = !embed && o.Kind == "order"
 	s.renderPrivate(w, r, http.StatusOK, "status.html", d)
 }
 

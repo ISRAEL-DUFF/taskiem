@@ -177,3 +177,27 @@ legend { padding: 0; font-size: 1.25rem; font-weight: 900; letter-spacing: -.01e
 .fam-plan + .fam-plan { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .fam-copy { margin-left: .5rem; vertical-align: middle; }
 .panel h3 { margin: .75rem 0 0; font-size: .95rem; }
+
+/* Tablet and desktop (shopping plan P2). */
+.hero > .lede, .hero > .facts { margin-left: auto; margin-right: auto; }
+body:has(.pdp, .bag, .co, .op) .hero > * { max-width: 74rem; }
+@media (min-width: 48rem) {
+  .sf .page, .sf .foot { max-width: 76rem; }
+  .sf .grid { grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1rem; }
+  .sf .dark { max-width: 48rem; }
+}
+@media (min-width: 64rem) {
+  .hero-shop { padding: 2.5rem 2rem 2.25rem; border-radius: 0 0 36px 36px; }
+  .hero-shop > * { max-width: 74rem; }
+  .hero-shop { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "top top" "name actions" "lede actions" "facts more"; column-gap: 3rem; justify-content: center; }
+  .hero-shop > .hero-cover { grid-area: 1 / 1 / -1 / -1; }
+  .hero-shop > * { width: 100%; }
+  .hero-shop .hero-top { grid-area: top; }
+  .hero-shop h1 { grid-area: name; margin-top: 1rem; font-size: 3.25rem; }
+  .hero-shop .lede { grid-area: lede; font-size: 1.15rem; }
+  .hero-shop .facts { grid-area: facts; }
+  .hero-shop .hero-actions { grid-area: actions; align-self: end; width: auto; margin: 0; }
+  .hero-shop .hero-actions .btn-light { flex: none; min-width: 14rem; }
+  .hero-shop .more { grid-area: more; justify-content: flex-end; width: auto; }
+  .sf .grid { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.25rem; }
+}

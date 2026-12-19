@@ -47,6 +47,12 @@ type itemData struct {
 	// of Add; DepositNote says what is paid now when there is a deposit.
 	Book        string
 	DepositNote string
+	// Others are items to order instead, on the page of one that cannot
+	// be ordered (sold out, unavailable): its section's first. Section is
+	// the way back to its section on the shop's page, SectionName its name.
+	Others      []otherItem
+	Section     string
+	SectionName string
 	// Sizes are, on a product sold in sizes and colours, its choices to
 	// pick one by; SizeData is them for the page's script (sizes.go).
 	Sizes    []sizePick
@@ -163,5 +169,51 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	if d.Lang == "" {
 		d.Lang = "en"
 	}
+	d.Section, d.SectionName = sectionOf(items, it, home)
+	if !d.Add && d.Book == "" {
+		d.Others = othersFor(items, it, base)
+	}
 	s.render(w, r, http.StatusOK, "item.html", d)
+}
+
+// otherItem is an item offered on another's page.
+type otherItem struct{ Name, Price, Small, Href string }
+
+// othersFor are up to four items that can be ordered in place of it: its
+// section's first, then the rest, in the shop's order.
+func othersFor(items []storefront.Item, it storefront.Item, base string) []otherItem {
+	var same, rest []otherItem
+	for _, x := range items {
+		if x.ID == it.ID || x.ID == "" || !orderable(x) || x.PriceKobo == nil {
+			continue
+		}
+		o := otherItem{Name: x.Name, Price: storefront.FormatNaira(*x.PriceKobo), Small: x.Photo.Near(320), Href: base + "/i/" + url.PathEscape(x.ID)}
+		if x.Category == it.Category {
+			same = append(same, o)
+		} else {
+			rest = append(rest, o)
+		}
+	}
+	out := append(same, rest...)
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
+}
+
+// sectionOf is the address of it's section on the shop's page (#s<n>, the
+// sections numbered as the page draws them: one a category, in the order
+// they first appear) and the section's name.
+func sectionOf(items []storefront.Item, it storefront.Item, home string) (string, string) {
+	seen := map[string]int{}
+	for _, x := range items {
+		if _, ok := seen[x.Category]; !ok {
+			seen[x.Category] = len(seen)
+		}
+	}
+	n, ok := seen[it.Category]
+	if !ok || len(seen) < 2 {
+		return home, ""
+	}
+	return home + "#s" + strconv.Itoa(n), it.Category
 }

@@ -6,6 +6,7 @@
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
 <div class="receipt">
 <p class="ref">Reference <strong>{{.Reference}}</strong></p>
+{{if .CartSent}}<span hidden data-bag-clear data-cart-ref="{{.Reference}}"></span>{{end}}
 {{range .Lines}}<p>{{.}}</p>
 {{end}}</div>
 {{with .PayURL}}<p><a class="btn btn-primary btn-block btn-big" href="{{.}}"{{if $.NewTab}} target="_blank"{{end}} rel="noopener noreferrer">{{$.PayLabel}}</a></p>

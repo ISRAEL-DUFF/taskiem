@@ -148,6 +148,10 @@ type formData struct {
 	// step's button says how much); Whats is the business's WhatsApp.
 	PayNow bool
 	Whats  string
+	// PayFirst: the form is paid for once sent (its button says so, not
+	// Send); Wait is a note that the form was sent a moment too soon.
+	PayFirst bool
+	Wait     string
 	// Forms that sell (forms-that-sell §5): One is the product a form
 	// sells, drawn at the top; Packages its packages field (pkgField as
 	// published, which prices it); Notice the warning line above the
@@ -238,6 +242,8 @@ type formChoice struct {
 	Name      string
 	PriceKobo int64
 	Selected  bool
+	// Plus is what the choice adds, "+₦500" ("" for nothing), for its chip.
+	Plus string
 }
 
 // optionInput is the name of a dish's choice in one of its groups.
@@ -254,7 +260,11 @@ func formOptions(it storefront.Item, key string) []formOption {
 			if c.PriceKobo > 0 {
 				label += " (+" + storefront.FormatNaira(c.PriceKobo) + ")"
 			}
-			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0})
+			plus := ""
+			if c.PriceKobo > 0 {
+				plus = "+" + storefront.FormatNaira(c.PriceKobo)
+			}
+			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0, Plus: plus})
 		}
 		out = append(out, o)
 	}
@@ -435,6 +445,7 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 	}
 	// The page is drawn from the action's form (fronts F1): the basket
 	// where it has one, then its questions.
+	f.PayFirst = act.Payment == "at_order" && act.Kind != "order"
 	form := storefront.EffectiveForm(act.Form, act.Kind)
 	f.Questions = questions(form)
 	if act.Kind == "order" {
@@ -545,8 +556,9 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	switch {
 	case errors.Is(err, formguard.ErrTooFast):
 		// A fast typist must not lose an order: the same token works in a
-		// moment.
-		f.Error = "Please check your details and send again."
+		// moment. Nothing is wrong with what they typed, so it is said as
+		// a note, not an error (shopping plan C8).
+		f.Wait = "Just a moment, then send again."
 		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
 		return
 	case errors.Is(err, formguard.ErrExpired):
@@ -1121,7 +1133,7 @@ func basketItems(items []storefront.Item) []formItem {
 			continue
 		}
 		seen[it.ID] = true
-		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), SoldOutToday: it.SoldOutToday, Options: formOptions(it, it.ID), Small: it.Photo["320"],
+		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), SoldOutToday: it.SoldOutToday, Options: formOptions(it, it.ID), Small: it.Photo.Near(320),
 			Size: it.VariantOf != ""}
 		if len(it.Sizes) > 0 && it.Available && !it.SoldOut() {
 			x.Choose = it.ID

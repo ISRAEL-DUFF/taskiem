@@ -314,6 +314,14 @@ func (d *storefrontData) search(q string) {
 	d.Sections = out
 }
 
+// cart gives a page that takes orders its cart (decision 0077): the order
+// it belongs to.
+func (d *storefrontData) cart() {
+	if d.Ordering {
+		d.BagHref = d.Base + "/a/order"
+	}
+}
+
 // frontCard is another front as the home page lists it.
 type frontCard struct {
 	Name, Tagline, Href, Small string
@@ -406,6 +414,7 @@ func (s *Server) serveStorefront(w http.ResponseWriter, r *http.Request, site Si
 			}
 		}
 	}
+	d.cart()
 	if q != "" {
 		s.renderPrivate(w, r, http.StatusOK, "storefront.html", d)
 		return
@@ -468,6 +477,7 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 	if !s.formsOpen() {
 		d.Forms, d.Ordering = nil, false
 	}
+	d.cart()
 	if q != "" {
 		s.renderPrivate(w, r, http.StatusOK, "storefront.html", d)
 		return

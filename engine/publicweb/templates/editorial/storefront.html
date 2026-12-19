@@ -3,6 +3,7 @@
 <head>
 {{template "meta" .}}{{template "og" .}}</head>
 <body class="sf{{if .Ordering}} has-sticky{{end}}">
+{{template "sfcart" .}}
 <div class="cover">{{with .Brand.Cover}}<img src="{{.}}" srcset="{{.}} 800w, {{$.Brand.CoverLarge}} 2000w" sizes="100vw" alt="">{{end}}</div>
 <header class="masthead">
   {{with .Brand.Logo}}<img class="logo" src="{{.}}" alt="" width="64" height="64">{{end}}
@@ -44,13 +45,13 @@
     {{range $j, $it := .Items}}
     {{if and (eq $j 0) .Large}}<img class="feature" src="{{.Large}}" srcset="{{.Small}} 320w, {{.Large}} 800w" sizes="(min-width: 40rem) 38rem, 100vw" alt="{{.Name}}" loading="lazy" decoding="async">{{end}}
     <article class="row{{if or (not .Available) .SoldOut}} is-unavailable{{end}}">
-      {{if and (gt $j 0) .Small}}<img class="row-img" src="{{.Small}}" alt="{{.Name}}" width="64" height="64" loading="lazy" decoding="async">{{end}}
+      {{with .Small}}<img class="row-img{{if eq $j 0}} row-img-first{{end}}" src="{{.}}" alt="{{$it.Name}}" width="64" height="64" loading="lazy" decoding="async">{{end}}
       <div class="row-text">
         <h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
         {{with .Description}}<p class="row-sub">{{.}}</p>{{end}}{{if .ReadyIn}}<p class="row-sub">Ready in {{.ReadyIn}} min</p>{{end}}
         <p class="row-price">{{.Price}}</p>
       </div>
-      {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="btn btn-small" href="{{$.Base}}/i/{{.ID}}" aria-label="Choose {{.Name}}">Choose</a>{{else}}<a class="btn btn-small" href="{{$.Base}}/a/order?item={{.ID}}" aria-label="Add {{.Name}}">Add</a>{{end}}{{end}}
+      {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="btn btn-small" href="{{$.Base}}/i/{{.ID}}" aria-label="Choose {{.Name}}">Choose</a>{{else}}<form class="buy" method="get" action="{{$.Base}}/a/order" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.ID}}" value="1"><button class="btn btn-small" type="submit" aria-label="Add {{.Name}}">Add</button></form>{{end}}{{end}}
     </article>
     {{end}}
   </section>
@@ -84,6 +85,6 @@
 <p>Powered by Taskiem · <a href="/report">Report this page</a></p>
 <p class="safety">Taskiem never asks for card details, PINs or OTPs. {{template "safety"}}</p>
 </footer>
-{{if .Ordering}}<a class="sticky" href="{{.Base}}/a/order"><span>Start your order</span><span class="sticky-go">→</span></a>{{end}}
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span data-bag-hide>Start your order</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>→</span></a></nav>{{end}}
 </body>
 </html>

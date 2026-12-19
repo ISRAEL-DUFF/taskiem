@@ -27,9 +27,13 @@
     var on = form.querySelectorAll("input[data-add]:checked");
     for (var j = 0; j < on.length; j++) k += parseInt(on[j].getAttribute("data-add"), 10) || 0;
     out.textContent = "· " + naira(k * Math.max(1, q));
+    // The big price is one's with the choices picked (B6).
+    var big = d.querySelector(".pdp-price");
+    if (big && on.length) big.textContent = naira(k);
   }
   form.addEventListener("input", sum);
   form.addEventListener("change", sum);
+  sum(); // a choice picked from the start counts from the start (B5)
 
   // Sizes: a value with none left in any size is out (the page says so).
   // Picking a value clears another pick it has no size with. The size

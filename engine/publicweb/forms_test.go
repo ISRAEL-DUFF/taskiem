@@ -314,7 +314,7 @@ func TestFormRefusals(t *testing.T) {
 		gone   string // a value the refusal must not show again
 	}{
 		{"honeypot", func(v url.Values) { v.Set("website", "http://spam.test") }, true, 400, "could not be sent", ""},
-		{"too fast", func(url.Values) {}, false, 422, "Please check your details and send again.", ""},
+		{"too fast", func(url.Values) {}, false, 422, "Just a moment, then send again.", ""},
 		{"bad phone", func(v url.Values) { v.Set("phone", "12345") }, true, 422, "Nigerian mobile number", `value="12345"`},
 		{"no name", func(v url.Values) { v.Set("name", " ") }, true, 422, "your name", ""},
 		{"bad email", func(v url.Values) { v.Set("email", "ada@") }, true, 422, "email address", `value="ada@"`},
@@ -536,13 +536,21 @@ func TestStorefrontOffersForms(t *testing.T) {
 	e := formServer(t, orderPage())
 	body := get(e.h, "GET", sfHost, "/").Body.String()
 	for _, want := range []string{`href="/a/order">Order now</a>`, `href="/a/enquiry">Ask a question</a>`,
-		`href="/a/callback"`, `href="/a/order?item=2"`, `href="https://wa.me/`} {
+		`href="/a/callback"`, `<input type="hidden" name="q.2" value="1">`, `href="https://wa.me/`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q", want)
 		}
 	}
-	if strings.Contains(body, `href="/a/order?item=1"`) {
+	if strings.Contains(body, `name="q.1"`) {
 		t.Error("an unavailable item can be added")
+	}
+	// + adds to the cart in place (decision 0077); without a script it
+	// opens the bag with the item in it, not the one-page form.
+	if !strings.Contains(body, `<form class="buy" method="get" action="/a/order" data-cart data-name="Dish number 2"`) || strings.Contains(body, "?item=") {
+		t.Error("+ is not the cart's")
+	}
+	if !strings.Contains(body, `data-cart-order="/a/order"`) || !strings.Contains(body, "/_static/cart.") {
+		t.Error("the page does not load the cart")
 	}
 }
 
@@ -869,7 +877,7 @@ func TestFrontPages(t *testing.T) {
 	w := get(e.h, "GET", sfHost, "/snacks")
 	page := w.Body.String()
 	if w.Code != 200 || !strings.Contains(page, `<h2 id="front-h">Snacks</h2>`) || !strings.Contains(page, "Puff puff") || strings.Contains(page, "Dish number") ||
-		!strings.Contains(page, `href="/snacks/a/order"`) || !strings.Contains(page, `href="/snacks/a/order?item=1"`) || strings.Contains(page, `href="/a/enquiry"`) {
+		!strings.Contains(page, `href="/snacks/a/order"`) || !strings.Contains(page, `<input type="hidden" name="q.1" value="1">`) || strings.Contains(page, `href="/a/enquiry"`) {
 		t.Fatalf("the front's page: %d %s", w.Code, page)
 	}
 	body, tok := e.form(t, "/snacks/a/order")
@@ -928,7 +936,7 @@ func TestFoodOptionsOnTheForm(t *testing.T) {
 		t.Fatal("the dish's time")
 	}
 	body, tok := e.form(t, "/food/a/order")
-	if !strings.Contains(body, `<select class="opt" name="o.1.0" aria-label="Size">`) || !strings.Contains(body, `<option value="1">Large (&#43;₦500)</option>`) {
+	if !strings.Contains(body, `<select class="opt" name="o.1.0" aria-label="Size">`) || !strings.Contains(body, `<option value="1" data-add="50000">Large (&#43;₦500)</option>`) {
 		t.Fatalf("the dish's choices: %s", body)
 	}
 	*e.now = e.now.Add(20 * time.Second)
@@ -1021,10 +1029,10 @@ func TestItemsOpenAndSayWhenOrdersAreNotOpen(t *testing.T) {
 		if !strings.Contains(page, `class="item-open" href="/snacks/i/1"`) {
 			t.Errorf("%s: with the order form on, the item's page is not linked", theme)
 		}
-		// A card adds: by the order form (the older looks), or straight to
-		// the bag (the shop looks: a form with the item's quantity).
-		toBag := strings.Contains(page, `action="/snacks/a/order"`) && strings.Contains(page, `name="q.1"`) && strings.Contains(page, `name="step" value="bag"`)
-		if !strings.Contains(page, `href="/snacks/a/order?item=1"`) && !toBag {
+		// A card adds to the cart in every look (decision 0077): a form
+		// with the item's quantity, the bag without a script.
+		toBag := strings.Contains(page, `action="/snacks/a/order" data-cart`) && strings.Contains(page, `name="q.1"`) && strings.Contains(page, `name="step" value="bag"`)
+		if !toBag || strings.Contains(page, "?item=") || !strings.Contains(page, `data-cart-order="/snacks/a/order"`) {
 			t.Errorf("%s: with the order form on, a card does not add the item", theme)
 		}
 		if strings.Contains(page, `id="i-1"`) {
@@ -1242,7 +1250,7 @@ func TestShopPagesAsDesigned(t *testing.T) {
 	}
 	pics := get(e.h, "GET", sfHost, "/studio/i/2").Body.String()
 	for _, want := range []string{`data-pic="/l0.jpg" aria-current="true"`, `alt="Photo 1 of 2"`, `data-pic="/l1.jpg"`, `alt="Photo 2 of 2"`, "Add to booking", `data-run-total>· ₦8,000</span>`, "Pay a 50% deposit now.",
-		`class="sf-pill" href="/studio/a/order?step=bag" data-bag-link`, "/_static/item."} {
+		`class="sf-pill" href="/studio/a/order?step=bag" data-cart-open data-bag-link`, "/_static/item."} {
 		if !strings.Contains(pics, want) {
 			t.Errorf("the item's page is missing %q", want)
 		}
@@ -1259,5 +1267,52 @@ func TestShopPagesAsDesigned(t *testing.T) {
 	}
 	if bag := get(e.h, "GET", sfHost, "/studio/a/order?step=bag&q.2=1").Body.String(); !strings.Contains(bag, "<h1>Your booking</h1>") || !strings.Contains(bag, ">Add another service</a>") {
 		t.Errorf("the bag step: %s", bag)
+	}
+}
+
+// Checkout (shopping plan P3): the summary first, the total and the button
+// again at the foot for a phone, the fields for delivery marked so a script
+// puts them away when pickup is chosen, the fee said when the business set
+// no areas, and the one-page form's lines with their photos and the price
+// of each choice.
+func TestCheckoutAsDesigned(t *testing.T) {
+	p := orderPage()
+	p.Items[2].Photo = storefront.Image{"320": "https://img.test/2.jpg"}
+	e := formServer(t, p)
+	body, _ := e.form(t, "/a/order?step=details&q.2=2")
+	for _, want := range []string{`class="bag-sum"`, `<div class="co-side">`, `<div class="co-send">`, `data-for="delivery">Delivery fee: confirmed by`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("checkout: no %q", want)
+		}
+	}
+	// Each look names its field boxes its own way (field, box, ln).
+	if !regexp.MustCompile(`<div class="[a-z]+" data-for="delivery"><label for="f-address">`).MatchString(body) {
+		t.Error("checkout: the address is not marked as delivery's")
+	}
+	if strings.Index(body, `class="bag-sum"`) > strings.Index(body, `name="name"`) {
+		t.Error("checkout: the summary comes after the details")
+	}
+	one, _ := e.form(t, "/a/order")
+	if !strings.Contains(one, `<img class="line-img" src="https://img.test/2.jpg"`) {
+		t.Error("the one-page form: no photo on the line")
+	}
+}
+
+// The item page (shopping plan P4): a choice says what it adds; one that
+// cannot be ordered offers others, its section's first, and the way back
+// to its section.
+func TestItemPageOffersOthers(t *testing.T) {
+	p := orderPage() // item 1 is unavailable
+	p.Items[1].Options = storefront.ParseOptions(`[{"name": "Size", "choices": ["Regular", {"name": "Large", "price": 500}]}]`)
+	e := formServer(t, p)
+	if body := get(e.h, "GET", sfHost, "/i/2").Body.String(); !strings.Contains(body, `<small class="pdp-plus"> &#43;₦500</small>`) {
+		t.Error("a choice does not say what it adds")
+	}
+	if body := get(e.h, "GET", sfHost, "/i/2").Body.String(); strings.Contains(body, "You might like") {
+		t.Error("an item that can be ordered offers others")
+	}
+	body := get(e.h, "GET", sfHost, "/i/1").Body.String()
+	if !strings.Contains(body, "You might like") || !strings.Contains(body, `href="/i/2"`) || strings.Contains(body, `<a href="/i/1">`) {
+		t.Errorf("an unavailable item's page does not offer others: %s", body)
 	}
 }
