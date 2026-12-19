@@ -201,7 +201,8 @@ var chatIntents = map[string]chatIntent{
 	"pay.person":  {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
 	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", WhoIs: customers,
 		After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
-	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much"},
+	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much", "people owing", "customers owing",
+		"who is owing"},
 		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
 		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
@@ -243,8 +244,15 @@ var chatIntents = map[string]chatIntent{
 	"orders.move": {Words: []string{"ready", "delivered", "mark"}, Weight: 1, Ref: "ref", Needs: []string{"ref", "to"}, RefState: true,
 		Not:  []string{"will be", "go be", "complained", "complain", "complaint", "late", "not yet"},
 		Said: map[string]map[string][]string{"to": {"ready": {"ready"}, "delivered": {"delivered"}}}},
-	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find"}, Asked: true, Ref: "ref",
-		Needs: []string{"ref"}},
+	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find", "paid"}, Asked: true, Ref: "ref",
+		// Said paid ("TK-A1B2C3 has paid", "mark it as paid") is orders.paid;
+		// asked ("has TK-A1B2C3 been paid?") is still the order shown.
+		Not: []string{"don pay", "has paid", "have paid", "as paid", "paid in", "paid by", "paid cash", "paid with", "paid for"}, Needs: []string{"ref"}},
+	// An order paid, by its number ("mark TK-A1B2C3 as paid", the
+	// tester's; chat_order_paid.go): how it was paid asked when not said.
+	"orders.paid": {Words: []string{"paid", "don pay", "has paid", "have paid"}, Weight: 2, Ref: "ref", NoMoney: true,
+		Not: []string{"how much", "who paid", "has it been paid", "is it paid"}, Needs: []string{"ref"},
+		Said: map[string]map[string][]string{"how": {"cash": {"cash"}, "transfer": {"transfer", "transferred", "bank"}}}},
 	"products.price": {Words: []string{"price", "costs", "cost"}, Weight: 1,
 		Also: []string{"change", "new", "now", "set", "make", "increase", "reduce", "raise", "drop", "update", "to"},
 		Not: []string{"price list", "prices", "how much", "sold", "sell", "market", "went up", "gone up", "go up", "went down", "gone down",
@@ -1135,7 +1143,11 @@ func (s *Server) chatActionsFor(ctx context.Context, c *chat) []chatAction {
 // action it is sure of is done (true); else its reading is kept on the
 // chat for the model's answer to stand beside (false).
 func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, error) {
-	er := s.engineReadChat(ctx, c, text)
+	// Read once a message: the model first may have read it already.
+	er := c.engine
+	if er == nil || c.engineText != text {
+		er = s.engineReadChat(ctx, c, text)
+	}
 	if er == nil {
 		return false, nil
 	}
@@ -1292,6 +1304,13 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			continue
 		}
 		v, ok := an.Check(fd, said)
+		if !ok && fl.Kind == "money" && an != nil && numbersHeld(an, said) {
+			// A bare number the person wrote ("bill ispend for the
+			// cleaner, 1500"): theirs, though not written as money.
+			if kobo, isMoney := parseKobo(strings.ReplaceAll(said, " ", "")); isMoney {
+				v, ok = understanding.Value{Value: said, Kobo: kobo}, true
+			}
+		}
 		if fd.Kind == understanding.KindName {
 			// A person's name the message holds, written as a name (never
 			// "owes"), or one of the person's saved things it names

@@ -64,20 +64,11 @@ func TestChatModelHelpsWithWhatItDoesNotRecognise(t *testing.T) {
 	}
 	w.say(t, on, "no")
 
-	// One that would change something without asking: shown, done on Yes.
-	if r := w.say(t, on, "Ada still has 5k to pay me"); !strings.Contains(r, "I think you mean: *Ada owes 5,000*") {
-		t.Fatalf("confirm: %q", r)
-	}
-	if r := w.say(t, on, "no"); !strings.Contains(r, "OK, I left it.") {
-		t.Fatalf("no: %q", r)
-	}
-	w.say(t, on, "Ada still has 5k to pay me")
-	n := asked()
-	if r := w.say(t, on, "yes"); !strings.Contains(r, "Ada is new") {
-		t.Fatalf("yes: %q", r)
-	}
-	if asked() != n {
-		t.Fatal("the Yes went to the model")
+	// A command of the catalogue's: its action, begun at once when its
+	// command reads itself back ("Record that Ada owes ₦5,000?", after her
+	// phone, as she is new); never the command's text.
+	if r := w.say(t, on, "Ada still has 5k to pay me"); !strings.Contains(r, "Ada is new") || strings.Contains(r, "I think you mean") {
+		t.Fatalf("a debt: %q", r)
 	}
 	w.say(t, on, "cancel")
 
@@ -101,7 +92,7 @@ func TestChatModelHelpsWithWhatItDoesNotRecognise(t *testing.T) {
 	// A command it gave that nothing recognises: on Yes, the short answer,
 	// not the model again.
 	w.say(t, on, "what about the other business")
-	n = asked()
+	n := asked()
 	if r := w.say(t, on, "yes"); r != "[Mama Put] Sorry, I did not understand that. Send *help* to see what I can do." || asked() != n {
 		t.Fatalf("unknown command: %q, asked %d", r, asked()-n)
 	}
