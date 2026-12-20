@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
@@ -95,7 +97,25 @@ func (s *Server) businessKnown(ctx context.Context, c *chat, kinds []string) []u
 			warn("customers", s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 				list, err := s.Invoices.CustomerNames(ctx, tx, c.tenant.ID, maxKnownOfKind)
 				for _, n := range list {
+					// The business's own name is never its customer
+					// ("invoice ismarty for testing Taskiem", from Taskiem),
+					// even when a test put it in the book.
+					if invoicing.SearchForm(n) == invoicing.SearchForm(c.tenant.Name) {
+						continue
+					}
 					out = append(out, understanding.Known{ID: n, Kind: knownCustomer, Name: n, Nicknames: knownFirstName(n)})
+				}
+				return err
+			}))
+			// And the businesses linked with this one, by their names: a
+			// debt or an invoice may be theirs ("invoice ismarty 5,000"),
+			// as who_search.go finds them.
+			warn("linked businesses", chatTx(ctx, s, c, func(tx pgx.Tx) error {
+				ls, _, err := links.ListTx(ctx, tx)
+				for _, l := range ls {
+					if l.State == links.Active && strings.TrimSpace(l.Name) != "" {
+						out = append(out, understanding.Known{ID: l.Name, Kind: knownCustomer, Name: l.Name})
+					}
 				}
 				return err
 			}))
@@ -214,11 +234,22 @@ func savedDetail(an *understanding.Analysis, name understanding.Value) string {
 var detailFiller = map[string]bool{"is": true, "be": true, "are": true, "please": true, "pls": true, "abeg": true, "o": true, "now": true,
 	"again": true, "for": true, "me": true, "biko": true, "the": true, "dey": true}
 
-// knownOne is the one of the business's own things of these kinds the
-// message names, as it writes it ("Mama Tunde"), and whether it was read
-// one letter off; none when it names none, or two as well.
-func knownOne(an *understanding.Analysis, kinds []string) (understanding.Entity, string, bool) {
+// knownOneBefore is the one of the business's own things of these kinds
+// the message names, as it writes it ("Mama Tunde"), and whether it was
+// read one letter off; none when it names none, or two as well. Where two
+// or more are named, those after the first of cues are left out ("invoice
+// ismarty for testing Taskiem": what it is for, not who), when one is left
+// before it.
+func knownOneBefore(an *understanding.Analysis, kinds, cues []string) (understanding.Entity, string, bool) {
 	found := an.KnownOf(kinds)
+	if len(found) > 1 && len(cues) > 0 {
+		if said := an.Saying(0, cues...); len(said) > 0 {
+			cut := said[0].Span.Start
+			if before := slices.DeleteFunc(slices.Clone(found), func(e understanding.Entity) bool { return e.Span.Start > cut }); len(before) > 0 {
+				found = before
+			}
+		}
+	}
 	if len(found) != 1 || len(found[0].Others) > 0 {
 		return understanding.Entity{}, "", false
 	}

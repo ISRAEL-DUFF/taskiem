@@ -3,7 +3,8 @@
 // before someone new, the id sent), Someone paid showing what it pays and
 // recording it once, the Who owes you card (late first, merge suggested,
 // Remind all asked first), a customer's sheet, and the Payment recorded
-// card with Undo. Pictured.
+// card with Undo; with many, four rows and See all opening its own page
+// (search, chips, Show more), and the card closed to one line. Pictured.
 
 import 'dart:convert';
 
@@ -17,12 +18,14 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/menu_card.dart' show ActionFormSheet;
 import 'package:taskiem/chat/owing.dart';
+import 'package:taskiem/kit/mobile.dart' show TkListRow;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/kit/sheet.dart' show showTkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
+import 'guidelines.dart' show expectPressable;
 import 'support.dart' show loadFonts;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
@@ -96,6 +99,32 @@ final _debtors = [
   _debtor('key:book:2', 'Xenos', 5500000),
   _debtor('phone:x', 'Xenos cloud technologies', 2170000, open: 2),
   _debtor('key:book:4', 'Vedhub smart phones and accessories', 100000, open: 2, soon: true, due: '2026-12-18'),
+];
+
+/// 48 who owe, as the server orders them: 12 late (latest first), 5 due
+/// soon, then the biggest; long names and a billion in all.
+final _many = [
+  for (var i = 0; i < 48; i++)
+    {
+      ..._debtor(
+        'phone:+234803555${(i).toString().padLeft(4, '0')}',
+        const {
+              0: 'Sule Bello',
+              1: 'Xenos cloud technologies and logistics',
+              2: 'Ada Okafor',
+              5: 'Chinedu Okafor',
+              13: 'Vedhub smart phones and accessories limited',
+              20: 'Adaeze Okonkwo-Hamilton International Trading Company',
+            }[i] ??
+            'Customer ${i + 1}',
+        i == 20 ? 98000000000 : (48 - i) * 2500000,
+        open: 1 + i % 3,
+        late: i < 12 ? 40 - i * 3 : 0,
+        soon: i >= 12 && i < 17,
+        due: i >= 12 && i < 17 ? '2026-12-18' : null,
+      ),
+      'phone': '+234803555${(i).toString().padLeft(4, '0')}',
+    },
 ];
 
 void _routes(_Api api) {
@@ -180,6 +209,11 @@ void main() {
     expect(owesLine(s, _now), 'Owes ₦6,500 · 1 debt · 38 days late');
     expect(lateWords(v, _now), 'due tomorrow');
     expect(owesLine(Debtor.fromJson(_debtors[2]), _now), 'Owes ₦21,700 · 2 debts');
+    // Found outside the book: where.
+    for (final (from, words) in [('link', 'A linked business'), ('chat', 'Chatted with you'), ('saved', 'Saved')]) {
+      final d = Debtor.fromJson({..._debtors[2], 'customer_id': '$from:x', 'from': from, 'owed_kobo': 0, 'open': 0});
+      expect(owesLine(d, _now), words);
+    }
     expect(dueDay('2026-12-18', _now), 'tomorrow');
     expect(dueDay('2026-12-22', _now), 'Tue');
     expect(dueDay('2026-11-09', _now), '9 Nov');
@@ -207,7 +241,7 @@ void main() {
         home: TkPageScreen(
           title: 'Taskiem',
           children: [
-            DebtorsChatCard(auth: api.auth(), card: const DebtorsCardData(totalKobo: 8420000, count: 4), now: () => _now),
+            DebtorsChatCard(auth: api.auth(), id: 'm-4', card: const DebtorsCardData(totalKobo: 8420000, count: 4), now: () => _now),
             DebtPaidChatCard(auth: api.auth(), card: DebtPaidData.parse(jsonEncode(_paid))!),
           ],
         ),
@@ -222,6 +256,8 @@ void main() {
     expect(find.text('Payment recorded'), findsOneWidget);
     expect(find.text('From ispend · Transfer'), findsOneWidget);
     expect(find.text('ispend owes nothing now.'), findsOneWidget);
+    // Four: no See all.
+    expect(find.textContaining('See all'), findsNothing);
     await looks(t, 'chat-who-owes');
 
     await t.tap(find.text('Remind all'));
@@ -245,6 +281,111 @@ void main() {
     expect(api.sent('POST', '/v1/debtors/payments/e-9/undo'), hasLength(1));
     expect(find.text('Payment undone'), findsWidgets);
     expect(find.text('ispend owes what it paid again.'), findsOneWidget);
+  });
+
+  testWidgets('Who owes you with many: four rows, See all opens the page (search, chips, Show more); ✕ folds the card, Show opens it', (t) async {
+    phone(t, 900);
+    final semantics = t.ensureSemantics();
+    final api = _Api();
+    _routes(api);
+    api.routes['GET /v1/debtors'] = (_) => {'debtors': _many, 'total_kobo': 123456789000, 'can_merge': false, 'revealed': false, 'merges': <Object>[]};
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: TkPageScreen(
+          title: 'Taskiem',
+          children: [DebtorsChatCard(auth: api.auth(), id: 'm-48', card: const DebtorsCardData(totalKobo: 123456789000, count: 48), now: () => _now)],
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text('₦1,234,567,890'), findsOneWidget);
+    expect(find.text('48 customers · 12 late'), findsOneWidget);
+    // Four rows, late first, then See all; the card never grows.
+    for (var i = 0; i < 4; i++) {
+      expect(find.text(_many[i]['name'] as String), findsOneWidget);
+    }
+    expect(find.text(_many[4]['name'] as String), findsNothing);
+    expect(find.text('See all 48'), findsOneWidget);
+    expect(find.textContaining('Show all'), findsNothing);
+    await expectPressable(t);
+
+    await t.tap(find.text('See all 48'));
+    await settle(t);
+    expect(find.text('Owed to you'), findsOneWidget);
+    expect(find.text('Search a name or number'), findsOneWidget);
+    expect(find.text('All 48'), findsOneWidget);
+    expect(find.text('Late 12'), findsOneWidget);
+    expect(find.text('Due soon 5'), findsOneWidget);
+    expect(find.text('Biggest first'), findsOneWidget);
+    expect(find.text('Remind all'), findsOneWidget);
+    expect(find.text('Record payment'), findsOneWidget);
+    await expectPressable(t);
+    await looks(t, 'who-owes-page');
+
+    // 20 drawn, then Show more: 40, then the last 8.
+    final list = find.byType(Scrollable).first;
+    await t.scrollUntilVisible(find.text('Show more'), 300, scrollable: list);
+    expect(find.text(_many[19]['name'] as String), findsOneWidget);
+    expect(find.text(_many[20]['name'] as String), findsNothing);
+    await t.tap(find.text('Show more'));
+    await settle(t);
+    await t.scrollUntilVisible(find.text('Show more'), 300, scrollable: list);
+    expect(find.text(_many[39]['name'] as String), findsOneWidget);
+    await t.tap(find.text('Show more'));
+    await settle(t);
+    await t.scrollUntilVisible(find.text(_many[47]['name'] as String), 300, scrollable: list);
+    expect(find.text('Show more'), findsNothing);
+    await t.drag(list, const Offset(0, 20000));
+    await settle(t);
+
+    // Late: only the late, from the top.
+    await t.tap(find.text('Late 12'));
+    await settle(t);
+    expect(find.text(_many[0]['name'] as String), findsOneWidget);
+    expect(find.text(_many[12]['name'] as String), findsNothing, reason: 'due soon, not late');
+    expect(find.text('Show more'), findsNothing);
+    // Biggest first: the biggest leads, late or not.
+    await t.tap(find.text('Biggest first'));
+    await settle(t);
+    final rows = find.byType(TkListRow);
+    expect((t.widget<TkListRow>(rows.first)).title, 'Adaeze Okonkwo-Hamilton International Trading Company');
+    await t.tap(find.text('All 48'));
+    await settle(t);
+
+    // Search: a name in any case, or the phone's digits.
+    await t.enterText(find.byType(EditableText).first, 'OKAFOR');
+    await t.pump(const Duration(milliseconds: 300));
+    await settle(t);
+    expect(find.byType(TkListRow), findsNWidgets(2));
+    expect(find.text('Ada Okafor'), findsOneWidget);
+    expect(find.text('Chinedu Okafor'), findsOneWidget);
+    await t.enterText(find.byType(EditableText).first, '0803 555 0017');
+    await settle(t);
+    expect(find.byType(TkListRow), findsOneWidget);
+    expect(find.text(_many[17]['name'] as String), findsOneWidget);
+    await t.enterText(find.byType(EditableText).first, 'zzz');
+    await settle(t);
+    expect(find.text('Nothing matches'), findsOneWidget);
+
+    // Back to the chat; ✕ closes the card to one line, Show opens it.
+    await t.tap(find.bySemanticsLabel('Back to Taskiem'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Close Who owes you'));
+    await settle(t);
+    expect(find.text('₦1,234,567,890'), findsNothing);
+    expect(find.text('Who owes you · ₦1,234,567,890 · 48 customers'), findsOneWidget);
+    expect(debtorsClosed(api.auth(), 'm-48'), isTrue);
+    expect(debtorsClosed(api.auth(), 'm-49'), isFalse, reason: 'a new card starts open');
+    await expectPressable(t);
+    await looks(t, 'chat-who-owes-closed');
+    await t.tap(find.text('Show'));
+    await settle(t);
+    expect(find.text('₦1,234,567,890'), findsOneWidget);
+    expect(find.text('See all 48'), findsOneWidget);
+    expect(debtorsClosed(api.auth(), 'm-48'), isFalse);
+    await looks(t, 'chat-who-owes-many');
+    semantics.dispose();
   });
 
   testWidgets('Someone owes you: the picker asks "Did you mean" before someone new, and sends the id', (t) async {

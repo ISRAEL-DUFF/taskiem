@@ -1234,3 +1234,23 @@ button.tk-owing-row { cursor: pointer; }
 .tk-foot-two.stack { flex-direction: column-reverse; gap: 4px; }
 .tk-foot-two.stack > * { flex: none; }
 .tk-foot-two.stack .tk-btn.ghost, .tk-foot-two.stack .tk-btn.ghost:hover:not(:disabled) { min-height: 44px; border-color: transparent; background: none; color: var(--accent); }
+
+/* The Who owes you card's ✕, and the card folded into one line (drawn 19 December 2026). */
+.tk-owing { position: relative; }
+button.tk-owing-close, button.tk-owing-close:hover:not(:disabled) { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
+button.tk-owing-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.tk-owing-close svg { width: 18px; height: 18px; }
+.tk-owing > .tk-owing-kicker { padding-right: 40px; }
+.tk-owing-all { justify-self: start; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
+p.tk-owing-folded { margin: 0; max-width: 420px; align-items: center; gap: 12px; font-size: 14px; padding: 8px 12px; border-radius: 12px; }
+p.tk-owing-folded:hover { background: var(--panel); }
+.tk-owing-folded .link { flex: none; font-weight: 600; }
+
+/* The Who owes you page (WhoOwes.tsx). */
+.owed-actions { margin: 0 0 12px; }
+.owed-card { padding: 14px 16px; }
+.owed-card .tk-search.owed-search { margin: 0 0 12px; }
+.owed-card .tk-chips.owed-chips { padding: 0 0 6px; }
+.owed-card .tk-owing-rows { margin-top: 4px; }
+.owed-none { margin: 12px 0; }
+button.owed-more { width: 100%; margin-top: 8px; }

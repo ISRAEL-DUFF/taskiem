@@ -153,6 +153,16 @@ func (s *Server) searchDebtors(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// The others a name may mean (who_search.go): linked businesses,
+	// customers who chatted, saved people and accounts. Their names are
+	// opened to be compared, so a search typed fast is limited, as the
+	// customer chats' is (the book and invoices are always searched).
+	if q != "" && s.limiter("debtor-search-more:"+p.Actor(), 500*time.Millisecond, 20).Allow() {
+		if err := s.moreDebtorMatches(r.Context(), p.TenantID, q, &out); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if out.Matches == nil {
 		out.Matches = []invoicing.CustomerMatch{}
 	}
@@ -464,6 +474,17 @@ func (s *Server) recordDebtPaymentRoute(w http.ResponseWriter, r *http.Request) 
 	var name string
 	var paid debtPaid
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if isWhoRef(in.CustomerID) {
+			// Someone the search found outside the book: in it from now on.
+			c, err := s.whoBook(r.Context(), tx, p.TenantID, in.CustomerID, p.Actor())
+			if errors.Is(err, invoicing.ErrNotFound) {
+				return fmt.Errorf("%w: no such customer", errBadRequest)
+			}
+			if err != nil {
+				return err
+			}
+			in.CustomerID = c.CustomerID
+		}
 		open, err := s.Invoices.OpenInvoicesOf(r.Context(), tx, p.TenantID, in.CustomerID)
 		if err != nil {
 			return err

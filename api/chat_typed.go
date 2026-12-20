@@ -195,6 +195,10 @@ func typedInFull(text string) bool {
 	return false
 }
 
+// typedNumberRe is an amount or a count as a command writes one: digits
+// with commas or a point, a naira sign before, k or m or naira after.
+const typedNumberRe = `((?:₦|n|ngn)?\s?[0-9][0-9,.]*\s?(?:k|m|naira|ngn)?)`
+
 // typedValues reads a catalogue command's values back out of it, by the
 // command's own shape ("invoice {who} {amount}[ for {for}]" over "invoice
 // ispend 1500 for ear cleaner"): what the model's command says, to be
@@ -214,6 +218,10 @@ func typedValues(a chatAction, command string) map[string]string {
 			v[fl.Key] = typedSentinel + fl.Key + typedSentinel
 		}
 		parts := strings.Split(a.Make(v), typedSentinel)
+		kinds := map[string]string{}
+		for _, fl := range a.Fields {
+			kinds[fl.Key] = fl.Kind
+		}
 		var b strings.Builder
 		var keys []string
 		for i, part := range parts {
@@ -221,7 +229,14 @@ func typedValues(a chatAction, command string) map[string]string {
 				b.WriteString(regexp.QuoteMeta(part))
 				continue
 			}
-			b.WriteString(`(.+?)`)
+			// Money and numbers are numbers, so the words around them take
+			// all theirs: "invoice Ada Obi 25,000" is Ada Obi, never Ada.
+			switch kinds[part] {
+			case "money", "number":
+				b.WriteString(typedNumberRe)
+			default:
+				b.WriteString(`(.+?)`)
+			}
 			keys = append(keys, part)
 		}
 		re, err := regexp.Compile(`(?i)^` + b.String() + `$`)
