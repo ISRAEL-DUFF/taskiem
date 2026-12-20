@@ -79,14 +79,20 @@ web address as "www dot taskiem dot N G", with a few tone tags (`[warmly]`,
 
 ## The pictures
 
-Fifteen photoreal stills, made with ElevenLabs. Ngozi is made once as a
+Fifteen photoreal stills, made with ElevenLabs (`bytedance-seedream-5-lite`,
+16:9 at 2560 × 1440) on 20 December 2026: `pictures/s01.jpg` to
+`pictures/s15.jpg`, all on one sheet in `pictures/stills-sheet.jpg`. S8 and
+S14 were made twice: the first takes' customers did not look like Lagos
+shoppers (`pictures/rejected/`). Ngozi is made once as a
 reference portrait and every other picture of her is made from it, so she
 stays the same.
 
-**Ngozi:** a Nigerian woman in her mid-thirties, dark skin, short natural
-hair under a patterned headwrap in deep green, a plain mustard blouse, small
-gold earrings; warm, capable, a little tired in the first act and at ease in
-the last. **Ngozi's Store:** a small provisions shop on a Surulere street,
+**Ngozi:** a Nigerian woman in her early thirties, dark skin, a short
+natural afro, no headwrap, a light-blue denim shirt with the sleeves rolled
+up under a plain dark-green shop apron; warm and practical, a little tired
+in the first act and at ease in the last (option D of five portraits, chosen
+by the founder on 20 December 2026; the others are in
+`pictures/candidates/`). **Ngozi's Store:** a small provisions shop on a Surulere street,
 a blue roll-up shutter, shelves of 25kg rice bags, Coke crates, Eva water
 packs, noodles and tins, a wooden counter, a hand-painted sign. Light: warm
 Lagos morning to soft evening; documentary photo, natural colour, 35 mm, no
@@ -94,7 +100,7 @@ text on anything but the sign.
 
 | Still | Scene | Picture |
 | --- | --- | --- |
-| Ref | | Ngozi's portrait, front, plain background (the reference): `pictures/ref-ngozi.jpg`, made |
+| Ref | | Ngozi's portrait, front, plain background (the reference): `pictures/ref-ngozi.jpg` |
 | S1 | 1 | Dawn, Ngozi rolling up the blue shutter, the street still quiet |
 | S2 | 1 | Inside, stacking rice bags on a shelf |
 | S3 | 2 | At the counter with a cup of tea, phone in hand, thinking |
@@ -122,10 +128,14 @@ text on anything but the sign.
 ## Credits
 
 About 15,500 ElevenLabs credits were left on 20 December 2026 (Starter
-plan). The plan spends about 8,000:
+plan). Spent the same day:
 
 | What | Credits |
 | --- | --- |
-| Voice-over, two takes | ~3,800 |
-| The reference and 15 stills, with a few retakes (about 210 each) | ~4,200 |
-| Left for retakes | ~7,500 |
+| Voice-over, two takes (`eleven_v4`) | 1,967 |
+| Five owner portraits | 530 |
+| 15 stills and two retakes (106 or 212 each) | 2,970 |
+| Spent | about 5,470 |
+
+The rest of the film (the scenes, the music, the cuts) is made here and
+spends no credits.
