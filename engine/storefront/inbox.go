@@ -136,7 +136,21 @@ type Booked struct {
 	End         time.Time `json:"end"`
 	Until       time.Time `json:"until"`
 	Capacity    int       `json:"capacity"`
+	// Parts are a visit's services, back to back from Start (shopping
+	// plan F17): the booking then holds the whole visit as one, its
+	// ServiceID the parts' ids joined by VisitSep, and its price is
+	// theirs together. Empty for one service.
+	Parts []BookedPart `json:"parts,omitempty"`
 }
+
+// BookedPart is one service of a visit.
+type BookedPart struct {
+	ServiceID   string `json:"service_id"`
+	ServiceName string `json:"service_name"`
+}
+
+// VisitSep joins a visit's services' ids in its key ("1+3").
+const VisitSep = "+"
 
 // Customer is who submitted. Phone is E.164.
 type Customer struct {

@@ -52,14 +52,26 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 	var pc PriceChange
 	changed := false
 	if sub.Booking != nil {
-		it, ok := live[sub.Booking.ServiceID]
-		if !ok || !it.Available {
-			pc.Gone = []string{sub.Booking.ServiceName}
-			return pc, true
+		// A visit's services are priced together; one gone, the visit
+		// cannot go ahead (shopping plan F17).
+		parts := sub.Booking.Parts
+		if len(parts) == 0 {
+			parts = []BookedPart{{ServiceID: sub.Booking.ServiceID, ServiceName: sub.Booking.ServiceName}}
 		}
 		pc.TotalKobo = 0
-		if it.PriceKobo != nil {
-			pc.TotalKobo = *it.PriceKobo
+		for _, part := range parts {
+			it, ok := live[part.ServiceID]
+			if !ok || !it.Available {
+				pc.Gone = append(pc.Gone, part.ServiceName)
+				continue
+			}
+			if it.PriceKobo != nil {
+				pc.TotalKobo += *it.PriceKobo
+			}
+		}
+		if len(pc.Gone) > 0 {
+			pc.TotalKobo = 0
+			return pc, true
 		}
 		if pc.TotalKobo != sub.TotalKobo {
 			changed = true

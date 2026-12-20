@@ -514,6 +514,12 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	var ids []string
 	if sub.Booking != nil {
 		ids = []string{sub.Booking.ServiceID}
+		if len(sub.Booking.Parts) > 0 {
+			ids = nil
+			for _, part := range sub.Booking.Parts {
+				ids = append(ids, part.ServiceID)
+			}
+		}
 	}
 	// A line from one of the shop's Food or Shop fronts is priced from
 	// that front's list (shopping plan P6c).

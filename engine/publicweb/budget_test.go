@@ -42,7 +42,7 @@ func TestPageBudget(t *testing.T) {
 		}
 	}
 	var basket int
-	kinds := map[string][]string{"shop": {"order.js", "cart.js", "item.js", "copy.js"}, "form": {"form-embed.js", "form-device.js"}, "selling": {"sell.js", "form-embed.js", "keep.js"}, "family": {"family-ask.js"}, "orders": {"orders.js"}}
+	kinds := map[string][]string{"shop": {"order.js", "cart.js", "item.js", "copy.js"}, "booking": {"booking.js"}, "form": {"form-embed.js", "form-device.js"}, "selling": {"sell.js", "form-embed.js", "keep.js"}, "family": {"family-ask.js"}, "orders": {"orders.js"}}
 	var every []string
 	for _, names := range kinds {
 		every = append(every, names...)

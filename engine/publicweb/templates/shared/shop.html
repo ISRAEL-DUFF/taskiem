@@ -228,3 +228,14 @@ my order restores the choice once, Stop these messages stops them. */}}
 {{/* A day a change asks for: a hire's or a space's move (shopping plan P6d). */}}
 {{define "changedate"}}<p class="change-date"><label for="ch-day">{{.Label}}</label>
 <input id="ch-day" type="date" name="day" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}" required></p>{{end}}
+
+{{/* The services a booking chooses from (shopping plan F17): one or more,
+     each with its photo; several are one visit, back to back. Works
+     without a script: the form asks again with them ticked. */}}
+{{define "svcpick"}}{{with .Services}}<form method="get" action="{{$.Action}}" class="svc-pick">
+<fieldset><legend>Choose one service, or more for one visit</legend>
+<ul class="svc-list">{{range .}}<li><input id="svc-{{.ID}}" type="checkbox" name="service" value="{{.ID}}"{{if .Picked}} checked{{end}}><label for="svc-{{.ID}}">{{if .Small}}<img src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="svc-img" aria-hidden="true">{{template "i-clock"}}</span>{{end}}<span class="svc-text"><strong>{{.Name}}</strong><span>{{.Length}} · {{.Price}}</span></span></label></li>
+{{end}}</ul></fieldset>
+<p class="hint">Several are booked back to back, in one visit. For another day, book again after this one.</p>
+<button class="btn btn-primary btn-brand btn-block" type="submit">Choose a time</button></form>
+{{else}}<p class="notice" role="status">{{$.NoTimes}}</p>{{end}}{{end}}

@@ -192,6 +192,7 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 			d.pay = &p
 		}
 	}
+	another := false
 	switch {
 	case o.Status == "price_changed":
 		if err := s.priceWords(ctx, &d, site, ref, key, o, prefix); err != nil {
@@ -210,6 +211,8 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 			break
 		}
 		bookingWords(&d, b)
+		// Another visit, another day: the form again (shopping plan F17).
+		another = liveBooking(b.Status) && s.bookingsOpen()
 		if !liveBooking(b.Status) || !s.changesOpen() {
 			break
 		}
@@ -224,6 +227,9 @@ func (s *Server) statusPage(ctx context.Context, site Site, ref, key string, o O
 		}
 	default:
 		statusWords(&d, o)
+	}
+	if another {
+		d.Links = append(d.Links, statusLinkView{Href: prefix + "/a/booking", Label: "Book another time"})
 	}
 	moneyWords(&d, o, step)
 	if o.Status == "awaiting_payment" || step {
