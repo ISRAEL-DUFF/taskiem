@@ -122,6 +122,14 @@ func checkCount(v url.Values, items []storefront.Item, act storefront.PublicActi
 	if waitlist && len(lines) > 1 {
 		return "A waiting list is for one class. Send the others on their own."
 	}
+	// The most one order may take, of all its events or classes together.
+	all := 0
+	for _, l := range lines {
+		all += l.qty
+	}
+	if all > maxPerOrder(act) {
+		return "At most " + strconv.Itoa(maxPerOrder(act)) + " in one order."
+	}
 	var total int64
 	var first *time.Time
 	sub.Basket = nil

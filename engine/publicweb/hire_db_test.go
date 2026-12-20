@@ -424,7 +424,7 @@ func TestCountsThroughTheDatabase(t *testing.T) {
 	if sub := sealed(r.Header().Get("Location")); sub.Kind != "tickets" || sub.TotalKobo != 1000000 || sub.Hire == nil || !sub.Hire.From.Equal(starts) {
 		t.Fatalf("sent: %+v", sub)
 	}
-	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"3"}}); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "At most 2 for Concert in one order.") {
+	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"3"}}); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "At most 2 in one order.") {
 		t.Fatalf("over the order's limit: %d", r.Code)
 	}
 	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"2"}}); r.Code != http.StatusConflict || !strings.Contains(r.Body.String(), "Concert: only 1 ticket is left. Choose fewer.") {

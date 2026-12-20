@@ -1555,6 +1555,13 @@ func TestHireChangePages(t *testing.T) {
 	if w = e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {newDay.Format(time.DateOnly)}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("moved: %d %s", w.Code, w.Body.String())
 	}
+	// No further ahead than a hire may start.
+	token = regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(w.Body.String() + get(e.h, "GET", sfHost, movePath).Body.String())[1]
+	*e.now = e.now.Add(10 * time.Second)
+	if w := e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {from.AddDate(0, 0, HireAheadDays+5).Format(time.DateOnly)}}); w.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(w.Body.String(), "That is too far ahead") {
+		t.Fatalf("too far ahead: %d", w.Code)
+	}
 	want := "move " + newDay.Format(time.DateOnly) + " " + newDay.AddDate(0, 0, 2).Format(time.DateOnly)
 	if len(asked) != 2 || asked[1] != want {
 		t.Fatalf("asked: %q", asked)
@@ -1605,5 +1612,57 @@ func TestFoodHours(t *testing.T) {
 	}
 	if page = get(e.h, "GET", sfHost, "/food").Body.String(); !strings.Contains(page, "Open now") {
 		t.Fatal("open: not said")
+	}
+	// In the shop's one order (P6c), the bag holding a Food item says so.
+	for _, a := range p.Model.Actions {
+		a.Slug, a.Form = a.Kind, storefront.BuiltinForm(a.Kind)
+		home.Actions = append(home.Actions, a)
+	}
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	e = formServer(t, p)
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 8, 0, 0, 0, storefront.Lagos)
+	if body := get(e.h, "GET", sfHost, "/a/order?step=details&q.food%3A1=1").Body.String(); !strings.Contains(body, "Food: we are closed now. Orders sent now are made when we open, today at 11:00.") {
+		t.Fatalf("the shop's bag: %s", body)
+	}
+	if body := get(e.h, "GET", sfHost, "/a/order?step=details&q.2=1").Body.String(); strings.Contains(body, "we are closed now") {
+		t.Fatal("said without Food in the bag")
+	}
+}
+
+// Review fixes (P5, P6): a ticket order takes at most its limit of all
+// its events together; a full class's waiting list sent and shown again
+// stays the waiting list; the shop's one order says when a closed Food
+// front's items are made.
+func TestCountsAndWaitlistKept(t *testing.T) {
+	now := time.Date(2027, 1, 4, 9, 0, 0, 0, storefront.Lagos)
+	later := now.Add(72 * time.Hour)
+	items := []storefront.Item{{ID: "1", Name: "Concert", PriceKobo: kobo(500000), Available: true, Capacity: 10, Starts: &later},
+		{ID: "2", Name: "Play", PriceKobo: kobo(300000), Available: true, Capacity: 10, Starts: &later}}
+	act := storefront.PublicAction{Kind: "tickets", MaxPerOrder: 2}
+	var sub storefront.Submission
+	if msg := checkCount(url.Values{"h.1": {"2"}, "h.2": {"1"}}, items, act, now, &sub); msg != "At most 2 in one order." {
+		t.Fatalf("over the order's limit across events: %q", msg)
+	}
+	if msg := checkCount(url.Values{"h.1": {"1"}, "h.2": {"1"}}, items, act, now, &sub); msg != "" {
+		t.Fatalf("within it: %q", msg)
+	}
+
+	class := storefront.PublicAction{Kind: "class", WaitingList: true}
+	f := formData{Hire: countField(items, class, now, map[string]int{"2": 10}, "/courses/a/class"), PayFirst: true}
+	f.keep(url.Values{"waitlist": {"1"}, "h.2": {"1"}, "name": {"Bola"}})
+	if !f.Hire.Waitlist || len(f.Hire.Items) != 1 || f.Hire.Items[0].ID != "2" || f.Hire.Items[0].Full || f.PayFirst {
+		t.Fatalf("the waiting list again: %+v %v", f.Hire, f.PayFirst)
+	}
+
+	g := formData{later: map[string]string{"food": "Food: we are closed now. Orders sent now are made when we open, today at 11:00."},
+		Items: []formItem{{Key: "2", Qty: 1}, {Key: "food:1", Qty: 0}}}
+	g.laterNotice()
+	if g.Notice != "" {
+		t.Fatal("said with no Food in the bag")
+	}
+	g.Items[1].Qty = 1
+	g.laterNotice()
+	if !strings.HasPrefix(g.Notice, "Food: we are closed now.") {
+		t.Fatalf("the shop's order: %q", g.Notice)
 	}
 }

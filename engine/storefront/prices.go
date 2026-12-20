@@ -73,6 +73,14 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 			pc.TotalKobo = 0
 			return pc, true
 		}
+		// A visit's lines (one a service) at the prices it is had at now.
+		for _, l := range sub.Basket {
+			if it, ok := live[l.ID]; ok && it.PriceKobo != nil {
+				l.PriceKobo = *it.PriceKobo
+				l.LineKobo = l.PriceKobo * int64(max(1, l.Quantity))
+			}
+			pc.Basket = append(pc.Basket, l)
+		}
 		if pc.TotalKobo != sub.TotalKobo {
 			changed = true
 		}

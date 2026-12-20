@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -111,6 +112,17 @@ func TestOneOrderAcrossFronts(t *testing.T) {
 	if len(moves.lines) != 2 {
 		t.Fatalf("lowered from the catalogue's table: %+v", moves.lines)
 	}
+	// Taken off the order, its stock goes back under the row's own id,
+	// as it was lowered.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'received', price_change = NULL, stage = 'to_accept' WHERE reference = $1`, ref); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.orders.RemoveItem(ctx, w.env.Tenant, ref, "snacks:1", "", "user:ada"); err != nil {
+		t.Fatal(err)
+	}
+	if len(moves.back) != 1 || moves.back[0] != "1" {
+		t.Fatalf("stock back: %v", moves.back)
+	}
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_blocks SET config = $2 WHERE front_id = $1`, front, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +140,15 @@ func TestOneOrderAcrossFronts(t *testing.T) {
 }
 
 // lineMoves records the lines an order's stock is lowered by.
-type lineMoves struct{ lines []storefront.Line }
+type lineMoves struct {
+	lines []storefront.Line
+	back  []string
+}
+
+func (m *lineMoves) ReturnProductTx(_ context.Context, _ pgx.Tx, _, _ uuid.UUID, product, _ string) error {
+	m.back = append(m.back, product)
+	return nil
+}
 
 func (m *lineMoves) OrderLines(_ context.Context, _, _ uuid.UUID, _ string, lines []storefront.Line) ([]string, error) {
 	m.lines = append(m.lines, lines...)

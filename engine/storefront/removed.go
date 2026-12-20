@@ -96,7 +96,12 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 			}
 		}
 		var keep []Line
+		stockID := product
 		for _, l := range ord.Basket {
+			if l.Key() == product {
+				// Its stock was taken under the row's own id (OrderLines).
+				stockID = l.ID
+			}
 			if l.Key() != product {
 				keep = append(keep, l)
 				continue
@@ -153,7 +158,7 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 		}
 		// What it took of the item's stock, when accepted, goes back.
 		if r, ok := o.Moves.(ProductReturner); ok {
-			if err := r.ReturnProductTx(ctx, tx, tenant, ord.ID, product, ord.Reference); err != nil {
+			if err := r.ReturnProductTx(ctx, tx, tenant, ord.ID, stockID, ord.Reference); err != nil {
 				return err
 			}
 		}

@@ -146,8 +146,14 @@ func (s *Server) serveHeldChange(w http.ResponseWriter, r *http.Request, site Si
 		at := held.Starts.In(storefront.Lagos)
 		from := time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), 0, 0, storefront.Lagos)
 		now := s.now().In(storefront.Lagos)
-		if day.Before(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, storefront.Lagos)) || (o.Kind == "space" && !from.After(now)) {
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, storefront.Lagos)
+		if day.Before(today) || (o.Kind == "space" && !from.After(now)) {
 			show(http.StatusUnprocessableEntity, "That day has passed. Choose another.", v.Get(tokenField), v.Get("day"))
+			return
+		}
+		// No further ahead than a new hire or booking may start.
+		if day.After(today.AddDate(0, 0, HireAheadDays)) {
+			show(http.StatusUnprocessableEntity, "That is too far ahead. Choose an earlier day.", v.Get(tokenField), v.Get("day"))
 			return
 		}
 		to := from.Add(length)

@@ -253,6 +253,12 @@ func (o *Orders) OwnerMove(ctx context.Context, tenant uuid.UUID, reference stri
 		if !ok || !bookable {
 			// The service went from the table: keep the booking's length.
 			svc = Service{ID: ord.ServiceID, Duration: ord.EndsAt.Sub(*ord.StartsAt), Capacity: 1}
+			// A visit of several services, or a service gone: the time kept
+			// clear after it is the hold's, as it was booked.
+			var until time.Time
+			if err := tx.QueryRow(ctx, `SELECT until_at FROM storefront_claims WHERE reference = $1 ORDER BY until_at DESC LIMIT 1`, reference).Scan(&until); err == nil && until.After(*ord.EndsAt) {
+				svc.Buffer = until.Sub(*ord.EndsAt)
+			}
 		}
 		end, until := start.Add(svc.Duration), start.Add(svc.Duration+svc.Buffer)
 		if _, err := tx.Exec(ctx, `SELECT taskiem_storefront_lock($1)`, ord.storefront); err != nil {
@@ -450,7 +456,9 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	}
 	pc := ord.PriceChange
 	basket := ord.Basket
-	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" {
+	// A booking of several services has a line each, taken at the new
+	// prices too (shopping plan F17).
+	if ord.Kind == "order" || ord.Kind == "app" || ord.Kind == "quote" || (ord.Kind == "booking" && len(pc.Basket) > 0) {
 		basket = pc.Basket
 	}
 	raw, _ := json.Marshal(basket)

@@ -94,8 +94,10 @@ type formData struct {
 	// the only ones a submission may order, whatever the browser posts.
 	basketOnly []string
 	// joint are the fronts whose items the shop's order takes too
-	// (shopping plan P6c).
+	// (shopping plan P6c); later says, of each closed now by its own
+	// hours, when its items are made (F10), by its slug.
 	joint []storefront.PublicFront
+	later map[string]string
 	pageData
 	Business string
 	Kind     string
@@ -371,6 +373,17 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	}
 	f := formView(p, act, site, embed, base, s.now())
 	f.joint = joint
+	for _, fr := range joint {
+		if fr.Hours == nil {
+			continue
+		}
+		if w := laterWords(*fr.Hours, s.now()); w != "" {
+			if f.later == nil {
+				f.later = map[string]string{}
+			}
+			f.later[fr.Slug] = fr.Name + ": w" + strings.TrimPrefix(w, "W")
+		}
+	}
 	s.withPickups(r.Context(), &f, site)
 	switch act.Kind {
 	case "hire":
@@ -618,6 +631,7 @@ func (s *Server) showForm(w http.ResponseWriter, r *http.Request, status int, f 
 	if r.Method == http.MethodPost {
 		f.detailsAgain()
 	}
+	f.laterNotice()
 	s.renderPrivate(w, r, status, "form.html", f)
 }
 
@@ -768,6 +782,18 @@ func (s *Server) record(ctx context.Context, sf uuid.UUID, slug string, act stor
 // keep copies what was sent back into the form, so a refusal loses
 // nothing the customer typed.
 func (f *formData) keep(v url.Values) {
+	// A full class's waiting list sent and shown again: still that list,
+	// that class alone, nothing paid (shopping plan F8).
+	if f.Hire != nil && v.Get("waitlist") == "1" {
+		for _, x := range f.Hire.Items {
+			if x.Full && x.Waitlist != "" && strings.TrimSpace(v.Get(hireQty+x.ID)) != "" {
+				if f.Hire.waitFor(x.ID) {
+					f.PayFirst = false
+				}
+				break
+			}
+		}
+	}
 	if f.Hire != nil {
 		f.Hire.keep(v)
 		f.Hire.keepCount(v)
@@ -1264,4 +1290,23 @@ func basketItems(items []storefront.Item) []formItem {
 		out = append(out, x)
 	}
 	return out
+}
+
+// laterNotice says, in the shop's one order, when the items of a Food
+// front closed now by its own hours are made (shopping plan F10), once the
+// bag holds one of them.
+func (f *formData) laterNotice() {
+	for slug, words := range f.later {
+		has := false
+		for _, x := range f.Items {
+			for _, y := range append([]formItem{x}, x.More...) {
+				if y.Qty > 0 && strings.HasPrefix(y.Key, slug+storefront.FrontSep) {
+					has = true
+				}
+			}
+		}
+		if has && !strings.Contains(f.Notice, words) {
+			f.Notice = strings.TrimSpace(words + " " + f.Notice)
+		}
+	}
 }
