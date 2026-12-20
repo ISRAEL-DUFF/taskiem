@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>04 · Stock, sales, payments, who owes</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="launch.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 7960 };</script>
+</head>
+<body>
+<!-- Scene 4: counting stock (S6), then the notebook (S7). Each job joins
+     the list as it is said ("stock" .64, "sales" 1.66, "payments" 2.78);
+     the transfer she can't confirm; and the debtor's promise ("yesterday" 6.5). -->
+<div class="stage dark">
+  <div class="photo fade-io" style="--at:0s;--out:1.4s;--fade:.4s;--dur:1.9s;--z0:1.04;--z1:1.09;--o:70% 40%;--focus:70% 50%"><img src="../pictures/s06.jpg" alt=""></div>
+  <div class="photo fade-io" style="--at:1.3s;--fade:.4s;--dur:6.7s;--z0:1.03;--z1:1.12;--o:50% 60%;--focus:50% 55%"><img src="../pictures/s07.jpg" alt=""></div>
+  <div class="jobs">
+    <span class="job pop" style="--at:.4s">Check the stock</span>
+    <span class="job pop" style="--at:1.5s">Record the sales</span>
+    <span class="job pop" style="--at:2.6s">Confirm payments</span>
+    <span class="job pop" style="--at:4.3s">Who owes me?</span>
+  </div>
+  <div class="alert pop-io" style="--at:2.8s;--out:4.4s;right:60px;top:330px">
+    <span class="app-ico">B</span>
+    <div><b>Transfer: ₦22,300?</b><span>Did it land, or is it pending?</span></div>
+  </div>
+  <div class="note pop" style="--at:4.6s;right:90px;top:320px">
+    <b>Chidi</b> · ₦15,000<br>“I’ll pay tomorrow”<br>— said on Monday
+    <span class="q pop" style="--at:6.3s">?</span>
+  </div>
+</div>
+</body>
+</html>

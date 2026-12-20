@@ -1,0 +1,109 @@
+/* The launch film's own parts (script.md): what floats over the stills,
+   the voice note, and the phone placed clear of the burned-in subtitles.
+   The kit's parts (kit/kit.css) do the rest. */
+
+.stage.dark { background: #0e1a14 !important; }
+
+/* The phone sits higher and a little smaller than the kit's, so the
+   subtitles under it never cover the composer. */
+.phone { --s: 0.98; top: 34px; right: 230px; }
+.portrait .phone { --s: 1.18; top: auto; bottom: 330px; }
+.square .phone { --s: 0.9; top: 24px; right: 70px; }
+
+/* The chat fills from the foot, as a chat does: a message that lands
+   pushes the ones above it up (.grow-in makes its own room). */
+.app .chat { justify-content: flex-end; }
+@keyframes l-grow { 0% { opacity: 0; max-height: 0; margin-top: -12px; transform: translateY(10px); } 35% { opacity: 1; transform: none; } 100% { opacity: 1; max-height: 420px; margin-top: 0; transform: none; } }
+.grow-in { overflow: hidden; animation: l-grow .7s var(--ease) both; animation-delay: var(--at, 0s); }
+
+/* A place and time, top left of a still. */
+.tag { position: absolute; left: 72px; top: 64px; display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; background: rgba(14, 26, 20, .62); color: #fff; font-size: 26px; font-weight: 600; letter-spacing: -.01em; backdrop-filter: blur(6px); }
+.tag::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--lime); }
+
+/* What is on her mind: white cards over the still. */
+.thought { position: absolute; display: flex; align-items: center; gap: 18px; padding: 20px 28px 20px 20px; border-radius: 26px; background: rgba(255, 255, 255, .94); box-shadow: 0 30px 60px -28px rgba(0, 0, 0, .55); font-size: 32px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); }
+.thought .ico { width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; background: var(--soft); flex: none; }
+.thought .ico svg { width: 30px; height: 30px; }
+.thought small { display: block; font-size: 22px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-top: 2px; }
+
+/* Messages arriving on her phone, as her own chat app shows them. */
+.msgs { position: absolute; display: flex; flex-direction: column; gap: 16px; align-items: flex-end; }
+.msg { min-width: 360px; max-width: 520px; padding: 14px 20px 12px; border-radius: 22px 22px 6px 22px; background: #fff; box-shadow: 0 24px 48px -24px rgba(0, 0, 0, .6); font-size: 28px; line-height: 1.3; color: var(--ink); }
+.msg b { display: block; font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+.msg time { float: right; font-size: 17px; color: var(--muted); margin: 10px 0 0 18px; }
+.msg .vn { display: flex; align-items: center; gap: 14px; }
+.msg .vn i { width: 42px; height: 42px; border-radius: 50%; background: #25a244; display: grid; place-items: center; flex: none; }
+.msg .vn em { flex: 1; height: 26px; background: repeating-linear-gradient(90deg, #9aa59f 0 4px, transparent 4px 9px); mask: linear-gradient(90deg, #000 0 100%); border-radius: 4px; clip-path: polygon(0 40%, 8% 20%, 16% 55%, 24% 10%, 32% 45%, 40% 0, 48% 50%, 56% 20%, 64% 60%, 72% 15%, 80% 45%, 88% 25%, 100% 50%, 100% 100%, 0 100%); }
+
+/* A checklist of the day's jobs, ticked off by no one. */
+.jobs { position: absolute; left: 72px; top: 72px; display: flex; flex-direction: column; gap: 16px; }
+.job { display: inline-flex; align-items: center; gap: 16px; padding: 14px 26px 14px 16px; border-radius: 999px; background: rgba(255, 255, 255, .94); font-size: 30px; font-weight: 700; letter-spacing: -.015em; box-shadow: 0 20px 40px -22px rgba(0, 0, 0, .6); align-self: flex-start; }
+.job::before { content: ""; width: 30px; height: 30px; border-radius: 9px; border: 3px solid #b7c1bb; }
+
+/* A page of her notebook. */
+.note { position: absolute; width: 470px; padding: 26px 30px 30px; border-radius: 10px; background: #fbf7ea; box-shadow: 0 30px 60px -26px rgba(0, 0, 0, .65); transform: rotate(-3deg); font-size: 30px; color: #2a2f6b; background-image: repeating-linear-gradient(180deg, transparent 0 51px, #c9d6ee 51px 53px); line-height: 53px; font-style: italic; font-weight: 500; }
+.note b { font-style: normal; font-weight: 800; }
+.note .q { position: absolute; right: -26px; top: -30px; width: 72px; height: 72px; border-radius: 50%; background: #c8402a; color: #fff; display: grid; place-items: center; font-size: 44px; font-weight: 800; font-style: normal; transform: rotate(8deg); }
+
+/* A bank's alert, as a phone shows it. */
+.alert { position: absolute; width: 520px; display: flex; gap: 16px; padding: 18px 20px; border-radius: 24px; background: rgba(250, 250, 250, .96); box-shadow: 0 30px 60px -26px rgba(0, 0, 0, .65); font-size: 24px; color: var(--ink); }
+.alert .app-ico { width: 52px; height: 52px; border-radius: 14px; background: #2f5bd3; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 24px; flex: none; }
+.alert b { display: block; font-size: 22px; }
+.alert span { color: var(--muted); font-size: 22px; }
+
+/* Five jobs at once: five frames. */
+.panel { position: absolute; overflow: hidden; border-radius: 22px; background: #0e1a14; }
+.panel .photo { border-radius: inherit; }
+.panel .label { position: absolute; left: 20px; bottom: 20px; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px; background: rgba(255, 255, 255, .94); font-size: 24px; font-weight: 700; z-index: 2; }
+.panel .label .n { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 15px; background: #c8402a; color: #fff; font-size: 18px; display: grid; place-items: center; }
+@keyframes l-jitter { 0%, 100% { transform: none; } 20% { transform: translate(-3px, 1px) rotate(-.3deg); } 40% { transform: translate(3px, -1px) rotate(.3deg); } 60% { transform: translate(-2px, -1px); } 80% { transform: translate(2px, 1px); } }
+.jitter { animation: l-jitter .5s linear 2 both; animation-delay: var(--j, 999s); }
+
+/* The things she jumps between, and the one place they become. */
+.thing { position: absolute; width: 230px; padding: 22px; border-radius: 28px; background: #fff; box-shadow: 0 30px 60px -30px rgba(13, 59, 46, .5), 0 2px 6px rgba(14, 26, 20, .08); font-size: 24px; font-weight: 700; text-align: center; }
+.thing .ico { width: 96px; height: 96px; margin: 0 auto 14px; border-radius: 26px; display: grid; place-items: center; }
+.thing .ico svg { width: 52px; height: 52px; }
+@keyframes l-strike { to { opacity: .32; filter: grayscale(1); } }
+@keyframes l-gather { to { transform: translate(var(--dx), var(--dy)) scale(.2) rotate(var(--r, 0deg)); opacity: 0; } }
+.thing { animation: k-pop .6s var(--spring) both, l-strike .35s var(--ease) both, l-gather .7s cubic-bezier(.5, 0, .3, 1) both; animation-delay: var(--at, 0s), var(--strike, 999s), var(--gather, 999s); }
+.feature { display: inline-flex; align-items: center; gap: 16px; padding: 14px 26px 14px 14px; border-radius: 999px; background: #fff; font-size: 34px; font-weight: 700; letter-spacing: -.02em; box-shadow: 0 14px 30px -18px rgba(13, 59, 46, .5); align-self: flex-start; }
+.feature i { width: 46px; height: 46px; border-radius: 50%; background: var(--pine); display: grid; place-items: center; }
+.feature i svg { width: 26px; height: 26px; }
+
+/* The mark (web/public/brand/relay/mark.svg, its own paths), drawn. */
+@keyframes l-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes l-dot { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.mark path { stroke-dasharray: 100; animation: l-draw .8s var(--ease) both; animation-delay: var(--draw, .5s); }
+.mark .p2 { animation-delay: calc(var(--draw, .5s) + .2s); }
+.mark circle { transform-origin: 78px 74px; animation: l-dot .5s var(--spring) both; animation-delay: calc(var(--draw, .5s) + .8s); }
+
+/* The voice note: recording, then sent. */
+.rec { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 46px; padding: 0 14px; border-radius: 24px; background: #fff; font-size: 15px; font-weight: 600; color: var(--ink); }
+.rec .dot { width: 10px; height: 10px; border-radius: 50%; background: #d23b2a; }
+@keyframes l-blink { 50% { opacity: .2; } }
+.rec .dot { animation: l-blink 1s steps(2) infinite; }
+.wave { display: flex; align-items: center; gap: 3px; flex: 1; height: 26px; }
+.wave b { width: 3px; border-radius: 2px; background: var(--pine); height: calc(var(--h) * 1%); }
+@keyframes l-bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+.wave.live b { animation: l-bar .7s ease-in-out infinite; animation-delay: calc(var(--i) * -0.09s); }
+@keyframes l-ring { 0% { box-shadow: 0 0 0 0 rgba(200, 241, 105, .8); } 100% { box-shadow: 0 0 0 22px rgba(200, 241, 105, 0); } }
+.ring { animation: l-ring 1s ease-out infinite; animation-delay: var(--at, 0s); }
+.vbubble { align-self: flex-end; max-width: 82%; padding: 9px 12px 8px; border-radius: 16px; background: #d9fdd3; box-shadow: 0 1px 1px rgba(14, 26, 20, .08); }
+.vbubble .play { display: flex; align-items: center; gap: 10px; }
+.vbubble .play i { width: 30px; height: 30px; border-radius: 50%; background: var(--pine); display: grid; place-items: center; flex: none; }
+.vbubble .said { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(13, 59, 46, .12); font-size: 14px; line-height: 1.35; color: #24402f; }
+.vbubble time { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* A card from Taskiem in the chat (as the app draws a record it made). */
+.rcard { align-self: flex-start; width: 86%; border-radius: 18px; background: #fff; padding: 12px 14px; box-shadow: 0 1px 2px rgba(14, 26, 20, .1); font-size: 14px; }
+.rcard .k { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+.rcard .t { margin-top: 4px; font-weight: 800; font-size: 16px; }
+.rcard .row { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); }
+.rcard .row b { color: var(--ink); }
+.rcard .ok { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: #e9f7d0; color: var(--pine); font-weight: 700; font-size: 12px; }
+
+/* A notification over a still. */
+.notif { position: absolute; width: 520px; display: flex; gap: 16px; align-items: center; padding: 18px 22px; border-radius: 26px; background: rgba(255, 255, 255, .95); box-shadow: 0 30px 60px -26px rgba(0, 0, 0, .6); font-size: 24px; }
+.notif .m { width: 56px; height: 56px; flex: none; }
+.notif b { display: block; font-size: 24px; }
+.notif span { color: var(--muted); font-size: 21px; }

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>07 · Imagine one simpler way</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="launch.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 20700 };</script>
+<style>
+.left { position: absolute; left: 120px; top: 300px; width: 900px; }
+.feats { display: grid; grid-template-columns: auto auto; gap: 18px 22px; margin-top: 56px; justify-content: start; }
+.one { position: absolute; left: 850px; top: 310px; width: 220px; height: 220px; border-radius: 57px; background: var(--pine); box-shadow: 0 40px 80px -30px rgba(13,59,46,.6); }
+</style>
+</head>
+<body>
+<!-- Scene 7: "Imagine having a simpler way…" Her day's tools appear (the
+     notebook, the bank app, a spreadsheet, the calculator, chats, receipts);
+     each job lights up as it is said ("record a sale" 6.68 … "manage orders"
+     13.32); the apps (15.98), notebooks (16.68) and spreadsheets (17.36) she
+     jumps between grey out; "Sounds better, right?" (17.88) and they gather
+     into one pine square, where Taskiem's mark will draw itself (scene 8). -->
+<div class="stage">
+  <div class="left show-io" style="--at:0s;--out:17.7s">
+    <h1 class="headline up" style="--at:.6s">Imagine <em>one simpler way</em>.</h1>
+    <div class="feats">
+      <span class="feature pop" style="--at:6.6s"><i data-icon="check" style="background:#c8f169"></i>Record a sale</span>
+      <span class="feature pop" style="--at:7.8s"><i data-icon="check" style="background:#c8f169"></i>Check your inventory</span>
+      <span class="feature pop" style="--at:9.1s"><i data-icon="check" style="background:#c8f169"></i>Track expenses</span>
+      <span class="feature pop" style="--at:10.5s"><i data-icon="check" style="background:#c8f169"></i>Confirm payments</span>
+      <span class="feature pop" style="--at:11.7s"><i data-icon="check" style="background:#c8f169"></i>Create invoices</span>
+      <span class="feature pop" style="--at:13.3s"><i data-icon="check" style="background:#c8f169"></i>Manage orders</span>
+    </div>
+  </div>
+
+  <div class="thing" style="--at:1.5s;--strike:16.6s;--gather:17.9s;--dx:-195px;--dy:55px;--r:-8deg;left:1060px;top:270px;rotate:-4deg">
+    <div class="ico" style="background:#fbf0c4"><svg viewBox="0 0 24 24" fill="none" stroke="#7a5a00" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div>Notebook</div>
+  <div class="thing" style="--at:2.0s;--strike:15.9s;--gather:17.95s;--dx:-475px;--dy:55px;--r:6deg;left:1330px;top:260px;rotate:3deg">
+    <div class="ico" style="background:#dce8fb"><svg viewBox="0 0 24 24" fill="none" stroke="#2f5bd3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></div>Bank app</div>
+  <div class="thing" style="--at:2.6s;--strike:17.3s;--gather:18.0s;--dx:-755px;--dy:55px;--r:-5deg;left:1600px;top:280px;rotate:-2deg">
+    <div class="ico" style="background:#e3f4e1"><svg viewBox="0 0 24 24" fill="none" stroke="#1e7a3a" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></svg></div>Spreadsheet</div>
+  <div class="thing" style="--at:3.1s;--strike:15.9s;--gather:18.05s;--dx:-215px;--dy:-265px;--r:7deg;left:1070px;top:590px;rotate:2deg">
+    <div class="ico" style="background:#eceeeb"><svg viewBox="0 0 24 24" fill="none" stroke="#55615a" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="4" rx="1"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></div>Calculator</div>
+  <div class="thing" style="--at:3.6s;--strike:15.9s;--gather:18.1s;--dx:-495px;--dy:-265px;--r:-6deg;left:1350px;top:600px;rotate:-3deg">
+    <div class="ico" style="background:#d9fdd3"><svg viewBox="0 0 24 24" fill="none" stroke="#128c4a" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></div>Chats</div>
+  <div class="thing" style="--at:4.2s;--strike:16.6s;--gather:18.15s;--dx:-775px;--dy:-265px;--r:9deg;left:1620px;top:590px;rotate:4deg">
+    <div class="ico" style="background:#fde3d8"><svg viewBox="0 0 24 24" fill="none" stroke="#a3401c" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/></svg></div>Receipts</div>
+
+  <div class="one pop" style="--at:18.6s"></div>
+</div>
+</body>
+</html>

@@ -11,11 +11,17 @@
 // some of the scenes, by number; --title puts a short's title card
 // (kit/title.html) in front of them. --music other.wav lays another track
 // instead of the one written for the cut; --silent, none.
+//
+// A film with a voice-over ("voice" in its film.json; voice.mjs) gets it in
+// the whole cut: the voice over the music, which dips under it, and the
+// subtitles from its word timings, burned in and written as the .srt in
+// place of the script's captions.
 
 import { writeFile, stat, rename, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { film, here } from "./film.mjs";
+import { subtitles, fontsdir, mix } from "./voice.mjs";
 
 const [filmName, ...args] = process.argv.slice(2);
 const f = await film(filmName);
@@ -115,7 +121,15 @@ const srt = scenes
     return `${i + 1}\n${clock(from + 0.3)} --> ${clock(at - 0.2)}\n${words}\n`;
   })
   .join("\n");
-await writeFile(path.join(out, `${name}-${size}.srt`), srt);
+// A voice-over's own subtitles, burned in up to the end card.
+const voice = !wanted && !title ? f.config.voice : null;
+if (voice) {
+  const endAt = at - durations[durations.length - 1];
+  const ass = await subtitles(f, voice, size, endAt, path.join(out, `${name}-${size}`));
+  const burned = path.join(out, `${name}-${size}.subs.mp4`);
+  await run("ffmpeg", ["-loglevel", "error", "-y", "-i", picture, "-vf", `ass=${ass}:fontsdir=${fontsdir}`, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", burned]);
+  await rename(burned, picture);
+} else await writeFile(path.join(out, `${name}-${size}.srt`), srt);
 
 // The music, written to this film's timeline, mixed to -16 LUFS (what
 // phones and the web expect) and laid under the picture.
@@ -133,6 +147,12 @@ if (args.includes("--silent")) {
   await writeFile(timeline, JSON.stringify({ length: at, scenes: parts }, null, 1));
   if (flag("music")) await run("ffmpeg", ["-loglevel", "error", "-y", "-i", flag("music"), "-af", `afade=t=out:st=${Math.max(0, at - 2.5).toFixed(2)}:d=2.5`, "-t", at.toFixed(3), wav]);
   else await run("python3", [path.join(here, "music", "compose.py"), path.join(f.dir, "film.json"), timeline, wav]);
+  if (voice) {
+    // The voice over the music, the music dipping under it.
+    const music = path.join(out, `${name}-${size}.music.wav`);
+    await rename(wav, music);
+    await run("ffmpeg", ["-loglevel", "error", "-y", "-i", music, "-i", path.join(f.dir, voice.file), "-filter_complex", mix(voice), "-map", "[mixed]", "-t", at.toFixed(3), wav]);
+  }
   // Two passes: measure, then one gain for the whole track (no pumping).
   const target = "I=-16:TP=-1.5:LRA=11";
   const measured = await new Promise((ok, fail) => {

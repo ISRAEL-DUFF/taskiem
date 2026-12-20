@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>13 · End card</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="launch.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 11760 };</script>
+<style>
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(200,241,105,0); } 50% { box-shadow: 0 0 0 16px rgba(200,241,105,.35); } }
+.stage { background: radial-gradient(50% 55% at 50% 52%, rgba(200,241,105,.26), transparent 70%), radial-gradient(rgba(14,26,20,.05) 1.6px, transparent 2.2px) 0 0 / 36px 36px, radial-gradient(rgba(14,26,20,.05) 1.6px, transparent 2.2px) 18px 18px / 36px 36px, var(--paper) !important; }
+.end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 40px; }
+.end .mark { width: 200px; height: 200px; filter: drop-shadow(0 30px 40px rgba(13,59,46,.35)); }
+.end .word { height: 64px; margin-top: 40px; }
+.end .line { margin: 40px 0 0; font-size: 80px; line-height: 1.05; font-weight: 800; letter-spacing: -.035em; }
+.end .line em { font-style: normal; color: var(--pine); }
+.url { margin-top: 50px; display: inline-flex; align-items: center; gap: 16px; padding: 22px 40px; border-radius: 999px; background: var(--pine); color: #fff; font-size: 40px; font-weight: 700; letter-spacing: -.01em; animation: k-pop .6s var(--spring) both, glow 1.6s var(--ease) 1 both; animation-delay: 3.3s, 4.2s; }
+.url i { width: 16px; height: 16px; border-radius: 50%; background: var(--lime); }
+.portrait .end .line { font-size: 76px; padding: 0 80px; }
+.square .end .line { font-size: 60px; padding: 0 60px; }
+</style>
+</head>
+<body>
+<!-- Scene 13: "Taskiem." the mark draws itself; "Run your business from the
+     chat." (1.22); "Visit www.taskiem.ng" (3.26). -->
+<div class="stage">
+  <div class="end">
+    <svg class="mark pop" viewBox="0 0 100 100" role="img" aria-label="Taskiem" style="--at:.1s;--draw:.3s"><rect width="100" height="100" rx="26" fill="#0d3b2e"/><path class="p1" pathLength="100" d="M27 40H61" stroke="#c8f169" stroke-width="11" stroke-linecap="round"/><path class="p2" pathLength="100" d="M42 22V58Q42 74 58 74H64" stroke="#c8f169" stroke-width="11" stroke-linecap="round" fill="none"/><circle cx="78" cy="74" r="7" fill="#ffffff"/></svg>
+    <img class="word up" style="--at:.8s" src="../../../../web/public/brand/relay/wordmark.svg" alt="Taskiem">
+    <p class="line up" style="--at:1.2s">Run your business <em>from the chat.</em></p>
+    <span class="url"><i></i>www.taskiem.ng</span>
+  </div>
+</div>
+</body>
+</html>

@@ -44,7 +44,7 @@ from the voice-over's own word timings, so the film works muted.
 | 10 | 1:16–1:23 | Voice | "How many bags of rice do I have?" → "3 left, below your reorder level of 5", **Reorder 10 from Bayo Rice Mills**; "spent 12,000 on diesel" → **Expense saved**; a transfer lands: **₦22,300 from Tunde Adeyemi, matched** | Ask about stock, expenses or payments. |
 | 11 | 1:23–1:32 | Who for | Three quick businesses, each with its card: a shop (S11), a restaurant kitchen (S12), a salon (S13) | A shop, a growing business, your daily operations. |
 | 12 | 1:32–1:47 | Closing | Ngozi serves a queue of customers, relaxed and smiling (S14); hands over a bag, her phone face-down on the counter (S15) | Customers to serve, a business to grow. |
-| 13 | 1:47–1:58 | End | The mark draws itself; the wordmark; **Run your business from the chat.**; **www.taskiem.ng** | Run your business from the chat. |
+| 13 | 1:47–1:59 | End | The mark draws itself; the wordmark; **Run your business from the chat.**; **www.taskiem.ng** | Run your business from the chat. |
 
 ## The voice-over
 
@@ -119,11 +119,22 @@ text on anything but the sign.
 
 ## Cuts
 
-- **16:9** master (`node video/assemble.mjs launch --name intro --music <the mix>`).
-- **9:16** and **1:1** from the same scenes (each scene places the
-  picture and the phone for each size).
-- The voice-over, the music and the subtitles are laid by
-  `assemble.mjs`; the voice-over leads, the music ducks under it.
+```sh
+node video/assemble.mjs launch --name intro --jobs 4    # out/launch/intro-16x9.mp4 and .srt
+```
+
+- **16:9** first cut made on 20 December 2026: 1:59, 1920 × 1080, the voice
+  over the music at −16 LUFS, the subtitles burned in up to the end card
+  (and in `intro-16x9.srt`). A transcription of the finished cut puts
+  every key word within 0.05 s of its scene's moment. Renders in about
+  15 minutes on four cores (`--keep` reuses the scenes: about 3).
+- **9:16** and **1:1**: to come, from the same scenes (each places its
+  stills and the phone for each size; the subtitles have their own place).
+
+The scenes: stills that move (`.photo`, a kit part) for her day and the
+close; the app's screens in the kit's phone for Taskiem (scenes 8–10), as
+the website's chat shows them; the mark drawn from its own paths (8, 13).
+What floats over the stills is in `scenes/launch.css`.
 
 ## Credits
 

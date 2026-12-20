@@ -1,15 +1,22 @@
 {
   "title": "Introducing Taskiem",
   "end": 13,
+  "voice": { "file": "vo/take2.mp3", "at": 0.5, "words": "vo/take2.words.json", "text": "vo/script.txt", "music": 0.5 },
   "moods": {
     "1": "sparse", "2": "sparse",
     "3": "build", "4": "build",
-    "5": "full", "6": "full",
+    "5": "full",
+    "6": "low",
     "7": "lift",
-    "8": "peak", "9": "peak", "10": "peak",
-    "11": "full",
+    "8": "peak",
+    "9": "full", "10": "full",
+    "11": "peak",
     "12": "lift"
   },
   "clips": [],
-  "stills": {}
+  "stills": {
+    "01-dawn": 2500, "02-morning": 6200, "03-day": 5000, "04-juggling": 7000,
+    "05-five": 4500, "06-familiar": 1500, "07-imagine": 14500, "08-taskiem": 7000,
+    "09-voice": 9800, "10-ask": 6500, "11-businesses": 8000, "12-close": 13000, "13-end": 6000
+  }
 }

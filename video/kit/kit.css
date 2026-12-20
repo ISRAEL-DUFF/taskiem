@@ -501,3 +501,18 @@ button {
 .burst b { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; animation: k-burst .9s cubic-bezier(.2,.8,.2,1) both; }
 .burst b:nth-child(odd) { background: var(--lime); }
 .burst b:nth-child(even) { background: var(--pine); width: 7px; height: 7px; }
+
+/* ---------- A photograph that moves (the launch film's stills) ----------
+   <div class="photo" style="--at:0s;--dur:6s;--z0:1.04;--z1:1.14;--o:30% 40%">
+     <img src="../pictures/s01.jpg"></div>
+   It drifts from --z0 to --z1 (and --x0/--y0 to --x1/--y1) over --dur from
+   --at, towards --o; --focus places it in a frame of another shape
+   (object-position, for 9:16 and 1:1). Put .fade-io on it to dissolve in at
+   --at and out at --out (--fade long). A shade at its foot keeps burned-in
+   subtitles readable. */
+@keyframes k-drift { from { transform: translate(var(--x0, 0px), var(--y0, 0px)) scale(var(--z0, 1.03)); } to { transform: translate(var(--x1, 0px), var(--y1, 0px)) scale(var(--z1, 1.12)); } }
+@keyframes k-fadein { from { opacity: 0; } to { opacity: 1; } }
+.photo { position: absolute; inset: 0; overflow: hidden; background: #0e1a14; }
+.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%); transform-origin: var(--o, 50% 50%); animation: k-drift var(--dur, 8s) linear both; animation-delay: var(--at, 0s); }
+.photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 14, 11, 0.55), rgba(8, 14, 11, 0) 28%); pointer-events: none; }
+.photo.fade-io { animation: k-fadein var(--fade, .6s) var(--ease) both, k-gone var(--fade, .6s) var(--ease) both; animation-delay: var(--at, 0s), var(--out, 999s); }

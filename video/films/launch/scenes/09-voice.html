@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>09 · Just say it</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="launch.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 10100 };</script>
+<style>
+.frame { position: absolute; left: 110px; top: 70px; width: 1000px; height: 800px; border-radius: 36px; overflow: hidden; box-shadow: 0 50px 100px -40px rgba(13,59,46,.55); }
+.frame .photo::after { display: none; }
+.app footer .slot { flex: 1; display: grid; }
+.app footer .slot > * { grid-area: 1 / 1; }
+</style>
+</head>
+<body>
+<!-- Scene 9: "You don't always have to type" (1.6). She holds the mic and
+     speaks (S10; "use your voice" 4.4): the recording runs; "Need to record
+     a sale?" (7.4) her voice note lands with what she said; "Just say it"
+     (8.6) and Taskiem records the sale, the stock moving 6 → 3. -->
+<div class="stage">
+  <div class="frame up" style="--at:0s"><div class="photo" style="--dur:10.1s;--z0:1.03;--z1:1.12;--o:35% 40%;--focus:35% 50%"><img src="../pictures/s10.jpg" alt=""></div></div>
+  <div class="phone"><div class="island"></div><div class="screen"><div class="app">
+    <header data-name="Taskiem" data-sub="Ngozi's Store" data-av="spark"></header>
+    <main class="chat">
+      <div class="day">Today</div>
+      <div class="bubble">Good morning, Ngozi. 4 orders came in overnight.<time>8:00</time></div>
+      <div class="rcard">
+        <div class="k">YOUR MORNING</div>
+        <div class="row"><span>Orders waiting</span><b>4</b></div>
+        <div class="row"><span>Owed to you</span><b>₦48,500</b></div>
+        <div class="row"><span>Running low</span><b>Rice, 25kg bag</b></div>
+      </div>
+      <div class="vbubble grow-in" style="--at:7.0s">
+        <div class="play"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#c8f169"><path d="M8 5v14l11-7z"/></svg></i><div class="wave"><b style="--h:40"></b><b style="--h:70"></b><b style="--h:55"></b><b style="--h:90"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:80"></b><b style="--h:50"></b><b style="--h:95"></b><b style="--h:45"></b><b style="--h:65"></b><b style="--h:30"></b><b style="--h:75"></b><b style="--h:55"></b><b style="--h:40"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:70"></b></div><span style="font-size:12px;color:#55615a">0:04</span></div>
+        <div class="said show" style="--at:7.5s">“Sold 3 bags of rice, 45,000 cash.”</div>
+        <time>10:14</time>
+      </div>
+      <div class="rcard grow-in" style="--at:8.5s">
+        <div class="k">SALE RECORDED</div>
+        <div class="t">3 × Rice, 25kg bag</div>
+        <div class="row"><span>Cash</span><b>₦45,000</b></div>
+        <div class="row"><span>Stock</span><b>Rice, 25kg bag · <span class="roll" style="--at:9.2s"><span>6</span><span>3</span></span> left</b></div>
+        <span class="ok">✓ Receipt R-0218 ready</span>
+      </div>
+    </main>
+    <footer>
+      <span class="round" style="background:#fff;box-shadow:0 1px 2px rgba(14,26,20,.12)" data-icon="tools"></span>
+      <span class="slot">
+        <span class="box show-io" style="--at:0s;--out:3.9s">Message, or hold the mic to talk</span>
+        <span class="rec show-io" style="--at:3.9s;--out:6.9s"><span class="dot"></span><span>0:0<span data-count="4" data-at="3900" data-dur="3000">4</span></span><div class="wave live"><b style="--h:40"></b><b style="--h:70"></b><b style="--h:55"></b><b style="--h:90"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:80"></b><b style="--h:50"></b><b style="--h:95"></b><b style="--h:45"></b><b style="--h:65"></b><b style="--h:30"></b><b style="--h:75"></b><b style="--h:55"></b><b style="--h:40"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:70"></b></div></span>
+        <span class="box show" style="--at:6.9s">Message, or hold the mic to talk</span>
+      </span>
+      <span class="round ring" style="background:#0d3b2e;--at:3.4s" data-icon="mic"></span>
+    </footer>
+    <i class="burst" data-at="8900" style="left:300px;top:610px"></i>
+  </div></div></div>
+</div>
+</body>
+</html>

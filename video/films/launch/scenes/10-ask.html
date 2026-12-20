@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>10 · Ask</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="launch.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 7020 };</script>
+<style>
+.asks { position: absolute; left: 150px; top: 330px; display: flex; flex-direction: column; gap: 26px; }
+.asks .feature { font-size: 46px; padding: 18px 34px 18px 18px; }
+.asks .feature i { width: 60px; height: 60px; }
+.asks .feature i svg { width: 32px; height: 32px; }
+.app .bubble .btn { margin-top: 8px; min-height: 34px; font-size: 13px; }
+</style>
+</head>
+<body>
+<!-- Scene 10: "Want to check your stock? Ask." (.2, 1.34): how many bags are
+     left, and the reorder; "expenses" (3.16): the diesel is saved;
+     "payments" (3.88): a transfer lands and is matched to its order. -->
+<div class="stage">
+  <div class="asks">
+    <span class="kicker up" style="--at:1.2s;align-self:flex-start">Just ask</span>
+    <span class="feature pop" style="--at:.2s"><i data-icon="check" style="background:#c8f169"></i>Check your stock</span>
+    <span class="feature pop" style="--at:2.5s"><i data-icon="check" style="background:#c8f169"></i>Track your expenses</span>
+    <span class="feature pop" style="--at:3.8s"><i data-icon="check" style="background:#c8f169"></i>Confirm payments</span>
+  </div>
+  <div class="phone"><div class="island"></div><div class="screen"><div class="app">
+    <header data-name="Taskiem" data-sub="Ngozi's Store" data-av="spark"></header>
+    <main class="chat">
+      <div class="rcard">
+        <div class="k">SALE RECORDED</div>
+        <div class="t">3 × Rice, 25kg bag</div>
+        <div class="row"><span>Cash</span><b>₦45,000</b></div>
+        <div class="row"><span>Stock</span><b>Rice, 25kg bag · 3 left</b></div>
+        <span class="ok">✓ Receipt R-0218 ready</span>
+      </div>
+      <div class="vbubble grow-in" style="--at:.3s"><div class="play"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#c8f169"><path d="M8 5v14l11-7z"/></svg></i><div class="wave"><b style="--h:40"></b><b style="--h:70"></b><b style="--h:55"></b><b style="--h:90"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:80"></b><b style="--h:50"></b><b style="--h:95"></b><b style="--h:45"></b><b style="--h:65"></b><b style="--h:30"></b><b style="--h:75"></b><b style="--h:55"></b><b style="--h:40"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:70"></b></div><span style="font-size:12px;color:#55615a">0:02</span></div><div class="said">“How many bags of rice do I have?”</div></div>
+      <div class="bubble grow-in" style="--at:1.1s">Rice, 25kg bag: 3 left. That's below your reorder level of 5.<br><span class="btn pine">Reorder 10 from Bayo Rice Mills</span></div>
+      <div class="vbubble grow-in" style="--at:2.2s"><div class="play"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#c8f169"><path d="M8 5v14l11-7z"/></svg></i><div class="wave"><b style="--h:40"></b><b style="--h:70"></b><b style="--h:55"></b><b style="--h:90"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:80"></b><b style="--h:50"></b><b style="--h:95"></b><b style="--h:45"></b><b style="--h:65"></b><b style="--h:30"></b><b style="--h:75"></b><b style="--h:55"></b><b style="--h:40"></b><b style="--h:60"></b><b style="--h:35"></b><b style="--h:70"></b></div><span style="font-size:12px;color:#55615a">0:02</span></div><div class="said">“Spent 12,000 on diesel.”</div></div>
+      <div class="rcard grow-in" style="--at:2.9s"><div class="k">EXPENSE SAVED</div><div class="row"><span>Fuel · diesel · cash</span><b>₦12,000</b></div></div>
+      <div class="rcard grow-in" style="--at:3.9s;border:2px solid #c8f169">
+        <div class="k">PAYMENT RECEIVED</div>
+        <div class="t">₦22,300 from Tunde Adeyemi</div>
+        <span class="ok">✓ Matched to order #318</span>
+      </div>
+    </main>
+    <footer data-composer="Message, or hold the mic to talk"></footer>
+    <i class="burst" data-at="4400" style="left:300px;top:700px"></i>
+  </div></div></div>
+</div>
+</body>
+</html>

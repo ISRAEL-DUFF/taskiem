@@ -3,7 +3,9 @@
 Animated films of Taskiem's features, made from code. Each film comes as a
 16:9 cut and a 9:16 cut, with shorts in 9:16 and 1:1, looping clips for the
 app, and stills, all with music written for them. The first is the chat
-([films/chat](films/chat/script.md)).
+([films/chat](films/chat/script.md)); the second, the pre-launch film
+"Introducing Taskiem" ([films/launch](films/launch/script.md)), is told over
+photographs with a voice-over.
 
 Nothing here is filmed or drawn in a video editor. Each scene is a web page
 animated with CSS, drawn from the design boards and the app as built, and
@@ -16,6 +18,7 @@ page and the scene rendered again.
 | `kit/title.html` | A short's opening line (scene `00-title`) | Shared |
 | `music/compose.py` | The music: an original Afro-pop instrumental, made note by note and written again for every cut | Shared |
 | `film.mjs`, `render.mjs`, `assemble.mjs`, `shorts.mjs`, `clips.mjs` | Find a film, render, join, make the shorts, make the clips and stills | Shared |
+| `voice.mjs` | A film's voice-over: its subtitles from the take's word timings, and the mix over the music | Shared |
 | `films/<film>/script.md` | The script: scenes and their captions, the shorts | Per film |
 | `films/<film>/scenes/<nn>-<name>.html` | One scene each, numbered as in the script | Per film |
 | `films/<film>/film.json` | The end card's number, each scene's mood for the music, the clips, the stills' moments | Per film |
@@ -74,6 +77,32 @@ Each cut is mixed to −16 LUFS (two passes of ffmpeg's `loudnorm`). Every
 piece works muted too: the shorts carry their words on screen. To lay other
 music under a cut, `--music track.wav` (it is cut to the length and faded
 out); `--silent` for none.
+
+## A voice-over
+
+A film may be told by a voice (the launch film's is made with ElevenLabs).
+Its `film.json` names the take, where it starts, the take's word timings
+and the script as written:
+
+```json
+"voice": { "file": "vo/take2.mp3", "at": 0.5, "words": "vo/take2.words.json", "text": "vo/script.txt", "music": 0.5 }
+```
+
+`assemble.mjs` then lays the voice over the music, which dips under it
+(`music` is the music's level, 0.55 if left out) and comes back in the
+gaps, and writes the subtitles from the word timings, in the script's own
+spelling, as the `.srt` and burned in (white Inter on a soft dark box, the
+repository's own font from `mobile/assets/fonts`) up to the end card,
+which says its words itself. A scene keeps the bottom 140 px clear for them.
+
+The word timings come from a transcription of the take (the launch film's
+with Whisper `small.en`, run locally): a list of `{ "w", "s", "e" }`, each
+word with its start and end in seconds. Each scene's length is the time
+between its first words and the next scene's, plus the 0.4 s dissolve, so
+the scenes turn where the voice does.
+
+Stills that move are a kit part: `<div class="photo" style="--dur:6s;--z0:1.04;--z1:1.14;--o:30% 40%"><img …></div>`
+drifts slowly over its scene, and `.fade-io` dissolves one into the next.
 
 ## Recording the real app
 
