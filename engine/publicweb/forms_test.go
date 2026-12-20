@@ -1569,3 +1569,41 @@ func TestHireChangePages(t *testing.T) {
 		t.Fatalf("an accepted hire's move page: %d", w.Code)
 	}
 }
+
+// A Food front's own hours (shopping plan F10): its page is closed by
+// them, not the business's, and its order form says when orders sent now
+// are made.
+func TestFoodHours(t *testing.T) {
+	order := uuid.New()
+	p := orderPage()
+	home := storefront.PublicFront{Slug: "", Kind: "shop", Name: "Ada's <Kitchen>"}
+	span := []storefront.Span{{Open: "11:00", Close: "20:00"}}
+	hours := storefront.Hours{Days: [7][]storefront.Span{span, span, span, span, span, span, span}}
+	food := storefront.PublicFront{Slug: "food", Kind: "food", Name: "Food", Hours: &hours,
+		Blocks:  []storefront.PublicBlock{{Kind: "list", Config: json.RawMessage(`{"table": "00000000-0000-0000-0000-000000000001", "table_name": "menu", "columns": {"name": "name"}}`)}},
+		Actions: []storefront.PublicAction{{ID: &order, Slug: "order", Kind: "order", Label: "Order food", Payment: "after_accept", Pickup: true, Form: storefront.BuiltinForm("order")}}}
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	p.Lists = map[string][]storefront.Item{"menu": {{ID: "1", Name: "Jollof rice", PriceKobo: kobo(150000), Available: true}}}
+	e := formServer(t, p)
+	n := e.now.In(storefront.Lagos)
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 8, 0, 0, 0, storefront.Lagos)
+	page := get(e.h, "GET", sfHost, "/food").Body.String()
+	if !strings.Contains(page, "Closed now") || !strings.Contains(page, "11:00–20:00") {
+		t.Fatalf("the food front's hours: %s", page)
+	}
+	body, _ := e.form(t, "/food/a/order")
+	if !strings.Contains(body, "We are closed now. Orders sent now are made when we open, today at 11:00.") {
+		t.Fatalf("the food form: %s", body)
+	}
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 21, 0, 0, 0, storefront.Lagos)
+	if body, _ = e.form(t, "/food/a/order"); !strings.Contains(body, "made when we open, tomorrow at 11:00.") {
+		t.Fatal("after closing: not tomorrow")
+	}
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 12, 0, 0, 0, storefront.Lagos)
+	if body, _ = e.form(t, "/food/a/order"); strings.Contains(body, "We are closed now") {
+		t.Fatal("open: said closed")
+	}
+	if page = get(e.h, "GET", sfHost, "/food").Body.String(); !strings.Contains(page, "Open now") {
+		t.Fatal("open: not said")
+	}
+}

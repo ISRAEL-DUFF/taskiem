@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -368,7 +369,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		joint = jointFronts(p)
 		p.Items = withJoint(p, joint)
 	}
-	f := formView(p, act, site, embed, base)
+	f := formView(p, act, site, embed, base, s.now())
 	f.joint = joint
 	s.withPickups(r.Context(), &f, site)
 	switch act.Kind {
@@ -507,7 +508,20 @@ func (f *formData) ways(act storefront.PublicAction) {
 	}
 }
 
-func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool, base string) formData {
+// laterWords say a Food front is closed now and when its orders are made;
+// "" while it is open, or its hours are not set.
+func laterWords(h storefront.Hours, now time.Time) string {
+	open, known := h.OpenNow(now)
+	if !known || open {
+		return ""
+	}
+	if at, ok := h.NextOpen(now); ok {
+		return "We are closed now. Orders sent now are made when we open, " + storefront.OpensWords(at, now) + "."
+	}
+	return "We are closed now. Orders sent now are made when we open."
+}
+
+func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool, base string, now time.Time) formData {
 	c := p.Model.Card
 	f := formData{pageData: pageData{Title: act.Label, Lang: c.Language}, Business: c.Name, Kind: act.Kind, Label: act.Label,
 		Action: base + "/a/" + act.Ref(), Home: "/", Honeypot: formguard.HoneypotField, Purpose: purposes[act.Kind], Ref: act.Ref(),
@@ -550,6 +564,13 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 			}
 		}
 		f.Notice = storefront.NoticeFor(storefront.ActionOptions{Notice: act.Notice}, f.One != nil)
+		// A Food front closed now by its own hours takes orders to make
+		// when it opens (shopping plan F10), and says so.
+		if fr, ok := frontOf(p, strings.TrimPrefix(base, "/")); ok && base != "" && fr.Hours != nil {
+			if later := laterWords(*fr.Hours, now); later != "" {
+				f.Notice = strings.TrimSpace(later + " " + f.Notice)
+			}
+		}
 		if storefront.HasWidget(form, "basket") {
 			f.basketOnly = storefront.BasketItems(form)
 			f.Items = onlyItems(basketItems(storefront.WithSizes(p.Items)), f.basketOnly)

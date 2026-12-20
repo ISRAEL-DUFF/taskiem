@@ -90,8 +90,11 @@ func CheckFrontSettings(kind string, raw json.RawMessage) (json.RawMessage, erro
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
 	}
+	if kind == "food" {
+		return checkFoodSettings(raw)
+	}
 	if kind != OneProduct {
-		return nil, fmt.Errorf("%w: only a One product front has settings of its own", ErrInvalid)
+		return nil, fmt.Errorf("%w: only a One product or a Food front has settings of its own", ErrInvalid)
 	}
 	var s OneProductSettings
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -245,4 +248,36 @@ func oneProductKind() (FrontKind, bool) {
 		}
 	}
 	return FrontKind{}, false
+}
+
+// FoodSettings are a Food front's own (shopping plan F10): its opening
+// hours, when it takes orders to make; nil for the shop's.
+type FoodSettings struct {
+	Hours *Hours `json:"hours,omitempty"`
+}
+
+func checkFoodSettings(raw json.RawMessage) (json.RawMessage, error) {
+	var s FoodSettings
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		return nil, fmt.Errorf("%w: a Food front's settings are its opening hours", ErrInvalid)
+	}
+	if s.Hours != nil {
+		s.Hours.Note = strings.TrimSpace(s.Hours.Note)
+		if err := s.Hours.Check(); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(s)
+}
+
+// ReadFood reads a Food front's settings as stored; settings that do not
+// read are none.
+func ReadFood(raw json.RawMessage) FoodSettings {
+	var s FoodSettings
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &s)
+	}
+	return s
 }

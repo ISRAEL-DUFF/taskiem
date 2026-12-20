@@ -499,6 +499,11 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 	front := p
 	front.Items = p.Lists[f.ListTable()]
 	front.Model.HasServices = false
+	// A Food front's own hours (shopping plan F10): its page is open and
+	// closed by them, not the business's.
+	if f.Hours != nil {
+		front.Model.Card.Hours = *f.Hours
+	}
 	d := storefrontView(front, s.now())
 	d.Title = f.Name + " · " + p.Model.Card.Name
 	d.Front, d.Base, d.Home = &f, "/"+f.Slug, "/"

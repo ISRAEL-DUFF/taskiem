@@ -1956,7 +1956,7 @@ paths:
       tags:
       - Storefront
       summary: Change a front
-      description: Its name, line, address, place or switch, and a One product front's settings (its promise line, up to six feature chips each an icon of the fixed set and a few words, and whether the stock line shows). On a published page the page is published again with its checks, so a front is turned on only when the page may show it. The home page keeps its address and stays on.
+      description: Its name, line, address, place or switch, and a One product front's settings (its promise line, up to six feature chips each an icon of the fixed set and a few words, and whether the stock line shows) or a Food front's own opening hours. On a published page the page is published again with its checks, so a front is turned on only when the page may show it. The home page keeps its address and stays on.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1990,7 +1990,10 @@ paths:
                 position:
                   type: integer
                 settings:
-                  $ref: '#/components/schemas/OneProductSettings'
+                  description: A One product front's settings, or a Food front's own opening hours
+                  oneOf:
+                  - $ref: '#/components/schemas/OneProductSettings'
+                  - $ref: '#/components/schemas/FoodSettings'
       responses:
         '200':
           description: The front
@@ -74427,9 +74430,10 @@ components:
           type: integer
           description: How many items its list shows
         settings:
-          description: A One product front's settings; null for another kind
+          description: A One product front's settings, or a Food front's own opening hours; null for another kind
           oneOf:
           - $ref: '#/components/schemas/OneProductSettings'
+          - $ref: '#/components/schemas/FoodSettings'
           - type: 'null'
         sells:
           type: object
@@ -74454,6 +74458,14 @@ components:
           items:
             type: string
           description: A new One product front's packages that cost more per item than the product
+    FoodSettings:
+      type: object
+      additionalProperties: false
+      description: A Food front's settings (shopping plan F10)
+      properties:
+        hours:
+          description: Its own opening hours; outside them its page is closed and orders sent then are made when it opens. Unset for the business's hours
+          $ref: '#/components/schemas/StorefrontHours'
     OneProductSettings:
       type: object
       additionalProperties: false

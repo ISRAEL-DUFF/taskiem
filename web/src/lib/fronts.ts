@@ -1,6 +1,6 @@
 // Fronts (docs/spec/fronts.md F3): the storefront's pages of things and
 // actions, as GET /v1/storefront/fronts gives them.
-import type { Image } from "./storefront";
+import type { Hours, Image } from "./storefront";
 import type { StorefrontAction } from "./orders";
 
 export interface FrontKind {
@@ -22,12 +22,19 @@ export interface Front {
   /** The table its list shows, and how many items. */
   table_id: string | null;
   items: number;
-  /** A One product front's settings (forms that sell §5.4); null else. */
-  settings?: OneProductSettings | null;
+  /** A One product front's settings (forms that sell §5.4), or a Food
+   * front's own hours (shopping plan F10); null else. */
+  settings?: OneProductSettings | FoodSettings | null;
   /** What a One product front's order form sells. */
   sells?: FrontSells;
   /** A new One product front's packages dearer per item than the product. */
   warnings?: string[];
+}
+
+/** A Food front's settings: its own opening hours, unset for the
+ * business's. */
+export interface FoodSettings {
+  hours?: Hours | null;
 }
 
 /** A One product front's settings: the promise line, the feature chips

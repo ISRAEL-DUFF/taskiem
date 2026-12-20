@@ -248,6 +248,9 @@ type PublicFront struct {
 	// OneProduct is a One product front's settings (forms that sell
 	// §5.4), as published; nil for another kind.
 	OneProduct *OneProductSettings `json:"one_product,omitempty"`
+	// Hours are a Food front's own opening hours (shopping plan F10), as
+	// published; nil keeps the business's.
+	Hours *Hours `json:"hours,omitempty"`
 }
 
 // PublicBlock is a published block.
@@ -309,6 +312,9 @@ func publicFronts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actions []Pu
 		if f.Kind == OneProduct {
 			op := ReadOneProduct(f.Settings)
 			pf.OneProduct = &op
+		}
+		if f.Kind == "food" {
+			pf.Hours = ReadFood(f.Settings).Hours
 		}
 		blocks, err := Blocks(ctx, tx, f.ID)
 		if err != nil {

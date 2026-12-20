@@ -1,3 +1,4 @@
+import { FoodHoursCard } from "./FoodHours";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, patch, post } from "../api";
@@ -333,6 +334,7 @@ export function StorefrontFront() {
           {f.kind === ONE_PRODUCT && (
             <OneProductSettingsCard key={JSON.stringify(f.settings)} front={f} onSaved={view.reload} />
           )}
+          {f.kind === "food" && <FoodHoursCard key={JSON.stringify(f.settings)} front={f} onSaved={view.reload} />}
           {f.kind === ONE_PRODUCT ? null : home ? (
             <section className="card" aria-labelledby="front-items">
               <h2 id="front-items" style={{ marginTop: 0 }}>
