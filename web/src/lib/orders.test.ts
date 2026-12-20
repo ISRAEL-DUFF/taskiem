@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type ActionOptions,
   paystackLine,
   formRails,
   ORDER_FILTERS,
@@ -95,6 +96,32 @@ describe("a form's settings", () => {
       payment: "after_accept",
       options: { pickup: true },
     });
+  });
+
+  it("sends a hire's delivery and areas, keeping its deposit and late fee", () => {
+    const f = actionForm({
+      ...order,
+      kind: "hire",
+      label: "Hire now",
+      options: { pickup: true, deposit_percent: 30, late_fee_kobo: 500000 } as ActionOptions,
+    });
+    const out = actionRequest("hire", { ...f, delivery: true, deliveryNote: " Lagos only ", zones: [{ name: "Yaba", fee: "2,000" }] });
+    expect(out.payment).toBe("after_accept");
+    expect(out.options).toEqual({
+      pickup: true,
+      delivery: true,
+      delivery_note: "Lagos only",
+      zones: [{ name: "Yaba", fee_kobo: 200000 }],
+      deposit_percent: 30,
+      late_fee_kobo: 500000,
+    });
+    // Delivery turned off takes its note and areas with it.
+    expect(actionRequest("hire", { ...f, delivery: false, zones: [{ name: "Yaba", fee: "2,000" }] }).options).toEqual({
+      pickup: true,
+      deposit_percent: 30,
+      late_fee_kobo: 500000,
+    });
+    expect(actionProblem("hire", { ...f, enabled: true, pickup: false, delivery: false })).toBe("Choose pickup, delivery or both.");
   });
 
   it("sends no payment or options for a question or call-back", () => {

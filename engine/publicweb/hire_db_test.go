@@ -46,7 +46,8 @@ func TestHireThroughTheDatabase(t *testing.T) {
 	}
 	canopy := storefront.Item{ID: "1", Name: "Canopy", PriceKobo: kobo(500000), Available: true, Capacity: 3}
 	chairs := storefront.Item{ID: "2", Name: "Chairs", PriceKobo: kobo(20000), Available: false, Capacity: 100}
-	for i, it := range []storefront.Item{canopy, chairs} {
+	tables := storefront.Item{ID: "3", Name: "Tables", PriceKobo: kobo(100000), Available: true, Capacity: 5}
+	for i, it := range []storefront.Item{canopy, chairs, tables} {
 		raw, _ := json.Marshal(it)
 		if _, err := d.Admin.Exec(ctx, `INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) VALUES ($1, 'hire_items', $2, $3, $4, $5)`,
 			sf, it.ID, tn.ID, i, raw); err != nil {
@@ -61,12 +62,12 @@ func TestHireThroughTheDatabase(t *testing.T) {
 	p.Model.Fronts = []storefront.PublicFront{{Slug: "", Kind: "shop", Name: "Ada"}, tools}
 	// The page's copy says the chairs are out; the hidden check below is the database's.
 	chairs.Available = true
-	p.Lists = map[string][]storefront.Item{"hire_items": {canopy, chairs}}
+	p.Lists = map[string][]storefront.Item{"hire_items": {canopy, chairs, tables}}
 	s := &Server{Lookup: func(context.Context, string) (Site, bool, error) {
 		return Site{Tenant: tn.ID, Kind: "storefront", ID: sf}, true, nil
 	},
 		Storefronts: func(context.Context, uuid.UUID, uuid.UUID) (StorefrontPage, bool, error) { return p, true, nil },
-		Submit:      DBSubmit(pool), OrderStatus: DBOrderStatus(pool), Claim: DBClaim(pool),
+		Submit:      DBSubmit(pool), OrderStatus: DBOrderStatus(pool), Claim: DBClaim(pool), Taken: DBTaken(pool),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
 		Submissions: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour)}
 	var err error
@@ -91,7 +92,8 @@ func TestHireThroughTheDatabase(t *testing.T) {
 	}
 
 	body, _ := e.form(t, "/tools/a/hire")
-	if !strings.Contains(body, `name="hire_from"`) || !strings.Contains(body, "Canopy, ₦5,000 a day") || !strings.Contains(body, "50% of the price is paid to confirm") {
+	if !strings.Contains(body, `name="hire_from"`) || !strings.Contains(body, `<span class="line-name">Canopy</span> <span class="line-price">₦5,000 a day</span>`) ||
+		!strings.Contains(body, `name="h.1"`) || !strings.Contains(body, "3 to hire") || !strings.Contains(body, `data-free="/tools/a/hire"`) || !strings.Contains(body, "50% of the price is paid to confirm") {
 		t.Fatalf("the hire form: %s", body)
 	}
 
@@ -145,6 +147,78 @@ func TestHireThroughTheDatabase(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT COALESCE(sum(qty), 0) FROM taskiem_public_taken($1, $2, $3)`, action, from, from.AddDate(0, 0, 10)).Scan(&taken); err != nil || taken != 1+2+3 {
 		t.Fatalf("taken: %d %v", taken, err)
 	}
+
+	// Several items in one hire, for one set of days (shopping plan P6b):
+	// a claim a line, the order's lines and total.
+	lines := func(from, to int, qty map[string]int) *httptest.ResponseRecorder {
+		t.Helper()
+		_, tok := e.form(t, "/tools/a/hire")
+		ahead += 5 * time.Second
+		v := url.Values{"token": {tok}, "website": {""}, "name": {"Bola"}, "phone": {"0803 123 4567"}, "fulfilment": {"pickup"},
+			"hire_from": {day(from)}, "hire_to": {day(to)}}
+		for id, n := range qty {
+			v.Set("h."+id, strconv.Itoa(n))
+		}
+		return e.post("/tools/a/hire", v)
+	}
+	r = lines(20, 21, map[string]int{"1": 2, "3": 3})
+	if r.Code != http.StatusSeeOther {
+		t.Fatalf("two items: %d %s", r.Code, r.Body.String())
+	}
+	both := refOf(r.Header().Get("Location"))
+	if err := d.Admin.QueryRow(ctx, `SELECT payload FROM storefront_inbox WHERE reference = $1`, both).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if sub, err = storefront.OpenSubmission(s.InboxKey, sf, both, payload); err != nil || sub.Hire == nil || len(sub.Hire.Lines) != 2 || len(sub.Basket) != 2 ||
+		sub.TotalKobo != (2*500000+3*100000)*2 || sub.Basket[1].Name != "Tables" || sub.Basket[1].Quantity != 6 {
+		t.Fatalf("two items sent: %+v %v", sub, err)
+	}
+	var rows int
+	if err := d.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_claims WHERE reference = $1 AND ((item_id = '1' AND qty = 2) OR (item_id = '3' AND qty = 3))`, both).Scan(&rows); err != nil || rows != 2 {
+		t.Fatalf("a claim a line: %d %v", rows, err)
+	}
+	// What is free for those days, for the form's script and on the form.
+	got := get(e.h, "GET", sfHost, "/tools/a/hire?free=1&from="+day(20)+"&to="+day(21)).Body.String()
+	if !strings.Contains(got, `"1":1`) || !strings.Contains(got, `"3":2`) {
+		t.Fatalf("free: %s", got)
+	}
+	body, _ = e.form(t, "/tools/a/hire?from="+day(20)+"&to="+day(21))
+	if !strings.Contains(body, "1 free for those days") || !strings.Contains(body, "2 free for those days") {
+		t.Fatalf("free on the form: %s", body)
+	}
+	// All or nothing: one line short refuses the order, names that line and
+	// takes nothing of the others.
+	r = lines(21, 21, map[string]int{"1": 2, "3": 1})
+	if r.Code != http.StatusConflict || !strings.Contains(r.Body.String(), "Canopy: only 1 is free for those days. Choose fewer, or other days.") {
+		t.Fatalf("one line short: %d %s", r.Code, r.Body.String())
+	}
+	if err := d.Admin.QueryRow(ctx, `SELECT COALESCE(sum(qty), 0) FROM storefront_claims WHERE item_id = '3'`).Scan(&rows); err != nil || rows != 3 {
+		t.Fatalf("the short order took tables: %d %v", rows, err)
+	}
+
+	// Delivered to an area, its fee in the total (shopping plan F6).
+	act := &p.Model.Fronts[1].Actions[0]
+	act.Delivery, act.Zones = true, []storefront.Zone{{Name: "Yaba", FeeKobo: 300000}}
+	body, _ = e.form(t, "/tools/a/hire")
+	if !strings.Contains(body, `name="fulfilment" value="delivery"`) || !strings.Contains(body, `<option value="Yaba" data-fee="300000">Yaba, ₦3,000 delivery</option>`) ||
+		!strings.Contains(body, `name="address"`) {
+		t.Fatalf("hire with delivery: %s", body)
+	}
+	_, tok := e.form(t, "/tools/a/hire")
+	ahead += 5 * time.Second
+	r = e.post("/tools/a/hire", url.Values{"token": {tok}, "website": {""}, "name": {"Bola"}, "phone": {"0803 123 4567"}, "fulfilment": {"delivery"},
+		"zone": {"Yaba"}, "address": {"12 Adeola St"}, "hire_from": {day(30)}, "hire_to": {day(30)}, "h.3": {"2"}})
+	if r.Code != http.StatusSeeOther {
+		t.Fatalf("delivered: %d %s", r.Code, r.Body.String())
+	}
+	ref = refOf(r.Header().Get("Location"))
+	if err := d.Admin.QueryRow(ctx, `SELECT payload FROM storefront_inbox WHERE reference = $1`, ref).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if sub, err = storefront.OpenSubmission(s.InboxKey, sf, ref, payload); err != nil || sub.Fulfilment != "delivery" || sub.Zone != "Yaba" || sub.DeliveryKobo != 300000 ||
+		sub.TotalKobo != 2*100000+300000 || sub.DepositKobo != 250000 || sub.Customer.Address != "12 Adeola St" {
+		t.Fatalf("delivered: %+v %v", sub, err)
+	}
 }
 
 // TestSpaceThroughTheDatabase books a hall by the hour through the public
@@ -187,7 +261,7 @@ func TestSpaceThroughTheDatabase(t *testing.T) {
 		return Site{Tenant: tn.ID, Kind: "storefront", ID: sf}, true, nil
 	},
 		Storefronts: func(context.Context, uuid.UUID, uuid.UUID) (StorefrontPage, bool, error) { return p, true, nil },
-		Submit:      DBSubmit(pool), OrderStatus: DBOrderStatus(pool), Claim: DBClaim(pool),
+		Submit:      DBSubmit(pool), OrderStatus: DBOrderStatus(pool), Claim: DBClaim(pool), Taken: DBTaken(pool),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
 		Submissions: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour)}
 	var err error
@@ -301,7 +375,7 @@ func TestCountsThroughTheDatabase(t *testing.T) {
 		return Site{Tenant: tn.ID, Kind: "storefront", ID: sf}, true, nil
 	},
 		Storefronts: func(context.Context, uuid.UUID, uuid.UUID) (StorefrontPage, bool, error) { return p, true, nil },
-		Submit:      DBSubmit(pool), OrderStatus: DBOrderStatus(pool), Claim: DBClaim(pool),
+		Submit:      DBSubmit(pool), OrderStatus: DBOrderStatus(pool), Claim: DBClaim(pool), Taken: DBTaken(pool),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
 		Submissions: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour)}
 	var err error
@@ -339,7 +413,8 @@ func TestCountsThroughTheDatabase(t *testing.T) {
 	}
 
 	body, _ := e.form(t, "/concerts/a/tickets")
-	if !strings.Contains(body, "Concert, "+storefront.When(starts)+", Muson Centre, ₦5,000") || !strings.Contains(body, `max="2"`) || strings.Contains(body, `name="plan"`) {
+	if !strings.Contains(body, `<span class="line-when">`+storefront.When(starts)+`, Muson Centre</span>`) || !strings.Contains(body, `name="h.1"`) || !strings.Contains(body, `max="2"`) ||
+		!strings.Contains(body, "3 left") || strings.Contains(body, `name="plan"`) {
 		t.Fatalf("the ticket form: %s", body)
 	}
 	r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"2"}})
@@ -349,10 +424,10 @@ func TestCountsThroughTheDatabase(t *testing.T) {
 	if sub := sealed(r.Header().Get("Location")); sub.Kind != "tickets" || sub.TotalKobo != 1000000 || sub.Hire == nil || !sub.Hire.From.Equal(starts) {
 		t.Fatalf("sent: %+v", sub)
 	}
-	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"3"}}); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "At most 2 in one order.") {
+	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"3"}}); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "At most 2 for Concert in one order.") {
 		t.Fatalf("over the order's limit: %d", r.Code)
 	}
-	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"2"}}); r.Code != http.StatusConflict || !strings.Contains(r.Body.String(), "Not that many tickets are left.") {
+	if r := take("/concerts/a/tickets", url.Values{"hire_item": {"1"}, "hire_qty": {"2"}}); r.Code != http.StatusConflict || !strings.Contains(r.Body.String(), "Concert: only 1 ticket is left. Choose fewer.") {
 		t.Fatalf("beyond the event's: %d", r.Code)
 	}
 
@@ -383,6 +458,16 @@ func TestCountsThroughTheDatabase(t *testing.T) {
 	var claims int
 	if err := d.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_claims WHERE reference = $1`, refOf(r.Header().Get("Location"))).Scan(&claims); err != nil || claims != 0 {
 		t.Fatalf("a waiting name holds a place: %d %v", claims, err)
+	}
+	// A full class offers its waiting list before anything is sent
+	// (shopping plan F8), and that form is the waiting list's.
+	body, _ = e.form(t, "/courses/a/class")
+	if !strings.Contains(body, `href="/courses/a/class?item=2&amp;waitlist=1">Join the waiting list</a>`) || strings.Contains(body, `name="h.2"`) {
+		t.Fatalf("full class: %s", body)
+	}
+	body, _ = e.form(t, "/courses/a/class?item=2&waitlist=1")
+	if !strings.Contains(body, `name="waitlist" value="1"`) || !strings.Contains(body, `name="h.2" value="1"`) || strings.Contains(body, "Continue to pay") || strings.Contains(body, `name="plan"`) {
+		t.Fatalf("the waiting list's form: %s", body)
 	}
 	// An event that has started sells no more.
 	if _, err := d.Admin.Exec(ctx, `UPDATE storefront_catalogue SET item = jsonb_set(item, '{starts}', to_jsonb(now() - interval '1 minute')) WHERE row_id = '1'`); err != nil {

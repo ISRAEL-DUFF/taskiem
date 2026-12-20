@@ -1,6 +1,6 @@
 {{template "fhead" .}}{{if or .Packages .One .Notice}}<link rel="stylesheet" href="{{asset "sell.css"}}">
 {{end}}{{with .Packages}}<script src="{{asset "sell.js"}}" defer></script>
-{{end}}{{if .Items}}<script src="{{asset "order.js"}}" defer></script>
+{{end}}{{if or .Items (and .Hire (not .Hire.Space))}}<script src="{{asset "order.js"}}" defer></script>
 {{end}}{{template "fbody" .}}
 {{if not .Step}}{{template "kicker" (or (and .Items "Your order") "Get in touch")}}{{end}}
 <h1>{{if eq .Step "bag"}}{{.Brand.Words.Your}}{{else if eq .Step "details"}}Checkout{{else}}{{.Label}}{{end}}</h1>
@@ -11,7 +11,7 @@
 
 {{/* The order form itself, drawn on its own page and under a One product
 front (forms that sell §5.4, oneproduct.html). */}}
-{{define "orderform"}}<form method="post" action="{{.Action}}" class="form{{if eq .Step "details"}} co{{end}}"{{if .Packages}} data-sell{{end}}{{if .Items}} data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}{{end}}>
+{{define "orderform"}}<form method="post" action="{{.Action}}" class="form{{if eq .Step "details"}} co{{end}}"{{if .Packages}} data-sell{{end}}{{if .Items}} data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}{{else if and .Hire (not .Hire.Space)}} data-order{{if not .Hire.Count}} data-hire{{end}}{{end}}>
 {{template "guard" .}}
 {{template "sfone" .}}{{template "sfpackages" .}}{{if eq .Step "details"}}{{template "bagsummary" .}}{{else if .Items}}
 <fieldset class="basket">
@@ -27,7 +27,7 @@ front (forms that sell §5.4, oneproduct.html). */}}
 {{end}}{{end}}
 </fieldset>
 {{end}}
-{{template "hire" .}}{{if eq .Kind "order"}}
+{{template "hire" .}}{{if or (eq .Kind "order") (eq .Kind "hire")}}
 {{if and .Pickup .Delivery}}
 <fieldset class="ruled">
 <legend>Delivery or pickup</legend>
@@ -46,7 +46,7 @@ front (forms that sell §5.4, oneproduct.html). */}}
 <input id="f-phone" type="tel" name="phone" value="{{.Phone}}" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="0803 123 4567" required></div>
 <div class="ln"><label for="f-email">Email (optional)</label>
 <input id="f-email" type="email" name="email" value="{{.Email}}" maxlength="254" autocomplete="email"></div>
-{{template "sfconsent" .}}{{if eq .Kind "order"}}
+{{template "sfconsent" .}}{{if or (eq .Kind "order") (eq .Kind "hire")}}
 {{if .Pickup}}{{with .PickupPlaces}}<div class="ln" data-for="pickup"><label for="f-pickup">Pick up from{{if $.Delivery}} (for pickup){{end}}</label>
 <select id="f-pickup" name="pickup_place"{{if not $.Delivery}} required{{end}}><option value="">Choose where</option>{{range .}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}{{with .Address}}, {{.}}{{end}}</option>{{end}}</select></div>
 {{end}}{{end}}{{if .Delivery}}{{with .Zones}}<div class="ln" data-for="delivery"><label for="f-zone">Delivery area{{if $.Pickup}} (for delivery){{end}}</label>

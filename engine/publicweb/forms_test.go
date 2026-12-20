@@ -1425,7 +1425,7 @@ func TestHireFrontSells(t *testing.T) {
 			t.Errorf("%s: the item's page does not offer the front's form", theme)
 		}
 		form, _ := e.form(t, "/tools/a/hire?item=c1")
-		if !strings.Contains(form, `<option value="c1" selected>`) {
+		if !regexp.MustCompile(`name="h\.c1" value="1"`).MatchString(form) {
 			t.Errorf("%s: the form does not open with the item chosen", theme)
 		}
 	}

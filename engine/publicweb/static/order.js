@@ -7,6 +7,11 @@
   var opened = Date.now();
   var inputs = form.querySelectorAll("input[data-price]");
   var zone = form.querySelector("select[name=zone]");
+  // The most a line takes: its max, which may be 0 (none free), or 20.
+  function most0(input) {
+    var m = parseInt(input.getAttribute("max"), 10);
+    return isNaN(m) ? 20 : m;
+  }
   function naira(k) {
     var whole = String(Math.floor(k / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     var frac = k % 100;
@@ -17,7 +22,7 @@
     for (var i = 0; i < inputs.length; i++) {
       var q = parseInt(inputs[i].value, 10);
       var p = parseInt(inputs[i].getAttribute("data-price"), 10);
-      var most = parseInt(inputs[i].getAttribute("max"), 10) || 20;
+      var most = most0(inputs[i]);
       // A choice's price adds to its line's, on the one-page form.
       var line = inputs[i].closest(".line"), picks = line ? line.querySelectorAll("select.opt") : [];
       for (var j = 0; j < picks.length; j++) {
@@ -26,6 +31,10 @@
       }
       if (q > 0 && q <= most && p >= 0) total += q * p;
     }
+    // A hire's lines are priced a day, for one set of days (P6b): the
+    // total waits for both.
+    var days = hireDays(), perDay = total;
+    if (form.hasAttribute("data-hire")) total = days > 0 ? total * days : 0;
     // The area's fee, while delivery is chosen.
     var fee = 0;
     var how = form.querySelector("input[name=fulfilment]:checked");
@@ -51,11 +60,46 @@
       all("[data-pay-later]", function (x) { x.hidden = !paysLater; });
       all("[data-pay-now]", function (x) { x.hidden = paysLater; });
     }
-    all("[data-total]", function (x) { x.textContent = total > 0 ? "Total: " + naira(total + fee) + (fee > 0 ? " with " + naira(fee) + " delivery" : "") : ""; });
+    var span = form.hasAttribute("data-hire") && days > 0 ? " for " + days + (days === 1 ? " day" : " days") : "";
+    all("[data-total]", function (x) {
+      x.textContent = total > 0 ? "Total: " + naira(total + fee) + span + (fee > 0 ? " with " + naira(fee) + " delivery" : "")
+        : perDay > 0 ? naira(perDay) + " a day. Choose your days for the total." : "";
+    });
     // Pickup or delivery: only the fields the way chosen needs (C4).
     if (form.querySelector("input[name=fulfilment]")) {
       all("[data-for]", function (x) { x.hidden = !how || how.value !== x.getAttribute("data-for"); });
     }
+  }
+  // A hire's days, first to last, both counted; 0 until both are chosen.
+  function hireDays() {
+    var a = form.querySelector("input[name=hire_from]"), b = form.querySelector("input[name=hire_to]");
+    var d1 = a ? Date.parse(a.value) : NaN, d2 = b ? Date.parse(b.value) : NaN;
+    return d2 >= d1 ? Math.round((d2 - d1) / 864e5) + 1 : 0;
+  }
+  // What is free of each item for the days chosen (F8): asked of the
+  // form's page, and said on each line; the server still refuses more.
+  var free = form.querySelector("[data-free]"), asked = "";
+  function askFree() {
+    var a = form.querySelector("input[name=hire_from]"), b = form.querySelector("input[name=hire_to]");
+    if (!free || !window.fetch || !a || !b || hireDays() < 1) return;
+    var q = "?free=1&from=" + encodeURIComponent(a.value) + "&to=" + encodeURIComponent(b.value);
+    if (q === asked) return;
+    asked = q;
+    window.fetch(free.getAttribute("data-free") + q, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (got) {
+      if (!got || !got.items || q !== asked) return;
+      var lefts = form.querySelectorAll("[data-left]");
+      for (var i = 0; i < lefts.length; i++) {
+        var n = got.items[lefts[i].getAttribute("data-left")];
+        if (typeof n !== "number") continue;
+        lefts[i].textContent = n > 0 ? n + " free for those days" : "None free for those days";
+        var input = lefts[i].closest(".line").querySelector("input[data-price]");
+        if (input) {
+          input.setAttribute("max", String(n));
+          if ((parseInt(input.value, 10) || 0) > n) input.value = String(n);
+        }
+      }
+      update();
+    }, function () { asked = ""; });
   }
   function step(input, by, label) {
     var b = document.createElement("button");
@@ -65,7 +109,7 @@
     b.setAttribute("aria-label", label);
     b.addEventListener("click", function () {
       var q = (parseInt(input.value, 10) || 0) + by;
-      var most = parseInt(input.getAttribute("max"), 10) || 20;
+      var most = most0(input);
       input.value = String(Math.max(0, Math.min(most, q)));
       update();
     });
@@ -107,6 +151,7 @@
   }
   form.addEventListener("input", update);
   form.addEventListener("change", update);
+  form.addEventListener("change", askFree);
   // Sent once on a slow connection; back on the page frees the button.
   if ((form.getAttribute("method") || "").toLowerCase() === "post") {
     var sends = form.querySelectorAll("button[type=submit]");

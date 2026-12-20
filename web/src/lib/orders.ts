@@ -310,6 +310,9 @@ export interface ActionForm {
   keepDeposit: boolean;
   /** An order form's line above its button, as typed ("-" for none). */
   notice: string;
+  /** The options this editor does not change (a hire's deposit and late
+   * fee), sent back as they came. */
+  kept: Record<string, unknown>;
 }
 
 export function actionForm(a: StorefrontAction): ActionForm {
@@ -329,6 +332,7 @@ export function actionForm(a: StorefrontAction): ActionForm {
     deposit: a.options.deposit_percent ? String(a.options.deposit_percent) : "",
     keepDeposit: a.options.cancel_refund === "keep_deposit",
     notice: a.options.notice ?? "",
+    kept: { ...(a.options as Record<string, unknown>) },
   };
 }
 
@@ -363,6 +367,20 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
       payment: f.payment,
       options,
     };
+  }
+  if (kind === "hire") {
+    // A hire's pickup or delivery, its note and areas (shopping plan F6);
+    // its deposit and late fee are kept as they were.
+    const rest: Record<string, unknown> = { ...f.kept };
+    for (const k of ["pickup", "delivery", "delivery_note", "zones"]) Reflect.deleteProperty(rest, k);
+    const options: ActionOptions = { ...rest } as ActionOptions;
+    if (f.pickup) options.pickup = true;
+    if (f.delivery) options.delivery = true;
+    const note = f.deliveryNote.trim();
+    if (f.delivery && note) options.delivery_note = note;
+    const zones = zoneList(f.zones);
+    if (f.delivery && zones.length > 0) options.zones = zones;
+    return { enabled: f.enabled, label: f.label.trim(), payment: "after_accept", options };
   }
   if (kind !== "order")
     return {
@@ -403,14 +421,12 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
 export function actionProblem(kind: FormKind, f: ActionForm): string | null {
   if (f.label.trim().length > ACTION_LIMITS.label)
     return `The button's label is at most ${ACTION_LIMITS.label} characters.`;
-  if (
-    kind === "order" &&
-    f.deliveryNote.trim().length > ACTION_LIMITS.delivery_note
-  )
+  const gets = kind === "order" || kind === "hire";
+  if (gets && f.deliveryNote.trim().length > ACTION_LIMITS.delivery_note)
     return `The delivery note is at most ${ACTION_LIMITS.delivery_note} characters.`;
-  if (kind === "order" && f.enabled && !f.pickup && !f.delivery)
+  if (gets && f.enabled && !f.pickup && !f.delivery)
     return "Choose pickup, delivery or both.";
-  if (kind === "order" && f.delivery) {
+  if (gets && f.delivery) {
     const z = zoneProblem(f.zones);
     if (z) return z;
   }

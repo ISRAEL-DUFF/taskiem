@@ -18,27 +18,66 @@ import (
 // now; a full class may take a name for its waiting list instead.
 
 // countField is the field for a front's list of events or classes: those
-// on sale (available, priced, with some to sell, not yet started).
-func countField(items []storefront.Item, act storefront.PublicAction, now time.Time) *hireView {
+// on sale (available, priced, with some to sell, not yet started), a
+// line each, with how many are left by taken (shopping plan F8; nil when
+// not known). A full class with a waiting list offers it.
+func countField(items []storefront.Item, act storefront.PublicAction, now time.Time, taken map[string]int, base string) *hireView {
 	h := &hireView{Count: true, Qty: "1", MaxPerOrder: maxPerOrder(act)}
 	for _, it := range items {
 		if !onSale(it, now) {
 			continue
 		}
 		label := it.Name
+		when := ""
 		if it.Starts != nil {
-			label += ", " + storefront.When(*it.Starts)
+			when = storefront.When(*it.Starts)
 		}
 		if it.Venue != "" {
-			label += ", " + it.Venue
+			when = strings.TrimPrefix(when+", "+it.Venue, ", ")
 		}
-		h.Items = append(h.Items, hireItem{ID: it.ID, Label: label + ", " + storefront.FormatNaira(*it.PriceKobo)})
+		if when != "" {
+			label += ", " + when
+		}
+		x := hireItem{ID: it.ID, Label: label + ", " + storefront.FormatNaira(*it.PriceKobo),
+			N: len(h.Items), Name: it.Name, Price: storefront.FormatNaira(*it.PriceKobo), When: when, PriceKobo: *it.PriceKobo,
+			Max: min(h.MaxPerOrder, it.Capacity), Small: it.Photo.Near(320)}
+		if taken != nil {
+			left := max(it.Capacity-taken[it.ID], 0)
+			x.Max = min(x.Max, left)
+			switch {
+			case left == 0:
+				x.Full = true
+				if act.Kind == "class" && act.WaitingList {
+					x.Waitlist = base + "?" + oneItemQuery + "=" + url.QueryEscape(it.ID) + "&waitlist=1"
+				}
+			case act.Kind == "class" && left == 1:
+				x.Left = "1 place left"
+			case act.Kind == "class":
+				x.Left = strconv.Itoa(left) + " places left"
+			default:
+				x.Left = strconv.Itoa(left) + " left"
+			}
+		}
+		h.Items = append(h.Items, x)
 	}
 	if act.Kind == "class" && act.Instalments > 1 {
 		h.Plans = []hourOption{{Value: "1", Label: "Pay in full", Selected: true},
 			{Value: strconv.Itoa(act.Instalments), Label: fmt.Sprintf("Pay in %d instalments, the first now", act.Instalments)}}
 	}
 	return h
+}
+
+// waitFor makes the field a full class's waiting list: that class alone,
+// and how many places are wanted; nothing is paid until one is offered.
+func (h *hireView) waitFor(id string) bool {
+	for _, x := range h.Items {
+		if x.ID == id && x.Full && x.Waitlist != "" {
+			x.Full, x.Waitlist, x.Left, x.Qty, x.Max, x.N = false, "", "Full: you join its waiting list", 1, h.MaxPerOrder, 0
+			h.Items, h.Waitlist, h.Plans = []hireItem{x}, true, nil
+			return true
+		}
+	}
+	return false
 }
 
 func maxPerOrder(act storefront.PublicAction) int {
@@ -60,39 +99,54 @@ func (h *hireView) keepCount(v url.Values) {
 	}
 }
 
-// checkCount reads the count field into the submission: the event or the
-// class from the list's copy, how many, the price, and for a class paid
-// in instalments the first one as what is paid now; msg says what to fix.
+// checkCount reads the count field into the submission: the events or
+// the classes from the list's copy, how many of each, the price, and for
+// a class paid in instalments the first one as what is paid now; a full
+// class's waiting list takes one class. msg says what to fix.
 func checkCount(v url.Values, items []storefront.Item, act storefront.PublicAction, now time.Time, sub *storefront.Submission) string {
-	var it *storefront.Item
-	for i := range items {
-		if items[i].ID == v.Get("hire_item") {
-			it = &items[i]
-		}
-	}
 	what := "event"
 	if act.Kind == "class" {
 		what = "class"
 	}
-	if it == nil || !onSale(*it, now) {
-		return "Choose the " + what + "."
+	lines, bad := hireLines(v, items)
+	if bad != "" {
+		return "Say how many for " + bad + "."
 	}
-	qty, err := strconv.Atoi(strings.TrimSpace(v.Get("hire_qty")))
-	if err != nil || qty < 1 {
-		return "Say how many."
+	if len(lines) == 0 {
+		return "Choose the " + what + ", and how many."
 	}
-	if limit := min(maxPerOrder(act), it.Capacity); qty > limit {
-		return "At most " + strconv.Itoa(limit) + " in one order."
+	if len(lines) > maxLines {
+		return fmt.Sprintf("An order can have up to %d different %ss.", maxLines, what)
 	}
-	price := *it.PriceKobo
-	total := price * int64(qty)
+	waitlist := v.Get("waitlist") == "1" && act.Kind == "class" && act.WaitingList
+	if waitlist && len(lines) > 1 {
+		return "A waiting list is for one class. Send the others on their own."
+	}
+	var total int64
+	var first *time.Time
+	sub.Basket = nil
+	for _, l := range lines {
+		it := l.it
+		if !onSale(it, now) {
+			return it.Name + " is not on sale now. Please choose another " + what + "."
+		}
+		if limit := min(maxPerOrder(act), it.Capacity); l.qty > limit {
+			return "At most " + strconv.Itoa(limit) + " for " + it.Name + " in one order."
+		}
+		price := *it.PriceKobo
+		line := price * int64(l.qty)
+		total += line
+		sub.Basket = append(sub.Basket, storefront.Line{ID: it.ID, Name: it.Name, Quantity: l.qty, PriceKobo: price, LineKobo: line, Starts: it.Starts})
+		if it.Starts != nil && (first == nil || it.Starts.Before(*first)) {
+			first = it.Starts
+		}
+	}
 	sub.Kind = act.Kind
-	h := storefront.Hired{ItemID: it.ID, Item: it.Name, Qty: qty}
-	if it.Starts != nil {
-		h.From = *it.Starts
+	h := hired(lines)
+	if first != nil {
+		h.From = *first
 	}
 	sub.Hire = &h
-	sub.Basket = []storefront.Line{{ID: it.ID, Name: it.Name, Quantity: qty, PriceKobo: price, LineKobo: total}}
 	sub.TotalKobo = total
 	sub.DepositKobo = 0
 	sub.Instalments = 1
@@ -100,7 +154,7 @@ func checkCount(v url.Values, items []storefront.Item, act storefront.PublicActi
 		parts := storefront.InstalmentAmounts(total, n)
 		sub.Instalments, sub.DepositKobo = n, parts[0]
 	}
-	if v.Get("waitlist") == "1" && act.Kind == "class" && act.WaitingList {
+	if waitlist {
 		sub.Waitlist, sub.DepositKobo, sub.Instalments = true, 0, 1
 	}
 	return ""

@@ -168,6 +168,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Hire (F5): a claim on a list's item for dates, and what is taken between two times.
 		"taskiem_public_claim(uuid,text,bytea,bytea,bytea,text,integer,timestamp with time zone,timestamp with time zone)": true,
 		"taskiem_public_taken(uuid,timestamp with time zone,timestamp with time zone)":                                     true,
+		// Several items in one hire, ticket or class order, all or none (shopping plan P6b).
+		"taskiem_public_claim_lines(uuid,text,bytea,bytea,bytea,text[],integer[],timestamp with time zone,timestamp with time zone)": true,
 		// Hosted forms (S7): a form, a one-time link, a form step's request, a submission and its files, codes and status links.
 		"taskiem_public_form(text)": true, "taskiem_public_form_link(bytea)": true, "taskiem_public_form_request(bytea)": true,
 		"taskiem_public_form_submit(uuid,uuid,uuid,bytea,text,bytea,bytea,bytea)": true, "taskiem_public_form_upload(uuid,text,bytea)": true,

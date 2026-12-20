@@ -352,10 +352,19 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	switch act.Kind {
 	case "hire":
 		f.Hire = hireField(p.Items, s.now(), act.DepositPercent)
+		if act.ID != nil && s.Taken != nil {
+			f.Hire.action, f.Hire.Free = *act.ID, f.Action
+		}
+		// What is free for the dates being chosen (shopping plan F8),
+		// asked by the form's script.
+		if r.Method == http.MethodGet && r.URL.Query().Get("free") == "1" {
+			s.serveFree(w, r, f.Hire)
+			return
+		}
 	case "space":
 		f.Hire = spaceField(p.Items, *cal, s.now(), act.DepositPercent)
 	case "tickets", "class":
-		f.Hire = countField(p.Items, act, s.now())
+		f.Hire = countField(p.Items, act, s.now(), s.taken(r.Context(), act, alwaysFrom, alwaysUntil), f.Action)
 		// Free events and classes are not paid for: the button says Send.
 		free := true
 		for _, it := range p.Items {
@@ -413,11 +422,23 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	if r.Method != http.MethodPost {
 		f.stepFor(r.URL.Query())
 		f.Packages.choose(r.URL.Query())
-		// Opened from an item's page or card (fronts F4): that item chosen.
+		// Opened from an item's page or card (fronts F4): that item chosen,
+		// one of it; a full class's, its waiting list.
 		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.Hire != nil {
-			for i := range f.Hire.Items {
-				f.Hire.Items[i].Selected = f.Hire.Items[i].ID == item
+			if r.URL.Query().Get("waitlist") == "1" && act.WaitingList && f.Hire.waitFor(item) {
+				f.PayFirst = false
 			}
+			for i := range f.Hire.Items {
+				x := &f.Hire.Items[i]
+				x.Selected = x.ID == item
+				if x.Selected && !x.Full && x.Max > 0 {
+					x.Qty = 1
+				}
+			}
+		}
+		// A hire's dates, kept in the link: what is free for them.
+		if f.Hire != nil && act.Kind == "hire" {
+			f.Hire.From, f.Hire.To = r.URL.Query().Get("from"), r.URL.Query().Get("to")
 		}
 		if z := r.URL.Query().Get("zone"); z != "" {
 			for i := range f.Zones {
@@ -443,6 +464,27 @@ func (s *Server) formsOpen() bool {
 	return s.guard != nil && len(s.InboxKey) == 32 && s.Submit != nil
 }
 
+// ways sets how an order or a hire is had: pickup, delivery to the
+// business's areas with their fees, or both to choose from.
+func (f *formData) ways(act storefront.PublicAction) {
+	f.Pickup, f.Delivery, f.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
+	if act.Delivery {
+		for _, z := range act.Zones {
+			fee := "free delivery"
+			if z.FeeKobo > 0 {
+				fee = storefront.FormatNaira(z.FeeKobo) + " delivery"
+			}
+			f.Zones = append(f.Zones, zoneItem{Name: z.Name, Fee: fee, FeeKobo: z.FeeKobo})
+		}
+	}
+	switch {
+	case f.Pickup && !f.Delivery:
+		f.Fulfilment = "pickup"
+	case f.Delivery && !f.Pickup:
+		f.Fulfilment = "delivery"
+	}
+}
+
 func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bool, base string) formData {
 	c := p.Model.Card
 	f := formData{pageData: pageData{Title: act.Label, Lang: c.Language}, Business: c.Name, Kind: act.Kind, Label: act.Label,
@@ -462,8 +504,11 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 	f.PayFirst = act.Payment == "at_order" && act.Kind != "order"
 	form := storefront.EffectiveForm(act.Form, act.Kind)
 	f.Questions = questions(form)
+	if act.Kind == "hire" {
+		f.ways(act)
+	}
 	if act.Kind == "order" {
-		f.Pickup, f.Delivery, f.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
+		f.ways(act)
 		f.PayOnDelivery = act.Delivery && act.PayOnDelivery && act.Payment != "none"
 		f.PayNow, f.Whats = act.Payment == "at_order", p.Model.WhatsLink
 		if !embed {
@@ -471,21 +516,6 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 		}
 		if act.Payment != "none" && act.DepositPercent > 0 && act.DepositPercent < 100 {
 			f.DepositPercent = act.DepositPercent
-		}
-		if act.Delivery {
-			for _, z := range act.Zones {
-				fee := "free delivery"
-				if z.FeeKobo > 0 {
-					fee = storefront.FormatNaira(z.FeeKobo) + " delivery"
-				}
-				f.Zones = append(f.Zones, zoneItem{Name: z.Name, Fee: fee, FeeKobo: z.FeeKobo})
-			}
-		}
-		switch {
-		case f.Pickup && !f.Delivery:
-			f.Fulfilment = "pickup"
-		case f.Delivery && !f.Pickup:
-			f.Fulfilment = "delivery"
 		}
 		if storefront.HasWidget(form, "packages") {
 			f.Packages, f.pkgField = packagesFieldView(form, storefront.WithSizes(p.Items))
@@ -530,6 +560,9 @@ func (s *Server) showForm(w http.ResponseWriter, r *http.Request, status int, f 
 		token = string(t)
 	}
 	f.Token = token
+	if f.Hire != nil {
+		s.hireFree(r.Context(), f.Hire)
+	}
 	if f.Keep != nil {
 		// The page's keep token is its submit token's twin (§6.1).
 		k, err := s.guard.Twin(formguard.Token(token), f.form+keepSuffix)
@@ -623,6 +656,8 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	}
 	ref, ok, err := record(r.Context(), site.ID, p.Model.Slug, act, idem, sub)
 	if errors.Is(err, ErrNotFree) {
+		// The whole order is refused, nothing taken; the line that is
+		// short is named (shopping plan P6b).
 		f.Error = "Not that many are free for those days. Choose other days, or fewer."
 		switch act.Kind {
 		case "space":
@@ -631,10 +666,15 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 			f.Error = "Not that many tickets are left. Choose fewer, or another event."
 		case "class":
 			f.Error = "Not that many places are left in that class. Choose fewer, or another class."
-			if act.WaitingList && f.Hire != nil {
-				f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
-				f.Hire.Waitlist, f.PayFirst = true, false
-			}
+		}
+		var nf NotFree
+		if errors.As(err, &nf) && act.Kind != "space" {
+			f.Error = notFreeMsg(nf, p.Items, act.Kind)
+		}
+		// A class of its own that is full: its waiting list, sent again.
+		if act.Kind == "class" && act.WaitingList && f.Hire != nil && sub.Hire != nil && len(sub.Hire.Claims()) == 1 {
+			f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
+			f.Hire.Waitlist, f.PayFirst = true, false
 		}
 		s.showForm(w, r, http.StatusConflict, f, v.Get(tokenField))
 		return
@@ -781,6 +821,61 @@ func (f *formData) keepLine(x *formItem, v url.Values) bool {
 	return true
 }
 
+// fulfilment reads how an order or a hire is had: pickup (from which
+// place) or delivery (to which area, with its fee added to the total, and
+// where); msg says what to fix.
+func (f *formData) fulfilment(v url.Values, sub *storefront.Submission) string {
+	c := &sub.Customer
+	var bad bool
+	switch {
+	case f.Pickup && f.Delivery:
+		sub.Fulfilment = v.Get("fulfilment")
+		if sub.Fulfilment != "pickup" && sub.Fulfilment != "delivery" {
+			return "Please choose pickup or delivery."
+		}
+	default:
+		sub.Fulfilment = f.Fulfilment
+	}
+	if sub.Fulfilment == "pickup" && len(f.PickupPlaces) > 0 {
+		if !f.choosePickup(v.Get("pickup_place")) {
+			return "Please choose where you will pick it up."
+		}
+		sub.PickupPlace = f.PickupPlace
+	}
+	if sub.Fulfilment == "delivery" {
+		if len(f.Zones) > 0 {
+			z, ok := f.chooseZone(v.Get("zone"))
+			if !ok {
+				return "Please choose the area you want it delivered to."
+			}
+			sub.Zone, sub.DeliveryKobo = z.Name, z.FeeKobo
+			sub.TotalKobo += z.FeeKobo
+		}
+		if c.Address, bad = text(v.Get("address"), maxAddress, true); bad || c.Address == "" {
+			f.Address = ""
+			return "Please enter the delivery address (up to 200 characters)."
+		}
+		if len(f.Zones) == 0 {
+			if sub.Zone, bad = text(v.Get("area"), maxArea, false); bad {
+				f.Area = ""
+				return "Please keep the area to 40 characters."
+			}
+		}
+		if c.Landmark, bad = text(v.Get("landmark"), maxLandmark, false); bad {
+			f.Landmark = ""
+			return "Please keep the landmark to 120 characters."
+		}
+		if c.Pin, bad = mapsPin(v.Get("pin")); bad {
+			f.Pin = ""
+			return "Please paste a link from your maps app, or leave the map pin empty."
+		}
+		if f.PayOnDelivery && v.Get("pay") == "on_delivery" {
+			sub.Payment = "on_delivery"
+		}
+	}
+	return ""
+}
+
 // check validates a submission and builds it, pricing the basket from the
 // catalogue copy. On a refusal msg says why in plain words and the field
 // at fault is cleared from the form.
@@ -822,51 +917,18 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 		} else if msg := f.basket(v, items, &sub); msg != "" {
 			return sub, msg
 		}
-		switch {
-		case f.Pickup && f.Delivery:
-			sub.Fulfilment = v.Get("fulfilment")
-			if sub.Fulfilment != "pickup" && sub.Fulfilment != "delivery" {
-				return sub, "Please choose pickup or delivery."
-			}
-		default:
-			sub.Fulfilment = f.Fulfilment
+		if msg := f.fulfilment(v, &sub); msg != "" {
+			return sub, msg
 		}
-		if sub.Fulfilment == "pickup" && len(f.PickupPlaces) > 0 {
-			if !f.choosePickup(v.Get("pickup_place")) {
-				return sub, "Please choose where you will pick it up."
-			}
-			sub.PickupPlace = f.PickupPlace
+	case "hire":
+		// A hire is picked up or delivered, as an order is (shopping plan
+		// F6), with a message.
+		if c.Message, bad = text(v.Get("message"), maxOrderNote, true); bad {
+			f.Message = ""
+			return sub, "Please keep your message to 500 characters."
 		}
-		if sub.Fulfilment == "delivery" {
-			if len(f.Zones) > 0 {
-				z, ok := f.chooseZone(v.Get("zone"))
-				if !ok {
-					return sub, "Please choose the area you want it delivered to."
-				}
-				sub.Zone, sub.DeliveryKobo = z.Name, z.FeeKobo
-				sub.TotalKobo += z.FeeKobo
-			}
-			if c.Address, bad = text(v.Get("address"), maxAddress, true); bad || c.Address == "" {
-				f.Address = ""
-				return sub, "Please enter the delivery address (up to 200 characters)."
-			}
-			if len(f.Zones) == 0 {
-				if sub.Zone, bad = text(v.Get("area"), maxArea, false); bad {
-					f.Area = ""
-					return sub, "Please keep the area to 40 characters."
-				}
-			}
-			if c.Landmark, bad = text(v.Get("landmark"), maxLandmark, false); bad {
-				f.Landmark = ""
-				return sub, "Please keep the landmark to 120 characters."
-			}
-			if c.Pin, bad = mapsPin(v.Get("pin")); bad {
-				f.Pin = ""
-				return sub, "Please paste a link from your maps app, or leave the map pin empty."
-			}
-			if f.PayOnDelivery && v.Get("pay") == "on_delivery" {
-				sub.Payment = "on_delivery"
-			}
+		if msg := f.fulfilment(v, &sub); msg != "" {
+			return sub, msg
 		}
 	case "enquiry":
 		// A form with questions of its own (a blank form, fronts F7) asks

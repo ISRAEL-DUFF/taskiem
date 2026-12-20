@@ -742,6 +742,19 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	}
 	if h != nil {
 		serviceID, serviceName = &h.ItemID, &h.Item
+		// An order of several items is named by them all (shopping plan
+		// P6b); the first is its item.
+		if len(h.Lines) > 1 {
+			names := make([]string, len(h.Lines))
+			for i, l := range h.Lines {
+				names[i] = l.Item
+			}
+			all := strings.Join(names, ", ")
+			if r := []rune(all); len(r) > 200 {
+				all = string(r[:199]) + "…"
+			}
+			serviceName = &all
+		}
 		// A ticket or a place has its event's or class's start, and no end.
 		if !h.From.IsZero() {
 			starts = &h.From
@@ -873,9 +886,12 @@ func keepHold(ctx context.Context, tx pgx.Tx, tenant, storefront uuid.UUID, refe
 	if err := tx.QueryRow(ctx, `SELECT taskiem_storefront_slot_free($1, $2, $3, $4, $5, $6)`, storefront, reference, b.ServiceID, b.Start, b.Until, b.Capacity).Scan(&free); err != nil || !free {
 		return false, err
 	}
+	// The lapsed hold goes, and the slot is held again.
+	if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, reference); err != nil {
+		return false, err
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO storefront_claims (reference, storefront_id, tenant_id, item_id, starts_at, until_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (reference) DO UPDATE SET starts_at = EXCLUDED.starts_at, until_at = EXCLUDED.until_at, expires_at = EXCLUDED.expires_at`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		reference, storefront, tenant, b.ServiceID, b.Start, b.Until, expires)
 	return err == nil, err
 }
@@ -1102,6 +1118,10 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 			body["summary"] = ord.ServiceName + ", " + w
 			if q, ok := v["qty"].(int); ok && q > 1 {
 				body["summary"] = fmt.Sprintf("%d × %s, %s", q, ord.ServiceName, w)
+			}
+			// Several items (shopping plan P6b): each with how many.
+			if items, ok := v["items"].([]map[string]any); ok && len(items) > 1 {
+				body["summary"] = heldSummary(items) + ", " + w
 			}
 		}
 	}

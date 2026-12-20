@@ -167,7 +167,10 @@ type Server struct {
 	Busy     BusyTimes
 	Book     Book
 	// Claim takes a hire's claim with its submission (fronts F5).
-	Claim       Claim
+	Claim Claim
+	// Taken counts a list's claims, to show what is free (shopping plan
+	// F8); nil shows none.
+	Taken       Taken
 	Booking     BookingStatus
 	Change      Change
 	PriceChange PriceChange

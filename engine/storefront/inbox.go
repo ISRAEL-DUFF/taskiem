@@ -94,6 +94,26 @@ type Hired struct {
 	// Hours is a space booked by the hour: From and Until are on one day,
 	// and Days is 0.
 	Hours int `json:"hours,omitempty"`
+	// Lines are every item of an order of several (shopping plan P6b),
+	// the first being ItemID, Item and Qty, each claimed for the same
+	// times; empty for one item.
+	Lines []HiredLine `json:"lines,omitempty"`
+}
+
+// HiredLine is one item of a hire, ticket or class order and how many.
+type HiredLine struct {
+	ItemID string `json:"item_id"`
+	Item   string `json:"item"`
+	Qty    int    `json:"qty"`
+}
+
+// Claims are the items a hire takes and how many of each: its Lines, or
+// its one item.
+func (h Hired) Claims() []HiredLine {
+	if len(h.Lines) > 0 {
+		return h.Lines
+	}
+	return []HiredLine{{ItemID: h.ItemID, Item: h.Item, Qty: h.Qty}}
 }
 
 type Booked struct {
@@ -131,6 +151,9 @@ type Line struct {
 	// Unit is what Quantity counts when it is time, a space's "day" or
 	// "hour" (fronts F5); "" for items.
 	Unit string `json:"unit,omitempty"`
+	// Starts is an event's or a class's start, on a ticket or class
+	// order's line (shopping plan P6b).
+	Starts *time.Time `json:"starts,omitempty"`
 	// Options are the choices a Food dish took (fronts F3); PriceKobo is
 	// the dish's price with them.
 	Options []LineOption `json:"options,omitempty"`
