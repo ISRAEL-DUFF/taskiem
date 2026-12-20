@@ -16,7 +16,7 @@
 {{range .Buttons}}<form method="post" action="{{.Action}}" class="change">
 <input type="hidden" name="token" value="{{$.Token}}">
 <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="{{$.Honeypot}}" value="" autocomplete="off" tabindex="-1"></label></div>
-{{with .Do}}<input type="hidden" name="do" value="{{.}}">{{end}}
+{{with .Do}}<input type="hidden" name="do" value="{{.}}">{{end}}{{with .Date}}{{template "changedate" .}}{{end}}
 <button class="btn btn-block{{if .Primary}} btn-primary{{end}}" type="submit">{{.Label}}</button>
 </form>
 {{end}}

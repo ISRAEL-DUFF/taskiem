@@ -106,7 +106,7 @@ func (s *Server) serveChange(w http.ResponseWriter, r *http.Request, site Site, 
 		s.page(w, r, http.StatusMethodNotAllowed, "notfound", pageData{Title: "Page not found"})
 		return
 	}
-	if !s.changesOpen() {
+	if s.guard == nil || (s.Change == nil && s.ChangeHeld == nil) {
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 		return
 	}
@@ -120,8 +120,22 @@ func (s *Server) serveChange(w http.ResponseWriter, r *http.Request, site Site, 
 		prefix = "/embed"
 	}
 	back := statusLink(prefix, ref, key, "")
+	if o.Kind == "hire" || o.Kind == "space" {
+		if page != "prices" {
+			s.serveHeldChange(w, r, site, ref, key, page, o, embed, back)
+			return
+		}
+	}
+	if !s.changesOpen() {
+		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+		return
+	}
 	if page == "prices" {
 		s.servePrices(w, r, site, ref, key, o, embed, back)
+		return
+	}
+	if o.Kind == "hire" || o.Kind == "space" {
+		s.serveHeldChange(w, r, site, ref, key, page, o, embed, back)
 		return
 	}
 	if o.Kind != "booking" || s.Booking == nil {

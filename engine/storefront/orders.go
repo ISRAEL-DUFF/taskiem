@@ -1170,6 +1170,11 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 		}
 	}
 	dedup := ord.ID.String()
+	// A hire or a space moved by its customer starts a new run, as a
+	// booking moved does (shopping plan P6d).
+	if (ord.Kind == "hire" || ord.Kind == "space") && ord.Version > 0 {
+		dedup += fmt.Sprintf(":%d", ord.Version)
+	}
 	if ord.Kind == "booking" {
 		body["booking"] = o.bookingBody(ord, autoConfirm)
 		body["summary"] = ord.ServiceName + ", " + When(*ord.StartsAt)

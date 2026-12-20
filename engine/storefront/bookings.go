@@ -374,8 +374,9 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 		return nil
 	case "cancel":
 		text := ""
+		word, when := changeWords(ord)
 		if c.by == "owner" {
-			text = "Your booking " + ord.Reference + " (" + ord.ServiceName + ", " + When(*ord.StartsAt) + ") has been cancelled by the business."
+			text = "Your " + word + " " + ord.Reference + " (" + ord.ServiceName + ", " + when + ") has been cancelled by the business."
 			if why, _ := c.detail["reason"].(string); why != "" {
 				text += " Reason: " + strings.TrimRight(why, ".!") + "."
 			}
@@ -387,11 +388,11 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if c.by == "customer" {
-			body := ord.ServiceName + ", " + When(*ord.StartsAt) + "."
+			body := ord.ServiceName + ", " + when + "."
 			if ord.Status == "refund_due" {
 				body += " It was paid: reply *refund " + ord.Reference + "* in chat, or refund it from the order in the web app."
 			}
-			return o.tellOwner(ctx, c.tenant, c.id, "Booking "+ord.Reference+" cancelled by the customer", body)
+			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" cancelled by the customer", body)
 		}
 		return nil
 	case "move":
@@ -402,16 +403,43 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 			return err
 		}
 		if c.by == "customer" {
+			word, when := changeWords(ord)
 			from, _ := c.detail["from"].(string)
-			body := ord.ServiceName + ": now " + When(*ord.StartsAt)
+			body := ord.ServiceName + ": now " + when
 			if t, err := time.Parse(time.RFC3339Nano, from); err == nil {
-				body += ", was " + When(t)
+				was := ord
+				end := t.Add(ord.EndsAt.Sub(*ord.StartsAt))
+				was.StartsAt, was.EndsAt = &t, &end
+				_, w := changeWords(was)
+				body += ", was " + w
 			}
-			return o.tellOwner(ctx, c.tenant, c.id, "Booking "+ord.Reference+" moved by the customer", body+".")
+			return o.tellOwner(ctx, c.tenant, c.id, upperFirst(word)+" "+ord.Reference+" moved by the customer", body+".")
 		}
 		return nil
 	}
 	return nil
+}
+
+// changeWords are what a changed order is called and when it is: a
+// booking's time, a hire's days, a space's time (shopping plan P6d).
+func changeWords(ord Order) (word, when string) {
+	if ord.StartsAt == nil {
+		return "booking", ""
+	}
+	switch {
+	case ord.Kind == "hire" && ord.EndsAt != nil:
+		return "hire", Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute))
+	case ord.Kind == "space" && ord.EndsAt != nil && Day(*ord.StartsAt) != Day(ord.EndsAt.Add(-time.Minute)):
+		return "booking", Day(*ord.StartsAt) + " to " + Day(ord.EndsAt.Add(-time.Minute))
+	}
+	return "booking", When(*ord.StartsAt)
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // acceptPrices puts the confirmed prices on an order and makes it wait for

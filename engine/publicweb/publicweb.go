@@ -170,9 +170,12 @@ type Server struct {
 	Claim Claim
 	// Taken counts a list's claims, to show what is free (shopping plan
 	// F8); nil shows none.
-	Taken       Taken
-	Booking     BookingStatus
-	Change      Change
+	Taken   Taken
+	Booking BookingStatus
+	Change  Change
+	// ChangeHeld cancels or moves a hire or a space booking from its
+	// status link (shopping plan P6d); nil offers neither.
+	ChangeHeld  ChangeHeld
 	PriceChange PriceChange
 
 	// Hosted forms (S7, docs/spec/forms.md). FormHost is the form host's

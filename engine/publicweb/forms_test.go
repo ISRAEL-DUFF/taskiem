@@ -1503,3 +1503,69 @@ func TestStatusHeld(t *testing.T) {
 		}
 	}
 }
+
+// A hire's page offers its change links before it starts (shopping plan
+// P6d): Move while the business has not answered it, Cancel until it
+// starts; the move page asks a new first day and keeps the length.
+func TestHireChangePages(t *testing.T) {
+	e := formServer(t, orderPage())
+	_, tok := e.form(t, "/a/order")
+	*e.now = e.now.Add(10 * time.Second)
+	loc := e.post("/a/order", goodOrder(tok)).Header().Get("Location")
+	ref := strings.TrimPrefix(strings.Split(loc, "?")[0], "/o/")
+	key := strings.TrimPrefix(strings.Split(loc, "?")[1], "k=")
+	now := e.now.In(storefront.Lagos)
+	from := time.Date(now.Year(), now.Month(), now.Day()+5, 0, 0, 0, 0, storefront.Lagos)
+	until := from.AddDate(0, 0, 2)
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{Basket: []storefront.Line{{ID: "1", Name: "Canopy", Quantity: 4, PriceKobo: 500000, LineKobo: 2000000}}, Starts: &from, Ends: &until}, true, nil
+	}
+	var asked []string
+	answer := ChangeOK
+	e.s.ChangeHeld = func(_ context.Context, _ string, _ []byte, action string, start, end *time.Time) (string, error) {
+		w := action
+		if start != nil {
+			w += " " + start.In(storefront.Lagos).Format(time.DateOnly) + " " + end.In(storefront.Lagos).Format(time.DateOnly)
+		}
+		asked = append(asked, w)
+		return answer, nil
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "hire", TotalKobo: 2000000}
+	body := get(e.h, "GET", sfHost, loc).Body.String()
+	if !strings.Contains(body, ">Move to other days</a>") || !strings.Contains(body, ">Cancel hire</a>") {
+		t.Fatalf("the hire's links: %s", body)
+	}
+	movePath := "/o/" + ref + "/move?k=" + key
+	w := get(e.h, "GET", sfHost, movePath)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="day" value="`+from.Format(time.DateOnly)+`"`) || !strings.Contains(w.Body.String(), "It stays 2 days, at the same price.") {
+		t.Fatalf("the move page: %d %s", w.Code, w.Body.String())
+	}
+	token := regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(w.Body.String())[1]
+	*e.now = e.now.Add(10 * time.Second)
+	newDay := from.AddDate(0, 0, 7)
+	answer = ChangeTaken
+	w = e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {newDay.Format(time.DateOnly)}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Not everything is free on those days") {
+		t.Fatalf("taken: %d", w.Code)
+	}
+	token = regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(w.Body.String())[1]
+	*e.now = e.now.Add(10 * time.Second)
+	answer = ChangeOK
+	if w = e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {newDay.Format(time.DateOnly)}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("moved: %d %s", w.Code, w.Body.String())
+	}
+	want := "move " + newDay.Format(time.DateOnly) + " " + newDay.AddDate(0, 0, 2).Format(time.DateOnly)
+	if len(asked) != 2 || asked[1] != want {
+		t.Fatalf("asked: %q", asked)
+	}
+	// Accepted: Cancel only.
+	e.inbox.states[ref] = OrderState{Status: "accepted", Kind: "hire", TotalKobo: 2000000}
+	body = get(e.h, "GET", sfHost, loc).Body.String()
+	if strings.Contains(body, "Move to other days") || !strings.Contains(body, ">Cancel hire</a>") {
+		t.Fatalf("an accepted hire's links: %s", body)
+	}
+	if w := get(e.h, "GET", sfHost, movePath); w.Code != http.StatusConflict {
+		t.Fatalf("an accepted hire's move page: %d", w.Code)
+	}
+}

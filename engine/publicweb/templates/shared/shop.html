@@ -224,3 +224,7 @@ my order restores the choice once, Stop these messages stops them. */}}
 {{if .Restore}}<form method="post" action="{{.Post}}" class="form back-form"><button class="btn btn-primary btn-block" type="submit">Finish my order</button></form>
 {{end}}{{if .CanStop}}<form method="post" action="{{.Stop}}" class="form back-form"><button class="btn btn-block" type="submit">Stop these messages</button></form>
 {{end}}{{with .Home}}<p><a class="btn btn-block" href="{{.}}">Go to {{$.Business}}</a></p>{{end}}{{end}}
+
+{{/* A day a change asks for: a hire's or a space's move (shopping plan P6d). */}}
+{{define "changedate"}}<p class="change-date"><label for="ch-day">{{.Label}}</label>
+<input id="ch-day" type="date" name="day" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}" required></p>{{end}}

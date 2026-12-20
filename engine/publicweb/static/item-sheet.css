@@ -281,3 +281,6 @@ html .is-unavailable img, html .is-unavailable .kx-img, html .is-unavailable .th
 /* A front's list (shopping plan P6): a price's unit, an event's date. */
 .unit { font-weight: 400; font-size: .85em; color: var(--muted, #55524d); }
 .when { display: block; color: var(--muted, #55524d); font-size: .85rem; }
+/* A change's day: a hire's or a space's move (shopping plan P6d). */
+.change-date { display: grid; gap: .375rem; margin: 0 0 .75rem; }
+.change-date input { min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--ln); border-radius: 10px; background: var(--card, var(--bg, #fff)); color: inherit; font: inherit; }

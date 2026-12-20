@@ -90,6 +90,8 @@ type receiptLine struct {
 type changeButton struct {
 	Action, Do, Label string
 	Primary           bool
+	// Date is a day the change asks for (a hire's move).
+	Date *dateField
 }
 
 type statusLinkView struct {
@@ -315,6 +317,11 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 	}
 	v.Subtotal, v.Total = storefront.FormatNaira(sub), storefront.FormatNaira(o.TotalKobo)
 	v.Title, v.Held, v.Tickets = receiptTitle(o.Kind), heldWords(o.Kind, r), ticketViews(r)
+	prefix := ""
+	if embed {
+		prefix = "/embed"
+	}
+	s.heldLinks(d, o, r, prefix, ref, key)
 	switch r.Fulfilment {
 	case "pickup":
 		v.Way = "Pickup"
