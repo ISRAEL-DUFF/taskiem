@@ -23,32 +23,38 @@ Settled with the founder on 20 December 2026:
 - **Music** is our own (`music/compose.py`), with a tock for each tap and a
   chime for each good moment, mixed under the voice.
 
-About 2 minutes 13 seconds; 16:9 times below, to be set from the recorded
-voice-over. Each scene is `scenes/<nn>-<name>.html`. The assembler reads the
+About 1 minute 59 seconds: the voice-over (take 2) is 1:55, with half a
+second before it and the end card held 3 seconds after. The 16:9 times below
+are take 2's, from its word timings (`vo/take2.words.json`), half a second in. Each scene is `scenes/<nn>-<name>.html`. The assembler reads the
 caption from this table: keep its five columns. The caption is the short
 line on screen; the whole voice-over is burned in as subtitles too, timed
 from the voice-over's own word timings, so the film works muted.
 
 | # | Time | Act | On screen | Caption |
 | --- | --- | --- | --- | --- |
-| 1 | 0:00–0:09 | Beginning | Dawn in Surulere: Ngozi rolls up the shop's shutter (S1); she stacks rice bags and Coke crates on the shelves (S2) | Running a business is not as easy as it looks. |
-| 2 | 0:09–0:17 | Beginning | At the counter with her tea, phone in hand, thinking (S3); the day's to-dos float up beside her: orders, customers, sales | You wake up already thinking about the day. |
-| 3 | 0:17–0:25 | Pressure | A customer walks in (S4); her phone buzzes, WhatsApp bubbles pile up beside it: "how much 25kg now?", "pls confirm my order", a voice note (S5) | One customer walks in, another sends a message. |
-| 4 | 0:25–0:37 | Too much | Counting rice bags (S6); writing in a worn notebook with a calculator, the page reading "Chidi owes ₦15,000, will pay tomorrow" (S7) | Stock, sales, payments, and who owes you. |
-| 5 | 0:37–0:46 | Too much | The frame splits into five, each a job at once: phone at her ear, a customer waiting, the notebook, the calculator, a transfer alert (S8) | Five things at the same time. |
-| 6 | 0:46–0:49 | Too much | She looks up at us with a tired half-smile (S9) | Sounds familiar? |
-| 7 | 0:49–1:08 | Imagine | The clutter (notebook, calculator, a spreadsheet, five app icons) slides into one phone; as each job is said (record a sale, check inventory, track expenses, confirm payments, create invoices, manage orders) its word lights up | One simpler way, without jumping between apps. |
-| 8 | 1:08–1:16 | Taskiem | The relay mark draws itself; the wordmark; the phone opens on the Taskiem chat, Ngozi's Store at the top | Taskiem: your business, in a simple chat. |
-| 9 | 1:16–1:28 | Voice | Ngozi holds the phone up and speaks (S10); the mic's wave; "sold 3 bags of rice, 45,000 cash" becomes a **Sale recorded** card, stock 6 → 3 | Need to record a sale? Just say it. |
-| 10 | 1:28–1:40 | Voice | "How many bags of rice do I have?" → "3 left, below your reorder level of 5", **Reorder 10 from Bayo Rice Mills**; "spent 12,000 on diesel" → **Expense saved**; a transfer lands: **₦22,300 from Tunde Adeyemi, matched** | Ask about stock, expenses or payments. |
-| 11 | 1:40–1:50 | Who for | Three quick businesses, each with its card: a shop (S11), a restaurant kitchen (S12), a salon (S13) | A shop, a growing business, your daily operations. |
-| 12 | 1:50–2:04 | Closing | Ngozi serves a queue of customers, relaxed and smiling (S14); hands over a bag, her phone face-down on the counter (S15) | Customers to serve, a business to grow. |
-| 13 | 2:04–2:13 | End | The mark draws itself; the wordmark; **Run your business from the chat.**; **www.taskiem.ng** | Run your business from the chat. |
+| 1 | 0:00–0:10 | Beginning | Dawn in Surulere: Ngozi rolls up the shop's shutter (S1); she stacks rice bags and Coke crates on the shelves (S2) | Running a business is not as easy as it looks. |
+| 2 | 0:10–0:16 | Beginning | At the counter with her tea, phone in hand, thinking (S3); the day's to-dos float up beside her: orders, customers, sales | You wake up already thinking about the day. |
+| 3 | 0:16–0:21 | Pressure | A customer walks in (S4); her phone buzzes, WhatsApp bubbles pile up beside it: "how much 25kg now?", "pls confirm my order", a voice note (S5) | One customer walks in, another sends a message. |
+| 4 | 0:21–0:29 | Too much | Counting rice bags (S6); writing in a worn notebook with a calculator, the page reading "Chidi owes ₦15,000, will pay tomorrow" (S7) | Stock, sales, payments, and who owes you. |
+| 5 | 0:29–0:37 | Too much | The frame splits into five, each a job at once: phone at her ear, a customer waiting, the notebook, the calculator, a transfer alert (S8) | Five things at the same time. |
+| 6 | 0:37–0:39 | Too much | She looks up at us with a tired half-smile (S9) | Sounds familiar? |
+| 7 | 0:39–0:59 | Imagine | The clutter (notebook, calculator, a spreadsheet, five app icons) slides into one phone; as each job is said (record a sale, check inventory, track expenses, confirm payments, create invoices, manage orders) its word lights up | One simpler way, without jumping between apps. |
+| 8 | 0:59–1:07 | Taskiem | The relay mark draws itself; the wordmark; the phone opens on the Taskiem chat, Ngozi's Store at the top | Taskiem: your business, in a simple chat. |
+| 9 | 1:07–1:16 | Voice | Ngozi holds the phone up and speaks (S10); the mic's wave; "sold 3 bags of rice, 45,000 cash" becomes a **Sale recorded** card, stock 6 → 3 | Need to record a sale? Just say it. |
+| 10 | 1:16–1:23 | Voice | "How many bags of rice do I have?" → "3 left, below your reorder level of 5", **Reorder 10 from Bayo Rice Mills**; "spent 12,000 on diesel" → **Expense saved**; a transfer lands: **₦22,300 from Tunde Adeyemi, matched** | Ask about stock, expenses or payments. |
+| 11 | 1:23–1:32 | Who for | Three quick businesses, each with its card: a shop (S11), a restaurant kitchen (S12), a salon (S13) | A shop, a growing business, your daily operations. |
+| 12 | 1:32–1:47 | Closing | Ngozi serves a queue of customers, relaxed and smiling (S14); hands over a bag, her phone face-down on the counter (S15) | Customers to serve, a business to grow. |
+| 13 | 1:47–1:58 | End | The mark draws itself; the wordmark; **Run your business from the chat.**; **www.taskiem.ng** | Run your business from the chat. |
 
 ## The voice-over
 
-Read as written, by Mgbeke, in one take (about 1,900 characters, about
-1,900 credits a take). Each line is placed on its scene above.
+Read as written by Mgbeke, made on 20 December 2026 with `eleven_v4` in two
+takes (984 credits each): `vo/take1.mp3` (1:56.6) and `vo/take2.mp3`
+(1:55.0), the one in use. Both were checked word for word against the
+script by a transcription (`vo/take<n>.words.json`, word timings from
+Whisper small.en); both say "Taskiem" as task-YEM. Take 2 leaves a breath
+after "Sounds familiar?", where the film turns. Each line is placed on its
+scene above.
 
 | Scene | Line |
 | --- | --- |
@@ -66,8 +72,10 @@ Read as written, by Mgbeke, in one take (about 1,900 characters, about
 | 12 | Because running a business already comes with enough responsibilities. Keeping track of everything shouldn't have to make it harder. You have customers to serve, ideas to develop and a business to grow. Let Taskiem help you take care of the everyday details. |
 | 13 | Taskiem. Run your business from the chat. Visit www.taskiem.ng and discover a smarter way to manage your business. |
 
-"Taskiem" is said "task-YEM" (brand guide): check the first take, and if it
-is misread, spell it for the voice ("Task-yem") and take again.
+"Taskiem" was sent to the voice as `/tæskˈjɛm/` (task-YEM, brand guide), the
+web address as "www dot taskiem dot N G", with a few tone tags (`[warmly]`,
+`[happy]`, pauses around the two questions). The exact text sent is in
+`vo/prompt.txt`.
 
 ## The pictures
 
@@ -86,7 +94,7 @@ text on anything but the sign.
 
 | Still | Scene | Picture |
 | --- | --- | --- |
-| Ref | | Ngozi's portrait, front, plain background (the reference) |
+| Ref | | Ngozi's portrait, front, plain background (the reference): `pictures/ref-ngozi.jpg`, made |
 | S1 | 1 | Dawn, Ngozi rolling up the blue shutter, the street still quiet |
 | S2 | 1 | Inside, stacking rice bags on a shelf |
 | S3 | 2 | At the counter with a cup of tea, phone in hand, thinking |
