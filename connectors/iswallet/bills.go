@@ -267,6 +267,16 @@ func (c *client) listBillers(ctx context.Context, req connector.Request) (connec
 		list = append(list, b)
 	}
 	itemNotReadable(req, "list_billers", left, len(r.Billers), first)
+	if len(list) == 0 {
+		// Nobody to buy from: said, so an empty catalogue (or an answer of
+		// another shape) is seen in the log, not only as "isn't available"
+		// in the app.
+		log := req.Logger
+		if log == nil {
+			log = slog.Default()
+		}
+		log.Warn("iswallet: no billers to offer", "category", cat, "answered", len(r.Billers), "left_out", left)
+	}
 	return connector.Response{Output: map[string]any{"billers": list}}, nil
 }
 
