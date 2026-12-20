@@ -128,8 +128,11 @@ node video/assemble.mjs launch --name intro --jobs 4    # out/launch/intro-16x9.
   (and in `intro-16x9.srt`). A transcription of the finished cut puts
   every key word within 0.05 s of its scene's moment. Renders in about
   15 minutes on four cores (`--keep` reuses the scenes: about 3).
-- **9:16** and **1:1**: to come, from the same scenes (each places its
-  stills and the phone for each size; the subtitles have their own place).
+- **9:16** (1080 × 1920) and **1:1** (1080 × 1080), from the same scenes
+  (`--size 9x16`, `--size 1x1`): the stills recrop themselves (`--focus`);
+  the scenes with floating parts place them for each size (`.portrait …`,
+  `.square …` in each scene); in 9:16 the photo, the mark or the words sit
+  above the phone, and the subtitles sit low, under the phone's foot.
 
 The scenes: stills that move (`.photo`, a kit part) for her day and the
 close; the app's screens in the kit's phone for Taskiem (scenes 8–10), as

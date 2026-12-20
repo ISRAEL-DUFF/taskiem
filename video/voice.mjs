@@ -121,7 +121,7 @@ export async function subtitles(f, voice, size, until, base) {
   const lines = all.filter((c) => c.s < until).map((c) => ({ ...c, e: Math.min(c.e, until) }));
   // White Inter on a soft dark box, low in the frame, clear of the edges.
   const font = size === "16x9" ? 46 : 52;
-  const marginV = { "16x9": 56, "9x16": 300, "1x1": 60 }[size] ?? 56;
+  const marginV = { "16x9": 56, "9x16": 170, "1x1": 50 }[size] ?? 56;
   const ass = [
     "[Script Info]",
     "ScriptType: v4.00+",

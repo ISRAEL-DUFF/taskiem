@@ -7,21 +7,27 @@
 <link rel="stylesheet" href="launch.css">
 <script src="../../../kit/kit.js"></script>
 <script>window.scene = { duration: 7200 };</script>
+<style>
+.t1 { left: 1180px; top: 210px; } .t2 { left: 1240px; top: 400px; } .t3 { left: 1180px; top: 590px; }
+.portrait .t1 { left: 80px; top: 1000px; } .portrait .t2 { left: 140px; top: 1150px; } .portrait .t3 { left: 80px; top: 1300px; }
+.square .thought { font-size: 26px; padding: 14px 20px 14px 14px; } .square .thought .ico { width: 46px; height: 46px; } .square .thought small { font-size: 18px; }
+.square .t1 { left: 560px; top: 200px; } .square .t2 { left: 600px; top: 360px; } .square .t3 { left: 560px; top: 520px; }
+</style>
 </head>
 <body>
 <!-- Scene 2: tea at the counter (S3); the day's three jobs come to mind as
      the voice names them ("orders" 1.44, "customers" 3.16, "sales" 5.16). -->
 <div class="stage dark">
   <div class="photo" style="--dur:7.2s;--z0:1.03;--z1:1.11;--o:30% 40%;--focus:28% 50%"><img src="../pictures/s03.jpg" alt=""></div>
-  <div class="thought pop" style="--at:1.4s;left:1180px;top:210px">
+  <div class="thought pop t1" style="--at:1.4s">
     <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></span>
     <div>Orders to fulfil<small>4 came in overnight</small></div>
   </div>
-  <div class="thought pop" style="--at:3.1s;left:1240px;top:400px">
+  <div class="thought pop t2" style="--at:3.1s">
     <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
     <div>Customers to attend to<small>Mrs Bello at 10</small></div>
   </div>
-  <div class="thought pop" style="--at:5.1s;left:1180px;top:590px">
+  <div class="thought pop t3" style="--at:5.1s">
     <span class="ico" style="font-size:30px;font-weight:800;color:#0d3b2e">₦</span>
     <div>Sales to make<small>Today's target ₦150,000</small></div>
   </div>
