@@ -1,0 +1,15 @@
+{
+  "title": "Introducing Taskiem",
+  "end": 13,
+  "moods": {
+    "1": "sparse", "2": "sparse",
+    "3": "build", "4": "build",
+    "5": "full", "6": "full",
+    "7": "lift",
+    "8": "peak", "9": "peak", "10": "peak",
+    "11": "full",
+    "12": "lift"
+  },
+  "clips": [],
+  "stills": {}
+}
