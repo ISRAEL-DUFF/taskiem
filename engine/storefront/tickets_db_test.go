@@ -266,7 +266,7 @@ func TestTicketsForTwoEvents(t *testing.T) {
 		idem := make([]byte, 32)
 		copy(idem, ref)
 		if _, err := pool.Exec(ctx, `SELECT taskiem_public_claim_lines($1, $2, $3, $4, $5, $6, $7, $8, $9)`, action, ref, idem, hash, ct,
-			[]string{"1", "2"}, []int32{int32(concerts), int32(plays)}, first, time.Time{}); err != nil {
+			[]string{"1", "2"}, []int{concerts, plays}, first, time.Time{}); err != nil {
 			return "", err
 		}
 		return ref, w.orders.Drain(ctx)

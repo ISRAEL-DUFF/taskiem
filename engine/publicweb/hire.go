@@ -55,9 +55,9 @@ func DBClaim(pool *pgxpool.Pool) Claim {
 	return func(ctx context.Context, action uuid.UUID, reference string, idem, statusHash, payload []byte, h storefront.Hired) (string, bool, error) {
 		var ref *string
 		var items []string
-		var qtys []int32
+		var qtys []int
 		for _, l := range h.Claims() {
-			items, qtys = append(items, l.ItemID), append(qtys, int32(l.Qty))
+			items, qtys = append(items, l.ItemID), append(qtys, l.Qty)
 		}
 		err := pool.QueryRow(ctx, `SELECT taskiem_public_claim_lines($1, $2, $3, $4, $5, $6, $7, $8, $9)`, action, reference, idem, statusHash, payload,
 			items, qtys, h.From, h.Until).Scan(&ref)
