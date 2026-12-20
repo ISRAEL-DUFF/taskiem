@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -39,9 +40,9 @@ func (s *Server) linkOrderRoutes(r chi.Router) {
 	// placing one for a buyer is the storefront's.
 	orders := s.need(PermOrders)
 	r.With(orders).Get("/trade-orders", s.listTradeOrders)
-	r.With(orders).Get("/trade-orders/{id}", s.getTradeOrder)
+	r.With(orders, s.inMyPlaces("id")).Get("/trade-orders/{id}", s.getTradeOrder)
 	r.With(manage, s.tenantWide).Post("/trade-orders", s.placeTradeOrder)
-	r.With(orders, s.tenantWide).Post("/trade-orders/{id}/{step}", s.tradeOrderStep)
+	r.With(orders, s.tenantWide, s.inMyPlaces("id")).Post("/trade-orders/{id}/{step}", s.tradeOrderStep)
 	r.With(manage, s.tenantWide).Put("/trade-orders/{id}/lines/{line}/item", s.setTradeLineItem)
 	r.With(s.need(PermLinkManage)).Get("/links/{id}/trade", s.getLinkTrade)
 	r.With(s.need(PermLinkManage), s.tenantWide).Put("/links/{id}/trade", s.putLinkTrade)
@@ -76,8 +77,36 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		out.Orders, err = links.ListOrdersTx(r.Context(), tx, r.URL.Query().Get("open") == "true", 200)
-		return err
+		if err != nil {
+			return err
+		}
+		// One limited to places lists their places' orders (phase 7): an
+		// order to the business at another place is left out.
+		p := principalFrom(r.Context())
+		mine, err := myPlacesTx(r.Context(), tx, p)
+		if err != nil || mine == nil || len(out.Orders) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(out.Orders))
+		for _, o := range out.Orders {
+			ids = append(ids, o.ID)
+		}
+		rows, err := tx.Query(r.Context(), `SELECT id FROM storefront_orders WHERE tenant_id = $1 AND id = ANY ($2) AND NOT place_id = ANY ($3)`, p.TenantID, ids, mine)
+		if err != nil {
+			return err
+		}
+		away, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		out.Orders = slices.DeleteFunc(out.Orders, func(o links.Order) bool { return slices.Contains(away, o.ID) })
+		return nil
 	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// A delivery's cash to collect and photo waited for, as on one.
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, out.Orders); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -86,6 +115,8 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 
 type tradeOrderOut struct {
 	Order links.Order `json:"order"`
+	// Said: a delivery's steps said by voice (voice_riders.go).
+	Said []RiderSaidLine `json:"said,omitempty"`
 }
 
 func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
@@ -95,12 +126,40 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 		if out.Order, err = links.GetOrderTx(r.Context(), tx, chi.URLParam(r, "id"), false); err != nil {
 			return err
 		}
+		if out.Order.Delivery != nil && s.Store != nil {
+			if out.Said, err = s.riderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.ID); err != nil {
+				return err
+			}
+		}
+		if d := out.Order.Delivery; d != nil {
+			// The customer last said not home: the card it left.
+			if err := tx.QueryRow(r.Context(), `SELECT max(created_at) FROM link_messages WHERE tenant_id = $1 AND kind = 'card'
+				AND card->>'event' = 'not_home' AND card->>'id' = $2`, principalFrom(r.Context()).TenantID, out.Order.ID.String()).Scan(&d.NotHomeAt); err != nil {
+				return err
+			}
+		}
+		// Who is on it ("I'm on it", busy day).
+		if on, err := orderqueue.OnItTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.OrderReference, principalFrom(r.Context()).UserID); err != nil {
+			return err
+		} else if on != nil {
+			out.Order.OnIt = on
+		}
+		if err := tx.QueryRow(r.Context(), `SELECT stage FROM storefront_orders WHERE id = $1`, out.Order.ID).Scan(&out.Order.Stage); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		// A delivery's customer, for the rider while they hold it.
 		return s.openHeld(r.Context(), tx, principalFrom(r.Context()), &out.Order)
 	}); err != nil {
 		s.fail(w, r, orderErr(err))
 		return
 	}
+	// The cash to collect at the door, and the photo waited for, while held.
+	one := []links.Order{out.Order}
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, one); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out.Order = one[0]
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -214,12 +273,12 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if step == links.StepAccept && offer {
-		s.diaryChange(r.Context(), p, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
+		s.diaryOrder(r.Context(), p, o.OrderReference, step, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
 		if err := s.keepDealPrices(r.Context(), p, o, in.KeepDays); err != nil {
 			s.Logger.Warn("deals: keeping a price", "err", err)
 		}
 	} else {
-		s.diaryChange(r.Context(), p, orderStepWords(step, o.OrderReference, o.BuyerName))
+		s.diaryOrder(r.Context(), p, o.OrderReference, step, orderStepWords(step, o.OrderReference, o.BuyerName))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"order": o, "short": short})
 }
@@ -932,6 +991,14 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 		}
 		if len(lines) == 0 {
 			return links.Undue(ctx, tx, seller, "invoice", id)
+		}
+		// The delivery the buyer chose, at the fee of its area.
+		if o.DeliveryKobo > 0 {
+			d := "Delivery"
+			if o.Zone != "" {
+				d += " to " + o.Zone
+			}
+			lines = append(lines, invoicing.Line{Description: d, Quantity: 1, UnitKobo: o.DeliveryKobo})
 		}
 		name := o.BuyerName
 		if len([]rune(name)) > 120 {

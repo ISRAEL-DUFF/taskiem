@@ -737,3 +737,34 @@ func OnOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]boo
 func (it Item) OnOrder(on map[string]bool) bool {
 	return it.StockItemID != "" && on[it.StockItemID] || on[it.ID]
 }
+
+// OnOrderRefsTx is OnOrderTx with each stock item's open order: the
+// reference of the newest open order it is on (P-7QX4KD).
+func OnOrderRefsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (l.stock_item_id) l.stock_item_id::text, o.reference FROM purchase_lines l
+		JOIN purchase_orders o ON o.tenant_id = l.tenant_id AND o.id = l.purchase_order_id
+		WHERE l.tenant_id = $1 AND l.stock_item_id IS NOT NULL AND o.status IN ('drafted', 'sent', 'confirmed', 'part_received')
+		ORDER BY l.stock_item_id, o.created_at DESC`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for rows.Next() {
+		var id, ref string
+		if err := rows.Scan(&id, &ref); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[id] = ref
+	}
+	return out, rows.Err()
+}
+
+// OnOrderRef is the reference of the open order an item is on (its stock
+// item's, OnOrderRefsTx), "" when none.
+func (it Item) OnOrderRef(on map[string]string) string {
+	if it.StockItemID != "" && on[it.StockItemID] != "" {
+		return on[it.StockItemID]
+	}
+	return on[it.ID]
+}

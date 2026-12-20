@@ -33,6 +33,26 @@ type fakePay struct {
 	// refunded counts refunds per payment; refuse makes them fail.
 	refunded map[string]int
 	refuse   string
+	// parts are the part refunds asked for, per payment; partErr makes
+	// them fail so.
+	parts   map[string][]int64
+	partErr error
+}
+
+func (f *fakePay) RefundPart(_ context.Context, _ uuid.UUID, _ string, ref string, kobo int64, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse != "" {
+		return "", fmt.Errorf("paystack: %s: %w", f.refuse, effects.ErrFatal)
+	}
+	if f.partErr != nil {
+		return "", f.partErr
+	}
+	if f.parts == nil {
+		f.parts = map[string][]int64{}
+	}
+	f.parts[ref] = append(f.parts[ref], kobo)
+	return "pending", nil
 }
 
 func (f *fakePay) Create(_ context.Context, _ uuid.UUID, _ string, r storefront.PaymentRequest) (string, string, error) {
@@ -244,8 +264,10 @@ func TestOrderPaidAfterAcceptance(t *testing.T) {
 	if o = w.order(ref); o.Status != "completed" {
 		t.Fatalf("after delivery: %+v", o)
 	}
-	if n := w.messages(ref); n != 2 {
-		t.Fatalf("messages: %d, want the link and the confirmation", n)
+	// The link, the confirmation, and collected (busy day phase 6: a
+	// step told where messages cannot change).
+	if n := w.messages(ref); n != 3 {
+		t.Fatalf("messages: %d, want the link, the confirmation and collected", n)
 	}
 }
 

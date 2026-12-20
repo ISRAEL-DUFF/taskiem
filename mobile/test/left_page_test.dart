@@ -130,7 +130,7 @@ void main() {
 
   testWidgets('follow-ups on WhatsApp: each row says how it was followed up (L4)', (t) async {
     final sent = await open(t, whatsapp: true);
-    expect(find.text('One message by text, email or WhatsApp from your number'), findsOneWidget);
+    expect(find.text('One text, email or WhatsApp'), findsOneWidget);
     expect(find.text('Also follow up on WhatsApp from my number'), findsOneWidget);
     expect(find.text('On WhatsApp'), findsOneWidget);
     expect(find.textContaining('Followed up on WhatsApp'), findsOneWidget);
@@ -143,7 +143,7 @@ void main() {
     await settle(t);
     expect(sent, contains('PATCH {"followup_whatsapp":false}'));
     expect(find.text('Off: by text or email only'), findsOneWidget);
-    expect(find.text('One text, or an email when they gave only that'), findsOneWidget);
+    expect(find.text('One text, or email if no number'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
   });
 

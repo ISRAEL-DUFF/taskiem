@@ -14,17 +14,20 @@
 // hearts and what was looked at are kept on the phone (Prefs), the server
 // keeping neither yet.
 
+import 'dart:async' show unawaited;
+
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../api/transport.dart' show Transport;
+import '../api/transport.dart' show ApiError, Transport;
 import '../app/prefs.dart';
 import '../app/session.dart' show MemoryKeyStore;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/look.dart' show tkTabular;
+import '../kit/look.dart' show TkCallout, TkSquare, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkRoute;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
@@ -302,9 +305,37 @@ class ShopScreen extends StatefulWidget {
   State<ShopScreen> createState() => _ShopScreenState();
 }
 
+/// The words of a refusal for a part of Taskiem the business turned off
+/// (404 with `area_off`, docs/spec/business-areas.md), else null.
+String? areaOffWords(Object e) => e is ApiError && e.status == 404 && e.body['area_off'] is String ? e.message : null;
+
+/// A part of Taskiem turned off, said as a quiet note (its sentence, then
+/// who turns it on), not as a failure: nothing went wrong.
+class AreaOffNote extends StatelessWidget {
+  const AreaOffNote(this.words, {super.key});
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final at = words.indexOf('. ');
+    return TkCallout(
+      leading: TkSquare('b-lock', color: look.icon),
+      title: at < 0 ? words : words.substring(0, at + 1),
+      sub: at < 0 ? null : words.substring(at + 2),
+      subLines: 3,
+      color: look.icon,
+    );
+  }
+}
+
 class _ShopScreenState extends State<ShopScreen> {
   ShopData? _shop;
   String? _error;
+
+  /// The shop is in a part of Taskiem the business turned off: its words,
+  /// said calmly rather than as a failure.
+  String? _off;
   final _search = TextEditingController();
   String _filter = 'all';
   late final ShopBag _bag = ShopBag.of(src.bagKey);
@@ -325,7 +356,7 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _error = null);
+    setState(() => (_error = null, _off = null));
     try {
       final s = await src.load();
       if (!mounted) return;
@@ -335,7 +366,7 @@ class _ShopScreenState extends State<ShopScreen> {
       final start = s.items.where((i) => i.id == widget.item).firstOrNull;
       if (start != null) await _open(start);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) setState(() => (areaOffWords(e) != null ? _off = areaOffWords(e) : _error = sayFailure(e)));
     }
   }
 
@@ -386,7 +417,14 @@ class _ShopScreenState extends State<ShopScreen> {
               child: s == null
                   ? ListView(
                       padding: const EdgeInsets.only(top: 16),
-                      children: [if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkErrorBox(_error!)) else const TkLoading(label: 'Loading their shop…')],
+                      children: [
+                        if (_off != null)
+                          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: AreaOffNote(_off!))
+                        else if (_error != null)
+                          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkErrorBox(_error!))
+                        else
+                          const TkLoading(label: 'Loading their shop…'),
+                      ],
                     )
                   : _body(context, s, saved),
             ),
@@ -397,6 +435,24 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   Future<void> _openBag(ShopData s) => _push(context, ShopBagScreen(src: src, shop: s));
+
+  /// The first of an item put in the bag from the grid: said, as the
+  /// item's own screen says it, with View bag (the + after it, on the
+  /// stepper, says nothing; a new notice takes the place of the last).
+  void _added(ShopItem i, int n) {
+    unawaited(HapticFeedback.selectionClick());
+    final s = _shop;
+    showTkToast(
+      context,
+      '${n == 1 ? '' : '$n × '}${i.name} is in your bag',
+      action: src.bags && s != null ? 'View bag' : null,
+      onAction: src.bags && s != null
+          ? () {
+              if (mounted) unawaited(_openBag(s));
+            }
+          : null,
+    );
+  }
 
   Widget _body(BuildContext context, ShopData s, List<String> saved) {
     final t = TkTheme.tokens(context);
@@ -517,6 +573,7 @@ class _ShopScreenState extends State<ShopScreen> {
                           bag: _bag,
                           onOpen: () => _open(shown[k]),
                           onHeart: () => _prefs.toggleShopSaved(src.keptKey, shown[k].id),
+                          onAdded: (n) => _added(shown[k], n),
                         ),
                         childCount: shown.length,
                       ),
@@ -647,16 +704,7 @@ class ShopPhoto extends StatelessWidget {
         ? ApiImage(transport: api!, path: url, width: side, height: side, placeholder: letter(side))
         : url == null || !url.startsWith(RegExp('https?://'))
         ? letter(side)
-        : Image.network(
-            url,
-            width: side,
-            height: side,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => letter(side),
-            frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : letter(side),
-          );
+        : NetImage(url: url, width: side, height: side, placeholder: letter(side));
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: size != null ? pic(size!) : LayoutBuilder(builder: (context, box) => pic(box.maxWidth)),
@@ -715,7 +763,7 @@ class _PhotoMark extends StatelessWidget {
 /// One item on the shop's grid: its photo with the heart and its marks,
 /// its name, its price, and + (− n + once in the bag).
 class _ItemCard extends StatelessWidget {
-  const _ItemCard({required this.src, required this.shop, required this.item, required this.saved, required this.bag, required this.onOpen, required this.onHeart});
+  const _ItemCard({required this.src, required this.shop, required this.item, required this.saved, required this.bag, required this.onOpen, required this.onHeart, required this.onAdded});
   final ShopSource src;
   final ShopData shop;
   final ShopItem item;
@@ -723,6 +771,9 @@ class _ItemCard extends StatelessWidget {
   final ShopBag bag;
   final VoidCallback onOpen;
   final VoidCallback onHeart;
+
+  /// The first put in the bag from its + (how many).
+  final ValueChanged<int> onAdded;
 
   @override
   Widget build(BuildContext context) {
@@ -749,7 +800,14 @@ class _ItemCard extends StatelessWidget {
         onMore: few == null || n < few ? () => bag.set(item.id, src.stepped(th, n, 1)) : null,
       );
     } else {
-      add = _RoundAdd(label: 'Add ${item.name} to the bag', onTap: () => bag.set(item.id, src.stepped(th, 0, 1)));
+      add = _RoundAdd(
+        label: 'Add ${item.name} to the bag',
+        onTap: () {
+          final first = src.stepped(th, 0, 1);
+          bag.set(item.id, first);
+          if (first > 0) onAdded(first);
+        },
+      );
     }
     return Opacity(
       opacity: sold ? 0.55 : 1,
@@ -772,7 +830,7 @@ class _ItemCard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      ShopPhoto(item: item),
+                      ShopPhoto(item: item, api: src.photos),
                       if (sold) const Positioned(left: 8, bottom: 8, child: _PhotoMark('Sold out', danger: true)) else if (few != null) Positioned(left: 8, bottom: 8, child: _PhotoMark('Only $few left')),
                     ],
                   ),
@@ -788,7 +846,17 @@ class _ItemCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      Expanded(child: ExcludeSemantics(child: Text(price, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkDisplay(size: 15.5, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: tkTabular)))),
+                      // Money is never cut with "…": beside the stepper on
+                      // a narrow phone the price shrinks to fit, whole.
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(price, maxLines: 1, style: tkDisplay(size: 15.5, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: tkTabular)),
+                          ),
+                        ),
+                      ),
                       SizedBox(height: 34, child: Center(child: add)),
                     ],
                   ),

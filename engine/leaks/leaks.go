@@ -44,6 +44,9 @@ type Detector struct {
 	Pool   *pgxpool.Pool
 	Logger *slog.Logger
 	Now    func() time.Time
+	// Opened, when set, is told the leaks a look at a tenant opened, once
+	// they are kept (the Taskiem chat's leak cards).
+	Opened func(ctx context.Context, tenant uuid.UUID, opened []Leak)
 }
 
 func (d *Detector) now() time.Time {
@@ -111,8 +114,10 @@ const stockCostSQL = stock.CostSQL
 func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 	now := d.now()
 	opened := 0
+	var found []Leak
 	err := db.InTenantTx(ctx, d.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		found := []struct{ kind, query string }{
+		found = found[:0]
+		rules := []struct{ kind, query string }{
 			// Money in that could be owed, after a day (docs/spec/
 			// money-in-not-for-an-invoice.md 5.1): payments, credits to
 			// accounts and statement lines (POS sales and cash are
@@ -207,7 +212,7 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				  AND (` + stockCostSQL + ` = 0 OR -m.change * ` + stockCostSQL + ` > COALESCE(ss.count_limit_kobo, 500000))`},
 		}
 		current := map[string]map[string]bool{}
-		for _, f := range found {
+		for _, f := range rules {
 			args := []any{tenant}
 			if strings.Contains(f.query, "$2") {
 				args = append(args, now.Add(-UnmatchedAfter))
@@ -236,14 +241,16 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				if len(h.detail) > 300 {
 					h.detail = h.detail[:300]
 				}
+				id := uuid.New()
 				tag, err := tx.Exec(ctx, `INSERT INTO money_leaks (id, tenant_id, kind, subject, entry_id, invoice_id, amount_kobo, detail, opened_at)
 					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (tenant_id, kind, subject) DO NOTHING`,
-					uuid.New(), tenant, f.kind, h.subject, h.entry, h.invoice, h.amount, h.detail, now)
+					id, tenant, f.kind, h.subject, h.entry, h.invoice, h.amount, h.detail, now)
 				if err != nil {
 					return err
 				}
 				if tag.RowsAffected() == 1 {
 					opened++
+					found = append(found, Leak{ID: id, Kind: f.kind, EntryID: h.entry, InvoiceID: h.invoice, AmountKobo: h.amount, Detail: h.detail, Status: "open", OpenedAt: now})
 					continue
 				}
 				// Still open: the amount may have moved (a part payment).
@@ -297,6 +304,9 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 		}
 		return nil
 	})
+	if err == nil && len(found) > 0 && d.Opened != nil {
+		d.Opened(ctx, tenant, found)
+	}
 	return opened, err
 }
 
@@ -315,13 +325,23 @@ type Leak struct {
 	OpenedAt      time.Time  `json:"opened_at"`
 	ClosedAt      *time.Time `json:"closed_at,omitempty"`
 	ClosedBy      string     `json:"closed_by,omitempty"`
+	// ReopenedAt and ReopenedBy: the last time a person undid a close of
+	// it (Reopen), kept in its history (money_leak_events).
+	ReopenedAt *time.Time `json:"reopened_at,omitempty"`
+	ReopenedBy string     `json:"reopened_by,omitempty"`
 }
 
-const cols = `id, kind, entry_id, invoice_id, amount_kobo, detail, status, assigned_to, recovered_kobo, COALESCE(note, ''), opened_at, closed_at, COALESCE(closed_by, '')`
+const cols = `id, kind, entry_id, invoice_id, amount_kobo, detail, status, assigned_to, recovered_kobo, COALESCE(note, ''), opened_at, closed_at, COALESCE(closed_by, ''),
+	r.at, COALESCE(r.by, '')`
+
+// from is the leaks with their last reopen.
+const from = `money_leaks LEFT JOIN LATERAL (SELECT e.at, e.by FROM money_leak_events e
+	WHERE e.tenant_id = money_leaks.tenant_id AND e.leak_id = money_leaks.id AND e.action = 'reopened' ORDER BY e.at DESC LIMIT 1) r ON true`
 
 func scan(r pgx.Row) (Leak, error) {
 	var l Leak
-	err := r.Scan(&l.ID, &l.Kind, &l.EntryID, &l.InvoiceID, &l.AmountKobo, &l.Detail, &l.Status, &l.AssignedTo, &l.RecoveredKobo, &l.Note, &l.OpenedAt, &l.ClosedAt, &l.ClosedBy)
+	err := r.Scan(&l.ID, &l.Kind, &l.EntryID, &l.InvoiceID, &l.AmountKobo, &l.Detail, &l.Status, &l.AssignedTo, &l.RecoveredKobo, &l.Note, &l.OpenedAt, &l.ClosedAt, &l.ClosedBy,
+		&l.ReopenedAt, &l.ReopenedBy)
 	return l, err
 }
 
@@ -338,7 +358,7 @@ func List(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status string, limit
 	case "all":
 		where = `true`
 	}
-	rows, err := tx.Query(ctx, `SELECT `+cols+` FROM money_leaks WHERE tenant_id = $1 AND `+where+` ORDER BY opened_at DESC, id LIMIT $2`, tenant, limit)
+	rows, err := tx.Query(ctx, `SELECT `+cols+` FROM `+from+` WHERE tenant_id = $1 AND `+where+` ORDER BY opened_at DESC, id LIMIT $2`, tenant, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +389,14 @@ var (
 	ErrNotFound = errors.New("leaks: no such leak")
 	ErrState    = errors.New("leaks: the leak is closed")
 	ErrInvalid  = errors.New("leaks: invalid")
+	// ErrNotReopened is a reopen refused: the leak is open, closed itself,
+	// or was closed more than UndoFor ago. Its words say which.
+	ErrNotReopened = errors.New("leaks: not reopened")
 )
+
+// UndoFor is how long after a person closed a leak the close can be
+// undone (Reopen).
+const UndoFor = 24 * time.Hour
 
 // Assign gives an open leak to a member (uuid.Nil: to no one).
 func Assign(ctx context.Context, tx pgx.Tx, tenant, id, member uuid.UUID) (Leak, error) {
@@ -398,13 +425,88 @@ func Close(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, status string, 
 	if len(note) > 500 {
 		return Leak{}, fmt.Errorf("%w: the note is at most 500 characters", ErrInvalid)
 	}
-	return change(ctx, tx, tenant, id, func() (string, []any) {
+	l, err := change(ctx, tx, tenant, id, func() (string, []any) {
 		return `status = $3, recovered_kobo = $4, note = NULLIF($5, ''), closed_at = $6, closed_by = $7`, []any{status, recoveredKobo, note, now, by}
 	})
+	if err != nil {
+		return l, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO money_leak_events (id, tenant_id, leak_id, action, status, recovered_kobo, note, by, at)
+		VALUES ($1, $2, $3, 'closed', $4, $5, NULLIF($6, ''), $7, $8)`, uuid.Must(uuid.NewV7()), tenant, id, status, recoveredKobo, note, by, now); err != nil {
+		return Leak{}, err
+	}
+	return l, nil
+}
+
+// Reopen undoes a person's close of a leak, within UndoFor of it: the
+// leak is open again, as it was before (its outcome, amount recovered and
+// note cleared from the leak), and the reopen is kept in its history
+// beside the close, which stays there.
+func Reopen(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, by string, now time.Time) (Leak, error) {
+	l, err := scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM `+from+` WHERE tenant_id = $1 AND id = $2 FOR UPDATE OF money_leaks`, tenant, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Leak{}, ErrNotFound
+	}
+	if err != nil {
+		return Leak{}, err
+	}
+	switch {
+	case l.Status == "open":
+		return Leak{}, fmt.Errorf("%w: this leak is open, so there is no close to undo", ErrNotReopened)
+	case l.Status == "resolved":
+		return Leak{}, fmt.Errorf("%w: this leak closed by itself when its cause went away, so there is no close to undo", ErrNotReopened)
+	case l.ClosedAt == nil || now.Sub(*l.ClosedAt) > UndoFor:
+		return Leak{}, fmt.Errorf("%w: a close can be undone for 24 hours, and this leak was closed more than 24 hours ago", ErrNotReopened)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE money_leaks SET status = 'open', recovered_kobo = NULL, note = NULL, closed_at = NULL, closed_by = NULL WHERE tenant_id = $1 AND id = $2`,
+		tenant, id); err != nil {
+		return Leak{}, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO money_leak_events (id, tenant_id, leak_id, action, by, at) VALUES ($1, $2, $3, 'reopened', $4, $5)`,
+		uuid.Must(uuid.NewV7()), tenant, id, by, now); err != nil {
+		return Leak{}, err
+	}
+	return Get(ctx, tx, tenant, id)
+}
+
+// Get reads one leak.
+func Get(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Leak, error) {
+	l, err := scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM `+from+` WHERE tenant_id = $1 AND id = $2`, tenant, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Leak{}, ErrNotFound
+	}
+	return l, err
+}
+
+// Event is a person's close or reopen of a leak, as its history keeps it.
+type Event struct {
+	Action        string    `json:"action"`
+	Status        string    `json:"status,omitempty"`
+	RecoveredKobo *int64    `json:"recovered_kobo,omitempty"`
+	Note          string    `json:"note,omitempty"`
+	By            string    `json:"by"`
+	At            time.Time `json:"at"`
+}
+
+// History is a leak's closes and reopens, oldest first.
+func History(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) ([]Event, error) {
+	rows, err := tx.Query(ctx, `SELECT action, COALESCE(status, ''), recovered_kobo, COALESCE(note, ''), by, at FROM money_leak_events
+		WHERE tenant_id = $1 AND leak_id = $2 ORDER BY at, id`, tenant, id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Event, error) {
+		var e Event
+		return e, r.Scan(&e.Action, &e.Status, &e.RecoveredKobo, &e.Note, &e.By, &e.At)
+	})
+	if out == nil {
+		out = []Event{}
+	}
+	return out, err
 }
 
 func change(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, set func() (string, []any)) (Leak, error) {
-	l, err := scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM money_leaks WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, id))
+	l, err := scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM `+from+` WHERE tenant_id = $1 AND id = $2 FOR UPDATE OF money_leaks`, tenant, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Leak{}, ErrNotFound
 	}
@@ -418,7 +520,7 @@ func change(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, set func() (st
 	if _, err := tx.Exec(ctx, `UPDATE money_leaks SET `+q+` WHERE tenant_id = $1 AND id = $2`, append([]any{tenant, id}, args...)...); err != nil {
 		return Leak{}, err
 	}
-	return scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM money_leaks WHERE tenant_id = $1 AND id = $2`, tenant, id))
+	return Get(ctx, tx, tenant, id)
 }
 
 // FeeRate is the fee agreed with a connection: percent (in basis points

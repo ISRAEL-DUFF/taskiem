@@ -186,6 +186,7 @@ A list of things is rows, not a table. Every row has an icon (or a letter) on a 
 
 - Fields have no outline: a soft filled shape (`--field`), a deeper tint and the ring on focus, a red tint when wrong. Never put a border back on a text field. Motion is short (120–220 ms) and only under `prefers-reduced-motion: no-preference`.
 - `<Field label="…" hint="…">` around every input. Every input has a visible label.
+- A password or a secret typed in (an API key, a token, a client secret) is `<PasswordInput>` (`what="key"` for a key), never a raw `type="password"`: a grey eye inside the box's end, named "Show password" / "Hide password" ("Show key") in words with `aria-pressed`, switches the type and nothing else (the value and autocomplete stay), hidden again when the form is sent. One-time codes and PINs keep their own inputs, with no eye. Tests: `e2e/show-password.spec.ts`, `src/passwordInput.test.ts`.
 - Several on/off choices in a row: `<label className="switch-line"><input type="checkbox" aria-label="…" /> <span>By email</span></label>`.
 - Choices that only a developer needs go under **Advanced** (`useAdvanced()`), or in a `<details>`.
 

@@ -519,8 +519,12 @@ class _LocalPhotoState extends State<_LocalPhoto> {
 
 /// A voice note: play, its bars filling as it plays, and how long it is.
 class VoicePlayer extends StatefulWidget {
-  const VoicePlayer({super.key, required this.m, required this.files, required this.label, this.width = 260, this.trailing});
+  const VoicePlayer({super.key, required this.m, required this.files, required this.label, this.width = 260, this.trailing, this.seconds = 0});
   final LinkMessage m;
+
+  /// How long it is, when known before it is fetched (a customer's kept
+  /// voice note, voice V7).
+  final int seconds;
   final ChatFiles files;
   final String label;
   final double width;
@@ -583,13 +587,14 @@ class _VoicePlayerState extends State<VoicePlayer> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final progress = _length.inMilliseconds == 0 ? 0.0 : (_at.inMilliseconds / _length.inMilliseconds).clamp(0.0, 1.0);
+    final length = _length == Duration.zero ? Duration(seconds: widget.seconds) : _length;
+    final progress = length.inMilliseconds == 0 ? 0.0 : (_at.inMilliseconds / length.inMilliseconds).clamp(0.0, 1.0);
     // A lime play button, bars that fill as it plays, and the time
     // (docs/spec/mobile-app-look.md, "The chat").
     return Semantics(
       label: widget.label,
       button: true,
-      value: '${_clock(_at)} of ${_clock(_length)}',
+      value: '${_clock(_at)} of ${_clock(length)}',
       onTapHint: _playing ? 'Pause' : 'Play',
       onTap: _toggle,
       excludeSemantics: true,
@@ -612,11 +617,11 @@ class _VoicePlayerState extends State<VoicePlayer> {
               Expanded(
                 child: CustomPaint(
                   size: const Size(double.infinity, 26),
-                  painter: _VoiceBars(seed: widget.m.id.hashCode, progress: progress, color: t.text),
+                  painter: VoiceBars(seed: widget.m.id.hashCode, progress: progress, color: t.text),
                 ),
               ),
               const SizedBox(width: 10),
-              Text(_clock(_at > Duration.zero ? _at : _length), style: tkText(size: 12, lineHeight: 1, color: widget.m.mine ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+              Text(_clock(_at > Duration.zero ? _at : length), style: tkText(size: 12, lineHeight: 1, color: widget.m.mine ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
               if (widget.trailing != null) ...[
                 const SizedBox(width: 10),
                 Padding(padding: const EdgeInsets.only(top: 18), child: widget.trailing),
@@ -629,10 +634,10 @@ class _VoicePlayerState extends State<VoicePlayer> {
   }
 }
 
-/// A voice note's bars: the same for a note each time it is drawn, the
+/// A voice note's bars (the chat's, and a voice command's): the same for a note each time it is drawn, the
 /// part played full and the rest soft.
-class _VoiceBars extends CustomPainter {
-  _VoiceBars({required this.seed, required this.progress, required this.color});
+class VoiceBars extends CustomPainter {
+  VoiceBars({required this.seed, required this.progress, required this.color});
   final int seed;
   final double progress;
   final Color color;
@@ -653,7 +658,7 @@ class _VoiceBars extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_VoiceBars old) => old.progress != progress || old.color != color || old.seed != seed;
+  bool shouldRepaint(VoiceBars old) => old.progress != progress || old.color != color || old.seed != seed;
 }
 
 /// The file's ending, by its type, so the phone's player reads it.

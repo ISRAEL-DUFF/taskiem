@@ -65,13 +65,17 @@ Map<String, dynamic>? findSize(List<Map<String, dynamic>> items, String product,
 const _hows = [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'POS')];
 
 /// Opens Sell; the future ends when it closes.
-Future<void> showSellSheet(BuildContext context, {required Auth auth, VoidCallback? onSold}) =>
-    showTkSheet<void>(context, (_) => SellSheet(auth: auth, onSold: onSold));
+Future<void> showSellSheet(BuildContext context, {required Auth auth, VoidCallback? onSold, bool inChat = false}) =>
+    showTkSheet<void>(context, (_) => SellSheet(auth: auth, onSold: onSold, inChat: inChat));
 
 class SellSheet extends StatefulWidget {
-  const SellSheet({super.key, required this.auth, this.onSold});
+  const SellSheet({super.key, required this.auth, this.onSold, this.inChat = false});
   final Auth auth;
   final VoidCallback? onSold;
+
+  /// Opened from the Taskiem chat: the sale stays there as its Sale card
+  /// (sale_card.dart), in place of the passing tick.
+  final bool inChat;
 
   @override
   State<SellSheet> createState() => _SellSheetState();
@@ -138,11 +142,17 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
             for (final l in sale.lines) {'item_id': l.item['id'], 'quantity': l.quantity},
           ],
           'paid_how': _how,
+          if (widget.inChat) 'in_chat': true,
         },
         headers: {'Idempotency-Key': key},
       );
       widget.onSold?.call();
       if (!mounted) return;
+      if (widget.inChat) {
+        // Its card in the chat says it: the sheet goes at once.
+        unawaited(Navigator.of(context).maybePop());
+        return;
+      }
       setState(() => _done = 'Sold: ${naira(sale.total)}');
       closeSoon();
     } on Object catch (e) {

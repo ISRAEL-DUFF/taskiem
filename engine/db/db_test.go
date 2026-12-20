@@ -462,6 +462,7 @@ func TestDispatchRoleCannotReadPayloads(t *testing.T) {
 		"SELECT config FROM tenant_byok_keys",
 		"SELECT reason FROM key_rewrap_due",
 		"SELECT transcript FROM voice_transcripts",
+		"SELECT words FROM voice_commands",
 		"SELECT consent FROM catalogue_installs",
 		"SELECT wrapped_key FROM tenant_pseudonym_keys",
 		"SELECT email FROM email_verifications",

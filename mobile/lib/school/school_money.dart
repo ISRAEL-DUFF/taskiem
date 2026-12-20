@@ -28,6 +28,7 @@ import '../theme/theme.dart';
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
 import 'students_page.dart' show SchoolPills, StudentPage;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 // --- Record a payment at the desk ---
 
@@ -363,10 +364,10 @@ class _SchoolApproveSheetState extends State<SchoolApproveSheet> {
         footer: TkFootTwo(
           firstOwn: 38,
           secondOwn: 28,
-          first: TkGhostButton(
-            label: _declining ? 'Decline it' : 'Decline',
-            danger: _declining,
+          // Decline it sends the reason typed: it waits on the box (boxes.dart).
+          first: TkBoxesWait(
             onTap: _busy || (_declining && _reason.text.trim().isEmpty) ? null : () => _declining ? _decide('declined') : setState(() => _declining = true),
+            builder: (go) => TkGhostButton(label: _declining ? 'Decline it' : 'Decline', danger: _declining, onTap: go),
           ),
           second: TkCta(label: 'Approve', onTap: _busy ? null : () => _decide('approved')),
         ),

@@ -18,7 +18,7 @@ func TestInvoicePDF(t *testing.T) {
 	x := Invoice{Number: "INV-0042", Status: "sent", Kind: "invoice", TotalKobo: 25_000_000, DueKobo: 25_000_000, CreatedAt: time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC),
 		Customer: Customer{Name: "Acme Ltd", Email: "ap@acme.ng", Address: "12 Marina Road, Lagos Island"},
 		Lines:    []Line{{Description: "The October job", Quantity: 1, UnitKobo: 25_000_000}}}
-	out, err := PDF("Ada Foods", x, time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC))
+	out, err := PDF("Ada Foods", x, time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +42,49 @@ func TestInvoicePDF(t *testing.T) {
 	}
 	// No address: nothing in its place.
 	x.Customer.Address = ""
-	if _, err := PDF("Ada Foods", x, time.Now()); err != nil {
+	if _, err := PDF("Ada Foods", x, time.Now(), nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A business with its own bank account and nothing else taking its
+// invoices' payments prints the account under the total, and the number
+// to put in the transfer's description; not on a paid invoice, nor
+// without an account (docs/spec/invoice-bank-account.md).
+func TestInvoicePDFBankAccount(t *testing.T) {
+	x := Invoice{Number: "INV-0042", Status: "sent", Kind: "invoice", TotalKobo: 25_000_000, DueKobo: 25_000_000, CreatedAt: time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC),
+		Customer: Customer{Name: "Acme Ltd"}, Lines: []Line{{Description: "The October job", Quantity: 1, UnitKobo: 25_000_000}}}
+	bank := &BankAccount{BankName: "GTBank", AccountNumber: "0123456789", AccountName: "Ada Foods Ltd"}
+	want := "Pay by bank transfer: GTBank 0123456789, Ada Foods Ltd. Put INV-0042 in the description."
+	if got := bankLine(x, bank); got != want {
+		t.Fatalf("bank line = %q, want %q", got, want)
+	}
+	reg, _, err := pdf.Fonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := func(out []byte, s string) bool {
+		var hex strings.Builder
+		for _, r := range s {
+			fmt.Fprintf(&hex, "%04X", reg.Glyph(r))
+		}
+		return strings.Contains(pageStream(t, out), hex.String())
+	}
+	out, err := PDF("Ada Foods", x, time.Now(), bank)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !drawn(out, "Pay by bank transfer: GTBank 0123456789") || !drawn(out, "Put INV-0042") {
+		t.Errorf("the bank account is not printed")
+	}
+	if out, err = PDF("Ada Foods", x, time.Now(), nil); err != nil {
+		t.Fatal(err)
+	} else if drawn(out, "Pay by bank transfer:") {
+		t.Errorf("printed without an account")
+	}
+	x.Status, x.PaidKobo, x.DueKobo = "paid", x.TotalKobo, 0
+	if bankLine(x, bank) != "" {
+		t.Errorf("a paid invoice says to pay")
 	}
 }
 

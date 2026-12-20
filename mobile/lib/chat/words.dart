@@ -89,6 +89,13 @@ bool isDelivery(LinkDocCard c) => c.doc == 'delivery' || c.doc == 'dispatch';
 /// paid or part paid card after it, or its time past at [now].
 String cardLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, DateTime? now}) {
   final who = mine ? 'You' : other;
+  // A receipt or credit note Taskiem made (invoices-and-money-log.md §6.7):
+  // the line the server gave each side ("Vedhub paid ₦1,400 by transfer").
+  if (card.doc == 'receipt') {
+    if (card.event == 'voided') return 'Receipt ${card.reference} was voided';
+    return (card.note ?? '').isNotEmpty ? card.note! : 'Receipt ${card.reference}';
+  }
+  if (card.doc == 'credit') return 'Credit note ${card.reference}';
   if (isDelivery(card)) {
     final verb = deliveryVerbs[card.event] ?? card.event.replaceAll('_', ' ');
     return '$who $verb ${card.reference}';
@@ -144,13 +151,18 @@ String listPreview(LinkMessage m, String other) {
 
 /// linkchat.ts matchChats: each word typed begins a word of the chat's name
 /// or of its last message ("d" finds Dangote and not Ada).
-List<LinkConversation> matchChats(List<LinkConversation> convs, String q) {
-  final words = q.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-  if (words.isEmpty) return const [];
+List<LinkConversation> matchChats(List<LinkConversation> convs, String q) =>
+    matchWords(convs, q, (c) => '${c.name} ${c.last != null ? previewLine(c.last!, c.name) : ''}');
+
+/// matchChats for any list: each word typed begins a word of what [words]
+/// gives (a chat's name and last line); nothing typed finds nothing.
+List<T> matchWords<T>(List<T> items, String q, String Function(T) words) {
+  final typed = q.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (typed.isEmpty) return const [];
   final split = RegExp(r"[^\p{L}\p{N}']+", unicode: true);
-  return convs.where((c) {
-    final hay = '${c.name} ${c.last != null ? previewLine(c.last!, c.name) : ''}'.toLowerCase().split(split).where((w) => w.isNotEmpty).toList();
-    return words.every((w) => hay.any((h) => h.startsWith(w)));
+  return items.where((c) {
+    final hay = words(c).toLowerCase().split(split).where((w) => w.isNotEmpty).toList();
+    return typed.every((w) => hay.any((h) => h.startsWith(w)));
   }).toList();
 }
 
@@ -357,12 +369,14 @@ CardStatus cardStatus(LinkDocCard c, DateTime now) {
 
 /// cardframe.ts cardKicker: "Order · P-7QX4KD".
 String cardKicker(LinkDocCard c) {
+  if (c.doc == 'receipt') return 'Receipt · ${c.reference}';
+  if (c.doc == 'credit') return 'Credit note · ${c.reference}';
   final word = isDelivery(c) ? 'Delivery' : (c.doc == 'order' || c.doc == 'purchase' ? 'Order' : 'Invoice');
   return '$word · ${c.reference}';
 }
 
 /// cardframe.ts isDiary: a change we made ourselves that needs nothing more.
-bool isDiary(LinkDocCard c, bool mine) => mine && !const ['ordered', 'offered', 'bill', 'proposed', 'transfer', 'transfer_paid', 'transfer_part'].contains(c.event);
+bool isDiary(LinkDocCard c, bool mine) => mine && c.doc != 'receipt' && c.doc != 'credit' && !const ['ordered', 'offered', 'bill', 'proposed', 'transfer', 'transfer_paid', 'transfer_part'].contains(c.event);
 
 /// linkchat.ts cardSub: the amount, and a word.
 String cardSub(LinkDocCard c) => [

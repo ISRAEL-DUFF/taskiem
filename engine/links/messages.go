@@ -54,6 +54,93 @@ type DocCard struct {
 	// Deal is the deal as it stood when the card was posted (phase 7):
 	// its steps, newest last, and when it lapses.
 	Deal *DealCard `json:"deal,omitempty"`
+	// Receipt is a receipt card's receipt (Doc receipt; Event issued or
+	// voided), Credit a credit note card's (Doc credit): what the app
+	// draws (docs/spec/invoices-and-money-log.md §6.7). Note is then the
+	// line above it: "Vedhub paid ₦1,400 by transfer" on the seller's side,
+	// "You paid ₦1,400 by transfer" on the buyer's.
+	Receipt *ReceiptCard `json:"receipt,omitempty"`
+	Credit  *CreditCard  `json:"credit,omitempty"`
+	// Claim is a declared payment's claim (Event declared): the seller
+	// confirms it (Confirm ₦8,000 received) or did not get it, and both
+	// sides' cards say which (ClaimCardsTx).
+	Claim *ClaimCard `json:"claim,omitempty"`
+}
+
+// ClaimCard is a payment claim as its card carries it: the claim's id,
+// what was said, and where it stands: open, confirmed (CountedKobo, By the
+// seller's member who confirmed it, on the seller's side only) or
+// not_received.
+type ClaimCard struct {
+	ID          string     `json:"id"`
+	Status      string     `json:"status"`
+	AmountKobo  int64      `json:"amount_kobo"`
+	How         string     `json:"how"`
+	CountedKobo *int64     `json:"counted_kobo,omitempty"`
+	LeftKobo    *int64     `json:"left_kobo,omitempty"`
+	By          string     `json:"by,omitempty"`
+	At          *time.Time `json:"at,omitempty"`
+}
+
+// ClaimCardsTx writes where a claim stands into both sides' cards of it
+// (the pair is the claim's id): the seller's (the business in scope) as
+// given, then the other side's, entered through the door, without the
+// seller's member. The scope is the other side's from then on.
+func ClaimCardsTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID, c ClaimCard, by Actor) error {
+	raw, _ := json.Marshal(c)
+	if _, err := tx.Exec(ctx, `UPDATE link_messages SET card = card || jsonb_build_object('claim', $3::jsonb) WHERE tenant_id = $1 AND pair_id = $2 AND kind = 'card'`,
+		seller, uuid.MustParse(c.ID), raw); err != nil {
+		return err
+	}
+	detail, _ := json.Marshal(map[string]any{"claim": c.ID, "status": c.Status})
+	other, err := EnterTx(ctx, tx, link, "link.bill.claim", detail, by)
+	if err != nil {
+		return err
+	}
+	c.By = ""
+	raw, _ = json.Marshal(c)
+	_, err = tx.Exec(ctx, `UPDATE link_messages SET card = card || jsonb_build_object('claim', $3::jsonb) WHERE tenant_id = $1 AND pair_id = $2 AND kind = 'card'`,
+		other, uuid.MustParse(c.ID), raw)
+	return err
+}
+
+// ReceiptCard is a receipt as a card carries it, in a linked business's
+// chat and a person's app conversation.
+type ReceiptCard struct {
+	ID             string `json:"id"`
+	Number         string `json:"number"`
+	InvoiceID      string `json:"invoice_id,omitempty"`
+	InvoiceNumber  string `json:"invoice_number,omitempty"`
+	OrderReference string `json:"order_reference,omitempty"`
+	AmountKobo     int64  `json:"amount_kobo"`
+	TotalKobo      int64  `json:"total_kobo"`
+	// LeftKobo is what was still to pay after this payment; 0 is paid in full.
+	LeftKobo int64 `json:"left_kobo"`
+	// Method: transfer, wallet, card, cash, credit or other; MethodDetail
+	// the bank of a transfer, where known.
+	Method       string     `json:"method"`
+	MethodDetail string     `json:"method_detail,omitempty"`
+	PaidAt       time.Time  `json:"paid_at"`
+	Voided       bool       `json:"voided"`
+	VoidedAt     *time.Time `json:"voided_at,omitempty"`
+	VoidReason   string     `json:"void_reason,omitempty"`
+	// Link is the public check page (/r/<token>).
+	Link string `json:"link,omitempty"`
+}
+
+// CreditCard is a credit note as a card carries it.
+type CreditCard struct {
+	ID            string `json:"id"`
+	Number        string `json:"number"`
+	InvoiceID     string `json:"invoice_id"`
+	InvoiceNumber string `json:"invoice_number"`
+	AmountKobo    int64  `json:"amount_kobo"`
+	// Reason: paid_twice (a transfer after the invoice was paid),
+	// wallet_after_paid, or overpaid.
+	Reason   string    `json:"reason"`
+	Method   string    `json:"method"`
+	IssuedAt time.Time `json:"issued_at"`
+	Link     string    `json:"link,omitempty"`
 }
 
 // DealCard is a deal's history on a card: each step's side, total and
@@ -93,6 +180,9 @@ const (
 	DocPurchase = "purchase"
 	DocInvoice  = "invoice"
 	DocBill     = "bill"
+	// DocReceipt and DocCredit: a receipt and a credit note, on both sides.
+	DocReceipt = "receipt"
+	DocCredit  = "credit"
 )
 
 // Attachment is a photo, a PDF, a document or a voice note sent with a

@@ -36,6 +36,7 @@ export const AREA_NAMES: Record<AreaKey, string> = {
  * mirrors the server's list (api/areas.go); the server is what refuses. */
 const PAGE_AREAS: [string, AreaKey][] = [
   ["/storefront/orders", "orders"],
+  ["/orders", "orders"],
   ["/trade-orders", "orders"],
   ["/storefront/stock", "stock"],
   ["/storefront/price-lists", "stock"],
@@ -52,6 +53,8 @@ const PAGE_AREAS: [string, AreaKey][] = [
 
 export function areaOfPage(pathname: string): AreaKey | undefined {
   const path = pathname.replace(/\/+$/, "");
+  // A linked supplier's prices, to buy from: Linked businesses', not Stock's.
+  if (/^\/storefront\/suppliers\/[^/]+\/prices$/.test(path)) return "links";
   let best: [string, AreaKey] | undefined;
   for (const x of PAGE_AREAS) {
     if ((path === x[0] || path.startsWith(x[0] + "/")) && (!best || x[0].length > best[0].length)) best = x;
@@ -62,6 +65,9 @@ export function areaOfPage(pathname: string): AreaKey | undefined {
 /** The area a page needs that is off, if any. */
 export function areaOffFor(pathname: string, areas: Me["areas"]): AreaKey | undefined {
   const a = areaOfPage(pathname);
+  // A purchase order's page: one to a linked supplier opens with Linked
+  // businesses on, Stock or not (the server refuses one that is not linked).
+  if (a === "stock" && /^\/purchases\/[^/]+$/.test(pathname.replace(/\/+$/, "")) && areaOn(areas, "links")) return undefined;
   return a && !areaOn(areas, a) ? a : undefined;
 }
 

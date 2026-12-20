@@ -13,8 +13,15 @@ export default tseslint.config(
     files: ["engine/**/*.js"],
     languageOptions: {
       sourceType: "script",
-      globals: { window: "readonly", document: "readonly", crypto: "readonly", TextEncoder: "readonly", setTimeout: "readonly", URLSearchParams: "readonly" },
+      // navigator to Blob: the family page's Ask by voice (family-ask.js, docs/spec/voice.md §36).
+      globals: { window: "readonly", document: "readonly", crypto: "readonly", TextEncoder: "readonly", setTimeout: "readonly", URLSearchParams: "readonly", navigator: "readonly", fetch: "readonly", clearTimeout: "readonly", MediaRecorder: "readonly", Blob: "readonly" },
     },
+  },
+  // The spec's drawing scripts (docs/spec/voice/shot.cjs) run on Node with Playwright.
+  {
+    files: ["docs/spec/**/*.cjs"],
+    languageOptions: { sourceType: "commonjs", globals: { require: "readonly", process: "readonly", console: "readonly" } },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   // The phone app's fixture recorder (mobile/tool/capture.mjs) runs on Node.
   {
@@ -49,7 +56,7 @@ export default tseslint.config(
   },
   // The card maker's Node script, whose callbacks also run in the browser (docs/strategy/marketing/cards).
   {
-    files: ["docs/strategy/marketing/cards/*.mjs"],
+    files: ["docs/strategy/marketing/cards/*.mjs", "docs/strategy/marketing/social/images/*.mjs", "docs/strategy/marketing/social/intro/*.mjs", "docs/strategy/marketing/guides/*.mjs"],
     languageOptions: {
       globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly" },
     },

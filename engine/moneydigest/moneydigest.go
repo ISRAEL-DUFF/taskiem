@@ -255,6 +255,12 @@ func readers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, err
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
+// Readers are the tenant's active members who may read invoices: those
+// who see leaks on Money (the Taskiem chat's leak cards).
+func Readers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
+	return readers(ctx, tx, tenant)
+}
+
 // Recipients are who get a business's summary of kind (Daily or Monthly)
 // now: its active members who may read invoices and want it (Settings >
 // Notifications, the money group: chat is the daily summary, email the

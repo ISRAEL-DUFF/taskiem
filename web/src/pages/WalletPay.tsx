@@ -19,11 +19,15 @@ import { naira } from "../lib/invoices";
 import { Sheet, useSheetHold } from "../kit";
 import type { Payment } from "../lib/payments";
 import { WALLET_PAY_WORDS, walletPayBody, walletPayDuePath, walletPayKey, walletPayKeyAfter, walletPayLookAgain, walletPayNewAmount, walletPayRetry, type WalletPays } from "../lib/walletPay";
+import { OWN_BANK_NOTE, ownBankPayee, type CardBankAccount } from "../lib/invoicebank";
 import { PayCheck, PayRefusal, payWords, Sent, usePayConfirm } from "./PaySheet";
 
 /** A payment prepared from the wallet, and what to read again after it. */
 interface Held {
   payment: Payment;
+  /** The business's own bank account as its invoice card shows it, for
+   * the full number (the payment's is masked). */
+  ownBank?: CardBankAccount | null;
   onPaid?: () => void;
   onChanged?: () => void;
 }
@@ -93,6 +97,17 @@ function WalletPayFlow({ held, inline = false, onClose }: { held: Held; inline?:
           <strong>{x.pays.title}</strong>
         </p>
       )}
+      {x.pays?.own_bank && (
+        <div className="wallet-pay-own-bank" data-testid="wallet-pay-own-bank">
+          <p className="wallet-pay-what">
+            <span className="tk-kicker">To</span>
+            <span data-testid="wallet-pay-payee">{ownBankPayee(x, held.ownBank)}</span>
+          </p>
+          <p className="notice" data-testid="wallet-pay-own-bank-note">
+            {OWN_BANK_NOTE}
+          </p>
+        </div>
+      )}
       <PayCheck x={x} />
       {sent ? <Sent x={sent} /> : pay.view}
       {changed && held.onChanged && (
@@ -148,8 +163,12 @@ export function WalletPay({
   className = "tk-btn soft",
   onPaid,
   onChanged,
+  ownBank,
 }: {
   pays: WalletPays;
+  /** An invoice whose card offers the business's own bank account: that
+   * account, to name in full on the check. */
+  ownBank?: CardBankAccount | null;
   /** What the person sees due: the server refuses when it is not so now. */
   amountKobo?: number;
   /** For a screen reader: which order, invoice or share. */
@@ -184,7 +203,7 @@ export function WalletPay({
     try {
       const r = await postOnce<{ payment: Payment }>("/v1/me/payments", key, walletPayBody(pays, amount));
       setKey(walletPayKeyAfter(key));
-      const h: Held = { payment: r.payment, onPaid, onChanged };
+      const h: Held = { payment: r.payment, onPaid, onChanged, ownBank };
       if (host && !inline) host(h);
       else setHeld(h);
     } catch (e) {

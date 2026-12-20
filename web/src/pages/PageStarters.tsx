@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { buildStage, madeWords, partsWords, type BundleMade, type PageBuild, type PageStarter } from "../lib/pages_g5";
 import { ErrorBox, Field, Modal, Skeleton, useAction, useLoad } from "../ui";
 import { pageIcon } from "./Pages";
+import { VoiceTextarea } from "../voiceType";
 
 // Pages G5 (docs/pages.md): a page from a starter, with the table and the
 // tools it brings, made and published together; and Describe it, a page
@@ -121,7 +122,7 @@ export function DescribePageModal({ onClose }: { onClose: () => void }) {
             }}
           >
             <Field label="What should the page show?" hint="One sentence, like: a page of open tickets with how many are waiting, and a button to add one">
-              <textarea value={goal} rows={3} maxLength={4000} required onChange={(e) => setGoal(e.target.value)} />
+              <VoiceTextarea value={goal} rows={3} maxLength={4000} required onChange={(e) => setGoal(e.target.value)} />
             </Field>
             <div className="toolbar">
               <button className="primary" disabled={act.busy || build?.status === "running" || !goal.trim()}>

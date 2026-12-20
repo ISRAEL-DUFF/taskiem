@@ -142,7 +142,7 @@ Items are found as `price` finds them: the exact name, else the one the words st
 
 | Route | What it does |
 | --- | --- |
-| `GET /v1/stock` | Whether the business keeps stock, and its products and materials with their counts, low ones flagged with how many to order |
+| `GET /v1/stock` | Whether the business keeps stock, and its products and materials with their counts, low ones flagged with how many to order, and when each was last counted or corrected by hand and by whom (`counted_at`, `counted_by`) |
 | `GET /v1/stock/stock-items?show=all\|sold\|not_sold` | The Stock page's rows: stock items, each with what it is `sold_as` (none: a material), grouped by `group_of`; `value_kobo` and `low` of those listed |
 | `PUT`/`DELETE /v1/stock/products/{id}/counted-by` | What a product is counted by (`stock_item_id`, `uses`), or none |
 | `POST /v1/stock/setup` | Keep my stock (`storefront.manage` and `table.edit`) |

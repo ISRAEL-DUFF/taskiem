@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { del, get, post, put } from "../api";
 import { canSubmit, metaLine, statusWords, summaryLine, type TemplatesView, type TemplateView } from "../lib/whatsappTemplates";
-import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, Field, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 
 interface NumberView {
   connected: boolean;
@@ -76,7 +76,7 @@ export function WhatsAppNumber() {
             </Field>
           </div>
           <Field label="System user access token" hint="With whatsapp_business_messaging; kept in your vault">
-            <input type="password" value={form.access_token} onChange={set("access_token")} autoComplete="off" required />
+            <PasswordInput what="key" value={form.access_token} onChange={set("access_token")} autoComplete="off" required />
           </Field>
           <label className="row">
             <input type="checkbox" checked={form.own_app} onChange={set("own_app")} /> The number is on our own Meta app
@@ -84,10 +84,10 @@ export function WhatsAppNumber() {
           {form.own_app && (
             <div className="row">
               <Field label="App secret">
-                <input type="password" value={form.app_secret} onChange={set("app_secret")} autoComplete="off" required />
+                <PasswordInput what="key" value={form.app_secret} onChange={set("app_secret")} autoComplete="off" required />
               </Field>
               <Field label="Verify token" hint="Any random string of 16 or more characters">
-                <input type="password" value={form.verify_token} onChange={set("verify_token")} autoComplete="off" required />
+                <PasswordInput what="key" value={form.verify_token} onChange={set("verify_token")} autoComplete="off" required />
               </Field>
             </div>
           )}

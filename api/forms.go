@@ -134,12 +134,17 @@ func (s *Server) scanForm(r pgx.Row) (formOut, error) {
 
 func (s *Server) listForms(w http.ResponseWriter, r *http.Request) {
 	var list []formOut
+	var sites []string
 	err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT `+formCols+formFrom+` ORDER BY w.name, e.environment`)
 		if err != nil {
 			return err
 		}
 		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (formOut, error) { return s.scanForm(row) })
+		if err != nil {
+			return err
+		}
+		sites, err = verifiedSites(r.Context(), tx, principalFrom(r.Context()).TenantID)
 		return err
 	})
 	if err != nil {
@@ -149,7 +154,8 @@ func (s *Server) listForms(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []formOut{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"forms": list})
+	// sites are the websites the forms' embed code shows on.
+	writeJSON(w, http.StatusOK, map[string]any{"forms": list, "sites": sites})
 }
 
 func (s *Server) getForm(ctx context.Context, tx pgx.Tx, id string) (formOut, error) {
@@ -1016,6 +1022,10 @@ func (s *Server) RunForms(ctx context.Context) error {
 			}
 			if err := s.Forms.DrainKeeps(ctx); err != nil && ctx.Err() == nil {
 				s.Logger.Error("forms: forms left half-filled", "err", err)
+			}
+			// "Your orders" pages' codes, sales and PDFs (orders_link.go).
+			if err := s.OrdersLinksTick(ctx); err != nil && ctx.Err() == nil {
+				s.Logger.Error("orders links", "err", err)
 			}
 		case <-tick.C:
 			if err := s.Forms.FollowUps(ctx); err != nil && ctx.Err() == nil {

@@ -138,6 +138,7 @@ void main() {
     expect(find.textContaining('on the web'), findsNothing);
     expect(find.text('Withdraw'), findsOneWidget, reason: 'Withdraw on the card');
     expect(find.bySemanticsLabel('Send money: only for those who may pay people'), findsOneWidget, reason: 'the fixture’s person may not pay people');
+    expect(find.bySemanticsLabel('Airtime, data and bills: only for those who may pay people'), findsOneWidget, reason: 'Bills beside Send, as Send');
     await looks(t, 'wallet');
 
     await t.tap(find.bySemanticsLabel('Copy the account number'));
@@ -274,6 +275,27 @@ void main() {
     expect(find.byType(WithdrawalAccountPage), findsOneWidget);
     expect(find.text('Withdrawals and automatic transfers only ever go here.'), findsOneWidget);
     await looks(t, 'withdrawal-account');
+  });
+
+  // Airtime, data and bills, on the card beside Send (the founder, 8
+  // December 2026: moved from Send's page): the four kinds to buy. Five
+  // round actions fit a small phone.
+  testWidgets('Bills on the card: airtime, data, electricity and TV', (t) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = const Size(340, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final auth = signIn(<String>[], owner: true);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WalletPage(auth: auth, now: () => _now, tab: true)));
+    await settle(t);
+    for (final a in ['Add money', 'Send', 'Bills', 'Money', 'Withdraw']) {
+      expect(find.text(a), findsOneWidget, reason: a);
+    }
+    await t.tap(find.bySemanticsLabel('Airtime, data and bills'));
+    await settle(t);
+    for (final k in ['Airtime', 'Data', 'Electricity', 'TV']) {
+      expect(find.text(k), findsOneWidget, reason: k);
+    }
   });
 
   testWidgets('the Wallet as the bottom bar’s tab: no Back', (t) async {

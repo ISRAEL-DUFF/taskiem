@@ -4,9 +4,10 @@
     "api_key": "isw_test_key"
   },
   "input": {
-    "biller_id": "ikeja-electric",
+    "biller_id": "BIL119",
     "customer": "45012345678",
     "amount_kobo": 1000000,
+    "product_code": "UB157",
     "meter_type": "prepaid",
     "source": "6f1e"
   },
@@ -15,7 +16,7 @@
   },
   "exchanges": [
     {
-      "name": "bill_paid",
+      "name": "bill_delivered",
       "request": {
         "method": "POST",
         "path": "/v1/bills/payments",
@@ -25,25 +26,26 @@
         },
         "body": {
           "wallet_id": "6f1e",
-          "biller_id": "ikeja-electric",
-          "customer": "45012345678",
-          "amount_kobo": 1000000,
-          "meter_type": "prepaid",
-          "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+          "biller_code": "BIL119",
+          "customer_ref": "45012345678",
+          "amount": 1000000,
+          "plan_code": "UB157"
         }
       },
       "response": {
-        "status": 201,
-        "headers": { "X-Request-ID": "req_bill_1" },
+        "status": 200,
+        "headers": {
+          "X-Request-ID": "req_bill_1"
+        },
         "body": {
-          "id": "bp_1",
-          "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56",
+          "bill_payment_id": "bp_1",
           "wallet_id": "6f1e",
-          "status": "successful",
-          "amount_kobo": 1000000,
-          "fee_kobo": 10000,
-          "token": "1234-5678-9012-3456-7890",
-          "units": "45.2 kWh"
+          "biller_code": "BIL119",
+          "plan_code": "UB157",
+          "amount": 1000000,
+          "payment_status": "success",
+          "fulfillment_status": "delivered",
+          "fulfillment_token": "1234-5678-9012-3456-7890"
         }
       }
     }
@@ -51,8 +53,6 @@
   "expect": {
     "payout_id": "bp_1",
     "status": "settled",
-    "fee_kobo": 10000,
-    "token": "1234-5678-9012-3456-7890",
-    "units": "45.2 kWh"
+    "token": "1234-5678-9012-3456-7890"
   }
 }

@@ -388,7 +388,7 @@ void main() {
       for (var i = 0; i < 2; i++) {
         await press(t, find.text('Share'));
         await press(t, find.text('Friend 1'));
-        await press(t, find.text('Send'));
+        await press(t, find.bySemanticsLabel('Send').last);
         await t.pump(const Duration(seconds: 5));
       }
       final ids = [for (final r in api.sent('POST', '/v1/me/people/f1/messages')) api.body(r)['client_id']];

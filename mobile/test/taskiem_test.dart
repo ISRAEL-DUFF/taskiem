@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/chat/cards.dart' show keepCodesWhole;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/alerts.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -90,8 +91,8 @@ void main() {
     await open(t);
     // The thread builds what is near the view, as WhatsApp's: each looked
     // for where it is.
-    await seeInThread(t, find.textContaining('Sent invoice INV-0003', findRichText: true));
-    expect(find.textContaining('Sent invoice INV-0003', findRichText: true), findsOneWidget);
+    await seeInThread(t, find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true));
+    expect(find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true), findsOneWidget);
     expect(find.text('Taskiem'), findsWidgets);
     await seeInThread(t, find.text('SALES, THE LAST 7 DAYS'));
     expect(find.text('SALES, THE LAST 7 DAYS'), findsOneWidget);
@@ -277,6 +278,15 @@ void main() {
     final given = <Map<String, dynamic>>[];
     final chats = ChatsData(
       f.auth(also: (req) async {
+        // One item low: its own card (two or more are one card).
+        if (req.method == 'GET' && req.url.path == '/v1/chat-alerts') {
+          final all = (f.json('/v1/chat-alerts')['alerts'] as List).cast<Map<String, dynamic>>();
+          return http.Response(
+            jsonEncode({'alerts': all.where((a) => a['kind'] != 'low_stock' || a['title'] == 'Palm oil 25L is running low').toList()}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (req.method == 'GET' && req.url.path == '/v1/staff/tasks') {
           return http.Response(
             jsonEncode({
@@ -459,7 +469,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Close tools'));
     await t.pumpAndSettle();
     expect(find.text('Tools'), findsNothing);
-    final step = find.bySemanticsLabel('Record stock in: Palm oil 25L is running low');
+    // The four low items are one card; each with no supplier, its step.
+    final step = find.bySemanticsLabel('Record stock in: Palm oil 25L');
     await t.ensureVisible(step);
     await t.pumpAndSettle();
     await t.tap(step);

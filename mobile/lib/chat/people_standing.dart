@@ -175,6 +175,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
                   key: ValueKey('standing ${a.id}'),
                   title: actionName(a.action),
                   sub: '${_when(a.at, now)} · ${a.reason}',
+                  subLines: 2,
                   icon: 'b-shield',
                   square: a.inForce ? look.red : look.teal,
                   status: a.inForce ? 'In force' : 'Lifted',
@@ -192,7 +193,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             children: [
               TkListRow(
                 title: 'Requests from the authorities',
-                sub: 'How many Taskiem received, published every half-year',
+                sub: 'Counts, published every half-year',
                 icon: 'info',
                 square: look.blue,
                 onTap: () => openTransparency(context),

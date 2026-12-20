@@ -53,8 +53,16 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
     title: none ? 'Not labelled' : l.name,
     letters: none ? null : l.name,
     icon: none ? 'b-hash' : null,
-    sub: spendingLine(l),
+    // Premium: what of it was bought, under the name; how many entries
+    // under the amount (one fact a line).
+    sub: [
+      if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} to sell or make with',
+      if (l.boughtToKeepKobo > 0) '${naira(l.boughtToKeepKobo)} to keep',
+      if (l.runningCostsKobo > 0 && (l.boughtToSellKobo > 0 || l.boughtToKeepKobo > 0)) '${naira(l.runningCostsKobo)} running',
+    ].join(' · '),
+    subLines: 2,
     amountKobo: l.kobo,
+    amountSub: l.entries == 1 ? '1 entry' : '${l.entries} entries',
     summary: true,
     semanticsLabel: '${none ? 'Not labelled' : l.name}: ${naira(l.kobo)}, ${spendingLine(l)}',
   );
@@ -122,8 +130,12 @@ class _SpendingCardState extends State<SpendingCard> {
 /// Spending by label, a month at a time: profit leaving out Bought to
 /// keep, the three kinds apart, then every label.
 class SpendingPage extends StatefulWidget {
-  const SpendingPage({super.key, required this.auth, this.now, this.backLabel = 'Back to Money'});
+  const SpendingPage({super.key, required this.auth, this.now, this.backLabel = 'Back to Money', this.month});
   final Auth auth;
+
+  /// The month it opens on (2026-12), when it is one of those offered;
+  /// this month otherwise.
+  final String? month;
   final DateTime Function()? now;
   final String backLabel;
 
@@ -142,7 +154,7 @@ class _SpendingPageState extends State<SpendingPage> {
         }(),
     ];
   }();
-  late String _month = _choices.first.$1;
+  late String _month = _choices.any((c) => c.$1 == widget.month) ? widget.month! : _choices.first.$1;
   MoneySpending? _s;
   String? _error;
   int _asked = 0;
@@ -215,7 +227,7 @@ class _SpendingPageState extends State<SpendingPage> {
                 icon: 'b-hash',
                 color: look.violetInk,
                 value: naira(s.boughtToKeepKobo),
-                line: 'on Things we have, left out of profit',
+                line: 'on Things we have, not in profit',
               ),
             ],
           ),

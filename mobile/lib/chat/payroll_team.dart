@@ -1154,7 +1154,8 @@ class _MyPayPageState extends State<MyPayPage> {
               ),
             TkListRow(
               title: 'Your phone in Payrolla',
-              sub: '${(me.phone ?? '').isEmpty ? 'None' : me.phone} · your employer changes it in Payrolla',
+              sub: (me.phone ?? '').isEmpty ? 'None' : me.phone!,
+              amountSub: 'Employer sets it',
               icon: 'b-phone',
               square: look.teal,
               chevron: false,

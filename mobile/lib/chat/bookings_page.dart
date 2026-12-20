@@ -131,8 +131,9 @@ Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => s
 );
 
 /// Cancels [b]; answers what to say.
-Future<String> cancelBooking(Auth auth, Map<String, dynamic> b) async {
-  final r = (await auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(b['reference'] as String)}/cancel', body: const {}) as Map)['booking'] as Map;
+Future<String> cancelBooking(Auth auth, Map<String, dynamic> b, {String reason = ''}) async {
+  final body = {if (reason.trim().isNotEmpty) 'reason': reason.trim()};
+  final r = (await auth.transport.send('POST', '/v1/storefront/bookings/${Uri.encodeComponent(b['reference'] as String)}/cancel', body: body) as Map)['booking'] as Map;
   return r['status'] == 'refund_due' ? '${r['reference']} is cancelled. They had paid: refund them in Paystack.' : '${r['reference']} is cancelled; the customer is told.';
 }
 

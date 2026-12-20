@@ -120,6 +120,7 @@ func parseInvoiceArgs(rest, forWords []string) (name string, kobo int64, what st
 			break
 		}
 	}
+	rest = invoiceOrder(rest)
 	if len(rest) < 2 {
 		return "", 0, "", false
 	}
@@ -150,6 +151,44 @@ func parseInvoiceArgs(rest, forWords []string) (name string, kobo int64, what st
 	return name, kobo, strings.TrimSpace(what), true
 }
 
+// invoiceOrder puts an invoice's words as "<name> <amount>", as people
+// write them otherwise (the tester's, chat-understanding-plan.md): "to
+// ispend 1500", "ispend 1500 naira", "of 1500 naira to ispend".
+func invoiceOrder(rest []string) []string {
+	isAmount := func(w string) bool { return invoiceAmount.MatchString(w) }
+	isNaira := func(w string) bool {
+		switch strings.ToLower(strings.Trim(w, ".,")) {
+		case "naira", "ngn":
+			return true
+		}
+		return false
+	}
+	out := slices.Clone(rest)
+	if len(out) > 0 && strings.EqualFold(out[0], "of") {
+		out = out[1:]
+	}
+	// "<amount> [naira] to <name>".
+	for i, w := range out {
+		if !strings.EqualFold(w, "to") || i == 0 || i == len(out)-1 {
+			continue
+		}
+		before := out[:i]
+		if len(before) == 2 && isNaira(before[1]) {
+			before = before[:1]
+		}
+		if len(before) == 1 && isAmount(before[0]) {
+			return append(slices.Clone(out[i+1:]), before[0])
+		}
+	}
+	if len(out) > 0 && strings.EqualFold(out[0], "to") {
+		out = out[1:]
+	}
+	if n := len(out); n >= 3 && isNaira(out[n-1]) && isAmount(out[n-2]) {
+		out = out[:n-1]
+	}
+	return out
+}
+
 // isForWord is "for", or one of forWords typed with or without accents.
 func isForWord(w string, forWords []string) bool {
 	return strings.EqualFold(w, "for") || slices.Contains(forWords, lang.Fold(w))
@@ -158,7 +197,8 @@ func isForWord(w string, forWords []string) bool {
 // waInvoiceCommand starts an invoice from an idle chat; false when the
 // text is not an invoice command.
 func (s *Server) waInvoiceCommand(ctx context.Context, c *chat, text, cmd string) (bool, error) {
-	if !strings.HasPrefix(cmd, "invoice") && !strings.HasPrefix(cmd, "bill ") {
+	// The word itself: "invoices", "invoiced?" are not the command.
+	if first, _, _ := strings.Cut(cmd, " "); first != "invoice" && !strings.HasPrefix(cmd, "bill ") {
 		return false, nil
 	}
 	if s.Invoices == nil {
@@ -197,6 +237,7 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 		if done, err := s.waInvoiceSaved(ctx, c, strings.TrimPrefix(name, "@"), kobo, what); done || err != nil {
 			return err
 		}
+		name = strings.TrimPrefix(name, "@")
 	}
 	inv := &chatInvoice{AmountKobo: kobo, For: what}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
@@ -227,10 +268,53 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 		}
 		return c.say(ctx, s, c.t("wa.invoice.pick_linked", "name", whatsapp.SafeText(sender.CleanName(name)), "list", strings.Join(list, "\n")))
 	}
+	// A customer already invoiced by that very name (the tester's ispend,
+	// chat-understanding-plan.md): to their email or phone, read back for
+	// Yes, nothing asked.
+	if done, err := s.waInvoiceKnown(ctx, c, inv, name); done || err != nil {
+		return err
+	}
 	if err := s.saveSession(ctx, c, stateCollecting, chatData{Invoice: inv}, waPendingTTL); err != nil {
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.invoice.contact", "name", whatsapp.SafeText(sender.CleanName(name))))
+}
+
+// waInvoiceKnown readies an invoice to the one customer known by the name
+// itself, with an email or a phone, and asks Yes; false when there is no
+// such customer, or more than one (their address is asked, as before).
+func (s *Server) waInvoiceKnown(ctx context.Context, c *chat, inv *chatInvoice, name string) (bool, error) {
+	if s.Invoices == nil {
+		return false, nil
+	}
+	found, best, err := s.waFindDebtor(ctx, c, sender.CleanName(name))
+	if err != nil || !takeOne(found, best, true) {
+		return false, err
+	}
+	f := found[0]
+	addr, isEmail := f.Email, f.Email != ""
+	if addr == "" {
+		addr = f.Phone
+	}
+	if addr == "" {
+		return false, nil
+	}
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		cat := "phone"
+		if isEmail {
+			cat = "email"
+		}
+		var err error
+		if inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", f.Name); err != nil {
+			return err
+		}
+		inv.Contact, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, cat, addr)
+		return err
+	}); err != nil {
+		return true, err
+	}
+	inv.Email = isEmail
+	return true, s.waInvoiceConfirm(ctx, c, inv, f.Name, addr)
 }
 
 // waInvoiceConfirmLinked shows an invoice for a linked business and waits
@@ -269,8 +353,9 @@ func (s *Server) waInvoiceConfirm(ctx context.Context, c *chat, inv *chatInvoice
 // one's own gives the business only the copy on the invoice (§5.3). A
 // thing of another kind says it cannot be invoiced; one with no email or
 // phone asks for one, as a typed name does. A name nothing is saved by is
-// said (an @ is never a customer's name); false only when the words after
-// the @ are no saved thing's name at all (read as a typed name).
+// said, unless a customer has that very name (read as them); false also
+// when the words after the @ are no saved thing's name at all (read as a
+// typed name).
 func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo int64, what string) (bool, error) {
 	name, err := saved.Name(typed)
 	if err != nil {
@@ -281,6 +366,11 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 		return true, err
 	}
 	if len(got) == 0 {
+		// Nothing saved by it, but a customer by that very name ("an
+		// invoice of 1500 naira to @iSpend", the tester's): them.
+		if found, best, err := s.waFindDebtor(ctx, c, typed); err != nil || takeOne(found, best, true) {
+			return false, err
+		}
 		return true, c.say(ctx, s, c.t("wa.saved.share_none", "name", name))
 	}
 	one, ok, err := s.savedPickOne(ctx, c, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}, got)
@@ -445,6 +535,14 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	}
 	if err != nil {
 		return err
+	}
+	if c.made != nil {
+		c.made("invoice", x.ID)
+	}
+	if c.holdSend {
+		// Made, not sent: Send on the voice command sends it (D12).
+		// The voice command says what was made (voiceHeldLine).
+		return s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 	}
 	sent, err := s.Invoices.Send(ctx, c.tenant.ID, x.Number, actor, "chat:"+c.data.Nonce)
 	if err != nil {

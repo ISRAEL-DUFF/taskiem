@@ -806,8 +806,6 @@ void main() {
     await settle(t);
     await press(t, find.text('go'));
     await press(t, find.text('Airtime'));
-    await press(t, find.bySemanticsLabel('Which network?'));
-    await press(t, find.text('MTN'));
     final boxes = find.byType(EditableText);
     await t.enterText(boxes.at(0), '0803 123 4567');
     await t.enterText(boxes.at(1), '500');

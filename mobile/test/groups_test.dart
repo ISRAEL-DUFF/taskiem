@@ -157,9 +157,9 @@ Api groupApi({Map<String, dynamic>? g, List<Map<String, dynamic>>? messages}) {
   return api;
 }
 
-Future<GroupChatData> openGroup(WidgetTester t, Api api, {PeopleLive? live}) async {
+Future<GroupChatData> openGroup(WidgetTester t, Api api, {PeopleLive? live, TkMode mode = TkMode.light}) async {
   final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at, live: live);
-  await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupChatScreen(data: d)));
+  await t.pumpWidget(TaskiemApp(mode: mode, home: GroupChatScreen(data: d)));
   await settle(t);
   return d;
 }
@@ -273,7 +273,7 @@ void main() {
       ));
       await settle(t);
       expect(find.text('Book club'), findsOneWidget);
-      expect(find.text('Group'), findsOneWidget);
+      expect(find.text('Group'), findsNothing, reason: 'two lines a row: the group is said, not marked');
       expect(find.textContaining('Ada Obi: See you Friday'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('A group, you were mentioned')), findsOneWidget);
       hearLive(live, 'ready', {'connection': 'c1'});
@@ -421,7 +421,7 @@ void main() {
       expect(find.text('Old group'), findsNothing, reason: 'not a group you left');
       await press(t, find.text('Ada Obi').last);
       await press(t, find.text('Choir'));
-      await press(t, find.text('Send'));
+      await press(t, find.bySemanticsLabel('Send').last);
       expect(api.body(api.sent('POST', '/v1/me/forward').single), {'group_id': 'g1', 'message_id': 'm1', 'to_chats': ['pc1'], 'to_groups': ['g2']});
       expect(find.text('Forwarded to 2 chats'), findsOneWidget);
       await drain(t);

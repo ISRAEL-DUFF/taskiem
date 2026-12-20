@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { del, get, post } from "../api";
 import { Badge, ErrorBox, Field, Skeleton, useAction, useLoad } from "../ui";
 import { pageEmbedSnippet, siteState, type EmbedSite } from "../lib/embedsites";
@@ -20,8 +21,14 @@ export function StorefrontEmbedSites({ pageURL, business }: { pageURL: string; b
   const sites = list.data?.sites ?? [];
   const full = !!list.data && sites.length >= list.data.max;
   const done = (msg: string) => (setNotice(msg), list.reload());
+  // "Prove your website first" links here from a form's code.
+  const { hash } = useLocation();
+  const here = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hash === "#on-your-website") here.current?.scrollIntoView?.({ block: "start" });
+  }, [hash]);
   return (
-    <section className="card" aria-labelledby="sf-embed">
+    <section className="card" aria-labelledby="sf-embed" id="on-your-website" ref={here}>
       <h2 id="sf-embed">On your website</h2>
       <p className="hint">Already have a website? Show your page on it: your catalogue, orders and bookings. Add the website, prove it is yours, then put the code on it.</p>
       <ErrorBox error={list.error ?? act.error} />

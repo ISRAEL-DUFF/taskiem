@@ -248,7 +248,7 @@ func TestCreditSaleByChat(t *testing.T) {
 	if x := owner.must(200, "GET", "/v1/invoices/INV-0002", nil)["invoice"].(map[string]any); x["total_kobo"] != float64(900000) || len(x["lines"].([]any)) != 1 {
 		t.Errorf("one line: %v", x)
 	}
-	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "1. Ada: ₦29,000 (2 line(s))") {
+	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "1. Ada: ₦29,000 (2 open)") {
 		t.Errorf("who owes: %q", r)
 	}
 	// In the owner's own words (the understanding engine): the customer

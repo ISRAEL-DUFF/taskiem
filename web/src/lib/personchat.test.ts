@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
   aboutOrderDraft,
+  shopPhotosVia,
+  type ShopItem,
+  confirmButtons,
+  confirmedWords,
   theirErrorWords,
   linkChoices,
   whatsappHere,
   withoutTool,
   basketTotal,
+  orderLines,
   cardFigure,
   cardKicker,
   changeBasket,
@@ -300,5 +305,78 @@ describe("theirErrorWords", () => {
     expect(theirErrorWords(new ApiError(404, "no tool /x", []))).toBe("This isn't available any more.");
     expect(theirErrorWords(new ApiError(429, "slow down", []))).toBe("Too many tries just now. Try again in a while.");
     expect(theirErrorWords(new ApiError(409, "that confirmation has expired; start the tool again", [], {}))).toBe("That confirmation has expired; start the tool again");
+  });
+});
+
+describe("Confirm under an order sent to confirm", () => {
+  const confirm = { draft_id: "d1", button: "oc1.a.b", pay_button: "oc1.c.d" };
+  it("shows on the business's message that carries it, not on yours, one sending, or any other", () => {
+    expect(confirmButtons({ mine: false, confirm })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: "oc1.c.d" });
+    expect(confirmButtons({ mine: false, confirm: { draft_id: "d1", button: "oc1.a.b" } })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: undefined });
+    expect(confirmButtons({ mine: true, confirm })).toBeNull();
+    expect(confirmButtons({ mine: false, local: true, confirm })).toBeNull();
+    expect(confirmButtons({ mine: false })).toBeNull();
+  });
+  it("says what the press did", () => {
+    expect(confirmedWords({ status: "confirmed", reference: "MK-12" }, "Mama's Kitchen")).toBe("Order MK-12 confirmed");
+    expect(confirmedWords({ status: "already" }, "Mama's Kitchen")).toBe("You confirmed it already");
+    expect(confirmedWords({ status: "held" }, "Mama's Kitchen")).toBe("Mama's Kitchen changed the order. They'll get back to you");
+    expect(confirmedWords({ status: "choose_place" }, "Mama's Kitchen")).toBe("Choose the shop you'll pick it up from");
+  });
+  it("asks which shop with a button for each, in place of Confirm and Confirm and pay", () => {
+    const places = [
+      { id: "p1", name: "Ikeja kitchen", address: "12 Allen Avenue", button: "oc1.p.1" },
+      { id: "p2", name: "Lekki shop", button: "oc1.p.2" },
+    ];
+    expect(confirmButtons({ mine: false, confirm: { ...confirm, places } })).toEqual({ draft: "d1", confirm: "oc1.a.b", places });
+    // A shop with no button is left out; none left: Confirm as before.
+    expect(confirmButtons({ mine: false, confirm: { ...confirm, places: [{ id: "p3", name: "Yaba", button: "" }] } })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: "oc1.c.d" });
+    expect(confirmButtons({ mine: true, confirm: { ...confirm, places } })).toBeNull();
+  });
+});
+
+describe("a receipt and a credit note in a person's chat (§6.7)", () => {
+  it("names them and says their state", async () => {
+    const { cardKicker, cardState, personReceiptPDF } = await import("./personchat");
+    expect(cardKicker({ type: "receipt", title: "Receipt RCT-1" })).toBe("Receipt");
+    expect(cardState({ type: "receipt", status: "paid" })).toEqual({ label: "Paid", tone: "lime" });
+    expect(cardState({ type: "receipt", status: "voided" }).label).toBe("Voided");
+    expect(cardState({ type: "credit", status: "credit" }).label).toBe("Credit");
+    expect(personReceiptPDF("c 1", "r1")).toBe("/v1/me/chats/c%201/receipts/r1/pdf");
+    const { personCreditPDF } = await import("./personchat");
+    expect(personCreditPDF("c 1", "cr1")).toBe("/v1/me/chats/c%201/credit-notes/cr1/pdf");
+  });
+});
+
+describe("orderLines", () => {
+  it("sends the price shown only where there was one", () => {
+    expect(
+      orderLines([
+        { item_id: "a", name: "Jollof", price_kobo: 450000, quantity: 2 },
+        { item_id: "b", name: "Free water", price_kobo: 0, quantity: 1 },
+        { item_id: "c", name: "Odd", price_kobo: -5, quantity: 1 },
+      ]),
+    ).toEqual([
+      { item_id: "a", quantity: 2, seen_price_kobo: 450000 },
+      { item_id: "b", quantity: 1 },
+      { item_id: "c", quantity: 1 },
+    ]);
+  });
+});
+
+describe("shopPhotosVia", () => {
+  it("reads a business's photos through Taskiem's own address, and leaves the rest", () => {
+    const shop = {
+      items: [
+        { id: "a b", name: "Parfait", photo: "https://p.store.test/storage/v1/public/media/a.jpg" },
+        { id: "c", name: "Jollof", photo: "/v1/link-chats/l/photo?item=c" },
+        { id: "d", name: "Water" },
+      ],
+    } as unknown as { items: ShopItem[] };
+    expect(shopPhotosVia(shop, "/v1/me/chats/x").items.map((i) => i.photo)).toEqual([
+      "/v1/me/chats/x/photo?item=a%20b&w=640",
+      "/v1/link-chats/l/photo?item=c",
+      undefined,
+    ]);
   });
 });

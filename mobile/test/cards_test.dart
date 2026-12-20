@@ -116,6 +116,7 @@ void main() {
     expect(posts, ['/v1/trade-orders/o7/decline']);
     expect(find.text('ORD-7 declined'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(milliseconds: 300));
     expect(find.text('ORD-7 declined'), findsNothing);
   });
 

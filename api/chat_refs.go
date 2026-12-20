@@ -427,11 +427,10 @@ func (s *Server) chatCardTx(ctx context.Context, tx pgx.Tx, p *Principal, kind, 
 			return chatCard{}, err
 		}
 		v := t.view
-		var subjects []string
-		for _, row := range []*customerRow{t.app, t.wa} {
-			if row != nil && !slices.Contains(subjects, row.subject) {
-				subjects = append(subjects, row.subject)
-			}
+		// The app line's person's phone now, never a number they left.
+		subjects, err := s.ownSubjects(ctx, tx, tenant, t)
+		if err != nil {
+			return chatCard{}, err
 		}
 		c := chatCard{chatRef: chatRef{Kind: kind, ID: v.ID.String(), Name: v.Name, Party: maskPhone(v.Phone), When: v.LastAt}}
 		if p.Can(PermInvoiceRead) {

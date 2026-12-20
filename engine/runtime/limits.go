@@ -103,6 +103,12 @@ type Limits struct {
 	// its pages and cannot add more.
 	MaxPages int `json:"max_pages"`
 
+	// VoiceMinutesMonthly: the minutes of voice commands a business's
+	// people may say per UTC month (voice D14): 300 on the lowest plan,
+	// more above; 0: no limit. Over it, recordings are still kept, to
+	// play and fill in by hand.
+	VoiceMinutesMonthly int `json:"voice_minutes_monthly"`
+
 	// The plan (when billing is on) and its subscription status: a
 	// sub-tenant's are its partner's. Set by the store.
 	plan, billing string
@@ -208,6 +214,7 @@ var LimitKeys = []struct{ Key, Help string }{
 	{"link_messages_daily", "messages to linked businesses per UTC day; more are refused (0: no limit)"},
 	{"max_saved_objects", "saved things a business keeps (accounts, people, places, texts, files); more are refused (0: no limit)"},
 	{"max_pages", "pages a business makes, drafts counted; more are refused (0: no limit)"},
+	{"voice_minutes_monthly", "minutes of voice commands per UTC month; beyond it recordings are kept to sort by hand (0: no limit)"},
 }
 
 // DefaultEmbedSites is the platform's default number of websites that
@@ -241,6 +248,10 @@ const DefaultMaxSavedObjects = 2000
 // makes: the lowest plan's (pages §16, 6).
 const DefaultMaxPages = 10
 
+// DefaultVoiceMinutesMonthly is the platform's default monthly voice
+// minutes: the lowest plan's (voice D14).
+const DefaultVoiceMinutesMonthly = 300
+
 // MaxPayload is the largest delivery any tenant may be allowed.
 const MaxPayload = 10 << 20
 
@@ -262,6 +273,7 @@ func DefaultLimits() Limits {
 		EmbedSites:               DefaultEmbedSites,
 		MaxSavedObjects:          DefaultMaxSavedObjects,
 		MaxPages:                 DefaultMaxPages,
+		VoiceMinutesMonthly:      DefaultVoiceMinutesMonthly,
 	}
 }
 

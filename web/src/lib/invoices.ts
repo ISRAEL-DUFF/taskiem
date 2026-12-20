@@ -65,6 +65,47 @@ export interface InvoicePayment {
   created_at: string;
   /** The rail's fee on the whole transfer this payment was, when reported. */
   fee_kobo?: number;
+  /** How the money came, as its receipt says. */
+  method?: "transfer" | "wallet" | "card" | "cash" | "credit" | "other";
+  /** A payment they said they made outside Taskiem, confirmed. */
+  claimed?: boolean;
+  /** Who counted it, by name (never their id). */
+  by_name?: string;
+  /** The payer's name on the money, masked as the customer's is. */
+  payer?: string;
+  receipt_number?: string;
+}
+
+/** A payment as its row says it: how and who paid ("Transfer from Xenos
+ * cloud"), never its raw reference (invoices-and-money-log.md §6.10). */
+export function paymentHowLine(p: InvoicePayment): string {
+  const from = p.payer ? ` from ${p.payer}` : "";
+  switch (p.method) {
+    case "transfer":
+      return `Transfer${from}`;
+    case "cash":
+      return `Cash${from}`;
+    case "wallet":
+      return `Taskiem wallet${from}`;
+    case "card":
+      return `Card${from}`;
+    case "credit":
+      return "From their credit";
+    case "other":
+      return `Paid another way${from}`;
+    default:
+      return `Payment${from}`;
+  }
+}
+
+/** Who counted a payment, by name: "Confirmed by Ada" (a claim confirmed),
+ * "Matched by Ada"; never a member's id. */
+export function paymentWhoLine(p: InvoicePayment): string {
+  const name = p.by_name ?? "";
+  if (p.claimed) return name ? `Confirmed by ${name}` : "Confirmed";
+  if (p.how === "manual") return name ? `Matched by ${name}` : "Matched by hand";
+  if (p.how === "suggested") return name ? `Suggested, confirmed by ${name}` : "Suggested, then confirmed";
+  return howMatched(p.how);
 }
 
 /** One invoice (CustomerInvoice). */
@@ -744,6 +785,9 @@ export const kindWords = (kind: string) => KIND_WORDS[kind] ?? kind.replaceAll("
 export function channelWords(channel: string): string {
   if (channel === "upload") return "Uploaded statement";
   if (channel === "cash") return "Cash";
+  // An invoice paid from a customer's Taskiem wallet into the business's
+  // own bank account (invoice-bank-account.md).
+  if (channel === "taskiem/wallet_to_bank") return "Taskiem wallet, into your bank account";
   const i = channel.indexOf("/");
   const rail = i < 0 ? channel : channel.slice(0, i);
   const name = i < 0 ? "" : channel.slice(i + 1);

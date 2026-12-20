@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart' show ApiError, Offline;
+import 'boxes.dart' show TkBoxes, TkWaitingBox;
 import 'kit.dart';
 import 'sheet.dart';
 import 'tap_area.dart';
@@ -99,9 +100,12 @@ class _TkToolFormState extends State<TkToolForm> {
       children: [
         Expanded(
           // `fieldset[disabled]`: shown, not to be changed.
-          child: IgnorePointer(
-            ignoring: !widget.canEdit,
-            child: TkFormBody(children: [...widget.children, if (_error != null) TkErrorBox(_error!)]),
+          // A part that works by itself (TkFormLive) stays pressable.
+          child: TkFormBody(
+            children: [
+              for (final c in widget.children) c is TkFormLive ? c : IgnorePointer(ignoring: !widget.canEdit, child: c),
+              if (_error != null) TkErrorBox(_error!),
+            ],
           ),
         ),
         TkSheetFoot(
@@ -127,6 +131,17 @@ class _TkToolFormState extends State<TkToolForm> {
       ],
     );
   }
+}
+
+/// A part of a [TkToolForm] that saves by itself (how an item is sold,
+/// We're out for today): pressable for whoever may use it, even where the
+/// form is only to be seen.
+class TkFormLive extends StatelessWidget {
+  const TkFormLive({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// A save that cannot go, said in the person's words (a check before
@@ -213,51 +228,119 @@ class TkSwitchRow extends StatelessWidget {
 }
 
 /// ChatToolForms.tsx Stepper (`.tk-stepper`): − n + in a field's soft pill
-/// (`tkFieldBox`), the number typed too; never under nought.
+/// (`tkFieldBox`), the number typed too; never under nought, nor over
+/// [max] when one is given (the + then off). A box cleared is a number not
+/// yet typed: nothing changes, and the number comes back when the box is
+/// left empty.
 class TkStepper extends StatefulWidget {
-  const TkStepper({super.key, required this.label, required this.value, required this.onChanged});
+  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max});
   final String label;
+
+  /// What is counted, for the − and +'s words ("One more Eggs"); "One
+  /// fewer" and "One more" alone when null.
+  final String? what;
   final int value;
   final ValueChanged<int> onChanged;
+
+  /// The most it goes to (what is left of a thing); none when null.
+  final int? max;
 
   @override
   State<TkStepper> createState() => _TkStepperState();
 }
 
-class _TkStepperState extends State<TkStepper> {
+/// A stepper is one of its page's boxes (kit/boxes.dart): its box emptied
+/// and still being typed in, the page's Save first puts the number it keeps
+/// back in the box, so what is saved is what is shown.
+class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   late final _text = TextEditingController(text: '${widget.value}');
   final _focus = FocusNode();
+  TkBoxes? _boxes;
+
+  @override
+  void initState() {
+    super.initState();
+    // Left empty: the number as it is comes back.
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _text.text.isEmpty) _text.text = '${widget.value}';
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final b = TkBoxes.of(context);
+    if (!identical(b, _boxes)) {
+      _boxes?.remove(this);
+      _boxes = b..add(this);
+    }
+  }
+
+  @override
+  int get over => 0;
+
+  /// Emptied while being typed in: the number it keeps is not shown.
+  @override
+  bool get busy => _text.text.isEmpty;
+
+  /// The number it keeps, shown again before the page saves it.
+  @override
+  Future<void> settle() async {
+    if (_text.text.isEmpty) _text.text = '${widget.value}';
+    _focus.unfocus();
+  }
 
   @override
   void didUpdateWidget(TkStepper oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.value != (int.tryParse(_text.text) ?? 0) || (_text.text.isEmpty && !_focus.hasFocus)) _text.text = '${widget.value}';
+    final typed = int.tryParse(_text.text);
+    if ((typed != null && widget.value != typed) || (_text.text.isEmpty && !_focus.hasFocus)) _text.text = '${widget.value}';
   }
 
   @override
   void dispose() {
+    _boxes?.remove(this);
     _text.dispose();
     _focus.dispose();
     super.dispose();
   }
 
+  int _within(int n) {
+    final most = widget.max;
+    if (most != null && n > most) return most;
+    return n < 0 ? 0 : n;
+  }
+
+  void _typed(String v) {
+    final n = int.tryParse(v);
+    // Empty: not yet typed; nothing changes.
+    if (n == null) return;
+    final kept = _within(n);
+    if (kept != n) {
+      _text.value = TextEditingValue(text: '$kept', selection: TextSelection.collapsed(offset: '$kept'.length));
+    }
+    widget.onChanged(kept);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    Widget step(String sign, String label, int to) => TapArea(
+    final most = widget.max;
+    Widget step(String sign, String label, int to, {bool on = true}) => TapArea(
       child: Semantics(
         button: true,
+        enabled: on,
         label: label,
-        onTap: () => widget.onChanged(to < 0 ? 0 : to),
+        onTap: on ? () => widget.onChanged(_within(to)) : null,
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onChanged(to < 0 ? 0 : to),
+          onTap: on ? () => widget.onChanged(_within(to)) : null,
           child: SizedBox(
             width: 44,
             height: 44,
             child: Center(
-              child: Text(sign, style: tkText(size: 20, color: t.text)),
+              child: Text(sign, style: tkText(size: 20, color: on ? t.text : t.muted)),
             ),
           ),
         ),
@@ -268,7 +351,7 @@ class _TkStepperState extends State<TkStepper> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          step('−', 'One fewer', widget.value - 1),
+          step('−', widget.what == null ? 'One fewer' : 'One fewer ${widget.what}', widget.value - 1),
           SizedBox(
             width: 52,
             child: Semantics(
@@ -284,11 +367,11 @@ class _TkStepperState extends State<TkStepper> {
                 cursorColor: t.text,
                 backgroundCursorColor: t.muted,
                 showCursor: !TkField.debugHideCaret,
-                onChanged: (v) => widget.onChanged(int.tryParse(v) ?? 0),
+                onChanged: _typed,
               ),
             ),
           ),
-          step('+', 'One more', widget.value + 1),
+          step('+', widget.what == null ? 'One more' : 'One more ${widget.what}', widget.value + 1, on: most == null || widget.value < most),
         ],
       ),
     );
@@ -427,7 +510,13 @@ class RuneLimit extends TextInputFormatter {
 
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    if (newValue.text.runes.length <= max) return newValue;
+    final n = newValue.text.runes.length;
+    if (n <= max) return newValue;
+    // Already over (words typed by voice go in whole, docs/spec/voice.md
+    // §31): shortening it, or changing it without lengthening, is let
+    // through; nothing is cut without asking, and nothing more goes in.
+    final was = oldValue.text.runes.length;
+    if (was > max) return n <= was ? newValue : oldValue;
     // Cut at the last whole character within the limit.
     final cut = String.fromCharCodes(newValue.text.runes.take(max));
     return TextEditingValue(

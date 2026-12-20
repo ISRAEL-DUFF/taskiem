@@ -25,7 +25,7 @@ import (
 )
 
 // youPayWorld is a Taskiem whose own iswallet client (test mode) is the
-// stand-in iswallet, people signing in by phone on their own side: money
+// fake iswallet, people signing in by phone on their own side: money
 // on You, paying (docs/spec/personal-money.md, phase 2).
 type youPayWorld struct {
 	*world
@@ -223,6 +223,13 @@ func TestYouSend(t *testing.T) {
 	}
 	if st, e := tolu.do("POST", "/v1/me/payments", map[string]any{"account_number": "0000000000", "bank_name": "Access Bank", "amount_kobo": 500_000}); st != 400 || e["code"] != "no_account" {
 		t.Fatalf("no such account: %d %v", st, e)
+	}
+	// OPay as the chat reads it ("Send 3k to Opay 9037583643": OPay
+	// Digital Services Limited) and as typed, paid though iswallet lists it
+	// as "OPay", 999992: once refused as a bank the wallet does not pay to.
+	for _, bank := range []string{"OPay Digital Services Limited", "Opay"} {
+		o := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": "9037583643", "bank_name": bank, "amount_kobo": 300_000, "purpose": "other"})["payment"].(map[string]any)
+		tolu.must(200, "POST", "/v1/me/payments/"+o["id"].(string)+"/cancel", nil)
 	}
 	// Cancelled.
 	if c := tolu.must(200, "POST", "/v1/me/payments/"+raw["id"].(string)+"/cancel", nil)["payment"].(map[string]any); c["status"] != "cancelled" {
@@ -616,11 +623,12 @@ func TestYouBills(t *testing.T) {
 		t.Fatalf("airtime in words: %q", got)
 	}
 	w.paid(t, tolu, id)
-	got, id, _ = youSays(t, tolu, "buy 6k ikeja electricity for meter "+iswallettest.KnownMeter)
+	got, id, _ = youSays(t, tolu, "buy 6k ikeja prepaid electricity for meter "+iswallettest.KnownMeter)
 	if id == "" || !strings.Contains(got, "ADEYEMI STORES") {
 		t.Fatalf("electricity in words: %q", got)
 	}
-	// Pending at iswallet: its event reaches the money space by its wallet.
+	// Pending at iswallet: its event (four fields, no token) reaches the
+	// money space by its wallet, and the payment is looked up for its token.
 	w.sv.Next(iswallettest.Pending)
 	tolu.must(202, "POST", "/v1/me/payments/"+id+"/confirm", map[string]any{"pin": fpPin})
 	w.env.Drain(t)

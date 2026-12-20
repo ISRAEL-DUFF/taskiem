@@ -28,7 +28,7 @@ describe("alerts", () => {
       price_kobo: 7_800_000,
     };
     expect(reorderWords(r)).toBe("Reorder 20 from Bayo Rice Mills");
-    expect(reorderTotal(r)).toBe("₦1,560,000");
+    expect(reorderTotal(r)).toBe("20 × ₦78,000 = ₦1,560,000");
   });
   it("leaves out those dealt with", () => {
     const a = (key: string) =>

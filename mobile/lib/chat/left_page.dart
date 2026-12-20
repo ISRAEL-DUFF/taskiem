@@ -169,10 +169,10 @@ class _LeftPageState extends State<LeftPage> {
                 sub: !d.followups.on
                     ? 'Off: your form keeps nothing of them'
                     : d.followups.whatsappOptIn == true
-                    ? 'One message by text, email or WhatsApp; WhatsApp if they ask on the form'
+                    ? 'One text or email; WhatsApp if asked'
                     : d.followups.whatsapp == true
-                    ? 'One message by text, email or WhatsApp from your number'
-                    : 'One text, or an email when they gave only that',
+                    ? 'One text, email or WhatsApp'
+                    : 'One text, or email if no number',
                 icon: 'b-send',
                 square: look.teal,
                 chevron: false,

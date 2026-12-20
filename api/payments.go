@@ -27,6 +27,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/templates"
 )
 
@@ -509,11 +510,43 @@ func (s *Server) bankCodeFor(ctx context.Context, tenant uuid.UUID, rl invoicing
 	if b.BankCode != "" && slices.ContainsFunc(bankItems(banks), func(it bankItem) bool { return it.Code == b.BankCode }) {
 		return b.BankCode, nil
 	}
+	// The same bank under the list's own name or code: the chat reads
+	// "Opay" as OPay Digital Services Limited (100004), and a provider may
+	// list it as "OPay", 999992.
+	if code, ok := listedCode(bankItems(banks), b.BankName); ok {
+		return code, nil
+	}
 	again := "choose the bank again on the account in Saved."
 	if !isSaved {
 		again = "choose the bank from its list."
 	}
 	return "", refusePay(http.StatusConflict, "bank_unknown", fmt.Sprintf("%s does not pay to %s by that name: %s", railTitle(rl), b.BankName, again))
+}
+
+// listedCode is the code a provider's list gives the bank named, found by
+// Taskiem's bank directory (understanding.DirectoryBank): its other
+// names and codes. One code only; where the list has the bank twice, the
+// code providers use for it (Listed), then its CBN code.
+func listedCode(items []bankItem, name string) (string, bool) {
+	d, ok := understanding.DirectoryBank(name)
+	if !ok {
+		return "", false
+	}
+	var codes []string
+	for _, it := range items {
+		if it.Code != "" && d.Is(it.Name, it.Code) && !slices.Contains(codes, it.Code) {
+			codes = append(codes, it.Code)
+		}
+	}
+	if len(codes) == 1 {
+		return codes[0], true
+	}
+	for _, want := range append(slices.Clone(d.Listed), d.CBN) {
+		if want != "" && slices.Contains(codes, want) {
+			return want, true
+		}
+	}
+	return "", false
 }
 
 // preparePayment makes a prepared payment: who, where and how much, with

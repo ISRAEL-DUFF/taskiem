@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
+	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -47,6 +51,7 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var a storefront.Action
+	warning := ""
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if req.Enabled && req.Payment == "at_order" {
@@ -71,6 +76,33 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return storefrontErr(err)
 		}
+		// Paid online (at ordering or after acceptance): said when the
+		// business cannot take the money yet, else its customers wait on a
+		// way to pay that never comes (stuck orders, 16 December 2026).
+		if a.Enabled && (a.Payment == "at_order" || a.Payment == "after_accept") {
+			ok, err := storefront.TakesMoneyTx(r.Context(), tx, a.Options.Connection)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				// Saved, and said plainly: set up halfway, the business
+				// finishes it next; an order meanwhile tells its customer
+				// to contact them (PaymentLink, ErrNoWayToPay).
+				warning = "Customers can't pay online yet. Connect Paystack, or set up your Taskiem wallet to receive money (Money), or take payment on delivery."
+			}
+		}
+		// Paid at the door: the rider gives the customer a one-time account
+		// number from the business's Taskiem wallet; with none receiving
+		// money, the rider can take cash only (dispatch's door.go).
+		if warning == "" && a.Enabled && a.Options.Delivery && a.Options.PayOnDelivery {
+			ok, err := storefront.TakesMoneyTx(r.Context(), tx, "iswallet/"+secrets.PlatformName)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				warning = "Pay on delivery is cash only for now: set up your Taskiem wallet to receive money (Money) so customers can also pay the rider by transfer."
+			}
+		}
 		sf, err := storefront.Get(r.Context(), tx, p.TenantID)
 		if err != nil {
 			return storefrontErr(err)
@@ -90,7 +122,10 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a)
+	writeJSON(w, http.StatusOK, struct {
+		storefront.Action
+		Warning string `json:"warning,omitempty"`
+	}{a, warning})
 }
 
 func (s *Server) listStorefrontOrders(w http.ResponseWriter, r *http.Request) {
@@ -115,7 +150,16 @@ func (s *Server) listStorefrontOrders(w http.ResponseWriter, r *http.Request) {
 			front = &id
 		}
 		list, err = s.Orders.ListOrdersOn(r.Context(), tx, principalFrom(r.Context()).TenantID, front, r.URL.Query().Get("status"), r.URL.Query().Get("kind"), limit)
-		return err
+		if err != nil {
+			return err
+		}
+		// One limited to places lists their places' orders (phase 7).
+		mine, err := myPlacesTx(r.Context(), tx, principalFrom(r.Context()))
+		if err != nil || mine == nil {
+			return err
+		}
+		list = slices.DeleteFunc(list, func(o storefront.Order) bool { return o.PlaceID != uuid.Nil && !slices.Contains(mine, o.PlaceID) })
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -147,6 +191,7 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	var pays []storefront.OrderPayment
 	var orders int
 	var savedAs string
+	var said []dispatch.SaidLine
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		o, err = s.Orders.GetOrder(r.Context(), tx, principalFrom(r.Context()).TenantID, ref)
@@ -164,8 +209,18 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 		if savedAs, err = customerSavedTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.Customer); err != nil {
 			return err
 		}
+		// What its riders said by voice (voice_riders.go).
+		if said, err = s.orderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil {
+			return err
+		}
 		// The money matched to it (docs/matching.md), undone with
 		// /v1/money/order-payments/{id}/undo.
+		// Who is on it ("I'm on it", busy day).
+		if on, err := orderqueue.OnItTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.Reference, principalFrom(r.Context()).UserID); err != nil {
+			return err
+		} else if on != nil {
+			o.OnIt = on
+		}
 		if pays, err = storefront.PaymentsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil || !reveal {
 			return err
 		}
@@ -178,7 +233,15 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		maskCustomer(&o.Customer)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"order": o, "payments": pays, "revealed": reveal, "customer_orders": orders, "customer_saved": savedAs})
+	if o.PlaceID != uuid.Nil {
+		place := o.PlaceID
+		o.Place = &place // where it is, for Move to another place (phase 7)
+	}
+	out := map[string]any{"order": o, "payments": pays, "revealed": reveal, "customer_orders": orders, "customer_saved": savedAs}
+	if len(said) > 0 {
+		out["said"] = said
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // maskCustomer leaves enough to recognise a customer: a name's first

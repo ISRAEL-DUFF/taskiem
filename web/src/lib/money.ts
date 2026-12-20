@@ -39,6 +39,9 @@ export interface MoneyLeak {
   opened_at: string;
   closed_at?: string;
   closed_by?: string;
+  /** The last time a close of it was undone (reopen), and by whom. */
+  reopened_at?: string;
+  reopened_by?: string;
 }
 
 export interface LeakTotals {
@@ -130,7 +133,7 @@ export const waitingPath = (id: string) => `${WAITING_PATH}/${encodeURIComponent
 export function waitingDecision(entryID: string | null): { decision: "same" | "different"; entry_id?: string } {
   return entryID ? { decision: "same", entry_id: entryID } : { decision: "different" };
 }
-export const leakPath = (id: string, action: "assign" | "close") => `${LEAKS_PATH}/${encodeURIComponent(id)}/${action}`;
+export const leakPath = (id: string, action: "assign" | "close" | "reopen") => `${LEAKS_PATH}/${encodeURIComponent(id)}/${action}`;
 export const statementFormatPath = (channel: string) => `/v1/money/statement-format?${new URLSearchParams({ channel })}`;
 
 /** The most a statement upload may be (engine/moneylog MaxStatementBytes). */
@@ -205,6 +208,13 @@ export function closedLine(l: Pick<MoneyLeak, "status" | "recovered_kobo" | "clo
   const by = whoWords(l.closed_by, names, me);
   const how = l.status === "recovered" ? `Recovered ${naira(l.recovered_kobo ?? 0)}` : leakStatus(l.status).label;
   return by ? `${how}, closed by ${by}` : how;
+}
+
+/** An open leak a person reopened: "Reopened by you". */
+export function reopenedLine(l: Pick<MoneyLeak, "status" | "reopened_at" | "reopened_by">, names: Map<string, string>, me?: string): string {
+  if (l.status !== "open" || !l.reopened_at) return "";
+  const by = whoWords(l.reopened_by, names, me);
+  return by ? `Reopened by ${by}` : "Reopened";
 }
 
 /** Close a leak, as the form holds it. */

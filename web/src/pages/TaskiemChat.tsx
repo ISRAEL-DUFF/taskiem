@@ -5,10 +5,13 @@ import { PayslipChatCard } from "./Payslip";
 import { PayrollAddCard } from "./PayrollTeam";
 import { parseAddCard } from "../lib/payrollteam";
 import { parsePayslipCard } from "../lib/payslip";
+import { SaleChatCard } from "./ChatSaleCard";
+import { parseSaleCard } from "../lib/salecard";
 import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
+import { ChatApprovalCard } from "./ChatApprovalCard";
 import { useChatTools } from "../lib/useChatTools";
 import { useThread } from "../lib/useThread";
 import { ThreadJump } from "./ThreadParts";
@@ -23,6 +26,23 @@ import { useAuth } from "../auth";
 import { asksBriefing, showBriefing, type SalesChart } from "../lib/staff";
 import { TasksSheet } from "./Tasks";
 import { CustomersSheet } from "./CustomerChatSettings";
+import { ChatExpenseCard, ChatSpendingCard } from "./ChatExpenseCard";
+import { parseExpense, parseSpending } from "../lib/chatexpense";
+import { ChatMoneyWeekCard } from "./ChatMoneyWeekCard";
+import { parseMoneyWeek } from "../lib/moneyweek";
+import { ChatLeakCard } from "./ChatLeakCard";
+import { ChatPageOrderCard } from "./ChatPageOrderCard";
+import { parsePageOrder } from "../lib/pageorder";
+import { ChatOrderDayCard, OrdersBar, useOrdersToday } from "./ChatOrderDay";
+import { parseOrderDay } from "../lib/orderDay";
+import { areaOn } from "../lib/areas";
+import { parseLeak } from "../lib/chatleak";
+import { ChatAccountCard } from "./ChatAccountCard";
+import { parseAccountCard } from "../lib/chataccount";
+import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
+import { DebtPaidChatCard, DebtorsChatCard } from "./ChatOwing";
+import { OWING_CHANGED, parseDebtPaid, parseDebtors } from "../lib/owing";
+import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -33,10 +53,18 @@ function parseChart(text: string): SalesChart | undefined {
     return undefined;
   }
 }
-import { BubbleShell, CopyItem, Ticks } from "./BubbleShell";
+import { BubbleShell, CopyItem, PopItem, Ticks } from "./BubbleShell";
+import { HeardNote, HeardQuote, TaskiemVoiceNote } from "./ChatVoiceNote";
+import { useConfirm } from "./ConfirmSheet";
+import {
+  deleteTaskiemVoice,
+  heardWords,
+  taskiemVoiceURL,
+  voiceNoteState,
+} from "../lib/taskiemvoice";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { useChatLive } from "./ChatLive";
-import { get, post, upload } from "../api";
+import { del, get, post, upload } from "../api";
 import type { Conversation } from "../lib/linkchat";
 import { categoriesOf } from "../lib/mentions";
 import {
@@ -70,6 +98,8 @@ import { toast } from "../toast";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
 import { PayChatCard, PayDiaryState, PayReadyCard } from "./PayDiary";
 import { LinkedWords } from "./ChatLinks";
+import { LowStockCard, ReorderAnswer } from "./ChatStockCard";
+import { parseLowStock, parseReorder } from "../lib/lowstock";
 
 // The Taskiem conversation on the web (business links L3, §5.5): the
 // person's own conversation with Taskiem, the one they have on WhatsApp,
@@ -200,6 +230,21 @@ export function TaskiemPane({
     [],
   );
   const act = useAction();
+  // A voice note's recording, deleted by who sent it (ChatVoiceNote.tsx):
+  // the note stays, saying the recording is no longer kept.
+  const sure = useConfirm();
+  const deleteRecording = (id: string) =>
+    void (async () => {
+      if (!(await sure.confirm(deleteTaskiemVoice))) return;
+      await act.run(async () => {
+        await del(taskiemVoiceURL(id));
+        setMessages((cur) =>
+          cur?.map((x) =>
+            x.id === id && x.voice ? { ...x, voice: { ...x.voice, playable: false } } : x,
+          ),
+        );
+      }, "Recording deleted");
+    })();
   const [tasksOpen, setTasksOpen] = useState(false);
   const [customersOpen, setCustomersOpen] = useState(false);
   const chatTools = useChatTools();
@@ -391,6 +436,12 @@ export function TaskiemPane({
   }, []);
   afterDiary.current = () =>
     void pull(messages?.[messages.length - 1]?.created_at).catch(setError);
+  // A payment recorded from its sheet: its card lands here.
+  useEffect(() => {
+    const landed = () => afterDiary.current();
+    window.addEventListener(OWING_CHANGED, landed);
+    return () => window.removeEventListener(OWING_CHANGED, landed);
+  }, []);
   // A link from the chat apps ("tools", a typed request) opens its tool,
   // at its form, filled in (chat_tool_requests.go); the link's words go.
   const [params, setParams] = useSearchParams();
@@ -473,14 +524,23 @@ export function TaskiemPane({
   // open the polling only reconciles.
   const chat = useChatLive();
   const connected = chat.connected;
+  // The day's orders (busy-day phase 4): the pinned bar and today's card,
+  // for those who work the orders (as the app shows Orders), read again
+  // when Taskiem's chat brings something (an order's notice comes so; a
+  // linked business's message or a payroll's does not).
+  const [streamed, setStreamed] = useState(0);
   useEffect(
     () =>
       chat.subscribe((e) => {
-        if (e.type === "taskiem")
-          setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
+        if (e.type !== "taskiem") return;
+        setStreamed((n) => n + 1);
+        setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
       }),
     [chat],
   );
+  const worksOrders =
+    !you && can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
+  const today = useOrdersToday(worksOrders, `${streamed}/${last ?? ""}`);
   useEffect(() => {
     const t = setInterval(
       () => {
@@ -571,7 +631,7 @@ export function TaskiemPane({
   // For each of Taskiem's answers with buttons: the one pressed (the
   // person's next message, when it is the button's title); and which of the
   // person's messages Taskiem has answered (their ticks go blue).
-  const { pressed, answered, pressableId, lastMenu } = useMemo(() => {
+  const { pressed, answered, pressableId, lastMenu, approvalAt } = useMemo(() => {
     const pressed = new Map<string, string>();
     const answered = new Set<string>();
     const list = messages ?? [];
@@ -607,7 +667,15 @@ export function TaskiemPane({
         break;
       }
     }
-    return { pressed, answered, pressableId, lastMenu };
+    // One card per approval: the server draws it on one message; a second
+    // that names it (sent on another chat app) stays its words.
+    const approvalAt = new Map<string, string>();
+    for (const m of list) {
+      const a = m.approval;
+      const k = a ? `${a.run_id}/${a.step_id}` : "";
+      if (a && !approvalAt.has(k)) approvalAt.set(k, m.id);
+    }
+    return { pressed, answered, pressableId, lastMenu, approvalAt };
   }, [messages]);
 
   return (
@@ -637,6 +705,7 @@ export function TaskiemPane({
           )
         }
       />
+      {worksOrders && <OrdersBar today={today} />}
       <ErrorBox error={error ?? act.error ?? c.fileError} />
       <ChatStream
         items={messages}
@@ -709,6 +778,46 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // A sale from the chat's Sell sheet: its card, with See the sale
+          // and Send receipt.
+          if (m.kind === "sale") {
+            const card = parseSaleCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <SaleChatCard
+                    card={card}
+                    onDiary={() => afterDiary.current()}
+                    when={
+                      <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
+                        You, {clock(m.created_at)}
+                      </time>
+                    }
+                  />
+                </div>
+              );
+          }
+          // "stock" answered: the low items as one card; "how many" of a
+          // low item a supplier sells: Reorder under the words
+          // (ChatStockCard.tsx).
+          if (m.kind === "low_stock") {
+            const items = parseLowStock(m.text);
+            if (items)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <LowStockCard items={items} openTool={c.openTool} />
+                </div>
+              );
+          }
+          if (m.kind === "reorder") {
+            const r = parseReorder(m.text);
+            if (r)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ReorderAnswer name={r.name} reorder={r.reorder} />
+                </div>
+              );
+          }
           // "How did we do?" answered: its chart, as a card.
           if (m.kind === "chart") {
             const chart = parseChart(m.text);
@@ -719,12 +828,145 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // A spend said in words: checked, changed and saved on its card;
+          // "what did I spend?": its bars by label (ChatExpenseCard.tsx).
+          if (m.kind === "expense") {
+            const card = parseExpense(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatExpenseCard
+                    id={m.id}
+                    card={card}
+                    may={can("invoice.manage")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
+          // Monday's card of last week's money (ChatMoneyWeekCard.tsx).
+          if (m.kind === "money_week") {
+            const card = parseMoneyWeek(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatMoneyWeekCard
+                    card={card}
+                    may={can("invoice.read")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
+          // Money that came in, and a match made from a card with Undo
+          // (ChatMoneyInCard.tsx).
+          if (m.kind === "money_in") {
+            const card = parseMoneyIn(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <MoneyInChatCard
+                    id={m.id}
+                    card={card}
+                    may={can("invoice.manage")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
+          // The day's orders: one card a day, today's live from the bar's
+          // counts (ChatOrderDay.tsx).
+          if (m.kind === "order_day") {
+            const card = parseOrderDay(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatOrderDayCard card={card} today={today} />
+                </div>
+              );
+          }
+          // A leak Taskiem found: closed from its card, Undo for 24 hours
+          // (ChatLeakCard.tsx).
+          // An order from the page, followed to Delivered (ChatPageOrderCard.tsx).
+          if (m.kind === "page_order" && parsePageOrder(m.text))
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatPageOrderCard id={m.id} text={m.text} />
+              </div>
+            );
+          if (m.kind === "leak" && parseLeak(m.text))
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatLeakCard text={m.text} />
+              </div>
+            );
+          // Account details sent alone: Pay and Save as on their card
+          // (ChatAccountCard.tsx).
+          if (m.kind === "account_read") {
+            const card = parseAccountCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatAccountCard id={m.id} card={card} />
+                </div>
+              );
+          }
+          // Who owes you, and a payment recorded (ChatOwing.tsx).
+          if (m.kind === "debtors") {
+            const card = parseDebtors(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <DebtorsChatCard card={card} may={can("invoice.manage")} id={m.id} />
+                </div>
+              );
+          }
+          if (m.kind === "debt_paid") {
+            const card = parseDebtPaid(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <DebtPaidChatCard card={card} may={can("invoice.manage")} />
+                </div>
+              );
+          }
+          if (m.kind === "matched") {
+            const card = parseMatched(m.text);
+            if (card)
+              return (
+                <MatchedMessage
+                  m={m}
+                  card={card}
+                  first={first}
+                  may={can("invoice.manage")}
+                  onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                />
+              );
+          }
+          if (m.kind === "spending") {
+            const chart = parseSpending(m.text);
+            if (chart)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatSpendingCard chart={chart} />
+                </div>
+              );
+          }
+          // An approval request sent on a chat app: its card, the
+          // approval as it stands (ChatApprovalCard.tsx).
+          if (m.approval && approvalAt.get(`${m.approval.run_id}/${m.approval.step_id}`) === m.id)
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatApprovalCard m={m} a={m.approval} />
+              </div>
+            );
           // A change made with a chat tool: a line, not a bubble. A
           // payment's (or a batch's) says how it stands now.
           if (m.kind === "diary")
             return (
               <DiaryLine
                 msg={m.id}
+                time={clock(m.created_at)}
                 fresh={Date.now() - Date.parse(m.created_at) < 60_000}
                 when={
                   <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
@@ -767,28 +1009,52 @@ export function TaskiemPane({
             );
           const choice = pressed.get(m.id);
           const pressable = m.id === pressableId;
+          // A voice note of the person's, drawn with its bars and length
+          // (ChatVoiceNote.tsx); a reply to one, with what was heard.
+          const note = voiceNoteState(m);
+          const heard = !m.inbound && m.heard?.words.trim() ? m.heard : undefined;
+          const words = heardWords(m.text, heard);
           // The time sits in the corner of the last line when there are no
-          // buttons and it came from here.
+          // buttons and it came from here (under a note's bars, or the beta
+          // line).
           const inline =
-            m.channel === "web" && !(m.buttons && m.buttons.length > 0);
+            m.channel === "web" &&
+            !(m.buttons && m.buttons.length > 0) &&
+            note === "words" &&
+            !heard?.note?.trim();
           return (
             <BubbleShell
               id={m.id}
               mine={m.inbound}
               first={first}
               testid="taskiem-message"
-              what={m.text.split("\n")[0]?.slice(0, 60) ?? "message"}
+              what={
+                note !== "words"
+                  ? "Voice note"
+                  : (words.split("\n")[0]?.slice(0, 60) ?? "message")
+              }
               menu={
-                !m.local && m.text
+                !m.local && m.text && (note !== "gone")
                   ? (close) => ({
                       actions: (
                         <>
-                          <CopyItem text={m.text} />
-                          <SaveAsItem
-                            text={m.text}
-                            onSave={saveAs.fromWords}
-                            close={close}
-                          />
+                          {note === "words" && <CopyItem text={words} />}
+                          {note === "play" && (
+                            <PopItem
+                              icon="trash"
+                              danger
+                              onClick={() => (close(), deleteRecording(m.id))}
+                            >
+                              Delete the recording
+                            </PopItem>
+                          )}
+                          {note === "words" && (
+                            <SaveAsItem
+                              text={words}
+                              onSave={saveAs.fromWords}
+                              close={close}
+                            />
+                          )}
                         </>
                       ),
                     })
@@ -825,24 +1091,30 @@ export function TaskiemPane({
               }
             >
               {!m.inbound && first && <span className="who">Taskiem</span>}
-              <TaskiemText
-                text={m.text}
-                gap={inline}
-                known={known}
-                onRef={(r, from) =>
-                  c.openTool(
-                    r.kind === "invoice"
-                      ? "invoices"
-                      : r.kind === "bill"
-                        ? "bills"
-                        : r.kind === "purchase"
-                          ? "purchases"
-                          : "products",
-                    from,
-                    { rowId: r.id },
-                  )
-                }
-              />
+              {heard && <HeardQuote heard={heard} />}
+              {note !== "words" && m.voice ? (
+                <TaskiemVoiceNote id={m.id} voice={m.voice} />
+              ) : (
+                <TaskiemText
+                  text={m.text}
+                  gap={inline}
+                  known={known}
+                  onRef={(r, from) =>
+                    c.openTool(
+                      r.kind === "invoice"
+                        ? "invoices"
+                        : r.kind === "bill"
+                          ? "bills"
+                          : r.kind === "purchase"
+                            ? "purchases"
+                            : "products",
+                      from,
+                      { rowId: r.id },
+                    )
+                  }
+                />
+              )}
+              {heard && <HeardNote heard={heard} />}
               {cardRefs(m.text, known).length > 0 && (
                 <span className="tk-refs">
                   {cardRefs(m.text, known).map((r) => (
@@ -928,6 +1200,7 @@ export function TaskiemPane({
         <CustomersSheet onClose={() => setCustomersOpen(false)} />
       )}
       {saveAs.node}
+      {sure.node}
     </section>
   );
 }

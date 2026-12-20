@@ -20,6 +20,7 @@ import { NeedsList } from "./Readiness";
 import { MergeDialog } from "./MergeDialog";
 import { ProblemLine } from "../forms/ProblemLine";
 import { lineLabel, type TemplateLine } from "../lib/templates";
+import { VoiceTextarea } from "../voiceType";
 
 // "Build with AI" (docs/ai.md): describe a goal, the server drafts,
 // validates, self-corrects and dry-runs a workflow, and the person reviews
@@ -250,7 +251,7 @@ export function AIBuilder({
               }
               hint="Say what starts it, what it should do, and who approves anything that moves money. Personal data is masked before it reaches the model; secrets never do."
             >
-              <textarea
+              <VoiceTextarea
                 rows={5}
                 value={goal}
                 maxLength={4000}

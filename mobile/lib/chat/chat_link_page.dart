@@ -34,6 +34,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'customer.dart' show phoneWords;
 import 'my_chat.dart' show sayFailure;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 /// Hands words to the phone's share sheet. A test stands in for it.
 Future<void> Function(String words) shareWords = (words) async {
@@ -278,7 +279,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
                   hint: 'Empty: “$closedDefault”',
                   child: TkTextBox(controller: _words, lines: 2, max: 300, enabled: _manage, hint: closedDefault),
                 ),
-                if (_manage) Align(alignment: Alignment.centerLeft, child: TkSmallButton(label: 'Save the words', onPressed: _busy ? null : () => _replyWith(PutCustomerChatSettingsRequest(closedWords: _words.text.trim())))),
+                if (_manage) Align(alignment: Alignment.centerLeft, child: TkBoxesWait(onTap: _busy ? null : () => _replyWith(PutCustomerChatSettingsRequest(closedWords: _words.text.trim())), builder: (go) => TkSmallButton(label: 'Save the words', onPressed: go))),
               ],
               TkSwitchRow(
                 label: 'Needs you',

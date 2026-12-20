@@ -1,9 +1,19 @@
-// Package iswallettest is a stand-in iswallet for tests and the web's
-// end-to-end server: its bills service exactly as Taskiem built against it
-// (docs/spec/bills-airtime.md §4 and §8), with billers, data plans,
-// bouquets, meters and smartcards, payments under an Idempotency-Key, a
-// wallet balance, and a switch for every outcome (a biller down, pending
-// then completed or failed by a signed event, reversed, a prepaid token).
+// Package iswallettest is a fake iswallet for tests and the web's
+// end-to-end server. Its bills service speaks iswallet's real bills API as
+// iswallet engineering described it on 5 December 2026
+// (docs/integrations/iswallet-answers-2026-12-05-bills.md;
+// docs/spec/bills-airtime.md §4 and §8): billers by biller_code (TV as
+// cable_tv) with requires_validation and customer_ref_label, each
+// biller's plans (data plans, bouquets, a meter's prepaid and postpaid
+// sides), validation with plan_code (PLAN_REQUIRED when a biller has
+// several and none is said, an unknown customer a 400 with a message),
+// payments in kobo of whole naira (FRACTIONAL_AMOUNT) under an
+// Idempotency-Key with two statuses (payment_status, fulfillment_status),
+// HTTP 202 while pending, a prepaid token as fulfillment_token, the
+// aggregator's fee on top for electricity and TV, a biller withdrawn
+// (BILLER_INACTIVE), unknown fields refused, and the wallet.bill.completed
+// event of four fields (or, as iswallet proposes, with the payment on
+// it) and wallet.bill.failed after the refund. There is no reversed.
 // Around the bills it serves as much of the rest of iswallet as a business
 // needs to have a Taskiem wallet: wallets, account numbers, balances,
 // banks, name enquiry, providers and webhook subscriptions; and, for
@@ -34,81 +44,83 @@ import (
 	"time"
 )
 
-// Biller is one biller the stand-in sells.
+// Biller is one biller the fake sells, as iswallet lists it.
 type Biller struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	ShortName     string   `json:"short_name"`
-	Category      string   `json:"category"`
-	CustomerField string   `json:"customer_field"`
-	MeterTypes    []string `json:"meter_types,omitempty"`
-	MinKobo       int64    `json:"min_amount_kobo"`
-	MaxKobo       int64    `json:"max_amount_kobo"`
-	FixedPrice    bool     `json:"fixed_price"`
-	// FeeKobo is what a payment to it costs on top of its amount.
-	FeeKobo  int64     `json:"-"`
-	Products []Product `json:"-"`
+	Code string `json:"biller_code"`
+	Name string `json:"name"`
+	// Category is iswallet's: airtime, data, electricity, cable_tv.
+	Category           string `json:"category"`
+	RequiresValidation bool   `json:"requires_validation"`
+	CustomerRefLabel   string `json:"customer_ref_label,omitempty"`
+	// FeeKobo is the aggregator's fee taken on top of a payment's amount
+	// (electricity and TV); iswallet does not publish it yet (see
+	// PublishFees).
+	FeeKobo int64  `json:"-"`
+	Plans   []Plan `json:"-"`
 }
 
-// Product is a data plan or a bouquet.
-type Product struct {
-	Code         string `json:"code"`
+// Plan is one of a biller's plans: a data plan, a bouquet, or a meter's
+// prepaid or postpaid side (Amount 0: any amount).
+type Plan struct {
+	Code         string `json:"plan_code"`
 	Name         string `json:"name"`
-	AmountKobo   int64  `json:"amount_kobo"`
+	Amount       int64  `json:"amount"`
 	ValidityDays int    `json:"validity_days,omitempty"`
 }
 
 // Customer is a meter or smartcard a biller knows.
 type Customer struct {
 	Name, Address string
-	// MeterType: a meter's, prepaid or postpaid.
+	// MeterType: a meter's, prepaid or postpaid; validated against a
+	// plan of the other side, it is not known.
 	MeterType string
-	// Product: a smartcard's bouquet now.
-	Product string
+	// Plan: a smartcard's bouquet now.
+	Plan string
 }
 
-// Payment is one bill payment as the stand-in keeps it.
+// Payment is one bill payment as the fake keeps it, in iswallet's fields.
 type Payment struct {
-	ID          string `json:"id"`
-	Reference   string `json:"reference"`
-	WalletID    string `json:"wallet_id"`
-	BillerID    string `json:"biller_id"`
-	Customer    string `json:"customer"`
-	ProductCode string `json:"product_code,omitempty"`
-	MeterType   string `json:"meter_type,omitempty"`
-	AmountKobo  int64  `json:"amount_kobo"`
-	FeeKobo     int64  `json:"fee_kobo"`
-	Status      string `json:"status"`
-	Reversed    bool   `json:"reversed"`
-	Token       string `json:"token,omitempty"`
-	Units       string `json:"units,omitempty"`
-	FailureCode string `json:"failure_code,omitempty"`
-	CompletedAt string `json:"completed_at,omitempty"`
-	key         string
-	body        string
+	ID                string `json:"bill_payment_id"`
+	WalletID          string `json:"wallet_id"`
+	BillerCode        string `json:"biller_code"`
+	CustomerRef       string `json:"customer_ref"`
+	PlanCode          string `json:"plan_code,omitempty"`
+	Amount            int64  `json:"amount"`
+	PaymentStatus     string `json:"payment_status"`
+	FulfillmentStatus string `json:"fulfillment_status"`
+	FulfillmentToken  string `json:"fulfillment_token,omitempty"`
+	FailureType       string `json:"failure_type,omitempty"`
+	FailureReason     string `json:"failure_reason,omitempty"`
+	CompletedAt       string `json:"completed_at,omitempty"`
+	// FeeKobo is what was taken on top of the amount (answered as
+	// fee_kobo only with PublishFees).
+	FeeKobo int64 `json:"-"`
+	// Key is the Idempotency-Key it was made under.
+	Key  string `json:"-"`
+	body string
 }
 
 // Outcome is what the next payments do.
 type Outcome string
 
 const (
-	// Successful payments are paid when made (the default).
+	// Successful payments are delivered when made (the default).
 	Successful Outcome = "successful"
 	// Pending payments wait for Complete or Fail, which send their event.
 	Pending Outcome = "pending"
 )
 
-// Event is a signed delivery of one of the stand-in's events.
+// Event is a signed delivery of one of the fake's events.
 type Event struct {
 	Type    string
 	Body    []byte
 	Headers http.Header
 }
 
-// Server is the stand-in.
+// Server is the fake.
 type Server struct {
 	// Secret signs the events; "" signs with each subscription's own
-	// secret, else "whsec_standin".
+	// secret, else "whsec_fake".
 	Secret string
 	// DefaultBalance is a wallet's balance until SetBalance says otherwise.
 	DefaultBalance int64
@@ -118,29 +130,41 @@ type Server struct {
 	Tier int
 	// PayoutFeeKobo is what a bank payout costs on top of its amount.
 	PayoutFeeKobo int64
+	// PaymentOnEvent puts the whole payment, token included, on
+	// wallet.bill.completed, as iswallet proposes; false sends its four
+	// fields, as it does today.
+	PaymentOnEvent bool
+	// PublishFees answers the aggregator's fee as fee_kobo on billers and
+	// payments, as iswallet says it will.
+	PublishFees bool
+	// AccountBase is added to the account numbers it issues (88…): a fake
+	// started again against the same Taskiem issues new numbers, as
+	// iswallet would, rather than ones a business already holds.
+	AccountBase int
 	// Names are the account names a name enquiry answers, by account
 	// number; any other number is "ADA OBI STORES" ("0000000000" none).
 	Names map[string]string
 
-	mu        sync.Mutex
-	billers   []Biller
-	customers map[string]map[string]Customer // biller -> number -> customer
-	balances  map[string]int64
-	payments  map[string]*Payment
-	byKey     map[string]*Payment
-	down      map[string]bool
-	outcome   Outcome
-	seq       int
-	wallets   map[string]string // Idempotency-Key -> wallet id
-	accounts  map[string]map[string]any
-	subs      map[string]map[string]any
-	requests  []string
-	outflows  map[string]*Outflow
-	transfers map[string]*Transfer
-	refuseOut string
+	mu         sync.Mutex
+	billers    []Biller
+	customers  map[string]map[string]Customer // biller -> number -> customer
+	balances   map[string]int64
+	payments   map[string]*Payment
+	byKey      map[string]*Payment
+	down       map[string]bool
+	refuseBill string
+	outcome    Outcome
+	seq        int
+	wallets    map[string]string // Idempotency-Key -> wallet id
+	accounts   map[string]map[string]any
+	subs       map[string]map[string]any
+	requests   []string
+	outflows   map[string]*Outflow
+	transfers  map[string]*Transfer
+	refuseOut  string
 }
 
-// Outflow is one bank payout as the stand-in keeps it.
+// Outflow is one bank payout as the fake keeps it.
 type Outflow struct {
 	ID            string `json:"outflow_id"`
 	WalletID      string `json:"wallet_id"`
@@ -152,7 +176,7 @@ type Outflow struct {
 	key           string
 }
 
-// Transfer is one wallet to wallet transfer as the stand-in keeps it.
+// Transfer is one wallet to wallet transfer as the fake keeps it.
 type Transfer struct {
 	ID         string `json:"transfer_id"`
 	From       string `json:"from_wallet_id"`
@@ -194,46 +218,44 @@ func (s *Server) Transfers() []Transfer {
 	return out
 }
 
-// New is a stand-in with the billers of §8: MTN, Airtel, Glo and 9mobile
-// (airtime, and data with plans); Ikeja Electric and Eko Electric
-// (prepaid and postpaid); DStv and GOtv (with bouquets). Its meters and
-// smartcards are KnownMeter, KnownPostpaidMeter, KnownEkoMeter,
-// KnownDStv and KnownGOtv; every other number is refused as
-// INVALID_CUSTOMER. Each wallet holds ₦500,000.
+// New is a fake with the billers of §8: MTN, Airtel, Glo and 9mobile
+// (airtime, and data with plans); Ikeja Electric and Eko Electric (a
+// prepaid and a postpaid plan each, ₦100 fee); DStv and GOtv (with
+// bouquets, ₦100 fee). Its meters and smartcards are KnownMeter,
+// KnownPostpaidMeter, KnownEkoMeter, KnownDStv and KnownGOtv; every other
+// number is unknown (a 400 with a message). Each wallet holds ₦500,000.
 func New() *Server {
 	s := &Server{DefaultBalance: 50_000_000, customers: map[string]map[string]Customer{}, balances: map[string]int64{}, payments: map[string]*Payment{},
 		byKey: map[string]*Payment{}, down: map[string]bool{}, outcome: Successful, wallets: map[string]string{}, accounts: map[string]map[string]any{},
 		subs: map[string]map[string]any{}, outflows: map[string]*Outflow{}, transfers: map[string]*Transfer{}}
 	for _, n := range []struct{ id, name string }{{"mtn", "MTN"}, {"airtel", "Airtel"}, {"glo", "Glo"}, {"9mobile", "9mobile"}} {
-		s.billers = append(s.billers, Biller{ID: n.id, Name: n.name + " Airtime", ShortName: n.name, Category: "airtime", CustomerField: "phone",
-			MinKobo: 5_000, MaxKobo: 5_000_000})
-		s.billers = append(s.billers, Biller{ID: n.id + "-data", Name: n.name + " Data", ShortName: n.name, Category: "data", CustomerField: "phone",
-			MinKobo: 5_000, MaxKobo: 5_000_000, FixedPrice: true, Products: []Product{
-				{Code: n.id + "-500mb", Name: "500MB, 1 day", AmountKobo: 35_000, ValidityDays: 1},
-				{Code: n.id + "-1gb", Name: "1GB, 7 days", AmountKobo: 100_000, ValidityDays: 7},
-				{Code: n.id + "-2gb", Name: "2GB, 30 days", AmountKobo: 200_000, ValidityDays: 30},
-				{Code: n.id + "-10gb", Name: "10GB, 30 days", AmountKobo: 500_000, ValidityDays: 30},
-			}})
+		s.billers = append(s.billers, Biller{Code: n.id, Name: n.name + " Airtime", Category: "airtime", CustomerRefLabel: "Phone number"})
+		s.billers = append(s.billers, Biller{Code: n.id + "-data", Name: n.name + " Data", Category: "data", CustomerRefLabel: "Phone number", Plans: []Plan{
+			{Code: n.id + "-500mb", Name: "500MB, 1 day", Amount: 35_000, ValidityDays: 1},
+			{Code: n.id + "-1gb", Name: "1GB, 7 days", Amount: 100_000, ValidityDays: 7},
+			{Code: n.id + "-2gb", Name: "2GB, 30 days", Amount: 200_000, ValidityDays: 30},
+			{Code: n.id + "-10gb", Name: "10GB, 30 days", Amount: 500_000, ValidityDays: 30},
+		}})
 	}
 	for _, d := range []struct{ id, name string }{{"ikeja-electric", "Ikeja Electric"}, {"eko-electric", "Eko Electric"}} {
-		s.billers = append(s.billers, Biller{ID: d.id, Name: d.name, ShortName: d.name, Category: "electricity", CustomerField: "meter_number",
-			MeterTypes: []string{"prepaid", "postpaid"}, MinKobo: 100_000, MaxKobo: 50_000_000, FeeKobo: 10_000})
+		s.billers = append(s.billers, Biller{Code: d.id, Name: d.name, Category: "electricity", RequiresValidation: true, CustomerRefLabel: "Meter number",
+			FeeKobo: 10_000, Plans: []Plan{{Code: d.id + "-prepaid", Name: d.name + " Prepaid"}, {Code: d.id + "-postpaid", Name: d.name + " Postpaid"}}})
 	}
 	s.billers = append(s.billers,
-		Biller{ID: "dstv", Name: "DStv", ShortName: "DStv", Category: "tv", CustomerField: "smartcard_number", MinKobo: 100_000, MaxKobo: 10_000_000, FixedPrice: true,
-			Products: []Product{{Code: "dstv-padi", Name: "DStv Padi", AmountKobo: 440_000, ValidityDays: 30}, {Code: "dstv-yanga", Name: "DStv Yanga", AmountKobo: 600_000, ValidityDays: 30},
-				{Code: "dstv-confam", Name: "DStv Confam", AmountKobo: 1_100_000, ValidityDays: 30}, {Code: "dstv-compact", Name: "DStv Compact", AmountKobo: 1_900_000, ValidityDays: 30},
-				{Code: "dstv-compact-plus", Name: "DStv Compact Plus", AmountKobo: 3_000_000, ValidityDays: 30}, {Code: "dstv-premium", Name: "DStv Premium", AmountKobo: 4_450_000, ValidityDays: 30}}},
-		Biller{ID: "gotv", Name: "GOtv", ShortName: "GOtv", Category: "tv", CustomerField: "smartcard_number", MinKobo: 100_000, MaxKobo: 10_000_000, FixedPrice: true,
-			Products: []Product{{Code: "gotv-smallie", Name: "GOtv Smallie", AmountKobo: 190_000, ValidityDays: 30}, {Code: "gotv-jinja", Name: "GOtv Jinja", AmountKobo: 390_000, ValidityDays: 30},
-				{Code: "gotv-jolli", Name: "GOtv Jolli", AmountKobo: 580_000, ValidityDays: 30}, {Code: "gotv-max", Name: "GOtv Max", AmountKobo: 850_000, ValidityDays: 30},
-				{Code: "gotv-supa", Name: "GOtv Supa", AmountKobo: 1_100_000, ValidityDays: 30}}},
+		Biller{Code: "dstv", Name: "DStv", Category: "cable_tv", RequiresValidation: true, CustomerRefLabel: "Smartcard number", FeeKobo: 10_000,
+			Plans: []Plan{{Code: "dstv-padi", Name: "DStv Padi", Amount: 440_000, ValidityDays: 30}, {Code: "dstv-yanga", Name: "DStv Yanga", Amount: 600_000, ValidityDays: 30},
+				{Code: "dstv-confam", Name: "DStv Confam", Amount: 1_100_000, ValidityDays: 30}, {Code: "dstv-compact", Name: "DStv Compact", Amount: 1_900_000, ValidityDays: 30},
+				{Code: "dstv-compact-plus", Name: "DStv Compact Plus", Amount: 3_000_000, ValidityDays: 30}, {Code: "dstv-premium", Name: "DStv Premium", Amount: 4_450_000, ValidityDays: 30}}},
+		Biller{Code: "gotv", Name: "GOtv", Category: "cable_tv", RequiresValidation: true, CustomerRefLabel: "IUC number", FeeKobo: 10_000,
+			Plans: []Plan{{Code: "gotv-smallie", Name: "GOtv Smallie", Amount: 190_000, ValidityDays: 30}, {Code: "gotv-jinja", Name: "GOtv Jinja", Amount: 390_000, ValidityDays: 30},
+				{Code: "gotv-jolli", Name: "GOtv Jolli", Amount: 580_000, ValidityDays: 30}, {Code: "gotv-max", Name: "GOtv Max", Amount: 850_000, ValidityDays: 30},
+				{Code: "gotv-supa", Name: "GOtv Supa", Amount: 1_100_000, ValidityDays: 30}}},
 	)
 	s.AddCustomer("ikeja-electric", KnownMeter, Customer{Name: "ADEYEMI STORES", Address: "12 Allen Avenue, Ikeja", MeterType: "prepaid"})
 	s.AddCustomer("ikeja-electric", KnownPostpaidMeter, Customer{Name: "ADA OBI", Address: "4 Opebi Road, Ikeja", MeterType: "postpaid"})
 	s.AddCustomer("eko-electric", KnownEkoMeter, Customer{Name: "BAYO RICE MILLS", Address: "9 Marina, Lagos Island", MeterType: "prepaid"})
-	s.AddCustomer("dstv", KnownDStv, Customer{Name: "ADA OBI", Product: "dstv-padi"})
-	s.AddCustomer("gotv", KnownGOtv, Customer{Name: "CHIDI OKEKE", Product: "gotv-jinja"})
+	s.AddCustomer("dstv", KnownDStv, Customer{Name: "ADA OBI", Plan: "dstv-padi"})
+	s.AddCustomer("gotv", KnownGOtv, Customer{Name: "CHIDI OKEKE", Plan: "gotv-jinja"})
 	return s
 }
 
@@ -246,7 +268,7 @@ const (
 	KnownGOtv          = "7027654321"
 )
 
-// Start serves the stand-in on a test server, closed when the test ends.
+// Start serves the fake on a test server, closed when the test ends.
 func Start(t testing.TB) (*Server, *httptest.Server) {
 	s := New()
 	srv := httptest.NewServer(s)
@@ -285,11 +307,27 @@ func (s *Server) balanceLocked(wallet string) int64 {
 	return s.DefaultBalance
 }
 
-// Down takes a biller off (BILLER_UNAVAILABLE) or puts it back.
+// AddBiller adds a biller to those the fake sells.
+func (s *Server) AddBiller(b Biller) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.billers = append(s.billers, b)
+}
+
+// Down withdraws a biller (BILLER_INACTIVE: it leaves the list, and a
+// payment naming it is refused) or puts it back.
 func (s *Server) Down(biller string, down bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.down[biller] = down
+}
+
+// RefuseNextBill makes the next bill payment refused with iswallet's
+// code (LIMIT_EXCEEDED, WALLET_NOT_OWNED_BY_CLIENT): nothing moves.
+func (s *Server) RefuseNextBill(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuseBill = code
 }
 
 // Next sets what the next payments do: Successful, or Pending until
@@ -330,45 +368,32 @@ func (s *Server) Requests() []string {
 	return slices.Clone(s.requests)
 }
 
-// Complete pays a pending payment (with a prepaid meter's token) and
-// answers its signed bill_payment.completed event.
+// Complete delivers a pending payment (a prepaid meter's token with it)
+// and answers its signed wallet.bill.completed event.
 func (s *Server) Complete(id string) (Event, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.payments[id]
-	if !ok || p.Status != "pending" {
+	if !ok || p.FulfillmentStatus != "pending" {
 		return Event{}, fmt.Errorf("iswallettest: no pending payment %s", id)
 	}
-	s.succeedLocked(p)
-	return s.eventLocked("bill_payment.completed", p), nil
+	s.deliverLocked(p)
+	return s.eventLocked("wallet.bill.completed", p), nil
 }
 
-// Fail fails a pending payment with code, puts its money back in the
-// wallet, and answers its signed bill_payment.failed event.
-func (s *Server) Fail(id, code string) (Event, error) {
+// Fail fails a pending payment's delivery (failureType: why, as iswallet
+// types it), refunds the wallet, then answers its signed wallet.bill.failed
+// event.
+func (s *Server) Fail(id, failureType string) (Event, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.payments[id]
-	if !ok || p.Status != "pending" {
+	if !ok || p.FulfillmentStatus != "pending" {
 		return Event{}, fmt.Errorf("iswallettest: no pending payment %s", id)
 	}
-	p.Status, p.FailureCode = "failed", code
-	s.balances[p.WalletID] = s.balanceLocked(p.WalletID) + p.AmountKobo + p.FeeKobo
-	return s.eventLocked("bill_payment.failed", p), nil
-}
-
-// Reverse reverses a paid payment, puts its money back in the wallet, and
-// answers its signed bill_payment.reversed event.
-func (s *Server) Reverse(id, code string) (Event, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p, ok := s.payments[id]
-	if !ok || p.Status != "successful" || p.Reversed {
-		return Event{}, fmt.Errorf("iswallettest: no paid payment %s", id)
-	}
-	p.Reversed, p.FailureCode = true, code
-	s.balances[p.WalletID] = s.balanceLocked(p.WalletID) + p.AmountKobo + p.FeeKobo
-	return s.eventLocked("bill_payment.reversed", p), nil
+	p.FulfillmentStatus, p.FailureType, p.FailureReason = "failed", failureType, "the aggregator did not deliver; refunded"
+	s.balances[p.WalletID] = s.balanceLocked(p.WalletID) + p.Amount + p.FeeKobo
+	return s.eventLocked("wallet.bill.failed", p), nil
 }
 
 // Deliver posts a signed event to url and answers the status.
@@ -408,13 +433,27 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
+// paymentJSON is a payment as iswallet answers it.
+func (s *Server) paymentJSON(p *Payment) map[string]any {
+	raw, _ := json.Marshal(p)
+	var d map[string]any
+	_ = json.Unmarshal(raw, &d)
+	if s.PublishFees {
+		d["fee_kobo"] = p.FeeKobo
+	}
+	return d
+}
+
 func (s *Server) eventLocked(typ string, p *Payment) Event {
 	s.seq++
-	data, _ := json.Marshal(p)
 	var d map[string]any
-	_ = json.Unmarshal(data, &d)
-	if typ == "bill_payment.reversed" {
-		d["status"] = "reversed"
+	switch {
+	case s.PaymentOnEvent:
+		d = s.paymentJSON(p)
+	case typ == "wallet.bill.completed":
+		d = map[string]any{"bill_payment_id": p.ID, "wallet_id": p.WalletID, "biller_code": p.BillerCode, "amount": p.Amount}
+	default:
+		d = map[string]any{"bill_payment_id": p.ID, "wallet_id": p.WalletID, "failure_type": p.FailureType, "reason": p.FailureReason}
 	}
 	body, _ := json.Marshal(map[string]any{"id": fmt.Sprintf("evt_bill_%d", s.seq), "event_type": typ, "wallet_id": p.WalletID,
 		"occurred_at": s.now().UTC().Format(time.RFC3339), "data": d})
@@ -428,18 +467,18 @@ func (s *Server) eventLocked(typ string, p *Payment) Event {
 		}
 	}
 	if secret == "" {
-		secret = "whsec_standin" //nolint:gosec // the stand-in's own test secret
+		secret = "whsec_fake" //nolint:gosec // the fake's own test secret
 	}
 	return Event{Type: typ, Body: body, Headers: Sign(secret, s.now(), body)}
 }
 
-func (s *Server) succeedLocked(p *Payment) {
-	p.Status, p.CompletedAt = "successful", s.now().UTC().Format(time.RFC3339)
-	if p.MeterType == "prepaid" {
-		// A token of 20 digits, in fives, and the units it buys (₦225 a kWh).
+// deliverLocked delivers a payment: a prepaid meter's plan gets a token of
+// 20 digits, in fives.
+func (s *Server) deliverLocked(p *Payment) {
+	p.FulfillmentStatus, p.CompletedAt = "delivered", s.now().UTC().Format(time.RFC3339)
+	if strings.HasSuffix(p.PlanCode, "-prepaid") {
 		n := fmt.Sprintf("%020d", 1234567890123456789+int64(s.seq))
-		p.Token = n[0:4] + "-" + n[4:8] + "-" + n[8:12] + "-" + n[12:16] + "-" + n[16:20]
-		p.Units = fmt.Sprintf("%.1f kWh", float64(p.AmountKobo)/22_500)
+		p.FulfillmentToken = n[0:4] + "-" + n[4:8] + "-" + n[8:12] + "-" + n[12:16] + "-" + n[16:20]
 	}
 }
 
@@ -476,24 +515,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && path == "/v1/bills/billers":
 		cat := r.URL.Query().Get("category")
-		list := []Biller{}
+		list := []map[string]any{}
 		for _, b := range s.billers {
-			if cat == "" || b.Category == cat {
-				list = append(list, b)
+			if (cat == "" || b.Category == cat) && !s.down[b.Code] {
+				raw, _ := json.Marshal(b)
+				var m map[string]any
+				_ = json.Unmarshal(raw, &m)
+				if s.PublishFees {
+					m["fee_kobo"] = b.FeeKobo
+				}
+				list = append(list, m)
 			}
 		}
 		reply(http.StatusOK, map[string]any{"billers": list})
-	case r.Method == http.MethodGet && len(seg) == 5 && seg[1] == "bills" && seg[2] == "billers" && seg[4] == "products":
+	case r.Method == http.MethodGet && len(seg) == 5 && seg[1] == "bills" && seg[2] == "billers" && seg[4] == "plans":
 		b, ok := s.biller(seg[3])
 		if !ok {
 			refuse(http.StatusNotFound, "BILLER_NOT_FOUND", "no such biller")
 			return
 		}
-		list := b.Products
+		list := b.Plans
 		if list == nil {
-			list = []Product{}
+			list = []Plan{}
 		}
-		reply(http.StatusOK, map[string]any{"products": list})
+		reply(http.StatusOK, map[string]any{"plans": list})
 	case r.Method == http.MethodPost && path == "/v1/bills/validate":
 		s.validate(body, reply, refuse)
 	case r.Method == http.MethodPost && path == "/v1/bills/payments":
@@ -504,23 +549,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusNotFound, "NOT_FOUND", "no such payment")
 			return
 		}
-		reply(http.StatusOK, p)
+		reply(http.StatusOK, s.paymentJSON(p))
 	case r.Method == http.MethodGet && len(seg) == 3 && seg[1] == "requests":
 		p, ok := s.byKey[seg[2]]
 		if !ok {
 			refuse(http.StatusNotFound, "NOT_FOUND", "no request under that key")
 			return
 		}
-		reply(http.StatusOK, map[string]any{"kind": "bill_payment", "resource_id": p.ID, "status": p.Status, "terminal": p.Status != "pending",
-			"wallet_id": p.WalletID, "amount": p.AmountKobo, "currency": "NGN"})
+		reply(http.StatusOK, map[string]any{"kind": "bill_payment", "resource_id": p.ID, "status": p.FulfillmentStatus, "terminal": p.FulfillmentStatus != "pending",
+			"wallet_id": p.WalletID, "amount": p.Amount, "currency": "NGN"})
 	default:
 		s.serveWallets(r, path, seg, body, reply, refuse)
 	}
 }
 
-func (s *Server) biller(id string) (Biller, bool) {
+func (s *Server) biller(code string) (Biller, bool) {
 	for _, b := range s.billers {
-		if b.ID == id {
+		if b.Code == code {
 			return b, true
 		}
 	}
@@ -530,58 +575,107 @@ func (s *Server) biller(id string) (Biller, bool) {
 var mobile = regexp.MustCompile(`^0[789][01]\d{8}$`)
 
 // customerOf checks a customer: a phone for airtime and data, a known meter
-// or smartcard for the rest.
-func (s *Server) customerOf(b Biller, number string) (Customer, bool) {
-	if b.CustomerField == "phone" {
+// (of the plan's side) or smartcard for the rest.
+func (s *Server) customerOf(b Biller, number, plan string) (Customer, bool) {
+	if b.Category == "airtime" || b.Category == "data" {
 		n := strings.TrimPrefix(strings.TrimPrefix(number, "+234"), "234")
 		if !strings.HasPrefix(n, "0") {
 			n = "0" + n
 		}
 		return Customer{}, mobile.MatchString(n)
 	}
-	c, ok := s.customers[b.ID][number]
+	c, ok := s.customers[b.Code][number]
+	if ok && b.Category == "electricity" && c.MeterType != "" && plan != "" && !strings.HasSuffix(plan, "-"+c.MeterType) {
+		return Customer{}, false
+	}
 	return c, ok
 }
 
+// unknownFields refuses a body with a field iswallet does not take, as
+// iswallet does (a 400 naming them); ok false when it refused.
+func unknownFields(body map[string]any, allowed []string, refuse func(int, string, string)) bool {
+	var bad []string
+	for k := range body {
+		if !slices.Contains(allowed, k) {
+			bad = append(bad, k)
+		}
+	}
+	if len(bad) > 0 {
+		slices.Sort(bad)
+		refuse(http.StatusBadRequest, "VALIDATION_ERROR", "unknown field(s): "+strings.Join(bad, ", "))
+		return false
+	}
+	return true
+}
+
+// planOf is the plan a request names: the only one when it names none; ok
+// false when it refused (PLAN_REQUIRED, or a plan the biller has not).
+func planOf(b Biller, code string, refuse func(int, string, string)) (Plan, bool) {
+	if code == "" {
+		switch len(b.Plans) {
+		case 0:
+			return Plan{}, true
+		case 1:
+			return b.Plans[0], true
+		}
+		codes := make([]string, len(b.Plans))
+		for i, p := range b.Plans {
+			codes[i] = p.Code
+		}
+		refuse(http.StatusBadRequest, "PLAN_REQUIRED", "biller "+b.Code+" has more than one plan; send plan_code: "+strings.Join(codes, ", "))
+		return Plan{}, false
+	}
+	for _, p := range b.Plans {
+		if p.Code == code {
+			return p, true
+		}
+	}
+	refuse(http.StatusBadRequest, "VALIDATION_ERROR", "no plan "+code+" on biller "+b.Code)
+	return Plan{}, false
+}
+
+// unknownCustomer is iswallet's answer for a customer the biller does not
+// know: a 400 with a message and no typed code.
+func unknownCustomer(reply func(int, any)) {
+	reply(http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "customer could not be validated by the biller"}})
+}
+
 func (s *Server) validate(body map[string]any, reply func(int, any), refuse func(int, string, string)) {
-	id, _ := body["biller_id"].(string)
-	number, _ := body["customer"].(string)
-	b, ok := s.biller(id)
+	if !unknownFields(body, []string{"biller_code", "customer_ref", "plan_code", "category", "aggregator_preference"}, refuse) {
+		return
+	}
+	code, _ := body["biller_code"].(string)
+	number, _ := body["customer_ref"].(string)
+	b, ok := s.biller(code)
 	if !ok {
 		refuse(http.StatusNotFound, "BILLER_NOT_FOUND", "no such biller")
 		return
 	}
-	if s.down[id] {
-		refuse(http.StatusServiceUnavailable, "BILLER_UNAVAILABLE", b.Name+" is not available")
+	if s.down[code] {
+		refuse(http.StatusUnprocessableEntity, "BILLER_INACTIVE", "biller "+code+" is not active")
 		return
 	}
-	c, ok := s.customerOf(b, number)
+	pc, _ := body["plan_code"].(string)
+	plan, ok := planOf(b, pc, refuse)
 	if !ok {
-		refuse(http.StatusUnprocessableEntity, "INVALID_CUSTOMER", "the biller does not know that customer")
 		return
 	}
-	mt, _ := body["meter_type"].(string)
-	if b.Category == "electricity" && mt != "" && c.MeterType != "" && mt != c.MeterType {
-		refuse(http.StatusUnprocessableEntity, "INVALID_CUSTOMER", "that meter is "+c.MeterType)
+	c, ok := s.customerOf(b, number, plan.Code)
+	if !ok {
+		unknownCustomer(reply)
 		return
 	}
-	out := map[string]any{"valid": true}
+	cust := map[string]any{"customer_ref": number}
 	if c.Name != "" {
-		out["customer_name"] = c.Name
+		cust["name"] = c.Name
 	}
 	if c.Address != "" {
-		out["address"] = c.Address
+		cust["address"] = c.Address
 	}
-	if c.Product != "" {
-		out["current_product"] = c.Product
+	if c.Plan != "" {
+		cust["current_plan"] = c.Plan
 	}
-	if b.Category == "electricity" {
-		out["min_amount_kobo"] = b.MinKobo
-		if c.MeterType == "postpaid" {
-			out["outstanding_kobo"] = int64(1_250_000)
-		}
-	}
-	reply(http.StatusOK, out)
+	reply(http.StatusOK, map[string]any{"biller_code": code, "plan_code": plan.Code, "customer": cust})
 }
 
 func (s *Server) pay(key string, body map[string]any, reply func(int, any), refuse func(int, string, string)) {
@@ -592,66 +686,76 @@ func (s *Server) pay(key string, body map[string]any, reply func(int, any), refu
 	canon, _ := json.Marshal(body)
 	if p, ok := s.byKey[key]; ok {
 		if p.body != string(canon) {
-			refuse(http.StatusConflict, "DUPLICATE_REFERENCE", "this key was used for another payment")
+			refuse(http.StatusConflict, "IDEMPOTENCY_KEY_REUSED", "this key was used for another payment")
 			return
 		}
-		reply(http.StatusOK, p)
+		code := http.StatusOK
+		if p.FulfillmentStatus == "pending" {
+			code = http.StatusAccepted
+		}
+		reply(code, s.paymentJSON(p))
+		return
+	}
+	if !unknownFields(body, []string{"wallet_id", "biller_code", "customer_ref", "amount", "plan_code", "category", "currency_code", "aggregator_preference"}, refuse) {
 		return
 	}
 	str := func(k string) string { v, _ := body[k].(string); return v }
-	amount, _ := body["amount_kobo"].(float64)
-	b, ok := s.biller(str("biller_id"))
+	amountF, _ := body["amount"].(float64)
+	amount := int64(amountF)
+	b, ok := s.biller(str("biller_code"))
 	switch {
 	case !ok:
 		refuse(http.StatusNotFound, "BILLER_NOT_FOUND", "no such biller")
 		return
 	case str("wallet_id") == "":
-		refuse(http.StatusBadRequest, "INVALID_REQUEST", "wallet_id is required")
+		refuse(http.StatusBadRequest, "VALIDATION_ERROR", "wallet_id is required")
 		return
-	case s.down[b.ID]:
-		refuse(http.StatusServiceUnavailable, "BILLER_UNAVAILABLE", b.Name+" is not available")
+	case s.down[b.Code]:
+		refuse(http.StatusUnprocessableEntity, "BILLER_INACTIVE", "biller "+b.Code+" is not active")
+		return
+	case amount < 100 || amount%100 != 0:
+		refuse(http.StatusBadRequest, "FRACTIONAL_AMOUNT", "amount must be a whole number of naira (divisible by 100)")
 		return
 	}
-	if _, ok := s.customerOf(b, str("customer")); !ok {
-		refuse(http.StatusUnprocessableEntity, "INVALID_CUSTOMER", "the biller does not know that customer")
+	if code := s.refuseBill; code != "" {
+		s.refuseBill = ""
+		status := http.StatusUnprocessableEntity
+		switch code {
+		case "WALLET_NOT_OWNED_BY_CLIENT":
+			status = http.StatusForbidden
+		case "WALLET_NOT_FOUND":
+			status = http.StatusNotFound
+		}
+		refuse(status, code, strings.ToLower(strings.ReplaceAll(code, "_", " ")))
 		return
 	}
-	if b.FixedPrice {
-		i := slices.IndexFunc(b.Products, func(p Product) bool { return p.Code == str("product_code") })
-		if i < 0 {
-			refuse(http.StatusUnprocessableEntity, "PRODUCT_UNAVAILABLE", "no such plan")
-			return
-		}
-		if int64(amount) != b.Products[i].AmountKobo {
-			refuse(http.StatusUnprocessableEntity, "AMOUNT_OUT_OF_RANGE", "the plan's price is "+strconv.FormatInt(b.Products[i].AmountKobo, 10))
-			return
-		}
-	} else if int64(amount) < b.MinKobo || int64(amount) > b.MaxKobo {
-		refuse(http.StatusUnprocessableEntity, "AMOUNT_OUT_OF_RANGE", "outside what the biller sells")
+	plan, ok := planOf(b, str("plan_code"), refuse)
+	if !ok {
+		return
+	}
+	if plan.Amount > 0 && amount != plan.Amount {
+		refuse(http.StatusBadRequest, "VALIDATION_ERROR", "amount must be "+strconv.FormatInt(plan.Amount, 10)+" for plan "+plan.Code)
+		return
+	}
+	if _, ok := s.customerOf(b, str("customer_ref"), plan.Code); !ok {
+		unknownCustomer(reply)
 		return
 	}
 	wallet := str("wallet_id")
-	if s.balanceLocked(wallet) < int64(amount)+b.FeeKobo {
+	if s.balanceLocked(wallet) < amount+b.FeeKobo {
 		refuse(http.StatusUnprocessableEntity, "INSUFFICIENT_FUNDS", "the wallet's balance is too low")
 		return
 	}
-	s.balances[wallet] = s.balanceLocked(wallet) - int64(amount) - b.FeeKobo
-	mt := str("meter_type")
-	if b.Category == "electricity" && mt == "" {
-		mt = s.customers[b.ID][str("customer")].MeterType
-	}
-	p := &Payment{ID: fmt.Sprintf("bp_%04d", len(s.payments)+1), Reference: key, WalletID: wallet, BillerID: b.ID, Customer: str("customer"),
-		ProductCode: str("product_code"), MeterType: mt, AmountKobo: int64(amount), FeeKobo: b.FeeKobo, Status: "pending", key: key, body: string(canon)}
-	if b.Category != "electricity" {
-		p.MeterType = ""
-	}
+	s.balances[wallet] = s.balanceLocked(wallet) - amount - b.FeeKobo
+	p := &Payment{ID: fmt.Sprintf("bp_%04d", len(s.payments)+1), WalletID: wallet, BillerCode: b.Code, CustomerRef: str("customer_ref"),
+		PlanCode: plan.Code, Amount: amount, FeeKobo: b.FeeKobo, PaymentStatus: "success", FulfillmentStatus: "pending", Key: key, body: string(canon)}
 	s.payments[p.ID], s.byKey[key] = p, p
 	code := http.StatusAccepted
 	if s.outcome == Successful {
-		s.succeedLocked(p)
-		code = http.StatusCreated
+		s.deliverLocked(p)
+		code = http.StatusOK
 	}
-	reply(code, p)
+	reply(code, s.paymentJSON(p))
 }
 
 // serveWallets is the rest of iswallet a business's Taskiem wallet needs.
@@ -673,7 +777,7 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 		ref, _ := body["reference"].(string)
 		a, ok := s.accounts[ref]
 		if !ok {
-			a = map[string]any{"account_number": fmt.Sprintf("88%08d", len(s.accounts)+1), "bank_name": "Wema Bank", "account_name": body["account_name"],
+			a = map[string]any{"account_number": fmt.Sprintf("88%08d", (s.AccountBase+len(s.accounts)+1)%100_000_000), "bank_name": "Wema Bank", "account_name": body["account_name"],
 				"reference": ref, "status": "active"}
 			s.accounts[ref] = a
 		}

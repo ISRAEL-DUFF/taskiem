@@ -20,6 +20,7 @@ import 'package:taskiem/chat/discover_settings.dart';
 import 'package:taskiem/chat/door.dart' show yourOrderStatus;
 import 'package:taskiem/chat/words.dart' show listTime;
 import 'package:taskiem/chat/your_orders.dart';
+import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
@@ -28,7 +29,7 @@ import 'package:taskiem/chat/shop.dart' show ShopBag;
 
 import 'my_chats_test.dart' show Api, answer, at, chat, conversation, drain, openChat, phone, press, settle, typeIn;
 import 'support.dart' show loadFonts;
-import 'you_stage3_test.dart' show address, openYou, order, result, you;
+import 'you_stage3_test.dart' show address, openYou, order, result, typeArea, you;
 
 Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
 
@@ -149,12 +150,10 @@ void main() {
         findsOneWidget,
       );
       await press(t, find.bySemanticsLabel('Filters: all categories'));
-      await press(t, find.text('Food and drinks'));
+      await press(t, find.text('Food and drinks').last);
       await press(t, find.text('Show businesses'));
       await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'jollof');
-      await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');
-      await settle(t);
-      await settle(t);
+      await typeArea(t, 'Yaba');
       expect(
         find.text('No business found for “jollof” in Food and drinks in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'),
         findsOneWidget,
@@ -215,8 +214,9 @@ void main() {
       expect(find.text('This business is not in Discover any more.'), findsOneWidget);
       await press(t, find.text('Back to Discover').last);
       await press(t, find.text('Bola Stores'));
-      expect(find.text('Closed now'), findsOneWidget);
-      expect(find.text('Closed now. Opens tomorrow at 09:00'), findsOneWidget);
+      // The state in one line under the name (no week to open: no hours row).
+      expect(find.text('Closed · Opens tomorrow 09:00', findRichText: true), findsOneWidget);
+      expect(find.text('Opening hours'), findsNothing);
       expect(find.text('Bola Stores is not taking chats in Taskiem right now. You can still visit their page.'), findsOneWidget);
       await press(t, find.text('Visit their page'));
       expect(opened, [Uri.parse('https://bola.taskiem.page')]);
@@ -418,15 +418,24 @@ void main() {
       await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
     }
 
+    // The area from its picker, with its fee.
+    Future<void> pickArea(WidgetTester t) async {
+      await press(t, find.text('Choose an area'));
+      expect(find.text('₦500'), findsOneWidget);
+      await press(t, find.text('Yaba'));
+    }
+
     testWidgets('a typed address saved: named Home, its zone as its area, kept to 200', (t) async {
       phone(t);
       final api = shop();
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
-      await press(t, find.text('Save this address'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
+      await press(t, find.byType(TkSwitch));
       expect(find.text('Name it'), findsOneWidget);
       await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
+      await press(t, find.text('Use this address'));
       await press(t, find.textContaining('Place order'));
       expect(api.body(api.sent('POST', '/v1/me/addresses').single), {'label': 'Home', 'line': '7 Allen Avenue, Ikeja', 'area': 'Yaba'});
       await drain(t);
@@ -437,11 +446,16 @@ void main() {
       final api = shop();
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
       await typeIn(t, field('Address'), 'x' * 250);
-      await press(t, find.text('Save this address'));
-      await press(t, find.textContaining('Place order'));
-      expect(find.text('To save it, keep the address to 200 letters.'), findsOneWidget);
+      await press(t, find.byType(TkSwitch));
+      // The box says it is over, and Use this address waits until it is
+      // not (a sheet's Save waits while any long box is over: voice.md §31).
+      expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget);
+      await t.tap(find.text('Use this address'), warnIfMissed: false);
+      await t.pump();
+      expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget, reason: 'the sheet stays');
       expect(api.sent('POST', '/v1/me/chats/c1/orders'), isEmpty);
       await drain(t);
     });
@@ -451,7 +465,9 @@ void main() {
       final api = shop(saved: [for (var i = 0; i < 20; i++) address('a$i', 'Place $i', def: i == 0)]);
       await openChat(t, api);
       await toCheck(t);
+      await press(t, find.text('Change'));
       await press(t, find.text('Another address'));
+      expect(find.text('Address'), findsOneWidget);
       expect(find.text('Save this address'), findsNothing);
       await drain(t);
     });
@@ -462,8 +478,10 @@ void main() {
       final api = shop(late: late.future);
       await openChat(t, api);
       await toCheck(t);
-      await press(t, find.text('Yaba · ₦500'));
+      await pickArea(t);
+      await press(t, find.text('Add your delivery address'));
       await typeIn(t, field('Address'), '7 Allen Avenue, Ikeja');
+      await press(t, find.text('Use this address'));
       late.complete({'addresses': [address('a1', 'Home', def: true)]});
       await settle(t);
       await press(t, find.textContaining('Place order'));

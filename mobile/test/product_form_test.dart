@@ -170,6 +170,28 @@ void main() {
     expect(r.said.single, 'New product: Garri, ₦32,000 a bag');
   });
 
+  testWidgets('a count emptied and still being typed in: Save shows the number it keeps, and saves that', (t) async {
+    final r = await open(t, (chats, said) => ProductAdd(auth: chats.auth, onSaved: said.add));
+    await t.enterText(find.byType(EditableText).first, 'Garri');
+    await t.tap(find.bySemanticsLabel('Grains · 2'));
+    await t.pump();
+    await t.enterText(find.bySemanticsLabel(RegExp('^Price in naira')), '32,000');
+    await t.enterText(find.byType(EditableText).at(3), 'bag');
+    final count = find.descendant(of: find.byType(TkStepper), matching: find.byType(EditableText));
+    await t.enterText(count, '3');
+    await t.pump();
+    await t.enterText(count, '');
+    await t.pump();
+    expect(t.widget<EditableText>(count).focusNode.hasFocus, isTrue);
+    await t.tap(find.bySemanticsLabel('Add product'));
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump();
+    }
+    expect(r.sent.single, contains('"quantity":3'));
+    expect(t.widget<EditableText>(count).controller.text, '3', reason: 'what is saved is shown');
+  });
+
   testWidgets('someone who may only look: no Save, said why', (t) async {
     await open(t, (chats, said) => ProductForm(auth: chats.auth, item: rice, onSaved: said.add, canEdit: false));
     expect(find.text('You can see this. Changing it needs someone who may edit it.'), findsOneWidget);

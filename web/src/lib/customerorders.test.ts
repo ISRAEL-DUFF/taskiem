@@ -13,6 +13,10 @@ import {
   priceKobo,
   priceProblem,
   askedFor,
+  saidWords,
+  sentState,
+  confirmBody,
+  draftPickup,
 } from "./customerorders";
 
 const draft = (o: Partial<OrderDraft>): OrderDraft => ({
@@ -33,6 +37,31 @@ const draft = (o: Partial<OrderDraft>): OrderDraft => ({
 });
 
 describe("customer orders", () => {
+  it("says an order sent to confirm, and one changed since it was sent", () => {
+    const sent = draft({ status: "asked", to_confirm: true, ready: true });
+    expect(sentState(sent, "Bola")).toEqual({
+      kind: "sent",
+      words: "Sent to Bola. Their yes confirms it",
+    });
+    expect(orderPill(sent).word).toBe("Waiting for them");
+    const changed = { ...sent, changed_since_sent: true };
+    expect(sentState(changed, "Bola")).toEqual({
+      kind: "changed",
+      words: "Changed since you sent it",
+    });
+    expect(orderPill(changed)).toEqual({ word: "Changed", tone: "warn" });
+    // Questions asked, or not asked at all: neither.
+    expect(sentState(draft({ status: "asked", questions: 1 }))).toBeUndefined();
+    expect(sentState(draft({ ready: true, to_confirm: true }))).toBeUndefined();
+  });
+
+  it("labels the note as one that goes to them", () => {
+    expect(saidWords(draft({ when: "Friday", note: "Ring at the gate" }))).toBe(
+      "Friday · Note to them: Ring at the gate",
+    );
+    expect(saidWords(draft({}))).toBe("");
+  });
+
   it("finds the one being worked on, and the last confirmed", () => {
     const list = [
       draft({ id: "a", status: "confirmed" }),
@@ -141,5 +170,42 @@ describe("customer orders", () => {
     expect(lineNote({ item_id: "1", out: true, left: 0 })).toBe(
       "Out of stock.",
     );
+  });
+
+  it("words a one-off line, which has no item", () => {
+    const own = {
+      name: "Crate packaging",
+      quantity: 2,
+      price_kobo: 150000,
+      own: true,
+    };
+    expect(lineWords(own)).toBe("2 × Crate packaging");
+    expect(lineKobo(own)).toBe(300000);
+    expect(lineNote(own)).toBe("");
+  });
+});
+
+describe("Pick up from on an order from a chat", () => {
+  const d = (over: Partial<OrderDraft> = {}) =>
+    ({ id: "d1", chat_id: "c1", status: "open", lines: [], delivery_kobo: 0, items_kobo: 0, total_kobo: 0, questions: 0, ready: true, version: 4, by_reader: false, created_at: "", updated_at: "", ...over }) as OrderDraft;
+  const SHOPS = [
+    { id: "p1", name: "Ikeja kitchen", address: "12 Allen Avenue" },
+    { id: "p2", name: "Lekki shop" },
+  ];
+  it("is asked for a pickup with two or more shops, and needed before Confirm", () => {
+    expect(draftPickup(d({ fulfilment: "pickup" }), { pickup_places: SHOPS })).toEqual({ choices: SHOPS, chosen: undefined, missing: true });
+    expect(draftPickup(d({ fulfilment: "pickup", pickup_place_id: "p2" }), { pickup_places: SHOPS })).toEqual({ choices: SHOPS, chosen: SHOPS[1], missing: false });
+    // A shop no longer one of them: to choose again.
+    expect(draftPickup(d({ fulfilment: "pickup", pickup_place_id: "gone" }), { pickup_places: SHOPS }).missing).toBe(true);
+  });
+  it("is not asked for a delivery, or with one shop", () => {
+    expect(draftPickup(d({ fulfilment: "delivery" }), { pickup_places: SHOPS })).toEqual({ choices: [], chosen: undefined, missing: false });
+    expect(draftPickup(d({ fulfilment: "pickup" }), { pickup_places: SHOPS.slice(0, 1) }).missing).toBe(false);
+    expect(draftPickup(d({ fulfilment: "pickup" }), {}).missing).toBe(false);
+  });
+  it("Confirm sends the version, and the shop chosen", () => {
+    expect(confirmBody(d({ fulfilment: "pickup", pickup_place_id: "p1" }), { pickup_places: SHOPS })).toEqual({ version: 4, pickup_place_id: "p1" });
+    expect(confirmBody(d({ fulfilment: "pickup" }), { pickup_places: SHOPS })).toEqual({ version: 4 });
+    expect(confirmBody(d({ fulfilment: "delivery", pickup_place_id: "p1" }), { pickup_places: SHOPS })).toEqual({ version: 4 });
   });
 });

@@ -36,6 +36,8 @@ type oneView struct {
 	Small, Large          string
 	Secure                bool
 	SoldOut               bool
+	// SoldOutToday: sold out for today alone (back tomorrow).
+	SoldOutToday bool
 }
 
 // packagesView is the packages field as the page draws it.
@@ -84,8 +86,8 @@ func findItem(items []storefront.Item, id string) (storefront.Item, bool) {
 
 // oneItemView is the product at the top of a form that sells it.
 func oneItemView(it storefront.Item, secure bool) *oneView {
-	o := &oneView{ID: it.ID, Name: clipRunes(it.Name, nameMaxRunes), Line: clipRunes(firstLine(it.Description), itemLineMax), Small: it.Photo["320"], Large: it.Photo["800"],
-		Secure: secure, SoldOut: !it.Available || it.SoldOut()}
+	o := &oneView{ID: it.ID, Name: clipRunes(it.Name, nameMaxRunes), Line: clipRunes(firstLine(it.Description), itemLineMax), Small: it.Photo.Near(320), Large: it.Photo.Near(800),
+		Secure: secure, SoldOut: !it.Available || it.SoldOut(), SoldOutToday: it.Available && it.SoldOutToday}
 	if o.Large == "" {
 		o.Large = o.Small
 	}
@@ -291,6 +293,9 @@ func (f *formData) packageLines(v url.Values, items []storefront.Item, sub *stor
 			add(z, qty)
 		}
 	} else {
+		if it.SoldOutToday {
+			return it.Name + " is sold out today."
+		}
 		if it.SoldOut() || it.Variants > 0 {
 			return it.Name + " is sold out."
 		}

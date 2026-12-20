@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { get, post, type AuthField, type ConnectorInfo } from "../api";
 import { keyProblem, modesOf, splitFields, type ConnectionWebhook } from "../lib/connections";
-import { ErrorBox, Field, Skeleton, useAction } from "../ui";
+import { ErrorBox, Field, Skeleton, useAction, PasswordInput } from "../ui";
 import { MadeWebhooks } from "./MadeWebhooks";
 
 interface LinkView {
@@ -119,17 +119,30 @@ export function ConnectPage() {
           }
         />
       ) : (
-        <input
-          type={f.secret ? "password" : "text"}
-          autoComplete="off"
-          spellCheck={false}
-          value={creds[f.key] ?? ""}
-          required={f.required !== false}
-          aria-invalid={!!problems[f.key]}
-          onChange={(e) =>
-            setCreds({ ...creds, [f.key]: e.target.value.trim() })
-          }
-        />
+        f.secret ? (
+          <PasswordInput
+            what={/password/i.test(f.label) ? "password" : "key"}
+            autoComplete="off"
+            value={creds[f.key] ?? ""}
+            required={f.required !== false}
+            aria-invalid={!!problems[f.key]}
+            onChange={(e) =>
+              setCreds({ ...creds, [f.key]: e.target.value.trim() })
+            }
+          />
+        ) : (
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={creds[f.key] ?? ""}
+            required={f.required !== false}
+            aria-invalid={!!problems[f.key]}
+            onChange={(e) =>
+              setCreds({ ...creds, [f.key]: e.target.value.trim() })
+            }
+          />
+        )
       )}
     </Field>
   );

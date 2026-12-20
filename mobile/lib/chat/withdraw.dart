@@ -693,7 +693,7 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
             children: [
               choice('off', 'b-x', 'Off', 'I withdraw when I choose'),
               choice('weekly', 'b-calendar', 'Every week', 'On a day, at a time'),
-              choice('above', 'b-bars', 'Above an amount', 'When it holds more than it, checked hourly'),
+              choice('above', 'b-bars', 'Above an amount', 'Over an amount, checked hourly'),
             ],
           ),
           if (_mode == 'weekly')

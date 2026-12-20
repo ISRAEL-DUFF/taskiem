@@ -156,6 +156,11 @@ func loadPublicConfig() (config, error) {
 	if c.Mail, err = mailConfigFromEnv(); err != nil {
 		return c, err
 	}
+	// The speech service, for the family page's Ask by voice: the public
+	// host's one key beyond its own (docs/spec/voice.md §36).
+	if c.Languages, err = languagesConfig(); err != nil {
+		return c, err
+	}
 	if c.Public.DSN == "" {
 		return c, errors.New("TASKIEM_PUBLIC_DATABASE_URL (or TASKIEM_DATABASE_URL) is required")
 	}
@@ -197,14 +202,22 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool, cfg.Public.WALanguage), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool),
+	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool, cfg.Public.WALanguage), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool), Pickups: publicweb.DBPickupPlaces(pool),
 		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool),
 		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Booking: publicweb.DBBookingStatus(pool),
 		Change: publicweb.DBChange(pool), PriceChange: publicweb.DBPriceChange(pool),
-		Forms: publicweb.DBForms(pool), Invoices: publicweb.DBInvoices(pool), InvoicePay: publicweb.DBInvoicePay{Pool: pool}, Customers: publicweb.DBCustomers(pool), CustomerPay: publicweb.DBCustomerPay{Pool: pool}, OrderPay: publicweb.DBOrderPay{Pool: pool}, OrderRate: publicweb.DBOrderRate{Pool: pool}, Receipts: publicweb.DBReceipts(pool), ReportCards: publicweb.DBReportCards(pool), Families: publicweb.DBFamilies{Pool: pool}, Reach: publicweb.DBReach(pool), Keeps: publicweb.DBKeeps(pool), FormHost: cfg.Public.FormHost, AppURL: cfg.Public.AppURL,
+		Forms: publicweb.DBForms(pool), Invoices: publicweb.DBInvoices(pool), InvoicePay: publicweb.DBInvoicePay{Pool: pool}, Customers: publicweb.DBCustomers(pool), CustomerPay: publicweb.DBCustomerPay{Pool: pool}, OrderPay: publicweb.DBOrderPay{Pool: pool}, OrderRate: publicweb.DBOrderRate{Pool: pool}, Receipts: publicweb.DBReceipts(pool), ReportCards: publicweb.DBReportCards(pool), Families: publicweb.DBFamilies{Pool: pool}, OrdersLinks: publicweb.DBOrdersLinks{Pool: pool}, Reach: publicweb.DBReach(pool), Keeps: publicweb.DBKeeps(pool), FormHost: cfg.Public.FormHost, AppURL: cfg.Public.AppURL,
 		Logger: log.With("server", "public"), TrustProxy: cfg.TrustProxy}
 	if len(cfg.Public.Domains) > 0 {
 		srv.PreviewDomain = cfg.Public.Domains[0]
+	}
+	// A family page's questions are checked and counted by one function
+	// of the public role; one asked by voice is put in words here, by the
+	// same speech service as the API's, and not kept (docs/spec/voice.md
+	// §36). With no service, the page offers only the typed box.
+	srv.FamilyVoice = publicweb.DBFamilyVoices{Pool: pool}
+	if v := cfg.Languages.Voice; v.Provider != "" {
+		srv.Speech = speechProvider(v, log)
 	}
 	if k := cfg.Public.Key; k != nil {
 		if srv.FormKey, err = storefront.FormKey(k); err != nil {

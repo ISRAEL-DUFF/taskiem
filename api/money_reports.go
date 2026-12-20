@@ -26,6 +26,7 @@ func (s *Server) moneyReportRoutes(r chi.Router) {
 	r.With(read).Get("/money/summary", s.moneySummary)
 	r.With(read).Get("/money/spending", s.moneySpending)
 	r.With(read).Get("/money/exports/{kind}", s.moneyExport)
+	s.moneyAccountantRoutes(r) // money_accountant.go
 }
 
 // period reads ?from= and ?to= (Lagos days, to inclusive), or ?month=

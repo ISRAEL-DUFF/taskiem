@@ -115,6 +115,10 @@ type Line struct {
 	Left *int64 `json:"left,omitempty"`
 	// Ask is the question this line waits on.
 	Ask *Question `json:"ask,omitempty"`
+	// Own: a one-off line staff put on this order only (a thing not in
+	// the catalogue): its name, price and how many, with no item. It is
+	// never added to the business's products.
+	Own bool `json:"own,omitempty"`
 }
 
 // Question kinds.
@@ -148,6 +152,12 @@ func (d Draft) Complete() bool {
 		return false
 	}
 	for _, l := range d.Lines {
+		if l.Own {
+			if l.Name == "" || l.Quantity < 1 || l.PriceKobo < 1 {
+				return false
+			}
+			continue
+		}
 		if l.Ask != nil || l.ItemID == "" || l.Quantity < 1 || l.NoPrice {
 			return false
 		}
@@ -155,11 +165,11 @@ func (d Draft) Complete() bool {
 	return true
 }
 
-// Total is what the lines that are items come to.
+// Total is what the lines that are items, and one-off lines, come to.
 func (d Draft) Total() int64 {
 	var t int64
 	for _, l := range d.Lines {
-		if l.ItemID != "" && l.Quantity > 0 {
+		if (l.ItemID != "" || l.Own) && l.Quantity > 0 {
 			t += l.PriceKobo * l.Quantity
 		}
 	}

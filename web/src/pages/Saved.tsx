@@ -49,6 +49,7 @@ import {
   type SavedThing,
 } from "../lib/saved";
 import { SavedRuns } from "./SavedRuns";
+import { VoiceTextarea } from "../voiceType";
 import { GroupOfferSheet, MakeSmartSheet, offerNameBack, SmartSheet } from "./SavedSmart";
 import { toast } from "../toast";
 
@@ -809,7 +810,7 @@ export function ThingSheet({
         {fields.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint}>
             {f.long ? (
-              <textarea value={String(d[f.key] ?? "")} rows={6} maxLength={4000} onChange={(e) => setD((cur) => ({ ...cur, [f.key]: e.target.value }))} />
+              <VoiceTextarea value={String(d[f.key] ?? "")} rows={6} maxLength={4000} onChange={(e) => setD((cur) => ({ ...cur, [f.key]: e.target.value }))} />
             ) : (
               <input
                 value={String(d[f.key] ?? "")}

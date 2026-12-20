@@ -22,6 +22,7 @@ import 'purchases_page.dart' show SuppliersPage;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'stock_page.dart' show StockPage;
 import 'tools.dart';
+import 'products_page.dart' show ProductsPage;
 import 'tools_panel.dart';
 import 'table_tool.dart' show TablesPage;
 import 'trade_orders_page.dart' show TradeOrdersPage;
@@ -31,7 +32,8 @@ import '../kit/mobile.dart' show TkRoute;
 /// app has it as a screen; the rest say they are coming.
 void openToolPage(BuildContext context, Tool tool, Auth auth) {
   final Widget? page = switch (tool.key) {
-    'products' || 'stock' || 'sell' || 'handover' => StockPage(auth: auth),
+    'products' => ProductsPage(auth: auth),
+    'stock' || 'sell' || 'handover' => StockPage(auth: auth),
     'services' => BookingsPage(auth: auth),
     'prices' => PriceListsPage(auth: auth),
     'orders' => TradeOrdersPage(auth: auth),

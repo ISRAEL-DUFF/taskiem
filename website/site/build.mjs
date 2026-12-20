@@ -26,7 +26,21 @@ const arg = (name) => {
 };
 const whatsapp = arg("whatsapp").replace(/[^0-9]/g, "");
 const app = arg("app").replace(/\/$/, "");
-const email = arg("email").trim();
+// The company behind Taskiem (Taskiem is the product's name), exactly as on its
+// registration and on Meta's business verification: the name in capitals, the
+// RC number, the address as spelt there ("Cres"), and the one phone number
+// registered with Meta. The site shows no other phone number. Shown as text in
+// the footer and on the contact page; each is left off while empty.
+const COMPANY = {
+  name: "ISPEND DIGITAL SERVICES LIMITED",
+  rc: "RC 9602954",
+  address: "Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria",
+  phone: "+234 813 564 5485",
+  email: "taskiemautomation@gmail.com",
+};
+const email = (COMPANY.email || arg("email")).trim();
+const tel = COMPANY.phone.replace(/[^0-9+]/g, "").replace(/^0/, "+234");
+const legalName = COMPANY.rc ? `${COMPANY.name} (${COMPANY.rc})` : COMPANY.name;
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
 // Where the buttons go. Without a WhatsApp number the chat buttons lead to
@@ -51,7 +65,7 @@ const svg = async (f) => (await readFile(path.join(brand, f), "utf8")).trim();
 const MARK = await svg("mark.svg"), MARKREV = await svg("mark-reversed.svg"), WORD = await svg("wordmark.svg"), WORDREV = await svg("wordmark-reversed.svg");
 
 // ---------- shared parts ----------
-const NAV = [["What it does", "/#control"], ["Inventory", "/inventory"], ["Trade", "/#trade"], ["Your page", "/storefront"], ["Schools", "/schools"], ["Pricing", "/pricing"]];
+const NAV = [["What it does", "/#control"], ["Voice", "/#voice"], ["Inventory", "/inventory"], ["E-commerce", "/ecommerce"], ["Trade", "/#trade"], ["Your page", "/storefront"], ["Schools", "/schools"], ["Pricing", "/pricing"]];
 const header = (current) => `<header class="top">
   <div class="wrap">
     <div class="bar">
@@ -77,14 +91,18 @@ const footer = `<footer class="foot">
         <p>Business workflow automation Nigerian businesses can trust with their money, from the corner shop to the regulated lender.</p>
       </div>
       <nav class="foot-cols" aria-label="Footer">
-        <div><p class="label">Product</p><a href="/#control">What it does</a><a href="/#trade">Trade</a><a href="/storefront">Your page</a><a href="/pricing">Pricing</a></div>
-        <div><p class="label">Features</p><a href="/inventory">Inventory</a><a href="/security">Security</a><a href="/tables">Your records</a><a href="/schools">Schools</a></div>
+        <div><p class="label">Product</p><a href="/#control">What it does</a><a href="/#voice">Voice</a><a href="/#pay">Pay and bills</a><a href="/#you">For you</a><a href="/#trade">Trade</a><a href="/storefront">Your page</a><a href="/pricing">Pricing</a></div>
+        <div><p class="label">Features</p><a href="/inventory">Inventory</a><a href="/ecommerce">E-commerce</a><a href="/security">Security</a><a href="/tables">Your records</a><a href="/schools">Schools</a></div>
         <div><p class="label">Company</p><a href="/partners">For fintechs</a><a href="/about">About</a><a href="/contact">Contact</a>${legal}</div>
       </nav>
     </div>
+    <div class="foot-co">
+      <p><b>${COMPANY.name}</b>${COMPANY.rc ? ` · ${COMPANY.rc}` : ""}</p>
+      ${[COMPANY.address && `<p>${esc(COMPANY.address)}</p>`, (email || tel) && `<p>${[email && `<a href="mailto:${esc(email)}">${esc(email)}</a>`, tel && `<a href="tel:${tel}">${esc(COMPANY.phone)}</a>`].filter(Boolean).join(" · ")}</p>`].filter(Boolean).join("\n      ")}
+    </div>
     <div class="foot-bottom">
-      <p>Built by the team behind Xenibase.</p>
-      <p>© ${new Date().getFullYear()} Taskiem</p>
+      <p>Taskiem is a product of ${legalName}</p>
+      <p>© ${new Date().getFullYear()} ${COMPANY.name}</p>
     </div>
   </div>
 </footer>`;
@@ -121,9 +139,11 @@ const logos = order.filter(([id]) => has(id))
 
 // ---------- the contact page's ways in ----------
 const ways = [
-  whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>+${whatsapp}</span><em>Chat with Taskiem →</em></a>`,
+  whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>Message Taskiem</span><em>Chat with Taskiem →</em></a>`,
+  tel && `<a class="way" href="tel:${tel}"><span class="way-ic">☎</span><b>Phone</b><span>${esc(COMPANY.phone)}</span><em>Call us →</em></a>`,
   email && `<a class="way" href="mailto:${esc(email)}"><span class="way-ic">@</span><b>Email</b><span>${esc(email)}</span><em>Write to us →</em></a>`,
   app && `<a class="way" href="${signup}"><span class="way-ic">↗</span><b>Start on the web</b><span>${esc(app.replace(/^https?:\/\//, ""))}</span><em>Open the app →</em></a>`,
+  COMPANY.address && `<div class="way"><span class="way-ic">⌂</span><b>Office</b><span>${esc(COMPANY.address)}</span><em>${legalName}</em></div>`,
 ].filter(Boolean).join("\n") || `<p class="way-none">Taskiem's WhatsApp number and email go here once they are switched on. In the meantime, use the form.</p>`;
 
 // ---------- pages ----------
@@ -147,7 +167,7 @@ const page = (meta, own, body) => `<!doctype html>
 <link rel="apple-touch-icon" href="/img/avatar.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 ${own}
 </head>

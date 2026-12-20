@@ -9,3 +9,5 @@ If you already have a website, your page (catalogue, orders and bookings) can sh
 3. When they say it is done, press **Check now**.
 
 If the proof goes missing for over a day, your page stops showing on the website and Taskiem tells you on WhatsApp or Telegram.
+
+Until a website is proven, the code for a form is not shown: you see **First prove your website is yours** instead. If the code is put on a website that is not proven (or on `www.` when you proved the address without it), visitors see "This form can't show here yet" with a link that opens the form in a new tab, and the note says which website to prove.

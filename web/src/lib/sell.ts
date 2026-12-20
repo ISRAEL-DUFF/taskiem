@@ -39,6 +39,8 @@ export interface Sellable {
 
 /** One order form's code for a website (GET /v1/storefront/embed). */
 export interface ActionEmbed {
+  /** The verified websites, the only ones the code shows on. */
+  sites: string[];
   action_id: string;
   label: string;
   on: boolean;

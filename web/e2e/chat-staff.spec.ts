@@ -126,7 +126,8 @@ test("a cashier's tools are Sell, Stock, Orders, Tasks, Customers and clocking i
   await sheet.getByRole("button", { name: "Record the sale" }).click();
   await expect(sheet).toHaveCount(0, { timeout: 5000 });
   const sale = sent.find((x) => x.path === "/v1/stock/sales");
-  expect(sale?.body).toEqual({ lines: [{ item_id: "s1", quantity: 2 }, { item_id: "s2", quantity: 1 }], paid_how: "pos" });
+  // From the Taskiem chat: the sale stays there as its card.
+  expect(sale?.body).toEqual({ lines: [{ item_id: "s1", quantity: 2 }, { item_id: "s2", quantity: 1 }], paid_how: "pos", in_chat: true });
   expect(sale?.key).toBeTruthy();
 });
 

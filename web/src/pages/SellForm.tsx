@@ -387,12 +387,12 @@ export function ActionEmbedCode({
   return (
     <div className="sell-embed">
       <ErrorBox error={code.error} />
-      {c && (
+      {c && c.sites.length === 0 && <ProveWebsiteFirst />}
+      {c && c.sites.length > 0 && (
         <>
           <p className="hint">
-            Put this where the form goes on your website. It works on the
-            websites you proved are yours (On your website, under Page), and
-            grows with the form.
+            Put this where the form goes on {sitesWords(c.sites)}. It grows with
+            the form. Any other website shows a note instead of the form.
           </p>
           <pre className="embed-code">{both}</pre>
           <Copy text={both} label={`Copy the code for ${label}`} />
@@ -404,6 +404,33 @@ export function ActionEmbedCode({
           <Copy text={c.plain} label={`Copy the plain frame for ${label}`} />
         </>
       )}
+    </div>
+  );
+}
+
+/** A website's address without https://. */
+export function siteWords(origin: string): string {
+  return origin.replace(/^https:\/\//, "");
+}
+
+/** The verified websites in words: "adakitchen.ng" or "a.ng or b.ng". */
+export function sitesWords(sites: string[]): string {
+  const w = sites.map(siteWords);
+  return w.length <= 1
+    ? w.join("")
+    : `${w.slice(0, -1).join(", ")} or ${w[w.length - 1]}`;
+}
+
+/** What shows instead of embed code while no website is proven: every
+ * website refuses the form until one is (docs/embed-sites.md). */
+export function ProveWebsiteFirst() {
+  return (
+    <div className="notice" role="status">
+      <strong>First prove your website is yours.</strong> The form shows only on
+      a website you have proved is yours, so a copy elsewhere cannot pass for
+      you. Add it under{" "}
+      <Link to="/storefront#on-your-website">On your website</Link>, publish the
+      proof it shows, and the code appears here.
     </div>
   );
 }

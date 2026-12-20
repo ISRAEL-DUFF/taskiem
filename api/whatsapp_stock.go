@@ -422,7 +422,12 @@ func (s *Server) stockSay(ctx context.Context, c *chat, it stock.Item) error {
 	if len(last) == 1 {
 		msg += "\n" + c.t("wa.stock.last", "what", stockWhat(c, it, last[0]), "when", stockWhen(last[0]))
 	}
-	return c.say(ctx, s, msg)
+	if err := c.say(ctx, s, msg); err != nil {
+		return err
+	}
+	// In the Taskiem chat, Reorder under it (chat_stock_cards.go).
+	s.sayReorderCard(ctx, c, it)
+	return nil
 }
 
 // stockWhat says a movement in a few words: "sold 2 bags", "order
@@ -492,7 +497,12 @@ func (s *Server) waStockLow(ctx context.Context, c *chat) error {
 		lines = append(lines, c.t("wa.stock.low_line", "name", whatsapp.SafeText(it.Name), "count", whatsapp.SafeText(it.Quantity(*it.Stock)),
 			"level", strconv.FormatInt(*it.Reorder, 10), "suggest", whatsapp.SafeText(it.Quantity(it.Suggest()))))
 	}
-	return c.say(ctx, s, strings.Join(lines, "\n"))
+	if err := c.say(ctx, s, strings.Join(lines, "\n")); err != nil {
+		return err
+	}
+	// In the Taskiem chat, the grouped card under it (chat_stock_cards.go).
+	s.sayLowStockCard(ctx, c, items)
+	return nil
 }
 
 // waStockAdd answers "add 50 cartons of Indomie at 8,500": an item added,
@@ -931,6 +941,9 @@ func (s *Server) waStockApply(ctx context.Context, c *chat) error {
 		if err != nil {
 			return s.stockChatFail(ctx, c, err)
 		}
+		if c.made != nil {
+			c.made("stock", m.ID)
+		}
 		msg = stockDone(c, sh, m)
 	case "stock_adjust":
 		d := in.Change
@@ -938,6 +951,9 @@ func (s *Server) waStockApply(ctx context.Context, c *chat) error {
 			Actor: c.p.Actor(), Key: key}, audit)
 		if err != nil {
 			return s.stockChatFail(ctx, c, err)
+		}
+		if c.made != nil {
+			c.made("stock", m.ID)
 		}
 		msg = stockDone(c, sh, m)
 	}
@@ -984,12 +1000,15 @@ func (s *Server) stockChatFail(ctx context.Context, c *chat, err error) error {
 func (s *Server) shopCountItem(ctx context.Context, c *chat, sf storefront.Storefront) error {
 	sh := c.data.Shop
 	n := *sh.Stock
-	_, err := s.stockMove(s.waTablesCtx(ctx, c), c.tenant.ID, stock.Move{ItemID: sh.Row, Item: sh.Name, Reason: stock.Count, SetTo: &n,
+	m, err := s.stockMove(s.waTablesCtx(ctx, c), c.tenant.ID, stock.Move{ItemID: sh.Row, Item: sh.Name, Reason: stock.Count, SetTo: &n,
 		Actor: c.p.Actor(), Key: "wa-" + sh.Nonce}, func(tx pgx.Tx, action, target string, detail map[string]any) error {
 		return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 	})
 	if err != nil {
 		return s.stockChatFail(ctx, c, err)
+	}
+	if c.made != nil {
+		c.made("stock", m.ID)
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
@@ -1074,14 +1093,15 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 		if s.Invoices == nil || !c.p.Can(PermInvoiceManage) {
 			return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 		}
-		found, err := s.waFindDebtor(ctx, c, customer)
+		found, _, err := s.waFindDebtor(ctx, c, customer)
 		if err != nil {
 			return err
 		}
 		switch {
+		// One found, however near: the sale's read-back names them.
 		case len(found) == 1:
 			customerKey, customerID, customer = found[0].Ref(), found[0].CustomerID, found[0].Name
-		case len(found) > 1:
+		case len(found) > 0:
 			list, err := s.pickList(ctx, c, found, false)
 			if err != nil {
 				return err
@@ -1404,6 +1424,9 @@ func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 			return c.say(ctx, s, c.t("wa.sale.how"))
 		}
 		return s.stockChatFail(ctx, c, err)
+	}
+	if c.made != nil {
+		c.made("sale", x.ID)
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "stock.sale", x.Reference, map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow})

@@ -105,6 +105,8 @@ export function rulesPath(o: { stopped?: boolean; reveal?: boolean } = {}): stri
 
 export interface RecogniseSettings {
   recognise: boolean;
+  /** Money that matched by itself shows in the Taskiem chat from this amount. */
+  show_matched_from_kobo?: number;
 }
 
 export interface OwnAccount {

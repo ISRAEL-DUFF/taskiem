@@ -47,7 +47,7 @@ the form's own fields. */}}
       {{if or .It.ReadyIn .DepositNote}}<p class="pdp-meta">{{if .It.ReadyIn}}Ready in about {{.It.ReadyIn}} minutes. {{end}}{{.DepositNote}}</p>{{end}}</div>
     </form>
     {{else if not .It.Available}}<p class="pdp-note">Unavailable for now.</p>
-    {{else if .It.SoldOut}}<p class="pdp-note">Sold out.</p>
+    {{else if .It.SoldOut}}<p class="pdp-note">{{if .It.SoldOutToday}}Sold out today.{{else}}Sold out.{{end}}</p>
     {{else if .Note}}<p class="pdp-note">{{.Note}}{{with .Whats}} <a href="{{.}}" rel="noopener">Message {{$.Business}} on WhatsApp</a> to order.{{else}}{{with .Phone}} Call <a href="tel:{{.}}">{{.}}</a> to order.{{end}}{{end}}</p>
     {{end}}{{end}}
 
@@ -148,7 +148,7 @@ notices before it. A look's stylesheet draws them. */}}
 {{/* A form that sells (forms-that-sell §5): the one product at the top,
 its packages, the warning line, and a frame's messages to its website. */}}
 {{define "sfone"}}{{with .One}}<section class="sell-one" aria-labelledby="sell-one-h">{{with .Small}}<img src="{{.}}" alt="" width="84" height="84" decoding="async">{{end}}<div>
-<h2 id="sell-one-h">{{.Name}}</h2>{{with .Line}}<p class="hint">{{.}}</p>{{end}}{{if .SoldOut}}<p class="hint">Sold out right now.</p>{{end}}
+<h2 id="sell-one-h">{{.Name}}</h2>{{with .Line}}<p class="hint">{{.}}</p>{{end}}{{if .SoldOut}}<p class="hint">{{if .SoldOutToday}}Sold out today.{{else}}Sold out right now.{{end}}</p>{{end}}
 {{if .Secure}}<p class="sell-secure">{{template "i-lock"}} Secure checkout</p>{{end}}</div></section>{{end}}{{end}}
 
 {{define "sfpackages"}}{{with .Packages}}<fieldset class="packages" data-packages>

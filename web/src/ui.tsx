@@ -90,10 +90,13 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
  * alone, not by the label's whole content. */
 export const FieldLabel = createContext<string | undefined>(undefined);
 
-/** A password box with Show and Hide beside it, so what was typed can be
- * checked before it is sent (sign-up above all). Hidden again when the form
- * is sent, so a browser never offers to keep it as plain text. */
-export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+/** A password or secret box (a key, a token) with an eye at its end, so
+ * what was typed can be checked before it is sent (sign-up above all). The
+ * eye only switches `type` between password and text: the value and the
+ * autocomplete stay. Hidden again when the form is sent, so a browser never
+ * offers to keep it as plain text. `what` names it for a screen reader:
+ * "Show password", "Show key", and says whether it is pressed. */
+export function PasswordInput({ what = "password", ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { what?: string }) {
   const [shown, setShown] = useState(false);
   const labelId = useContext(FieldLabel);
   const id = useId();
@@ -105,6 +108,7 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
     form.addEventListener("submit", hide);
     return () => form.removeEventListener("submit", hide);
   }, []);
+  const words = `${shown ? "Hide" : "Show"} ${what}`;
   return (
     <span className="pw-box">
       <input
@@ -112,7 +116,7 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         ref={box}
         id={props.id ?? id}
         type={shown ? "text" : "password"}
-        aria-labelledby={props["aria-labelledby"] ?? labelId}
+        aria-labelledby={props["aria-label"] ? props["aria-labelledby"] : (props["aria-labelledby"] ?? labelId)}
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
@@ -121,7 +125,9 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         type="button"
         className="pw-toggle"
         aria-controls={props.id ?? id}
-        title={shown ? "Hide the password" : "Show the password"}
+        aria-pressed={shown}
+        title={words}
+        disabled={props.disabled}
         onClick={(e) => {
           // A click inside the field's label would otherwise focus the box
           // after the button: keep the press on the button.
@@ -130,7 +136,9 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         }}
       >
         <Icon name={shown ? "eye-off" : "eye"} />
-        <span>{shown ? "Hide" : "Show"}</span>
+        {/* Its name in words, not aria-label: a label search for the box
+            ("Password") must still find the box alone. */}
+        <span className="sr-only">{words}</span>
       </button>
     </span>
   );
@@ -199,21 +207,25 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, open: boolean, 
   }, [ref, open, atMount]);
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, hold = false }: { title: string; onClose: () => void; children: ReactNode; hold?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
+  // Held (what it sends is on its way): Esc, a tap outside and a pull do
+  // not close it, so nothing is sent twice.
+  const held = useRef(hold);
+  held.current = hold;
   // Closed from inside (Esc, a tap outside, pulled down): it leaves with
   // its motion first. Its own buttons close it at once, as they decide.
   const [leaving, setLeaving] = useState(false);
   const shut = () => {
-    if (leaving) return;
+    if (leaving || held.current) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onClose();
     setLeaving(true);
     window.setTimeout(onClose, 200);
   };
   // A modal opened from inside this one is on top and owns the keys.
   useFocusTrap(ref, true, shut, () => !ref.current?.querySelector(".modal"));
-  const drag = useSheetDrag(ref, onClose);
+  const drag = useSheetDrag(ref, onClose, false, undefined, () => !held.current);
   // Only a dialog without fields can be pulled down to close: one being
   // filled in is never thrown away by a slip of the thumb.
   const [fields, setFields] = useState(true);

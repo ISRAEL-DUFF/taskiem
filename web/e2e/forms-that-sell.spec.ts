@@ -176,13 +176,27 @@ test("an owner adds an order form in packages and a buyer orders two, paying at 
   );
   expect(action).toBe("order-the-ear-cleaner");
 
-  // The code for this one form, on the form's card.
+  // The code for this one form, on the form's card: first the website
+  // must be proven, as every other website refuses the form.
   await page.reload();
-  await page
-    .getByRole("region", { name: "Forms" })
-    .getByRole("button", { name: /Code for your website/ })
-    .click();
+  const codeFor = () =>
+    page
+      .getByRole("region", { name: "Forms" })
+      .getByRole("button", { name: /Code for your website/ })
+      .click();
+  await codeFor();
+  await expect(
+    page.getByText("First prove your website is yours."),
+  ).toBeVisible();
+  await expect(page.getByText(/storefront:height/)).toHaveCount(0);
+  sql(
+    `INSERT INTO embed_sites (id, tenant_id, origin, method, token, verified_at, created_by)
+     VALUES (gen_random_uuid(), '${tenant}', 'https://earcleaner.e2e.test', 'dns', 'taskiem-site-verify=abcdefghijklmnopqrstuvwxyz012345', now(), 'user:e2e')`,
+  );
+  await page.reload();
+  await codeFor();
   await expect(page.getByText(/storefront:height/)).toBeVisible();
+  await expect(page.getByText(/on earcleaner\.e2e\.test\./)).toBeVisible();
   await check(page, "a front with an order form that sells");
 
   // The buyer, on the public host.

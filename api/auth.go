@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -358,7 +359,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		}
 		// A part of Taskiem the business has turned off is refused here, for
 		// every route under its paths (areas.go).
-		if !s.areaGate(w, r, p) {
+		r, ok := s.areaGate(w, r, p)
+		if !ok {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
@@ -612,8 +614,19 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_auth_session_end($1)`, hashToken(tok))
 	default:
 		err = s.tx(r, func(tx pgx.Tx) error {
-			_, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok))
-			return err
+			if _, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok)); err != nil {
+				return err
+			}
+			// Signed out: the orders they were on are let go (busy day), and
+			// the chat's conversation is not given to the model again
+			// (chat_window.go).
+			if p.UserID != uuid.Nil {
+				if _, err := orderqueue.ReleaseAllTx(r.Context(), tx, p.TenantID, p.UserID); err != nil {
+					return err
+				}
+				return clearWindowsTx(r.Context(), tx, p.TenantID, p.UserID)
+			}
+			return nil
 		})
 	}
 	if err != nil {

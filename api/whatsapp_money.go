@@ -364,18 +364,26 @@ func (s *Server) waMoneyStart(ctx context.Context, c *chat, m chatMoney, command
 			return true, err
 		}
 	}
+	var labelID *uuid.UUID
 	if m.Kind == "expense" {
 		// A label the business has already reads in its own spelling.
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 			l, err := spend.FindTx(ctx, tx, c.tenant.ID, m.Label)
 			if err == nil {
-				m.Label = l.Name
+				m.Label, labelID = l.Name, &l.ID
 			} else if errors.Is(err, spend.ErrNoLabel) || errors.Is(err, spend.ErrLabel) {
 				err = nil
 			}
 			return err
 		}); err != nil {
 			return true, err
+		}
+		// In the Taskiem chat on the web and in the app: a card to check,
+		// changed and saved there (chat_expense.go).
+		if c.cards() {
+			if shown, err := s.sayExpenseCard(ctx, c, m, labelID); shown || err != nil {
+				return true, err
+			}
 		}
 	}
 	data := chatData{Money: &m, Nonce: uuid.NewString()}
@@ -499,6 +507,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 	in := moneylog.Entered{Kind: m.Kind, Direction: m.Direction, AmountKobo: m.AmountKobo, Description: m.Description, Vendor: m.Vendor,
 		Key: "chat:" + c.data.Nonce}
 	category := "cash"
+	var entry uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		if m.Kind == "expense" && m.Label != "" {
 			// The label found or made at Yes: one typed by someone else
@@ -510,6 +519,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 			in.LabelID, in.Category, category = &l.ID, l.Name, l.Name
 		}
 		id, made, err := s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
+		entry = id
 		if err != nil || !made || m.Reason == "" || m.Kind != "cash" || m.Direction != "in" {
 			return err
 		}
@@ -519,6 +529,9 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 		}
 		return auditChatExplained(ctx, tx, c.p, c.ch.Name(), x)
 	})
+	if err == nil && c.made != nil {
+		c.made("money", entry)
+	}
 	var ref *matching.Refusal
 	if errors.As(err, &ref) || errors.Is(err, invoicing.ErrInvalid) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)

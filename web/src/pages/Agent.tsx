@@ -13,6 +13,7 @@ import { brandFile } from "../brand";
 import { Storefront } from "./Storefront";
 import { Look } from "./Look";
 import { TablePage, Tables } from "./Tables";
+import { VoiceTextarea } from "../voiceType";
 
 interface AgentMe {
   id: string;
@@ -522,7 +523,7 @@ function RecordVisit() {
         </button>
       </div>
       <Field label="Note (optional)" hint={`${note.length}/200`}>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} rows={2} />
+        <VoiceTextarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} rows={2} />
       </Field>
       <ErrorBox error={act.error} />
       <button

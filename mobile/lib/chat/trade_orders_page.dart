@@ -28,6 +28,8 @@ import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart';
+import 'order_take.dart' show OrderTakeRow, orderTakeShows;
+import 'order_places.dart' show OrderPlaceRow;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -226,8 +228,10 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
               for (final o in orders)
                 TkListRow(
                   title: _str(o['buyer_name']),
-                  sub: '${_str(o['reference'])} · ${linesWords(_maps(o['lines']), _parents)}',
+                  // Premium: the reference under the amount, the items the line.
+                  sub: linesWords(_maps(o['lines']), _parents),
                   amountKobo: _int(o['total_kobo']),
+                  amountSub: _str(o['reference']),
                   status: tradeStatus(_str(o['status'])).label,
                   statusTone: tradeStatus(_str(o['status'])).tone,
                   waiting: tradeStatus(_str(o['status'])).tone == CardTone.warn,
@@ -252,9 +256,13 @@ void openTradeOrder(BuildContext context, Auth auth, String id, {TradeLinks link
 /// TradeOrderPage: one order from a linked business: its total first, what
 /// it needs from us, its lines, and the steps its status allows.
 class TradeOrderPage extends StatefulWidget {
-  const TradeOrderPage({super.key, required this.auth, required this.id, this.links = const TradeLinks(), this.follow = true});
+  const TradeOrderPage({super.key, required this.auth, required this.id, this.links = const TradeLinks(), this.follow = true, this.placeId = ''});
   final Auth auth;
   final String id;
+
+  /// The place its order is at, as the Orders tab's row said ('' when
+  /// opened from elsewhere).
+  final String placeId;
   final TradeLinks links;
 
   /// The thread about it is read again while seen (off in a test).
@@ -360,8 +368,13 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
           onTap: () => (links.storefrontOrder ?? (c, r) => openStorefrontOrder(c, _auth, r))(context, _str(o['order_reference'])),
         ),
     ];
+    // I'm on it, by the order behind it (one row of the business's orders).
+    final ref = _str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']);
     return [
       _top(t, o, manage),
+      if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: ref, order: o),
+      // Handed to another place (phase 7), while it is open.
+      if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderPlaceRow(auth: _auth, reference: ref, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId),
       TkPersonCard(
         name: buyer,
         sub: note.isNotEmpty ? 'Their note: “$note”' : 'On Taskiem',
@@ -379,7 +392,9 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
       ),
       TkSection(
         title: 'What they ordered',
-        children: [_bill(t, _maps(o['lines']), short: (o['short'] as List?)?.whereType<num>().toList())],
+        children: [
+          _bill(t, _maps(o['lines']), short: (o['short'] as List?)?.whereType<num>().toList(), fee: _int(o['delivery_kobo']), zone: _str(o['zone'])),
+        ],
       ),
       if (manage && status == 'received' && _own.isNotEmpty) _OwnItems(auth: _auth, order: o, own: _own, onDone: _load),
       if (change.isNotEmpty) TkSection(title: 'Your change', children: [_bill(t, change)]),
@@ -392,9 +407,11 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
 
   /// LinesTable, as a bill: each item, how many at what each, what was
   /// proposed, delivered and counted, and which of your items it is.
-  Widget _bill(TkTokens t, List<Map<String, dynamic>> lines, {List<num>? short}) {
+  Widget _bill(TkTokens t, List<Map<String, dynamic>> lines, {List<num>? short, int fee = 0, String zone = ''}) {
     final look = TkLook.of(context);
-    final total = lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo']));
+    // The delivery's fee on top of the lines (business-links.md, "Pickup
+    // or delivery").
+    final total = lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo'])) + fee;
     return TkBill(
       lines: [
         for (var i = 0; i < lines.length; i++)
@@ -431,6 +448,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
               amount: price > 0 ? naira(_int(l['quantity']) * price) : '—',
             );
           }(),
+        if (fee > 0) (name: zone.isEmpty ? 'Delivery' : 'Delivery · $zone', sub: '', under: null, amount: naira(fee)),
       ],
       total: naira(total),
     );

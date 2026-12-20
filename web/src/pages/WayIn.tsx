@@ -1,10 +1,11 @@
 import { businessesOnly } from "../auth";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, get, post, type Business, type Me, type TermsAsked } from "../api";
 import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, testModeVia, toE164 } from "../lib/phone";
 import { safeNext } from "../lib/safePath";
 import { ErrorBox, Field, useAction } from "../ui";
+import { EmailSignup } from "./EmailSignup";
 import { SwitchList, SwitchStep, useSwitch } from "./Switch";
 
 // The way in (docs/spec/taskiem-for-everyone.md §5.1): one screen for
@@ -155,6 +156,11 @@ export function WayIn() {
   const [agree, setAgree] = useState(false);
   const [terms, setTerms] = useState<TermsAsked | undefined>();
   const [slack, setSlack] = useState<string | undefined>();
+  // Signing up with an email (EmailSignup): the phone is the way in, and
+  // "Sign up your business with email" beside "Sign in with email" (/signup?with=email)
+  // opens the email form when the server takes it. The app's way in has the
+  // same link.
+  const [emailSignup, setEmailSignup] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<Me | null>(null);
   // Signed in: the button stays off until the page has moved on.
@@ -175,14 +181,17 @@ export function WayIn() {
     }, false);
   };
   useEffect(() => {
-    get<{ terms?: TermsAsked; slack?: string }>("/v1/signup").then(
+    get<{ terms?: TermsAsked; slack?: string; enabled?: boolean; phone_codes?: boolean }>("/v1/signup").then(
       (o) => {
         setTerms(o.terms);
         setSlack(o.slack);
+        setEmailSignup(o.enabled === true);
       },
       () => undefined,
     );
   }, []);
+  const loc = useLocation();
+  const navigate = useNavigate();
   const q = new URLSearchParams(window.location.search);
   const nextParam = q.get("next");
   const next = safeNext(nextParam, "");
@@ -243,6 +252,11 @@ export function WayIn() {
     return only && !more.length ? <OpenIn me={signedIn} business={only} next={next} /> : <ChooseBusiness me={signedIn} next={next} />;
   }
 
+  // /signup?with=email: the email form (the link beside the phone, and an
+  // address to share), while the server takes email sign-ups.
+  if (step === "phone" && emailSignup && loc.pathname === "/signup" && new URLSearchParams(loc.search).get("with") === "email")
+    return <EmailSignup terms={terms} onPhone={() => (act.clear(), navigate("/signup"))} />;
+
   if (step === "phone")
     return (
       <div className="login card way-in">
@@ -296,6 +310,13 @@ export function WayIn() {
         <p className="hint way-in-other">
           <Link to={emailLink}>Sign in with email</Link>
         </p>
+        {emailSignup && (
+          <p className="hint way-in-other">
+            <Link to="/signup?with=email" onClick={() => act.clear()}>
+              Sign up your business with email
+            </Link>
+          </p>
+        )}
         {slack && (
           <p className="hint way-in-other" data-testid="signup-slack">
             Your team works in Slack? <a href={slack}>Start in Slack</a>: Taskiem joins your workspace and sets up workflows for your team.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, get, post, switchStep, type Business, type Lock, type Me, type ProofWays } from "../api";
-import { useAuth } from "../auth";
+import { mayLeave, useAuth } from "../auth";
 import { Icon } from "../icons";
 import { businessLine, plainly } from "../lib/phone";
 import { assert, passkeyProof, passkeysSupported } from "../passkeys";
@@ -46,6 +46,8 @@ export function useSwitch(dest?: string) {
   const act = useAction();
   const go = (to: Business | "you") =>
     void act.run(async () => {
+      // Voice recordings not yet sent ask first (they stay for this business).
+      if (!(await mayLeave("switch"))) return;
       try {
         await post("/v1/me/switch", to === "you" ? { personal: true } : { tenant_id: to.id });
       } catch (e) {

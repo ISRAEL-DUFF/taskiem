@@ -9,6 +9,7 @@ func TestLoggedPath(t *testing.T) {
 		"/v1/saved-files/":             "/v1/saved-files/",
 		"/v1/runs/x":                   "/v1/runs/x",
 		"/v1/pay-receipts/abc.def/pdf": "/v1/pay-receipts/•",
+		"/v1/sale-receipts/abc.def":    "/v1/sale-receipts/•",
 	} {
 		if got := loggedPath(in); got != want {
 			t.Errorf("%s: %s", in, got)

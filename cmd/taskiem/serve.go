@@ -1035,6 +1035,14 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 // schools is the Schools area's record (decision 0046).
 func (e *engine) schools() *schools.Schools {
 	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, CardKey: e.schoolCardKey, Logger: e.log.With("component", "schools")}
+	if e.store != nil {
+		// The school's voice minutes go on each family link, for the
+		// page's Ask by voice (docs/spec/voice.md §36).
+		s.VoiceMinutes = func(ctx context.Context, tenant uuid.UUID) (int, error) {
+			l, err := e.store.LimitsFor(ctx, tenant)
+			return l.VoiceMinutesMonthly, err
+		}
+	}
 	if e.invoices != nil {
 		// Students' account numbers are issued on the same rails as
 		// invoices' payments (the vault's credentials, the egress guard).
@@ -1383,6 +1391,9 @@ func serve(ctx context.Context, args []string) error {
 			// An order confirmed from a customer's message tells them in
 			// their WhatsApp thread (chat-five-more-flows.md, phase 2).
 			e.orders.ChatNotify = srv.ChatNotify
+			// An order that closed owing money back tells the business at
+			// once (busy-day.md).
+			e.orders.RefundDue = srv.OrderRefundDue
 		}
 		if e.invoices != nil {
 			// A linked business's terms set its invoices' due dates, and a

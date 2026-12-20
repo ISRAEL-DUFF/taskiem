@@ -4,6 +4,162 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "E be: {value}. Send *same* make e remain.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
+    },
+    "wa.order_paid.denied": {
+      "text": "Na only person wey dey manage {org} money fit match transfer to order. You fit mark am as paid for cash.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: marking an order paid: the person may not match a transfer, or uses a key limited to one environment"
+    },
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nMake I do am?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Change am",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Make we change am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: before a change's questions are asked again"
+    },
+    "button.undo": {
+      "text": "Undo",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "{ref} don already pay.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "{ref} no fit mark as paid now: e dey {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "the customer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "Make I mark {ref} as paid for cash: {amount} from {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "How dem take pay {ref} ({amount})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "No transfer of {amount} don enter for {ref} yet. When e enter, we go match am to the order.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "Make I use the {amount} transfer wey enter {when} for {ref} ({name})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "Na the last one for {count} transfer of that amount.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} don change, so I no do anything. Check am again: *order {ref}*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "{ref} don pay: {amount} for cash.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "I don send am make another person OK am before {ref} go count as paid.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "{ref} don pay: the {amount} transfer don count for am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "I no fit undo am now: {ref} don move go front, or the cash don already comot.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "I don undo am: {ref} never pay, and the cash don comot.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Your invoice wey dem never pay: {count}, {amount} still remain.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "No invoice dey wait make dem pay. To send one: *invoice Ada 25,000 for rice*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "don pass time",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "due {date}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "{left} remain for {total}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "And {count} more dey for Invoices page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "All your invoice: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Too many wrong codes. Ask the agent make e give you new code.",
       "reviewed": false
@@ -245,6 +401,10 @@
       "text": "{reference} don deliver. How the delivery be? Rate am here: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Your rider {rider} don reach your door with {reference} but e no fit reach you: call am for {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Your order {reference} dey come with {rider} ({phone}).",
       "reviewed": false
@@ -277,6 +437,27 @@
       "text": "Sorry, we no fit take your order {reference}. We go return your {total}.",
       "reviewed": false
     },
+    "customer.order_lapsed_refund": {
+      "text": "Your order {reference} no pay finish on time, so we don cancel am. We go return the {paid} wey you pay.",
+      "reviewed": false
+    },
+    "order.refund_due.title": {
+      "text": "Return {paid} for {reference}",
+      "reviewed": false
+    },
+    "order.refund_due.body": {
+      "text": "{customer} pay {paid} but e no pay the whole order on time, so e don close. Return the money, then mark am as refunded.",
+      "reviewed": false
+    },
+    "order.refund_due.someone": {
+      "text": "The customer",
+      "reviewed": false,
+      "same": true
+    },
+    "order.late_share.body": {
+      "text": "Person pay share of {paid} after {reference} don close, so e no fit count. Return am give whoever pay am; the money log get the payment.",
+      "reviewed": false
+    },
     "customer.order_link_expired": {
       "text": "The payment link for {reference} don expire, so the order don cancel. You fit order again.",
       "reviewed": false
@@ -295,6 +476,26 @@
     },
     "customer.order_ready": {
       "text": "{name}: your order {reference} don ready.",
+      "reviewed": false
+    },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} don ready for {place}.",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.title": {
+      "text": "Your bank account wey customers dey pay enter don change",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Customers go now dey pay enter {account}. If no be any of una owners do am, change am back and check who fit sign in.",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "Dem don comot your bank account wey customers dey pay enter",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Customers no fit pay enter am from your invoices again.",
       "reviewed": false
     },
     "invoice.pay_unavailable_title": {
@@ -890,7 +1091,7 @@
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "For wetin?",
+      "text": "For wetin? Send skip if nothing.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -911,7 +1112,7 @@
       "same": true
     },
     "menu.money.invoices.line": {
-      "text": "Don send, don pay, and late",
+      "text": "The ones wey never pay, the late ones first",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -977,6 +1178,27 @@
       "text": "{title}: open am for Taskiem on the web.",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Mark order as paid",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "For cash, or transfer wey don enter",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Which order?",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Na cash, or transfer?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Mark ready or delivered",
@@ -1523,11 +1745,6 @@
       "text": "By class, with wetin dem owe",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nMake I do am?",
-      "reviewed": false,
-      "context": "Draft, not reviewed: The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Approvals wey dey wait",
@@ -2164,6 +2381,138 @@
       "text": "{reference} never pay: {total}. Tell the customer make dem pay, or collect cash and tap Cash received.",
       "reviewed": false
     },
+    "rider.voice.accept": {
+      "text": "{reference} na your own now · we don tell {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "{reference} don already happen: we no send anything new",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} don reach door · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "You don pass {reference} · we don tell {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "{reference} don deliver, we don write {amount} cash · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, all of am",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "{amount} cash for {reference}? Na {due} dem suppose pay",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "How much cash you collect for {reference}? Na {due} dem suppose pay",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, e no reach",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Type am",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: we don tell {business} say you dey come carry am",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "{reference} don deliver · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "None of dem",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "You no get delivery for door",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "You no get offer to answer",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "You no get delivery for road",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "You no get delivery to carry",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: customer no dey house · we don tell {told} and {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "I no catch any step for wetin you talk. Talk 'I don pick am', 'I dey come', 'I don reach', 'I don deliver am' or 'customer no dey'.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "E don dey road already · we tell {told} for {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "We no fit read that voice note: this month voice don finish. Abeg type your step.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} need photo: snap am and e go show say e don deliver",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "{reference} don pick · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: you collect {amount}, na {due} dem suppose pay · we don tell {business}, we no write anything",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Which one you carry reach door?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Which one you dey go carry?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Which one you deliver?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Which customer no dey house?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Which offer be dat?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Which one you pick?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Na wrong one? Reply WRONG and we go tell {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Nothing wey you talk by voice for the last 30 minutes remain to correct.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "We don tell {business}",
+      "reviewed": false
+    },
     "rider.withdrawn": {
       "text": "The offer for {reference} don pass.",
       "reviewed": false
@@ -2548,6 +2897,10 @@
       "text": "Too many requests from this number. Abeg try again later.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Voice note still dey test (beta), so abeg check am.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "I no hear any word for that voice note. Abeg type your message.",
       "reviewed": false
@@ -2605,7 +2958,7 @@
       "reviewed": false
     },
     "wa.approval.expires": {
-      "text": "This request go expire {time} UTC.",
+      "text": "This request go expire {time}.",
       "reviewed": false
     },
     "wa.approval.level": {
@@ -4105,6 +4458,48 @@
     "wa.money.refused": {
       "text": "I no fit write am: {reason}",
       "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} you don spend {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} you never spend anything.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "You no fit see money for {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Today",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.yesterday": {
+      "text": "Yesterday",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.this_week": {
+      "text": "This week",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.last_week": {
+      "text": "Last week",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.this_month": {
+      "text": "This month",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.last_month": {
+      "text": "Last month",
+      "reviewed": false,
+      "same": true
     },
     "wa.no_org": {
       "text": "Your Taskiem account no get any organisation wey dey active.",
@@ -6088,7 +6483,7 @@
       "reviewed": false
     },
     "wa.debt.applied": {
-      "text": "E don do: {count} debt(s) wey still dey now follow these terms.",
+      "text": "E don do: debts wey still dey now follow these terms ({count} don change).",
       "reviewed": false
     },
     "wa.debt.transfer_rail": {
@@ -6120,7 +6515,7 @@
       "reviewed": false
     },
     "wa.debt.ask_apply": {
-      "text": "Make I apply am to the {count} debt(s) wey don dey before, each one from the day dem write am?",
+      "text": "Make I apply am to the debts wey don dey before ({count} still open), each one from the day dem write am?",
       "reviewed": false
     },
     "wa.debt.nobody": {
@@ -6128,11 +6523,11 @@
       "reviewed": false
     },
     "wa.debt.who_head": {
-      "text": "{count} customer(s) dey owe you {total}:",
+      "text": "Who dey owe you: {total} in all, from {count}.",
       "reviewed": false
     },
     "wa.debt.who_line": {
-      "text": "{n}. {name}: {amount} ({lines} line(s))",
+      "text": "{n}. {name}: {amount} ({lines} still open)",
       "reviewed": false,
       "same": true
     },
@@ -6187,7 +6582,7 @@
       "reviewed": false
     },
     "wa.debt.send_recorded": {
-      "text": "Their {count} notebook line(s) go show as sent.",
+      "text": "Their notebook debts go show as sent ({count}).",
       "reviewed": false
     },
     "wa.debt.sent": {
@@ -8495,6 +8890,90 @@
       "text": "You go pay when e reach you.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Sorry, {item} don finish today, so we comot am from your order {reference}. Your order na {total} now.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} dey come back to your card; e go reach you in about 5 to 10 working days.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "We go send {amount} back to you.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "We don send {amount} for {item} for your order {reference} back to you.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "1 order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.count_many": {
+      "text": "{n} orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} don finish",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} cancel",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "1 new order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.new_many": {
+      "text": "{n} new orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_one": {
+      "text": "1 order to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_many": {
+      "text": "{n} orders to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} accept by themself",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} dey wait",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_on_way": {
+      "text": "Your order {reference} don dey road.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} don land. Thank you.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you as you collect your order {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "We don receive your payment, thank you: {reference}. We dey prepare am.",
       "reviewed": false
@@ -8522,6 +9001,74 @@
       "text": "or",
       "reviewed": false,
       "same": true
+    },
+    "customer.order_confirm": {
+      "text": "See your order:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Reply YES make we confirm am, or tell us wetin to change.",
+      "reviewed": false
+    },
+    "customer.order_delivery_to": {
+      "text": "Delivery go {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "free",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_pickup": {
+      "text": "You go come carry am",
+      "reviewed": false
+    },
+    "customer.order_pickup_which": {
+      "text": "Which shop you go come carry am from?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop number to confirm your order, or tell us wetin to change.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Carry am for {place}",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Note: {note}",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_confirm_short": {
+      "text": "Your order: {count} items, {total} for everything.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Your order: na 1 item, {total}.",
+      "reviewed": false
+    },
+    "customer.order_yes_hold": {
+      "text": "Thank you, we go get back to you soon.",
+      "reviewed": false
+    },
+    "customer.order_button_confirm": {
+      "text": "Confirm",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Confirm and pay",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.chat_paid_cash": {
+      "text": "You don pay cash, thank you.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "You go pay by bank transfer, as we don agree.",
+      "reviewed": false
     },
     "customer.chat_expired": {
       "text": "You no pay for your order {reference} on time, so we don cancel am. Write us make you order again.",
@@ -9638,96 +10185,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
-    "payroll.change.title_done": {
-      "text": "Account wey dem change:",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
-    },
-    "payroll.change.this_person": {
-      "text": "Dis person",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
-    },
-    "payroll.change.done.approved_by_in": {
-      "text": "{name}: {by} don approve am for {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.done.approved_by": {
-      "text": "{name}: {by} don approve am.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
-    },
-    "payroll.change.done.approved": {
-      "text": "{name}: dem don approve am.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
-    },
-    "payroll.change.done.rejected_by_in": {
-      "text": "{name}: {by} don reject am for {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.done.rejected_by": {
-      "text": "{name}: {by} don reject am.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
-    },
-    "payroll.change.done.rejected": {
-      "text": "{name}: dem don reject am.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
-    },
-    "payroll.change.done.replaced": {
-      "text": "{name}: new request don replace am.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
-    },
-    "payroll.change.done.gone": {
-      "text": "One account change wey dem ask before no dey wait again.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
-    },
-    "payroll.change.stale.approved_by_in": {
-      "text": "{by} don already approve {name} new account for {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.stale.approved_by": {
-      "text": "{by} don already approve {name} new account.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
-    },
-    "payroll.change.stale.approved": {
-      "text": "Dem don already approve {name} new account.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
-    },
-    "payroll.change.stale.rejected_by_in": {
-      "text": "{by} don already reject {name} new account for {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.stale.rejected_by": {
-      "text": "{by} don already reject {name} new account.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
-    },
-    "payroll.change.stale.rejected": {
-      "text": "Dem don already reject {name} new account.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
-    },
-    "payroll.change.stale.replaced": {
-      "text": "New request don replace {name} old request.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
-    },
-    "payroll.change.stale.gone": {
-      "text": "Dis account change no dey wait again.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
-    },
     "payroll.staff.add_form": {
       "text": "Add {name} to payroll for this form, with im pay and bank account. The bank name for the account go show before you save: {url}",
       "reviewed": false,
@@ -9903,6 +10360,602 @@
       "text": "Which one: {names}? Talk am again with im full name.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "school.words.denied_read": {
+      "text": "You no fit see school fees for {org}. Ask the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see the school (school.read)"
+    },
+    "school.words.denied_manage": {
+      "text": "You no fit write school fees or send reminder for {org}. Ask the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not change the school's fees (school.manage)"
+    },
+    "school.words.denied_results": {
+      "text": "You no dey approve results for {org}. Ask the head or the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not approve results"
+    },
+    "school.words.denied_see_results": {
+      "text": "You no fit see the results of {class}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see a class's results"
+    },
+    "school.words.no_class": {
+      "text": "{org} no get class wey dem call {class}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a class said that the school does not have"
+    },
+    "school.words.no_student": {
+      "text": "I no see any student wey dem call {name} for {org}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's name that matches nobody"
+    },
+    "school.words.whole_school": {
+      "text": "the whole school",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes or results, for every class"
+    },
+    "school.words.owes": {
+      "text": "{who} dey owe {amount}: {students} students, {overdue} don pass time.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: the total; students owing and how many are late"
+    },
+    "school.words.owes_none": {
+      "text": "Nobody dey owe for {who}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes, when nobody does"
+    },
+    "school.words.owes_most": {
+      "text": "The ones wey owe pass:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: before the three owing the most"
+    },
+    "school.words.owes_line": {
+      "text": "{name}, {class}: {amount}, {when}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: one student, what they owe and how late"
+    },
+    "school.words.days_late": {
+      "text": "{days} days don pass",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how late a student's fees are"
+    },
+    "school.words.promised": {
+      "text": "dem promise pay by {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose family promised to pay"
+    },
+    "school.words.not_due": {
+      "text": "time never reach",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose fees are not due yet"
+    },
+    "school.words.see_debtors": {
+      "text": "All {count} dey for Debtors.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: where to see all of them"
+    },
+    "school.words.which": {
+      "text": "Which {name}? Reply with the number.\n{list}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): several students of one name, offered by number"
+    },
+    "school.words.balance": {
+      "text": "{name}, {class} ({number}), dey owe {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance"
+    },
+    "school.words.balance_none": {
+      "text": "{name}, {class} ({number}), no dey owe anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who owes nothing"
+    },
+    "school.words.overdue": {
+      "text": "{amount} for inside don pass time, {days} days.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance: what is late"
+    },
+    "school.words.last_paid": {
+      "text": "Last pay na {amount} on {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's last payment"
+    },
+    "school.words.never_paid": {
+      "text": "Dem never pay anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who never paid"
+    },
+    "school.words.promise": {
+      "text": "The family promise to pay by {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's open promise"
+    },
+    "school.words.plan_good": {
+      "text": "Dem dey pay small small, dem dey on time.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, kept"
+    },
+    "school.words.plan_arrears": {
+      "text": "Dem dey pay small small, but dem don fall behind.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, late"
+    },
+    "school.words.family": {
+      "text": "Family: {guardians}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians"
+    },
+    "school.words.family_with": {
+      "text": "Family: {guardians}. Dem get {siblings} too.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians and brothers and sisters at the school"
+    },
+    "school.words.no_family": {
+      "text": "No guardian yet: add one for Families.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student with no guardian"
+    },
+    "school.words.today": {
+      "text": "School fees today: {amount} ({count} pay).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: the total"
+    },
+    "school.words.today_none": {
+      "text": "No school fees enter today yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections, when none came"
+    },
+    "school.words.today_line": {
+      "text": "{how}: {amount} ({count})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: one way it was paid"
+    },
+    "school.words.today_waiting": {
+      "text": "{amount} more dey wait make second person approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: cash waiting for approval"
+    },
+    "school.words.by.account": {
+      "text": "Inside their account",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
+    },
+    "school.words.by.card": {
+      "text": "Card",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
+    },
+    "school.words.by.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: cash at the desk"
+    },
+    "school.words.by.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: a bank transfer"
+    },
+    "school.words.by.other": {
+      "text": "Other",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: any other way"
+    },
+    "school.words.remind_none": {
+      "text": "Nobody dey owe for {who}, so nobody to remind.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nobody owes"
+    },
+    "school.words.remind_one": {
+      "text": "Make I send reminder {rung} to {to}, about {children}?\nThe message:\n{text}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for one family, with the message as it will go"
+    },
+    "school.words.remind_many": {
+      "text": "Make I send reminder to {families} families for {who}, {students} students wey owe {amount}?\nThe first one, to {to}:\n{text}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for several families"
+    },
+    "school.words.the_family": {
+      "text": "the family",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: a family with no guardian's name"
+    },
+    "school.words.child": {
+      "text": "{name} ({class}, {amount})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one child and what they owe"
+    },
+    "school.words.remind_capped": {
+      "text": "Only the {max} wey don owe pass go get reminder at once.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: more students than one send takes"
+    },
+    "school.words.remind_skipped": {
+      "text": "No reminder for: {list}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: who is left out"
+    },
+    "school.words.skip_line": {
+      "text": "{name}, {reason}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one student left out and why"
+    },
+    "school.words.reply_yes": {
+      "text": "Reply yes or cancel.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): after a read-back"
+    },
+    "school.words.nothing_done": {
+      "text": "OK, I no send or write anything.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.remind_sent": {
+      "text": "Reminder don go to {families} families, for {students} students.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
+    },
+    "school.words.remind_sent_none": {
+      "text": "No reminder to send now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nothing to send"
+    },
+    "school.words.ask_how": {
+      "text": "How {name} take pay {amount}? Cash, transfer or POS?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: how it was paid, when not said"
+    },
+    "school.words.kind.cash": {
+      "text": "cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid in cash"
+    },
+    "school.words.kind.transfer": {
+      "text": "by transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by bank transfer"
+    },
+    "school.words.kind.pos": {
+      "text": "by POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by card at the desk"
+    },
+    "school.words.kind.other": {
+      "text": "wey dem pay another way",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid another way"
+    },
+    "school.words.cash_confirm": {
+      "text": "Make I write {amount} {how} from {name} ({class}) for school fees? Dem dey owe {owed} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back"
+    },
+    "school.words.cash_confirm_from": {
+      "text": "Make I write {amount} {how} from {payer} for {name} ({class}) school fees? Dem dey owe {owed} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back, paid by a guardian"
+    },
+    "school.words.cash_waits_note": {
+      "text": "E go wait make {approver} approve am before e count.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: over the school's limit, a second person approves"
+    },
+    "school.words.second_person": {
+      "text": "second person",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who approves cash, when not one person"
+    },
+    "school.words.what.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: at the start of a sentence"
+    },
+    "school.words.what.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a transfer: at the start of a sentence"
+    },
+    "school.words.what.pos": {
+      "text": "POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a card payment: at the start of a sentence"
+    },
+    "school.words.what.other": {
+      "text": "Payment",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a payment: at the start of a sentence"
+    },
+    "school.words.cash_waits": {
+      "text": "{what} {amount} from {name}: e dey wait make {approver} approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded and waiting for a second person"
+    },
+    "school.words.cash_recorded": {
+      "text": "{what} {amount} from {name} ({class}) don enter. Dem dey owe {owed} now.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded"
+    },
+    "school.words.receipt": {
+      "text": "Receipt {number}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the receipt's number"
+    },
+    "school.words.refused": {
+      "text": "I no do am: {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the school refused, with its reason"
+    },
+    "school.words.approve_ready": {
+      "text": "{class} results don ready make you check am. Approve am for Results after you look.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class ready; never approved from the chat"
+    },
+    "school.words.approve_approved": {
+      "text": "{class} results don approve before.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class approved"
+    },
+    "school.words.approve_published": {
+      "text": "{class} results don publish before.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class published"
+    },
+    "school.words.approve_waiting": {
+      "text": "{class} results never ready: e dey wait for {waiting}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class still waiting for scores"
+    },
+    "school.words.approve_none": {
+      "text": "No results for {who} dey wait make you check.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: nothing ready"
+    },
+    "school.words.approve_many": {
+      "text": "{count} classes to check: {classes}. Approve each one for Results after you look.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: the classes ready to check"
+    },
+    "school.words.publish": {
+      "text": "Na the button for Results dey publish, wey you go name the classes.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: never from the chat"
+    },
+    "school.words.publish_waiting": {
+      "text": "{count} don approve and ready: {classes}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: the classes approved"
+    },
+    "school.words.how_line": {
+      "text": "{class}: average {average}. The one wey plenty fail: {subject} ({failed} of {students}).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did"
+    },
+    "school.words.how_none_failed": {
+      "text": "{class}: average {average}. Nobody fail any subject.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, nobody failing"
+    },
+    "school.words.how_none": {
+      "text": "No results for {who} yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, when there are none to see"
+    },
+    "menu.school.balance": {
+      "text": "Student balance",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.balance.line": {
+      "text": "Wetin dem owe, their last payment",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.balance.ask.who": {
+      "text": "Which student? Their name or admission number.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.school.today": {
+      "text": "Today school fees",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.today.line": {
+      "text": "School fees wey enter today, by how dem pay",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind": {
+      "text": "Remind about fees",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.remind.line": {
+      "text": "A family, a student or a class",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind.ask.who": {
+      "text": "Who I go remind? A family, a student or a class, like JSS 2A.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "Voice notes wey you send, dem go keep am {days} days so {business} fit play am back.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "E don reach {business}: na dem go answer this one by demself.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Your order {reference} for {business}: e {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "E dey go {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Total na {total}, you don pay {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Follow am here: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "You still owe {business} {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "You no owe {business} anything now.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Invoice {number}: {due} remain.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Pay here: {url}",
+      "reviewed": false
+    },
+    "customer.answer.with": {
+      "text": "Na {name} carry am, e dey bring am come.",
+      "reviewed": false
+    },
+    "customer.voice.deleted": {
+      "text": "E don delete: your voice note of {time} don comot. Wetin you talk still dey as message.",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "dem never accept am yet",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "e don reach your door",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "dem dey wait make you agree the new price",
+      "reviewed": false
+    },
+    "payroll.change.title_done": {
+      "text": "Account wey dem change:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "Dis person",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: {by} don approve am for {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: {by} don approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: dem don approve am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: {by} don reject am for {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: {by} don reject am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: dem don reject am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: new request don replace am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "One account change wey dem ask before no dey wait again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{by} don already approve {name} new account for {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{by} don already approve {name} new account.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "Dem don already approve {name} new account.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{by} don already reject {name} new account for {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{by} don already reject {name} new account.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "Dem don already reject {name} new account.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "New request don replace {name} old request.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "Dis account change no dey wait again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
     },
     "wa.page.how": {
       "text": "Write am like *sell Ear cleaner on a page*, plus packages if you want: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. The product must dey your list.",
@@ -10223,6 +11276,14 @@
       "reviewed": false,
       "same": true
     },
+    "wa.bill.fee_on_top": {
+      "text": "Plus di provider fee, wey dem go take from di wallet with am.",
+      "reviewed": false
+    },
+    "wa.bill.fee_of": {
+      "text": "Plus di provider fee of {amount}, wey dem go take from di wallet with am.",
+      "reviewed": false
+    },
     "wa.bill.again": {
       "text": "Dem don buy the same thing for this number for the last one day: check say you no go buy am two times.",
       "reviewed": false
@@ -10240,7 +11301,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Token: {token} ({units}).",
+      "text": "Token: {token}{units}.",
       "reviewed": false,
       "same": true
     },
@@ -10811,6 +11872,217 @@
     "money.daily.explained": {
       "text": "{name} talk say {amount} na {what}.",
       "reviewed": false
+    },
+    "receipt.chat.paid": {
+      "text": "✓ E don pay. We don collect {amount} for {what} for {time}. Thank you!\nReceipt {number}",
+      "reviewed": false
+    },
+    "receipt.chat.part": {
+      "text": "We don collect {amount} for {what} for {time}. {left} still remain to pay. Thank you!\nReceipt {number}",
+      "reviewed": false
+    },
+    "receipt.chat.view": {
+      "text": "See receipt: {link}",
+      "reviewed": false
+    },
+    "orders_link.button": {
+      "text": "Your orders wit {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Your orders wit {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Na all your orders, invoices and receipts wit {business} be dis. Na only you dis link dey for.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} na your code to see your orders wit {business}. E go work for 10 minutes. No share am wit anybody.",
+      "reviewed": false
+    },
+    "receipt.button.view": {
+      "text": "See receipt",
+      "reviewed": false
+    },
+    "receipt.tpl.paid": {
+      "text": "Dem don pay am finish.",
+      "reviewed": false
+    },
+    "receipt.tpl.left": {
+      "text": "{left} still remain for am.",
+      "reviewed": false
+    },
+    "receipt.what.invoice": {
+      "text": "invoice {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.what.order": {
+      "text": "order {reference}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.a_customer": {
+      "text": "One customer",
+      "reviewed": false
+    },
+    "receipt.app_title": {
+      "text": "Receipt {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "credit.app_title": {
+      "text": "Credit note {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.voided": {
+      "text": "Receipt {number} don cancel: {reason}.",
+      "reviewed": false
+    },
+    "receipt.reason.undone": {
+      "text": "dem cancel the payment",
+      "reviewed": false
+    },
+    "receipt.reason.reversed": {
+      "text": "the money don go back to who pay am",
+      "reviewed": false
+    },
+    "receipt.business_line": {
+      "text": "You collect {amount} from {payer} · {number}",
+      "reviewed": false
+    },
+    "credit.business_line": {
+      "text": "{amount} from {payer} dey keep as their credit · {number}",
+      "reviewed": false
+    },
+    "receipt.email_subject": {
+      "text": "Receipt {number} from {business}",
+      "reviewed": false,
+      "same": true
+    },
+    "credit.email_subject": {
+      "text": "Credit note {number} from {business}",
+      "reviewed": false,
+      "same": true
+    },
+    "credit.paid_twice": {
+      "text": "Your transfer of {amount} still land, after dem don pay {what}. We keep am as your credit with {business}, e go pay your next bill from dem. If you want am back, ask dem for refund here.\nCredit note {number}",
+      "reviewed": false
+    },
+    "credit.wallet_after_paid": {
+      "text": "Your wallet payment of {amount} land after dem don pay {what}. We keep am as your credit with {business}, e go pay your next bill from dem. If you want am back, ask dem for refund here.\nCredit note {number}",
+      "reviewed": false
+    },
+    "credit.overpaid": {
+      "text": "You pay {amount} pass wetin you suppose pay for {what}. We keep am as your credit with {business}, e go pay your next bill from dem. If you want am back, ask dem for refund here.\nCredit note {number}",
+      "reviewed": false
+    },
+    "receipt.you_paid.transfer": {
+      "text": "You pay {amount} by transfer",
+      "reviewed": false
+    },
+    "receipt.you_paid.wallet": {
+      "text": "You pay {amount} from your wallet",
+      "reviewed": false
+    },
+    "receipt.you_paid.cash": {
+      "text": "You pay {amount} cash",
+      "reviewed": false
+    },
+    "receipt.you_paid.credit": {
+      "text": "{amount} from your credit pay am",
+      "reviewed": false
+    },
+    "receipt.you_paid.other": {
+      "text": "You pay {amount}",
+      "reviewed": false
+    },
+    "receipt.they_paid.transfer": {
+      "text": "{payer} pay {amount} by transfer",
+      "reviewed": false
+    },
+    "receipt.they_paid.wallet": {
+      "text": "{payer} pay {amount} from their wallet",
+      "reviewed": false
+    },
+    "receipt.they_paid.cash": {
+      "text": "{payer} pay {amount} cash",
+      "reviewed": false
+    },
+    "receipt.they_paid.credit": {
+      "text": "{amount} from {payer} credit pay am",
+      "reviewed": false
+    },
+    "receipt.they_paid.other": {
+      "text": "{payer} pay {amount}",
+      "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} don accept am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} no gree am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} don approve am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} don reject am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "This request don close.",
+      "reviewed": false
+    },
+    "wa.approval.closed_expired": {
+      "text": "This request don expire.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "Dem don cancel this request.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "person",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "E don go {channel}",
+      "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Your shop still dey show the old price. E go change inside 15 minutes.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Na only your business go see am: {name} no go know.\n\nReply *yes*, *invoice* make we send {name} invoice for dem bills instead, or *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Na only your business go see am: {name} no go know.\n\nReply *yes* or *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.paid_private": {
+      "text": "Na your own record of {name} be dis. Dem invoices for Taskiem no change: dem dey pay those ones from dem bills.",
+      "reviewed": false
+    },
+    "wa.debt.from_link": {
+      "text": "business wey una link",
+      "reviewed": false
+    },
+    "wa.debt.from_chat": {
+      "text": "don chat with you",
+      "reviewed": false
+    },
+    "wa.debt.from_saved": {
+      "text": "saved",
+      "reviewed": false,
+      "same": true
     }
   }
 }

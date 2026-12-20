@@ -32,6 +32,7 @@ import 'chats.dart' show toneColours;
 import 'composer.dart' show Pickers;
 import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
+import 'made_daily.dart' show HowItIsSold;
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
@@ -898,8 +899,11 @@ class _ProductFormState extends State<ProductForm> {
     if (name.isNotEmpty && name != _it['name']) change['name'] = name;
     if (_shown != (_it['available'] == true)) change['available'] = _shown;
     if (_category.text.trim() != (_it['category'] as String? ?? '')) change['category'] = _category.text.trim();
+    String? shopNote;
     if (change.isNotEmpty) {
-      await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_id)}', body: change);
+      final r = await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_id)}', body: change);
+      // A price saved that the shop does not show yet: the server says so.
+      if (r is Map && r['shop_note'] is String && (r['shop_note'] as String).isNotEmpty) shopNote = r['shop_note'] as String;
       said.add('Saved');
     }
     final chosen = _chosen;
@@ -930,6 +934,7 @@ class _ProductFormState extends State<ProductForm> {
       );
       said.add('Counted');
     }
+    if (shopNote != null) return shopNote;
     return said.isEmpty ? null : '${name.isEmpty ? _it['name'] : name}: saved';
   }
 
@@ -1119,6 +1124,11 @@ class _ProductFormState extends State<ProductForm> {
               : const SizedBox.shrink(),
         ),
         TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
+        // How it is sold, what is sold of it today and We're out for today
+        // (docs/spec/busy-day.md, phase 5): for those who work the orders,
+        // saved by itself.
+        if (widget.auth.can('storefront.manage|order.handle'))
+          TkFormLive(child: HowItIsSold(auth: widget.auth, id: _id, name: _it['name'] as String? ?? '')),
         // As drawn, the prices come first under the photo; the name (in the
         // title already) and the category to change, after them.
         TkFormGroup(title: 'Details', children: [

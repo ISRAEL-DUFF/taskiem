@@ -4,7 +4,8 @@
 //
 // It runs as the `public` role, apart from the API and the edge, and reads
 // the database only as taskiem_public through narrow functions. Every
-// response carries the public security headers and no cookie; pages are
+// response carries the public security headers and no cookie (but a
+// "Your orders" page's own, on the form host, orderslink.go); pages are
 // rendered on the server and work without JavaScript; hosts are resolved
 // through a bounded cache, so page views reach the database rarely and
 // never the primary's tenant tables.
@@ -29,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/lru"
+	"github.com/israel-duff/taskiem/engine/voice"
 )
 
 // Site is what a host serves.
@@ -127,6 +129,9 @@ type Server struct {
 	// Brands read how a business's pages look (look.go); nil draws every
 	// page in the default look.
 	Brands Brands
+	// Pickups read a shop's pickup points (pickups.go); nil offers no
+	// choice of where to collect.
+	Pickups PickupPlaces
 	// PreviewDomain is where storefronts serve as <slug>.<domain> (the
 	// first public domain): a storefront's /qr.png is that address. Without
 	// one, the address the page was asked for.
@@ -236,6 +241,18 @@ type Server struct {
 	// Families reads a school family's page and takes what its forms
 	// send (family.go); nil: /s/<token> is a form status link only.
 	Families Families
+	// FamilyVoice checks and counts a family page's questions, and Speech
+	// puts one asked by voice in words (familyvoice.go); either nil: no
+	// Ask by voice (the typed question box stays).
+	FamilyVoice FamilyVoices
+	Speech      voice.Provider
+	// OrdersLinks reads customers' "Your orders" pages, /s/<token> with a
+	// 27-character token (orderslink.go); nil: none. OrdersCodes and
+	// OrdersChecks limit the codes asked for and tried per client
+	// address; nil uses OrdersCodesPerIP and OrdersChecksPerIP.
+	OrdersLinks  OrdersLinks
+	OrdersCodes  *formguard.Limiter
+	OrdersChecks *formguard.Limiter
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]
@@ -354,10 +371,14 @@ func (s *Server) headers(next http.Handler) http.Handler {
 
 // noCookies drops any cookie a handler tries to set: a public page has
 // nothing to remember about its visitor, and a cookie on a business's
-// domain is one more thing a mistake could leak (storefronts 8.3).
+// domain is one more thing a mistake could leak (storefronts 8.3). One
+// cookie is let through, on the form host (Taskiem's own) only: a
+// customer's "Your orders" page remembers a browser that passed its code,
+// on that page's own path (orderslink.go).
 func (s *Server) noCookies(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&cookieless{ResponseWriter: w, log: s.Logger}, r)
+		orders := s.FormHost != "" && hostOf(r) == s.FormHost && strings.HasPrefix(r.URL.Path, "/s/")
+		next.ServeHTTP(&cookieless{ResponseWriter: w, log: s.Logger, orders: orders}, r)
 	})
 }
 
@@ -365,14 +386,22 @@ type cookieless struct {
 	http.ResponseWriter
 	log     *slog.Logger
 	written bool
+	// orders lets the "Your orders" page's cookie through.
+	orders bool
 }
 
 func (c *cookieless) WriteHeader(code int) {
 	if !c.written {
 		c.written = true
-		if c.Header().Get("Set-Cookie") != "" {
+		if set := c.Header().Values("Set-Cookie"); len(set) > 0 {
 			c.Header().Del("Set-Cookie")
-			c.log.Error("public host: a handler set a cookie; dropped")
+			for _, v := range set {
+				if c.orders && strings.HasPrefix(v, ordersCookie+"=") {
+					c.Header().Add("Set-Cookie", v)
+					continue
+				}
+				c.log.Error("public host: a handler set a cookie; dropped")
+			}
 		}
 	}
 	c.ResponseWriter.WriteHeader(code)
@@ -433,14 +462,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		http.Redirect(w, r, "https://"+site.Primary+r.URL.RequestURI(), http.StatusMovedPermanently) //nolint:gosec // the storefront's own verified domain, read from the database, never from the request
 	default:
-		s.route(w, r, site)
+		s.route(w, r, host, site)
 	}
 }
 
 // route serves a site's pages. /embed/ is the one kind of page another
 // site may frame, and only the organisation's verified websites; under it
 // a storefront's forms and status pages are served as at the top level.
-func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
+func (s *Server) route(w http.ResponseWriter, r *http.Request, host string, site Site) {
 	path := r.URL.Path
 	embed := path == "/embed" || strings.HasPrefix(path, "/embed/")
 	if embed {
@@ -448,6 +477,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
 		if err != nil {
 			s.Logger.Error("public host: embed origins", "tenant", site.Tenant, "err", err)
 			origins = nil // fail closed: nobody may frame it
+		}
+		w.Header().Add("Vary", "Sec-Fetch-Dest, Referer")
+		if parent, refused := embedRefused(r, origins); refused {
+			s.serveEmbedNotice(w, r, host, parent)
+			return
 		}
 		httpsec.SetPublicEmbed(w.Header(), origins)
 		path = strings.TrimPrefix(path, "/embed")

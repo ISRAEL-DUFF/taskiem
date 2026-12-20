@@ -60,6 +60,10 @@ var wantBuckets = []bucketInfo{
 		CacheSeconds: ptr(int64(365 * 24 * 3600))},
 	{ID: PrivateBucket, Public: false, FileSizeLimit: ptr(int64(MaxFileBytes)), AllowedMIMETypes: append([]string{"image/jpeg", "image/png", "application/pdf",
 		"audio/ogg", "audio/webm", "audio/mpeg", "audio/mp4",
+		// A voice note recorded on a phone (AAC in MP4, branded isom or
+		// mp42) is video/mp4 to the storage's sniffing: it is declared so
+		// (storedType), and is audio to Taskiem.
+		"video/mp4",
 		// The pictures of PDFs' first pages, and the documents a chat
 		// accepts (docs/spec/chat-previews-and-editing.md §1).
 		"image/webp"}, DocumentTypes()...),
@@ -268,7 +272,28 @@ func (s *Service) PutChatFile(ctx context.Context, tenant uuid.UUID, data []byte
 		return File{}, err
 	}
 	ext := map[string]string{"audio/ogg": ".ogg", "audio/webm": ".webm", "audio/mpeg": ".mp3", "audio/mp4": ".m4a"}[ctype]
-	return s.putPrivateWith(ctx, c, "chat/", ext, ctype, data)
+	f, err := s.putPrivateWith(ctx, c, "chat/", ext, storedType(ctype, data), data)
+	f.Type = ctype
+	return f, err
+}
+
+// storedType is the type a voice note is declared as to the storage,
+// which sniffs a file's first bytes and refuses a declared type that
+// contradicts them (mime_mismatch). An MP4 is audio/mp4 to it only when
+// branded as audio (M4A, M4B); a phone's recording (AAC in MP4, branded
+// isom or mp42) it reads as video/mp4. cleanVoice has already refused an
+// MP4 with a video track, so it is audio whatever it is declared as, and
+// is audio/mp4 to Taskiem (File.Type; GetFile reads the type from the
+// bytes).
+func storedType(ctype string, data []byte) string {
+	if ctype != "audio/mp4" || len(data) < 12 {
+		return ctype
+	}
+	switch string(data[8:12]) {
+	case "M4A ", "M4B ", "M4P ":
+		return ctype
+	}
+	return "video/mp4"
 }
 
 // putPrivate stores bytes already checked in the tenant's private bucket,

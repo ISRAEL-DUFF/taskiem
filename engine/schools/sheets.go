@@ -398,6 +398,23 @@ type SubjectSheet struct {
 	At           *time.Time `json:"at,omitempty"`
 	InClassSheet bool       `json:"in_class_sheet"`
 	MayUpload    bool       `json:"may_upload"`
+	// Assessments is what each of the subject's assessments has in
+	// (voice V4: the subject's page says "Scores in").
+	Assessments []AssessmentIn `json:"assessments"`
+}
+
+// AssessmentIn is one assessment of a class's subject: how many of the
+// class's students have a score in it (a value or ABS) and where the
+// latest came from (sheet, voice, edit or correction; "" for none yet);
+// ReadingID is the viewer's own reading of it still open (a draft).
+type AssessmentIn struct {
+	Name      string     `json:"name"`
+	Max       int        `json:"max"`
+	In        int        `json:"in"`
+	Of        int        `json:"of"`
+	From      string     `json:"from"`
+	At        *time.Time `json:"at"`
+	ReadingID *uuid.UUID `json:"reading_id"`
 }
 
 // SubjectChange is what a sheet changed in one subject.
@@ -422,6 +439,16 @@ type SheetUpload struct {
 	Kind    string `json:"kind"`
 	Note    string `json:"note"`
 	Student string `json:"student"`
+	// ReadingID and Seconds: a reading read aloud (kind voice), and its
+	// length.
+	ReadingID *uuid.UUID `json:"reading_id"`
+	Seconds   int        `json:"seconds"`
+	// Playable: a reading's recording may be played by the viewer (its
+	// reader, or those who set results up or approve them) and is still
+	// kept. CanUndo: the viewer may undo the reading now (UndoReading:
+	// the sheets open, nothing changed since, theirs to change).
+	Playable bool `json:"playable"`
+	CanUndo  bool `json:"can_undo"`
 }
 
 // ClassResult is a class's results page for a term (R2: its sheets).
@@ -494,6 +521,9 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 		out.Subjects = append(out.Subjects, x)
 	}
+	if err := assessmentsIn(ctx, tx, tenant, c, v, out.Subjects); err != nil {
+		return out, err
+	}
 	if out.Approval, err = approvalOf(ctx, tx, tenant, t.ID, class, false); err != nil {
 		return out, err
 	}
@@ -550,7 +580,7 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 			out.Session = &cs.class
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes, u.kind, u.note, u.student_id,
+	rows, err := tx.Query(ctx, `SELECT u.id, sub.name, u.file_name, COALESCE(NULLIF(btrim(us.name), ''), us.email, ''), u.created_at, u.students, u.changes, u.kind, u.note, u.student_id, u.reading_id, u.seconds,
 			ARRAY(SELECT x.name FROM unnest(u.subjects) WITH ORDINALITY AS a(s, n) JOIN school_subjects x ON x.id = a.s ORDER BY a.n)
 		FROM school_score_uploads u LEFT JOIN school_subjects sub ON sub.id = u.subject_id LEFT JOIN users us ON us.id = u.uploaded_by_user
 		WHERE u.tenant_id = $1 AND u.term_id = $2 AND u.class_id = $3 ORDER BY u.created_at DESC LIMIT 50`, tenant, t.ID, class)
@@ -562,7 +592,7 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		var u SheetUpload
 		var changes []byte
 		var student *uuid.UUID
-		if err := r.Scan(&u.ID, &u.Subject, &u.FileName, &u.By, &u.At, &u.Students, &changes, &u.Kind, &u.Note, &student, &u.Subjects); err != nil {
+		if err := r.Scan(&u.ID, &u.Subject, &u.FileName, &u.By, &u.At, &u.Students, &changes, &u.Kind, &u.Note, &student, &u.ReadingID, &u.Seconds, &u.Subjects); err != nil {
 			return u, err
 		}
 		if student != nil {
@@ -570,7 +600,117 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 		return u, json.Unmarshal(changes, &u.Changes)
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	for i := range out.Uploads {
+		if err := s.uploadReading(ctx, tx, tenant, &out.Uploads[i], v); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// uploadReading fills a read-aloud upload's Playable and CanUndo for the
+// viewer.
+func (s *Schools) uploadReading(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, u *SheetUpload, v Viewer) error {
+	if u.Kind != UploadVoice || u.ReadingID == nil {
+		return nil
+	}
+	rec, err := s.loadReading(ctx, tx, tenant, *u.ReadingID, v, false)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotYours) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrState) {
+		return nil // not the viewer's to play or undo
+	}
+	if err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_reading_parts WHERE tenant_id = $1 AND reading_id = $2 AND audio_path IS NOT NULL)`,
+		tenant, rec.id).Scan(&u.Playable); err != nil {
+		return err
+	}
+	if rec.uploadID == nil || *rec.uploadID != u.ID {
+		return nil
+	}
+	_, err = s.undoable(ctx, tx, tenant, rec, v)
+	var refusal *ReadingRefusal
+	switch {
+	case err == nil:
+		u.CanUndo = true
+	case errors.As(err, &refusal), errors.Is(err, ErrNotYours), errors.Is(err, ErrNotFound), errors.Is(err, ErrInvalid), errors.Is(err, ErrState):
+	default:
+		return err
+	}
+	return nil
+}
+
+// assessmentsIn fills each subject's assessments: how many of the class's
+// students have a score in each, where the latest came from, and the
+// viewer's own reading of it still open.
+func assessmentsIn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c classTerm, v Viewer, subjects []SubjectSheet) error {
+	type key struct {
+		sub uuid.UUID
+		a   string
+	}
+	type got struct {
+		n    int
+		at   time.Time
+		kind string
+	}
+	have := map[key]got{}
+	rows, err := tx.Query(ctx, `SELECT sc.subject_id, sc.assessment, count(*), max(u.created_at), (array_agg(u.kind ORDER BY u.created_at DESC))[1]
+		FROM school_scores sc JOIN school_score_uploads u ON u.id = sc.upload_id
+		WHERE sc.tenant_id = $1 AND sc.term_id = $2 AND sc.student_id = ANY($3) GROUP BY 1, 2`, tenant, c.term.ID, c.ids())
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var k key
+		var g got
+		if err := rows.Scan(&k.sub, &k.a, &g.n, &g.at, &g.kind); err != nil {
+			rows.Close()
+			return err
+		}
+		have[k] = g
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	drafts := map[key]uuid.UUID{}
+	if v.UserID != uuid.Nil {
+		rows, err := tx.Query(ctx, `SELECT subject_id, assessment, id FROM school_readings WHERE tenant_id = $1 AND term_id = $2 AND class_id = $3 AND user_id = $4 AND state = 'draft'`,
+			tenant, c.term.ID, c.cs.ClassID, v.UserID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var k key
+			var id uuid.UUID
+			if err := rows.Scan(&k.sub, &k.a, &id); err != nil {
+				rows.Close()
+				return err
+			}
+			drafts[k] = id
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	for i := range subjects {
+		subjects[i].Assessments = make([]AssessmentIn, 0, len(c.setup.Assessments))
+		for _, a := range c.setup.Assessments {
+			k := key{subjects[i].SubjectID, a.Name}
+			x := AssessmentIn{Name: a.Name, Max: a.Max, Of: len(c.students)}
+			if g, ok := have[k]; ok {
+				at := g.at
+				x.In, x.From, x.At = g.n, g.kind, &at
+			}
+			if id, ok := drafts[k]; ok {
+				x.ReadingID = &id
+			}
+			subjects[i].Assessments = append(subjects[i].Assessments, x)
+		}
+	}
+	return nil
 }
 
 // --- templates ---

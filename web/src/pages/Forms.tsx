@@ -10,8 +10,9 @@ import { useAuth } from "../auth";
 import { embedSnippet, linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
 import { saveFile } from "../lib/saveFile";
 import { Badge, EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { VoiceTextarea } from "../voiceType";
 import { toast } from "../toast";
-import { SellSheet } from "./SellForm";
+import { ProveWebsiteFirst, SellSheet, sitesWords } from "./SellForm";
 
 export interface FormInfo {
   id: string;
@@ -129,7 +130,7 @@ function NewForm({ onClose }: { onClose: () => void }) {
 export function Forms() {
   const { can } = useAuth();
   const [making, setMaking] = useState(false);
-  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[] }>("/v1/forms"), []);
+  const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms"), []);
   return (
     <>
       <PageHeader
@@ -153,14 +154,14 @@ export function Forms() {
       )}
       <div className="form-cards">
         {data?.forms.map((f) => (
-          <FormCard key={f.id} form={f} onChange={reload} />
+          <FormCard key={f.id} form={f} sites={data?.sites} onChange={reload} />
         ))}
       </div>
     </>
   );
 }
 
-function FormCard({ form: f, onChange }: { form: FormInfo; onChange: () => void }) {
+function FormCard({ form: f, sites, onChange }: { form: FormInfo; sites?: string[]; onChange: () => void }) {
   const { can } = useAuth();
   const act = useAction();
   const [settings, setSettings] = useState(false);
@@ -217,8 +218,14 @@ function FormCard({ form: f, onChange }: { form: FormInfo; onChange: () => void 
           <>
             <dt>On your website</dt>
             <dd>
-              <code className="embed-code">{embedSnippet(f.embed_url, f.title)}</code> <Copy text={embedSnippet(f.embed_url, f.title)} label={`Copy the embed code of ${f.title}`} />
-              <div className="hint">Works on your verified websites only.</div>
+              {sites?.length === 0 ? (
+                <ProveWebsiteFirst />
+              ) : (
+                <>
+                  <code className="embed-code">{embedSnippet(f.embed_url, f.title)}</code> <Copy text={embedSnippet(f.embed_url, f.title)} label={`Copy the embed code of ${f.title}`} />
+                  <div className="hint">{sites ? `Shows on ${sitesWords(sites)}; any other website shows a note instead.` : "Works on your verified websites only."}</div>
+                </>
+              )}
             </dd>
           </>
         )}
@@ -343,7 +350,7 @@ function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; onClose: 
         <input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} />
       </Field>
       <Field label="Closed message" hint="Shown when the form is closed or paused; up to 300 characters, no links">
-        <textarea rows={2} maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <VoiceTextarea rows={2} maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} />
       </Field>
       <ErrorBox error={act.error} />
       <div className="toolbar">

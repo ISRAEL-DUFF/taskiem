@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { DocThread } from "./Conversation";
+import { OnIt } from "./OrderQueue";
 import {
   LineTreatMark,
   OrderLinesTreat,
@@ -10,7 +11,9 @@ import {
   useSheetTreat,
   type Choices,
 } from "./TreatLine";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { allDeliveries, withSaid, type SaidLine } from "../lib/ridervoice";
+import { RiderDeliveriesList, RiderDeliveryPage, useVoicePlace } from "./RiderDeliveries";
 import { ApiError, get, post, postOnce, put, whenOff } from "../api";
 import { toast } from "../toast";
 import { SavedFill } from "./SavedFill";
@@ -19,6 +22,7 @@ import { PlaceSaveOffer } from "./SaveAfter";
 import { useAuth } from "../auth";
 import { naira, toKobo } from "../lib/invoices";
 import { daysValue } from "../lib/statements";
+import { deliveryWords } from "../lib/sellercheckout";
 import {
   buyerSteps,
   linesTotal,
@@ -54,6 +58,7 @@ import {
   useAction,
   useLoad,
 } from "../ui";
+import { VoiceTextarea } from "../voiceType";
 
 // Orders between linked businesses (business links L2;
 // docs/spec/business-links.md §7). The seller's side: a linked buyer's
@@ -132,6 +137,32 @@ export function TradeOrdersPage() {
   const parents = sizeParents(useOwnItems().data ?? []);
   const [drafting, setDrafting] = useState(false);
   const orders = list.data?.orders;
+  const [params] = useSearchParams();
+  const rider = !!orders && allDeliveries(orders);
+  useVoicePlace(rider ? "deliveries" : null);
+  // A voice note's delivery, by its reference (see "delivery", V6).
+  const ref = params.get("ref");
+  const to = ref
+    ? orders?.find((o) => o.order_reference === ref || o.reference === ref)
+    : undefined;
+  if (to)
+    return (
+      <Navigate
+        replace
+        to={`/trade-orders/${encodeURIComponent(to.id)}${params.get("photo") === "1" ? "?photo=1" : ""}`}
+      />
+    );
+  if (rider)
+    return (
+      <>
+        <PageHeader
+          title="Deliveries"
+          description="Deliveries businesses you ride for gave you. Tap a step, or say it: what you say goes through at once, as your tap does."
+        />
+        <ErrorBox error={list.error} />
+        <RiderDeliveriesList orders={orders} onAnswered={list.reload} />
+      </>
+    );
   return (
     <>
       <p className="crumbs">
@@ -192,11 +223,16 @@ export function TradeOrdersPage() {
 export function TradeOrderPage() {
   const { id = "" } = useParams();
   const { data, error, reload } = useLoad(
-    () => get<{ order: TradeOrder }>(tradePath(id)),
+    () =>
+      get<{ order: TradeOrder; said?: SaidLine[] }>(tradePath(id)).then(
+        (r) => ({ order: withSaid(r) }),
+      ),
     [id],
   );
   const { can } = useAuth();
   const o = data?.order;
+  // A rider's delivery (voice V6, §33): its own page.
+  if (o?.delivery) return <RiderDeliveryPage o={o} reload={reload} />;
   return (
     <>
       <p className="crumbs">
@@ -241,6 +277,9 @@ export function TradeOrderPage() {
               </div>
             </dl>
           </section>
+          {o.order_reference && !["delivered", "declined", "cancelled"].includes(o.status) && can("storefront.manage|order.handle") && (
+            <OnIt reference={o.order_reference} taken={o.taken} />
+          )}
           {sellerAsk(o) && (
             <div className="notice" role="status" data-testid="trade-ask">
               {sellerAsk(o)}
@@ -259,7 +298,13 @@ export function TradeOrderPage() {
             </div>
           )}
           {o.note && <p className="hint">Their note: “{o.note}”</p>}
-          <LinesCard lines={o.lines} short={o.short} buyer={o.buyer_name} />
+          <LinesCard
+            lines={o.lines}
+            short={o.short}
+            buyer={o.buyer_name}
+            zone={o.zone}
+            deliveryKobo={o.delivery_kobo ?? 0}
+          />
           {can("storefront.manage") && o.status === "received" && (
             <OwnItems o={o} onDone={reload} />
           )}
@@ -350,18 +395,31 @@ function LinesCard({
   lines,
   short,
   buyer,
+  zone,
+  deliveryKobo,
 }: {
   lines: TradeLine[];
   short?: number[];
   buyer: string;
+  /** The delivery they chose, at its area's fee: on top of the lines. */
+  zone?: string;
+  deliveryKobo: number;
 }) {
   return (
     <section className="card" aria-labelledby="trade-lines">
       <h2 id="trade-lines">What {buyer} ordered</h2>
       <LinesTable lines={lines} short={short} />
+      {deliveryKobo > 0 && (
+        <p className="lines-total lines-fee" data-testid="trade-delivery">
+          <span>{deliveryWords(zone)}</span>
+          <span className="sf-price">{naira(deliveryKobo)}</span>
+        </p>
+      )}
       <p className="lines-total">
         <span>Total</span>
-        <strong className="sf-price">{naira(linesTotal(lines))}</strong>
+        <strong className="sf-price">
+          {naira(linesTotal(lines) + deliveryKobo)}
+        </strong>
       </p>
     </section>
   );
@@ -587,7 +645,7 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
       {open === "decline" && (
         <Modal title={`Decline ${o.reference}`} onClose={close}>
           <Field label="Why (they are told)">
-            <textarea
+            <VoiceTextarea
               rows={3}
               maxLength={500}
               value={note}
@@ -598,7 +656,7 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
           <button
             type="button"
             className="danger"
-            disabled={act.busy}
+            disabled={act.busy || note.length > 500}
             onClick={() =>
               void step(
                 "decline",
@@ -1206,6 +1264,11 @@ export function PurchasePage() {
               </div>
             </dl>
           </section>
+          {p.pickup_place && (
+            <p className="hint" data-testid="purchase-pickup">
+              Pick up from {p.pickup_place}
+            </p>
+          )}
           {sellerLine(p) && (
             <div className="notice" role="status" data-testid="purchase-seller">
               {sellerLine(p)}
@@ -1253,6 +1316,15 @@ export function PurchasePage() {
                 ))}
               </tbody>
             </table>
+            {(p.delivery_kobo ?? 0) > 0 && (
+              <p
+                className="lines-total lines-fee"
+                data-testid="purchase-delivery"
+              >
+                <span>{deliveryWords(p.zone)}</span>
+                <span className="sf-price">{naira(p.delivery_kobo ?? 0)}</span>
+              </p>
+            )}
           </section>
           {p.change && p.seller_status === "changed" && (
             <section

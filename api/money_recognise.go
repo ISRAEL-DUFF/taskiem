@@ -47,13 +47,22 @@ func ownerOnly(w http.ResponseWriter, r *http.Request, what string) bool {
 type moneyInSettings struct {
 	// Recognise is "Recognise my own money" (on by default).
 	Recognise bool `json:"recognise"`
+	// ShowMatchedFromKobo: money that matched an invoice or order by
+	// itself shows in the Taskiem chat from this amount (₦50,000 to
+	// start); money that needs an answer always shows
+	// (chat_money_in_card.go).
+	ShowMatchedFromKobo int64 `json:"show_matched_from_kobo"`
 }
 
 func (s *Server) getMoneyInSettings(w http.ResponseWriter, r *http.Request) {
 	var out moneyInSettings
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		out.Recognise, err = matching.RecogniseOn(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		tenant := principalFrom(r.Context()).TenantID
+		if out.Recognise, err = matching.RecogniseOn(r.Context(), tx, tenant); err != nil {
+			return err
+		}
+		out.ShowMatchedFromKobo, err = ShowMatchedFrom(r.Context(), tx, tenant)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -62,34 +71,61 @@ func (s *Server) getMoneyInSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// putMoneyInSettings serves PUT /v1/money/settings {"recognise": bool}:
-// owners only. Audited (money.recognise).
+// putMoneyInSettings serves PUT /v1/money/settings {"recognise": bool,
+// "show_matched_from_kobo": int}, either or both: owners only. Audited
+// (money.recognise, money.show_matched_from).
 func (s *Server) putMoneyInSettings(w http.ResponseWriter, r *http.Request) {
-	if !ownerOnly(w, r, "turn recognising the business's own money on or off") {
+	if !ownerOnly(w, r, "change the money settings") {
 		return
 	}
 	var req struct {
-		Recognise *bool `json:"recognise"`
+		Recognise           *bool  `json:"recognise"`
+		ShowMatchedFromKobo *int64 `json:"show_matched_from_kobo"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if req.Recognise == nil {
-		writeErr(w, http.StatusBadRequest, "Say whether to recognise the business's own money: recognise true or false.")
+	if req.Recognise == nil && req.ShowMatchedFromKobo == nil {
+		writeErr(w, http.StatusBadRequest, "Say whether to recognise the business's own money (recognise true or false), or from what amount to show money that matched by itself (show_matched_from_kobo).")
+		return
+	}
+	if v := req.ShowMatchedFromKobo; v != nil && (*v < 0 || *v > 100_000_000_000) {
+		writeErr(w, http.StatusBadRequest, "The amount to show money that matched by itself from is ₦0 to ₦1,000,000,000.")
 		return
 	}
 	p := principalFrom(r.Context())
+	var out moneyInSettings
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if err := matching.SetRecognise(r.Context(), tx, p.TenantID, *req.Recognise, p.Actor(), time.Now()); err != nil {
+		ctx := r.Context()
+		if req.Recognise != nil {
+			if err := matching.SetRecognise(ctx, tx, p.TenantID, *req.Recognise, p.Actor(), time.Now()); err != nil {
+				return err
+			}
+			if err := auditTx(r, tx, "money.recognise", "money_in_settings", map[string]any{"recognise": *req.Recognise}); err != nil {
+				return err
+			}
+		}
+		if v := req.ShowMatchedFromKobo; v != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO money_in_settings (tenant_id, show_matched_from_kobo, updated_by, updated_at) VALUES ($1, $2, $3, now())
+				ON CONFLICT (tenant_id) DO UPDATE SET show_matched_from_kobo = $2, updated_by = $3, updated_at = now()`, p.TenantID, *v, p.Actor()); err != nil {
+				return err
+			}
+			if err := auditTx(r, tx, "money.show_matched_from", "money_in_settings", map[string]any{"show_matched_from_kobo": *v}); err != nil {
+				return err
+			}
+		}
+		var err error
+		if out.Recognise, err = matching.RecogniseOn(ctx, tx, p.TenantID); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "money.recognise", "money_in_settings", map[string]any{"recognise": *req.Recognise})
+		out.ShowMatchedFromKobo, err = ShowMatchedFrom(ctx, tx, p.TenantID)
+		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, moneyInSettings{Recognise: *req.Recognise})
+	writeJSON(w, http.StatusOK, out)
 }
 
 // ownAccount is a business's saved bank account, ours or not.

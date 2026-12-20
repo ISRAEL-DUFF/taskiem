@@ -207,8 +207,15 @@ func (s *Schools) MintFamilyLink(ctx context.Context, tx pgx.Tx, tenant, family 
 		purpose = "message"
 	}
 	expires := s.now().Add(time.Duration(days) * 24 * time.Hour)
-	if _, err := tx.Exec(ctx, `INSERT INTO school_family_links (id, tenant_id, family_id, token_hash, view, purpose, expires_at, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		id, tenant, family, FamilyTokenHash(token), sealed, purpose, expires, by); err != nil {
+	// The school's voice minutes, for the page's Ask by voice.
+	var voiceMinutes *int
+	if s.VoiceMinutes != nil {
+		if n, err := s.VoiceMinutes(ctx, tenant); err == nil {
+			voiceMinutes = &n
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO school_family_links (id, tenant_id, family_id, token_hash, view, purpose, expires_at, created_by, voice_minutes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		id, tenant, family, FamilyTokenHash(token), sealed, purpose, expires, by, voiceMinutes); err != nil {
 		return FamilyLinkMinted{}, err
 	}
 	return FamilyLinkMinted{ID: id, URL: base + "/s/" + token, Token: token, ExpiresAt: expires}, nil

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -103,6 +104,30 @@ func (s Storefront) URL(previewDomain string) string {
 // Image is a published image's URLs by width.
 type Image map[string]string
 
+// Near is the photo's URL at the width asked for, or the nearest one it
+// has: the widest not over it, else the narrowest. A photo narrower than a
+// width is never rendered at it (engine/media), so a small one has only
+// its own width, and asking for "800" alone would find nothing.
+func (im Image) Near(width int) string {
+	best, bestW, small, smallW := "", 0, "", 0
+	for k, u := range im {
+		w, err := strconv.Atoi(k)
+		if err != nil || u == "" {
+			continue
+		}
+		if w <= width && w > bestW {
+			best, bestW = u, w
+		}
+		if small == "" || w < smallW {
+			small, smallW = u, w
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return small
+}
+
 // Model is what a published snapshot holds: everything the page shows
 // but the catalogue's rows, which are read from the copy.
 type Model struct {
@@ -147,6 +172,10 @@ type Item struct {
 	// Stock is how many are left (whole sales its stock item covers), when
 	// a stock item counts it: read with the copy, never kept in it.
 	Stock *int64 `json:"stock,omitempty"`
+	// SoldOutToday: sold out for today alone (made daily or to order, at
+	// today's limit, or out for today): back the business's next day. Read
+	// with the counts, never kept on the published copy.
+	SoldOutToday bool `json:"-"`
 	// A service's length, customers at once and time kept free after.
 	DurationMinutes int `json:"duration_minutes,omitempty"`
 	Capacity        int `json:"capacity,omitempty"`
@@ -158,6 +187,10 @@ type Item struct {
 	// when it starts.
 	Starts *time.Time `json:"starts,omitempty"`
 	Venue  string     `json:"venue,omitempty"`
+	// A service the business does at the customer's place (comes to
+	// you), and the areas it travels to.
+	ComesToYou bool     `json:"comes_to_you,omitempty"`
+	TravelsTo  []string `json:"travels_to,omitempty"`
 	// Sizes and colours: a variant's product (its row id) and its values;
 	// a product's number of variants on sale, its Stock then being theirs
 	// together.
@@ -665,6 +698,14 @@ func mapItems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[strin
 		if m.Venue != "" {
 			it.Venue = str(r[m.Venue])
 		}
+		if m.ComesToYou != "" {
+			if b, ok := r[m.ComesToYou].(bool); ok {
+				it.ComesToYou = b
+			}
+		}
+		if m.TravelsTo != "" && it.ComesToYou {
+			it.TravelsTo = TravelAreas(str(r[m.TravelsTo]))
+		}
 		if m.VariantOf != "" {
 			it.VariantOf = str(r[m.VariantOf])
 		}
@@ -867,6 +908,11 @@ func SyncCatalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, items []Ite
 			return err
 		}
 	}
+	// Each price kept with its time, for an order sent at a price shown
+	// before it changed (price_history.go).
+	if err := KeepPrices(ctx, tx, tenant, items); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `UPDATE storefronts SET catalogue_synced_at = now(), catalogue_error = NULL WHERE tenant_id = $1`, tenant)
 	return err
 }
@@ -923,6 +969,33 @@ func parseStarts(v any) *time.Time {
 		return &t
 	}
 	return nil
+}
+
+// Most areas a service travels to, and the longest one.
+const (
+	MaxTravelAreas = 20
+	maxTravelArea  = 80
+)
+
+// TravelAreas reads the areas a service travels to: separated by commas,
+// semicolons or new lines, each once (spaces made single), at most 20 of
+// up to 80 letters; one holding a link is left out.
+func TravelAreas(s string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
+		a = strings.Join(strings.Fields(a), " ")
+		k := strings.ToLower(a)
+		if a == "" || seen[k] || utf8.RuneCountInString(a) > maxTravelArea || hasLink(a) {
+			continue
+		}
+		if len(out) >= MaxTravelAreas {
+			break
+		}
+		seen[k] = true
+		out = append(out, a)
+	}
+	return out
 }
 
 func str(v any) string {

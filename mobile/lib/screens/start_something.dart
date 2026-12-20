@@ -97,7 +97,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
           inset: 56,
           children: [
             choice('business', 'A business', 'Sell, take orders and bookings, send invoices, with your staff.', 'b-store', look.lime),
-            choice('workflows', 'Workflows', 'Automate work for yourself or a team: forms, reminders, approvals, your other apps.', 'b-flow', look.violet),
+            choice('workflows', 'Workflows', 'Forms, reminders, approvals, apps', 'b-flow', look.violet),
           ],
         ),
         if (_kind == 'business') ...[

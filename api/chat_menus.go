@@ -82,11 +82,18 @@ type chatSteps struct {
 	// is the name offered for it.
 	Paste  bool   `json:"paste,omitempty"`
 	SaveAs string `json:"save_as,omitempty"`
+	// Card: asked under an action's card in the app or on the web (the
+	// model's pick with a value missing): a short answer answers it; a
+	// longer message is a new one, the model told what was waiting.
+	Card bool `json:"card,omitempty"`
+	// Was are the values read back before Change: each question shows its
+	// own, and "same" keeps it.
+	Was map[string]string `json:"was,omitempty"`
 }
 
 // cards reports whether the conversation draws menus as cards: the
 // Taskiem chat on the web and in the app.
-func (c *chat) cards() bool { return c.ch != nil && c.ch.Name() == "web" }
+func (c *chat) cards() bool { return c.ch != nil && c.ch.Name() == "web" && !isVoice(c) }
 
 // sayMenu shows a menu: a card in the Taskiem chat; elsewhere a numbered
 // list, its numbers kept for the answer.
@@ -443,6 +450,9 @@ func (s *Server) stepsNext(ctx context.Context, c *chat, a chatAction, st *chatS
 	for k, v := range st.Values {
 		ask = strings.ReplaceAll(ask, "{"+k+"}", v)
 	}
+	if was := st.Was[next.Key]; was != "" {
+		ask += " " + c.t("menu.now_keep", "value", valuesInWords(chatAction{Fields: []chatField{*next}}, map[string]string{next.Key: was}))
+	}
 	if before != "" {
 		ask = before + "\n" + ask
 	}
@@ -545,6 +555,19 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 		}
 	}
 	v := strings.TrimSpace(text)
+	// Asked under a card: a whole command is a new message, not this
+	// answer; so, when the model can read it (told what was waiting, so a
+	// long answer is still read as one), is a message of more than a few
+	// words or words that do not fit. A button pressed always answers;
+	// without the model the question stays, asked again as before
+	// (chat-understanding-plan.md, PR 2).
+	if st.Card && c.in.Reply == "" && s.cardLetsGo(ctx, c, fl, st.Offered, v) {
+		c.waitingWas = s.waitingWords(c)
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return err
+		}
+		return s.waCommand(ctx, c)
+	}
 	// A payment typed whole ("send 22k to 9128940507 moniepoint"), or
 	// account details sent again, while a question waits: the questions
 	// let go, and it is read as itself.
@@ -580,6 +603,10 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	if strings.EqualFold(v, "skip") && fl.Optional {
 		st.Values[fl.Key] = ""
 		return s.stepsNext(ctx, c, a, st, "")
+	}
+	// Changing what was read back: "same" keeps this one.
+	if was := st.Was[fl.Key]; was != "" && strings.EqualFold(strings.Trim(v, " .!"), c.t("menu.same_word")) {
+		v = was
 	}
 	if fl.Kind == "choice" && len(fl.Choices) > 0 {
 		match := ""
@@ -630,6 +657,47 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	return s.stepsNext(ctx, c, a, st, "")
 }
 
+// cardLetsGo reports whether words typed under a card's question are a
+// new message rather than its answer.
+func (s *Server) cardLetsGo(ctx context.Context, c *chat, fl chatField, offered []string, v string) bool {
+	if s.wholeCommand(ctx, c, v) {
+		return true
+	}
+	if len(strings.Fields(v)) <= cardAnswerWords && answerFits(fl, offered, v) {
+		return false
+	}
+	ok, _ := s.modelCanRead(ctx, c)
+	return ok
+}
+
+// answerFits reports whether words could answer a question of the field:
+// one of its choices (or a choice's number), else a value of its kind.
+// Under a card, words that do not fit are a new message (stepsAnswer).
+func answerFits(fl chatField, offered []string, v string) bool {
+	if n, err := strconv.Atoi(strings.Trim(v, " #.")); err == nil && n >= 1 && n <= len(offered) {
+		return true
+	}
+	if strings.EqualFold(v, "skip") && fl.Optional {
+		return true
+	}
+	if fl.Kind == "choice" && len(fl.Choices) > 0 {
+		return slices.ContainsFunc(fl.Choices, func(ch string) bool { return strings.EqualFold(ch, v) })
+	}
+	if ref, _, ok := strings.Cut(v, refSep); ok && (fl.Kind == "order" || fl.Kind == "booking") {
+		v = strings.TrimSpace(ref)
+	}
+	if fl.Kind == "money" {
+		if amount, _, ok := strings.Cut(v, " for "); ok {
+			v = strings.TrimSpace(amount)
+		}
+	}
+	return v != "" && stepsCheck(fl.Kind, v) == ""
+}
+
+// cardAnswerWords is the most words an answer to a question asked under a
+// card has: "0803 111 2222", "cash", "for the diesel generator".
+const cardAnswerWords = 6
+
 // stepsWrong asks again with why, at most twice, then leaves it.
 func (s *Server) stepsWrong(ctx context.Context, c *chat, a chatAction, st *chatSteps, why string) error {
 	st.Tries++
@@ -652,30 +720,84 @@ func (s *Server) stepsDone(ctx context.Context, c *chat, a chatAction, st *chatS
 	if a.Make != nil {
 		cmd = a.Make(st.Values)
 	}
-	if a.Does != doesChanges {
+	// What only shows, and a change whose command reads itself back in
+	// words with Yes (a sale, a payment counted, an order moved on): done
+	// now, never asked twice (chat-understanding-plan.md, "How the answer
+	// is said").
+	if !readBackFirst(a) {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
 		}
 		return s.waUnderstood(ctx, c, cmd)
 	}
-	if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: cmd}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
+	if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: cmd, Action: a.ID, Values: st.Values},
+		Nonce: uuid.NewString()}, waPendingTTL); err != nil {
 		return err
 	}
-	// Shown with a phone's last four digits, so it can be checked.
-	shown := cmd
-	if a.Make != nil {
-		v := map[string]string{}
-		for k, x := range st.Values {
-			v[k] = x
-		}
-		for _, fl := range a.Fields {
-			if fl.Kind == "phone" && v[fl.Key] != "" {
-				v[fl.Key] = maskPhone(regexp.MustCompile(`\D`).ReplaceAllString(v[fl.Key], ""))
-			}
-		}
-		shown = a.Make(v)
+	// Read back in words, its values as the person would say them (a
+	// phone by its last four digits), never the command's text.
+	return c.say(ctx, s, c.t("menu.shall_words", "title", word(c.lang.Tag, titleWordID(a), a.Title), "values", valuesInWords(a, st.Values)),
+		readBackButtons(c)...)
+}
+
+// readBackFirst reports whether an action is read back in words for Yes
+// before its command runs: a change, or an action whose command may change
+// something without asking ("Ada owes 5,000"), unless its command reads
+// itself back (readsItselfBack, asksItself). What only shows is done now.
+func readBackFirst(a chatAction) bool {
+	switch a.Does {
+	case doesChanges:
+		return !readsItselfBack[a.ID]
+	case doesAsks:
+		return !asksItself[a.ID]
 	}
-	return c.say(ctx, s, c.t("menu.shall", "title", word(c.lang.Tag, titleWordID(a), a.Title), "command", whatsapp.SafeText(shown)), understoodButtons(c)...)
+	return false
+}
+
+// asksItself are the actions that ask (doesAsks) whose command asks for
+// what is missing and reads itself back with Yes before anything changes:
+// an invoice, money spent or cashed, a payment (with a passkey), an order
+// paid, a new item, an order to a supplier, a list's row, a workflow built,
+// a debt, a booking moved, cancelled or a day off, a balance sent, a task
+// given, a workflow run, a thing saved or shared, a school's reminders.
+// Every action that asks (doesAsks) is here today; one that would change
+// something without asking is read back first by leaving it out.
+var asksItself = map[string]bool{"money.invoice": true, "money.spent": true, "money.cash": true, "pay.person": true, "pay.account": true,
+	"orders.paid": true, "stock.new": true, "stock.count": true, "buying.order": true, "riders.auto": true, "lists.add": true, "lists.new": true,
+	"auto.build": true, "owe.add": true, "bookings.move": true, "bookings.cancel": true, "bookings.off": true,
+	"owe.send": true, "staff.give": true, "auto.run": true, "saved.add": true, "saved.share": true, "school.remind": true}
+
+// readsItselfBack are the changes whose command shows what it will do, in
+// words with its values, and asks Yes itself.
+var readsItselfBack = map[string]bool{"sales.sell": true, "stock.add": true, "stock.adjust": true, "products.price": true, "products.hide": true,
+	"page.hours": true, "page.shut": true, "orders.move": true, "owe.paid": true, "buying.add": true, "buying.got": true, "buying.pay": true}
+
+// valuesInWords are an action's values as said back: money as naira, a
+// phone by its last four digits, each in the fields' order.
+func valuesInWords(a chatAction, values map[string]string) string {
+	var out []string
+	for _, fl := range a.Fields {
+		v := strings.TrimSpace(values[fl.Key])
+		if v == "" {
+			continue
+		}
+		switch fl.Kind {
+		case "money":
+			if kobo, ok := parseKobo(v); ok {
+				v = naira(kobo)
+			}
+		case "phone":
+			v = maskPhone(regexp.MustCompile(`\D`).ReplaceAllString(v, ""))
+		}
+		out = append(out, whatsapp.SafeText(v))
+	}
+	return strings.Join(out, ", ")
+}
+
+// readBackButtons answer a change read back: Yes, Change (its form or its
+// questions again, filled in), No.
+func readBackButtons(c *chat) []whatsapp.Button {
+	return []whatsapp.Button{{ID: "yes", Title: c.t("button.yes")}, {ID: "change", Title: c.t("button.change")}, {ID: "no", Title: c.t("button.no")}}
 }
 
 // actionUsed counts an action as used by the person today (most used

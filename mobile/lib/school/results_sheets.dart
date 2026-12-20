@@ -273,7 +273,7 @@ class _SheetPlanPageState extends State<SheetPlanPage> {
         title: 'What saving changes',
         children: [
           for (final ch in changes) TkListRow(title: str(ch['subject']), sub: changeLine(ch).split(': ').last, icon: ch['new'] == true ? 'b-plus' : 'b-note'),
-          for (final a in absent) TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: a blank score, marked ABS, not zero', icon: 'b-clock', amount: '${kobo(a['students'])}'),
+          for (final a in absent) TkListRow(title: 'Missed the exam', sub: '${str(a['subject'])}: marked ABS, not zero', icon: 'b-clock', amount: '${kobo(a['students'])}'),
           if (extras.isNotEmpty) TkListRow(title: 'Also brings in', sub: namesLine(extras), icon: 'b-plus'),
         ],
       ),

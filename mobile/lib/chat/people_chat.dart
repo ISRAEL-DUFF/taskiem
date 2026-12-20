@@ -29,6 +29,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/phone.dart' show showPhone;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
@@ -39,8 +40,9 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
-import 'cards.dart' show CardButton, cardDecoration;
+import 'cards.dart' show CardButton, cardDecoration, chatCardColor, onChatCard;
 import 'composer.dart';
+import 'wallet_page.dart' show openWalletSend;
 import 'edits.dart';
 import 'door.dart' show doorFileMessage, doorFiles;
 import 'menu.dart';
@@ -1006,6 +1008,24 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     if (ok) _closeChat();
   }
 
+  /// Attach's own here, after Photo, Camera and Document (the founder's
+  /// demo, 10 December 2026): Send money from the person's wallet (its
+  /// Saved person form: paying a Taskiem user by their chat is not built,
+  /// so they are picked there), and Saved (an "@" in the box, on the saved
+  /// things, as typing it does).
+  List<TkGridItem> _attachMore() => [
+    TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, d.auth.you, first: 'Saved person'))),
+    TkGridItem(
+      label: 'Saved',
+      icon: 'b-bookmark',
+      colour: TkGridColour.saved,
+      onTap: () {
+        _saved.beginSaved();
+        _composer.currentState?.focusBox();
+      },
+    ),
+  ];
+
   Future<void> _tools() async {
     final kind = await showPeopleShareMenu(context, together: d.chat != null && !d.chat!.request && !d.chat!.waiting && !d.chat!.gone && !d.chat!.blocked);
     if (kind == null || !mounted) return;
@@ -1305,6 +1325,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      attachMore: _attachMore,
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
@@ -1448,7 +1469,7 @@ class PeopleBubble extends StatelessWidget {
             width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             decoration: cardDecoration(context, mine: mine, first: first),
-            child: Column(
+            child: onChatCard(context, Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1462,7 +1483,7 @@ class PeopleBubble extends StatelessWidget {
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
-            ),
+            )),
           ),
         ),
       );
@@ -1616,13 +1637,12 @@ class _RequestBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final pad = MediaQuery.paddingOf(context);
     return Container(
       margin: EdgeInsets.fromLTRB(12, 4, 12, 8 + pad.bottom),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-      child: Column(
+      decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(20)),
+      child: onChatCard(context, Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Accept a chat with $name?', style: tkDisplay(size: 16, lineHeight: 1.3, color: t.text)),
@@ -1639,7 +1659,7 @@ class _RequestBar extends StatelessWidget {
           const SizedBox(height: 8),
           CardButton(label: 'Block and report', onTap: onBlock),
         ],
-      ),
+      )),
     );
   }
 }
@@ -1654,19 +1674,18 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     return Semantics(
       liveRegion: true,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
-        child: Row(
+        decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+        child: onChatCard(context, Row(
           children: [
             Expanded(child: Text(text, style: tkText(size: 13.5, lineHeight: 1.4, color: t.text))),
             if (action != null && onAction != null) ...[const SizedBox(width: 8), CardButton(label: action!, primary: true, onTap: onAction)],
           ],
-        ),
+        )),
       ),
     );
   }
@@ -1759,7 +1778,7 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                     TkListRow(title: 'Block ${d.name}', icon: 'b-x-ring', square: look.red, onTap: widget.onBlock)
                   else if (widget.onUnblock != null)
                     TkListRow(title: 'Unblock ${d.name}', sub: 'They can message you again', icon: 'b-x-ring', square: look.teal, onTap: widget.onUnblock),
-                  TkListRow(title: 'Report ${d.name}', sub: 'The last 20 messages go to Taskiem’s moderators, if you agree', icon: 'b-alert', square: look.red, onTap: widget.onReport),
+                  TkListRow(title: 'Report ${d.name}', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: widget.onReport),
                 ],
               ),
           ],

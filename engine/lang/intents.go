@@ -158,6 +158,19 @@ type Words struct {
 	// 5): what follows is who the share is to ("pay my share to" Tolu), or
 	// the order's number ("pay order" 7KQ2).
 	YouPay map[YouIntent][]string `json:"you_pay,omitempty"`
+	// OrderYes are the whole messages a customer sends to confirm an order
+	// a business sent them to confirm ("yes please", "ok", "confirm"):
+	// kept apart from Phrases' yes, which takes commands' words ("run
+	// it", "go"). OrderYesAlso may come before or after one and change
+	// nothing ("please", "thank you").
+	OrderYes     []string `json:"order_yes,omitempty"`
+	OrderYesAlso []string `json:"order_yes_also,omitempty"`
+	// MyOrders are the whole messages a customer sends a business to see
+	// their own orders, invoices and receipts with it ("my orders",
+	// "receipts"): answered with their "Your orders" link
+	// (docs/spec/invoices-and-money-log.md §6.9). Kept apart from Phrases'
+	// orders, which is a member's command.
+	MyOrders []string `json:"my_orders,omitempty"`
 }
 
 // YouIntent is what a person asks about their own wallet on You.
@@ -263,6 +276,9 @@ func LoadWords() (map[Tag]*Words, error) {
 				w.MoneyIn[a] = foldAll(ps)
 			}
 			w.MoneyInLead = foldAll(w.MoneyInLead)
+			w.OrderYes = foldAll(w.OrderYes)
+			w.OrderYesAlso = foldAll(w.OrderYesAlso)
+			w.MyOrders = foldAll(w.MyOrders)
 			for t, ps := range w.Topics {
 				w.Topics[t] = foldAll(ps)
 			}
@@ -678,4 +694,76 @@ func MatchMoneyIn(text string, tags []Tag) (MoneyInAnswer, string, bool) {
 		return "", "", false
 	}
 	return best, strings.Trim(after(text, bestLen), " ,;:-"), true
+}
+
+// MatchMyOrders reports whether a customer's whole message asks for their
+// own orders with a business ("my orders", "receipts"), in any language's
+// list (a customer writes in theirs, whatever the business's is): without
+// case, accents or tone marks, and with a full stop, a question or an
+// exclamation mark, or a polite word in front ("please", "abeg").
+func MatchMyOrders(text string) bool {
+	ws := mustWords()
+	f := Fold(strings.NewReplacer("?", " ", "!", " ", ".", " ", ",", " ").Replace(text))
+	if f == "" {
+		return false
+	}
+	forms := []string{f}
+	for _, w := range ws {
+		for _, fl := range w.Fillers {
+			if rest, ok := strings.CutPrefix(f, fl+" "); ok {
+				forms = append(forms, rest)
+			}
+		}
+	}
+	for _, w := range ws {
+		for _, x := range forms {
+			if slices.Contains(w.MyOrders, x) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// MatchOrderYes reports whether a customer's whole message says yes to an
+// order sent to them to confirm, in the given languages (the business's,
+// then English), as yes and no are read: without case, accents or tone
+// marks, commas or a full stop, with polite words before or after ("yes
+// please", "ok, thank you", "abeg confam"). Anything more ("yes but make
+// it 3") is not a yes.
+func MatchOrderYes(text string, tags []Tag) bool {
+	ws := mustWords()
+	f := Fold(strings.NewReplacer(",", " ", "!", " ", ".", " ").Replace(text))
+	if f == "" {
+		return false
+	}
+	var yes, also []string
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			yes = append(yes, w.OrderYes...)
+			also = append(also, w.OrderYesAlso...)
+		}
+	}
+	// The longest polite words first ("thank you" before "thank").
+	slices.SortStableFunc(also, func(a, b string) int { return len(b) - len(a) })
+	for range 4 {
+		if slices.Contains(yes, f) {
+			return true
+		}
+		cut := false
+		for _, a := range also {
+			if rest, ok := strings.CutPrefix(f, a+" "); ok {
+				f, cut = rest, true
+				break
+			}
+			if rest, ok := strings.CutSuffix(f, " "+a); ok {
+				f, cut = rest, true
+				break
+			}
+		}
+		if !cut {
+			return false
+		}
+	}
+	return slices.Contains(yes, f)
 }

@@ -22,6 +22,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
 import 'looks.dart';
+import 'sales_fixture.dart';
 import 'saved_stub.dart' show savedThing;
 import 'support.dart';
 
@@ -221,6 +222,134 @@ void main() {
     await settle(t);
     expect(find.text('Ngozi Eze'), findsOneWidget);
     expect(find.bySemanticsLabel('Call 08031234567'), findsOneWidget);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('an open order at a business with two places: Move to another place posts the place picked (${mode.name})', (t) async {
+      const main = '00000000-0000-0000-0000-000000000001', ikeja = '00000000-0000-0000-0000-000000000002';
+      http.Response ok(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+      final r = await serve(
+        t,
+        // The order's own place, as the server reads it (opened from a chat: no place given).
+        (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+        order: _order(more: {'stage': 'working', 'place_id': main}),
+        mode: mode,
+        also: (req) async => switch ((req.method, req.url.path)) {
+          ('GET', '/v1/order-settings') => ok({
+            'places': [
+              {'id': main, 'name': 'Main', 'main': true},
+              {'id': ikeja, 'name': 'Ikeja branch', 'address': '12 Allen Avenue', 'main': false},
+            ],
+          }),
+          ('POST', '/v1/orders/OR-5K2Q/place') => ok({'reference': 'OR-5K2Q', 'place_id': ikeja}),
+          _ => null,
+        },
+      );
+      expect(find.text('Now at Main'), findsOneWidget);
+      await snap(t, 'order-move-place-${mode.name}');
+      expect(find.bySemanticsLabel(RegExp('^Move order OR-5K2Q to another place')), findsOneWidget);
+      await t.tap(find.text('Move to another place'));
+      await settle(t);
+      expect(find.text('Main'), findsNothing, reason: 'the place it is at is not a choice');
+      expect(find.text('12 Allen Avenue'), findsOneWidget);
+      await snap(t, 'order-move-place-picker-${mode.name}');
+      await t.tap(find.text('Ikeja branch'));
+      await settle(t);
+      expect(r.sent, contains('POST /v1/orders/OR-5K2Q/place {"place_id":"$ikeja"}'));
+      expect(find.text('Moved OR-5K2Q to Ikeja branch'), findsOneWidget);
+      expect(find.text('Now at Ikeja branch'), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+    });
+  }
+
+  testWidgets('one place, or an order done: no Move to another place', (t) async {
+    http.Response ok(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(more: {'stage': 'working'}),
+      also: (req) async => req.url.path == '/v1/order-settings'
+          ? ok({
+              'places': [
+                {'id': 'p1', 'name': 'Main', 'main': true},
+              ],
+            })
+          : null,
+    );
+    expect(find.text('Move to another place'), findsNothing);
+    await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: _order(status: 'completed', more: {'stage': 'done'}));
+    expect(find.text('Move to another place'), findsNothing);
+  });
+
+  testWidgets('a rider’s steps said by voice: said by voice on the row, the lines the rider said, no Play while not playable (V6)', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'delivered'),
+      deliveries: [
+        {
+          'id': 'D1',
+          'rider': 'Bayo',
+          'rider_phone': '08030000000',
+          'status': 'delivered',
+          'fee_kobo': 150000,
+          'offered_at': '2026-11-12T10:00:00Z',
+          'accepted_at': '2026-11-12T10:02:00Z',
+          'picked_up_at': '2026-11-12T10:20:00Z',
+          'arrived_at': '2026-11-12T10:40:00Z',
+          'delivered_at': '2026-11-12T10:44:00Z',
+          'said': [
+            // As the server has them: no recording for the business to play
+            // (it is in the rider's business), no told.
+            {'id': 's1', 'words': 'picked up', 'at': '2026-11-12T10:20:00Z', 'step': 'picked_up', 'by': 'Bayo', 'channel': 'app', 'playable': false},
+            {'id': 's2', 'words': 'I’m at the door', 'at': '2026-11-12T10:40:00Z', 'step': 'arrived', 'by': 'Bayo', 'channel': 'app', 'playable': false},
+            {'id': 's3', 'words': 'I don deliver am', 'at': '2026-11-12T10:44:00Z', 'step': 'delivered', 'by': 'Bayo', 'channel': 'whatsapp', 'playable': false},
+          ],
+        },
+      ],
+    );
+    expect(find.text('Bayo · delivered 11:44'), findsOneWidget);
+    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('The rider said'), findsOneWidget);
+    expect(find.text('“I’m at the door”'), findsOneWidget);
+    expect(find.text('11:40 · by voice'), findsOneWidget);
+    expect(find.text('11:44 · voice note on WhatsApp'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^What was said')), findsNothing, reason: 'not playable by the business');
+    expect(find.textContaining('Their voice is kept'), findsNothing);
+    await looks(t, 'storefront-order-said');
+    await expectPressable(t);
+  });
+
+  // V6-10 and V6-12: "delivered" said with the cash is a line of step
+  // cash: the delivery is said by voice; who was told is the server's
+  // `told`; a rider's recording is never played here.
+  testWidgets('delivered said with the cash counts as said by voice; told shown; no Play of the rider’s recording', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'delivered'),
+      deliveries: [
+        {
+          'id': 'D1',
+          'rider': 'Bayo',
+          'status': 'delivered',
+          'fee_kobo': 150000,
+          'offered_at': '2026-11-12T10:00:00Z',
+          'accepted_at': '2026-11-12T10:02:00Z',
+          'picked_up_at': '2026-11-12T10:20:00Z',
+          'arrived_at': '2026-11-12T10:40:00Z',
+          'delivered_at': '2026-11-12T10:44:00Z',
+          'said': [
+            // An old server's command_id and seconds: never read.
+            {'id': 's1', 'words': 'delivered, collected eighteen five cash', 'at': '2026-11-12T10:44:00Z', 'step': 'cash', 'by': 'Bayo', 'channel': 'app', 'told': 'Ngozi', 'playable': true, 'command_id': 'v9', 'seconds': 4},
+          ],
+        },
+      ],
+    );
+    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('11:44 · by voice · Ngozi told'), findsOneWidget);
+    expect(find.textContaining('Their voice is kept'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^What was said')), findsNothing);
   });
 
   // Forms that sell L1 (docs/spec/forms-that-sell.md §5.6): an order from a
@@ -905,6 +1034,101 @@ void main() {
     expect(find.text('Something else went wrong here.'), findsOneWidget);
     expect(find.text('Save Ngozi for next time'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an order of no invoice: the customer\'s sales from it, and Invoice this order in ⋯', (t) async {
+    final asked = <String>[];
+    http.Response ok(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+    final r = await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      also: (req) async {
+        // order:OR-5K2Q, its colon sent as %3A.
+        final p = Uri.decodeComponent(req.url.path);
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales') {
+          asked.add('list ${req.url.query}');
+          return ok(salesList(title: 'Sales to Ngozi', party: 'Ngozi', rows: [saleRow('o5', 'order', ['OR-5K2Q'], '2 × Jollof rice', '2026-11-12T10:00:00Z', 650000, 'to_pay')]));
+        }
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales/o5') {
+          asked.add('sale');
+          return ok({...saleToInvoice(), 'id': 'o5'});
+        }
+        if (req.method == 'POST' && p == '/v1/storefront/orders/OR-5K2Q/invoice') return ok({'error': 'OR-5K2Q is paid in full: there is nothing to invoice'}, 409);
+        return null;
+      },
+    );
+    expect(asked, ['list q=OR-5K2Q', 'sale']);
+    expect(find.text('Sales to Ngozi'), findsOneWidget);
+    expect(find.text('14 sales · ₦486,500'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Invoice this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send the invoice'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.sent.where((x) => x.startsWith('POST /v1/storefront/orders/OR-5K2Q/invoice')), hasLength(1));
+    expect(find.text('OR-5K2Q is paid in full: there is nothing to invoice'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('Invoice this order, the send failed: its words; ⋯ then offers Send invoice, which sends the same invoice', (t) async {
+    var made = false;
+    http.Response ok(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+    Map<String, Object?> invoiced({required bool sent}) => {
+      'invoice': {
+        'id': 'i12', 'number': 'INV-0012', 'status': sent ? 'sent' : 'draft', 'total_kobo': 650000, 'paid_kobo': 0, 'due_kobo': 650000,
+        'allow_part_payments': false, 'connection': 'paystack/main', 'created_at': '2026-11-12T10:00:00Z', 'created_by': 'u1', 'currency': 'NGN',
+        'customer': {'name': 'Ngozi'}, 'fee_paid_by': 'business', 'lines': <Object>[],
+      },
+      'order_reference': 'OR-5K2Q',
+      'sent': sent,
+      if (!sent) 'problem': 'Ngozi has no phone number we can reach',
+    };
+    final r = await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      also: (req) async {
+        final p = Uri.decodeComponent(req.url.path);
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales') {
+          return ok(salesList(title: 'Sales to Ngozi', party: 'Ngozi', rows: [saleRow('o5', 'order', ['OR-5K2Q'], '2 × Jollof rice', '2026-11-12T10:00:00Z', 650000, 'to_pay')]));
+        }
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales/o5') return ok({...(made ? saleNotSent() : saleToInvoice()), 'id': 'o5'});
+        if (req.method == 'POST' && p == '/v1/storefront/orders/OR-5K2Q/invoice') {
+          final first = !made;
+          made = true;
+          return ok(invoiced(sent: !first), first ? 201 : 200);
+        }
+        return null;
+      },
+    );
+    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Invoice this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send the invoice'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.text('Invoice INV-0012 made but not sent: Ngozi has no phone number we can reach. Send it from the sale.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.pumpAndSettle();
+    expect(find.text('Invoice this order'), findsNothing);
+    await t.tap(find.text('Send invoice'));
+    await t.pumpAndSettle();
+    expect(find.text('Send the invoice of order OR-5K2Q?'), findsOneWidget);
+    await t.tap(find.text('Send invoice').last);
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.sent.where((x) => x.startsWith('POST /v1/storefront/orders/OR-5K2Q/invoice')), hasLength(2));
+    expect(find.text('Invoice INV-0012 sent'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('an order with nothing to invoice: no ⋯ for it, no sales row without sales', (t) async {
+    await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
+    expect(find.bySemanticsLabel('More about this order'), findsNothing);
+    expect(find.text('Sales to Ngozi'), findsNothing);
   });
 }
 

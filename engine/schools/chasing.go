@@ -353,6 +353,8 @@ type Debtor struct {
 	Plan *PlanStanding `json:"plan,omitempty"`
 
 	order int
+	// level is the class's name without its arm.
+	level string
 }
 
 // BucketTotal is how many students and how much in a bucket.
@@ -370,11 +372,13 @@ type Debtors struct {
 	Today       string                 `json:"today"`
 }
 
-// DebtorFilter narrows Debtors. Has: promise (an open promise), missed
-// (a missed promise), plan (a plan in good standing), arrears (a plan in
+// DebtorFilter narrows Debtors. Level is a class name ("JSS 2"): every
+// arm of it (JSS 2A, 2B…). Has: promise (an open promise), missed (a
+// missed promise), plan (a plan in good standing), arrears (a plan in
 // arrears), none (no promise or plan).
 type DebtorFilter struct {
 	ClassID *uuid.UUID
+	Level   string
 	Bucket  string
 	Has     string
 }
@@ -382,8 +386,8 @@ type DebtorFilter struct {
 // Debtors lists the students with a balance on a sent term invoice (this
 // term's and earlier terms' still open), by class, with aging, the last
 // reminder, any promise and the standing of any plan. The totals by
-// bucket are those of the class filter, before the bucket and has
-// filters.
+// bucket are those of the class (or level) filter, before the bucket and
+// has filters.
 func (s *Schools) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f DebtorFilter) (Debtors, error) {
 	if err := need(ctx, tx, tenant); err != nil {
 		return Debtors{}, err
@@ -406,6 +410,9 @@ func (s *Schools) Debtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f De
 	}
 	for _, d := range all {
 		if f.ClassID != nil && d.ClassID != *f.ClassID {
+			continue
+		}
+		if f.Level != "" && squash(d.level) != squash(f.Level) {
 			continue
 		}
 		t := out.Totals[d.Bucket]
@@ -478,6 +485,7 @@ func (s *Schools) allDebtors(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (
 		i, ok := index[x.d.StudentID]
 		if !ok {
 			d := x.d
+			d.level = d.Class
 			d.Class = Label(d.Class, x.arm)
 			var sd studentSealed
 			erased, err := s.open(ctx, tx, tenant, x.details, &sd)

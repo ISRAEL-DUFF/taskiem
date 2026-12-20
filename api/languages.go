@@ -117,6 +117,9 @@ func (s *Server) langsOn(tc tenantChannel) []lang.Tag {
 // numberLang is the language a number chose or was detected in ("" when
 // none).
 func (s *Server) numberLang(ctx context.Context, number string) (lang.Tag, string, error) {
+	if strings.HasPrefix(number, voiceAddrPrefix) {
+		return "", "", nil
+	}
 	var l, src string
 	err := s.Store.Pool.QueryRow(ctx, `SELECT language, source FROM taskiem_lang_get($1)`, number).Scan(&l, &src)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -128,6 +131,9 @@ func (s *Server) numberLang(ctx context.Context, number string) (lang.Tag, strin
 func (s *Server) setNumberLang(ctx context.Context, number string, t lang.Tag, source string) error {
 	if strings.HasPrefix(number, "app:") {
 		return nil // the app's sign-up: the phone's own language is the app's
+	}
+	if strings.HasPrefix(number, voiceAddrPrefix) {
+		return nil // a voice command's own conversation: each is detected afresh
 	}
 	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_lang_set($1, $2, $3)`, number, string(t), source)
 	return err

@@ -246,6 +246,12 @@ func priceLine(l *OrderLine, list map[string]PriceItem, catalogue *int64, qty ma
 
 // Order is an order from a linked business, as the seller sees it.
 type Order struct {
+	// OnIt is who is on it now ("I'm on it"), filled by the order's own
+	// page.
+	OnIt any `json:"taken,omitempty"`
+	// Stage is the order's stage in the business's day (orderqueue),
+	// filled by the order's own page.
+	Stage string `json:"stage,omitempty"`
 	// ID is the storefront order's; OrderReference its reference (the
 	// buyer's reference unless another order had it).
 	ID             uuid.UUID `json:"id"`
@@ -262,11 +268,15 @@ type Order struct {
 	Note      string      `json:"note,omitempty"`
 	// Status is the order's as a linked order says it; OrderStatus the
 	// storefront order's own.
-	Status      string      `json:"status"`
-	OrderStatus string      `json:"order_status"`
-	Fulfilment  string      `json:"fulfilment,omitempty"`
-	Change      []OrderLine `json:"change,omitempty"`
-	SellerNote  string      `json:"seller_note,omitempty"`
+	Status      string `json:"status"`
+	OrderStatus string `json:"order_status"`
+	Fulfilment  string `json:"fulfilment,omitempty"`
+	// Zone is the seller's delivery area the buyer chose, and DeliveryKobo
+	// its fee, part of TotalKobo (business-links.md, "Pickup or delivery").
+	Zone         string      `json:"zone,omitempty"`
+	DeliveryKobo int64       `json:"delivery_kobo,omitempty"`
+	Change       []OrderLine `json:"change,omitempty"`
+	SellerNote   string      `json:"seller_note,omitempty"`
 	// Mirrored from the buyer: a cancel asked after acceptance; Not all
 	// came, with what it counted of each line; its receipt settled.
 	CancelAskedAt *time.Time `json:"cancel_asked_at,omitempty"`
@@ -299,6 +309,11 @@ type Order struct {
 	// Delivery: the order is a delivery for the linked business, by a
 	// rider that is a business on Taskiem (docs/spec/chat-riders.md).
 	Delivery *Delivery `json:"delivery,omitempty"`
+	// NeedsPhoto: a delivered said by voice waits for the photo the
+	// business asks for (NeedsPhotoCommand, its voice command), whatever
+	// the status (filled by the API: docs/spec/voice.md §33).
+	NeedsPhoto        bool       `json:"needs_photo,omitempty"`
+	NeedsPhotoCommand *uuid.UUID `json:"needs_photo_command,omitempty"`
 }
 
 // Told is the business a step tells, and what happened, for its people
@@ -326,7 +341,8 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	COALESCE(s.decided_by, ''), CASE WHEN s.status IN ('accepted', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed') THEN s.decided_at END,
 	o.ready_at, o.delivered_at, s.created_at, GREATEST(o.updated_at, s.updated_at), o.over_limit_at,
 	o.deal_history, o.deal_until, o.deal_owner_at, COALESCE(o.deal_owner_by, ''),
-	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at`
+	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at,
+	COALESCE(s.zone, ''), COALESCE(s.delivery_kobo, 0)`
 
 const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id`
 
@@ -341,7 +357,8 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&o.ShortAgreedAt, &o.InvoiceID, &o.InvoiceAt, &o.AutoAccept, &o.PlacedBySeller,
 		&o.DecidedBy, &o.AcceptedAt, &o.ReadyAt, &o.DeliveredAt, &o.CreatedAt, &o.UpdatedAt, &o.OverLimitAt,
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
-		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt)
+		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
+		&o.Zone, &o.DeliveryKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
@@ -733,7 +750,8 @@ func putLines(ctx context.Context, tx pgx.Tx, order uuid.UUID, lines []OrderLine
 	if _, err := tx.Exec(ctx, `UPDATE link_orders SET lines = $2, updated_at = now() WHERE order_id = $1`, order, raw); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $2, total_kobo = $3, updated_at = now() WHERE id = $1`, order, b, linesTotal(lines))
+	// The delivery fee stays on top of the lines.
+	_, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $2, total_kobo = $3 + COALESCE(delivery_kobo, 0), updated_at = now() WHERE id = $1`, order, b, linesTotal(lines))
 	return err
 }
 
@@ -771,6 +789,13 @@ type orderIn struct {
 	placed                      bool
 	lines                       []OrderLine
 	deliver                     DeliverTo
+	// The buyer's choice (Purchase): pickup or delivery ("" as its
+	// deliver-to says), the seller's area for a delivery with its fee as
+	// the seller asks it, and the seller's pickup place chosen.
+	fulfilment string
+	zone       string
+	fee        int64
+	pickup     *uuid.UUID
 }
 
 // insertOrder writes a linked order into the seller's business (in its
@@ -799,14 +824,34 @@ func insertOrder(ctx context.Context, tx pgx.Tx, v Vault, in orderIn) (uuid.UUID
 	if err != nil {
 		return id, err
 	}
+	how := in.fulfilment
+	if how == "" || (how == "delivery" && in.deliver.Address == "") {
+		how = fulfilment(in.deliver)
+	}
+	var zone *string
+	var fee int64
+	var pickup *uuid.UUID
+	if how == "delivery" && in.zone != "" {
+		zone, fee = &in.zone, in.fee
+	}
+	if how == "pickup" {
+		pickup = in.pickup
+	}
+	// The place it goes to (busy-day phase 7): the pickup place chosen, the
+	// first serving its area, else the main place.
+	var place *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT taskiem_route_place($1, $2, $3, $4)`, in.seller, how, zone, pickup).Scan(&place); err != nil {
+		return id, err
+	}
 	_, hash := storefront.NewStatusKey() // no status page: the buyer follows its purchase order
 	b, _ := json.Marshal(basket(in.lines))
 	id = uuid.Must(uuid.NewV7())
 	ref := in.reference
 	for try := 0; ; try++ {
 		tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
-			total_kobo, fulfilment, payment, action_id, front_id) VALUES ($1, $2, $3, 'trade', $4, $5, $6, $7, $8, $9, $10, $11, 'none', $12, $13)
-			ON CONFLICT (reference) DO NOTHING`, id, in.seller, sf, ref, hash, in.status, customer, subject, b, linesTotal(in.lines), fulfilment(in.deliver), action, front)
+			total_kobo, fulfilment, payment, action_id, front_id, zone, delivery_kobo, place_id)
+			VALUES ($1, $2, $3, 'trade', $4, $5, $6, $7, $8, $9, $10, $11, 'none', $12, $13, $14, $15, $16)
+			ON CONFLICT (reference) DO NOTHING`, id, in.seller, sf, ref, hash, in.status, customer, subject, b, linesTotal(in.lines)+fee, how, action, front, zone, fee, place)
 		if err != nil {
 			return id, err
 		}
@@ -859,6 +904,11 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
+	var how, zone string
+	var pickup *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(fulfilment, ''), COALESCE(zone, ''), pickup_place_id FROM purchase_orders WHERE id = $1`, id).Scan(&how, &zone, &pickup); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_status = 'received', updated_at = now() WHERE id = $1`, id); err != nil {
 		return nil, err
 	}
@@ -905,8 +955,23 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 			priceLine(&lines[i], list, nil, qty)
 		}
 	}
+	// The area's fee as the seller asks it now, never as the buyer saw it:
+	// an area it no longer delivers to is dropped (the order then delivers
+	// with no fee, to the address given).
+	var fee int64
+	if how == "delivery" && zone != "" {
+		f, ok, err := SellerZoneFeeTx(ctx, tx, seller, zone)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			fee = f
+		} else {
+			zone = ""
+		}
+	}
 	order, err := insertOrder(ctx, tx, v, orderIn{seller: seller, link: *p.Link, buyer: buyer, source: p.ID, buyerName: name, reference: p.Reference,
-		note: p.Note, status: "received", lines: lines, deliver: deliver})
+		note: p.Note, status: "received", lines: lines, deliver: deliver, fulfilment: how, zone: zone, fee: fee, pickup: pickup})
 	if err != nil {
 		return nil, err
 	}
@@ -918,7 +983,7 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	}
 	// For the seller's workflows (L6): a linked buyer's order.
 	if err := QueueEventTx(ctx, tx, seller, EventOrderReceived, order.String(), map[string]any{"link": *p.Link, "business": name,
-		"reference": p.Reference, "total_kobo": linesTotal(lines), "lines": lines, "note": p.Note}); err != nil {
+		"reference": p.Reference, "total_kobo": linesTotal(lines) + fee, "lines": lines, "note": p.Note}); err != nil {
 		return nil, err
 	}
 	event := "ordered"
@@ -1243,6 +1308,8 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 	for _, l := range p.Lines {
 		total += l.Quantity * l.CostKobo
 	}
+	// The delivery fee as the seller's order has it.
+	total += o.DeliveryKobo
 	var change []byte
 	if now == OrderChanged && len(o.Change) == len(p.Lines) {
 		pl := make([]changeLine, len(p.Lines))
@@ -1267,7 +1334,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 	}
 	keepAsk := o.CancelAskedAt != nil && live(now)
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_status = $2, seller_note = NULLIF($3, ''), change = $4,
-		total_kobo = CASE WHEN $5 THEN $6 ELSE total_kobo END, status = $7,
+		total_kobo = CASE WHEN $5 THEN $6 ELSE total_kobo END, delivery_kobo = CASE WHEN $5 THEN $15 ELSE delivery_kobo END, status = $7,
 		confirmed_at = CASE WHEN $7 = 'confirmed' THEN COALESCE(confirmed_at, now()) ELSE confirmed_at END,
 		confirmed_how = CASE WHEN $7 = 'confirmed' THEN COALESCE(confirmed_how, 'supplier') ELSE confirmed_how END,
 		cancelled_at = CASE WHEN $7 = 'cancelled' THEN COALESCE(cancelled_at, now()) ELSE cancelled_at END,
@@ -1279,7 +1346,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		deal_history = $13, deal_until = $14,
 		updated_at = now() WHERE id = $1`,
 		p.ID, now, o.SellerNote, change, accepted, total, status, now == OrderDelivered, keepAsk, o.ShortAgreedAt, counter, o.InvoiceID != nil,
-		dealJSON(o.DealHistory), o.DealUntil); err != nil {
+		dealJSON(o.DealHistory), o.DealUntil, o.DeliveryKobo); err != nil {
 		return nil, err
 	}
 	// The seller agreed the buyer's count of a short delivery: what the
@@ -1582,7 +1649,7 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	if err := stock.SaveLinesTx(ctx, tx, id, lines); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2, status = 'confirmed', confirmed_at = now(), confirmed_how = 'supplier',
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2 + delivery_kobo, status = 'confirmed', confirmed_at = now(), confirmed_how = 'supplier',
 		seller_status = 'accepted', change = NULL, updated_at = now() WHERE id = $1`, id, total); err != nil {
 		return nil, err
 	}
@@ -1941,7 +2008,7 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 	if !changed {
 		return o, false, nil
 	}
-	o.TotalKobo = linesTotal(o.Lines)
+	o.TotalKobo = linesTotal(o.Lines) + o.DeliveryKobo
 	return o, true, putLines(ctx, tx, o.ID, o.Lines)
 }
 
@@ -1982,7 +2049,7 @@ func SetLineItemTx(ctx context.Context, tx pgx.Tx, ref string, line int, it Sell
 		o.ID, nameKey(l.Item), it.ID, name, by); err != nil {
 		return o, err
 	}
-	o.TotalKobo = linesTotal(o.Lines)
+	o.TotalKobo = linesTotal(o.Lines) + o.DeliveryKobo
 	return o, putLines(ctx, tx, o.ID, o.Lines)
 }
 

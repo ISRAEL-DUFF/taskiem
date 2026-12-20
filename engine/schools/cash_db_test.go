@@ -216,6 +216,11 @@ func TestCashPostingsAndReceipts(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM school_receipts`); n != 4 {
 		t.Fatalf("%d receipts", n)
 	}
+	// A school's term invoice keeps the school's receipts only: none of
+	// every business's own (engine/receipts) beside them.
+	if n := w.count(`SELECT count(*) FROM customer_receipts`); n != 0 {
+		t.Fatalf("%d business receipts for school invoices", n)
+	}
 
 	// Undoing Chidi's first part voids its receipt; the number stays, and
 	// the row cannot be deleted.

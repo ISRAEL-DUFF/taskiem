@@ -187,6 +187,7 @@ Future<void> recordRice(WidgetTester t) async {
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => _now);
 
   test('the words: refusals, names, the sale, the claim', () {
     String refusal(String code) => explainRefusal(ApiError(409, {'error': 'x', 'code': code}));

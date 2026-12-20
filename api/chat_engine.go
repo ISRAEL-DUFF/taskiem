@@ -95,6 +95,9 @@ type chatIntent struct {
 	// Asked: read when asked too ("how many indomie do we have?",
 	// "where is TK-A1B2C3?"): an action that only shows something.
 	Asked bool
+	// OnlyAsked: read only when asked ("how much came in today?"), never
+	// when told ("12 crates came in today").
+	OnlyAsked bool
 	// WhoIs are the kinds of the business's own people the Who field is
 	// first found among (a customer in the book, one of the team); WhoOnly:
 	// only among them, never any name written.
@@ -198,7 +201,8 @@ var chatIntents = map[string]chatIntent{
 	"pay.person":  {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
 	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", WhoIs: customers,
 		After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
-	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much"},
+	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much", "people owing", "customers owing",
+		"who is owing"},
 		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
 		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
@@ -228,6 +232,11 @@ var chatIntents = map[string]chatIntent{
 		Asked: true, Not: []string{"sold", "sell", "sale", "spent", "spend", "owe", "owes", "owing", "made", "paid", "pay", "price", "cost", "costs",
 			"missing", "spoilt", "booking", "bookings", "order", "orders", "deliveries", "customers", "today", "this week"},
 		Needs: []string{"item"}},
+	// Today's money, asked (§27): "how much came in today?", "what did we
+	// make today?".
+	"sales.today": {Words: []string{"came in today", "come in today", "made today", "make today", "today's sales", "todays sales",
+		"sales today", "sales for today", "money today", "sold today"}, Asked: true, OnlyAsked: true, Weight: 2,
+		Not: []string{"how many", "spent", "spend", "owe", "owes"}},
 	"riders.give": {Words: []string{"give", "send", "assign", "hand", "dispatch", "pass"}, Weight: 2, Ref: "ref", Needs: []string{"ref"},
 		Not: []string{"back"}, NoMoney: true},
 	"riders.back": {Words: []string{"release", "take back", "take it back", "collect it back", "unassign", "back"}, Weight: 2, Ref: "ref",
@@ -235,8 +244,15 @@ var chatIntents = map[string]chatIntent{
 	"orders.move": {Words: []string{"ready", "delivered", "mark"}, Weight: 1, Ref: "ref", Needs: []string{"ref", "to"}, RefState: true,
 		Not:  []string{"will be", "go be", "complained", "complain", "complaint", "late", "not yet"},
 		Said: map[string]map[string][]string{"to": {"ready": {"ready"}, "delivered": {"delivered"}}}},
-	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find"}, Asked: true, Ref: "ref",
-		Needs: []string{"ref"}},
+	"orders.one": {Words: []string{"order", "where is", "where's", "status", "check", "track", "find", "paid"}, Asked: true, Ref: "ref",
+		// Said paid ("TK-A1B2C3 has paid", "mark it as paid") is orders.paid;
+		// asked ("has TK-A1B2C3 been paid?") is still the order shown.
+		Not: []string{"don pay", "has paid", "have paid", "as paid", "paid in", "paid by", "paid cash", "paid with", "paid for"}, Needs: []string{"ref"}},
+	// An order paid, by its number ("mark TK-A1B2C3 as paid", the
+	// tester's; chat_order_paid.go): how it was paid asked when not said.
+	"orders.paid": {Words: []string{"paid", "don pay", "has paid", "have paid"}, Weight: 2, Ref: "ref", NoMoney: true,
+		Not: []string{"how much", "who paid", "has it been paid", "is it paid"}, Needs: []string{"ref"},
+		Said: map[string]map[string][]string{"how": {"cash": {"cash"}, "transfer": {"transfer", "transferred", "bank"}}}},
 	"products.price": {Words: []string{"price", "costs", "cost"}, Weight: 1,
 		Also: []string{"change", "new", "now", "set", "make", "increase", "reduce", "raise", "drop", "update", "to"},
 		Not: []string{"price list", "prices", "how much", "sold", "sell", "market", "went up", "gone up", "go up", "went down", "gone down",
@@ -345,7 +361,7 @@ func engineSaid(an *understanding.Analysis, actions []chatAction) []chatAction {
 	asked := isQuestion(an.Text)
 	for _, a := range actions {
 		in, ok := chatIntents[a.ID]
-		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) || asked && !in.Asked {
+		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) || asked && !in.Asked || !asked && in.OnlyAsked {
 			continue
 		}
 		if len(in.Also) > 0 && !an.Says(in.Also...) {
@@ -587,6 +603,16 @@ func wordIn(run, words string) bool {
 	return w != "" && strings.Contains(norm(run), " "+w+" ")
 }
 
+// writtenIn reports whether a name is written word for word in the
+// message and is none of the action's own words ("invoice", "owes").
+func writtenIn(text, name string, actionWords []string) bool {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "@")
+	if name == "" || !wordIn(text, name) {
+		return false
+	}
+	return !slices.ContainsFunc(actionWords, func(w string) bool { return strings.EqualFold(strings.TrimSpace(w), noPossessive(name)) })
+}
+
 // noPossessive is a name without the 's people put after it ("Ada's
 // balance": Ada).
 func noPossessive(s string) string {
@@ -660,7 +686,11 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 		if fl.Key == in.Who && in.Who != "" && len(in.WhoIs) > 0 {
 			// One of the business's own people the words name, as they
 			// write them ("Mama Tunde" in the book, Tunde on the team).
-			if e, said, found := knownOne(an, in.WhoIs); found && whoPlaced(an, in, e) {
+			var cues []string
+			for _, cs := range in.After {
+				cues = append(cues, cs...)
+			}
+			if e, said, found := knownOneBefore(an, in.WhoIs, cues); found && whoPlaced(an, in, e) {
 				values[fl.Key] = said
 				if in.WhoNext && in.After != nil {
 					// What they are to do: all after "<name> to".
@@ -1127,7 +1157,11 @@ func (s *Server) chatActionsFor(ctx context.Context, c *chat) []chatAction {
 // action it is sure of is done (true); else its reading is kept on the
 // chat for the model's answer to stand beside (false).
 func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, error) {
-	er := s.engineReadChat(ctx, c, text)
+	// Read once a message: the model first may have read it already.
+	er := c.engine
+	if er == nil || c.engineText != text {
+		er = s.engineReadChat(ctx, c, text)
+	}
 	if er == nil {
 		return false, nil
 	}
@@ -1237,12 +1271,15 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			}
 			continue
 		}
-		defer func(key string) {
-			// Refused: what the engine read for it instead, if anything.
-			if _, ok := out[key]; !ok && reads && mine[key] != "" {
+		defer func(key string, fd understanding.Field) {
+			// Refused: asked, never replaced by the engine's guess of who
+			// (the model decides; the rules only check it: "Taskiem" in
+			// what an invoice is for is never its customer). A value the
+			// message says in one way only (its one amount) stands.
+			if _, ok := out[key]; !ok && reads && mine[key] != "" && fd.Kind != understanding.KindName && fd.Kind != understanding.KindKnown {
 				out[key] = mine[key]
 			}
-		}(fl.Key)
+		}(fl.Key, fd)
 		if !reads && fl.Kind != "choice" && an != nil && !numbersHeld(an, said) {
 			// Free words with a number the message does not hold (an
 			// order's number, a note with an amount or an account): never
@@ -1284,6 +1321,18 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			continue
 		}
 		v, ok := an.Check(fd, said)
+		if !ok && fl.Kind == "money" && an != nil {
+			// A bare number the person wrote ("bill ispend for the
+			// cleaner, 1500"): theirs, though not written as money. Only
+			// one number written as it is in the message, digits and
+			// commas alone: never two joined ("1 500"), nor a "k" the
+			// person did not write.
+			if n := strings.TrimSpace(said); bareNumber.MatchString(n) && numberWritten(an.Text, n) {
+				if kobo, isMoney := parseKobo(strings.ReplaceAll(n, ",", "")); isMoney {
+					v, ok = understanding.Value{Value: n, Kobo: kobo}, true
+				}
+			}
+		}
 		if fd.Kind == understanding.KindName {
 			// A person's name the message holds, written as a name (never
 			// "owes"), or one of the person's saved things it names
@@ -1292,6 +1341,11 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 			switch {
 			case ok && nameSaid(an, v.Value, words):
 			case nameSaid(an, said, words):
+				v, ok = understanding.Value{Value: noPossessive(said)}, true
+			case an != nil && writtenIn(an.Text, said, words):
+				// Written word for word in the message, as people write a
+				// business's name ("invoice ismarty"), not capitalised:
+				// the model's reading of who, never an action's own word.
 				v, ok = understanding.Value{Value: noPossessive(said)}, true
 			default:
 				v, ok = an.Check(understanding.Field{Kind: understanding.KindKnown}, said)
@@ -1315,6 +1369,15 @@ func groundValues(an *understanding.Analysis, a chatAction, given map[string]str
 
 // saidNumbers are the numbers in free words, and a number's placeholder.
 var saidNumbers = regexp.MustCompile(`\[[A-Z]+_\d+[^\]]*\]|\d[\d,.]*`)
+
+// bareNumber is one number in digits, its thousands with commas or not.
+var bareNumber = regexp.MustCompile(`^[0-9]{1,3}(?:,[0-9]{3})+$|^[0-9]+$`)
+
+// numberWritten reports whether the message holds n as a number of its
+// own ("…cleaner, 1500.": 1500), not a part of a longer one.
+func numberWritten(text, n string) bool {
+	return regexp.MustCompile(`(?:^|[^0-9,.])` + regexp.QuoteMeta(n) + `(?:[^0-9,]|[.,][^0-9]|[.,]?$)`).MatchString(text)
+}
 
 // numbersHeld reports whether every number in free words the model gave
 // is one the message holds ("20 yards of ankara fabric" for "ankara, 20

@@ -281,8 +281,12 @@ class FoundRow extends StatelessWidget {
 /// chat it is in jumps to it); else it is opened with [openAt] (a group's
 /// with [openGroupAt]).
 class PeopleSearchScreen extends StatefulWidget {
-  const PeopleSearchScreen({super.key, required this.auth, this.openAt, this.openGroupAt, this.onPick, this.chat, this.group, this.chatName, this.now = DateTime.now, this.wait = const Duration(milliseconds: 400)});
+  const PeopleSearchScreen({super.key, required this.auth, this.openAt, this.openGroupAt, this.onPick, this.chat, this.group, this.chatName, this.now = DateTime.now, this.wait = const Duration(milliseconds: 400), this.query = ''});
   final Auth auth;
+
+  /// Words already typed (You's Chats' search, which found no chat): searched
+  /// as the page opens.
+  final String query;
   final OpenPeopleChatAt? openAt;
   final OpenPeopleChatAt? openGroupAt;
   final ValueChanged<String>? onPick;
@@ -329,7 +333,9 @@ class _PeopleSearchScreenState extends State<PeopleSearchScreen> {
   @override
   void initState() {
     super.initState();
+    _q.text = widget.query;
     _q.addListener(_typed);
+    _typed();
   }
 
   @override

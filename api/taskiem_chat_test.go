@@ -138,7 +138,9 @@ func TestTaskiemConversation(t *testing.T) {
 		t.Fatalf("a voice note: %d %v", code, said)
 	}
 	vm := said["messages"].([]any)
-	if vm[0].(map[string]any)["kind"] != "voice" || !strings.Contains(vm[len(vm)-1].(map[string]any)["text"].(string), `I heard: "status"`) {
+	// What was heard is the reply's quote, not in its words (chat_voice_note.go).
+	if heard, _ := vm[len(vm)-1].(map[string]any)["heard"].(map[string]any); vm[0].(map[string]any)["kind"] != "voice" || heard["words"] != "status" ||
+		strings.Contains(vm[len(vm)-1].(map[string]any)["text"].(string), "I heard") {
 		t.Fatalf("heard on the web: %v", vm)
 	}
 	var webVoice int

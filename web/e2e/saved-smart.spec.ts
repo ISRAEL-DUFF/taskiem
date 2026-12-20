@@ -84,8 +84,11 @@ for (const mine of [false, true]) {
     await expect(row("adeyemi-gtb")).toContainText("Adeyemi");
     await expect(row("adeyemi-mtn")).toContainText("Adeyemi phone");
     await card.getByRole("button", { name: "Smartos" }).click();
-    // The toast saying so, let go, so the screenshots show the page.
-    await page.getByRole("button", { name: "Dismiss" }).click();
+    // The notice saying so, let go (if it has not gone by itself), so the
+    // screenshots show the page.
+    const dismiss = page.locator(".toasts").getByRole("button", { name: "Dismiss" });
+    if (await dismiss.count()) await dismiss.click({ timeout: 2000 }).catch(() => {});
+    await expect(page.locator(".toast")).toHaveCount(0);
     await expect(card.getByTestId("saved-row")).toHaveCount(1);
     await axeBoth(page, "a Smarto's row", width, `smart-${mine ? "mine" : "biz"}-row`);
 

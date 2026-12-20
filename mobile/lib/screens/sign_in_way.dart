@@ -25,6 +25,7 @@ import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import 'second_proof.dart' show noWayHere;
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 /// The reminder's title and why, in plain words.
 const signInWayTitle = 'Add a way to sign in on a new phone';
@@ -226,7 +227,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
               TkListRow(title: 'Add an email', sub: 'We send a link to confirm it', icon: 'b-mail', square: look.teal, onTap: _busy ? null : () => setState(() => _way = _Way.email)),
               TkListRow(title: 'Set a password', sub: '12 characters or more', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Way.password)),
               if (_passkey)
-                TkListRow(title: 'Add a passkey', sub: 'This phone’s fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
+                TkListRow(title: 'Add a passkey', sub: 'Fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
             ],
           ),
         ],
@@ -247,7 +248,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
         ),
         ...body,
         if (_error != null) TkErrorBox(_error!),
-        if (widget.step) Center(child: TkLink(bold: true, label: 'Sign out', onTap: _busy ? null : () => unawaited(widget.auth.signOut()))),
+        if (widget.step) Center(child: TkLink(bold: true, label: 'Sign out', onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth)))),
       ],
     );
   }

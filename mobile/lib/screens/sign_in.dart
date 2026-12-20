@@ -597,8 +597,9 @@ class AuthTitle extends StatelessWidget {
   }
 }
 
-/// The brand on pine, as drawn: Taskiem's mark on a lime tile, its name,
-/// then the line.
+/// The brand on pine, as the web's `.auth-brand`: Taskiem's mark and its
+/// wordmark, the brand's own files (assets/brand, never redrawn), then the
+/// line.
 class AuthSide extends StatelessWidget {
   const AuthSide({super.key, this.line = 'Orders, payments and approvals for your business, in one place.'});
 
@@ -617,15 +618,18 @@ class AuthSide extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: const Color(0xFFC8F169), borderRadius: BorderRadius.circular(12)),
-              child: const TkTaskiemMark(size: 22, color: Color(0xFF0D3B2E)),
+            Semantics(
+              header: true,
+              label: 'Taskiem',
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  SvgPicture.asset('assets/brand/mark.svg', width: 40, height: 40),
+                  const SizedBox(width: 12),
+                  SvgPicture.asset('assets/brand/wordmark-reversed.svg', height: 22),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            Semantics(header: true, child: Text('Taskiem', style: tkDisplay(size: 22, letterSpacing: -0.6, color: white))),
             const SizedBox(height: 6),
             ConstrainedBox(
               // `max-width: 30ch`: thirty of the font's zeros.

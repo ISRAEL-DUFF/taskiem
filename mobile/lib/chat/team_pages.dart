@@ -856,7 +856,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
         else
           TkListRow(
             title: 'No account linked',
-            sub: owner ? 'Link one of the business’s saved accounts' : 'An owner links one of the business’s saved accounts',
+            sub: owner ? 'Link a saved account' : 'An owner links a saved account',
             icon: 'b-bank',
             square: look.violet,
             chevron: false,
@@ -976,7 +976,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
                 square: look.teal,
                 onTap: () => _change(name, pr),
               ),
-              TkListRow(title: 'Hours', sub: rotaWords(_maps(pr['rota'])), icon: 'b-clock', square: look.blue, onTap: () => _change(name, pr)),
+              TkListRow(title: 'Hours', sub: rotaWords(_maps(pr['rota'])), subLines: 2, icon: 'b-clock', square: look.blue, onTap: () => _change(name, pr)),
               TkListRow(
                 title: 'Pay',
                 sub: payWords(pr).isNotEmpty ? '${payWords(pr)} · for your records' : 'Not set · for your records',

@@ -22,6 +22,7 @@ import { RolePicker } from "../forms/RolePicker";
 import { ConnectionPicker, RailPicker } from "../forms/ConnectionPicker";
 import { SheetChooser } from "../forms/SheetChooser";
 import { ChoicePicker, ColumnPicker, LanguagePicker, SlackChannelPicker, TabPicker, TablePicker, WhatsAppTemplatePicker } from "../forms/Pickers";
+import { VoiceTextarea } from "../voiceType";
 
 // The SME template library (docs/templates.md): browse ready workflows,
 // read their steps in plain words, and create a draft from one by filling
@@ -367,7 +368,7 @@ export function ParamField({
   }
   switch (kind) {
     case "textarea":
-      input = <textarea rows={3} value={value} maxLength={p.max_length ?? 900} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} />;
+      input = <VoiceTextarea rows={3} value={value} maxLength={p.max_length ?? 900} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} />;
       break;
     case "number":
       input = <input type="number" step="any" min={p.minimum} max={p.maximum} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} />;

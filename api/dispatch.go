@@ -611,6 +611,8 @@ type deliveryView struct {
 	// Proofs is how many photos the rider sent for it; proof_url is the
 	// latest.
 	Proofs int `json:"proofs,omitempty"`
+	// Said: the rider's steps said by voice (voice_riders.go).
+	Said []dispatch.SaidLine `json:"said,omitempty"`
 }
 
 func (s *Server) dispatchReady(w http.ResponseWriter, r *http.Request) bool {
@@ -647,8 +649,16 @@ func (s *Server) proofURLs(ctx context.Context, tenant uuid.UUID, list []dispatc
 	if err != nil {
 		s.Logger.Warn("dispatch: counting proof photos", "err", err)
 	}
+	ids := make([]uuid.UUID, len(list))
 	for i, x := range list {
-		out[i] = deliveryView{Delivery: x, Proofs: counts[x.ID]}
+		ids[i] = x.ID
+	}
+	said, err := s.Dispatch.Said(ctx, tenant, ids)
+	if err != nil {
+		s.Logger.Warn("dispatch: what riders said", "err", err)
+	}
+	for i, x := range list {
+		out[i] = deliveryView{Delivery: x, Proofs: counts[x.ID], Said: said[x.ID]}
 		if x.ProofPath() == "" || s.Media == nil {
 			continue
 		}
@@ -755,7 +765,7 @@ func (s *Server) offerOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Status == "offered" && out.Rider != "" {
-		s.diaryChange(r.Context(), p, fmt.Sprintf("Offered order %s to %s", ref, out.Rider))
+		s.diaryOrder(r.Context(), p, ref, "offered", fmt.Sprintf("Offered order %s to %s", ref, out.Rider))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

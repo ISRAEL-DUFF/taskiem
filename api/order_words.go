@@ -223,7 +223,7 @@ func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID stri
 		if c.Line < 0 || c.Line >= len(d.body.Lines) {
 			return badDraft("no such line")
 		}
-		if d.body.Lines[c.Line].ItemID != "" {
+		if d.body.Lines[c.Line].ItemID != "" || d.body.Lines[c.Line].Own {
 			return badDraft("that line has its item already")
 		}
 		read.EnsureIDs(&d.body.Draft)

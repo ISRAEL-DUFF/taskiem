@@ -72,8 +72,11 @@ type Receipt struct {
 // WireReceipts makes inv issue a receipt for every part counted towards
 // one of the school's invoices and void it when the part is undone.
 func WireReceipts(inv *invoicing.Invoices, s *Schools) {
-	inv.Counted = s.IssueReceipt
-	inv.Undone = s.VoidReceipt
+	// Chained, never replacing a hook set before: every business's own
+	// receipts are the invoices' (invoicing/receipts.go), which pass a
+	// school's term invoice by.
+	inv.Counted = invoicing.ChainCounted(inv.Counted, s.IssueReceipt)
+	inv.Undone = invoicing.ChainUndone(inv.Undone, s.VoidReceipt)
 	// A school's invoices carry the family page's link (B6): in the
 	// message an invoice is sent with, and in the payment event's body.
 	inv.FamilyLink = s.FamilyLinkForInvoice

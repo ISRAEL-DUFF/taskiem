@@ -141,6 +141,9 @@ func (p *Platform) rows(ctx context.Context, chat int64, m whatsapp.Message) ([]
 	if l := m.Link; l != nil {
 		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
 	}
+	for _, l := range m.MoreLinks {
+		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
+	}
 	return rows, nil
 }
 

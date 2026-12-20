@@ -23,10 +23,16 @@ import (
 
 // customerTransfer is an invoice's account number as its customer sees it.
 type customerTransfer struct {
-	Invoice       string     `json:"invoice"`
-	Reference     string     `json:"reference"`
-	DueKobo       int64      `json:"due_kobo"`
-	State         string     `json:"state"` // open, paid, part, expired, none
+	Invoice string `json:"invoice,omitempty"`
+	// Order is the order's reference, for an order's number
+	// (customer_order_transfer.go).
+	Order     string `json:"order,omitempty"`
+	Reference string `json:"reference"`
+	DueKobo   int64  `json:"due_kobo"`
+	// State: open, paid, part, expired, none, or closed (paid another way
+	// while it was open: not to be paid into; ClosedBy wallet or paid).
+	State         string     `json:"state"`
+	ClosedBy      string     `json:"closed_by,omitempty"`
 	BankName      string     `json:"bank_name,omitempty"`
 	AccountNumber string     `json:"account_number,omitempty"`
 	AccountName   string     `json:"account_name,omitempty"`
@@ -41,6 +47,16 @@ type customerTransfer struct {
 	// checked as it is prepared): POST /v1/me/payments {invoice: {chat_id,
 	// invoice_id}}.
 	PayFromWallet bool `json:"pay_from_wallet"`
+	// InvoicedAs, on an order's: the invoice the order is paid through
+	// now; no number is given for the order itself.
+	InvoicedAs *orderInvoice `json:"invoiced_as,omitempty"`
+}
+
+// closedBy says how a closed number was closed.
+func (t *customerTransfer) closedBy(a invoicing.Account) {
+	if t.State == "closed" {
+		t.ClosedBy = a.ClosedBy
+	}
 }
 
 // invoiceWalletPayable says whether an invoice may be paid from a wallet:
@@ -59,9 +75,10 @@ func (s *Server) customerInvoiceTx(ctx context.Context, tx pgx.Tx, c personChat,
 	if _, err := uuid.Parse(id); err != nil {
 		return invoicing.Invoice{}, errDoorNone
 	}
-	var subject string
-	if err := tx.QueryRow(ctx, `SELECT subject_id FROM customer_conversations WHERE tenant_id = $1 AND person_id = $2 AND line = 'app'`,
-		c.Business, person).Scan(&subject); err != nil {
+	// Theirs by their phone now, never the app thread's subject as made
+	// (a number they left may be another customer's now).
+	subject, err := s.appOwnSubjectTx(ctx, tx, c.Business, &person)
+	if err != nil {
 		return invoicing.Invoice{}, err
 	}
 	x, err := s.Invoices.Get(ctx, tx, c.Business, id)
@@ -87,16 +104,8 @@ func customerTransferOf(ctx context.Context, tx pgx.Tx, x invoicing.Invoice) (cu
 			continue
 		}
 		out.BankName, out.AccountNumber, out.AccountName, out.AmountKobo, out.ExpiresAt = a.BankName, a.AccountNumber, a.AccountName, a.AmountKobo, a.ExpiresAt
-		switch {
-		case x.Status == "paid" || a.Status == "paid" && x.DueKobo == 0:
-			out.State = "paid"
-		case a.Status == "paid":
-			out.State = "part"
-		case a.Open(time.Now()):
-			out.State = "open"
-		default:
-			out.State = "expired"
-		}
+		out.State = accountState(a, x.Status == "paid" || a.Status == "paid" && x.DueKobo == 0, time.Now())
+		out.closedBy(a)
 		return out, nil
 	}
 	if x.Status == "paid" {

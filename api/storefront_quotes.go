@@ -212,7 +212,11 @@ func (s *Server) getStorefrontEmbed(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: publish your page first: the form is shown from it", errConflict)
 		}
 		frame := actionURL(base, front, slug, true)
-		out = map[string]any{"action_id": id, "label": label, "on": enabled, "url": actionURL(base, front, slug, false), "embed_url": frame,
+		sites, err := verifiedSites(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		out = map[string]any{"sites": sites, "action_id": id, "label": label, "on": enabled, "url": actionURL(base, front, slug, false), "embed_url": frame,
 			"frame": EmbedFrame(frame, label, "taskiem-"+slug), "script": EmbedScript(frame, "taskiem-"+slug), "plain": EmbedPlain(frame, label)}
 		return nil
 	})

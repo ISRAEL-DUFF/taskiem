@@ -194,7 +194,8 @@ func TestEveryIDTheAPIUsesExists(t *testing.T) {
 		"payroll.change.done.approved", "payroll.change.done.approved_by", "payroll.change.done.approved_by_in", "payroll.change.done.rejected",
 		"payroll.change.done.rejected_by", "payroll.change.done.rejected_by_in", "payroll.change.stale.approved", "payroll.change.stale.approved_by",
 		"payroll.change.stale.approved_by_in", "payroll.change.stale.rejected", "payroll.change.stale.rejected_by", "payroll.change.stale.rejected_by_in",
-		"payroll.change.done.replaced", "payroll.change.stale.replaced"} {
+		"payroll.change.done.replaced", "payroll.change.stale.replaced",
+		"wa.approval.closed_accepted", "wa.approval.closed_declined", "wa.approval.closed_approved", "wa.approval.closed_rejected"} {
 		if !c.Has(id) {
 			t.Errorf("%s is not in en.json", id)
 		}
@@ -517,6 +518,50 @@ func TestMatchMoneyIn(t *testing.T) {
 	for _, text := range []string{"thanks", "till", "was it", "my"} {
 		if got, _, ok := lang.MatchMoneyIn(text, []lang.Tag{lang.EN}); ok {
 			t.Errorf("%q read as %q", text, got)
+		}
+	}
+}
+
+func TestMatchOrderYes(t *testing.T) {
+	tags := []lang.Tag{lang.PCM, lang.EN}
+	for _, yes := range []string{"YES", "yes please", "Yes, please.", "ok", "Okay!", "confirm", "Ok thank you", "please confirm", "abeg confam", "👍", "Yes o"} {
+		if !lang.MatchOrderYes(yes, tags) {
+			t.Errorf("%q is a yes", yes)
+		}
+	}
+	for _, not := range []string{"", "no", "yes but make it 3", "ok what about delivery?", "go", "run it", "please", "is it confirmed", "2 more"} {
+		if lang.MatchOrderYes(not, tags) {
+			t.Errorf("%q is not a yes", not)
+		}
+	}
+	if !lang.MatchOrderYes("Bẹ́ẹ̀ ni", []lang.Tag{lang.YO, lang.EN}) || lang.MatchOrderYes("bẹ́ẹ̀ ni", []lang.Tag{lang.EN}) {
+		t.Error("Yoruba's yes in Yoruba only")
+	}
+}
+
+// TestMatchMyOrders: a customer's "my orders" (docs/spec/invoices-and-
+// money-log.md §6.9) in every language's list, in any case, with or
+// without its accents, a question mark or a polite word; anything more is
+// not it, and each language has its words.
+func TestMatchMyOrders(t *testing.T) {
+	ws, err := lang.LoadWords()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []lang.Tag{lang.EN, lang.PCM, lang.YO, lang.IG, lang.HA} {
+		if w := ws[tag]; w == nil || len(w.MyOrders) == 0 {
+			t.Errorf("%s has no my_orders words", tag)
+		}
+	}
+	for _, yes := range []string{"my orders", "My Orders", "orders", "Receipts?", "receipts.", "abeg my orders", "please show me my orders", "my order dem",
+		"àwọn ọjà mi", "awon oja mi", "ihe m zụrụ", "ihe m zuru", "odar ta", "rasit ɗina", "my invoices!"} {
+		if !lang.MatchMyOrders(yes) {
+			t.Errorf("%q asks for their orders", yes)
+		}
+	}
+	for _, no := range []string{"", "order", "my orders are late", "orders for tomorrow", "send receipt for INV-0001", "stop", "menu", "hi"} {
+		if lang.MatchMyOrders(no) {
+			t.Errorf("%q does not ask for their orders", no)
 		}
 	}
 }

@@ -14,6 +14,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
+import 'boxes.dart';
 import 'tap_area.dart';
 
 /// Opens a sheet over the screen; the future ends when it closes, with
@@ -139,7 +140,7 @@ class _SheetSteps extends InheritedWidget {
 /// screen; down again, its own height; thrown down, or pulled past a third
 /// of its height, it closes; let go early, it springs back.
 class TkSheet extends StatefulWidget {
-  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false});
+  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false, this.head = true});
 
   final String title;
 
@@ -174,6 +175,12 @@ class TkSheet extends StatefulWidget {
   /// stands; [body] then sizes to its content (a `shrinkWrap` list). With
   /// large text it stands full, as any sheet.
   final bool fit;
+
+  /// The head (the title and Close). Without it, only the grab bar over
+  /// what it holds, its corners 26 (as WhatsApp's attach: `TkGridSheet`);
+  /// [title] then only names it to a screen reader. Fitting what it holds,
+  /// it keeps fitting with large text (no head grows), its body scrolling.
+  final bool head;
 
   @override
   State<TkSheet> createState() => _TkSheetState();
@@ -324,7 +331,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
         sheet: this,
         child: LayoutBuilder(
           builder: (context, screen) {
-            final fit = _fits = widget.fit && !big;
+            final fit = _fits = widget.fit && (!big || !widget.head);
             final top = _full ? pad.top : 84 + pad.top;
             final height = screen.maxHeight - top;
             // Up only a little past where it can go (it gives, then stops);
@@ -351,7 +358,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                       ),
                     ),
                   ),
-                  if (!big) headRow,
+                  if (!big && widget.head) headRow,
                 ],
               ),
             );
@@ -424,7 +431,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                   // On the page's ground, its cards white on it.
                   decoration: BoxDecoration(
                     color: TkLook.of(context).ground,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(_full ? 0 : 28)),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(_full ? 0 : (widget.head ? 28 : 26))),
                     boxShadow: const [BoxShadow(color: Color(0x660E0F0C), offset: Offset(0, -20), blurRadius: 50, spreadRadius: -20)],
                   ),
                   // On the ground, boxes are white and soft buttons a shade
@@ -454,7 +461,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                                 ? SingleChildScrollView(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [head, SizedBox(height: box.maxHeight * 0.62, child: body)],
+                                      children: [if (widget.head) head, SizedBox(height: box.maxHeight * 0.62, child: body)],
                                     ),
                                   )
                                 : body,
@@ -590,7 +597,9 @@ class TkKitField extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: Text(label, style: tkText(size: 13, weight: 600, color: t.muted))),
-                    Text(count!, style: tkText(size: 12.5, color: t.muted)),
+                    // "538 / 500": over the limit (words typed by voice go in
+                    // whole), the count turns red and Save waits.
+                    Text(count!, style: tkText(size: 12.5, color: countOver(count!) ? t.danger : t.muted)),
                   ],
                 ),
               const SizedBox(height: 6),
@@ -603,6 +612,14 @@ class TkKitField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Whether a field's count ("538 / 500") is over its limit.
+bool countOver(String count) {
+  final m = RegExp(r'^\s*([\d,]+)\s*/\s*([\d,]+)\s*$').firstMatch(count);
+  if (m == null) return false;
+  final a = int.tryParse(m[1]!.replaceAll(',', '')), b = int.tryParse(m[2]!.replaceAll(',', ''));
+  return a != null && b != null && a > b;
 }
 
 class _MergeIf extends StatelessWidget {
@@ -798,7 +815,7 @@ class TkGhostButton extends StatelessWidget {
 
 /// `.tk-cta`: the sheet's main button (`.tk-cta-danger` red), with an icon.
 class TkCta extends StatelessWidget {
-  const TkCta({super.key, required this.label, this.onTap, this.icon, this.danger = false, this.iconAfter = false});
+  const TkCta({super.key, required this.label, this.onTap, this.icon, this.danger = false, this.iconAfter = false, this.waits = true});
   final String label;
   final VoidCallback? onTap;
   final String? icon;
@@ -807,8 +824,20 @@ class TkCta extends StatelessWidget {
   /// The icon after the words (an arrow), not before.
   final bool iconAfter;
 
+  /// False: a button that saves nothing typed, so it never waits on the
+  /// page's boxes (TkBoxes).
+  final bool waits;
+
   @override
   Widget build(BuildContext context) {
+    // The page's Save waits while a box on it is over its limit, and
+    // finishes a box's listening first (kit/boxes.dart).
+    if (!waits || onTap == null) return _draw(context, onTap);
+    final boxes = TkBoxes.of(context);
+    return ListenableBuilder(listenable: boxes, builder: (context, _) => _draw(context, boxes.honour(onTap)));
+  }
+
+  Widget _draw(BuildContext context, VoidCallback? onTap) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final (bg, ink) = danger ? (t.danger, t.tkOnPine) : (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF)));

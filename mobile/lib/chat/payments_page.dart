@@ -234,10 +234,12 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
     return TkListRow(
       title: paymentName(p),
       letters: paymentName(p),
-      sub: '${p.account} · ${purposeWords(p)} · $when',
+      // Premium: the day under the amount, the line one short line.
+      sub: '${p.account} · ${purposeWords(p)}',
       subLines: 1,
       titleLines: 1,
       amountKobo: p.amountKobo,
+      amountSub: when,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'prepared',
@@ -269,7 +271,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
           children: [
             TkListRow(
               title: 'Pay several people',
-              sub: 'Pick them or paste a list: one passkey for all',
+              sub: 'Pick or paste a list; one passkey',
               subLines: 1,
               icon: 'b-people',
               square: look.teal,

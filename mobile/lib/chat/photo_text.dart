@@ -281,19 +281,28 @@ class PhotoAI {
 /// a toast). A photo over the model's 5 MB (a chat's, sent as it is) is
 /// not sent; an answer cut off short is used, and said so.
 Future<String?> readPhotoWithAI(BuildContext context, Auth auth, PhotoReading photo) async {
+  final r = await readPhotoWithAICut(context, auth, photo);
+  if (r.words != null && r.cut && context.mounted) showTkToast(context, photoListLong);
+  return r.words;
+}
+
+/// [readPhotoWithAI], saying whether the answer was cut off short rather
+/// than showing it: for a page that says so in its own notice after
+/// filling a form (one notice replaces another, so two in a row would
+/// hide the first).
+Future<({String? words, bool cut})> readPhotoWithAICut(BuildContext context, Auth auth, PhotoReading photo) async {
   try {
     final bytes = await photo.photo();
     if (bytes.length > maxAIPhotoBytes) {
       if (context.mounted) showTkToast(context, photoTooLarge, error: true);
-      return null;
+      return (words: null, cut: false);
     }
     final kind = _kind(bytes);
     final j = await auth.transport.upload('/v1/photo-text', bytes: bytes, filename: 'photo.$kind', type: 'image/$kind', field: 'photo');
     final words = '${(j is Map ? j['text'] : null) ?? ''}'.trim();
     final cut = j is Map && j['truncated'] == true;
     if (words.isEmpty && context.mounted) showTkToast(context, 'Taskiem’s AI found no words in that photo. Type it in.');
-    if (words.isNotEmpty && cut && context.mounted) showTkToast(context, photoListLong);
-    return words.isEmpty ? null : words;
+    return (words: words.isEmpty ? null : words, cut: cut);
   } on ApiError catch (e) {
     if (context.mounted) showTkToast(context, e.message, error: true);
   } on Offline {
@@ -301,7 +310,7 @@ Future<String?> readPhotoWithAI(BuildContext context, Auth auth, PhotoReading ph
   } on Object {
     if (context.mounted) showTkToast(context, 'That photo could not be sent just now. Try again.', error: true);
   }
-  return null;
+  return (words: null, cut: false);
 }
 
 /// A photo's kind by its first bytes (the server checks it again).

@@ -205,6 +205,7 @@ func TestPublishMakesANewAction(t *testing.T) {
 		w.biz); err != nil {
 		t.Fatal(err)
 	}
+	paystackConnected(t, w.world, ada)
 	on := ada.must(200, "PUT", "/v1/storefront/actions/"+made["id"].(string), map[string]any{"enabled": true, "label": "Food delivery", "payment": "after_accept",
 		"options": map[string]any{"pickup": true}})
 	if on["enabled"] != true || on["slug"] != "order-2" {

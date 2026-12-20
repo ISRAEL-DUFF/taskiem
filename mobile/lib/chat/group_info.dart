@@ -258,7 +258,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 title: 'Notifications',
                 children: [
                   toggle('Mute', 'No notifications for new messages', g.muted, (v) async => _say(await d.put(muted: v), v ? 'Muted' : 'Notifications on')),
-                  toggle('Mentions while muted', 'Tell me when I’m mentioned, even when muted', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
+                  toggle('Mentions while muted', 'Tell me when I’m mentioned', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
                 ],
               ),
             if (admin && open)
@@ -285,7 +285,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       ('everyone', 'Everyone', 'Every member can change them'),
                     ], (v) => PutGroupRequest(adminsOnlyEdit: v == 'admins')),
                   ),
-                  toggle('Approve new members', 'People joining by the link wait for an admin', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
+                  toggle('Approve new members', 'Joining by link waits for an admin', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
                 ],
               ),
             if (d.members != null)
@@ -320,7 +320,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                   square: look.teal,
                   onTap: () async => _say(await d.put(archived: !g.archived), g.archived ? 'Brought back to the chats' : 'Archived'),
                 ),
-                TkListRow(title: 'Report this group', sub: 'The last 20 messages go to Taskiem’s moderators, if you agree', icon: 'b-alert', square: look.red, onTap: () => reportGroupFlow(context, d)),
+                TkListRow(title: 'Report this group', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: () => reportGroupFlow(context, d)),
                 if (!g.left) TkListRow(title: 'Leave this group', icon: 'b-out', square: look.red, onTap: () => leaveGroupFlow(context, d, onClosed: widget.onClosed)),
                 TkListRow(title: 'Delete this group', sub: g.left ? 'For good, on every phone you use' : 'Your copy up to now', icon: 'b-x', square: look.red, onTap: () => deleteGroupFlow(context, d, onClosed: widget.onClosed)),
               ],
@@ -524,7 +524,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
                 children: [
                   TkListRow(
                     title: 'Approve new members',
-                    sub: 'People joining by the link wait for an admin',
+                    sub: 'Joining by link waits for an admin',
                     titleLines: 2,
                     trailing: TkSwitch(
                       label: 'Approve new members',

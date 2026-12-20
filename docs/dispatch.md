@@ -190,7 +190,7 @@ All with `storefront.manage`. See the [API reference](sdk.md).
 
 | Route | What it does |
 | --- | --- |
-| `GET /v1/riders` (`?retired=true`), `POST /v1/riders`, `PATCH /v1/riders/{id}`, `POST /v1/riders/{id}/retire`, `POST /v1/riders/{id}/invite` | Riders |
+| `GET /v1/riders` (`?retired=true`), `POST /v1/riders`, `PATCH /v1/riders/{id}`, `POST /v1/riders/{id}/retire`, `POST /v1/riders/{id}/invite` | Riders (each with `today`, the business's deliveries they took today) |
 | `GET /v1/storefront/orders/{reference}/deliveries` | An order's deliveries, and why it is not ready for a rider, if it is not |
 | `POST /v1/storefront/orders/{reference}/offer` (`{"rider_id", "fee_kobo"}`, both optional) | Offers it |
 | `POST /v1/storefront/orders/{reference}/release` | Takes it back |

@@ -318,7 +318,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
                 hint: 'The numbers under the barcode, or the words of the code.',
                 child: Row(
                   children: [
-                    Expanded(child: TkTextBox(controller: _typed, size: 15, height: 46, max: 2000)),
+                    Expanded(child: TkTextBox(controller: _typed, size: 15, height: 46, max: 2000, voice: false)),
                     const SizedBox(width: 8),
                     TkTextButton(label: widget.many ? 'Add' : 'Use it', semantics: 'Use the code typed', onTap: _useTyped),
                   ],

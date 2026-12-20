@@ -336,6 +336,8 @@ export interface SalesDay {
   top: { item: string; unit?: string; quantity: number; total_kobo: number }[];
   unsold: UnsoldEntry[];
   sales: Sale[];
+  /** Sales recorded by voice: the sale's id to its voice command's. */
+  by_voice?: Record<string, string>;
 }
 
 /** How a sale was paid, as a word. */

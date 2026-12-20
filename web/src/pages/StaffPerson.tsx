@@ -27,6 +27,7 @@ import {
 } from "../lib/team";
 import { PaySheet } from "./PaySheet";
 import { InPayrollaCard } from "./Payroll";
+import { VoiceTextarea } from "../voiceType";
 
 /** One person of the business (phase 3): who they are, their usual hours
  * and their pay, for the record, where payments to them go (outside
@@ -209,7 +210,7 @@ function EditProfile({ user, name, start, onClose, onDone }: { user: string; nam
           })}
         </fieldset>
         <Field label="Note">
-          <textarea rows={3} maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          <VoiceTextarea rows={3} maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         </Field>
         {tried && problem && (
           <p className="error-text" role="alert">

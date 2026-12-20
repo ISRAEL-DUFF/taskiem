@@ -412,6 +412,8 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
                   'turned on ${_when(d.createdAt)}',
                   if (d.lastUsedAt != null) 'paid ${_when(d.lastUsedAt!)}',
                 ].join(' · '),
+                // Three facts beside Remove: two lines, never cut.
+                subLines: 2,
                 icon: 'b-device',
                 square: look.teal,
                 chevron: false,

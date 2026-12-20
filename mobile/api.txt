@@ -69,6 +69,32 @@ chatRefs
 chatActions
 chatActionChoices
 closeChatMenu
+# An expense card saved from the chat (chat_expense.go)
+saveChatExpense
+# The account card's Pay and Save as (chat_account_card.go)
+getChatAccount
+saveChatAccount
+# The weekly money card's Send to my accountant, and Your accountant in
+# Money's settings (chat_money_week.go, money_accountant.go)
+getMoneyAccountant
+putMoneyAccountant
+sendMoneyAccountant
+# A leak card closed, assigned and its close undone from the chat (chat_leaks.go)
+closeMoneyLeak
+assignMoneyLeak
+reopenMoneyLeak
+# Money in: matched from a card, No or Later, a match undone (chat_money_in_card.go)
+taskiemMoneyMatch
+taskiemMoneyInAnswer
+taskiemMatchedUndo
+# A page order card read again after an action from it (chat_page_order.go)
+taskiemPageOrder
+# A voice note's recording deleted by who sent it (chat_voice_note.go); played
+# with the transport's bytes (voice_note_card.dart)
+deleteTaskiemVoiceRecording
+# Money settings: from what amount money that matched by itself shows
+getMoneyInSettings
+putMoneyInSettings
 runChatAction
 
 # Customers' conversations (M3)
@@ -77,6 +103,17 @@ listCustomerMessages
 readCustomerChat
 putCustomerChat
 replyCustomer
+
+# New order from the Orders tab: orders started in a customer's thread,
+# changed, sent to confirm or confirmed, dropped, and those waiting
+listOrderDrafts
+startOrderDraft
+changeOrderDraft
+askOrderDraft
+confirmOrderDraft
+dropOrderDraft
+undoOrderDraftCash
+listAskedOrderDrafts
 
 # Customers in the app, the business's side (taskiem-for-everyone §8, stage 2)
 openAppCustomerChat
@@ -108,6 +145,12 @@ myChatOrders
 placeMyChatOrder
 bookInMyChat
 payMyChatOrder
+confirmMyChatOrder
+# Ratings (§10.1, step 5): the rate card's sheet, and the business's own.
+getMyRating
+rateMyOrder
+listRatings
+reportRating
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool
@@ -122,6 +165,13 @@ discoverSearch
 discoverCategories
 discoverProfile
 discoverReport
+# The market (§10.1): products and services across businesses, and its
+# first screen (both POSTs: the place in the body); an item's page and a
+# service's free times without a chat.
+discoverItems
+discoverHome
+discoverItem
+discoverServiceTimes
 getDiscoverSettings
 putDiscoverSettings
 
@@ -142,6 +192,9 @@ searchCustomerChats
 linkChatItems
 getStorefrontServices
 getStock
+# The chat's Sale card: See the sale, and its receipt's link
+getSale
+postChatDiary
 # The Stock page's stock items, and what a product is counted by (S2)
 listStockItems
 putCountedBy
@@ -149,6 +202,11 @@ deleteCountedBy
 
 # Find a business (M3)
 explore
+exploreAreas
+exploreProfile
+exploreItems
+exploreHome
+exploreItem
 
 # "Give this to…" on a card: the people, and the task (M3)
 listStaffTasks
@@ -163,6 +221,7 @@ chatCard
 linkChatCard
 linkChatRefs
 listSupplierPrices
+sellerCheckout
 
 # Settings: your email, your linked chats and the approval PIN, chat tools (M3, S2-S5)
 addEmail
@@ -442,6 +501,51 @@ askBillTransfer
 getBillTransfer
 getMyInvoiceTransfer
 askMyInvoiceTransfer
+# Pay in the chat, then a receipt (docs/spec/invoices-and-money-log.md §6.6):
+# an order's transfer, Pay from wallet on a bill, receipts and credit notes
+getMyOrderTransfer
+askMyOrderTransfer
+getBill
+payBillNow
+billPayNowFingerprint
+getMyReceipt
+getMyReceiptPDF
+getMyCreditNote
+getMyCreditNotePDF
+listInvoiceReceipts
+getReceipt
+getReceiptPDF
+getCreditNote
+getCreditNotePDF
+getLinkReceiptPDF
+getLinkCreditNotePDF
+# Sales between two parties (docs/spec/invoices-and-money-log.md §6.8): each
+# chat's sales list, a sale's page, its PDFs, Invoice this order
+listCustomerChatSales
+getCustomerChatSale
+getCustomerChatSalePDF
+getCustomerChatSaleOrderPDF
+getCustomerChatSaleInvoicePDF
+listCustomerDocSales
+getCustomerChatOrdersLink
+putCustomerChatOrdersLink
+getCustomerDocOrdersLink
+putCustomerDocOrdersLink
+getCustomerDocSale
+getCustomerDocSalePDF
+getCustomerDocSaleOrderPDF
+getCustomerDocSaleInvoicePDF
+listLinkSales
+getLinkSale
+getLinkSalePDF
+getLinkSaleOrderPDF
+getLinkSaleInvoicePDF
+listMySales
+getMySale
+getMySalePDF
+getMySaleOrderPDF
+getMySaleInvoicePDF
+invoiceStorefrontOrder
 listTools
 readTool
 startTool
@@ -616,3 +720,17 @@ youChatActions
 youRunChatAction
 youChatActionChoices
 youTaskiemStream
+
+# Who owes you: the card, the customer picker, a payment previewed and
+# recorded (and undone), reminders, merging (debtors.go;
+# docs/spec/app-finishing-touches.md, items 2 and 3)
+listDebtors
+searchDebtors
+listDebtAccounts
+recordDebt
+planDebtPayment
+recordDebtPayment
+undoDebtPayment
+remindDebtors
+mergeDebtors
+undoDebtorMerge

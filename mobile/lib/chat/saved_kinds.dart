@@ -210,7 +210,7 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
                   field: false,
                   child: TkPickBox(label: 'What it is', shown: [for (final (k, w) in savedFieldTypes) if (k == f.type) w].firstOrNull ?? 'Words', onTap: () => _pickType(f)),
                 ),
-                if (f.type == 'choice') TkKitField(label: 'Its choices', hint: 'One on each line', child: TkTextBox(controller: f.options, lines: 3, max: 600)),
+                if (f.type == 'choice') TkKitField(label: 'Its choices', hint: 'One on each line', child: TkTextBox(controller: f.options, lines: 3, max: 600, voice: false)),
                 TkSwitchRow(label: 'Required', on: f.required, onChanged: (v) => setState(() => f.required = v)),
                 // A file is kept apart, never sealed; an account is always sensitive.
                 if (f.type != 'file')

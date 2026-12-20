@@ -16,6 +16,8 @@ import {
   cardsKey,
   clientFor,
   closedNote,
+  confirmButtons,
+  confirmedWords,
   erasedWords,
   headLine,
   liveCard,
@@ -23,6 +25,8 @@ import {
   mergeMessages,
   offersQuestion,
   personFileURL,
+  personCreditPDF,
+  personReceiptPDF,
   photoURL,
   REPORT_REASONS,
   startProblem,
@@ -33,6 +37,7 @@ import {
   withoutTool,
   type DoorOrder,
   type KeptSend,
+  type OrderConfirmed,
   type PersonChat,
   whatsappHere,
   type PersonMessage,
@@ -42,6 +47,7 @@ import { browserEnv, enableYouPush, pushSupport, serverKey, thisSubscription, yo
 import { useThread } from "../lib/useThread";
 import { EmptyState, ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
+import { RateSheet } from "./OrderCard";
 import { CustomerInvoiceCard } from "./PayByTransfer";
 import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
 import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
@@ -72,6 +78,9 @@ import { groupPreview, invitesWords, rowsWithGroup } from "../lib/groups";
 import { groupDraft } from "./GroupChat";
 import { NewGroupSheet } from "./Groups";
 import { MoreRows } from "./MoreRows";
+import { VoiceTextarea } from "../voiceType";
+import { ThreadLine, VoiceNoteView } from "./CustomerVoice";
+import { deleteVoiceWords, doorVoiceURL, firstOwnVoice, isNotice, TO_STAFF_WHY, toStaffLine, voiceQuote, wentToStaff } from "../lib/customervoice";
 
 // A person's chats with businesses, on their own side (You;
 // docs/spec/taskiem-for-everyone.md §7, §8.3, §9, §15): the list, a
@@ -419,6 +428,8 @@ export function PersonChatPage() {
     nav(`${loc.pathname}${loc.search}`, { replace: true, state: left });
   }, []);
   const [reporting, setReporting] = useState(false);
+  // Rate your order, from an order's card (busy-day.md phase 6).
+  const [rating, setRating] = useState<string>();
   // Their tools (made tools T5): read when the tools button opens.
   const [theirs, setTheirs] = useState<CustomerTool[]>([]);
   const [their, setTheir] = useState<{ tool: CustomerTool; from?: DOMRect; values?: Record<string, unknown>; n: number }>();
@@ -474,6 +485,17 @@ export function PersonChatPage() {
     [base],
   );
   const reloadChat = chat.reload;
+  // The once notice goes above the person's first voice note.
+  const firstVoice = firstOwnVoice(messages);
+  // Their own voice note's recording, deleted (the business's copy too).
+  const deleteRecording = (msg: string) =>
+    void (async () => {
+      if (!(await sure.confirm(deleteVoiceWords))) return;
+      await act.run(async () => {
+        await del(`${base}/messages/${encodeURIComponent(msg)}/voice`);
+        await pull(false);
+      }, "Recording deleted");
+    })();
   useEffect(() => {
     setMessages(undefined);
     thread.reset();
@@ -677,6 +699,18 @@ export function PersonChatPage() {
   const name = c?.name ?? "the business";
   const closed = erased ?? (c ? closedNote(c) : null);
   const app = appURL();
+  // Confirm or Confirm and pay under an order sent to confirm: kept as
+  // your message and taken as your yes; Confirm and pay offers its page.
+  // A shop's button (the business asks which shop you pick it up from)
+  // is your yes collected there; Confirm on such an order answers
+  // choose_place, and the shops are asked in the chat.
+  const confirmOrder = (button: string, draft: string, pay: boolean, place?: string) =>
+    act.run(async () => {
+      const r = await post<OrderConfirmed>(`${base}/orders/confirm`, { button, client_id: `confirm:${draft}:${place ? `place:${place}` : pay ? "pay" : "yes"}` });
+      toast(confirmedWords(r, name), r.status === "choose_place" ? "info" : "success", r.url ? { href: r.url, linkText: "Pay now" } : {});
+      await pull(false).catch(setPollError);
+      loadOrders();
+    }, false);
   // Paid from the wallet: the cards and their orders are read again.
   const paidAgain = () => {
     loadOrders();
@@ -791,32 +825,41 @@ export function PersonChatPage() {
                 <TheirRunCard chat={id} run={m.theirRun} onOpen={openTheirTool} />
               </BubbleShell>
             );
+          if (isNotice(m)) return <ThreadLine testid="voice-notice">{m.body}</ThreadLine>;
           const ord = m.card?.reference && m.card.type !== "invoice" ? ordersByRef.get(m.card.reference) : undefined;
           // An order's or a delivery's card shows where the order is now.
           const card = m.card ? liveCard(m.card, ord) : undefined;
-          const caption = m.attachment ? (["Photo", "Voice note", "File", m.attachment.name].includes(m.body) ? "" : m.body) : card ? "" : m.body;
+          const caption = m.voice ? "" : m.attachment ? (["Photo", "Voice note", "File", m.attachment.name].includes(m.body) ? "" : m.body) : card ? "" : m.body;
           const warn = !m.mine && !!m.warn_transfer;
           // The time sits in the corner of the last line of words; under a card,
           // a file, a warning or Stop offers it has a row of its own.
           const inline = !!caption && !(m.offer && c?.offers === "yes") && !warn;
           return (
+            <>
+            {c?.voice_notice && m.id === firstVoice && <ThreadLine testid="voice-notice">{c.voice_notice}</ThreadLine>}
             <BubbleShell
               id={m.id}
               mine={m.mine}
               first={first}
               testid="person-message"
               className={`${card ? "card-bubble" : ""}${m.offer ? " offer-bubble" : ""}`.trim()}
-              what={(card?.title ?? m.body).split("\n")[0]?.slice(0, 60) ?? "message"}
+              what={(m.voice?.words.trim() ? voiceQuote(m.voice.words) : (card?.title ?? m.body)).split("\n")[0]?.slice(0, 60) ?? "message"}
               menu={(() => {
                 // Copy and Save as… (saved objects S1): the words, or a photo
                 // or document as a file thing.
-                const words = !card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) ? m.body : "";
+                const words = m.voice ? m.voice.words.trim() : !card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) ? m.body : "";
                 const file = m.attachment && m.attachment.kind !== "voice" && !m.local ? m.attachment : undefined;
-                if (m.local || (!words && !file)) return undefined;
+                const kept = m.mine && !m.local && m.voice?.playable;
+                if (m.local || (!words && !file && !kept)) return undefined;
                 return (close: () => void) => ({
                   actions: (
                     <>
                       {words && <CopyItem text={words} />}
+                      {kept && (
+                        <PopItem icon="trash" onClick={() => (close(), deleteRecording(m.id))}>
+                          Delete the recording
+                        </PopItem>
+                      )}
                       {canEdit(m) && <EditItem onClick={() => (close(), composer.startEdit(editTarget(m)))} />}
                       {words && <SaveAsItem text={words} onSave={saveAs.fromWords} close={close} label={file ? "Save the words as…" : "Save as…"} />}
                       {file && (
@@ -865,6 +908,7 @@ export function PersonChatPage() {
                 <AppCardView
                   card={card}
                   mine={m.mine}
+                  onRate={card.type === "order" && card.reference ? () => setRating(card.reference) : undefined}
                   actions={
                     (card.type === "pay" || card.type === "invoice") && card.url ? (
                       <>
@@ -882,6 +926,30 @@ export function PersonChatPage() {
                           />
                         )}
                       </>
+                    ) : card.type === "receipt" && card.receipt ? (
+                      // A receipt Taskiem made for the business (§6.7): its check page and PDF.
+                      <>
+                        {card.receipt.link && (
+                          <a className="tk-btn" href={card.receipt.link} target="_blank" rel="noopener noreferrer">
+                            View receipt<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personReceiptPDF(id, card.receipt.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
+                      </>
+                    ) : card.type === "credit" && card.credit ? (
+                      // A credit note Taskiem made for the business: its check page and PDF.
+                      <>
+                        {card.credit.link && (
+                          <a className="tk-btn" href={card.credit.link} target="_blank" rel="noopener noreferrer">
+                            View credit note<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personCreditPDF(id, card.credit.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
+                      </>
                     ) : card.type === "order" && ord?.pay ? (
                       <PayButton chat={id} order={ord} businessId={c?.business} inline={false} onPaid={paidAgain} />
                     ) : card.type === "booking" && !card.reference && card.service_id ? (
@@ -896,7 +964,8 @@ export function PersonChatPage() {
                   }
                 />
               )}
-              {m.attachment && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : personFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
+              {m.voice && !m.local && <VoiceNoteView v={m.voice} id={m.id} src={doorVoiceURL(id, m.id)} side="person" who={name} />}
+              {m.attachment && !(m.voice && !m.local) && <AppAttachmentView a={m.attachment} at={m.created_at} src={m.local ? undefined : personFileURL(id, m.id)} preview={m.localPreview} who={name} mine={m.mine} />}
               {m.preview && !m.local && <LinkCard p={m.preview} src={`/v1/me/chats/${encodeURIComponent(id)}/previews/${encodeURIComponent(m.id)}`} />}
               {caption && (
                 <span className="text">
@@ -904,6 +973,39 @@ export function PersonChatPage() {
                   {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
                 </span>
               )}
+              {(() => {
+                const btns = confirmButtons(m);
+                if (!btns) return null;
+                return (
+                  btns.places ? (
+                  <span className="pc-confirm pc-confirm-places" role="group" aria-label="Which shop will you pick it up from?" data-testid="order-confirm-places">
+                    {btns.places.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="tk-btn"
+                        disabled={act.busy}
+                        onClick={() => void confirmOrder(p.button, btns.draft, false, p.id)}
+                      >
+                        <span className="pc-confirm-place-name">{p.name}</span>
+                        {p.address && <span className="pc-confirm-place-line">{p.address}</span>}
+                      </button>
+                    ))}
+                  </span>
+                  ) : (
+                  <span className="pc-confirm" role="group" aria-label="Confirm the order" data-testid="order-confirm">
+                    <button type="button" className={`tk-btn${btns.pay ? "" : " primary"}`} disabled={act.busy} onClick={() => void confirmOrder(btns.confirm, btns.draft, false)}>
+                      Confirm
+                    </button>
+                    {btns.pay && (
+                      <button type="button" className="tk-btn primary" disabled={act.busy} onClick={() => void confirmOrder(btns.pay ?? "", btns.draft, true)}>
+                        Confirm and pay
+                      </button>
+                    )}
+                  </span>
+                  )
+                );
+              })()}
               {warn && (
                 <span className="pc-transfer-warn" role="note" data-testid="transfer-warning">
                   <Icon name="warn" />
@@ -916,6 +1018,12 @@ export function PersonChatPage() {
                 </button>
               )}
             </BubbleShell>
+            {m.mine && !m.local && m.voice && wentToStaff(m.voice) && (
+              <ThreadLine testid="voice-to-staff" sub={TO_STAFF_WHY}>
+                {m.voice.quiet || toStaffLine(name)}
+              </ThreadLine>
+            )}
+            </>
           );
         }}
         tail={
@@ -1064,6 +1172,14 @@ export function PersonChatPage() {
           onClose={() => setSharing(undefined)}
         />
       )}
+      {rating && (
+        <RateSheet
+          chat={id}
+          reference={rating}
+          onClose={() => setRating(undefined)}
+          onRated={() => void pull(false).catch(setPollError)}
+        />
+      )}
       {c && reporting && (
         <ReportSheet
           chat={id}
@@ -1185,7 +1301,7 @@ function ReportSheet({ chat, business, blocked, onClose, onBlock }: { chat: stri
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           <label className="switch-line pc-consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{" "}

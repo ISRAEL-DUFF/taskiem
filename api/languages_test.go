@@ -114,9 +114,16 @@ func TestWhatsAppModelRoutesOtherLanguages(t *testing.T) {
 	if !strings.Contains(got, yo("wa.status.none")) {
 		t.Fatalf("routed: %q", got)
 	}
+	// The model reads the person's own words first, in their language too;
+	// this answer is not one of its kinds, so the routing reads it after.
 	reqs := fake.Requests()[before:]
-	if len(reqs) != 1 || !strings.Contains(ai.PromptText(reqs[0]), "Yoruba (yo)") || strings.Contains(ai.PromptText(reqs[0]), "08031234567") {
-		t.Fatalf("request: %d %v", len(reqs), reqs)
+	if len(reqs) != 2 || !strings.Contains(ai.PromptText(reqs[0]), "<commands>") || !strings.Contains(ai.PromptText(reqs[1]), "Yoruba (yo)") {
+		t.Fatalf("requests: %d %v", len(reqs), reqs)
+	}
+	for _, r := range reqs {
+		if strings.Contains(ai.PromptText(r), "08031234567") {
+			t.Fatalf("a phone number sent to the model: %s", ai.PromptText(r))
+		}
 	}
 	if n := countRows(t, w.world, `SELECT count(*) FROM ai_interactions WHERE kind = 'intent' AND outcome = 'valid' AND build_id IS NULL AND messages::text NOT LIKE '%08031234567%'`); n != 1 {
 		t.Fatalf("recorded %d", n)
@@ -158,6 +165,9 @@ func TestWhatsAppVoiceNotes(t *testing.T) {
 		t.Fatal("transcribed while off")
 	}
 	owner.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	// Voice commands off (Settings › Voice): a voice note is read as typed
+	// (voice on, it is a voice command: voice_chat_test.go).
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
 
 	// On: transcribed, said back as a beta, and read as typed.
 	got := audio("m-ok")

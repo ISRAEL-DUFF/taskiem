@@ -54,6 +54,7 @@ import {
 } from "../ui";
 import { MoneyTabs } from "./Money";
 import { LabelPick, useLabels } from "./TreatLine";
+import { VoiceTextarea } from "../voiceType";
 
 // Things we have (what a business buys §5.3), a page under Money: what the
 // business keeps track of, one row each, grouped by label; a row's page
@@ -340,7 +341,7 @@ function AddThingModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
           <input type="date" value={f.warranty} onChange={(e) => set({ warranty: e.target.value })} />
         </Field>
         <Field label="Note" hint="Optional">
-          <textarea value={f.note} maxLength={500} rows={2} onChange={(e) => set({ note: e.target.value })} />
+          <VoiceTextarea value={f.note} maxLength={500} rows={2} onChange={(e) => set({ note: e.target.value })} />
         </Field>
         {tried && problem && (
           <div className="error" role="alert">
@@ -629,7 +630,7 @@ function DetailsModal({ thing: t, onClose, onSaved }: { thing: Thing; onClose: (
           <input type="date" value={f.warranty} onChange={(e) => set({ warranty: e.target.value })} />
         </Field>
         <Field label="Note">
-          <textarea value={f.note} maxLength={500} rows={2} onChange={(e) => set({ note: e.target.value })} />
+          <VoiceTextarea value={f.note} maxLength={500} rows={2} onChange={(e) => set({ note: e.target.value })} />
         </Field>
         <ErrorBox error={act.error} />
         <div className="toolbar">

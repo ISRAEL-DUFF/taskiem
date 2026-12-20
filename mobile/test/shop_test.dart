@@ -164,7 +164,7 @@ void main() {
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single), {
       'lines': [
-        {'item_id': 'i4', 'quantity': 2},
+        {'item_id': 'i4', 'quantity': 2, 'seen_price_kobo': 350000},
       ],
       'fulfilment': 'pickup',
     });
@@ -194,6 +194,9 @@ void main() {
     await openShopScreen(t, api);
     await press(t, find.bySemanticsLabel('Save Egusi soup & pounded yam'));
     await press(t, find.bySemanticsLabel('Add Fried rice & turkey to the bag'));
+    // The notice that it is in the bag gone: the screen drawn alone.
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
     await expectPressable(t);
     // Its top in the picture: the search, the categories, the grid.
     await t.drag(find.byType(CustomScrollView), const Offset(0, 2000));

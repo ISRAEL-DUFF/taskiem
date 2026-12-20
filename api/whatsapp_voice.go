@@ -27,7 +27,9 @@ import (
 // person's language as a hint, and then read exactly as if it had been
 // typed, with the reply saying it is a beta and what was heard. Only new
 // requests are taken by voice: an answer, a confirmation or a "yes" must
-// be typed or tapped. The audio is held in memory only; the transcript is
+// be typed or tapped. On WhatsApp and Telegram the audio is held in memory
+// only; in the Taskiem chat on the web and in the app it is kept on the
+// note, as a voice command keeps its own (chat_voice_note.go). The transcript is
 // stored sealed for the retention period (voice_transcripts) and never
 // logged. Anything that goes wrong asks for text instead.
 
@@ -87,6 +89,9 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 	case err != nil:
 		return refuse("refused", "unsupported", c.t("voice.unsupported"), dur, len(data))
 	}
+	// In the Taskiem chat on the web and in the app, the recording is kept
+	// on the note, to play back (chat_voice_note.go).
+	s.keepChatVoice(ctx, c, audio.Data, dur)
 	tctx, cancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
 	got, err := s.Voice.Provider.Transcribe(tctx, audio)
 	cancel()
@@ -111,9 +116,19 @@ func (s *Server) waVoice(ctx context.Context, c *chat) error {
 	if utf8.RuneCountInString(echo) > voiceEcho {
 		echo = string([]rune(echo)[:voiceEcho]) + "…"
 	}
-	c.note = c.t("voice.heard", "transcript", whatsapp.SafeText(pii.Redact(echo)))
+	detected := ""
 	if c.lang.Detected {
-		c.note += "\n" + c.t("lang.detected", "language", langName(c.lang.Tag))
+		detected = c.t("lang.detected", "language", langName(c.lang.Tag))
+	}
+	if note, ok := s.hearOnWeb(c, echo, detected); ok {
+		// The Taskiem chat: what was heard is the reply's quote, the beta
+		// line under its answer (chat_voice_note.go).
+		c.note = note
+	} else {
+		c.note = c.t("voice.heard", "transcript", whatsapp.SafeText(pii.Redact(echo)))
+		if detected != "" {
+			c.note += "\n" + detected
+		}
 	}
 	c.in.Text, c.in.Type, c.in.Media, c.in.Reply = text, "text", nil, ""
 	if err := s.waCommand(ctx, c); err != nil {

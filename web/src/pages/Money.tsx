@@ -68,6 +68,7 @@ import {
   leakSentence,
   leakStatus,
   leaksPath,
+  reopenedLine,
   moneyAccess,
   onlyOptionalMissing,
   rateWords,
@@ -90,6 +91,7 @@ import {
   type WaitingLine,
   otherCurrenciesLine,
 } from "../lib/money";
+import { VoiceTextarea } from "../voiceType";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -126,6 +128,7 @@ export function MoneyTabs() {
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
       <NavLink to="/money/fees">Fees</NavLink>
+      {(can("invoice.read") || can("invoice.manage")) && <NavLink to="/money/owed">Who owes you</NavLink>}
       <AreaPageTabs areas={["money"]} />
       {can("table.read") && <NavLink to="/money/things">Things we have</NavLink>}
       {moneyAccess(can).manage && <NavLink to="/money/labels">Labels</NavLink>}
@@ -598,6 +601,15 @@ function LeakCard({
             <dd data-testid="assigned">{l.assigned_to ? whoWords(l.assigned_to, names, me?.id) : <span className="hint">No one</span>}</dd>
           </>
         )}
+        {open && l.reopened_at && (
+          <>
+            <dt>Reopened</dt>
+            <dd data-testid="reopened">
+              {reopenedLine(l, names, me?.id)}
+              <span className="hint"> on {dateLabel(l.reopened_at)}</span>
+            </dd>
+          </>
+        )}
         {!open && (
           <>
             <dt>Closed</dt>
@@ -686,7 +698,7 @@ function LeakCard({
                 </Field>
               )}
               <Field label="Note (optional)">
-                <textarea rows={2} maxLength={NOTE_LIMIT} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+                <VoiceTextarea rows={2} maxLength={NOTE_LIMIT} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
               </Field>
               <Problem shown={tried} problem={problem} />
               <div className="toolbar">

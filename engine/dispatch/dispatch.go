@@ -941,11 +941,16 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		return t, nil, fmt.Errorf("%w: %q", ErrMove, action)
 	}
 	if moved != "" {
-		if err := d.mirrorPress(ctx, tx, tenant, x, moved, opt); err != nil {
+		cx := x
+		if opt != nil && opt.said != nil {
+			// Said by voice (V6): the business's card says so.
+			cx.Rider = strings.TrimSpace(cx.Rider + " · said by voice")
+		}
+		if err := d.mirrorPress(ctx, tx, tenant, cx, moved, opt); err != nil {
 			return t, nil, err
 		}
 	}
-	if inner && opt == nil && moved != "" && moved != Cant && moved != "declined" {
+	if inner && !opt.own() && moved != "" && moved != Cant && moved != "declined" {
 		// The company's rider's step is the company's step on the
 		// business's delivery: through the door, as the company's own
 		// Orders tool would take it, named after the rider.
@@ -980,7 +985,7 @@ func (d *Dispatch) mirrorPress(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	if x.LinkOrderID == nil {
 		return nil
 	}
-	if opt == nil {
+	if !opt.own() {
 		return d.mirrorStep(ctx, tx, tenant, x, stage, false)
 	}
 	r, err := d.Riders.GetTx(ctx, tx, tenant, x.RiderID)
@@ -1419,7 +1424,20 @@ func (d *Dispatch) tellCustomer(ctx context.Context, tenant uuid.UUID, ord store
 	}
 	l := d.Orders.CustomerLanguage(ctx, tenant)
 	text := lang.Default().Text(l, id, append([]string{"reference", ord.Reference}, kv...)...)
-	_, err := d.Orders.NotifyCustomer(ctx, tenant, ord.Reference, text, "", "delivery:"+key+":"+ord.Reference)
+	var err error
+	if step, ok := storefront.StepOfSay[strings.TrimPrefix(id, "customer.")]; ok {
+		// A step of the order: shown on its card in the app; elsewhere
+		// told where it matters (storefront.StepTold).
+		k := "delivery:" + key + ":" + ord.Reference
+		if step == storefront.StepOnTheWay {
+			// One "on its way" whoever says it first: the business's move
+			// (api tellMoved) or the rider's pickup.
+			k = "step:" + step + ":" + ord.Reference
+		}
+		_, err = d.Orders.NotifyStep(ctx, tenant, ord.Reference, step, text, "", k)
+	} else {
+		_, err = d.Orders.NotifyCustomer(ctx, tenant, ord.Reference, text, "", "delivery:"+key+":"+ord.Reference)
+	}
 	if errors.Is(err, sender.ErrInvalid) || errors.Is(err, sender.ErrAllowance) || errors.Is(err, sender.ErrRecipientLimit) {
 		d.log().Warn("dispatch: the customer was not told", "reference", ord.Reference, "err", err)
 		return nil

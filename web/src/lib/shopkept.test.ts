@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShopItem } from "./personchat";
-import { categories, forgetShop, keepTo, fromPrice, pricesDiffer, recentItems, RECENT_KEPT, savedItems, shownItems, soldOut, toggleSaved, viewedItem } from "./shopkept";
+import { bagChangedWords, categories, forgetShop, keepTo, fromPrice, pricesDiffer, recentItems, RECENT_KEPT, savedItems, shownItems, soldOut, toggleSaved, viewedItem } from "./shopkept";
 
 const store = new Map<string, string>();
 beforeEach(() => {
@@ -103,6 +103,7 @@ describe("a bag kept while the page was open", () => {
       shop,
     );
     expect(changed).toBe(true);
+    expect(keepTo([{ item_id: "s", name: "x", price_kobo: 250000, quantity: 1 }], shop).repriced).toEqual(["Jollof rice & chicken (Small) is now ₦3,000"]);
     expect(lines).toEqual([
       { item_id: "s", name: "Jollof rice & chicken (Small)", price_kobo: 300000, quantity: 1 },
       { item_id: "i4", name: "Zobo", price_kobo: 80000, quantity: 2 },
@@ -111,6 +112,19 @@ describe("a bag kept while the page was open", () => {
   });
 
   it("says nothing changed when all is still for sale", () => {
-    expect(keepTo([{ item_id: "i2", name: "Egusi soup", price_kobo: 600000, quantity: 1 }], { items: [egusi] }).changed).toBe(false);
+    const k = keepTo([{ item_id: "i2", name: "Egusi soup", price_kobo: 600000, quantity: 1 }], { items: [egusi] });
+    expect(k.changed).toBe(false);
+    expect(k.repriced).toEqual([]);
+    expect(bagChangedWords(k)).toBe("");
+  });
+
+  it("says which prices changed, a price alone too", () => {
+    const k = keepTo([{ item_id: "i2", name: "Egusi soup", price_kobo: 500000, quantity: 2 }], { items: [egusi] });
+    expect(k.changed).toBe(false);
+    expect(k.lines).toEqual([{ item_id: "i2", name: "Egusi soup", price_kobo: 600000, quantity: 2 }]);
+    expect(bagChangedWords(k)).toBe("Prices changed: Egusi soup is now ₦6,000.");
+    expect(bagChangedWords({ changed: true, repriced: ["Zobo is now ₦900"] })).toBe(
+      "Prices changed: Zobo is now ₦900. Something in your bag is no longer for sale, or fewer are left.",
+    );
   });
 });

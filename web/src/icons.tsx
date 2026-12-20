@@ -81,6 +81,7 @@ const paths: Record<string, string> = {
   loop: "M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3",
   code: "M8 7l-5 5 5 5M16 7l5 5-5 5",
   play: "M7 5l12 7-12 7z",
+  pause: "M8 5v14M16 5v14",
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3",
   fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
@@ -102,6 +103,8 @@ const paths: Record<string, string> = {
   // The shop (docs/spec/mobile-app-look.md, "The shop"): saved, the bag, shared.
   heart: "M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z",
   bag: "M6 8h12l-1 12H7zM9 8V7a3 3 0 0 1 6 0v1",
+  // Delivery, beside Pickup's bag (the order review's switch).
+  bike: "M2.5 16.5a3 3 0 106 0 3 3 0 10-6 0zM15.5 16.5a3 3 0 106 0 3 3 0 10-6 0zM5.5 16.5l4-7h5l4 7M9.5 9.5l-1-3h-2M14.5 9.5l1-3h2",
   share: "M12 15V4M8 8l4-4 4 4M5 13v6h14v-6",
   // Buying bills (docs/spec/bills-airtime.md): airtime, data, TV.
   phone: "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2",

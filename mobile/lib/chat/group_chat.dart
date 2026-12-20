@@ -29,6 +29,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -43,6 +44,7 @@ import 'attachments.dart';
 import 'composer.dart';
 import 'edits.dart';
 import 'door.dart' show doorFiles;
+import 'cards.dart' show chatCardColor;
 import 'group_info.dart';
 import 'groups.dart';
 import 'menu.dart';
@@ -1234,7 +1236,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: taskiem ? look.orange.withValues(alpha: 0.14) : look.card, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: taskiem ? look.orange.withValues(alpha: 0.14) : t.panel, borderRadius: BorderRadius.circular(14)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1465,6 +1467,19 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      // Attach's Saved (10 December 2026): an "@" in the box,
+                      // on the saved things, as typing it does.
+                      attachMore: () => [
+                        TkGridItem(
+                          label: 'Saved',
+                          icon: 'b-bookmark',
+                          colour: TkGridColour.saved,
+                          onTap: () {
+                            _saved.beginSaved();
+                            _composer.currentState?.focusBox();
+                          },
+                        ),
+                      ],
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
@@ -1526,10 +1541,9 @@ class _MentionPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(18)),
       child: TkAppLook(
         child: Column(
           mainAxisSize: MainAxisSize.min,
