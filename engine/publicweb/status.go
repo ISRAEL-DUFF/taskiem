@@ -3,9 +3,11 @@ package publicweb
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/formguard"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -60,10 +62,24 @@ type statusData struct {
 
 // receiptView is an order's receipt on its status page.
 type receiptView struct {
+	// Title is what the list is: "What you ordered", "What you are
+	// hiring" (shopping plan P6d).
+	Title                     string
 	Lines                     []receiptLine
 	Subtotal, Delivery, Total string
 	// Way is how it is had: "Pickup from …" or "Delivery to …".
 	Way string
+	// Held is when it is had: a hire's days and its return, a space's
+	// times, an event's or a class's start; Tickets a paid ticket order's
+	// codes.
+	Held    []string
+	Tickets []ticketView
+}
+
+// ticketView is one seat's code on the status page.
+type ticketView struct {
+	Code, Event, When string
+	In                bool
 }
 
 type receiptLine struct {
@@ -233,7 +249,7 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 	}
 	// Not while it waits in the inbox, nor while a new price waits on the
 	// customer (the basket and total are the old ones until it is taken).
-	if s.Receipt == nil || o.Status == "processing" || o.Status == "price_changed" || (o.Kind != "order" && o.Kind != "quote") {
+	if s.Receipt == nil || o.Status == "processing" || o.Status == "price_changed" || !receiptKinds[o.Kind] {
 		return nil
 	}
 	r, ok, err := s.Receipt(ctx, ref, storefront.StatusHash(key))
@@ -278,10 +294,27 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 		for _, c := range l.Options {
 			choices = append(choices, c.Choice)
 		}
-		v.Lines = append(v.Lines, receiptLine{Qty: l.Quantity, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.Key()]})
+		// A hire's line counts its days, a space's its hours or days: the
+		// receipt says how many are hired, and for how long.
+		qty := l.Quantity
+		switch {
+		case o.Kind == "hire" && r.Starts != nil && r.Ends != nil:
+			if days := int(r.Ends.Sub(*r.Starts).Hours()/24 + 0.5); days > 1 && qty%days == 0 {
+				qty /= days
+			}
+		case o.Kind == "space" && l.Unit != "":
+			unit := l.Unit
+			if qty != 1 {
+				unit += "s"
+			}
+			choices = append(choices, fmt.Sprintf("%d %s", qty, unit))
+			qty = 1
+		}
+		v.Lines = append(v.Lines, receiptLine{Qty: qty, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.Key()]})
 		sub += l.LineKobo
 	}
 	v.Subtotal, v.Total = storefront.FormatNaira(sub), storefront.FormatNaira(o.TotalKobo)
+	v.Title, v.Held, v.Tickets = receiptTitle(o.Kind), heldWords(o.Kind, r), ticketViews(r)
 	switch r.Fulfilment {
 	case "pickup":
 		v.Way = "Pickup"
@@ -317,6 +350,93 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 	}
 	d.Lines = kept
 	return nil
+}
+
+// receiptKinds have a receipt: an order, a quote, and what a front holds
+// for its days, times or seats (shopping plan P6d).
+var receiptKinds = map[string]bool{"order": true, "quote": true, "hire": true, "space": true, "tickets": true, "class": true}
+
+// receiptTitle heads an order's lines by what it is.
+func receiptTitle(kind string) string {
+	switch kind {
+	case "hire":
+		return "What you are hiring"
+	case "space":
+		return "What you booked"
+	case "tickets":
+		return "Your tickets"
+	case "class":
+		return "Your places"
+	}
+	return "What you ordered"
+}
+
+// heldWords say when an order is had (shopping plan P6d): a hire's days
+// and the day it is due back, a space's times, each event's or class's
+// start.
+func heldWords(kind string, r OrderReceipt) []string {
+	switch kind {
+	case "hire":
+		if r.Starts == nil || r.Ends == nil {
+			return nil
+		}
+		last := r.Ends.Add(-time.Minute)
+		days := int(r.Ends.Sub(*r.Starts).Hours()/24 + 0.5)
+		when := "On " + storefront.Day(*r.Starts) + ", 1 day"
+		if days > 1 {
+			when = fmt.Sprintf("From %s to %s, %d days", storefront.Day(*r.Starts), storefront.Day(last), days)
+		}
+		return []string{when, "Due back by the end of " + storefront.Day(last)}
+	case "space":
+		if r.Starts == nil || r.Ends == nil {
+			return nil
+		}
+		if len(r.Basket) > 0 && r.Basket[0].Unit == "day" {
+			if last := r.Ends.Add(-time.Minute); storefront.Day(last) != storefront.Day(*r.Starts) {
+				return []string{"From " + storefront.Day(*r.Starts) + " to " + storefront.Day(last)}
+			}
+			return []string{"On " + storefront.Day(*r.Starts)}
+		}
+		return []string{storefront.When(*r.Starts) + " to " + r.Ends.In(storefront.Lagos).Format("15:04")}
+	case "tickets", "class":
+		var out []string
+		for _, l := range r.Basket {
+			if l.Starts != nil {
+				w := storefront.When(*l.Starts)
+				if len(r.Basket) > 1 {
+					w = l.Name + ": " + w
+				}
+				out = append(out, w)
+			}
+		}
+		if len(out) == 0 && r.Starts != nil {
+			out = []string{storefront.When(*r.Starts)}
+		}
+		return out
+	}
+	return nil
+}
+
+// ticketViews are a paid ticket order's codes, each with its line's event
+// and when it starts.
+func ticketViews(r OrderReceipt) []ticketView {
+	var out []ticketView
+	for _, t := range r.Tickets {
+		v := ticketView{Code: t.Code, In: t.In}
+		for _, l := range r.Basket {
+			if l.ID == t.ItemID || (t.ItemID == "" && len(r.Basket) == 1) {
+				v.Event = l.Name
+				if l.Starts != nil {
+					v.When = storefront.When(*l.Starts)
+				}
+			}
+		}
+		if v.When == "" && r.Starts != nil {
+			v.When = storefront.When(*r.Starts)
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // kindWord is what a submission is called to the customer.

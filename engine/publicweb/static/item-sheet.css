@@ -269,6 +269,11 @@ html .is-unavailable img, html .is-unavailable .kx-img, html .is-unavailable .th
 .rcpt-sums dd { text-align: right; font-variant-numeric: tabular-nums; }
 .rcpt-sums .rcpt-total { padding-top: .375rem; font-size: 1.15rem; font-weight: 800; }
 .rcpt-way { margin: .75rem 0 0; color: var(--muted, #55524d); }
+.rcpt-held { margin: 0 0 .5rem; padding: 0; list-style: none; font-weight: 600; }
+.rcpt-codes { margin: 0; padding: 0; list-style: none; }
+.rcpt-codes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .625rem 0; border-top: 1px solid var(--ln); }
+.rcpt-code { font: 700 1.125rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
+.rcpt-codes li > span:not(.badge) { color: var(--muted, #55524d); flex: 1; min-width: 10rem; }
 .rcpt-btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .rcpt-btns .btn { flex: 1 1 8rem; }
 .rcpt-back { margin: 1rem 0 0; }

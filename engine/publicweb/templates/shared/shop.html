@@ -146,11 +146,15 @@ notices before it. A look's stylesheet draws them. */}}
 {{/* An order's page as a receipt (shopping plan P5): what was ordered,
      what it came to and how it is had; then the business, and back to
      the shop. Nothing of the customer. */}}
-{{define "receipt"}}{{with .Receipt}}<section class="rcpt" aria-labelledby="rcpt-h"><h2 id="rcpt-h">What you ordered</h2>
+{{define "receipt"}}{{with .Receipt}}<section class="rcpt" aria-labelledby="rcpt-h"><h2 id="rcpt-h">{{with .Title}}{{.}}{{else}}What you ordered{{end}}</h2>
+{{with .Held}}<ul class="rcpt-held">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <ul class="rcpt-lines">{{range .Lines}}<li>{{if .Small}}<img src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="rcpt-img" aria-hidden="true"></span>{{end}}<span class="rcpt-what"><strong>{{.Qty}} × {{.Name}}</strong>{{with .Choices}}<span>{{.}}</span>{{end}}</span><span class="rcpt-amt">{{.Amount}}</span></li>
 {{end}}</ul>
 <dl class="rcpt-sums"><dt>Subtotal</dt><dd>{{.Subtotal}}</dd>{{with .Delivery}}<dt>Delivery</dt><dd>{{.}}</dd>{{end}}<dt class="rcpt-total">Total</dt><dd class="rcpt-total">{{.Total}}</dd></dl>
-{{with .Way}}<p class="rcpt-way">{{.}}</p>{{end}}</section>{{end}}{{end}}
+{{with .Way}}<p class="rcpt-way">{{.}}</p>{{end}}</section>
+{{with .Tickets}}<section class="rcpt rcpt-tickets" aria-labelledby="rcpt-t-h"><h2 id="rcpt-t-h">Your ticket codes</h2>
+<ol class="rcpt-codes">{{range .}}<li><strong class="rcpt-code">{{.Code}}</strong><span>{{.Event}}{{with .When}} · {{.}}{{end}}</span>{{if .In}}<span class="badge">Let in</span>{{end}}</li>{{end}}</ol>
+<p class="hint">Show a code at the door. Each lets one person in, once.</p></section>{{end}}{{end}}{{end}}
 
 {{define "statuscontact"}}{{if or .Whats .Phone}}<section class="rcpt-contact" aria-labelledby="rcpt-c-h"><h2 id="rcpt-c-h">Questions?</h2>
 <p class="rcpt-btns">{{with .Whats}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-whatsapp"}}WhatsApp</a>{{end}}{{with .Phone}}<a class="btn" href="tel:{{.}}">{{template "i-call"}}Call</a>{{end}}</p></section>{{end}}

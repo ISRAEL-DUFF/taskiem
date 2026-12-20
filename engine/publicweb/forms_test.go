@@ -1467,3 +1467,39 @@ func TestHireFrontSells(t *testing.T) {
 		}
 	}
 }
+
+// What an order holds, on its page (shopping plan P6d): a hire's days and
+// the day it is due back; a paid ticket order's codes, each with its
+// event and when it starts, one let in said so.
+func TestStatusHeld(t *testing.T) {
+	e := formServer(t, orderPage())
+	_, tok := e.form(t, "/a/order")
+	*e.now = e.now.Add(10 * time.Second)
+	loc := e.post("/a/order", goodOrder(tok)).Header().Get("Location")
+	ref := strings.TrimPrefix(strings.Split(loc, "?")[0], "/o/")
+	from := time.Date(2027, 1, 8, 0, 0, 0, 0, storefront.Lagos)
+	until := from.AddDate(0, 0, 3)
+	show := func(kind string, r OrderReceipt) string {
+		t.Helper()
+		e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) { return r, true, nil }
+		e.h = e.s.Handler()
+		e.inbox.states[ref] = OrderState{Status: "received", Kind: kind, TotalKobo: 3000000}
+		return get(e.h, "GET", sfHost, loc).Body.String()
+	}
+	body := show("hire", OrderReceipt{Basket: []storefront.Line{{ID: "1", Name: "Canopy", Quantity: 6, PriceKobo: 500000, LineKobo: 3000000}}, Starts: &from, Ends: &until})
+	for _, want := range []string{"What you are hiring", "From " + storefront.Day(from) + " to " + storefront.Day(until.Add(-time.Minute)) + ", 3 days",
+		"Due back by the end of " + storefront.Day(until.Add(-time.Minute)), "<strong>2 × Canopy</strong>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the hire's page lacks %q", want)
+		}
+	}
+	starts := time.Date(2027, 1, 9, 18, 0, 0, 0, storefront.Lagos)
+	body = show("tickets", OrderReceipt{Basket: []storefront.Line{{ID: "1", Name: "Concert", Quantity: 2, PriceKobo: 500000, LineKobo: 1000000, Starts: &starts}},
+		Starts: &starts, Tickets: []ReceiptTicket{{Code: "AD-TICK01-1", Seat: 1, ItemID: "1", In: true}, {Code: "AD-TICK01-2", Seat: 2, ItemID: "1"}}})
+	for _, want := range []string{"Your tickets", "Your ticket codes", `<strong class="rcpt-code">AD-TICK01-1</strong><span>Concert · ` + storefront.When(starts) + `</span><span class="badge">Let in</span>`,
+		`<strong class="rcpt-code">AD-TICK01-2</strong><span>Concert · ` + storefront.When(starts) + `</span></li>`, "Show a code at the door"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the tickets' page lacks %q", want)
+		}
+	}
+}

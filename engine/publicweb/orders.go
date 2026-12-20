@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -83,6 +84,20 @@ type OrderReceipt struct {
 	PlaceName, PlaceAddress string
 	// FrontSlug is the front it was ordered from, "" for the home page.
 	FrontSlug string
+	// Starts and Ends are what it holds (shopping plan P6d): a hire's
+	// first day and the midnight after its last, a space's hours, an
+	// event's or a class's start; Tickets a paid ticket order's codes.
+	Starts, Ends *time.Time
+	Tickets      []ReceiptTicket
+}
+
+// ReceiptTicket is one seat's code, the item of its line, and whether it
+// has been let in.
+type ReceiptTicket struct {
+	Code   string `json:"code"`
+	Seat   int    `json:"seat"`
+	ItemID string `json:"item_id"`
+	In     bool   `json:"in"`
 }
 
 // ReadReceipt reads an order's receipt by its reference and the hash of
@@ -93,10 +108,11 @@ type ReadReceipt func(ctx context.Context, reference string, statusHash []byte) 
 func DBOrderReceipt(pool *pgxpool.Pool) ReadReceipt {
 	return func(ctx context.Context, reference string, statusHash []byte) (OrderReceipt, bool, error) {
 		var r OrderReceipt
-		var basket []byte
+		var basket, tickets []byte
 		var fulfilment, zone, place, address, front *string
-		err := pool.QueryRow(ctx, `SELECT basket, fulfilment, zone, delivery_kobo, place_name, place_address, front_slug FROM taskiem_public_order_receipt($1, $2)`, reference, statusHash).
-			Scan(&basket, &fulfilment, &zone, &r.DeliveryKobo, &place, &address, &front)
+		err := pool.QueryRow(ctx, `SELECT basket, fulfilment, zone, delivery_kobo, place_name, place_address, front_slug, starts_at, ends_at, tickets
+			FROM taskiem_public_order_receipt($1, $2)`, reference, statusHash).
+			Scan(&basket, &fulfilment, &zone, &r.DeliveryKobo, &place, &address, &front, &r.Starts, &r.Ends, &tickets)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return OrderReceipt{}, false, nil
 		}
@@ -105,6 +121,11 @@ func DBOrderReceipt(pool *pgxpool.Pool) ReadReceipt {
 		}
 		if err := json.Unmarshal(basket, &r.Basket); err != nil {
 			return OrderReceipt{}, false, err
+		}
+		if tickets != nil {
+			if err := json.Unmarshal(tickets, &r.Tickets); err != nil {
+				return OrderReceipt{}, false, err
+			}
 		}
 		for _, x := range []struct {
 			to   *string

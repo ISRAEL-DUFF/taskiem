@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -103,5 +104,38 @@ func TestPublicOrderReceipt(t *testing.T) {
 	}
 	if _, ok, err := read(ctx, "AD-RCPT01", storefront.StatusHash("another key")); err != nil || ok {
 		t.Fatalf("a wrong key: %v %v", ok, err)
+	}
+	if r.Starts != nil || r.Tickets != nil {
+		t.Fatalf("an order holds no time: %+v", r)
+	}
+
+	// A paid ticket order: its start and its codes, a seat each, with the
+	// line's event and whether it was let in (shopping plan P6d).
+	starts := time.Date(2027, 1, 9, 18, 0, 0, 0, time.UTC)
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, total_kobo, payment, basket, starts_at, paid_at)
+			VALUES (gen_random_uuid(), $1, $2, 'tickets', 'AD-TICK01', $3, 'received', '{"name":"sealed"}', 'x', 1000000, 'at_order',
+			'[{"id":"1","name":"Concert","quantity":2,"price_kobo":500000,"line_kobo":1000000}]', $4, now())`, []any{tn.ID, sf, hash, starts}},
+		{`INSERT INTO storefront_tickets (id, tenant_id, storefront_id, reference, seat, code, item_id, checked_in_at) VALUES
+			(gen_random_uuid(), $1, $2, 'AD-TICK01', 1, 'AD-TICK01-1', '1', now()), (gen_random_uuid(), $1, $2, 'AD-TICK01', 2, 'AD-TICK01-2', '1', NULL)`, []any{tn.ID, sf}},
+	} {
+		if _, err := d.Admin.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, ok, err = read(ctx, "AD-TICK01", hash)
+	if err != nil || !ok || r.Starts == nil || !r.Starts.Equal(starts) || len(r.Tickets) != 2 || r.Tickets[0].Code != "AD-TICK01-1" || !r.Tickets[0].In ||
+		r.Tickets[1].In || r.Tickets[1].ItemID != "1" {
+		t.Fatalf("tickets: %+v %v %v", r, ok, err)
+	}
+	// Refunded, its codes are not shown.
+	if _, err := d.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'refunded' WHERE reference = 'AD-TICK01'`); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, err = read(ctx, "AD-TICK01", hash); err != nil || r.Tickets != nil {
+		t.Fatalf("a refunded order's codes: %+v %v", r, err)
 	}
 }
