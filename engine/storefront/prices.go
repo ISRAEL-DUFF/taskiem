@@ -90,7 +90,7 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 	// (a size sold out), what is left of it is no package the form offers,
 	// so every line of it goes, never the survivor at the package's price.
 	gone := func(l Line) bool {
-		it, ok := live[l.ID]
+		it, ok := live[l.Key()]
 		return !ok || !it.Available || it.PriceKobo == nil || it.SoldOut()
 	}
 	pkgGone := false
@@ -100,7 +100,7 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 		}
 	}
 	for i, l := range sub.Basket {
-		it := live[l.ID]
+		it := live[l.Key()]
 		if gone(l) || (l.PackageQty > 0 && pkgGone) {
 			pc.Gone = append(pc.Gone, l.Name)
 			changed = true

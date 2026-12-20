@@ -112,8 +112,8 @@
     for (j = 0; j < f.elements.length; j++) {
       e = f.elements[j];
       if (!e.name || (/radio|checkbox/.test(e.type) && !e.checked)) continue;
-      if ((m = /^q\.([\w-]+)$/.exec(e.name))) { x.id = m[1]; x.q = int(e.value, 0); x.m = int(e.getAttribute("max"), 0) || int(f.getAttribute("data-max"), 20); }
-      else if ((m = /^o\.[\w-]+\.(\d+)$/.exec(e.name))) { x.o[m[1]] = e.value; x.c.push(label(e)); }
+      if ((m = /^q\.([\w:-]+)$/.exec(e.name))) { x.id = m[1]; x.q = int(e.value, 0); x.m = int(e.getAttribute("max"), 0) || int(f.getAttribute("data-max"), 20); }
+      else if ((m = /^o\.[\w:-]+\.(\d+)$/.exec(e.name))) { x.o[m[1]] = e.value; x.c.push(label(e)); }
       else if (e.closest("[data-size-choice]")) x.c.push(e.value);
     }
     x.u = int(b ? b.getAttribute("data-price") : f.getAttribute("data-price"), 0);
@@ -292,7 +292,7 @@
     each("[data-cart-line]", function (e) {
       var o = {}, k = e.getAttribute("data-key");
       new URLSearchParams(e.getAttribute("data-opts") || "").forEach(function (v, n) {
-        var m = /^o\.[\w~-]+\.(\d+)$/.exec(n);
+        var m = /^o\.[\w~:-]+\.(\d+)$/.exec(n);
         if (m) o[m[1]] = v;
       });
       l.push({ k: k, id: k.split("~")[0], n: e.getAttribute("data-name"), c: e.getAttribute("data-choices") || "", u: int(e.getAttribute("data-price"), 0), q: int(e.getAttribute("data-qty"), 0), m: int(e.getAttribute("data-max"), 20), i: e.getAttribute("data-img") || "", o: o });

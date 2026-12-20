@@ -260,6 +260,17 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 	for _, it := range items {
 		photos[it.ID] = it.Photo.Near(320)
 	}
+	// A line from a Food or Shop front, in the shop's one order (shopping
+	// plan P6c): its photo from that front's list.
+	for _, l := range r.Basket {
+		if f, found := frontOf(p, l.Front); found && l.Front != "" {
+			for _, it := range p.Lists[f.ListTable()] {
+				if it.ID == l.ID {
+					photos[l.Key()] = it.Photo.Near(320)
+				}
+			}
+		}
+	}
 	v := &receiptView{}
 	var sub int64
 	for _, l := range r.Basket {
@@ -267,7 +278,7 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 		for _, c := range l.Options {
 			choices = append(choices, c.Choice)
 		}
-		v.Lines = append(v.Lines, receiptLine{Qty: l.Quantity, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.ID]})
+		v.Lines = append(v.Lines, receiptLine{Qty: l.Quantity, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.Key()]})
 		sub += l.LineKobo
 	}
 	v.Subtotal, v.Total = storefront.FormatNaira(sub), storefront.FormatNaira(o.TotalKobo)

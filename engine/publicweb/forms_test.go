@@ -883,25 +883,62 @@ func TestFrontPages(t *testing.T) {
 	if page := get(e.h, "GET", sfHost, "/").Body.String(); !strings.Contains(page, `<a href="/snacks">Snacks</a>`) || !strings.Contains(page, "Fried fresh") {
 		t.Fatalf("the home page's other fronts: %s", page)
 	}
+	// One order across the shop and its fronts (shopping plan P6c): the
+	// front's items go in the shop's bag, keyed by the front.
 	w := get(e.h, "GET", sfHost, "/snacks")
 	page := w.Body.String()
 	if w.Code != 200 || !strings.Contains(page, `<h2 id="front-h">Snacks</h2>`) || !strings.Contains(page, "Puff puff") || strings.Contains(page, "Dish number") ||
-		!strings.Contains(page, `href="/snacks/a/order"`) || !strings.Contains(page, `<input type="hidden" name="q.1" value="1">`) || strings.Contains(page, `href="/a/enquiry"`) {
+		!strings.Contains(page, `action="/a/order"`) || !strings.Contains(page, `<input type="hidden" name="q.snacks:1" value="1">`) || strings.Contains(page, `href="/a/enquiry"`) ||
+		!strings.Contains(page, `data-cart-order="/a/order"`) {
 		t.Fatalf("the front's page: %d %s", w.Code, page)
 	}
-	body, tok := e.form(t, "/snacks/a/order")
-	if !strings.Contains(body, `action="/snacks/a/order"`) || !strings.Contains(body, `name="q.1"`) || strings.Contains(body, `name="q.2"`) {
-		t.Fatal("the front's order form")
+	// The front's own bag link lands in the shop's, its lines kept.
+	if w := get(e.h, "GET", sfHost, "/snacks/a/order?step=bag&q.1=2"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/a/order?q.snacks%3A1=2&step=bag" {
+		t.Fatalf("the front's bag: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	body, tok := e.form(t, "/a/order")
+	if !strings.Contains(body, `name="q.snacks:1"`) || !strings.Contains(body, "Puff puff") || !strings.Contains(body, `name="q.2"`) {
+		t.Fatalf("the shop's order form: %s", body)
 	}
 	*e.now = e.now.Add(20 * time.Second)
-	v := url.Values{"token": {tok}, "website": {""}, "name": {"Ada Obi"}, "phone": {"0803 123 4567"}, "q.1": {"3"}}
-	if w = e.post("/snacks/a/order", v); w.Code != http.StatusSeeOther {
+	v := goodOrder(tok)
+	v.Set("q.snacks:1", "3")
+	if w = e.post("/a/order", v); w.Code != http.StatusSeeOther {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	ref := regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
 	row := e.inbox.rows[ref]
 	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, row.payload)
-	if err != nil || row.action == nil || *row.action != order || sub.TotalKobo != 150000 || sub.Basket[0].Name != "Puff puff" {
+	var puff storefront.Line
+	for _, l := range sub.Basket {
+		if l.Name == "Puff puff" {
+			puff = l
+		}
+	}
+	if err != nil || row.kind != "order" || len(sub.Basket) != 3 || puff.Front != "snacks" || puff.ID != "1" || puff.Key() != "snacks:1" || puff.LineKobo != 150000 {
+		t.Fatalf("sent: %+v %+v %v", row, sub, err)
+	}
+
+	// Without the shop's order form open, the front sells on its own.
+	home.Actions = nil
+	p.Model.Fronts = []storefront.PublicFront{home, snacks}
+	e = formServer(t, p)
+	if page := get(e.h, "GET", sfHost, "/snacks").Body.String(); !strings.Contains(page, `href="/snacks/a/order"`) || !strings.Contains(page, `<input type="hidden" name="q.1" value="1">`) {
+		t.Fatalf("the front on its own: %s", page)
+	}
+	body, tok = e.form(t, "/snacks/a/order")
+	if !strings.Contains(body, `action="/snacks/a/order"`) || !strings.Contains(body, `name="q.1"`) || strings.Contains(body, `name="q.2"`) {
+		t.Fatal("the front's order form")
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	v = url.Values{"token": {tok}, "website": {""}, "name": {"Ada Obi"}, "phone": {"0803 123 4567"}, "q.1": {"3"}}
+	if w = e.post("/snacks/a/order", v); w.Code != http.StatusSeeOther {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	ref = regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	row = e.inbox.rows[ref]
+	sub, err = storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, row.payload)
+	if err != nil || row.action == nil || *row.action != order || sub.TotalKobo != 150000 || sub.Basket[0].Name != "Puff puff" || sub.Basket[0].Front != "" {
 		t.Fatalf("sent: %+v %+v %v", row, sub, err)
 	}
 	for _, path := range []string{"/nothing", "/snacks/a/enquiry", "/nothing/a/order"} {

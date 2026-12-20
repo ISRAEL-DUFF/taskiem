@@ -5,7 +5,7 @@
 <body class="sf kx{{if .Ordering}} has-sticky{{end}}">
 <header class="kx-top">
   <a class="kx-name" href="{{if .Home}}{{.Home}}{{else}}#{{end}}">{{.M.Card.Name}}</a>
-  {{if .Ordering}}<a class="kx-bag" href="{{.Base}}/a/order" data-bag-link>{{template "i-bag"}}<span>Order</span><b class="bag-n" data-bag-n hidden data-bag-show></b></a>{{end}}
+  {{if .Ordering}}<a class="kx-bag" href="{{.OrderHref}}" data-bag-link>{{template "i-bag"}}<span>Order</span><b class="bag-n" data-bag-n hidden data-bag-show></b></a>{{end}}
 </header>
 <section class="kx-hero" aria-label="{{.M.Card.Name}}">
   <div class="kx-copy">
@@ -43,7 +43,7 @@
       <div class="kx-meta">
         <div><h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
         <p class="price">{{.Price}}{{with .Unit}}<small class="unit"> {{.}}</small>{{end}}</p>{{with .When}}<span class="when">{{.}}</span>{{end}}{{if .Few}}<span class="badge badge-few">Few left</span>{{end}}{{if .ReadyIn}}<p class="item-sub">Ready in {{.ReadyIn}} min</p>{{end}}</div>
-        {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add add-choose" href="{{$.Base}}/i/{{.ID}}">Choose<span class="sr"> {{.Name}}</span></a>{{else}}<form class="kx-buy" method="get" action="{{$.Base}}/a/order" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.ID}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{else if and $.Buy .Available}}<a class="add add-choose" href="{{$.Buy.Href}}?item={{.ID}}">{{$.Buy.Card}}<span class="sr"> {{.Name}}</span></a>{{end}}
+        {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add add-choose" href="{{$.Base}}/i/{{.ID}}">Choose<span class="sr"> {{.Name}}</span></a>{{else}}<form class="kx-buy" method="get" action="{{$.OrderHref}}" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.Key}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{else if and $.Buy .Available}}<a class="add add-choose" href="{{$.Buy.Href}}?item={{.ID}}">{{$.Buy.Card}}<span class="sr"> {{.Name}}</span></a>{{end}}
       </div>
     </li>
     {{end}}
@@ -53,6 +53,6 @@
 {{template "sfinfo" .}}
 </main>
 {{template "sffoot" .}}
-{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.Base}}/a/order" data-bag-link><span data-bag-hide>Start your order</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>{{template "i-next"}}</span></a></nav>{{end}}
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.OrderHref}}" data-bag-link><span data-bag-hide>Start your order</span><span class="sticky-sum" data-bag-show hidden><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go"><span data-bag-show hidden>View {{.Brand.Words.Bag}}&nbsp;</span>{{template "i-next"}}</span></a></nav>{{end}}
 </body>
 </html>

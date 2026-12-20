@@ -92,6 +92,9 @@ type formData struct {
 	// basketOnly are the rows the form's basket names (nil: every row):
 	// the only ones a submission may order, whatever the browser posts.
 	basketOnly []string
+	// joint are the fronts whose items the shop's order takes too
+	// (shopping plan P6c).
+	joint []storefront.PublicFront
 	pageData
 	Business string
 	Kind     string
@@ -347,7 +350,26 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 		return
 	}
+	// One order across the shop and its Food and Shop fronts (shopping
+	// plan P6c): a front's bag is the shop's, and the shop's order form
+	// offers the fronts' items too.
+	var joint []storefront.PublicFront
+	if kind == "order" && frontSlug != "" && !embed && r.Method != http.MethodPost {
+		if _, isJoint := jointFront(p, frontSlug); isJoint {
+			to := homeOrder
+			if q := jointQuery(frontSlug, r.URL.Query()).Encode(); q != "" {
+				to += "?" + q
+			}
+			http.Redirect(w, r, to, http.StatusSeeOther)
+			return
+		}
+	}
+	if kind == "order" && frontSlug == "" {
+		joint = jointFronts(p)
+		p.Items = withJoint(p, joint)
+	}
 	f := formView(p, act, site, embed, base)
+	f.joint = joint
 	s.withPickups(r.Context(), &f, site)
 	switch act.Kind {
 	case "hire":
@@ -618,6 +640,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		return
 	}
 	sub, msg := f.check(v, storefront.WithSizes(p.Items))
+	splitJoint(sub.Basket, f.joint)
 	switch {
 	case msg != "":
 	case act.Kind == "hire":

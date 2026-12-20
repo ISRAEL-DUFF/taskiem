@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,9 +76,28 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 		case !removableStages[ord.Stage]:
 			return fmt.Errorf("%w: it is already made", ErrDecision)
 		}
+		// A line is named by its key; a front's line by its id too, when
+		// no other line shares it (shopping plan P6c).
+		key := product
+		for _, l := range ord.Basket {
+			if l.Key() == product {
+				key = ""
+			}
+		}
+		if key != "" {
+			var keys []string
+			for _, l := range ord.Basket {
+				if l.ID == product && !slices.Contains(keys, l.Key()) {
+					keys = append(keys, l.Key())
+				}
+			}
+			if len(keys) == 1 {
+				product = keys[0]
+			}
+		}
 		var keep []Line
 		for _, l := range ord.Basket {
-			if l.ID != product {
+			if l.Key() != product {
 				keep = append(keep, l)
 				continue
 			}

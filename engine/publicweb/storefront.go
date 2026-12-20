@@ -285,6 +285,10 @@ type storefrontData struct {
 	// heading ("" for the look's own).
 	Buy                 *buyView
 	SeeLabel, ListTitle string
+	// OrderHref is the order form the page's bag belongs to: its own, or
+	// on a Food or Shop front the shop's, whose one order takes the
+	// front's items too (shopping plan P6c).
+	OrderHref string
 }
 
 // searchTerm is the visitor's search from ?q=, trimmed and kept short.
@@ -323,8 +327,25 @@ func (d *storefrontData) search(q string) {
 // cart gives a page that takes orders its cart (decision 0077): the order
 // it belongs to.
 func (d *storefrontData) cart() {
+	if d.OrderHref == "" {
+		d.OrderHref = d.Base + "/a/order"
+	}
 	if d.Ordering {
-		d.BagHref = d.Base + "/a/order"
+		d.BagHref = d.OrderHref
+	}
+}
+
+// joinShop makes a Food or Shop front's bag the shop's (shopping plan
+// P6c): its items go in the shop's one order, keyed by the front.
+func (d *storefrontData) joinShop(p StorefrontPage, f storefront.PublicFront) {
+	if _, ok := jointFront(p, f.Slug); !ok || !d.Ordering {
+		return
+	}
+	d.OrderHref = homeOrder
+	for i := range d.Sections {
+		for j := range d.Sections[i].Items {
+			d.Sections[i].Items[j].Joint = f.Slug
+		}
 	}
 }
 
@@ -354,6 +375,18 @@ type item struct {
 	// Unit is what the price is for on a front's list ("a day"); When is
 	// when and where an event or class is (fronts F9).
 	Unit, When string
+	// Joint is the front whose item goes in the shop's one order
+	// (shopping plan P6c), "" for the page's own.
+	Joint string
+}
+
+// Key is the item's key in its bag: its id, or the front's and its id in
+// the shop's one order.
+func (x item) Key() string {
+	if x.Joint == "" {
+		return x.ID
+	}
+	return jointKey(x.Joint, x.ID)
 }
 
 // pic is one photo of an item's gallery.
@@ -495,6 +528,7 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 			d.Fronts = append(d.Fronts, frontCard{Name: o.Name, Tagline: o.Tagline, Href: "/" + o.Slug})
 		}
 	}
+	d.joinShop(p, f)
 	d.cart()
 	if q != "" {
 		s.renderPrivate(w, r, http.StatusOK, "storefront.html", d)

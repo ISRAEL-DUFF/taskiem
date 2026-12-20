@@ -107,6 +107,19 @@ type HiredLine struct {
 	Qty    int    `json:"qty"`
 }
 
+// FrontSep joins a front's slug and an item's id in a line's Key.
+const FrontSep = ":"
+
+// Key is a line's item across the fronts of one order: its id, or
+// "<front>:<id>" for a front's item (shopping plan P6c), as two fronts'
+// lists may share ids.
+func (l Line) Key() string {
+	if l.Front == "" {
+		return l.ID
+	}
+	return l.Front + FrontSep + l.ID
+}
+
 // Claims are the items a hire takes and how many of each: its Lines, or
 // its one item.
 func (h Hired) Claims() []HiredLine {
@@ -154,6 +167,10 @@ type Line struct {
 	// Starts is an event's or a class's start, on a ticket or class
 	// order's line (shopping plan P6b).
 	Starts *time.Time `json:"starts,omitempty"`
+	// Front is the front whose list the line is from, on an order of the
+	// shop that takes its Food and Shop fronts' items too (shopping plan
+	// P6c); "" for the order's own list.
+	Front string `json:"front,omitempty"`
 	// Options are the choices a Food dish took (fronts F3); PriceKobo is
 	// the dish's price with them.
 	Options []LineOption `json:"options,omitempty"`

@@ -515,7 +515,14 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	if sub.Booking != nil {
 		ids = []string{sub.Booking.ServiceID}
 	}
+	// A line from one of the shop's Food or Shop fronts is priced from
+	// that front's list (shopping plan P6c).
+	fronts := map[string][]string{}
 	for _, l := range sub.Basket {
+		if l.Front != "" {
+			fronts[l.Front] = append(fronts[l.Front], l.ID)
+			continue
+		}
 		ids = append(ids, l.ID)
 	}
 	from := Source{Services: sub.Booking != nil}
@@ -536,6 +543,22 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 		}
 	}
 	live, err := o.Live.Items(ctx, x.tenant, from, ids)
+	for front, fids := range fronts {
+		if err != nil {
+			break
+		}
+		var src Source
+		var ok bool
+		if src, ok, err = o.frontSource(ctx, x, front); err != nil || !ok {
+			continue // no such front any more: its lines are gone
+		}
+		var got map[string]Item
+		if got, err = o.Live.Items(ctx, x.tenant, src, fids); err == nil {
+			for id, it := range got {
+				live[Line{Front: front, ID: id}.Key()] = it
+			}
+		}
+	}
 	var pf PackagesField
 	var only []string
 	if err == nil {
@@ -554,12 +577,33 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	// A row the form's basket does not name is gone, as a row the table
 	// lost is: the form never offered it.
 	for id, it := range live {
-		if !OnForm(it, only) {
+		if !strings.Contains(id, FrontSep) && !OnForm(it, only) {
 			delete(live, id)
 		}
 	}
 	pc, changed := reprice(sub, live, opts, pf)
 	return pc, changed, "", nil
+}
+
+// frontSource is where a Food or Shop front's list is read from, by the
+// front's address on the submission's storefront; ok is false when there
+// is no such front, enabled, of those kinds.
+func (o *Orders) frontSource(ctx context.Context, x inboxRow, front string) (Source, bool, error) {
+	var raw []byte
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT b.config FROM storefront_fronts f JOIN storefront_blocks b ON b.front_id = f.id AND b.kind = 'list'
+			WHERE f.storefront_id = $1 AND f.slug = $2 AND f.slug <> '' AND f.enabled AND f.kind IN ('food', 'shop') ORDER BY b.position LIMIT 1`, x.storefront, front).Scan(&raw)
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Source{}, false, nil
+	case err != nil:
+		return Source{}, false, err
+	}
+	// A list that names no table reads as no front: its lines are gone.
+	var lc ListConfig
+	_ = json.Unmarshal(raw, &lc)
+	return Source{Table: lc.Table, Columns: lc.Columns}, lc.Table != nil, nil
 }
 
 // publishedForm reads the action a submission was sent to as the

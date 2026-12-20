@@ -33,9 +33,12 @@ type itemData struct {
 	// are where to ask).
 	Add    bool
 	Action string
-	Note   string
-	Whats  string
-	Phone  string
+	// Key is the item's key in that bag: its id, or its front's and its
+	// id in the shop's one order (shopping plan P6c).
+	Key   string
+	Note  string
+	Whats string
+	Phone string
 	// Pickup, Delivery and DeliveryNote are how the order form hands
 	// over, for the item's Delivery section.
 	Pickup, Delivery bool
@@ -141,9 +144,18 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	}
 	d.Kicker = strings.Join(kick, " · ")
 	act, hasOrder := findAction(actions, "order")
+	order := base + "/a/" + act.Ref()
+	d.Key = it.ID
+	// A Food or Shop front's item goes in the shop's one order (shopping
+	// plan P6c), keyed by the front, under the shop's pickup and delivery.
+	if _, joint := jointFront(p, front); hasOrder && front != "" && joint {
+		act, hasOrder = findAction(p.Model.Home().Actions, "order")
+		order, d.Key = homeOrder, jointKey(front, it.ID)
+		d.Options = formOptions(it, d.Key)
+	}
 	if hasOrder {
 		d.Pickup, d.Delivery, d.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
-		d.BagHref = base + "/a/" + act.Ref()
+		d.BagHref = order
 	}
 	hasBasket := hasOrder && storefront.HasWidget(storefront.EffectiveForm(act.Form, act.Kind), "basket")
 	switch {
@@ -154,7 +166,7 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	case !hasBasket || !s.formsOpen():
 		d.Note = "Orders are not open on this page yet."
 	case x.Orderable:
-		d.Add, d.Action = true, base+"/a/"+act.Ref()
+		d.Add, d.Action = true, order
 	}
 	// A service is booked, not put in a bag: "Choose a time" opens the
 	// booking form with it chosen.
