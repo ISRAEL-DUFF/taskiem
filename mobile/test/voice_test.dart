@@ -24,7 +24,7 @@ import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
-import 'package:taskiem/voice/voice_player.dart' show VoiceRecording;
+import 'package:taskiem/voice/voice_player.dart' show VoiceRecording, voiceSweepTemp;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
 import 'package:taskiem/app/store.dart' show LocalStore;
 import 'package:taskiem/voice/voice_background.dart';
@@ -1726,6 +1726,38 @@ void main() {
     q.dispose();
   });
 
+  testWidgets('VF6: a page opened over Talk ends it, keeping what was said, and closes only the sheet', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    s.down = true;
+    final mic = _LoudMic();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Align(
+          alignment: Alignment.bottomCenter,
+          child: VoiceMicButton(queue: q, where: () => 'today', recorder: () => mic),
+        ),
+      ),
+    );
+    await _talk(t);
+    await t.pump(const Duration(milliseconds: 600));
+    mic.levels.add(0.9);
+    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Stops by itself when you stop talking'), findsOneWidget);
+    // A link opens a page over the sheet while it listens.
+    unawaited(Navigator.of(t.element(find.text('Stops by itself when you stop talking'))).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Center(child: Text('Opened over it')))));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(q.waitingCount, 1, reason: 'what was said is kept');
+    expect(find.text('Opened over it'), findsOneWidget, reason: 'the page opened over it stays');
+    expect(find.text('Stops by itself when you stop talking'), findsNothing, reason: 'the sheet is gone');
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('the microphone: a call takes it, what was said is kept; the app sent away keeps it too; busy is not "allow it"', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
@@ -2213,6 +2245,40 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
+  });
+
+  testWidgets('VF6: the list reads itself again once one being read has been read', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s), retries: const [Duration(hours: 1)]);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.all, now: () => DateTime(2026, 12, 5, 13, 10))));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    int loads() => s.asks.where((a) => a.startsWith('GET /v1/voice/commands') && !a.contains('ids=')).length;
+    await t.runAsync(() => q.add(_rec(1), where: 'today', seconds: 3));
+    expect(q.readingCount, 1);
+    final before = loads();
+    // The follow-up finds it read.
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(q.readingCount, 0);
+    expect(loads(), greaterThan(before), reason: 'read again: what it came to shows, not "Being read"');
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  test('VF6: recordings left in the temporary folder are swept, nothing else', () async {
+    final tmp = Directory.systemTemp.createTempSync('voicetmp');
+    try {
+      for (final n in ['command-1734567890123.m4a', 'voice-0192e2e0-0000-7000-8000-00000000a0a1.m4a', 'reading-42.m4a', 'photo.jpg', 'command-notes.txt']) {
+        File('${tmp.path}/$n').writeAsStringSync('x');
+      }
+      expect(await voiceSweepTemp(dir: tmp), 3);
+      expect(tmp.listSync().map((f) => f.uri.pathSegments.last).toList()..sort(), ['command-notes.txt', 'photo.jpg']);
+    } finally {
+      tmp.deleteSync(recursive: true);
+    }
   });
 
   testWidgets('Today: "+3 waiting to send" until they are sent (§13)', (t) async {

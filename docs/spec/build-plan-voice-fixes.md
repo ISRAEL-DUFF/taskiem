@@ -131,7 +131,7 @@ Each of these spends the speech service's money past what the plan allows.
 - `vf-type-newline`: the web (`insertWords`) and the phone (`voiceInsert`) trim spaces and tabs only, and add no space beside a new line at the start or the end. Tests: `voiceType.test.ts`, `voice_type_test.dart`.
 - `vf-type-two`: another box's microphone starting puts this box's words in (`stop(true)`), and the other boxes' microphones hide while one listens or writes. No page shows two voice boxes at once today (each is in its own form or sheet), so no end-to-end test reaches it; checked by type checking and the typing-by-voice specs.
 
-## 8. Phase VF6: the phone
+## 8. Phase VF6: the phone — built 21 December 2026
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
@@ -141,6 +141,12 @@ Each of these spends the speech service's money past what the plan allows.
 | **Switching business with recordings waiting asks** | `vf-phone-switch` | `mobile/lib/screens/switcher.dart:144,153`, `mobile/lib/app/notify.dart:644` | Ask first, with `voiceSignOutWords`' count and softer words ("They stay with Mama's Kitchen and are sent when you are back"). | Two waiting: switching asks; Stay keeps the business. |
 
 **Done when:** the tests pass and the pictures of any screen touched are looked at in light and dark.
+
+**Built (21 December 2026):** no screen's look changed (the switch asks with the app's own `askSure`), so no pictures were redrawn.
+- `vf-phone-talk-pop`: the Talk sheet closes its own route only (`removeRoute` when another is over it), and a page opened over it ends the recording, keeping what was said. Test in `voice_test.dart`.
+- `vf-phone-list`: the voice list reads itself again when the count being read falls. Test in `voice_test.dart`.
+- `vf-phone-files`: `voiceSweepTemp` deletes `command-…`, `voice-…` and `reading-…` recordings from the temporary folder on opening the app and when a session is forgotten. Test in `voice_test.dart`.
+- `vf-phone-switch`: switching business (or to You) in the switcher asks first when this business's recordings wait ("1 recording has not been sent yet"; they stay with it). A switch from a notification's tap does not ask: there is no page to ask on then, and nothing is lost. Test in `everyone_test.dart`.
 
 ## 9. Phase VF7: reading and keeping (server)
 

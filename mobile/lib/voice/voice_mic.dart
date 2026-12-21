@@ -701,6 +701,9 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       if (_clock.elapsed.inSeconds >= voiceMaxSeconds) unawaited(_end(keep: true));
+      // Another page opened over it (a link, a shortcut): what was said is
+      // kept, and the recording never runs on under that page (VF6).
+      if (ModalRoute.of(context)?.isCurrent == false) unawaited(_end(keep: true));
       widget.hold?.progress.value = min(1.0, _clock.elapsed.inMilliseconds / (voiceMaxSeconds * 1000));
       setState(() {});
     });
@@ -741,7 +744,14 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
     if (close != null) {
       close();
     } else if (mounted) {
-      Navigator.of(context).pop();
+      // Its own sheet only, never the page someone opened over it (VF6
+      // vf-phone-talk-pop).
+      final route = ModalRoute.of(context);
+      if (route == null || route.isCurrent) {
+        Navigator.of(context).pop();
+      } else if (route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
     }
     // Nothing was said: not a command, nothing kept (§14).
     if (keep && bytes != null && bytes.isNotEmpty && (_heard || secs >= 1)) {

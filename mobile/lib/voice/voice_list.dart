@@ -83,6 +83,10 @@ class _VoiceListPageState extends State<VoiceListPage> {
 
   /// The last page was full: there may be older ones (A8).
   bool _more = false;
+
+  /// How many the server was still reading when last looked: fewer now,
+  /// and the list is read again, so a row never stays "Being read" (VF6).
+  late int _reading = widget.queue.readingCount;
   bool _older = false;
 
   @override
@@ -102,8 +106,13 @@ class _VoiceListPageState extends State<VoiceListPage> {
 
   void _queueChanged() {
     if (!mounted) return;
+    final reading = widget.queue.readingCount;
+    final read = reading < _reading;
+    _reading = reading;
     // All sent: Waiting to send is gone, and Everything shows them.
     if (_tab == VoiceTab.phone && widget.queue.waitingCount == 0) return _pick(VoiceTab.all);
+    // One the server was reading has been read: what it came to shows.
+    if (read && _tab != VoiceTab.phone) unawaited(_load());
     setState(() {});
   }
 

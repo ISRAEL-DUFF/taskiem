@@ -2404,3 +2404,9 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **A full stop said before "new line"** is kept ("Thanks, Ada. New line." is "Thanks, Ada." and a new line).
 - **A new line or new paragraph** said at the start or the end of the words goes in, on the web and the phone.
 - **One box at a time**: another box's microphone hides while one listens, and if one starts, the first box's words go into it, never lost.
+
+**VF6, the phone (21 December 2026).**
+- **Talk** closes only its own sheet; a page opened over it ends the recording, keeping it.
+- **The voice list** shows what each became as soon as it is read.
+- **No recording stays** in the phone's temporary folder: swept on opening the app and on sign-out.
+- **Switching business** with recordings waiting asks first; they stay with their business.

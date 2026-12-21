@@ -325,3 +325,33 @@ class _Ring extends CustomPainter {
 }
 
 String _clock(Duration d) => voiceClock(d.inSeconds);
+
+/// The recordings that may be left in the phone's temporary folder: one
+/// recorded when the app was killed mid-recording (command-…), one
+/// fetched to play (voice-…), a score reading's part played back
+/// (reading-…).
+final _voiceTempFile = RegExp(r'^(command-\d+|voice-[0-9a-fA-F-]+|reading-\d+)\.m4a$');
+
+/// Deletes what [_voiceTempFile] names from [dir] (the phone's temporary
+/// folder unless given): on opening the app, and when a session is
+/// forgotten, so a business's spoken figures and names never stay on the
+/// phone after sign-out (VF6 vf-phone-files). Answers how many went.
+Future<int> voiceSweepTemp({Directory? dir}) async {
+  var gone = 0;
+  try {
+    final d = dir ?? await getTemporaryDirectory();
+    if (!d.existsSync()) return 0;
+    for (final f in d.listSync().whereType<File>()) {
+      if (!_voiceTempFile.hasMatch(f.uri.pathSegments.last)) continue;
+      try {
+        f.deleteSync();
+        gone++;
+      } on Object {
+        // In use, or already gone: the next sweep.
+      }
+    }
+  } on Object {
+    // No temporary folder here (tests): nothing to sweep.
+  }
+  return gone;
+}
