@@ -204,6 +204,18 @@ img.brand-mark { background: none; }
 .nav .nav-toggle { width: 100%; border: 0; background: none; box-shadow: none; cursor: pointer; justify-content: flex-start; margin-top: 12px; color: var(--nav-muted); }
 .nav .nav-toggle svg.chev { width: 14px; height: 14px; margin-left: auto; transition: transform 0.15s; }
 .nav .nav-toggle[aria-expanded="true"] svg.chev { transform: rotate(90deg); }
+/* A group's heading (Selling, Money, Build...): small and grey as a section
+   label, and a button that folds the group. */
+.nav .nav-heading {
+  display: flex; flex: none; align-items: center; gap: 6px; width: 100%; min-height: 0; padding: 14px 10px 6px; margin: 0;
+  border: 0; border-radius: 7px; background: none; box-shadow: none; cursor: pointer; justify-content: flex-start; text-align: left;
+  font-size: 12px; font-weight: 500; color: var(--nav-muted);
+}
+.nav .nav-heading:hover:not(:disabled) { background: none; color: var(--text); }
+.nav .nav-heading:active:not(:disabled) { transform: none; }
+.nav .nav-heading .group-icon { display: none; }
+.nav .nav-heading svg.chev { width: 12px; height: 12px; margin-left: auto; flex: none; transition: transform 0.15s; }
+.nav .nav-heading[aria-expanded="true"] svg.chev { transform: rotate(90deg); }
 .nav .count { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--nav-muted); font-variant-numeric: tabular-nums; }
 .nav .count.alert { color: color-mix(in srgb, var(--warn) 80%, var(--text)); background: color-mix(in srgb, var(--warn) 13%, var(--panel)); border-radius: 999px; padding: 0 7px; }
 .nav .spacer { flex: 1; min-height: 16px; }
@@ -580,6 +592,7 @@ a.list-row:hover { background: var(--panel-2); text-decoration: none; }
   .nav.drawer:focus { box-shadow: var(--shadow-lg); }
   .nav .nav-close { display: inline-flex; margin-left: auto; }
   .nav.drawer a, .nav.drawer .nav-toggle { height: 44px; }
+  .nav.drawer .nav-heading { min-height: 44px; padding-top: 12px; padding-bottom: 4px; }
   .nav-scrim { position: fixed; inset: 0; z-index: 55; background: rgba(14, 15, 12, 0.4); animation: fade-in 0.12s ease-out; }
   .tabbar {
     display: flex; position: fixed; inset: auto 0 0 0; z-index: 40; background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(8px);
@@ -1107,7 +1120,7 @@ table.audit code { font-size: 12px; white-space: nowrap; }
   .bars span:nth-child(n + 5) { animation-delay: 40ms; }
   .bars span:nth-child(n + 10) { animation-delay: 80ms; }
   .badge.published::before, .badge.running::before, .sf-open.on .dot { animation: live 2.4s ease-in-out infinite; }
-  #nav-more:not([hidden]) > a { animation: fade-down 0.2s var(--ease) backwards; }
+  .nav-group:not([hidden]) > a { animation: fade-down 0.2s var(--ease) backwards; }
   .notice, .error, .warning { animation: rise-in 0.24s var(--ease) backwards; }
   .stat, a.list-row, .panel, .card, .step-node { transition: background-color 0.15s, border-color 0.15s, box-shadow 0.2s, transform 0.2s var(--ease); }
   a.stat:hover { transform: translateY(-1px); }
@@ -1641,6 +1654,10 @@ th { background: var(--panel-2); }
 .builder-mode .nav .brand { padding: 4px 0 14px; justify-content: center; }
 .builder-mode .nav .brand-name, .builder-mode .nav .nav-bell, .builder-mode .nav .section, .builder-mode .nav .count,
 .builder-mode .nav .who > div, .builder-mode .nav button.signout, .builder-mode .nav .nav-toggle svg.chev { display: none; }
+/* In the rail a group's heading is its icon, with a rule above it; it still folds the group. */
+.builder-mode .nav .nav-heading { width: 44px; height: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; color: var(--nav-muted); }
+.builder-mode .nav .nav-heading .group-icon { display: block; width: 16px; height: 16px; }
+.builder-mode .nav .nav-heading svg.chev { display: none; }
 .builder-mode .nav a, .builder-mode .nav .nav-toggle { width: 44px; height: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; margin-top: 0; }
 .builder-mode .nav a svg, .builder-mode .nav .nav-toggle svg { width: 18px; height: 18px; }
 .builder-mode .nav .who { padding: 10px 0 4px; justify-content: center; }
@@ -2234,7 +2251,7 @@ button.chat-avatar { border: 0; padding: 0; cursor: pointer; }
 @media (hover: none) { .kbd-only { display: none; } }
 .chat-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .bubble-chevron:focus-visible, .chat-jump:focus-visible, .icon-button:focus-visible { box-shadow: var(--ring); }
-.nav .nav-toggle:focus-visible, .nav button.signout:focus-visible { box-shadow: var(--ring); }
+.nav .nav-toggle:focus-visible, .nav .nav-heading:focus-visible, .nav button.signout:focus-visible { box-shadow: var(--ring); }
 
 /* Taskiem's reply buttons, as WhatsApp's: one row under the bubble, the one pressed marked. */
 .bubble .reply-buttons { display: flex; flex-direction: column; margin: 8px -6px -2px; border-top: 1px solid var(--border); }
