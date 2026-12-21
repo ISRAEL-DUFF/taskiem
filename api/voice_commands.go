@@ -1297,6 +1297,15 @@ func (s *Server) voiceUnmakeTx(r *http.Request, tx pgx.Tx, j *voiceJob, reread b
 			return fmt.Errorf("%w: the payment was sent or waits for an OK: it can't be changed here", errConflict)
 		}
 	case voiceUndoKinds[j.madeKind]:
+		// Undone, voided or corrected where it is kept already: let go,
+		// nothing to undo.
+		gone, err := s.voiceGoneTx(ctx, tx, j.tenant, j.madeKind, *j.madeID)
+		if err != nil {
+			return err
+		}
+		if gone {
+			break
+		}
 		if !p.Can(voiceUndoPerm[j.madeKind]) {
 			return fmt.Errorf("%w: what it made is undone first, which needs %s", errForbidden, voiceUndoPerm[j.madeKind])
 		}

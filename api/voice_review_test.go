@@ -980,3 +980,36 @@ func TestVoicePartsStayClaimed(t *testing.T) {
 		t.Fatalf("money out: %d", n)
 	}
 }
+
+// Review of VF1: a record undone where it is kept is let go when its
+// command is read again, never a refusal that leaves only Nothing to do.
+func TestVoiceRecordGoneElsewhereReadsAgain(t *testing.T) {
+	ctx := context.Background()
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vgone.test")
+	owner := g.owner
+	chat := func(text, want string) {
+		t.Helper()
+		out := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any)
+		if got, _ := out[len(out)-1].(map[string]any)["text"].(string); !strings.Contains(got, want) {
+			t.Fatalf("%q: %q, want %q", text, got, want)
+		}
+	}
+	chat("Ada owes 5,000", "Ada is new")
+	chat("skip", "How long do you give customers to pay")
+	chat("2", "Record that Ada owes ₦5,000?")
+	chat("yes", "Recorded: Ada owes ₦5,000")
+	v := g.say(t, owner, "Ada owes 700")
+	if v["made_kind"] != "debt" {
+		t.Fatalf("a debt by voice: %v", v)
+	}
+	// The reading ended unsorted after the debt was made; the debt is then
+	// voided on its own page.
+	if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted' WHERE id = $1`, v["id"]); err != nil {
+		t.Fatal(err)
+	}
+	owner.must(200, "POST", "/v1/invoices/"+v["made_id"].(string)+"/void", map[string]any{"reason": "Said twice"})
+	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/text", map[string]any{"words": "Ada owes 800"})
+	if got["state"] != "recorded" || got["made_kind"] != "debt" || got["made_id"] == v["made_id"] {
+		t.Fatalf("read again after the debt was voided: %v", got)
+	}
+}
