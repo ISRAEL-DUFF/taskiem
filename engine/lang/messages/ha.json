@@ -2232,6 +2232,11 @@
       "text": "Katin safiya naka, kowane layi yana buɗe kayan aikinsa: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Wanne ba za ka iya yi ba? Matsa shi, ko ka amsa da odarsa, kamar: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "Ba ka da kayan da ya dace da wannan yanzu.",
       "reviewed": false

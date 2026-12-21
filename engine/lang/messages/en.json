@@ -2394,6 +2394,11 @@
       "reviewed": true,
       "context": "The morning summary on the chat apps"
     },
+    "rider.which_cant": {
+      "text": "Which one can't you do? Tap it, or reply with its order, like: can't {reference}",
+      "reviewed": true,
+      "context": "A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "You have no delivery that fits that now.",
       "reviewed": true,

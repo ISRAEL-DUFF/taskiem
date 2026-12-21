@@ -2231,6 +2231,11 @@
       "text": "Kaadị ụtụtụ gị, ahịrị ọ bụla na-emeghe ngwá ọrụ ya: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Kedu nke ị na-enweghị ike ime? Pịa ya, ma ọ bụ zaa ya na ọda ya, dịka: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "Ị nweghị ihe ibuga dabara na nke ahụ ugbu a.",
       "reviewed": false

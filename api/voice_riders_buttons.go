@@ -39,6 +39,9 @@ const riderWordsMax = 110
 type riderChoice struct {
 	label string
 	words string
+	// tenant: the business the button is signed for, when not the
+	// question's (a typed Can't over two businesses' deliveries).
+	tenant uuid.UUID
 }
 
 var errBadRiderWords = errors.New("api: not a valid rider's words button")
@@ -106,7 +109,11 @@ func (s *Server) riderAsk(ctx context.Context, ch chatChannel, channel, addr str
 	if channel == reach.WhatsApp {
 		key := s.chatSigner().Key
 		for _, c := range choices[:min(len(choices), 3)] {
-			id := signRiderWords(key, tenant, channel, addr, c.words)
+			for_ := tenant
+			if c.tenant != uuid.Nil {
+				for_ = c.tenant
+			}
+			id := signRiderWords(key, for_, channel, addr, c.words)
 			if id == "" {
 				buttons = nil
 				break

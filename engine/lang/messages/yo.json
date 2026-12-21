@@ -2232,6 +2232,11 @@
       "text": "Káàdì òwúrọ̀ rẹ, ìlà kọ̀ọ̀kan ń ṣí irinṣẹ́ rẹ̀: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Èwo ni o kò lè ṣe? Tẹ̀ ẹ́, tàbí fèsì pẹ̀lú àṣẹ rẹ̀, bí: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "O kò ní ìfijíṣẹ́ tó bá ìyẹn mu báyìí.",
       "reviewed": false

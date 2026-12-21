@@ -1036,3 +1036,46 @@ func TestVoiceRiderGivesBack(t *testing.T) {
 		t.Fatalf("after the pickup: %q, %v", got, d["status"])
 	}
 }
+
+// A typed Can't with two deliveries held asks which one, a button each,
+// and gives back only the one chosen; "can't TK-…" names it.
+func TestRiderTypedCantAsksWhich(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	const musa = "+2348031110072"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}})["rider"].(map[string]any)["id"].(string)
+	take := func() string {
+		t.Helper()
+		ref := w.order(t, "none")
+		ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{"rider_id": rider})
+		w.tick(t)
+		w.press(t, musa, w.graph.Last(t, musa).Buttons[0].ID)
+		return ref
+	}
+	a, b, c := take(), take(), take()
+	got := w.whatsapp(t, musa, "can't")
+	if len(got) == 0 || !strings.Contains(got[len(got)-1].Text, "Which one can't you do?") || len(got[len(got)-1].Buttons) != 3 {
+		t.Fatalf("asked which: %+v", got)
+	}
+	for _, ref := range []string{a, b, c} {
+		if d := deliveryOf(t, ada, ref); d["status"] != "accepted" {
+			t.Fatalf("%s moved before a choice: %v", ref, d["status"])
+		}
+	}
+	var pick string
+	for _, bt := range got[len(got)-1].Buttons {
+		if bt.Title == b {
+			pick = bt.ID
+		}
+	}
+	w.press(t, musa, pick)
+	if deliveryOf(t, ada, b)["status"] != "released" || deliveryOf(t, ada, a)["status"] != "accepted" || deliveryOf(t, ada, c)["status"] != "accepted" {
+		t.Fatalf("only %s given back: %v %v %v", b, deliveryOf(t, ada, a)["status"], deliveryOf(t, ada, b)["status"], deliveryOf(t, ada, c)["status"])
+	}
+	w.whatsapp(t, musa, "can't "+strings.ToLower(c))
+	if deliveryOf(t, ada, c)["status"] != "released" || deliveryOf(t, ada, a)["status"] != "accepted" {
+		t.Fatalf("named: %v %v", deliveryOf(t, ada, a)["status"], deliveryOf(t, ada, c)["status"])
+	}
+}
