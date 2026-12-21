@@ -2371,3 +2371,13 @@ phone and web parts are built against the same shapes.
 - **A class's marks said by voice** (V4 review 3): a new keeping time
   moves `audio_until` of each reading part still kept, from when it was
   heard.
+
+## 37. Fixes from the December review, as built
+
+The review of the whole voice system (20 December 2026) and its plan are in [the voice fixes build plan](build-plan-voice-fixes.md). Built so far:
+
+**VF1, records go to the right thing (21 December 2026).**
+- **A rider's word on a delivery's page** acts on that delivery only. When it is no longer open with them (delivered, taken back, cancelled), nothing moves and they are told "TK-… is no longer open with you: nothing was changed", never another delivery at that step.
+- **A name read with the scores that is not in the class** is a doubt, with the classmate it sounds like offered, never that classmate: only filler words ("okay", "next") are let go before a name. Submit waits until it is settled.
+- **The bursar's words** find a student among all of the school's, not the first 1,000; two of a name are asked about.
+- **A reading that made a record and then failed or asked more** keeps the record with it: Undo is offered, and reading it again (Change the words, an answer) lets the record go first, or refuses when it cannot be undone. A sale is never made twice.

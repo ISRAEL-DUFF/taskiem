@@ -9,6 +9,7 @@ Every bug and gap the review found is a task in a phase below, or listed in §12
 | State | Count |
 | --- | --- |
 | Bugs that put a record in the wrong place, lose what was said, let the limits be passed, or spoil words typed by voice | 14 (VF1 to VF5) |
+| Found on building not to be a bug | 1 (`vf-wrong-rider`) |
 | Smaller bugs | 20 (VF3 to VF8) |
 | Gaps the spec already lists as not built, that can be built now | 7 (VF9) |
 | Gaps waiting on a decision, a device or native speakers | 8 (§12) |
@@ -27,7 +28,7 @@ Line numbers are as on `ad87778f`; check them again when a phase starts.
 8. **CI green**, all six browser shards included.
 9. **Docs in the same PR:** voice.md's "As built" for what changed, this plan's phase marked done and its §13 rows.
 
-## 3. Phase VF1: records go to the right thing (server)
+## 3. Phase VF1: records go to the right thing (server) — built 21 December 2026
 
 The worst kind: something recorded against the wrong delivery, student or sale, or twice.
 
@@ -37,9 +38,16 @@ The worst kind: something recorded against the wrong delivery, student or sale, 
 | **A name not in the class is a doubt, never a classmate** | `vf-score-name` | `engine/schools/readings_words.go:288-313` (`matchStudent`), `hear()` :420 | Drop only filler words before a name ("and", "next", "then"…); a heard name that fits only after dropping a real word is a name doubt (`n1`) with the partial match offered as a choice. | "Halima Yusuf eight" in a class with Amina Yusuf: a doubt, Submit refused; "Amina Yusuf 12 … Halima Yusuf 8" leaves Amina at 12. |
 | **The bursar's words find every student** | `vf-bursar-cap` | `api/chat_school_words.go:512-515` (`schoolStudents`), used by `schoolPayFor`, `findStudents` | Match names in SQL across all of the school's students, not the first 1,000 by admission number; active students first, and "Which one?" when a withdrawn or graduated one also fits. | A school of 1,200 with two Ada Obis, one past row 1,000: "received 50,000 cash from Ada Obi" asks which; one alone past row 1,000 is found. |
 | **A record made is never made again** | `vf-made-kept` | `api/voice_commands.go:2135-2137`, the error path :2074-2076 | Keep `made_kind`/`made_id` whenever a record was made, whatever state the reading ends in; before an unsorted command is read again (answer, Change the words), undo what it made or refuse ("This was recorded: undo it first"). | A sale made, then the audit or the deadline fails: the command keeps the sale, `can_undo` is true, and answering it does not record a second sale. |
-| **WRONG names only the rider's own step** | `vf-wrong-rider` | `engine/dispatch/said.go:619-628` (`LastSaid`) | Filter by `rider_id` as well as the delivery. | A delivery given to a new rider within 30 minutes: the new rider's WRONG flags nothing of the old rider's. |
+| **WRONG names only the rider's own step** | `vf-wrong-rider` | `engine/dispatch/said.go:619-628` (`LastSaid`) | **No change needed.** A delivery's rider is never changed: giving an order to another rider makes a new delivery row (`engine/dispatch/dispatch.go`, the only `INSERT INTO deliveries`; no `UPDATE … rider_id` anywhere), and WRONG reads only the sender's own deliveries, so a line said by another rider cannot be reached. | — |
 
 **Done when:** each test above fails on main and passes; no rider, student or sale can be reached by a word meant for another.
+
+**Built (21 December 2026):**
+- `vf-rider-fixed`: `riderPick` returns nothing when the page's delivery is not among the rider's open ones, and the rider is told "TK-… is no longer open with you: nothing was changed" (`rider.voice.not_open`; English, and drafts in pcm, ha, ig, yo). Test: `TestRiderPickFixedPageOnly`.
+- `vf-score-name`: `matchStudent` lets go only filler words before a name (`readingFillers`); a name that fits a student only once a real word is let go is a doubt offering that student. Tests: `TestReadingMatchesTheRegister` (three new cases), `TestReadingNameNotInClassIsADoubt`.
+- `vf-bursar-cap`: the bursar's words read every student (`schools.AllStudents`), not the first 1,000. Test: `TestAllStudentsPastTheListLimit` (1,001 students; the old listing shown cut at 1,000).
+- `vf-made-kept`: a reading keeps what it made whatever state it ends in; Undo is offered on an unsorted command that made a record (`voiceUndoStates`); reading it again (Change the words, an answer) lets the record go first, or refuses when it can't be undone (`voiceUnmakeTx(…, reread)`). Nothing to do leaves the record, which can still be undone. Test: `TestVoiceMadeThenUnsortedNeverMadeTwice`.
+- `vf-wrong-rider`: no change (above).
 
 ## 4. Phase VF2: the limits hold (server)
 
@@ -154,7 +162,7 @@ Also noted, not a task: on the web, other pages' Save does not wait while a box 
 | A name not in the class goes to a classmate | Server | VF1 `vf-score-name` |
 | The bursar's words find only 1,000 students | Server | VF1 `vf-bursar-cap` |
 | A record made is lost from its command, and made again | Server | VF1 `vf-made-kept` |
-| WRONG flags another rider's step | Server | VF1 `vf-wrong-rider` |
+| WRONG flags another rider's step | Server | VF1 `vf-wrong-rider` (not a bug: no change) |
 | Deleting a command gives its minutes back | Server | VF2 `vf-allow-delete` |
 | The 60 s check fooled (M4A header, WebM timecodes, chained Ogg) | Server | VF2 `vf-length` |
 | Taskiem chat voice notes skip voice off, the allowance, the length | Server | VF2 `vf-chat-voice` |

@@ -62,6 +62,12 @@ func TestReadingMatchesTheRegister(t *testing.T) {
 		{"Eze", nil, 2}, // two in the class
 		{"Chinedu", nil, 0},
 		{"okay next Chidi Eze", &chidi, 0},
+		// VF1 vf-score-name: a first name not in the class is someone
+		// else, never the classmate with the same surname: a doubt,
+		// with that classmate offered.
+		{"Halima Yusuf", nil, 1},
+		{"Musa Ebube", nil, 1},
+		{"okay Halima Yusuf", nil, 1},
 	} {
 		id, ok, fits := matchStudent(c.heard, class)
 		switch {
@@ -106,5 +112,21 @@ func TestReadingDraftHears(t *testing.T) {
 	b.hear(4, "Umeh absent", class)
 	if r := b.Rows[kele.ID.String()]; !r.Absent {
 		t.Fatalf("carried over: %+v %q", r, b.Tail)
+	}
+}
+
+// VF1 vf-score-name: a name not in the class is a doubt, so Submit waits,
+// and it never overwrites the classmate it sounds like.
+func TestReadingNameNotInClassIsADoubt(t *testing.T) {
+	st := func(name string) enrolledStudent { return enrolledStudent{ID: uuid.New(), Name: name} }
+	amina, bello := st("Amina Yusuf"), st("Bello Ahmed")
+	class := []enrolledStudent{amina, bello}
+	b := newReadingBody()
+	b.hear(1, "Amina Yusuf twelve. Halima Yusuf eight", class)
+	if r := b.Rows[amina.ID.String()]; r.Value == nil || *r.Value != 12 {
+		t.Fatalf("Amina kept at 12: %+v", r)
+	}
+	if len(b.Doubts) != 1 || b.Doubts[0].Name != "Halima Yusuf" || len(b.Doubts[0].Fits) != 1 || b.Doubts[0].Fits[0] != amina.ID.String() {
+		t.Fatalf("Halima Yusuf a doubt offering Amina: %+v", b.Doubts)
 	}
 }

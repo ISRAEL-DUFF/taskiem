@@ -645,3 +645,49 @@ func TestVoiceCommands(t *testing.T) {
 	owner.must(400, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": " "})
 	viewer.must(404, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": "Acme Ltd owes 5,000"})
 }
+
+// VF1 vf-made-kept: a reading that made a sale and then ended unsorted (an
+// error, a deadline, a question after the record) keeps the sale with it:
+// Undo is offered, and reading it again (Change the words, an answer)
+// lets the first sale go before anything is made, never a second sale.
+func TestVoiceMadeThenUnsortedNeverMadeTwice(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	withStock(w.world)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@made.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) {
+		return voice.Transcript{Text: "sold 2 bread 3000 cash"}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Bread", "quantity": 40, "unit": "piece", "price_kobo": 150000}, "Idempotency-Key", "bread")
+	sales := func() (live, undone int) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE undone_at IS NULL), count(*) FILTER (WHERE undone_at IS NOT NULL) FROM stock_sales`).Scan(&live, &undone); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	id := uuid.New()
+	owner.voiceSay(t, id, voice.TestOgg(2, 77), time.Now())
+	if v := owner.voiceEnded(t, id); v["state"] != "recorded" || v["made_kind"] != "sale" {
+		t.Fatalf("sale by voice: %v", v)
+	}
+	// As a reading ends when it fails after the sale was made: unsorted,
+	// the sale kept with it.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted', reason = 'Not finished: check whether it was recorded' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if v := owner.voiceEnded(t, id); v["can_undo"] != true || v["made_kind"] != "sale" {
+		t.Fatalf("unsorted with its sale: Undo offered: %v", v)
+	}
+	// Change the words: the first sale let go, one sale made.
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+id.String()+"/text", map[string]any{"words": "sold 2 bread 3000 cash"}); v["state"] != "recorded" {
+		t.Fatalf("read again: %v", v)
+	}
+	if live, undone := sales(); live != 1 || undone != 1 {
+		t.Fatalf("after reading again: %d sales live, %d undone; want 1 and 1", live, undone)
+	}
+}

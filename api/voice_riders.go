@@ -442,6 +442,11 @@ func riderPick(jobs []riderJob, rs riderSaid, fixed string) (riderJob, []riderJo
 			return j, nil
 		}
 	}
+	if fixed != "" {
+		// Said on one delivery's page that is no longer open with the
+		// rider (delivered, taken back, cancelled): never another one.
+		return riderJob{}, nil
+	}
 	if rs.action == dispatch.Cash {
 		jobs = slices.DeleteFunc(slices.Clone(jobs), func(j riderJob) bool { return !j.door })
 	}
@@ -591,6 +596,12 @@ func (s *Server) voiceRider(ctx context.Context, j voiceJob) (voiceEnd, bool) {
 	l := s.chooseLang(ctx, j.tenant, webAddr(j.user), j.words)
 	end.lang = l.Tag
 	if job.order == uuid.Nil {
+		if fixed != "" {
+			// The page's delivery is no longer open with them: said so,
+			// nothing moved.
+			end.state, end.line = "answered", tr(l.Tag, "rider.voice.not_open", "ref", fixed)
+			return end, true
+		}
 		if len(many) == 0 {
 			end.state, end.line = "answered", tr(l.Tag, riderNone(rs.action))
 			return end, true

@@ -1230,9 +1230,17 @@ func (s *Server) voiceSpeaker(ctx context.Context, j voiceJob) (*Principal, erro
 
 // voiceUnmakeTx lets go what a held or ready-to-pay command made before it
 // is read again or let go (D12): the held invoice voided, the prepared
-// payment cancelled. One that can't be undone refuses all of it (409).
-func (s *Server) voiceUnmakeTx(r *http.Request, tx pgx.Tx, j *voiceJob) error {
-	if j.madeID == nil || j.state != "held" && j.state != "ready_to_pay" {
+// payment cancelled. Read again (reread), any command that made a record
+// lets it go first, whatever its state: a reading that made a sale and
+// then failed (VF1 vf-made-kept) is never read into a second sale. One
+// that can't be undone refuses all of it (409).
+func (s *Server) voiceUnmakeTx(r *http.Request, tx pgx.Tx, j *voiceJob, reread bool) error {
+	if j.madeID == nil {
+		return nil
+	}
+	held := j.state == "held" || j.state == "ready_to_pay"
+	madeRecord := voiceUndoKinds[j.madeKind] || j.madeKind == "payment"
+	if !held && (!reread || !madeRecord) {
 		return nil
 	}
 	p := principalFrom(r.Context())
@@ -1323,7 +1331,7 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 		if _, err := s.voiceSpeaker(r.Context(), j); err != nil {
 			return err
 		}
-		if err := s.voiceUnmakeTx(r, tx, &j); err != nil {
+		if err := s.voiceUnmakeTx(r, tx, &j, true); err != nil {
 			return err
 		}
 		return voiceClaimTx(r.Context(), tx, &j)
@@ -1363,7 +1371,7 @@ func (s *Server) voiceMark(w http.ResponseWriter, r *http.Request, to string, un
 			return err
 		}
 		if unmake {
-			if err := s.voiceUnmakeTx(r, tx, &j); err != nil {
+			if err := s.voiceUnmakeTx(r, tx, &j, false); err != nil {
 				return err
 			}
 		}
@@ -2015,6 +2023,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if err != nil {
 		s.Logger.Warn("voice: reading a command", "err", err)
 		end.state, end.reason = "unsorted", "Could not be read just now: try Change the words"
+		if madeID != nil {
+			// Something was made before it failed: kept with it, so it can
+			// be undone and is never made again.
+			end.madeKind, end.madeID = madeKind, madeID
+		}
 		end.q = voiceQuestion{ask: "words", text: "I couldn't read this just now. Tell me again what you said?"}
 		s.voiceFinish(ctx, j, end)
 		return
@@ -2135,7 +2148,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	default:
 		end.state, end.line = "answered", last()
 	}
-	if madeID != nil && end.madeID == nil && (end.state == "recorded" || end.state == "sent") {
+	if madeID != nil && end.madeID == nil {
+		// Whatever state it ends in, what was made is kept with it (an
+		// error or a question after the record was made included): it can
+		// be undone, and reading it again lets it go first.
 		end.madeKind, end.madeID = madeKind, madeID
 	}
 	if end.state == "answered" && kind == "read" {

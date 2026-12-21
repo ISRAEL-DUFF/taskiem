@@ -284,7 +284,10 @@ func nearWord(a, b string) bool {
 }
 
 // matchStudent finds the student a heard name is: the one student it fits
-// (ok), or, when several fit, those.
+// (ok), or, when several fit, those. Only filler words said before the
+// name ("okay next") are let go; a name that fits a student only once a
+// word of it is let go ("Halima Yusuf" for Amina Yusuf) is someone not in
+// the class: never that student, who is offered as a choice instead.
 func matchStudent(heard string, students []enrolledStudent) (uuid.UUID, bool, []uuid.UUID) {
 	h := nameToks(heard)
 	names := make([][]string, len(students))
@@ -294,6 +297,8 @@ func matchStudent(heard string, students []enrolledStudent) (uuid.UUID, bool, []
 	// The whole of it first, then without words said before the name.
 	for k := 0; k < len(h); k++ {
 		sub := h[k:]
+		// Every word let go so far a filler: a fit is the student.
+		sure := !slices.ContainsFunc(h[:k], func(w string) bool { return !readingFillers[w] })
 		for _, eq := range []func(a, b string) bool{sameWord, nearWord} {
 			var fits []uuid.UUID
 			for i, n := range names {
@@ -302,9 +307,9 @@ func matchStudent(heard string, students []enrolledStudent) (uuid.UUID, bool, []
 				}
 			}
 			switch {
-			case len(fits) == 1:
+			case len(fits) == 1 && sure:
 				return fits[0], true, nil
-			case len(fits) > 1:
+			case len(fits) > 0:
 				return uuid.Nil, false, fits
 			}
 		}

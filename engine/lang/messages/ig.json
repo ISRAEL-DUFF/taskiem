@@ -2359,6 +2359,11 @@
       "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwala {told} na {business}",
       "reviewed": false
     },
+    "rider.voice.not_open": {
+      "text": "{ref} anọghịzi n'aka gị: ọ dịghị ihe agbanwere",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
+    },
     "rider.voice.not_understood": {
       "text": "Aghọtaghị m nzọụkwụ ọ bụla. Kwuo e buru m ya, a na m abịa, anọ m n'ọnụ ụzọ, e ziri m ya, ma ọ bụ onye ahịa anọghị n'ụlọ.",
       "reviewed": false

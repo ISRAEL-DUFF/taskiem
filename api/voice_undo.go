@@ -35,8 +35,9 @@ var voiceUndoPerm = map[string]string{"sale": PermTableEdit, "stock": PermTableE
 	"debt_payment": PermInvoiceManage, "invoice": PermInvoiceManage, "school_payment": PermSchoolManage}
 
 // voiceUndoStates are the states a command's record is undone from: made
-// (recorded, sent), or an invoice made and held, or not sent.
-var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send"}
+// (recorded, sent), or an invoice made and held, or not sent, or a reading
+// that made a record and then failed or asked more (unsorted).
+var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send", "unsorted"}
 
 // voiceCanUndoTx reports whether the record a command made can still be
 // undone.

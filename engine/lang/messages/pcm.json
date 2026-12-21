@@ -2453,6 +2453,11 @@
       "text": "{reference}: customer no dey house · we don tell {told} and {business}",
       "reviewed": false
     },
+    "rider.voice.not_open": {
+      "text": "{ref} no dey open for you again: we no change anything",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
+    },
     "rider.voice.not_understood": {
       "text": "I no catch any step for wetin you talk. Talk 'I don pick am', 'I dey come', 'I don reach', 'I don deliver am' or 'customer no dey'.",
       "reviewed": false

@@ -2360,6 +2360,11 @@
       "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business}",
       "reviewed": false
     },
+    "rider.voice.not_open": {
+      "text": "{ref} kò sí ní ọwọ́ rẹ mọ́: a kò yí nǹkan kan padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
+    },
     "rider.voice.not_understood": {
       "text": "Mi ò gbọ́ ìgbésẹ̀ kankan. Sọ pé mo ti gbé e, mo ń bọ̀, mo ti dé ẹnu ọ̀nà, mo ti fi jíṣẹ́, tàbí oníbàárà kò sí nílé.",
       "reviewed": false

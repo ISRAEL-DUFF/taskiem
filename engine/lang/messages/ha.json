@@ -2360,6 +2360,11 @@
       "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business}",
       "reviewed": false
     },
+    "rider.voice.not_open": {
+      "text": "{ref} ba ya buɗe a gare ka kuma: ba a canza komai ba",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
+    },
     "rider.voice.not_understood": {
       "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
       "reviewed": false
