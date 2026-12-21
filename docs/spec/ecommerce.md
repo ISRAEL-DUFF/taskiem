@@ -497,3 +497,17 @@ A review of the four phases found these, fixed with it:
 - **Profit counted a day more of spending than of orders.** Its period is now whole days of the business's calendar, today among them.
 - The new pages say money and dates with the shared `naira()` and `dateLabel()`.
 
+
+## 30. Review of the whole area (21 December 2026)
+
+A review of E0 to E6 after main was merged in found these, fixed with it:
+
+- **A closed order whose cancel failed stayed open.** Close is kept on the desk before the order is cancelled, and a cancel that failed was only logged. The sweep now cancels each order closed on the desk that is still open in a status a cancel moves (`desk.ClosedOpenTx`), and `taskiem_desk_waiting_tenants` (01690) visits such a business. An order closed while paid (status `paid`) is not one a cancel moves, and is left as before.
+- **Two shops' order 1234 were one.** An outside order was unique by its source word, shared by all of a business's webhooks, so a second shop's order of the same number was answered as the first. `outside_source` is now the webhook's own word (`woo-<id>`, `plain-<id>`); `source` stays the kind, so Profit's sources are unchanged. A file brought in keeps `file`, so a file brought in again is still nothing twice.
+- **An old completed WooCommerce order reached the desk.** Order updated sends an edited old order, already completed, which was taken as new. A completed order is now answered only when it was taken before.
+- **The desk could outlive its order's run.** The workflow waits 15 days for the answer, while Not now could be given again and again. Not now keeps an order no later than 11 days after it came (`desk.MaxAge` less the three days to answer), and an order still unanswered 14 days after it came lapses as unanswered, put aside or not.
+- **An order stayed with someone who left the desk.** An order whose holder may no longer work the desk (removed, role changed, turned off) is given on by rotation in the sweep (`desk.GiveLeftTx`, event `given` with how `holder left`), opened or not, and the managers are told.
+- **Could not deliver after the cash was taken.** It is refused once the rider has taken the cash; the order is delivered.
+- **A code's last use could go to two orders at once.** The code is asked again as the order is kept, with its row locked (`FOR UPDATE`); one used up since is a price change, as a code gone is at the check.
+- **Deliveries showed off for a form on the desk**, and turning them on with replace swapped the desk's workflow for dispatch-orders, taking the form off the desk. The desk's workflow offers riders itself: deliveries are on, and nothing is swapped.
+- **The commission rules were shown to a desk manager who may not see money.** `GET /v1/desk/commission` needs `invoice.read`, as setting them does, and the web shows the section only to those who have it.
