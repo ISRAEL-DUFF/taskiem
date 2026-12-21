@@ -15,6 +15,7 @@
 // keeping neither yet.
 
 import 'dart:async' show unawaited;
+import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
@@ -24,6 +25,7 @@ import '../api/transport.dart' show ApiError, Transport;
 import '../app/prefs.dart';
 import '../app/session.dart' show MemoryKeyStore;
 import '../kit/api_image.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
@@ -73,6 +75,9 @@ class ShopBag extends ChangeNotifier {
   int get count => lines.values.fold(0, (a, b) => a + b);
   int of(String id) => lines[id] ?? 0;
 
+  /// How many of an item, its lines with other choices together.
+  int ofItem(String id) => lines.entries.fold(0, (a, e) => bagItemOf(e.key) == id ? a + e.value : a);
+
   void set(String id, int n) {
     if (n <= 0) {
       lines.remove(id);
@@ -101,7 +106,7 @@ class ShopBag extends ChangeNotifier {
   bool keepTo(Map<String, ShopThing> things) {
     var changed = false;
     for (final id in [...lines.keys]) {
-      final th = things[id];
+      final th = thingOfLine(things, id);
       if (th == null || !th.available) {
         lines.remove(id);
         changed = true;
@@ -117,14 +122,99 @@ class ShopBag extends ChangeNotifier {
 
 /// One thing the bag can hold: an item with no sizes, or one size of one.
 class ShopThing {
-  const ShopThing({required this.id, required this.item, this.size, required this.price, this.left, required this.available});
+  const ShopThing({required this.id, required this.item, this.size, required this.price, this.left, required this.available, this.picks, this.choiceWords = ''});
+
+  /// Its line's key in the bag (with its choices, [bagLineKey]).
   final String id;
   final ShopItem item;
   final ShopItemSizesItem? size;
+
+  /// One, with its choices.
   final int? price;
   final int? left;
   final bool available;
-  String get sizeWords => size == null ? '' : variantWords(size!.variant);
+
+  /// The choices picked (shopping plan P7), by group, as the item lists
+  /// them; their words.
+  final List<List<int>>? picks;
+  final String choiceWords;
+
+  /// Its size and choices, in words ("M, A name").
+  String get sizeWords => [if (size != null) variantWords(size!.variant), if (choiceWords.isNotEmpty) choiceWords].join(', ');
+}
+
+/// A bag line's key: the item's (or size's) id, and its choices where any
+/// are picked (`id|[[1],[0,2]]`): the same item with other choices is
+/// another line.
+String bagLineKey(String id, List<List<int>> picks) => picks.any((g) => g.isNotEmpty) ? '$id|${jsonEncode(picks)}' : id;
+
+/// The item (or size) a bag line is of.
+String bagItemOf(String key) {
+  final at = key.indexOf('|');
+  return at < 0 ? key : key.substring(0, at);
+}
+
+/// The choices a bag line holds; null for none.
+List<List<int>>? bagPicksOf(String key) {
+  final at = key.indexOf('|');
+  if (at < 0) return null;
+  try {
+    return [for (final g in jsonDecode(key.substring(at + 1)) as List) [for (final i in g as List) (i as num).toInt()]];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Each group of one its first, each group of any none: as the shop takes
+/// an item ordered with none picked.
+List<List<int>> firstPicks(List<ItemOption>? options) => [for (final g in options ?? const <ItemOption>[]) g.any == true ? <int>[] : <int>[0]];
+
+/// The most of a group a customer may pick.
+int pickLimit(ItemOption g) => g.any != true ? 1 : (g.most != null && g.most! > 0 && g.most! < g.choices.length ? g.most! : g.choices.length);
+
+/// What [picks] add to one and their words, or null where they are not
+/// the item's (a group of one with other than one, too many extras).
+({int add, String words})? pickedOf(List<ItemOption>? options, List<List<int>> picks) {
+  final opts = options ?? const <ItemOption>[];
+  if (picks.length > opts.length) return null;
+  var add = 0;
+  final words = <String>[];
+  for (final (gi, g) in opts.indexed) {
+    final p = gi < picks.length ? picks[gi] : (g.any == true ? const <int>[] : const [0]);
+    if (g.any != true ? p.length != 1 : p.length > pickLimit(g)) return null;
+    for (final i in p) {
+      if (i < 0 || i >= g.choices.length) return null;
+      add += g.choices[i].priceKobo ?? 0;
+      words.add(g.choices[i].name);
+    }
+  }
+  return (add: add, words: words.join(', '));
+}
+
+/// The thing a bag line is: the item or size, priced and said with its
+/// choices; null when it is no longer in the shop or the choices are not
+/// its own now.
+///
+/// A line with none picked of an item that has choices is as the shop
+/// takes it: each group of one its first.
+ShopThing? thingOfLine(Map<String, ShopThing> things, String key) {
+  final th = things[key];
+  if (th != null && (th.item.options ?? const []).isEmpty) return th;
+  final base = th ?? things[bagItemOf(key)];
+  final picks = th != null ? firstPicks(th.item.options) : bagPicksOf(key);
+  if (base == null || picks == null) return null;
+  final c = pickedOf(base.item.options, picks);
+  if (c == null) return null;
+  return ShopThing(
+    id: key,
+    item: base.item,
+    size: base.size,
+    price: base.price == null ? null : base.price! + c.add,
+    left: base.left,
+    available: base.available,
+    picks: picks,
+    choiceWords: c.words,
+  );
 }
 
 Map<String, ShopThing> shopThings(MyChatShopResponse s) => thingsOf(s.items);
@@ -207,7 +297,10 @@ abstract class ShopSource {
   /// The bag's total.
   int totalOf(ShopData s, Map<String, int> lines) {
     final things = thingsOf(s.items);
-    return lines.entries.fold(0, (a, e) => a + (things[e.key] == null ? 0 : (priceIn(things[e.key]!, lines) ?? 0) * e.value));
+    return lines.entries.fold(0, (a, e) {
+      final th = thingOfLine(things, e.key);
+      return a + (th == null ? 0 : (priceIn(th, lines) ?? 0) * e.value);
+    });
   }
 
   /// − or + on a thing: one at a time, unless a minimum says.
@@ -782,16 +875,17 @@ class _ItemCard extends StatelessWidget {
     final sizes = item.sizes ?? const <ShopItemSizesItem>[];
     final from = fromPrice(item);
     final price = from == null ? '' : (sizes.isNotEmpty && sizes.map((z) => z.priceKobo ?? item.priceKobo).toSet().length > 1 ? 'From ${naira(from)}' : naira(from));
-    final n = sizes.isEmpty ? bag.of(item.id) : sizes.fold(0, (a, z) => a + bag.of(z.id));
+    final n = sizes.isEmpty ? bag.ofItem(item.id) : sizes.fold(0, (a, z) => a + bag.ofItem(z.id));
     final sold = !item.available || (sizes.isNotEmpty && sizes.every((z) => !z.available));
     final few = sizes.isEmpty ? item.fewLeft : null;
-    final th = sizes.isEmpty ? thingsOf([item])[item.id] : null;
+    final choices = (item.options ?? const []).isNotEmpty;
+    final th = sizes.isEmpty && !choices ? thingsOf([item])[item.id] : null;
     Widget add;
     if (sold || !shop.open) {
       add = const SizedBox.shrink();
     } else if (sizes.isNotEmpty || th == null) {
-      // Sizes are chosen on the item's own screen.
-      add = _RoundAdd(label: 'Choose a size of ${item.name}', onTap: onOpen, count: n);
+      // Sizes and choices are picked on the item's own screen.
+      add = _RoundAdd(label: '${sizes.isNotEmpty ? 'Choose a size of' : 'Choose for'} ${item.name}', onTap: onOpen, count: n);
     } else if (n > 0) {
       add = _MiniStepper(
         name: item.name,
@@ -1044,6 +1138,11 @@ class _ShopItemScreenState extends State<ShopItemScreen> {
   String? _size;
   late int _n = _first();
 
+  /// Its choices as picked (shopping plan P7): each group of one its
+  /// first, each group of any none, until picked.
+  late List<List<int>> _picks = firstPicks(widget.item.options);
+  List<ItemOption> get _groups => i.options ?? const [];
+
   ShopSource get src => widget.src;
   ShopItem get i => widget.item;
   List<ShopItemSizesItem> get _sizes => i.sizes ?? const [];
@@ -1080,7 +1179,32 @@ class _ShopItemScreenState extends State<ShopItemScreen> {
     super.dispose();
   }
 
-  ShopThing? get _thing => thingsOf([i])[_sizes.isEmpty ? i.id : (_size ?? '')];
+  ShopThing? get _thing {
+    final things = thingsOf([i]);
+    final id = _sizes.isEmpty ? i.id : (_size ?? '');
+    if (things[id] == null || _groups.isEmpty) return things[id];
+    return thingOfLine(things, bagLineKey(id, _picks)) ?? things[id];
+  }
+
+  /// A choice tapped: the one of a group of one; on or off in a group of
+  /// any, up to its most.
+  void _pick(int gi, int ci) => setState(() {
+    final g = _groups[gi];
+    final now = _picks[gi];
+    _picks = [
+      for (final (k, p) in _picks.indexed)
+        if (k != gi)
+          p
+        else if (g.any != true)
+          [ci]
+        else if (now.contains(ci))
+          [for (final x in now) if (x != ci) x]
+        else if (now.length < pickLimit(g))
+          ([...now, ci]..sort())
+        else
+          now,
+    ];
+  });
 
   void _bagScreen() => _push(context, ShopBagScreen(src: src, shop: widget.shop));
 
@@ -1088,7 +1212,9 @@ class _ShopItemScreenState extends State<ShopItemScreen> {
     final th = _thing;
     if (th == null) return;
     final now = _bag.of(th.id);
-    final n = th.left == null ? now + _n : (now + _n).clamp(0, th.left!);
+    // How few are left counts the item's lines with other choices too.
+    final others = _bag.ofItem(bagItemOf(th.id)) - now;
+    final n = th.left == null ? now + _n : (now + _n).clamp(0, (th.left! - others).clamp(0, th.left!));
     _bag.set(th.id, n);
     showTkToast(context, '${_n == 1 ? '' : '$_n × '}${i.name}${th.sizeWords.isEmpty ? '' : ' (${th.sizeWords})'} is in your bag', action: 'View bag', onAction: _bagScreen);
     setState(() => _n = 1);
@@ -1227,6 +1353,41 @@ class _ShopItemScreenState extends State<ShopItemScreen> {
                               onPick: (v) => setState(() => (_size = v, _n = 1)),
                             ),
                           ],
+                          // Its choices (a size of a dish, extras): each
+                          // group its name, how many may be picked, and
+                          // what each adds.
+                          if (grid == null)
+                            for (final (gi, g) in _groups.indexed) ...[
+                              const SizedBox(height: 16),
+                              Semantics(
+                                header: true,
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(text: g.name, style: tkDisplay(size: 16, color: t.text)),
+                                      if (g.any == true)
+                                        TextSpan(
+                                          text: pickLimit(g) < g.choices.length ? '  Choose up to ${pickLimit(g)}' : '  Choose any',
+                                          style: tkText(size: 13, color: t.muted),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TkChoiceChips<int>(
+                                label: g.name,
+                                chips: [
+                                  for (final (ci, c) in g.choices.indexed) (ci, [c.name, if ((c.priceKobo ?? 0) > 0) '+${naira(c.priceKobo!)}'].join(' · ')),
+                                ],
+                                on: g.any == true ? -1 : (_picks[gi].firstOrNull ?? -1),
+                                ons: g.any == true ? _picks[gi].toSet() : null,
+                                off: g.any == true && _picks[gi].length >= pickLimit(g)
+                                    ? {for (var ci = 0; ci < g.choices.length; ci++) if (!_picks[gi].contains(ci)) ci: 'Up to ${pickLimit(g)}'}
+                                    : const {},
+                                onPick: (ci) => _pick(gi, ci),
+                              ),
+                            ],
                           const SizedBox(height: 14),
                           Row(
                             children: [
@@ -1524,6 +1685,13 @@ class ShopBagScreen extends StatefulWidget {
   State<ShopBagScreen> createState() => _ShopBagScreenState();
 }
 
+/// A bag line as the bag shows it: the thing (with its choices) and how
+/// many; null when the shop no longer has it.
+(ShopThing, int)? _lineOf(Map<String, ShopThing> things, MapEntry<String, int> e) {
+  final th = thingOfLine(things, e.key);
+  return th == null ? null : (th, e.value);
+}
+
 class _ShopBagScreenState extends State<ShopBagScreen> {
   late final ShopBag _bag = ShopBag.of(widget.src.bagKey);
   ShopSource get src => widget.src;
@@ -1558,7 +1726,7 @@ class _ShopBagScreenState extends State<ShopBagScreen> {
     final look = TkLook.of(context);
     final pad = MediaQuery.paddingOf(context);
     final things = thingsOf(widget.shop.items);
-    final lines = [for (final e in _bag.lines.entries) if (things[e.key] != null) (things[e.key]!, e.value)];
+    final lines = [for (final e in _bag.lines.entries) ?_lineOf(things, e)];
     final total = src.totalOf(widget.shop, _bag.lines);
     final stops = lines.isEmpty ? null : src.stops(_bag.lines);
     final ink = TkTheme.of(context).mode == TkMode.dark ? t.brandDarkText : const Color(0xFFFFFFFF);

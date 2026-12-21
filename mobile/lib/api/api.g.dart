@@ -10478,7 +10478,7 @@ class MyChatShopResponse {
 }
 
 class ShopItem {
-  const ShopItem({required this.available, this.category, this.description, this.fewLeft, required this.id, required this.name, this.photo, this.priceKobo, this.sizes});
+  const ShopItem({required this.available, this.category, this.description, this.fewLeft, required this.id, required this.name, this.options, this.photo, this.priceKobo, this.sizes});
 
   final bool available;
   final String? category;
@@ -10487,6 +10487,9 @@ class ShopItem {
   final int? fewLeft;
   final String id;
   final String name;
+  /// Its groups of choices to pick when ordering (a size, extras that take any
+  /// number, up to a number, or none); a line names its picks
+  final List<ItemOption>? options;
   final String? photo;
   final int? priceKobo;
   final List<ShopItemSizesItem>? sizes;
@@ -10498,6 +10501,7 @@ class ShopItem {
         fewLeft: j['few_left'] == null ? null : (j['few_left'] as num).toInt(),
         id: j['id'] as String,
         name: j['name'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => ItemOption.fromJson(e as Map<String, dynamic>)).toList(),
         photo: j['photo'] == null ? null : j['photo'] as String,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         sizes: j['sizes'] == null ? null : (j['sizes'] as List).map((e) => ShopItemSizesItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -10510,9 +10514,53 @@ class ShopItem {
         'few_left': ?fewLeft,
         'id': id,
         'name': name,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'photo': ?photo,
         'price_kobo': ?priceKobo,
         'sizes': ?sizes?.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A group of an item's choices, one of them, or with any up to most (none for
+/// all), or none
+class ItemOption {
+  const ItemOption({this.any, required this.choices, this.most, required this.name});
+
+  final bool? any;
+  final List<ItemOptionChoicesItem> choices;
+  final int? most;
+  final String name;
+
+  factory ItemOption.fromJson(Map<String, dynamic> j) => ItemOption(
+        any: j['any'] == null ? null : j['any'] as bool,
+        choices: (j['choices'] as List).map((e) => ItemOptionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        most: j['most'] == null ? null : (j['most'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'any': ?any,
+        'choices': choices.map((e) => e.toJson()).toList(),
+        'most': ?most,
+        'name': name,
+      };
+}
+
+class ItemOptionChoicesItem {
+  const ItemOptionChoicesItem({required this.name, this.priceKobo});
+
+  final String name;
+  /// What the choice adds to the item's price
+  final int? priceKobo;
+
+  factory ItemOptionChoicesItem.fromJson(Map<String, dynamic> j) => ItemOptionChoicesItem(
+        name: j['name'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'price_kobo': ?priceKobo,
       };
 }
 
@@ -10801,10 +10849,14 @@ class PlaceMyChatOrderRequest {
 }
 
 class PlaceMyChatOrderRequestLinesItem {
-  const PlaceMyChatOrderRequestLinesItem({required this.itemId, required this.quantity, this.seenPriceKobo});
+  const PlaceMyChatOrderRequestLinesItem({required this.itemId, this.options, required this.quantity, this.seenPriceKobo});
 
   /// An item, or one of a product's sizes and colours (its own id).
   final String itemId;
+  /// The choices picked, a list of choice numbers per group as the shop's item
+  /// lists its options (shopping plan P7); seen_price_kobo is then one with
+  /// them
+  final List<List<int>>? options;
   final int quantity;
   /// The price the app showed for one. Charged when it was the item's price at
   /// some time within the last two hours; else the price now, and price_notes
@@ -10813,12 +10865,14 @@ class PlaceMyChatOrderRequestLinesItem {
 
   factory PlaceMyChatOrderRequestLinesItem.fromJson(Map<String, dynamic> j) => PlaceMyChatOrderRequestLinesItem(
         itemId: j['item_id'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => (e as List).map((e) => (e as num).toInt()).toList()).toList(),
         quantity: (j['quantity'] as num).toInt(),
         seenPriceKobo: j['seen_price_kobo'] == null ? null : (j['seen_price_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'item_id': itemId,
+        'options': ?options?.map((e) => e.map((e) => e).toList()).toList(),
         'quantity': quantity,
         'seen_price_kobo': ?seenPriceKobo,
       };
@@ -13285,49 +13339,6 @@ class StockItem {
         'uses': ?uses,
         'variant': ?variant,
         'variant_of': ?variantOf,
-      };
-}
-
-/// A group of an item's choices, one of them, or with any up to most (none for
-/// all), or none
-class ItemOption {
-  const ItemOption({this.any, required this.choices, this.most, required this.name});
-
-  final bool? any;
-  final List<ItemOptionChoicesItem> choices;
-  final int? most;
-  final String name;
-
-  factory ItemOption.fromJson(Map<String, dynamic> j) => ItemOption(
-        any: j['any'] == null ? null : j['any'] as bool,
-        choices: (j['choices'] as List).map((e) => ItemOptionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
-        most: j['most'] == null ? null : (j['most'] as num).toInt(),
-        name: j['name'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'any': ?any,
-        'choices': choices.map((e) => e.toJson()).toList(),
-        'most': ?most,
-        'name': name,
-      };
-}
-
-class ItemOptionChoicesItem {
-  const ItemOptionChoicesItem({required this.name, this.priceKobo});
-
-  final String name;
-  /// What the choice adds to the item's price
-  final int? priceKobo;
-
-  factory ItemOptionChoicesItem.fromJson(Map<String, dynamic> j) => ItemOptionChoicesItem(
-        name: j['name'] as String,
-        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'price_kobo': ?priceKobo,
       };
 }
 

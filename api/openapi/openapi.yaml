@@ -36566,6 +36566,15 @@ paths:
                         type: integer
                         minimum: 1
                         description: 'The price the app showed for one. Charged when it was the item''s price at some time within the last two hours; else the price now, and price_notes says so ("Jollof rice is now ₦2,500"). A lower price now always wins.'
+                      options:
+                        type: array
+                        maxItems: 5
+                        description: The choices picked, a list of choice numbers per group as the shop's item lists its options (shopping plan P7); seen_price_kobo is then one with them
+                        items:
+                          type: array
+                          maxItems: 10
+                          items:
+                            type: integer
                 fulfilment:
                   type: string
                   enum: [pickup, delivery]
@@ -72184,6 +72193,11 @@ components:
         few_left:
           type: integer
           description: How many are left, when 5 or fewer (as the page says).
+        options:
+          type: array
+          description: Its groups of choices to pick when ordering (a size, extras that take any number, up to a number, or none); a line names its picks
+          items:
+            $ref: '#/components/schemas/ItemOption'
         sizes:
           type: array
           items:
