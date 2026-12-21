@@ -822,3 +822,41 @@ func TestVoiceStoredBeforeTheCommand(t *testing.T) {
 		t.Errorf("files kept: %d, want %d (the copy let go)", n, before+1)
 	}
 }
+
+// VF7 vf-keep-parts: saving Settings › Voice moves no recording's keeping
+// time unless the keeping time changed; when it does, a recording of
+// several things counts from the last of them sorted.
+func TestVoiceSettingsKeepPartsKept(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@keepparts.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Text: "x"}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	user, tenant := userID(t, owner), tenantID(t, owner)
+	first, part := uuid.New(), uuid.New()
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, said_at, received_at, state, audio_path, audio_until, part, parts)
+		VALUES ($1, $2, $3, now() - interval '80 days', now() - interval '80 days', 'recorded', 'voice/x.m4a', now() + interval '90 days', 1, 2)`, first, tenant, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, said_at, received_at, state, part_of, part, parts, sorted_at)
+		VALUES ($1, $2, $3, now() - interval '80 days', now() - interval '80 days', 'recorded', $4, 2, 2, now())`, part, tenant, user, first); err != nil {
+		t.Fatal(err)
+	}
+	daysLeft := func() int {
+		t.Helper()
+		var d int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT round(extract(epoch FROM audio_until - now()) / 86400)::int FROM voice_commands WHERE id = $1`, first).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	// Another setting saved: kept 90 days from today still.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"remind_evening": false})
+	if d := daysLeft(); d != 90 {
+		t.Fatalf("after turning the evening reminder off: kept %d more days, want 90", d)
+	}
+	// The keeping time changed: from the last thing sorted, today.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"keep_days": 365})
+	if d := daysLeft(); d != 365 {
+		t.Fatalf("kept a year: %d more days, want 365", d)
+	}
+}

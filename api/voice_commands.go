@@ -1611,6 +1611,12 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if in.BigFigureKobo != nil && *in.BigFigureKobo <= 0 {
 			return fmt.Errorf("%w: the big figure is more than nothing", errBadRequest)
 		}
+		// The keeping times as they were: recordings' are moved only when
+		// one changes (VF7 vf-keep-parts), never by saving another setting.
+		was, err := voiceSettingsTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back, customer_answers, customer_keep_days)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, at_once = EXCLUDED.at_once, keep_days = EXCLUDED.keep_days,
@@ -1620,28 +1626,35 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// Customers' recordings still kept follow their keeping time, from
-		// when they were sent (§36).
-		if _, err := tx.Exec(r.Context(), `UPDATE customer_said SET audio_until = created_at + make_interval(days => $2)
-			WHERE tenant_id = $1 AND audio_path IS NOT NULL AND message_id IS NOT NULL`, p.TenantID, in.Customers.KeepDays); err != nil {
-			return err
+		// when they were sent (§36), when it changed.
+		if in.Customers.KeepDays != was.Customers.KeepDays {
+			if _, err := tx.Exec(r.Context(), `UPDATE customer_said SET audio_until = created_at + make_interval(days => $2)
+				WHERE tenant_id = $1 AND audio_path IS NOT NULL AND message_id IS NOT NULL`, p.TenantID, in.Customers.KeepDays); err != nil {
+				return err
+			}
 		}
-		// Recordings still kept follow the new keeping time, from when they
-		// were answered or sorted, when they waited (§25.5).
-		if _, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_until = greatest(received_at, coalesce(sorted_at, received_at)) + make_interval(days => $2)
-			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
-			return err
-		}
-		// And voice notes in the Taskiem chat, from when each was sent
-		// (chat_voice_note.go).
-		if _, err := tx.Exec(r.Context(), `UPDATE chat_history SET voice_until = created_at + make_interval(days => $2)
-			WHERE tenant_id = $1 AND voice_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
-			return err
-		}
-		// And a class's marks said by voice (§30): kept from when each
-		// part was heard.
-		if _, err := tx.Exec(r.Context(), `UPDATE school_reading_parts SET audio_until = heard_at + make_interval(days => $2)
-			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
-			return err
+		if in.KeepDays != was.KeepDays {
+			// Recordings still kept follow the new keeping time, from when they
+			// were answered or sorted, when they waited (§25.5): a recording of
+			// several things from the last of them sorted (§28), as the
+			// trigger that keeps it longer when one is sorted does.
+			if _, err := tx.Exec(r.Context(), `UPDATE voice_commands v SET audio_until = greatest(v.received_at, coalesce(v.sorted_at, v.received_at),
+					coalesce((SELECT max(p.sorted_at) FROM voice_commands p WHERE p.tenant_id = v.tenant_id AND p.part_of = v.id), v.received_at)) + make_interval(days => $2)
+				WHERE v.tenant_id = $1 AND v.audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
+				return err
+			}
+			// And voice notes in the Taskiem chat, from when each was sent
+			// (chat_voice_note.go).
+			if _, err := tx.Exec(r.Context(), `UPDATE chat_history SET voice_until = created_at + make_interval(days => $2)
+				WHERE tenant_id = $1 AND voice_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
+				return err
+			}
+			// And a class's marks said by voice (§30): kept from when each
+			// part was heard.
+			if _, err := tx.Exec(r.Context(), `UPDATE school_reading_parts SET audio_until = heard_at + make_interval(days => $2)
+				WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
+				return err
+			}
 		}
 		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening, "bring_back": in.BringBack,
 			"customers": in.Customers})
@@ -1983,12 +1996,27 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		if segs := s.voiceSplit(ctx, j); len(segs) > 1 {
 			jobs, err := s.voiceMakeParts(ctx, j, segs)
 			if err == nil {
+				// Each thing its own time to be read (§28, VF7
+				// vf-part-deadline), not what is left of the first's: its
+				// claim made fresh as it starts, so one waiting behind slow
+				// ones is never taken for stuck.
+				base := context.WithoutCancel(ctx)
 				for _, pj := range jobs {
 					pj.quiet = true
-					s.voiceReadWords(ctx, pj)
+					pctx, cancel := context.WithTimeout(base, voiceReadTimeout)
+					if err := db.InTenantTx(pctx, s.Store.Pool, []uuid.UUID{pj.tenant}, func(tx pgx.Tx) error {
+						_, err := tx.Exec(pctx, `UPDATE voice_commands SET claimed_at = now() WHERE tenant_id = $1 AND id = $2 AND claim = $3`, pj.tenant, pj.id, pj.claim)
+						return err
+					}); err != nil {
+						s.Logger.Warn("voice: starting one of the things said", "err", err)
+					}
+					s.voiceReadWords(pctx, pj)
+					cancel()
 				}
 				if j.by == uuid.Nil {
-					s.voiceTellParts(ctx, j.tenant, j.id)
+					tctx, cancel := context.WithTimeout(base, 30*time.Second)
+					s.voiceTellParts(tctx, j.tenant, j.id)
+					cancel()
 				}
 				return
 			}

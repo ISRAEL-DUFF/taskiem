@@ -2410,3 +2410,7 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **The voice list** shows what each became as soon as it is read.
 - **No recording stays** in the phone's temporary folder: swept on opening the app and on sign-out.
 - **Switching business** with recordings waiting asks first; they stay with their business.
+
+**VF7, reading and keeping (21 December 2026).**
+- **Each thing in one recording** has its own time to be read, so a long one is read to its end.
+- **Saving Settings › Voice** moves no recording's keeping time unless the keeping time changed; a recording of several things is kept from the last of them sorted.

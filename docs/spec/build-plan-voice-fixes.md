@@ -148,12 +148,16 @@ Each of these spends the speech service's money past what the plan allows.
 - `vf-phone-files`: `voiceSweepTemp` deletes `command-…`, `voice-…` and `reading-…` recordings from the temporary folder on opening the app and when a session is forgotten. Test in `voice_test.dart`.
 - `vf-phone-switch`: switching business (or to You) in the switcher asks first when this business's recordings wait ("1 recording has not been sent yet"; they stay with it). A switch from a notification's tap does not ask: there is no page to ask on then, and nothing is lost. Test in `everyone_test.dart`.
 
-## 9. Phase VF7: reading and keeping (server)
+## 9. Phase VF7: reading and keeping (server) — built 21 December 2026
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
 | **Each thing in a recording has its own time** | `vf-part-deadline` | `api/voice_commands.go:1666-1679` (`voiceDrain`'s `jctx`), :1948-1956 | Each part its own `context.WithTimeout(context.WithoutCancel(ctx), voiceReadTimeout)` (§28 "Each command has its own time limit"). | Ten parts, each slow: none ends "Could not be read just now" for the others' time. |
 | **Saving Settings › Voice does not shorten what is kept** | `vf-keep-parts` | `api/voice_commands.go:1595-1599` | Recompute `audio_until` only when `keep_days` changes, from the latest `sorted_at` of the first and all its parts. | First received 80 days ago, part 2 answered today: turning off the evening reminder leaves it kept 90 days from today. |
+
+**Built (21 December 2026):**
+- `vf-part-deadline`: each thing in a recording is read with its own `voiceReadTimeout`, its claim made fresh as it starts so one waiting behind slow ones is never taken for stuck (the 3-minute sweep); telling what they came to has its own 30 seconds. No test reaches a deadline without slowing the chat engine on purpose; the multi-part tests (`voice_v2_test.go`) and the voice suite pass.
+- `vf-keep-parts`: Settings › Voice moves keeping times only when a keeping time changes (the customers' and the business's, each on its own); when it does, a recording of several things counts from the last of them sorted. Test: `TestVoiceSettingsKeepPartsKept` (10 days left on main, 90 here).
 
 ## 10. Phase VF8: riders on WhatsApp
 
