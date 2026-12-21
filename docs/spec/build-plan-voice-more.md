@@ -14,7 +14,34 @@ Checked on the code and by saying real sentences to a test business (21 December
 | Airtime, data, electricity, TV | The typed chat prepares them (`airtime_chat.go`, `bills_chat.go`), confirmed with a PIN as any payment. | Voice has no rule for them: not in the money-out class (`voicePay`), so not certain to wait for Pay; the phone, meter and smartcard numbers are not sealed or masked as voice's words; nothing is asked when the network or the product is unclear. **To check first (VC1-0):** whether any tap on a voice command can buy one without the PIN. |
 | Automations | — | "build every Friday text my customers who owe me" and "run Salary reminders" are kept as notes. Building is a conversation of several questions; voice asks one question at a time and reads the whole again. Running one would message people, so it must wait for a tap, as Send does. |
 
-Underneath several of these is one gap: **when the chat asks something back, voice often says "I wasn't sure what to do with this"** instead of asking that question with its choices as taps. VC0 fixes that once for everyone.
+Underneath several of these is one gap: **when the chat asks something back, voice often says "I wasn't sure what to do with this"**. VC0 fixes that once for everyone: a question one tap settles is asked in To sort, and the rest goes on in the Taskiem chat (option B, §1a).
+
+## 1a. Where voice is heard, and where each addition shows
+
+There are three ways to speak to Taskiem, and they do not work alike:
+
+| Where you speak | What it becomes | Where its answer and questions show |
+| --- | --- | --- |
+| **The microphone**: the round button in the middle of the phone's bottom bar, on every screen; *Say it* in the web's side bar (the top bar on a narrow screen) | A voice command, read in the background (`api/voice_commands.go`) | A quiet line over the page you are on; what needs you in the mic's **To sort**, with its taps |
+| **A voice note to Taskiem on WhatsApp or Telegram** | A voice command, by the same reader (`api/voice_chat.go`) | Back in that chat, a message with buttons; a reply (typed or a voice note) answers it |
+| **A voice note in the Taskiem chat** in the app or on the web | Not a voice command: put in words and read as typed (`api/whatsapp_voice.go`) | In the chat, which asks its own questions in turn, as when typing |
+
+**Decided (21 December 2026, the founder): option B.** What needs a conversation is had in the Taskiem chat, not built again in the voice command:
+
+- **One tap settles it** (Which Chidi?, Do you sell it?, Which one?, Did Tunde pay you or did you pay Tunde?, a bill's network or bundle): asked in **To sort** on the phone and the web, or as a message with buttons on WhatsApp, as today.
+- **More than one question** (a new account's number, bank and name; a new customer's phone and terms; building an automation; anything the chat would ask in turn): the command says **Continue in chat**. On the phone and the web that opens the Taskiem chat with what was said already started there, the chat's first question waiting; on WhatsApp and Telegram the chat simply goes on in that same chat. The command is then marked *Continued in chat*, with a link to where it went on.
+- **Money and messages keep their gates wherever they finish**: Pay with the PIN on the person's device; Send or Run tapped.
+
+What each addition looks like, by where it was said:
+
+| Said | Microphone (phone, web) | WhatsApp, Telegram | The Taskiem chat (app, web) |
+| --- | --- | --- | --- |
+| "Buy 500 MTN airtime for 0803…" | Line "Ready to pay: ₦500 MTN airtime to ••4567"; **Pay** opens the purchase's page and its PIN | A message with **Pay**, which opens the same page on the phone; never a PIN in the chat | The chat's purchase card, then the PIN, as typed |
+| "Pay Chidi 5k" | "Ready to pay: ₦5,000 to CHIDI OKEKE, GTBank ••6789", **Pay**; two Chidis: Which one? in To sort; not saved: **Continue in chat** (number, bank, the name checked) | The same, as messages and buttons; not saved: the chat asks on | As typed |
+| "Invoice Bisi 2 cakes at 5,000" | Made and held, **Send** / **Don't send**; Bisi has no number: **Continue in chat** | Held, Send; the chat asks Bisi's number | As typed, with the lines (VC3) |
+| "We counted 18 bags of rice" | "Rice: 18 bags (2 fewer)" with **Undo** | The same, with Undo | As typed (VC4 teaches the chat the words) |
+| "Run Salary reminders" | Held: **Run** / **Don't run** | A message with Run, Don't run | Asked "Run Salary reminders now?" |
+| "Build every Friday text my customers who owe me" | **Continue in chat**: the build started there | The build goes on in the chat | The build, as typed |
 
 ## 2. The rules every phase keeps
 
@@ -31,22 +58,24 @@ The VF plan's rules (§2 there) hold here: a failing test first; every surface (
 | --- | --- | --- |
 | VD1 | Airtime, data, electricity and TV by voice: wait for Pay with the PIN, as sending money does? | Yes, always: even ₦100 of airtime. |
 | VD2 | Airtime or data to a number said aloud (not a saved person): allowed by voice? | Allowed, the number read back masked and checked with the network before Pay. |
-| VD3 | Building an automation by voice: answer its questions one by one in the voice command (each a voice question), or say it once and continue in the chat? | Say it once; Taskiem sets up what it can and opens the build in the Taskiem chat for the rest, with a link on the command. |
+| VD3 | Building an automation, and anything else of more than one question, by voice: answered one by one in To sort, or continued in the Taskiem chat? | **Decided: continued in the Taskiem chat** (option B, §1a). |
 | VD4 | Running an automation by voice: run at once, or wait for a **Run** tap? | Wait for Run (it may message people), as Send does. Status questions ("did Salary reminders run?") answered at once. |
 | VD5 | Invoices by voice with items ("invoice Bisi 2 cakes at 5,000 and delivery 1,500"): the lines read from the words, or one line with the total? | Lines from the words, each a product when it matches one. |
 | VD6 | A sale said before stock is kept: record the sale as money in (no stock), or ask to start keeping stock? | Record it as money in, and say once "Keep stock too? Start with add …". |
 
-## 4. Phase VC0: the chat's questions become voice questions (server, phone, web)
+## 4. Phase VC0: one tap in To sort, the rest continued in the chat (server, phone, web)
 
-Everything after builds on this.
+Everything after builds on this (option B, §1a).
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
-| **Ask what the chat asked** | `vc-ask-chat` | When a reading ends because the chat asked something (state not idle), the voice question is that question: its words, and its menu choices as taps (`c.menu`/numbered list read into `VoiceChoice`s), never "I wasn't sure what to do with this". An answer is put to the chat as the reply to that question on the reading again (the chat's own reply path), not added to the words. | "invoice Bisi 5,000 for cake" with Bisi new: asks "What is Bisi's phone number or email?"; answering "08031234567" makes the invoice held for Send. "we counted 18 bags of rice": the stock menu's choices as taps. |
-| **A command is never a note** | `vc-not-note` | Words that start with an action's verb (build, run, pay, send, buy, recharge, invoice, count, add) are never kept as a note: asked about, or refused with why (AI off, no right). | "build every Friday …" with AI off: "Building automations needs Taskiem's AI, on the Pro plan", not a note. |
-| **Answer chains** | `vc-chain` | A reading may ask up to three questions in a row (the contact, then the terms, then Yes); each answer keeps the ones before. | A new customer's debt: phone (or skip), terms, recorded, by three answers. |
+| **One-tap questions** | `vc-ask-one` | When the chat asked a question with a few choices (a numbered menu, Yes or No, a pick of names), the voice question is that question with its choices as taps, never "I wasn't sure what to do with this". A tap is put to the chat as the reply to that question on the reading again. | "we counted 18 bags of rice" before VC4: the stock menu's choices as taps; a tap records it. |
+| **Continue in chat** | `vc-continue` | When the chat asked for something typed (a phone number, an account number, a goal), or a second question follows the first, the command ends **Continue in chat**: the person's own conversation with Taskiem (the Taskiem chat in the app and on the web; the WhatsApp or Telegram chat it came from) is put where the reading left it, with the words said and the question waiting, as if typed there. The command is marked `continued` with where. Phone and web: a **Continue in chat** button on the line, in To sort and on the command's page, opening the Taskiem chat at that question. WhatsApp and Telegram: the question is simply the chat's next message. | "invoice Bisi 5,000 for cake", Bisi new: **Continue in chat**; in the chat, "What is Bisi's phone number or email?" waiting; answering it makes the invoice held for Send. |
+| **Never two conversations** | `vc-continue-one` | A command continued while the chat already waits on another question: the person is asked first in the chat ("You were adding Ada's debt. Leave that and go on with this?"); nothing is lost either way. | Both orders, in a test. |
+| **A command is never a note** | `vc-not-note` | Words that start with an action's verb (build, run, pay, send, buy, recharge, invoice, count, add) are never kept as a note: continued in the chat, or refused with why (AI off, no right). | "build every Friday …" with AI off: "Building automations needs Taskiem's AI, on the Pro plan", not a note. |
+| **Phone and web** | `vc-continue-screens` | The button, the state *Continued in chat* in the voice list (a grey line, as Answered), and opening the chat at the question (the app's Taskiem chat, the web's). Drawn for the founder first. | Widget and e2e tests; pictures in light and dark. |
 
-**Done when:** no reading that the chat asked about ends as "What did you mean?".
+**Done when:** no reading the chat asked about ends as "What did you mean?"; every one is a tap in To sort or goes on in the chat.
 
 ## 5. Phase VC1: airtime, data, electricity and TV by voice (server first)
 
@@ -66,7 +95,7 @@ Everything after builds on this.
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
 | **Saved people by name** | `vc-pay-name` | "pay Chidi 5k", "send Chidi 5,000 for delivery": a saved account found by its name (not only @chidi); two that fit: "Which Chidi?" with both. | Each prepares to the saved account. |
-| **Someone not saved** | `vc-pay-new` | "Who is Tunde? Pick an account, or add one": the saved accounts closest, and *Add an account* (account number and bank asked, the name checked with the bank, read back before Pay). | "pay Tunde 5k", Tunde not saved: asked; the account added and the payment ready. |
+| **Someone not saved** | `vc-pay-new` | "Who is Tunde?" in To sort: the saved accounts closest as taps, and **Add an account**, which continues in the chat (`vc-continue`: the number, the bank, the name checked with the bank, read back before Pay). | "pay Tunde 5k", Tunde not saved: a saved one tapped makes it ready; Add an account goes on in the chat and ends ready to pay. |
 | **No payments account** | `vc-pay-setup` | A question that opens Settings › Payments (owners), or says who can set it up, never a dead end. | The question and its link. |
 | **Payroll and suppliers** | `vc-pay-more` | "pay salaries", "pay Dangote's bill" (`pay.payroll`, `buying.pay`) said: prepared, ready to pay, as their pages do. | Both end `ready_to_pay`. |
 | **Read back** | `vc-pay-readback` | The ready line says who (the name the bank holds), the bank, the account masked, the amount and what for; a big amount (D21) says so. | The line's words. |
@@ -75,7 +104,7 @@ Everything after builds on this.
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
-| **The contact asked** | `vc-inv-contact` | Through VC0: "What is Bisi's phone number or email?", answered by voice or typed; the invoice made and held for Send. | As in VC0. |
+| **The contact asked** | `vc-inv-contact` | Through `vc-continue`: "What is Bisi's phone number or email?" waits in the chat; answered there, the invoice made and held for Send. | As in VC0. |
 | **Items said** | `vc-inv-lines` | (VD5) "invoice Bisi 2 cakes at 5,000 and delivery 1,500": two lines, a product matched where one fits, the total read back. | The invoice's lines. |
 | **Doing things to an invoice** | `vc-inv-acts` | "send Bisi's invoice", "Bisi paid the invoice by transfer", "void the last invoice for Bisi" (held for a tap), "remind Bisi about the invoice" (held for Send). | Each, with the invoice it names; two that fit: "Which one?". |
 | **Questions answered** | `vc-inv-ask` | "who hasn't paid?", "how much is Bisi owing?": answered with the figure and the page, as §27's questions. | The answers. |
@@ -94,7 +123,7 @@ Everything after builds on this.
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
-| **Build** | `vc-auto-build` | (VD3) "build every Friday text my customers who owe me": the build started as the chat starts it, with what was said; the command says "Started in your Taskiem chat" with a link that opens it there, where its questions go on. AI off or no right: said why. | The build started in the chat; the command's link. |
+| **Build** | `vc-auto-build` | Through `vc-continue`: "build every Friday text my customers who owe me" is continued in the Taskiem chat, the build started there with what was said, its questions going on in the chat. AI off or no right: said why. | The build started in the chat; the command marked continued. |
 | **Run** | `vc-auto-run` | (VD4) "run Salary reminders": the automation found by name (two that fit: "Which one?"), held for **Run**; run on the tap. | Held; run on the tap; a name that fits none: "I have no automation called …", with the closest. |
 | **Status** | `vc-auto-status` | "did Salary reminders run?", "what ran today?": answered at once. | The answers. |
 | **Phone and web** | `vc-auto-screens` | **Run** and **Don't run** on a held run, as Send and Don't send. | Widget and e2e tests. |
