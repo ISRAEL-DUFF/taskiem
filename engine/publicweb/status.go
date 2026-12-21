@@ -318,6 +318,10 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 			choices = append(choices, fmt.Sprintf("%d %s", qty, unit))
 			qty = 1
 		}
+		// The buyer's note on the line, as they wrote it (shopping plan P7).
+		if l.Note != "" {
+			choices = append(choices, "note: "+l.Note)
+		}
 		v.Lines = append(v.Lines, receiptLine{Qty: qty, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.Key()]})
 		sub += l.LineKobo
 	}

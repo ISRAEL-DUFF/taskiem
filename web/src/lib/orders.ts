@@ -64,6 +64,17 @@ export interface OrderLine {
   /** The package the line is (part of), from a form that sells: how many it is and its price. */
   package_qty?: number;
   package_kobo?: number;
+  /** The choices it took (a size, extras; shopping plan P7). */
+  options?: { name: string; choice: string; price_kobo?: number }[];
+  /** The buyer's few words on it ("no pepper"). */
+  note?: string;
+}
+
+/** A line's choices and the buyer's note, as the order shows them under
+ * its name: "Large, Plantain · Note: no pepper"; "" for neither. */
+export function lineExtras(l: OrderLine): string {
+  const choices = (l.options ?? []).map((o) => o.choice).filter(Boolean).join(", ");
+  return [choices, l.note ? `Note: ${l.note}` : ""].filter(Boolean).join(" · ");
 }
 
 export type OrderStatus =

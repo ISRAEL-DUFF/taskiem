@@ -13,6 +13,7 @@ import {
   formURL,
   isMasked,
   itemsSummary,
+  lineExtras,
   orderStatus,
   orderTotal,
   orderWhat,
@@ -353,6 +354,20 @@ describe("an order as the list reads it", () => {
       ]),
     ).toBe("2 × Jollof rice, 1 × Chapman");
     expect(itemsSummary(null)).toBe("");
+  });
+
+  it("shows a line's choices and the buyer's note", () => {
+    expect(
+      lineExtras({
+        name: "Jollof rice",
+        options: [
+          { name: "Size", choice: "Large" },
+          { name: "Extras", choice: "Plantain", price_kobo: 30000 },
+        ],
+        note: "no pepper",
+      }),
+    ).toBe("Large, Plantain · Note: no pepper");
+    expect(lineExtras({ name: "Chapman" })).toBe("");
   });
 
   it("says how the customer pays", () => {

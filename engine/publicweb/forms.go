@@ -946,8 +946,17 @@ func (f *formData) keepLine(x *formItem, v url.Values) bool {
 		}
 	}
 	if x.NoteOK {
-		if note, bad := text(v.Get(noteField+x.Key), maxLineNote, false); !bad {
+		raw := v.Get(noteField + x.Key)
+		if note, bad := text(raw, maxLineNote, false); !bad {
 			x.Note = note
+		} else {
+			// A note too long or with hidden characters (an edited link)
+			// stays in its box, cleaned, with what to fix: sent as it is,
+			// it is refused again (basket).
+			x.Note = shownNote(raw)
+			if f.Error == "" {
+				f.Error = noteProblem(raw, x.Name)
+			}
 		}
 	}
 	x.Qty = n
@@ -1198,8 +1207,10 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			}
 			opts, add, ok := it.ChooseAll(picked)
 			if !ok {
-				for _, g := range it.Options {
-					if g.Any && g.Limit() < len(g.Choices) {
+				// Too many of a group of any is said as its limit; any other
+				// refusal (a choice gone, one twice) as choosing again.
+				for gi, g := range it.Options {
+					if g.Any && len(picked[gi]) > g.Limit() {
 						return fmt.Sprintf("Please choose up to %d of %s for %s.", g.Limit(), strings.ToLower(g.Name), it.Name)
 					}
 				}
@@ -1210,7 +1221,7 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			if f.noteOK(it.ID) {
 				var bad bool
 				if note, bad = text(v.Get(noteField+key), maxLineNote, false); bad {
-					return fmt.Sprintf("Please keep the note for %s to %d characters.", it.Name, maxLineNote)
+					return noteProblem(v.Get(noteField+key), it.Name)
 				}
 				if sensitive(note) {
 					return "Please do not put card numbers, BVNs or NINs in this form. " + f.Business + " will never ask for them here."
@@ -1338,6 +1349,27 @@ func text(s string, max int, multiline bool) (string, bool) {
 		return "", true
 	}
 	return s, false
+}
+
+// noteProblem says what is wrong with a line's note that text refused:
+// too long, or not plain words.
+func noteProblem(raw, name string) string {
+	if utf8.ValidString(raw) && utf8.RuneCountInString(strings.TrimSpace(raw)) > maxLineNote {
+		return fmt.Sprintf("Please keep the note for %s to %d characters.", name, maxLineNote)
+	}
+	return "Please write the note for " + name + " as plain words."
+}
+
+// shownNote is a refused note as its box shows it again: valid text,
+// hidden characters made spaces, so the buyer can put it right.
+func shownNote(raw string) string {
+	raw = strings.ToValidUTF8(raw, "")
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, raw))
 }
 
 // sensitive reports whether free text holds what a storefront never

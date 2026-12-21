@@ -126,8 +126,9 @@ func scanFront(r pgx.Row) (Front, error) {
 	var f Front
 	var opts []byte
 	err := r.Scan(&f.ID, &f.Slug, &f.Kind, &f.Name, &f.Tagline, &f.Photo, &f.Position, &f.Enabled, &opts)
-	if err == nil && f.Kind == OneProduct {
-		// Only a One product front has settings.
+	// A One product, a Food and a Shop front have settings of their own
+	// (CheckFrontSettings); the other kinds none.
+	if err == nil && (f.Kind == OneProduct || f.Kind == "food" || f.Kind == "shop") && len(opts) > 0 && string(opts) != "null" {
 		f.Settings = opts
 	}
 	return f, err

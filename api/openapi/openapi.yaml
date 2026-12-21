@@ -1990,8 +1990,8 @@ paths:
                 position:
                   type: integer
                 settings:
-                  description: A One product front's settings, or a Food front's own opening hours
-                  oneOf:
+                  description: A One product front's settings, a Food front's own opening hours and Notes on items, or a Shop front's Notes on items (anyOf, since the same notes setting fits a Food and a Shop front alike)
+                  anyOf:
                   - $ref: '#/components/schemas/OneProductSettings'
                   - $ref: '#/components/schemas/FoodSettings'
                   - $ref: '#/components/schemas/ShopSettings'
@@ -74470,8 +74470,8 @@ components:
           type: integer
           description: How many items its list shows
         settings:
-          description: A One product front's settings, or a Food front's own opening hours; null for another kind
-          oneOf:
+          description: A One product front's settings, a Food front's own opening hours and Notes on items, or a Shop front's Notes on items; null for another kind (anyOf, since empty settings fit a Food and a Shop front alike)
+          anyOf:
           - $ref: '#/components/schemas/OneProductSettings'
           - $ref: '#/components/schemas/FoodSettings'
           - $ref: '#/components/schemas/ShopSettings'
@@ -74593,8 +74593,28 @@ components:
           type: integer
         price_kobo:
           type: integer
+          description: The item's price with the choices it took
         line_kobo:
           type: integer
+        note:
+          type: string
+          maxLength: 80
+          description: The buyer's few words on the line ("no pepper"), where its front takes one (shopping plan P7)
+        options:
+          type: array
+          description: The choices the line took, one per group of one, any number per group of any (shopping plan P7)
+          items:
+            type: object
+            required: [name, choice]
+            properties:
+              name:
+                type: string
+                description: The group
+              choice:
+                type: string
+              price_kobo:
+                type: integer
+                description: What the choice adds
     InvoiceCustomer:
       type: object
       required: [name]

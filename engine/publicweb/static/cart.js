@@ -213,6 +213,8 @@
       if (x.i && local(x.i) || /^https:\/\//.test(x.i)) { var im = el("img", "cart-thumb"); im.src = x.i; im.alt = ""; im.width = im.height = 64; li.appendChild(im); }
       t.appendChild(el("span", "cart-name", x.n));
       if (x.c) t.appendChild(el("span", "cart-opts", x.c));
+      // The buyer's note tells two lines of one dish apart (P7).
+      if (x.o && x.o.n) t.appendChild(el("span", "cart-opts", "Note: " + x.o.n));
       t.appendChild(el("span", "cart-unit", naira(x.u) + " each"));
       rm.type = "button"; rm.setAttribute("aria-label", "Remove " + x.n);
       rm.addEventListener("click", function () { change(x.k, 0, 0); var f = drawer.querySelector(".cart-x"); if (f) f.focus(); });

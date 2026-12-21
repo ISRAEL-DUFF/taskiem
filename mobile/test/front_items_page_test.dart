@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/front_items_page.dart';
+import 'package:taskiem/chat/product_form.dart' show ProductPhotos;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -175,6 +176,36 @@ void main() {
     await t.tap(find.bySemanticsLabel('Show Pepper soup on the page'));
     await settle(t);
     expect(sent.single, 'PATCH /v1/storefront/fronts/F2/items/3 {"available":true}');
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('review fixes: the home page’s notes; Undo after leaving; an item’s photos', (t) async {
+    final sent = await open(t);
+    // The shop's own page: Notes on items, off until turned on.
+    expect(find.text('Your shop’s own page'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Notes on items on your shop’s own page'));
+    await settle(t);
+    expect(sent.single, 'PATCH /v1/storefront/fronts/F1 {"settings":{"notes":true}}');
+    sent.clear();
+    // Hidden, then the page left: Undo still puts it back.
+    await t.tap(find.text('Mama’s kitchen'));
+    await settle(t);
+    await t.tap(find.bySemanticsLabel('Show Jollof rice on the page'));
+    await settle(t);
+    expect(sent.single, 'PATCH /v1/storefront/fronts/F2/items/1 {"available":false}');
+    sent.clear();
+    await t.tap(find.bySemanticsLabel('Back to Other pages'));
+    await settle(t);
+    await t.tap(find.text('Undo'));
+    await settle(t);
+    expect(sent.single, 'PATCH /v1/storefront/fronts/F2/items/1 {"available":true}');
+    expect(t.takeException(), isNull);
+    // An item's photos: on its page, as a product's.
+    await t.tap(find.text('Mama’s kitchen'));
+    await settle(t);
+    await t.tap(find.text('Jollof rice'));
+    await settle(t);
+    expect(find.byType(ProductPhotos), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
   });
 

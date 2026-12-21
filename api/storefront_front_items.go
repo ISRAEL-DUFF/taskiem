@@ -192,7 +192,9 @@ func (q frontItemReq) row(lc storefront.ListConfig, t datatables.Table, create b
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "storefront: invalid: "))
 		}
-		row[m.Options] = cell
+		if row[m.Options], err = optionsValue(t, m.Options, cell); err != nil {
+			return nil, err
+		}
 	}
 	// A Hire item's count starts at one; the owner changes it in the list.
 	if create && m.Capacity != "" {
@@ -203,6 +205,19 @@ func (q frontItemReq) row(lc storefront.ListConfig, t datatables.Table, create b
 		return nil, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "invalid: "))
 	}
 	return checked, nil
+}
+
+// optionsValue is an options cell as its column takes it: the groups as
+// they are for a json column, as JSON text for a text one (the shop reads
+// both, storefront.ParseOptions).
+func optionsValue(t datatables.Table, col string, cell []any) (any, error) {
+	for _, c := range t.Columns {
+		if c.Name == col && c.Type == "text" {
+			b, err := json.Marshal(cell)
+			return string(b), err
+		}
+	}
+	return cell, nil
 }
 
 // addFrontItem answers POST /v1/storefront/fronts/{id}/items.

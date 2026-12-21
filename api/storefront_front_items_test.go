@@ -78,6 +78,23 @@ func TestFrontItemsInPlace(t *testing.T) {
 	if it = owner.must(200, "GET", base, nil)["items"].([]any)[0].(map[string]any); it["options"] != nil {
 		t.Fatalf("options cleared: %v", it)
 	}
+	// Two groups of one name, and a most below one, are refused (P7 review).
+	owner.must(400, "PATCH", base+"/"+row, map[string]any{"options": []any{
+		map[string]any{"name": "Size", "choices": []any{map[string]any{"name": "S"}}},
+		map[string]any{"name": "size", "choices": []any{map[string]any{"name": "M"}}}}})
+	owner.must(400, "PATCH", base+"/"+row, map[string]any{"options": []any{
+		map[string]any{"name": "Extras", "any": true, "most": -1, "choices": []any{map[string]any{"name": "Egg"}, map[string]any{"name": "Plantain"}}}}})
+
+	// Notes on items turned off, read back with the front (P7 review: a
+	// Food front's settings were saved but read as none).
+	owner.must(200, "PATCH", "/v1/storefront/fronts/"+snacks["id"].(string), map[string]any{"settings": map[string]any{"notes": false}})
+	for _, f := range owner.must(200, "GET", "/v1/storefront/fronts", nil)["fronts"].([]any) {
+		if f := f.(map[string]any); f["id"] == snacks["id"] {
+			if st, _ := f["settings"].(map[string]any); st["notes"] != false {
+				t.Fatalf("notes off, read back: %v", f["settings"])
+			}
+		}
+	}
 
 	// A photo: stored, put in the table, shown with the item.
 	if s, _ := owner.rawPost(t, base+"/"+row+"/photo", "image/jpeg", []byte("<html>not a photo</html>")); s != 400 {

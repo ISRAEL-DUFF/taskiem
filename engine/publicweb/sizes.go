@@ -67,6 +67,14 @@ func (f *formData) takeSizePicks(v url.Values) string {
 			n += was
 		}
 		v.Set(quantityField+z.ID, strconv.Itoa(n))
+		// The note given with the pick names the size's line now (shopping
+		// plan P7), as item.js and cart.js do with a script.
+		if note := v.Get(noteField + p.ID); note != "" {
+			v.Del(noteField + p.ID)
+			if v.Get(noteField+z.ID) == "" {
+				v.Set(noteField+z.ID, note)
+			}
+		}
 	}
 	return msg
 }

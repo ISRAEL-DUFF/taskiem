@@ -68,6 +68,7 @@ func ParseOptions(v any) []ItemOption {
 	}
 	groups, _ := v.([]any)
 	var out []ItemOption
+	names := map[string]bool{}
 	for _, g := range groups {
 		m, _ := g.(map[string]any)
 		name := optionName(m["name"])
@@ -75,7 +76,12 @@ func ParseOptions(v any) []ItemOption {
 		if name == "" || len(choices) == 0 {
 			continue
 		}
+		// A line's choices are priced again by their group's name
+		// (rechoose): a name typed twice in the table is told apart
+		// ("Size 2"), and a choice typed twice in a group taken once.
+		name = uniqueName(name, names)
 		o := ItemOption{Name: name}
+		seen := map[string]bool{}
 		for _, c := range choices {
 			var ch OptionChoice
 			switch x := c.(type) {
@@ -87,7 +93,8 @@ func ParseOptions(v any) []ItemOption {
 					ch.PriceKobo = int64(math.Round(f * 100))
 				}
 			}
-			if ch.Name != "" && len(o.Choices) < maxOptionChoices {
+			if ch.Name != "" && !seen[strings.ToLower(ch.Name)] && len(o.Choices) < maxOptionChoices {
+				seen[strings.ToLower(ch.Name)] = true
 				o.Choices = append(o.Choices, ch)
 			}
 		}
@@ -102,10 +109,29 @@ func ParseOptions(v any) []ItemOption {
 			}
 		}
 		if len(o.Choices) > 0 && len(out) < maxOptionGroups {
+			names[strings.ToLower(name)] = true
 			out = append(out, o)
 		}
 	}
 	return out
+}
+
+// uniqueName is a group's name, or with a number after it ("Size 2") when
+// an earlier group has it already.
+func uniqueName(name string, taken map[string]bool) string {
+	if !taken[strings.ToLower(name)] {
+		return name
+	}
+	for n := 2; ; n++ {
+		suffix := fmt.Sprintf(" %d", n)
+		base := name
+		if r := []rune(base); len(r)+len(suffix) > maxOptionName {
+			base = string(r[:maxOptionName-len(suffix)])
+		}
+		if c := base + suffix; !taken[strings.ToLower(c)] {
+			return c
+		}
+	}
 }
 
 func optionName(v any) string {
@@ -211,6 +237,16 @@ func (l Line) LineName() string {
 	return l.Name + " (" + strings.Join(parts, ", ") + ")"
 }
 
+// LineWords is a line as the business and the buyer read it: its name with
+// its choices, and the buyer's note ("Jollof rice (Large, Plantain) (note:
+// no pepper)"; shopping plan P7).
+func (l Line) LineWords() string {
+	if l.Note == "" {
+		return l.LineName()
+	}
+	return l.LineName() + " (note: " + l.Note + ")"
+}
+
 // OptionsCell is an item's groups as its options cell holds them, for the
 // business's own item form (shopping plan P7): each group its name, its
 // choices with their prices in naira, and whether it takes any, up to its
@@ -220,10 +256,21 @@ func OptionsCell(groups []ItemOption) ([]any, error) {
 		return nil, fmt.Errorf("%w: an item has up to %d groups of choices", ErrInvalid, maxOptionGroups)
 	}
 	out := []any{}
+	names := map[string]bool{}
 	for _, g := range groups {
 		name := strings.TrimSpace(g.Name)
 		if name == "" || utf8.RuneCountInString(name) > maxOptionName || hasLink(name) {
 			return nil, fmt.Errorf("%w: a group's name is 1 to %d characters, with no links", ErrInvalid, maxOptionName)
+		}
+		if names[strings.ToLower(name)] {
+			return nil, fmt.Errorf("%w: two groups of choices are named %s; give each its own name", ErrInvalid, name)
+		}
+		names[strings.ToLower(name)] = true
+		if g.Most < 0 {
+			return nil, fmt.Errorf("%w: the most of %s a customer may choose is 1 or more", ErrInvalid, name)
+		}
+		if g.Most > 0 && !g.Any {
+			return nil, fmt.Errorf("%w: %s takes up to a number of choices only when it takes any number", ErrInvalid, name)
 		}
 		if len(g.Choices) == 0 || len(g.Choices) > maxOptionChoices {
 			return nil, fmt.Errorf("%w: %s has 1 to %d choices", ErrInvalid, name, maxOptionChoices)

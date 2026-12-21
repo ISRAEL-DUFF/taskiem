@@ -1236,10 +1236,7 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 func Summary(lines []Line) string {
 	parts := make([]string, len(lines))
 	for i, l := range lines {
-		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineName())
-		if l.Note != "" {
-			parts[i] += " (note: " + l.Note + ")"
-		}
+		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineWords())
 	}
 	return strings.Join(parts, ", ")
 }

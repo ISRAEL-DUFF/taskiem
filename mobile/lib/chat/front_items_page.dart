@@ -24,6 +24,8 @@ import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show askSure, pickOneOf;
+import 'composer.dart' show Pickers;
+import 'product_form.dart' show ProductPhotos;
 import 'products_page.dart' show ProductPhoto;
 import 'words.dart' show naira;
 
@@ -97,6 +99,10 @@ class _FrontsPageState extends State<FrontsPage> {
   Map<String, String> _kinds = const {};
   String? _error;
 
+  /// The shop's own page (its items are Products): its Notes on items.
+  Map<String, dynamic>? _home;
+  bool _homeBusy = false;
+
   @override
   void initState() {
     super.initState();
@@ -109,8 +115,10 @@ class _FrontsPageState extends State<FrontsPage> {
       if (!mounted) return;
       setState(() {
         _kinds = {for (final k in _maps(r['kinds'])) _str(k['name']): _str(k['title'])};
+        final all = _maps(r['fronts']);
+        _home = all.where((f) => _str(f['slug']).isEmpty && frontTakesNotes(f)).firstOrNull;
         _fronts = [
-          for (final f in _maps(r['fronts']))
+          for (final f in all)
             if (_str(f['slug']).isNotEmpty && f['table_id'] != null && _str(f['kind']) != 'one-product') f,
         ];
         _error = null;
@@ -120,9 +128,26 @@ class _FrontsPageState extends State<FrontsPage> {
     }
   }
 
+  Future<void> _homeNotes(bool on) async {
+    final home = _home;
+    if (home == null) return;
+    setState(() => _homeBusy = true);
+    try {
+      final f = await saveFrontNotes(widget.auth, home, on);
+      if (!mounted) return;
+      setState(() => _home = f);
+      showTkToast(context, on ? 'Customers can add a note' : 'Notes turned off');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _homeBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final fronts = _fronts;
+    final home = _home;
     return TkPageScreen(
       title: 'Other pages',
       backLabel: widget.backLabel,
@@ -155,6 +180,24 @@ class _FrontsPageState extends State<FrontsPage> {
                 ),
             ],
           ),
+        // The shop's own page: its items are Products, its Notes on items
+        // here (as the web's fronts page has it).
+        if (fronts != null && home != null)
+          TkSection(
+            title: 'Your shop’s own page',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Notes on items',
+                titleLines: 2,
+                sub: 'A note on each item, as “Gift wrap”',
+                subLines: 2,
+                icon: 'b-note',
+                chevron: false,
+                trailing: TkSwitch(label: 'Notes on items on your shop’s own page', on: frontNotesOn(home), onChanged: _homeBusy ? null : (v) => unawaited(_homeNotes(v))),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -166,9 +209,12 @@ class _FrontsPageState extends State<FrontsPage> {
 /// categories with whether each shows (saved at once, with Undo), and a
 /// Food or Shop page's Notes on items.
 class FrontItemsPage extends StatefulWidget {
-  const FrontItemsPage({super.key, required this.auth, required this.front});
+  const FrontItemsPage({super.key, required this.auth, required this.front, this.pickers = const Pickers()});
   final Auth auth;
   final Map<String, dynamic> front;
+
+  /// How a photo is chosen (tests give their own).
+  final Pickers pickers;
 
   @override
   State<FrontItemsPage> createState() => _FrontItemsPageState();
@@ -181,6 +227,9 @@ class _FrontItemsPageState extends State<FrontItemsPage> {
   String? _error;
   bool _notesBusy = false;
   final _search = TextEditingController();
+
+  /// The items whose show or hide is being saved: their switches wait.
+  final Set<String> _saving = {};
 
   String get _id => _str(_front['id']);
   String get _base => '$frontsApi/$_id/items';
@@ -213,21 +262,31 @@ class _FrontItemsPageState extends State<FrontItemsPage> {
   }
 
   Future<void> _open(Map<String, dynamic>? item) async {
-    final saved = await tkPush<bool>(context, FrontItemPage(auth: widget.auth, front: _front, item: item, takes: _takes));
-    if (saved == true && mounted) unawaited(_load());
+    final saved = await tkPush<bool>(context, FrontItemPage(auth: widget.auth, front: _front, item: item, takes: _takes, pickers: widget.pickers));
+    // Saved, or left by its back arrow (its photos change at once): read
+    // again; left with nothing changed, as it is.
+    if (saved != false && mounted) unawaited(_load());
   }
 
   /// Shows or hides an item at once; Undo puts it back.
+  /// Undo works after the page is left too: it is sent, with nothing to
+  /// redraw.
   Future<void> _show(Map<String, dynamic> item, bool on, {bool undo = true}) async {
     final id = _str(item['id']);
-    void set(bool v) => setState(
-      () => _items = [
-        for (final x in _items ?? const <Map<String, dynamic>>[]) _str(x['id']) == id ? {...x, 'available': v} : x,
-      ],
-    );
+    void set(bool v) {
+      if (!mounted) return;
+      setState(
+        () => _items = [
+          for (final x in _items ?? const <Map<String, dynamic>>[]) _str(x['id']) == id ? {...x, 'available': v} : x,
+        ],
+      );
+    }
+
+    if (mounted) setState(() => _saving.add(id));
     set(on);
     try {
       await widget.auth.transport.send('PATCH', '$_base/${Uri.encodeComponent(id)}', body: {'available': on});
+      if (mounted) setState(() => _saving.remove(id));
       if (!mounted) return;
       final name = _str(item['name']);
       showTkToast(
@@ -238,6 +297,7 @@ class _FrontItemsPageState extends State<FrontItemsPage> {
       );
     } on Object catch (e) {
       if (!mounted) return;
+      setState(() => _saving.remove(id));
       set(!on);
       showTkToast(context, errorWords(e), error: true);
     }
@@ -304,7 +364,11 @@ class _FrontItemsPageState extends State<FrontItemsPage> {
                   semanticsLabel: '${_str(it['name'])}${frontItemLine(it).isEmpty ? '' : ', ${frontItemLine(it)}'}. Change it',
                   onTap: () => unawaited(_open(it)),
                   trailing: _takes['available'] == true
-                      ? TkSwitch(label: 'Show ${_str(it['name'])} on the page', on: it['available'] == true, onChanged: (v) => unawaited(_show(it, v)))
+                      ? TkSwitch(
+                          label: 'Show ${_str(it['name'])} on the page',
+                          on: it['available'] == true,
+                          onChanged: _saving.contains(_str(it['id'])) ? null : (v) => unawaited(_show(it, v)),
+                        )
                       : null,
                 ),
             ],
@@ -425,11 +489,14 @@ String? optionsProblem(List<OptionGroupForm> groups) {
 /// takes of a name, price, description, category and whether it shows,
 /// and its groups of choices. Pops true once saved or removed.
 class FrontItemPage extends StatefulWidget {
-  const FrontItemPage({super.key, required this.auth, required this.front, required this.takes, this.item});
+  const FrontItemPage({super.key, required this.auth, required this.front, required this.takes, this.item, this.pickers = const Pickers()});
   final Auth auth;
   final Map<String, dynamic> front;
   final Map<String, bool> takes;
   final Map<String, dynamic>? item;
+
+  /// How a photo is chosen (tests give their own).
+  final Pickers pickers;
 
   @override
   State<FrontItemPage> createState() => _FrontItemPageState();
@@ -452,13 +519,42 @@ class _FrontItemPageState extends State<FrontItemPage> {
   bool _busy = false;
   String? _error;
 
+  /// Its photos changed here: the list reads again when the page closes.
+  bool _photosChanged = false;
+
   @override
   void initState() {
     super.initState();
     _groupsWas = jsonEncode(optionsRequest(_groups));
     for (final c in [_name, _price]) {
-      c.addListener(() => setState(() {}));
+      c.addListener(_changed);
     }
+    for (final g in _groups) {
+      _watch(g);
+    }
+  }
+
+  void _changed() => setState(() {});
+
+  /// A group's and its choices' names name their buttons ("Remove Egg from
+  /// Extras"): typed, the page is drawn again.
+  OptionGroupForm _watch(OptionGroupForm g) {
+    g.name.addListener(_changed);
+    for (final c in g.choices) {
+      c.name.addListener(_changed);
+    }
+    return g;
+  }
+
+  OptionChoiceForm _watchChoice(OptionChoiceForm c) {
+    c.name.addListener(_changed);
+    return c;
+  }
+
+  /// The item as it is now, for its photos.
+  Future<Map<String, dynamic>?> _readItem() async {
+    final r = _map(await widget.auth.transport.send('GET', _base));
+    return _maps(r['items']).where((x) => _str(x['id']) == _str(_it['id'])).firstOrNull;
   }
 
   @override
@@ -502,7 +598,7 @@ class _FrontItemPageState extends State<FrontItemPage> {
     if (problem != null) return setState(() => _error = problem);
     final body = _body();
     if (body.isEmpty) {
-      Navigator.of(context).pop(false);
+      Navigator.of(context).pop(_photosChanged);
       return;
     }
     setState(() => (_busy = true, _error = null));
@@ -610,7 +706,7 @@ class _FrontItemPageState extends State<FrontItemPage> {
           spacing: 16,
           children: [
             if (g.choices.length < maxOptionChoices)
-              TkTextButton(label: 'Add a choice', semantics: 'Add a choice to $label', onTap: () => setState(() => g.choices.add(OptionChoiceForm()))),
+              TkTextButton(label: 'Add a choice', semantics: 'Add a choice to $label', onTap: () => setState(() => g.choices.add(_watchChoice(OptionChoiceForm())))),
             TkTextButton(label: 'Remove this group', semantics: 'Remove $label', danger: true, onTap: () => setState(() => _groups.removeAt(i).dispose())),
           ],
         ),
@@ -626,6 +722,22 @@ class _FrontItemPageState extends State<FrontItemPage> {
       title: _new ? 'New item' : name,
       backLabel: 'Back to ${_str(widget.front['name'])}',
       children: [
+        // Its photos, as a product's (a new item's once it is added).
+        if (_takes('photo') && !_new)
+          TkFormGroup(
+            children: [
+              ProductPhotos(
+                auth: widget.auth,
+                row: _str(_it['id']),
+                name: _str(_it['name']),
+                canEdit: true,
+                pickers: widget.pickers,
+                path: '$_base/${Uri.encodeComponent(_str(_it['id']))}/photo',
+                read: _readItem,
+                onChanged: () => _photosChanged = true,
+              ),
+            ],
+          ),
         TkFormGroup(
           children: [
             TkKitField(
@@ -673,7 +785,7 @@ class _FrontItemPageState extends State<FrontItemPage> {
                   icon: 'b-plus',
                   accent: true,
                   chevron: false,
-                  onTap: _busy ? null : () => setState(() => _groups.add(OptionGroupForm())),
+                  onTap: _busy ? null : () => setState(() => _groups.add(_watch(OptionGroupForm()))),
                 ),
               ],
             ),

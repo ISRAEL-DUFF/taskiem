@@ -43,3 +43,34 @@ func TestExtras(t *testing.T) {
 		t.Fatalf("summary: %q", s)
 	}
 }
+
+// P7 review fixes: a group's name typed twice in the table is told apart,
+// so a line is priced again into its own group; a choice typed twice in a
+// group is taken once; the item form refuses both, and a most below one
+// or without "any".
+func TestExtrasNamesApart(t *testing.T) {
+	opts := ParseOptions(`[{"name": "Size", "choices": ["Small", "Large", "large"]}, {"name": "size", "choices": ["Cup", "Cone"]}]`)
+	if len(opts) != 2 || opts[1].Name != "size 2" || len(opts[0].Choices) != 2 {
+		t.Fatalf("read: %+v", opts)
+	}
+	it := Item{ID: "1", Name: "Ice cream", Available: true, Options: opts}
+	lines, _, ok := it.ChooseAll([][]int{{1}, {1}})
+	if !ok {
+		t.Fatal("chosen")
+	}
+	if _, ok := it.rechoose(lines); !ok {
+		t.Fatalf("priced again: %+v", lines)
+	}
+	if w := (Line{Name: "Ice cream", Options: lines, Note: "no nuts"}).LineWords(); w != "Ice cream (Large, Cone) (note: no nuts)" {
+		t.Fatalf("words: %q", w)
+	}
+	for _, bad := range [][]ItemOption{
+		{{Name: "Size", Choices: []OptionChoice{{Name: "S"}}}, {Name: "size", Choices: []OptionChoice{{Name: "M"}}}},
+		{{Name: "Extras", Any: true, Most: -1, Choices: []OptionChoice{{Name: "Egg"}, {Name: "Plantain"}}}},
+		{{Name: "Size", Most: 1, Choices: []OptionChoice{{Name: "S"}, {Name: "M"}}}},
+	} {
+		if _, err := OptionsCell(bad); err == nil {
+			t.Errorf("taken: %+v", bad)
+		}
+	}
+}

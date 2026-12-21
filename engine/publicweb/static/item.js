@@ -39,9 +39,10 @@
     var on = form.querySelectorAll("input[data-add]:checked");
     for (var j = 0; j < on.length; j++) k += parseInt(on[j].getAttribute("data-add"), 10) || 0;
     out.textContent = "· " + naira(k * Math.max(1, q));
-    // The big price is one's with the choices picked (B6).
-    var big = d.querySelector(".pdp-price");
-    if (big && on.length) big.textContent = naira(k);
+    // The big price is one's with the choices picked (B6), back to the
+    // item's own when extras are taken off (P7); its unit stays.
+    var big = d.querySelector(".pdp-price"), words = big && big.firstChild;
+    if (words && words.nodeType === 3 && form.querySelector("input[data-add]")) words.nodeValue = naira(k);
   }
   form.addEventListener("input", sum);
   form.addEventListener("change", sum);

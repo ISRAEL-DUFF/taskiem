@@ -107,6 +107,9 @@ func jointQuery(front string, q url.Values) url.Values {
 			k = quantityField + jointKey(front, rest)
 		} else if rest, ok := strings.CutPrefix(k, "o."); ok {
 			k = "o." + jointKey(front, rest)
+		} else if rest, ok := strings.CutPrefix(k, noteField); ok {
+			// The line's note goes with it (shopping plan P7).
+			k = noteField + jointKey(front, rest)
 		}
 		out[k] = v
 	}
