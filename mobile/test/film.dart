@@ -45,6 +45,15 @@ class Film {
   int _n = 0;
   final List<Map<String, Object?>> _cues = [];
 
+  // The keyboard, as the film shows it. It drops by itself soon after the
+  // last key (see [_dropIfIdle]); [type] brings it back if it has dropped.
+  bool _kbUp = false;
+  String _kbKind = 'number';
+  double _kbHeight = 290;
+  bool _kbTyped = false; // a key has been typed since the keyboard came up
+  int _kbLastKey = 0; // frame of the last key
+  static const double _kbIdle = 0.45; // seconds after the last key
+
   /// Starts a film called [name]: the screen set to a phone's, the app's
   /// shadows drawn as it draws them (flutter_test makes them solid).
   /// Call after the app is pumped; call [finish] last.
@@ -71,6 +80,12 @@ class Film {
   Future<void> play(double seconds) async {
     final frames = (seconds * fps).round();
     for (var i = 0; i < frames; i++) {
+      // The keyboard drops once typing has stopped; its slide is part of this
+      // time, so the film is no longer than the script says.
+      if (_kbUp && _kbTyped && _n - _kbLastKey >= (_kbIdle * fps).round()) {
+        i += await _slideKeyboard(false) - 1;
+        continue;
+      }
       await _step();
     }
   }
@@ -92,6 +107,8 @@ class Film {
   /// A finger touches [target]: a ring grows there, and 0.2 s later the app
   /// takes the tap. [then] plays on afterwards (the app's answer).
   Future<void> tap(Finder target, {double then = 0.0}) async {
+    // A tap on another field keeps the keyboard up; any other tap drops it first.
+    if (_kbUp && _kbTyped && !_isField(target)) await _slideKeyboard(false);
     final at = t.getCenter(target.first);
     _cues.add({'kind': 'tap', 't': now, 'x': at.dx, 'y': at.dy});
     await play(0.2);
@@ -101,6 +118,7 @@ class Film {
 
   /// A finger drags on [target] by [by] over [seconds] (to scroll).
   Future<void> drag(Finder target, Offset by, {double seconds = 0.6}) async {
+    if (_kbUp && _kbTyped) await _slideKeyboard(false);
     final from = t.getCenter(target.first);
     final frames = (seconds * fps).round();
     _cues.add({'kind': 'drag', 't': now, 'x': from.dx, 'y': from.dy, 'x2': from.dx + by.dx, 'y2': from.dy + by.dy, 'seconds': seconds});
@@ -118,23 +136,70 @@ class Film {
   /// 'number' or 'text'. With [swap], the keyboard stays up and changes kind
   /// at once (a person taps ?123).
   Future<void> keyboard(bool show, {String kind = 'number', double height = 290, bool swap = false}) async {
-    _cues.add({'kind': 'keyboard', 't': now, 'show': show, 'type': kind, 'height': height, if (swap) 'instant': true});
-    if (swap) return;
+    if (!show && !_kbUp) return; // already down (it drops by itself after typing)
+    if (show && _kbUp) {
+      if (kind == _kbKind) return; // already up
+      swap = true; // up, and changes kind at once (a person taps ?123)
+    } else {
+      swap = false; // down: it slides up
+    }
+    _kbKind = kind;
+    _kbHeight = height;
+    if (swap) {
+      _cues.add({'kind': 'keyboard', 't': now, 'show': true, 'type': kind, 'height': height, 'instant': true});
+      return;
+    }
+    await _slideKeyboard(show);
+  }
+
+  /// Slides the keyboard up or away over 8 frames; returns the frames used.
+  Future<int> _slideKeyboard(bool show) async {
+    _cues.add({'kind': 'keyboard', 't': now, 'show': show, 'type': _kbKind, 'height': _kbHeight});
     const frames = 8;
     for (var i = 1; i <= frames; i++) {
       final u = Curves.easeOutCubic.transform(i / frames);
-      t.view.viewInsets = FakeViewPadding(bottom: height * (show ? u : 1 - u));
+      t.view.viewInsets = FakeViewPadding(bottom: _kbHeight * (show ? u : 1 - u));
       await _step();
     }
     if (!show) t.view.resetViewInsets();
+    _kbUp = show;
+    _kbTyped = false;
+    return frames;
+  }
+
+  /// True when [target] is, or holds, a text field.
+  bool _isField(Finder target) {
+    final e = target.evaluate();
+    if (e.isEmpty) return false;
+    final el = e.first;
+    if (el.widget is EditableText) return true;
+    var inside = false;
+    el.visitAncestorElements((a) {
+      if (a.widget is EditableText) inside = true;
+      return !inside;
+    });
+    if (inside) return true;
+    void down(Element c) {
+      if (inside) return;
+      if (c.widget is EditableText) {
+        inside = true;
+        return;
+      }
+      c.visitChildren(down);
+    }
+    el.visitChildren(down);
+    return inside;
   }
 
   /// Types [text] into [field] a key at a time, each key lit on the keyboard
   /// (a capital lights its letter).
   Future<void> type(Finder field, String text, {double perKey = 0.2}) async {
+    if (!_kbUp) await _slideKeyboard(true); // it had dropped: it comes back
     for (var i = 1; i <= text.length; i++) {
       _cues.add({'kind': 'key', 't': now, 'key': text[i - 1]});
       await t.enterText(field, text.substring(0, i));
+      _kbTyped = true;
+      _kbLastKey = _n;
       await play(perKey);
     }
   }

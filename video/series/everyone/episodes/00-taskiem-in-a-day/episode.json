@@ -8,8 +8,8 @@
   "reel": [
     {
       "film": "you-sign-up",
-      "from": 17.0,
-      "to": 25.0,
+      "from": 16.5,
+      "to": 24.4,
       "tag": "Episode 1 · Sign up with your phone",
       "caption": "Sign up with a phone number and a code.",
       "narration": {
@@ -20,7 +20,7 @@
     {
       "film": "you-find",
       "from": 11.0,
-      "to": 19.0,
+      "to": 18.7,
       "tag": "Episode 2 · Find a business",
       "caption": "Find a business by category and area.",
       "narration": {
@@ -31,7 +31,7 @@
     {
       "film": "you-chat-business",
       "from": 21.8,
-      "to": 29.8,
+      "to": 29.5,
       "tag": "Episode 3 · Chat with a business",
       "caption": "Ask a business a question in its chat.",
       "narration": {
@@ -41,8 +41,8 @@
     },
     {
       "film": "you-order-pay",
-      "from": 41.8,
-      "to": 49.8,
+      "from": 41.6,
+      "to": 49.6,
       "tag": "Episode 4 · Order and pay",
       "caption": "Ada accepts. Pay by transfer, from the card.",
       "narration": {

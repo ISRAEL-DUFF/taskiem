@@ -8,8 +8,8 @@
   "reel": [
     {
       "film": "open-your-shop",
-      "from": 21.4,
-      "to": 31.0,
+      "from": 21.2,
+      "to": 30.8,
       "tag": "Episode 1 · Open your shop",
       "caption": "Zainab starts her business: a name, then I sell things.",
       "narration": {
@@ -19,8 +19,8 @@
     },
     {
       "film": "put-goods-in",
-      "from": 28.0,
-      "to": 37.6,
+      "from": 27.9,
+      "to": 37.5,
       "tag": "Episode 2 · Put your goods in",
       "caption": "One dress, every size and colour, each with a count.",
       "narration": {
@@ -85,8 +85,8 @@
     },
     {
       "film": "a-deal",
-      "from": 18.0,
-      "to": 27.6,
+      "from": 17.7,
+      "to": 27.3,
       "tag": "Episode 8 · Sell to businesses",
       "caption": "A deal, within the limits she sets.",
       "narration": {
@@ -108,7 +108,7 @@
     {
       "film": "approve-a-payment",
       "from": 7.6,
-      "to": 17.2,
+      "to": 16.9,
       "tag": "Episode 10 · Keep it safe",
       "caption": "Nothing goes out without her OK.",
       "narration": {

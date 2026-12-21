@@ -8,8 +8,8 @@
   "reel": [
     {
       "film": "money-send-to-bayo",
-      "from": 20.5,
-      "to": 29.5,
+      "from": 20.2,
+      "to": 29.2,
       "tag": "Episode 1 · Pay the people you owe",
       "caption": "Ada pays Bayo ₦65,000 and confirms with her PIN.",
       "narration": {
@@ -19,8 +19,8 @@
     },
     {
       "film": "money-pay-in-the-chat",
-      "from": 6.5,
-      "to": 15.5,
+      "from": 6.4,
+      "to": 15.3,
       "tag": "Episode 1 · Pay the people you owe",
       "caption": "One typed sentence becomes a payment card.",
       "narration": {
@@ -63,8 +63,8 @@
     },
     {
       "film": "money-take-money-out",
-      "from": 19.7,
-      "to": 29.0,
+      "from": 19.4,
+      "to": 28.7,
       "tag": "Episode 3 · Money in, money out",
       "caption": "Taking ₦50,000 out to her own bank.",
       "narration": {
@@ -85,8 +85,8 @@
     },
     {
       "film": "money-spend-and-check",
-      "from": 22.2,
-      "to": 32.0,
+      "from": 21.9,
+      "to": 31.5,
       "tag": "Episode 4 · Where the money went",
       "caption": "Where the month's money went, by label.",
       "narration": {

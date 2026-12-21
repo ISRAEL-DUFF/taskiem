@@ -8,8 +8,8 @@
   "reel": [
     {
       "film": "food-open-your-shop",
-      "from": 24.0,
-      "to": 34.5,
+      "from": 23.8,
+      "to": 34.3,
       "tag": "Episode 1 · Open your shop",
       "caption": "Ada starts her business: a name, then I sell things.",
       "narration": {
@@ -19,8 +19,8 @@
     },
     {
       "film": "food-put-goods-in",
-      "from": 27.6,
-      "to": 38.0,
+      "from": 27.5,
+      "to": 37.9,
       "tag": "Episode 2 · Put your goods in",
       "caption": "A party pack in sizes of 5, 10 and 20 plates.",
       "narration": {
@@ -31,7 +31,7 @@
     {
       "film": "food-customer-order",
       "from": 0.0,
-      "to": 11.6,
+      "to": 11.3,
       "tag": "Episode 3 · Take orders",
       "caption": "A WhatsApp order becomes an order card.",
       "narration": {
@@ -64,7 +64,7 @@
     {
       "film": "food-tasks-and-handover",
       "from": 37.7,
-      "to": 48.1,
+      "to": 47.8,
       "tag": "Episode 6 · Your team",
       "caption": "Tunde hands the shift over, cash counted.",
       "narration": {
@@ -85,8 +85,8 @@
     },
     {
       "film": "food-a-deal",
-      "from": 16.0,
-      "to": 27.4,
+      "from": 15.7,
+      "to": 27.1,
       "tag": "Episode 8 · Sell to businesses",
       "caption": "A deal under her lowest price waits for her OK.",
       "narration": {
@@ -108,7 +108,7 @@
     {
       "film": "food-approve-a-payment",
       "from": 8.4,
-      "to": 20.0,
+      "to": 19.7,
       "tag": "Episode 10 · Keep it safe",
       "caption": "Nothing goes out without her OK.",
       "narration": {

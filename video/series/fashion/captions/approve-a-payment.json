@@ -1,23 +1,23 @@
 [
- {
-  "t": 0.0,
-  "text": "Dami has asked to pay Alhaja Sade for fabric.",
-  "who": "Zainab · Zuri Atelier"
- },
- {
-  "t": 2.4,
-  "text": "The card says who asks, what for, how much, and where."
- },
- {
-  "t": 6.0,
-  "text": "Tap Approve. First payment to this account: check the details."
- },
- {
-  "t": 11.2,
-  "text": "Add a comment. It is recorded with your decision."
- },
- {
-  "t": 15.9,
-  "text": "Tap Approve. The sheet shows Approved, then the card clears."
- }
+  {
+    "t": 0.0,
+    "text": "Dami has asked to pay Alhaja Sade for fabric.",
+    "who": "Zainab · Zuri Atelier"
+  },
+  {
+    "t": 2.4,
+    "text": "The card says who asks, what for, how much, and where."
+  },
+  {
+    "t": 6.0,
+    "text": "Tap Approve. First payment to this account: check the details."
+  },
+  {
+    "t": 11.2,
+    "text": "Add a comment. It is recorded with your decision."
+  },
+  {
+    "t": 15.635,
+    "text": "Tap Approve. The sheet shows Approved, then the card clears."
+  }
 ]
