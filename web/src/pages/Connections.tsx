@@ -16,6 +16,7 @@ import {
   type ConnectionWebhook,
   type MoneyLogWebhook,
 } from "../lib/connections";
+import { noMoneyAsk, noMoneyWords, putNoMoney, type NoMoneyMark } from "../lib/noMoney";
 import { Help } from "../onboarding";
 import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { Icon } from "../icons";
@@ -486,6 +487,46 @@ function Drift() {
   );
 }
 
+/**
+ * An owner's word that one of the business's connectors moves no money
+ * (docs/governance.md, Connectors Taskiem did not make): until it is given,
+ * each write of the connector waits for an approval. Everyone sees how it
+ * stands; an owner changes it, with a passkey.
+ */
+export function MovesNoMoney({ id, versions }: { id: string; versions: number | string }) {
+  const { me } = useAuth();
+  // Read again when a version is uploaded or disabled: the word is for the
+  // connector as it was.
+  const mark = useLoad(() => get<NoMoneyMark>(`/v1/connectors/${encodeURIComponent(id)}/no-money`), [id, versions]);
+  const act = useAction();
+  if (!mark.data) return <ErrorBox error={mark.error} />;
+  const m = mark.data;
+  const words = noMoneyWords(m);
+  const owner = !!me?.roles?.includes("owner");
+  const set = (marked: boolean, done: string) => void act.run(async () => (await putNoMoney(id, marked), mark.reload()), done);
+  return (
+    <div className="row" style={{ marginTop: 12, alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+      <div>
+        <strong>{m.name}</strong> <Badge value={words.state === "marked" ? "moves_no_money" : words.state === "changed" ? "changed" : "asks_first"} />
+        <p className="hint" style={{ margin: "4px 0 0" }}>
+          {words.says}
+        </p>
+        <ErrorBox error={act.error} />
+      </div>
+      {owner && m.can_mark && m.writes.length > 0 && words.state !== "marked" && (
+        <button disabled={act.busy} onClick={() => confirm(noMoneyAsk(m)) && set(true, "Marked as moving no money")}>
+          {words.state === "changed" ? "Mark it again" : "Moves no money"}
+        </button>
+      )}
+      {owner && m.marked && (
+        <button disabled={act.busy} onClick={() => set(false, "The mark was taken off")}>
+          Take the mark off
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The tenant's own WebAssembly connectors (docs/connector-sdk.md). */
 function OwnConnectors({ onChange }: { onChange: () => void }) {
   const { can } = useAuth();
@@ -495,6 +536,7 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
   const act = useAction();
   const manage = can("connector.manage");
   const changed = () => (list.reload(), onChange());
+  const uploaded = list.data?.connectors ?? [];
   return (
     <section className="card" style={{ marginTop: 24 }}>
       <h2>Your connectors</h2>
@@ -543,6 +585,9 @@ function OwnConnectors({ onChange }: { onChange: () => void }) {
           </tbody>
         </table>
       )}
+      {[...new Set(uploaded.filter((c) => c.active).map((c) => c.id))].map((id) => (
+        <MovesNoMoney key={id} id={id} versions={uploaded.length} />
+      ))}
       {manage && (
         <form
           className="row"

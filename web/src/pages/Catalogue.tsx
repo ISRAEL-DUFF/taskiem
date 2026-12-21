@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { KINDS, builtInByKind, capabilityLine, diffLines, major, newestPerMajor, writeLines, type CatalogueEntry, type CatalogueVersion, type Diff, type Install } from "../lib/catalogue";
 import { needsConnection } from "../lib/connections";
 import { Badge, ErrorBox, Modal, PageHeader, fmtTime, useAction, useLoad } from "../ui";
+import { MovesNoMoney } from "./Connections";
 
 /** Every service Taskiem connects to: its own connectors, grouped as
  * payments and banking (rails), apps (products) and tools (decision
@@ -19,6 +20,8 @@ export function Catalogue() {
   const [upgrading, setUpgrading] = useState<Install | null>(null);
   const act = useAction();
   const reload = () => (catalogue.reload(), installs.reload());
+  // What is installed, in a word: a mark is read again when it changes.
+  const installed = (installs.data?.installs ?? []).map((i) => i.ref + i.version).join();
   return (
     <>
       <PageHeader title="Connector catalogue" description="Every service Taskiem connects to: the ones Taskiem looks after, and ready-made ones other organisations publish." />
@@ -73,6 +76,9 @@ export function Catalogue() {
               ))}
             </tbody>
           </table>
+          {[...new Set(installs.data.installs.map((i) => i.connector))].map((id) => (
+            <MovesNoMoney key={id} id={id} versions={installed} />
+          ))}
         </section>
       )}
 
