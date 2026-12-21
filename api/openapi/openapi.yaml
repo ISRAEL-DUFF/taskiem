@@ -24783,6 +24783,12 @@ paths:
                   type: string
                   maxLength: 60
                   description: The kind of thing it is ("Sneakers"); empty for none. The catalogue gets a category column the first time one is set
+                options:
+                  type: array
+                  maxItems: 5
+                  description: Its groups of choices to pick when ordering (shopping plan P7), each choice's price in kobo; [] clears them. The catalogue gets an options column the first time any are set (409 no_options_column when it cannot). Not for something not sold
+                  items:
+                    $ref: '#/components/schemas/ItemOption'
                 code:
                   type: string
                   maxLength: 64
@@ -66218,6 +66224,9 @@ components:
         choices:
           type: string
           description: A product's choices and their values, as JSON
+        options:
+          type: string
+          description: A product's groups of choices to pick when ordering (a size, extras that take several or none; shopping plan P7), json or text
         sort:
           type: string
         duration:
@@ -74221,6 +74230,11 @@ components:
         description:
           type: string
           description: Its words on the storefront, when the catalogue maps them
+        options:
+          type: array
+          description: Its groups of choices to pick when ordering (a size, extras that take several or none), when the catalogue has an options column; a size or colour's are its product's
+          items:
+            $ref: '#/components/schemas/ItemOption'
         variant_of:
           type: string
           description: The product this is a size or colour of

@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -270,6 +271,37 @@ func (x *XenibaseCatalogue) Items(ctx context.Context, tenant uuid.UUID, from So
 	}
 	if err != nil {
 		return nil, err
+	}
+	// A size or colour's choices are its product's (its row keeps none):
+	// read from the product's row, so its line is priced with them.
+	if m.Options != "" {
+		var parents []any
+		seen := map[string]bool{}
+		for _, it := range items {
+			if it.VariantOf != "" && len(it.Options) == 0 && !seen[it.VariantOf] {
+				seen[it.VariantOf] = true
+				parents = append(parents, it.VariantOf)
+			}
+		}
+		if len(parents) > 0 {
+			page, err := x.call(ctx, tenant, "read_rows", map[string]any{"table": table, "limit": len(parents),
+				"filters": []any{map[string]any{"column": "id", "op": "in", "values": parents}}}, "")
+			if err != nil {
+				return nil, err
+			}
+			opts := map[string][]ItemOption{}
+			list, _ := page["rows"].([]any)
+			for _, r := range list {
+				if row, ok := r.(map[string]any); ok {
+					opts[fmt.Sprint(row["id"])] = ParseOptions(row[m.Options])
+				}
+			}
+			for i := range items {
+				if items[i].VariantOf != "" && len(items[i].Options) == 0 {
+					items[i].Options = opts[items[i].VariantOf]
+				}
+			}
+		}
 	}
 	out := make(map[string]Item, len(items))
 	for _, it := range items {

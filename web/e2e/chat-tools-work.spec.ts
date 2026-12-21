@@ -353,6 +353,34 @@ test("a product's trade price list price and who it is shared with, saved from c
   expect(sent.filter((x) => x.path.includes("/v1/stock/items/"))).toEqual([]);
 });
 
+test("a product's choices, saved from chat: extras that take up to two", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { owner } = await linked(browser, { width: 1440, height: 900 });
+  const sent = await shop(owner);
+  await owner.goto("/chat?with=taskiem");
+  const pane = owner.getByTestId("taskiem-pane");
+  const sheet = owner.getByTestId("tool-sheet");
+  await pane.getByRole("button", { name: "Open tools" }).click();
+  await owner.getByRole("region", { name: "Tools" }).getByRole("button", { name: /^Products/ }).click();
+  await sheet.getByRole("button", { name: /Rice, 50kg bag/ }).click();
+  await sheet.getByRole("button", { name: "Add a group of choices" }).click();
+  const group = sheet.getByRole("group", { name: "Group 1" });
+  await group.getByRole("textbox", { name: "Group 1", exact: true }).fill("Extras");
+  const extras = sheet.getByRole("group", { name: "Extras" });
+  await extras.getByRole("combobox", { name: "Customers choose" }).selectOption("most");
+  await extras.getByRole("textbox", { name: "Up to", exact: true }).fill("1");
+  await extras.getByRole("textbox", { name: "Choice 1", exact: true }).fill("Delivery bag");
+  await extras.getByRole("textbox", { name: "Adds (₦)", exact: true }).fill("500");
+  await extras.getByRole("button", { name: "Add a choice to Extras" }).click();
+  await extras.getByRole("textbox", { name: "Choice 2", exact: true }).fill("Gift wrap");
+  await axeBoth(owner, "a product's choices");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0, { timeout: 5000 });
+  expect(sent.filter((x) => x.path.includes("/v1/stock/items/")).map((x) => x.body)).toEqual([
+    { options: [{ name: "Extras", any: true, most: 1, choices: [{ name: "Delivery bag", price_kobo: 50000 }, { name: "Gift wrap" }] }] },
+  ]);
+});
+
 test("in dark, every product tile keeps its own initials' colour (the lime tile was blank)", async ({ browser }) => {
   test.setTimeout(120_000);
   const { owner } = await linked(browser, { width: 390, height: 844 });

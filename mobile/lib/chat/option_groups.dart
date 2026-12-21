@@ -1,0 +1,279 @@
+// An item's groups of choices on the phone (shopping plan P7; web
+// OptionsEditor.tsx): a size the customer picks one of, or extras they may
+// take several of, up to a number, or none, each choice with what it adds
+// to the price. The groups as typed (OptionGroupForm), as the API takes
+// them (optionsRequest), what is wrong with them (optionsProblem), and
+// their editor (OptionGroupsEditor), shared by a page's item and a
+// product of the shop's own.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo, nairaText;
+import '../kit/kit.dart';
+import '../kit/mobile.dart';
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
+import 'approve.dart' show TkTextBox;
+import 'groups.dart' show pickOneOf;
+
+/// The most groups of choices an item has, and choices in a group
+/// (storefront.OptionsCell; web/src/lib/fronts.ts).
+const maxOptionGroups = 5;
+const maxOptionChoices = 10;
+
+List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList();
+String _str(Object? v) => v as String? ?? '';
+int? _int(Object? v) => v is int ? v : (v is num ? v.round() : null);
+
+/// How a group's choices are taken.
+enum OptionPick { one, any, most }
+
+/// The words for each way, as the web's OptionsEditor says them.
+const optionPickWords = {OptionPick.one: 'One of them', OptionPick.any: 'Any number, or none', OptionPick.most: 'Up to a number, or none'};
+
+/// One choice as typed: its name and what it adds in naira.
+class OptionChoiceForm {
+  OptionChoiceForm({String name = '', String price = ''}) : name = TextEditingController(text: name), price = TextEditingController(text: price);
+  final TextEditingController name;
+  final TextEditingController price;
+
+  void dispose() {
+    name.dispose();
+    price.dispose();
+  }
+}
+
+/// One group of choices as typed.
+class OptionGroupForm {
+  OptionGroupForm({String name = '', this.pick = OptionPick.one, this.most = 1, List<OptionChoiceForm>? choices})
+    : name = TextEditingController(text: name),
+      choices = choices ?? [OptionChoiceForm(), OptionChoiceForm()];
+  final TextEditingController name;
+  OptionPick pick;
+  int most;
+  final List<OptionChoiceForm> choices;
+
+  /// The groups of an item as the API has them (web optionForms).
+  static List<OptionGroupForm> of(Object? options) => [
+    for (final g in _maps(options))
+      () {
+        final choices = _maps(g['choices']);
+        final most = _int(g['most']) ?? 0;
+        return OptionGroupForm(
+          name: _str(g['name']),
+          pick: g['any'] != true ? OptionPick.one : (most > 0 && most < choices.length ? OptionPick.most : OptionPick.any),
+          most: most > 0 ? most : 1,
+          choices: [
+            for (final c in choices) OptionChoiceForm(name: _str(c['name']), price: (_int(c['price_kobo']) ?? 0) > 0 ? nairaText(_int(c['price_kobo'])!) : ''),
+          ],
+        );
+      }(),
+  ];
+
+  void dispose() {
+    name.dispose();
+    for (final c in choices) {
+      c.dispose();
+    }
+  }
+}
+
+/// The groups as the API takes them (web optionsRequest).
+List<Map<String, dynamic>> optionsRequest(List<OptionGroupForm> groups) => [
+  for (final g in groups)
+    {
+      'name': g.name.text.trim(),
+      if (g.pick != OptionPick.one) 'any': true,
+      if (g.pick == OptionPick.most) 'most': g.most,
+      'choices': [
+        for (final c in g.choices) {'name': c.name.text.trim(), if ((nairaKobo(c.price.text) ?? 0) > 0) 'price_kobo': nairaKobo(c.price.text)},
+      ],
+    },
+];
+
+/// What is wrong with the groups typed, in plain words, or null (web
+/// optionsProblem).
+String? optionsProblem(List<OptionGroupForm> groups) {
+  for (final g in groups) {
+    final name = g.name.text.trim();
+    if (name.isEmpty) return 'Give each group of choices a name, such as Size or Extras.';
+    if (name.runes.length > 40) return 'A group’s name is up to 40 characters.';
+    if (g.choices.isEmpty) return 'Add a choice to $name.';
+    final seen = <String>{};
+    for (final c in g.choices) {
+      final cn = c.name.text.trim();
+      if (cn.isEmpty) return 'Give each choice of $name a name.';
+      if (cn.runes.length > 40) return 'A choice’s name is up to 40 characters.';
+      if (!seen.add(cn.toLowerCase())) return '$cn is in $name twice.';
+      if (c.price.text.trim().isNotEmpty && nairaKobo(c.price.text) == null) return 'Type what $cn adds in naira, such as 500.';
+    }
+    if (g.pick == OptionPick.most && (g.most < 1 || g.most >= g.choices.length)) {
+      return 'Say how many of $name a customer may choose: 1 to ${g.choices.length > 1 ? g.choices.length - 1 : 1}.';
+    }
+  }
+  return null;
+}
+
+/// The groups' editor: each group's name, how customers choose (one, any
+/// number or none, up to a number), its choices with what each adds, and
+/// Add choices. [groups] are the page's own (it disposes them); [onChanged]
+/// is told of every change, typed or tapped.
+class OptionGroupsEditor extends StatefulWidget {
+  const OptionGroupsEditor({super.key, required this.groups, required this.onChanged, this.busy = false});
+  final List<OptionGroupForm> groups;
+  final VoidCallback onChanged;
+  final bool busy;
+
+  @override
+  State<OptionGroupsEditor> createState() => _OptionGroupsEditorState();
+}
+
+class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
+  List<OptionGroupForm> get _groups => widget.groups;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final g in _groups) {
+      _watch(g);
+    }
+  }
+
+  /// A group's and its choices' names name their buttons ("Remove Egg from
+  /// Extras"): typed, the editor is drawn again.
+  void _changed() {
+    if (!mounted) return;
+    setState(() {});
+    widget.onChanged();
+  }
+
+  OptionGroupForm _watch(OptionGroupForm g) {
+    g.name.addListener(_changed);
+    for (final c in g.choices) {
+      _watchChoice(c);
+    }
+    return g;
+  }
+
+  OptionChoiceForm _watchChoice(OptionChoiceForm c) {
+    c.name.addListener(_changed);
+    c.price.addListener(_changed);
+    return c;
+  }
+
+  void _change(VoidCallback f) {
+    setState(f);
+    widget.onChanged();
+  }
+
+  Future<void> _pickWay(OptionGroupForm g) async {
+    final name = g.name.text.trim().isEmpty ? 'these choices' : g.name.text.trim();
+    final v = await pickOneOf(
+      context,
+      title: 'Customers choose',
+      value: g.pick.name,
+      choices: [
+        (OptionPick.one.name, optionPickWords[OptionPick.one]!, 'One of $name, as a size'),
+        (OptionPick.any.name, optionPickWords[OptionPick.any]!, 'As extras: none, one or all'),
+        if (g.choices.length > 1) (OptionPick.most.name, optionPickWords[OptionPick.most]!, 'As up to 2 sauces'),
+      ],
+    );
+    if (v == null || !mounted) return;
+    _change(() {
+      g.pick = OptionPick.values.byName(v);
+      if (g.most >= g.choices.length) g.most = g.choices.length > 1 ? g.choices.length - 1 : 1;
+    });
+  }
+
+  Widget _group(BuildContext context, int i, OptionGroupForm g) {
+    final label = g.name.text.trim().isEmpty ? 'Group ${i + 1}' : g.name.text.trim();
+    return TkFormGroup(
+      title: 'Choices ${i + 1}',
+      children: [
+        TkKitField(
+          label: 'Name',
+          child: TkTextBox(controller: g.name, max: 40, voice: false, hint: i == 0 ? 'Size' : 'Extras'),
+        ),
+        TkKitField(
+          label: 'Customers choose',
+          field: false,
+          child: TkPickBox(label: 'Customers choose from $label', shown: optionPickWords[g.pick]!, onTap: () => unawaited(_pickWay(g))),
+        ),
+        if (g.pick == OptionPick.most)
+          TkFormRow(
+            title: 'Up to',
+            trailing: TkStepper(
+              label: 'How many of $label a customer may choose',
+              what: 'choice',
+              value: g.most,
+              max: g.choices.length > 1 ? g.choices.length - 1 : 1,
+              onChanged: (n) => _change(() => g.most = n < 1 ? 1 : n),
+            ),
+          ),
+        for (final (j, c) in g.choices.indexed)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                flex: 3,
+                child: TkKitField(
+                  label: 'Choice ${j + 1}',
+                  child: TkTextBox(controller: c.name, max: 40, voice: false, hint: j == 0 ? 'Small' : 'Large'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: TkMoneyField(label: 'Adds (₦)', controller: c.price),
+              ),
+              if (g.choices.length > 1)
+                TkHeadButton(
+                  icon: 'b-x',
+                  label: 'Remove ${c.name.text.trim().isEmpty ? 'choice ${j + 1}' : c.name.text.trim()} from $label',
+                  onTap: () => _change(() => g.choices.removeAt(j).dispose()),
+                )
+              else
+                const SizedBox(width: 48),
+            ],
+          ),
+        Wrap(
+          spacing: 16,
+          children: [
+            if (g.choices.length < maxOptionChoices)
+              TkTextButton(label: 'Add a choice', semantics: 'Add a choice to $label', onTap: () => _change(() => g.choices.add(_watchChoice(OptionChoiceForm())))),
+            TkTextButton(label: 'Remove this group', semantics: 'Remove $label', danger: true, onTap: () => _change(() => _groups.removeAt(i).dispose())),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Spaced as a page's parts are (TkPageScreen: 18 between them).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 18,
+      children: [
+        for (final (i, g) in _groups.indexed) _group(context, i, g),
+        if (_groups.length < maxOptionGroups)
+          TkSection(
+            title: _groups.isEmpty ? 'Choices' : null,
+            inset: 56,
+            children: [
+              TkListRow(
+                title: _groups.isEmpty ? 'Add choices' : 'Add another group of choices',
+                titleLines: 2,
+                sub: _groups.isEmpty ? 'A size, or extras that add to the price' : '',
+                icon: 'b-plus',
+                accent: true,
+                chevron: false,
+                onTap: widget.busy ? null : () => _change(() => _groups.add(_watch(OptionGroupForm()))),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}

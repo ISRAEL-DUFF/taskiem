@@ -14,6 +14,8 @@ import {
 } from "../api";
 import { FormFrame, formKey as key, type Saver } from "./FormFrame";
 import { GridStockIn, SizesEditor } from "./SizesForms";
+import { OptionsEditor } from "./OptionsEditor";
+import { optionForms, optionsProblem, optionsRequest } from "../lib/fronts";
 import { hasSizes, sizesLine, sizesWords } from "../lib/variants";
 import {
   PendingPhotos,
@@ -324,10 +326,18 @@ export function ProductForm({
   const [count, setCount] = useState<number | null>(item.stock);
   const [shown, setShown] = useState(item.available);
   const [category, setCategory] = useState(item.category ?? "");
+  // Its groups of choices (a size, extras; shopping plan P7), sent only
+  // when changed.
+  const [options, setOptions] = useState(() => optionForms(item.options));
+  const optionsChanged =
+    JSON.stringify(optionsRequest(options)) !==
+    JSON.stringify(optionsRequest(optionForms(item.options)));
+  const optionsWrong = optionsChanged ? optionsProblem(options) : "";
   const kobo = nairaKobo(price);
   const save: Saver = async () => {
     const said: string[] = [];
     const change: Record<string, unknown> = {};
+    if (optionsChanged) change.options = optionsRequest(options);
     if (!Number.isNaN(kobo) && kobo !== item.price_kobo)
       change.price_kobo = kobo;
     if (name.trim() && name.trim() !== item.name) change.name = name.trim();
@@ -412,6 +422,7 @@ export function ProductForm({
       onCancel={onCancel}
       ready={
         name.trim() !== "" &&
+        optionsWrong === "" &&
         (price.trim() === "" || !Number.isNaN(kobo)) &&
         (tradeShown.trim() === "" || !Number.isNaN(tradeKobo)) &&
         !Number.isNaN(floorKobo)
@@ -426,6 +437,8 @@ export function ProductForm({
         />
       </KitField>
       <CategoryField value={category} onChange={setCategory} />
+      <OptionsEditor value={options} onChange={setOptions} />
+      {optionsWrong && <p className="error-text">{optionsWrong}</p>}
       {chosen ? (
         <>
           <div className="tk-form-two">
