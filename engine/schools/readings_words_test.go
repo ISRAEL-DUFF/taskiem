@@ -166,3 +166,30 @@ func TestReadingSpokenCorrections(t *testing.T) {
 		t.Fatalf("doubt not cleared: %+v", b.Doubts)
 	}
 }
+
+// Review of VF9: a correction with no name scores the one heard last; a
+// clear said last in a part keeps the name after it for the next part.
+func TestReadingCorrectionsReviewed(t *testing.T) {
+	st := func(name string) enrolledStudent { return enrolledStudent{ID: uuid.New(), Name: name} }
+	bola, tunde := st("Bola Ade"), st("Tunde Okafor")
+	class := []enrolledStudent{bola, tunde}
+	for _, said := range []string{"Bola seven, no, eight. Tunde nine", "Bola seven, I mean eight. Tunde nine", "Bola seven sorry eight Tunde nine"} {
+		b := newReadingBody()
+		b.hear(1, said, class)
+		if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 8 {
+			t.Fatalf("%q: Bola %+v", said, r)
+		}
+		if r := b.Rows[tunde.ID.String()]; r.Value == nil || *r.Value != 9 || len(b.Doubts) != 0 {
+			t.Fatalf("%q: Tunde %+v, doubts %+v", said, r, b.Doubts)
+		}
+	}
+	b := newReadingBody()
+	b.hear(1, "Tunde nine. Clear Tunde, Bola", class)
+	b.hear(2, "eight", class)
+	if _, ok := b.Rows[tunde.ID.String()]; ok {
+		t.Fatalf("Tunde not cleared: %+v", b.Rows)
+	}
+	if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 8 {
+		t.Fatalf("Bola carried to the next part: %+v %q", r, b.Tail)
+	}
+}

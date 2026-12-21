@@ -34,6 +34,13 @@ type heardScore struct {
 	// was said after the name words all the same ("clear Tunde Bola
 	// eight"), the names parted against the class (hear).
 	Clear, Scored bool
+	// Open: a clear said last in a part, its words to part against the
+	// class in hear, what is left the tail ("clear Tunde, Bola" then
+	// "eight" in the next part).
+	Open bool
+	// Again: a score said after a correction alone ("Bola seven, no,
+	// eight"): the name heard last, scored again.
+	Again bool
 }
 
 // readingTok is one word or figure of what was heard.
@@ -76,6 +83,11 @@ var (
 		"ca": true, "test": true, "exam": true, "assessment": true}
 )
 
+// readingCorrection are the words that say a score said just now was
+// wrong ("no", "I mean", "sorry").
+var readingCorrection = map[string]bool{"no": true, "mean": true, "meant": true, "actually": true, "rather": true, "correction": true,
+	"sorry": true, "make": true}
+
 // readingClear are the words that take a student's score out ("clear
 // Tunde", "remove Bola").
 var readingClear = map[string]bool{"clear": true, "remove": true, "delete": true, "erase": true, "cancel": true, "scratch": true}
@@ -97,12 +109,14 @@ func readingWords(text string) ([]heardScore, string) {
 	}
 	for i := 0; i < len(toks); {
 		if v, absent, n, ok := readingScoreAt(toks, i); ok {
+			words := make([]string, 0, n)
+			for _, t := range toks[i : i+n] {
+				words = append(words, t.raw)
+			}
 			if nm := readingName(name); nm != "" {
-				words := make([]string, 0, n)
-				for _, t := range toks[i : i+n] {
-					words = append(words, t.raw)
-				}
 				out = append(out, heardScore{Name: nm, Words: strings.Join(words, " "), Value: v, Absent: absent, Clear: clear, Scored: clear})
+			} else if !clear && slices.ContainsFunc(name, func(t readingTok) bool { return readingCorrection[t.fold] }) {
+				out = append(out, heardScore{Words: strings.Join(words, " "), Value: v, Absent: absent, Again: true})
 			}
 			name, clear = nil, false
 			i += n
@@ -118,7 +132,9 @@ func readingWords(text string) ([]heardScore, string) {
 		i++
 	}
 	if clear {
-		flush()
+		if nm := readingName(name); nm != "" {
+			out = append(out, heardScore{Name: nm, Clear: true, Open: true})
+		}
 		return out, ""
 	}
 	return out, readingName(name)
@@ -466,6 +482,18 @@ func (b *readingBody) hear(seq int, words string, students []enrolledStudent) {
 	}
 	names := namesOf(students)
 	for _, p := range readingParted(pairs, students) {
+		if p.Again {
+			b.again(p)
+			continue
+		}
+		if p.Open {
+			// Said last in the part: the student it names first is taken
+			// out, the words after them carried to the next part.
+			p.Name = b.clearOpen(p.Name, students)
+			if p.Name == "" {
+				continue
+			}
+		}
 		if p.Clear {
 			// Taken out: the student's score, or a name not placed.
 			if id, ok, _ := matchStudent(p.Name, students); ok {
@@ -519,6 +547,53 @@ func readingParted(pairs []heardScore, students []enrolledStudent) []heardScore 
 		out = append(out, scored)
 	}
 	return out
+}
+
+// again scores the name heard last once more: a correction with no name
+// ("Bola seven, no, eight").
+func (b *readingBody) again(p heardScore) {
+	best, row, doubt := 0, "", -1
+	for id, r := range b.Rows {
+		if r.Order > best {
+			best, row = r.Order, id
+		}
+	}
+	for i, d := range b.Doubts {
+		if d.Order > best {
+			best, row, doubt = d.Order, "", i
+		}
+	}
+	if best == 0 {
+		return
+	}
+	b.Count++
+	if doubt >= 0 {
+		d := &b.Doubts[doubt]
+		d.Value, d.Absent, d.Heard, d.Order = round2(p.Value), p.Absent, p.Words, b.Count
+		return
+	}
+	b.Rows[row] = readingRowIn{Value: round2(p.Value), Absent: p.Absent, Heard: p.Words, Order: b.Count}
+}
+
+// clearOpen parts the words of a clear said last in a part: the whole a
+// student, or the first words one and the rest kept as the tail. The
+// name to clear, "" when the student was taken out here.
+func (b *readingBody) clearOpen(words string, students []enrolledStudent) string {
+	if id, ok, _ := matchStudent(words, students); ok {
+		delete(b.Rows, id.String())
+		return ""
+	}
+	f := strings.Fields(words)
+	for k := 1; k < len(f); k++ {
+		if id, ok, _ := matchStudent(strings.Join(f[:k], " "), students); ok {
+			delete(b.Rows, id.String())
+			if b.Tail == "" {
+				b.Tail = strings.Join(f[k:], " ")
+			}
+			return ""
+		}
+	}
+	return words
 }
 
 // lastHeard is the name heard last: a student's, or a name not placed.
