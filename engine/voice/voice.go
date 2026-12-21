@@ -172,6 +172,11 @@ func MP4Duration(data []byte) (time.Duration, bool) {
 		}
 	}
 	walk(data, 0)
+	// What the samples play, fragments included (review of VF2).
+	if d, ok := mp4Played(data); ok {
+		found = true
+		longest = max(longest, d)
+	}
 	return longest, found
 }
 
@@ -317,6 +322,13 @@ func OggDuration(data []byte) (time.Duration, bool) {
 	if !found {
 		return 0, false
 	}
+	// Read page by page: what the Opus packets play, and granules that
+	// only go forward within a stream (review of VF2). Pages that do not
+	// follow one another are not a recording taken.
+	played, ok := oggPlayed(data)
+	if !ok {
+		return 0, false
+	}
 	var granule uint64
 	for _, g := range streams {
 		if granule+g < granule {
@@ -341,7 +353,7 @@ func OggDuration(data []byte) (time.Duration, bool) {
 	if n/rate > uint64(24*time.Hour/time.Second) {
 		return 24 * time.Hour, true // absurd for a voice note: certainly too long
 	}
-	return time.Duration(n/rate)*time.Second + time.Duration(n%rate*uint64(time.Second)/rate), true //nolint:gosec // bounded to a day above
+	return max(played, time.Duration(n/rate)*time.Second+time.Duration(n%rate*uint64(time.Second)/rate)), true //nolint:gosec // bounded to a day above
 }
 
 // Config selects a provider (docs/languages.md#voice-notes).

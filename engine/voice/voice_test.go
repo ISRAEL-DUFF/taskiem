@@ -37,12 +37,14 @@ func TestOggDuration(t *testing.T) {
 		h[26], h[27] = 1, 2
 		return append(h, 0xfc, 0xff)
 	}
+	// Since the review of VF2 a granule going back within a stream is not
+	// a recording taken at all.
 	short := append(voice.TestOgg(120, 0), page(48000+312)...)
-	if d, ok := voice.OggDuration(short); !ok || d != 120*time.Second {
-		t.Errorf("a short last page hid the length: %v %v", d, ok)
+	if d, ok := voice.OggDuration(short); ok {
+		t.Errorf("a short last page read as %v", d)
 	}
-	if _, err := voice.Check(voice.Audio{Data: short, MimeType: "audio/ogg"}, voice.Limits{MaxDuration: 60 * time.Second}); !errors.Is(err, voice.ErrTooLong) {
-		t.Errorf("a short last page passed the cap: %v", err)
+	if _, err := voice.Check(voice.Audio{Data: short, MimeType: "audio/ogg"}, voice.Limits{MaxDuration: 60 * time.Second}); err == nil {
+		t.Errorf("a short last page passed")
 	}
 	// A Vorbis header claiming an absurd sample rate (which would shrink
 	// the duration) is not taken.
@@ -287,5 +289,102 @@ func TestLengthClaimsNotTrusted(t *testing.T) {
 	}
 	if d, ok := voice.OggDuration(append(voice.TestOgg(40, 0), second...)); !ok || d < 80*time.Second-time.Second {
 		t.Errorf("two chained Ogg links of 40 s: %v %v", d, ok)
+	}
+}
+
+// Review of VF2 vf-length: what is played is counted from the audio
+// itself, so times written to say little are not the length.
+func TestLengthIsWhatIsPlayed(t *testing.T) {
+	lim := voice.Limits{MaxBytes: 4 << 20, MaxDuration: 60 * time.Second}
+	box := func(typ string, payload ...[]byte) []byte {
+		var body []byte
+		for _, p := range payload {
+			body = append(body, p...)
+		}
+		out := binary.BigEndian.AppendUint32(nil, uint32(8+len(body))) //nolint:gosec // test boxes are small
+		return append(append(out, typ...), body...)
+	}
+	u32 := func(v ...uint32) []byte {
+		var b []byte
+		for _, x := range v {
+			b = binary.BigEndian.AppendUint32(b, x)
+		}
+		return b
+	}
+	// A fragmented M4A: headers of 5 s, no samples in the movie, 15
+	// minutes of AAC frames in one fragment.
+	mp4a := append(make([]byte, 24), u32(48000<<16)...)
+	trak := box("trak",
+		box("tkhd", u32(0, 0, 0, 1, 0)),
+		box("mdia",
+			box("mdhd", u32(0, 0, 0, 48000, 5*48000)),
+			box("minf", box("stbl", box("stsd", u32(0, 1), box("mp4a", mp4a)), box("stts", u32(0, 0))))))
+	moov := box("moov", box("mvhd", u32(0, 0, 0, 1000, 5000)), trak, box("mvex", box("trex", u32(0, 1, 1, 1024, 0, 0))))
+	frames := uint32(15 * 60 * 48000 / 1024)
+	frag := append(box("ftyp", []byte("M4A \x00\x00\x02\x00isom")), moov...)
+	frag = append(frag, box("moof", box("traf", box("tfhd", u32(0, 1)), box("trun", u32(0, frames))))...)
+	if d, ok := voice.MP4Duration(frag); !ok || d < 14*time.Minute {
+		t.Errorf("a fragmented M4A of 15 minutes read as %v %v", d, ok)
+	}
+	if _, err := voice.Check(voice.Audio{Data: frag, MimeType: "audio/mp4"}, lim); !errors.Is(err, voice.ErrTooLong) {
+		t.Errorf("a fragmented M4A of 15 minutes passed: %v", err)
+	}
+	// Its samples said to last one tick each: still an AAC frame each.
+	tiny := append(append(box("ftyp", []byte("M4A \x00\x00\x02\x00isom")), moov...),
+		box("moof", box("traf", box("tfhd", u32(0, 1)), box("trun", append(u32(0x100, 3000), make([]byte, 4*3000)...))))...)
+	if d, _ := voice.MP4Duration(tiny); d < 60*time.Second {
+		t.Errorf("3,000 AAC frames of one tick each read as %v", d)
+	}
+
+	// Ogg Opus: granules of 40 s over packets of 120 ms each, 80 s of them.
+	ogg := voice.TestOgg(40, 0)
+	page := func(granule uint64, packets int) []byte {
+		h := make([]byte, 27)
+		copy(h, "OggS")
+		binary.LittleEndian.PutUint64(h[6:], granule)
+		binary.LittleEndian.PutUint32(h[14:], 7)
+		h[26] = byte(packets) //nolint:gosec // under 256
+		for range packets {
+			h = append(h, 2)
+		}
+		for range packets {
+			h = append(h, 0xfb, 6) // CELT 20 ms, six frames: 120 ms
+		}
+		return h
+	}
+	for range 3 {
+		ogg = append(ogg, page(40*48000+312, 250)...)
+	}
+	if d, ok := voice.OggDuration(ogg); !ok || d < 80*time.Second {
+		t.Errorf("Ogg packets of 90 s under granules of 40 s read as %v %v", d, ok)
+	}
+
+	// WebM: one cluster, blocks a millisecond apart, each 120 ms of Opus.
+	webm := voice.TestWebM(1, 0)
+	cluster := []byte{0x1F, 0x43, 0xB6, 0x75, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xE7, 0x82, 0x13, 0x88} // Timecode 5000
+	for i := range 1000 {
+		cluster = append(cluster, 0xA3, 0x86, 0x81, byte(i>>8), byte(i), 0x80, 0xfb, 6) //nolint:gosec // under 32768
+	}
+	if d, ok := voice.WebMDuration(append(webm, cluster...)); !ok || d < 120*time.Second {
+		t.Errorf("WebM blocks of 120 ms a millisecond apart read as %v %v", d, ok)
+	}
+	// A second cluster at the same time, and a block that goes back: not
+	// a recording taken.
+	again := append(append(voice.TestWebM(1, 0), 0x1F, 0x43, 0xB6, 0x75, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xE7, 0x81, 0x00), 0xA3, 0x85, 0x81, 0, 1, 0x80, 0)
+	if d, ok := voice.WebMDuration(again); ok {
+		t.Errorf("a cluster at the same time read as %v", d)
+	}
+	back := append(append([]byte{}, voice.TestWebM(2, 0)...), 0xA3, 0x85, 0x81, 0, 1, 0x80, 0)
+	if d, ok := voice.WebMDuration(back); ok {
+		t.Errorf("a block going back read as %v", d)
+	}
+	// Real recordings still pass.
+	for _, s := range []int{3, 45} {
+		if _, err := voice.Check(voice.Audio{Data: voice.TestWebM(s, 10), MimeType: "audio/webm"}, lim); err != nil {
+			t.Errorf("a real %ds WebM: %v", s, err)
+		}
+		if _, err := voice.Check(voice.Audio{Data: voice.TestOgg(s, 10), MimeType: "audio/ogg"}, lim); err != nil {
+			t.Errorf("a real %ds Ogg: %v", s, err)
+		}
 	}
 }
