@@ -9,6 +9,7 @@ import { moreWords } from "../lib/deskMore";
 import { DeskCodes, DeskInbound, FormMoreSheet, useSourceNames } from "./DeskMore";
 import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
+import { Icon } from "../icons";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
@@ -503,6 +504,12 @@ function DeskMine() {
   );
 }
 
+// A sales person links a chat to get their orders' cards, not to approve
+// or start anything: the words say that, not the owner's.
+const SALES_CARD = "The card has the buyer's number, and your answers as buttons, such as Confirmed and Not reached. Only orders given to you are sent.";
+const SALES_WHATSAPP = { lead: "Link your WhatsApp number to get each order given to you as a card in your chat", tail: SALES_CARD };
+const SALES_TELEGRAM = { lead: "Link your Telegram account to get each order given to you as a card in your chat", tail: SALES_CARD };
+
 /** A sales person's home: the desk and nothing else; any address shows it. */
 export function DeskHome() {
   const { me, logout } = useAuth();
@@ -520,10 +527,15 @@ export function DeskHome() {
         <DeskMine />
         <DeskScreen />
         <details className="desk-chat">
-          <summary>Get your orders in your chat</summary>
-          <p className="hint">Link your WhatsApp or Telegram and each order given to you arrives there, with the buyer's number and the answers as buttons.</p>
-          <WhatsApp />
-          <Telegram />
+          <summary>
+            <span className="desk-chat-title">
+              Get your orders in your chat
+              <span className="sub">Each order given to you, in WhatsApp or Telegram</span>
+            </span>
+            <Icon name="chevron" className="desk-chat-chevron" />
+          </summary>
+          <WhatsApp about={SALES_WHATSAPP} />
+          <Telegram about={SALES_TELEGRAM} />
         </details>
       </div>
     </main>
