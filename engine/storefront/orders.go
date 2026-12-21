@@ -591,12 +591,60 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	return pc, changed, "", nil
 }
 
+// JointFronts are the fronts whose items go in the shop's one order
+// (shopping plan P6c): the Food and Shop fronts that sell from a bag of
+// every row, while the home page's order form is open and does too.
+func (m Model) JointFronts() []PublicFront {
+	act, ok := orderAction(m.Home().Actions)
+	if !ok || !Joinable(act) {
+		return nil
+	}
+	var out []PublicFront
+	for _, f := range m.Fronts {
+		if f.Slug == "" || (f.Kind != "food" && f.Kind != "shop") {
+			continue
+		}
+		if a, ok := orderAction(f.Actions); ok && Joinable(a) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func orderAction(list []PublicAction) (PublicAction, bool) {
+	for _, a := range list {
+		if a.Ref() == "order" {
+			return a, true
+		}
+	}
+	return PublicAction{}, false
+}
+
+// Joinable reports whether an order form sells from a bag of every row
+// of its list: not one product, packages or chosen rows alone.
+func Joinable(act PublicAction) bool {
+	form := EffectiveForm(act.Form, act.Kind)
+	return HasWidget(form, "basket") && !HasWidget(form, "packages") && BasketItems(form) == nil && OneItem(form) == ""
+}
+
 // frontSource is where a Food or Shop front's list is read from, by the
 // front's address on the submission's storefront; ok is false when there
-// is no such front, enabled, of those kinds.
+// is no such front, enabled, of those kinds, or when its items no longer
+// go in the shop's one order as published (its order form turned off,
+// or no longer a bag of every row): its lines are then gone.
 func (o *Orders) frontSource(ctx context.Context, x inboxRow, front string) (Source, bool, error) {
 	var raw []byte
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) error {
+		m, err := PublishedModel(ctx, tx, x.tenant)
+		if errors.Is(err, ErrNotFound) {
+			return pgx.ErrNoRows
+		}
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(m.JointFronts(), func(f PublicFront) bool { return f.Slug == front }) {
+			return pgx.ErrNoRows
+		}
 		return tx.QueryRow(ctx, `SELECT b.config FROM storefront_fronts f JOIN storefront_blocks b ON b.front_id = f.id AND b.kind = 'list'
 			WHERE f.storefront_id = $1 AND f.slug = $2 AND f.slug <> '' AND f.enabled AND f.kind IN ('food', 'shop') ORDER BY b.position LIMIT 1`, x.storefront, front).Scan(&raw)
 	})

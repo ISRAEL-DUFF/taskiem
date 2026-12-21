@@ -96,7 +96,8 @@ func (s *Server) serveHeldChange(w http.ResponseWriter, r *http.Request, site Si
 		d.Lines = heldWords(o.Kind, held)
 		if page == "cancel" {
 			d.Headline = "Cancel your " + word + "?"
-			if o.Status == "paid" {
+			// Paid in full or in part: what was paid comes back.
+			if o.Status == "paid" || o.PaidKobo > 0 {
 				d.Lines = append(d.Lines, "Your payment will be refunded.")
 			}
 			d.Buttons = []changeButton{{Action: action, Label: "Cancel " + word, Primary: true}}

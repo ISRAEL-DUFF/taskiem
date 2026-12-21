@@ -24,27 +24,7 @@ const homeOrder = "/a/order"
 // Food and Shop fronts that sell from a bag, while the home page's order
 // form is open and takes a basket of every row.
 func jointFronts(p StorefrontPage) []storefront.PublicFront {
-	act, enabled := findAction(p.Model.Home().Actions, "order")
-	if !enabled || !joinable(act) {
-		return nil
-	}
-	var out []storefront.PublicFront
-	for _, f := range p.Model.Fronts {
-		if f.Slug == "" || (f.Kind != "food" && f.Kind != "shop") {
-			continue
-		}
-		if a, ok := findAction(f.Actions, "order"); ok && joinable(a) {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// joinable reports whether an order form sells from a bag of every row
-// of its list: not one product, packages or chosen rows alone.
-func joinable(act storefront.PublicAction) bool {
-	form := storefront.EffectiveForm(act.Form, act.Kind)
-	return storefront.HasWidget(form, "basket") && !storefront.HasWidget(form, "packages") && storefront.BasketItems(form) == nil && storefront.OneItem(form) == ""
+	return p.Model.JointFronts()
 }
 
 // jointFront is a front of the shop's one order by its slug.
@@ -69,6 +49,16 @@ func jointItems(p StorefrontPage, fronts []storefront.PublicFront) []storefront.
 	for _, f := range fronts {
 		for _, it := range p.Lists[f.ListTable()] {
 			it.ID = jointKey(f.Slug, it.ID)
+			// Its sizes are the front's rows too: a line names one
+			// ("shoes:11"), never the shop's own row of that id.
+			if len(it.Sizes) > 0 {
+				sizes := make([]storefront.Size, len(it.Sizes))
+				for i, z := range it.Sizes {
+					z.ID = jointKey(f.Slug, z.ID)
+					sizes[i] = z
+				}
+				it.Sizes = sizes
+			}
 			out = append(out, it)
 		}
 	}
@@ -110,6 +100,11 @@ func jointQuery(front string, q url.Values) url.Values {
 		} else if rest, ok := strings.CutPrefix(k, noteField); ok {
 			// The line's note goes with it (shopping plan P7).
 			k = noteField + jointKey(front, rest)
+		} else if rest, ok := strings.CutPrefix(k, "z."); ok {
+			// A product's size and colour picked without a script: z.<id>.<n>.
+			if i := strings.LastIndexByte(rest, '.'); i > 0 {
+				k = "z." + jointKey(front, rest[:i]) + rest[i:]
+			}
 		}
 		out[k] = v
 	}

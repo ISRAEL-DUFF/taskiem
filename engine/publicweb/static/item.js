@@ -70,7 +70,8 @@
       var k = z && z[1] !== null ? z[1] : null;
       if (b) b.setAttribute("data-price", k === null ? base : k);
       if (P) P.textContent = k === null ? pt : naira(k);
-      if (q) { q.max = z && z[2] !== null ? Math.min(z[2], max) : max; q.name = z ? "q." + z[0] : nm; }
+      // A joint front's product (q.shoes:10): its size keeps the front.
+      if (q) { q.max = z && z[2] !== null ? Math.min(z[2], max) : max; q.name = z ? "q." + (nm.indexOf(":") > 0 ? nm.slice(2, nm.indexOf(":") + 1) : "") + z[0] : nm; }
       if (main && s && s.querySelector("[data-photo]")) {
         var t = ev.target.getAttribute("data-photo");
         main.src = t || pic;

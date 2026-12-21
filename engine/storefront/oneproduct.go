@@ -307,6 +307,16 @@ func checkFoodSettings(raw json.RawMessage) (json.RawMessage, error) {
 		if err := s.Hours.Check(); err != nil {
 			return nil, err
 		}
+		// Its own hours with no day open would read as none at all: the
+		// page would say neither closed nor open, and take orders with no
+		// word of when they are made.
+		open := false
+		for _, d := range s.Hours.Days {
+			open = open || len(d) > 0
+		}
+		if !open {
+			return nil, fmt.Errorf("%w: give at least one day its opening hours, or use the business's hours", ErrInvalid)
+		}
 	}
 	return json.Marshal(s)
 }

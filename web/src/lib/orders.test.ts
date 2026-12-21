@@ -125,6 +125,25 @@ describe("a form's settings", () => {
     expect(actionProblem("hire", { ...f, enabled: true, pickup: false, delivery: false })).toBe("Choose pickup, delivery or both.");
   });
 
+  it("keeps a space's, tickets', class's or quote's payment and options as they came", () => {
+    for (const kind of ["space", "tickets", "class", "quote"] as const) {
+      const f = actionForm({
+        ...order,
+        kind,
+        label: "Book",
+        payment: "at_order",
+        options: { deposit_percent: 50, connection: "paystack" } as ActionOptions,
+      });
+      const out = actionRequest(kind, { ...f, label: " Book a room " });
+      expect(out).toEqual({
+        enabled: f.enabled,
+        label: "Book a room",
+        payment: "at_order",
+        options: { deposit_percent: 50, connection: "paystack" },
+      });
+    }
+  });
+
   it("sends no payment or options for a question or call-back", () => {
     const f = {
       ...actionForm({ ...order, kind: "enquiry", label: "Ask" }),

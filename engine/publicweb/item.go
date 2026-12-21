@@ -156,6 +156,13 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 		act, hasOrder = findAction(p.Model.Home().Actions, "order")
 		order, d.Key = homeOrder, jointKey(front, it.ID)
 		d.Options = formOptions(it, d.Key)
+		// Its size and colour picks too, so the shop's form finds them
+		// without a script.
+		if d.Sizes != nil {
+			keyed := it
+			keyed.ID = d.Key
+			d.Sizes = sizePicks(keyed)
+		}
 	}
 	if hasOrder {
 		d.Pickup, d.Delivery, d.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote

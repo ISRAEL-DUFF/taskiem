@@ -13,8 +13,12 @@ export function OptionsEditor({ value, onChange }: { value: OptionForm[]; onChan
     <fieldset className="sf-options">
       <legend>Choices</legend>
       <p className="hint">Optional: a size to pick, or extras such as Plantain and Egg. What a choice adds is added to the price.</p>
-      {value.map((g, i) => (
-        <div className="sf-option-group" key={i}>
+      {value.map((g, i) => {
+        // The group's name, so each field is heard in its group ("Choice
+        // 1, Extras"), as the app says it.
+        const named = g.name.trim() || `Group ${i + 1}`;
+        return (
+        <div className="sf-option-group" key={i} role="group" aria-label={named}>
           <Field label={`Group ${i + 1}`}>
             <input value={g.name} maxLength={40} placeholder="Size, or Extras" onChange={(e) => setGroup(i, { name: e.target.value })} />
           </Field>
@@ -40,7 +44,7 @@ export function OptionsEditor({ value, onChange }: { value: OptionForm[]; onChan
               </Field>
               <button
                 type="button"
-                aria-label={`Remove ${c.name || `choice ${j + 1}`}`}
+                aria-label={`Remove ${c.name || `choice ${j + 1}`} from ${named}`}
                 onClick={() => setGroup(i, { choices: g.choices.filter((_, k) => k !== j) })}
               >
                 Remove
@@ -49,7 +53,7 @@ export function OptionsEditor({ value, onChange }: { value: OptionForm[]; onChan
           ))}
           <div className="toolbar">
             {g.choices.length < MAX_OPTION_CHOICES && (
-              <button type="button" onClick={() => setGroup(i, { choices: [...g.choices, { name: "", price: "" }] })}>
+              <button type="button" aria-label={`Add a choice to ${named}`} onClick={() => setGroup(i, { choices: [...g.choices, { name: "", price: "" }] })}>
                 Add a choice
               </button>
             )}
@@ -58,7 +62,8 @@ export function OptionsEditor({ value, onChange }: { value: OptionForm[]; onChan
             </button>
           </div>
         </div>
-      ))}
+        );
+      })}
       {value.length < MAX_OPTION_GROUPS && (
         <button type="button" onClick={() => onChange([...value, { name: "", pick: "one", most: "", choices: [{ name: "", price: "" }] }])}>
           Add a group of choices

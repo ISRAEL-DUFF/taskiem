@@ -173,7 +173,9 @@
     drawer.addEventListener("keydown", function (ev) {
       if (ev.key === "Escape") close();
       if (ev.key !== "Tab") return;
-      var f = drawer.querySelectorAll("button, a[href], input"), a = f[0], z = f[f.length - 1];
+      // What can be reached now: the empty state's and the lines' hidden
+      // parts are not.
+      var f = [].filter.call(drawer.querySelectorAll("button, a[href], input"), function (e) { return e.offsetParent !== null; }), a = f[0], z = f[f.length - 1];
       if (ev.shiftKey && d.activeElement === a) { ev.preventDefault(); z.focus(); }
       else if (!ev.shiftKey && d.activeElement === z) { ev.preventDefault(); a.focus(); }
     });
@@ -206,7 +208,9 @@
   }
   function drawDrawer() {
     if (!drawer) return;
-    var l = lines(), fresh = d.activeElement && drawer.contains(d.activeElement) && d.activeElement.getAttribute("aria-label");
+    // Focus stays on the same button of the same line (two lines of one
+    // dish share their words), by its line and its role.
+    var l = lines(), ae = d.activeElement, fk = ae && drawer.contains(ae) && ae.getAttribute("data-k"), fr = fk && ae.getAttribute("data-r");
     list.textContent = "";
     l.forEach(function (x) {
       var li = el("li", "cart-line"), t = el("div", "cart-text"), r = el("div", "cart-row"), rm = el("button", "cart-rm", "Remove");
@@ -216,9 +220,12 @@
       // The buyer's note tells two lines of one dish apart (P7).
       if (x.o && x.o.n) t.appendChild(el("span", "cart-opts", "Note: " + x.o.n));
       t.appendChild(el("span", "cart-unit", naira(x.u) + " each"));
-      rm.type = "button"; rm.setAttribute("aria-label", "Remove " + x.n);
+      rm.type = "button"; rm.setAttribute("aria-label", "Remove " + x.n); rm.setAttribute("data-k", x.k); rm.setAttribute("data-r", "rm");
       rm.addEventListener("click", function () { change(x.k, 0, 0); var f = drawer.querySelector(".cart-x"); if (f) f.focus(); });
-      r.appendChild(stepper(x.q, x.n, function (by) { change(x.k, by); }));
+      var st = stepper(x.q, x.n, function (by) { change(x.k, by); }), bs = st.querySelectorAll("button");
+      bs[0].setAttribute("data-k", x.k); bs[0].setAttribute("data-r", "m");
+      bs[1].setAttribute("data-k", x.k); bs[1].setAttribute("data-r", "p");
+      r.appendChild(st);
       r.appendChild(el("strong", "cart-amt", naira(x.u * x.q)));
       r.appendChild(rm);
       t.appendChild(r);
@@ -229,7 +236,11 @@
     foot.hidden = list.hidden = !l.length;
     foot.querySelector("strong").textContent = naira(total(l));
     foot.querySelector(".cart-go").setAttribute("href", checkout());
-    if (fresh) { var b = drawer.querySelector('[aria-label="' + fresh.replace(/"/g, '\\"') + '"]'); if (b) b.focus(); }
+    if (fk) {
+      var b = [].filter.call(drawer.querySelectorAll("[data-k]"), function (e) { return e.getAttribute("data-k") === fk && e.getAttribute("data-r") === fr; })[0];
+      if (b) b.focus();
+      else { var x0 = drawer.querySelector(".cart-x"); if (x0) x0.focus(); }
+    }
   }
 
   // The counts on the page, the bar, and each card's − n +.
@@ -268,7 +279,11 @@
       if (!x.id || x.q <= 0 || !x.n) return;
       ev.preventDefault();
       if (!add(x)) { say("You have nine kinds of " + x.n + " already."); return; }
+      // The button pressed goes as the − n + takes its place: focus its +.
+      var held = f.contains(d.activeElement);
       draw();
+      var plus = held && f.querySelector(".cart-step button:last-child");
+      if (plus && plus.offsetParent !== null) plus.focus();
       say(x.n + " is in your " + BAG);
       var pq = f.querySelector(".pdp-q input");
       if (pq) { pq.value = 1; pq.dispatchEvent(new w.Event("input", { bubbles: true })); }
@@ -309,7 +324,11 @@
     var sent = S.s[P], l = fromPage(), form = sync && sync.closest("form");
     notices.forEach(function (x) { x.parentNode.removeChild(x); });
     notices = [];
-    if (sent && sent.at > Date.now() - DAY && sent.g === sig(l) && form && form.method === "post") {
+    // Just sent, these very lines: never put back in the cart, from the
+    // bag page as from the details page (Back twice after sending); the
+    // details page says so where its button was.
+    if (sent && sent.at > Date.now() - DAY && sent.g === sig(l)) {
+      if (!form || form.method !== "post") return true;
       // Said where each button was: the summary's on a wide screen, the
       // foot's on a phone.
       each("[type=submit]", function (b) {
@@ -326,6 +345,10 @@
     if (form) each("[type=submit]", function (b) { b.classList.remove("cart-gone"); }, form);
     return false;
   }
+  // A bag page with nothing left in it (the items gone or sold out), or
+  // a form sent without a cart: the cart is forgotten too, not left
+  // looping to the empty page.
+  if (d.querySelector("[data-bag-clear]:not([data-cart-ref])")) setLines([], P || w.location.pathname);
   // A bag or details page drawn again (a refusal, a change) is no send.
   if (sync && S.p) { S.p = null; save(); }
   if (P && sync && !pageSent()) setLines(fromPage());

@@ -147,6 +147,28 @@ func TestHireThroughTheDatabase(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT COALESCE(sum(qty), 0) FROM taskiem_public_taken($1, $2, $3)`, action, from, from.AddDate(0, 0, 10)).Scan(&taken); err != nil || taken != 1+2+3 {
 		t.Fatalf("taken: %d %v", taken, err)
 	}
+	// Two hires that never meet do not add up (review fix): of five
+	// tables, three out on day 10 and two on day 12 leave two free on
+	// every day from 10 to 12.
+	if r := hire("3", 10, 10, 3); r.Code != http.StatusSeeOther {
+		t.Fatalf("tables on day 10: %d", r.Code)
+	}
+	if r := hire("3", 12, 12, 2); r.Code != http.StatusSeeOther {
+		t.Fatalf("tables on day 12: %d", r.Code)
+	}
+	ten := time.Date(today.Year(), today.Month(), today.Day()+10, 0, 0, 0, 0, storefront.Lagos)
+	if got, err := s.Taken(ctx, action, ten, ten.AddDate(0, 0, 3)); err != nil || got["3"] != 3 {
+		t.Fatalf("taken at the busiest moment: %v %v", got, err)
+	}
+	if r := hire("3", 10, 12, 2); r.Code != http.StatusSeeOther {
+		t.Fatalf("two tables from 10 to 12: %d %s", r.Code, r.Body.String())
+	}
+	if r := hire("3", 10, 12, 1); r.Code != http.StatusConflict {
+		t.Fatalf("day 10 is full now: %d", r.Code)
+	}
+	if _, err := d.Admin.Exec(ctx, `DELETE FROM storefront_claims WHERE item_id = '3' AND starts_at >= $1 AND until_at <= $2`, ten, ten.AddDate(0, 0, 3)); err != nil {
+		t.Fatal(err)
+	}
 
 	// Several items in one hire, for one set of days (shopping plan P6b):
 	// a claim a line, the order's lines and total.

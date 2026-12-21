@@ -115,8 +115,8 @@ func checkCount(v url.Values, items []storefront.Item, act storefront.PublicActi
 	if len(lines) == 0 {
 		return "Choose the " + what + ", and how many."
 	}
-	if len(lines) > maxLines {
-		return fmt.Sprintf("An order can have up to %d different %ss.", maxLines, what)
+	if len(lines) > maxClaimLines {
+		return fmt.Sprintf("An order can have up to %d different %ss.", maxClaimLines, what)
 	}
 	waitlist := v.Get("waitlist") == "1" && act.Kind == "class" && act.WaitingList
 	if waitlist && len(lines) > 1 {

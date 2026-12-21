@@ -100,6 +100,9 @@ type formData struct {
 	// hours, when its items are made (F10), by its slug.
 	joint []storefront.PublicFront
 	later map[string]string
+	// catalogue is the name of the table the home page's catalogue lists,
+	// "" for none: a joint front of it offers the same rows (rowOf).
+	catalogue string
 	// notes is whether the form's own lines take a note, jointNotes the
 	// joint fronts' (shopping plan P7), by slug.
 	notes      bool
@@ -414,6 +417,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	}
 	f := formView(p, act, site, embed, base, s.now())
 	f.joint = joint
+	f.catalogue = catalogueTable(p.Model)
 	// Which lines take the buyer's note (shopping plan P7): the form's own
 	// list's, and each joint front's by its own setting.
 	f.notes = notes
@@ -735,6 +739,11 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		msg = checkSpace(v, p.Items, act, f.Hire.cal, s.now(), &sub)
 	case act.Kind == "tickets" || act.Kind == "class":
 		msg = checkCount(v, p.Items, act, s.now(), &sub)
+		// A waiting list is for a class that is full, as the counts say
+		// (keep took it only then): one with places left is booked.
+		if msg == "" && sub.Waitlist && (f.Hire == nil || !f.Hire.Waitlist) {
+			msg = "That class still has places. Book a place instead of joining its waiting list."
+		}
 	}
 	if msg != "" {
 		f.Error = msg
@@ -780,8 +789,10 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		if errors.As(err, &nf) && act.Kind != "space" {
 			f.Error = notFreeMsg(nf, p.Items, act.Kind)
 		}
-		// A class of its own that is full: its waiting list, sent again.
-		if act.Kind == "class" && act.WaitingList && f.Hire != nil && sub.Hire != nil && len(sub.Hire.Claims()) == 1 {
+		// A class of its own that is full (none free, not merely fewer
+		// than asked): its waiting list, sent again.
+		if act.Kind == "class" && act.WaitingList && f.Hire != nil && sub.Hire != nil && len(sub.Hire.Claims()) == 1 &&
+			errors.As(err, &nf) && nf.Free == 0 {
 			f.Error = "That class is full. You can join its waiting list, and we will tell you when a place is free."
 			f.Hire.Waitlist, f.PayFirst = true, false
 		}
@@ -837,7 +848,7 @@ func (f *formData) keep(v url.Values) {
 	// that class alone, nothing paid (shopping plan F8).
 	if f.Hire != nil && v.Get("waitlist") == "1" {
 		for _, x := range f.Hire.Items {
-			if x.Full && x.Waitlist != "" && strings.TrimSpace(v.Get(hireQty+x.ID)) != "" {
+			if x.Full && x.Waitlist != "" && (strings.TrimSpace(v.Get(hireQty+x.ID)) != "" || v.Get("hire_item") == x.ID) {
 				if f.Hire.waitFor(x.ID) {
 					f.PayFirst = false
 				}
@@ -956,6 +967,14 @@ func (f *formData) keepLine(x *formItem, v url.Values) bool {
 			x.Note = shownNote(raw)
 			if f.Error == "" {
 				f.Error = noteProblem(raw, x.Name)
+			}
+		}
+		// A card number, BVN or NIN is never kept, shown again or put in
+		// the page's links: cleared, as the form's other fields are.
+		if sensitive(x.Note) {
+			x.Note = ""
+			if f.Error == "" || !strings.HasPrefix(f.Error, "Please do not put") {
+				f.Error = "Please do not put card numbers, BVNs or NINs in this form. " + f.Business + " will never ask for them here."
 			}
 		}
 	}
@@ -1151,12 +1170,16 @@ func readAnswers(qs []*field, v url.Values) (map[string]any, string) {
 // quantities together are held to what is left.
 func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront.Submission) string {
 	seen := map[string]bool{}
+	// What is taken of each row: a front listing the catalogue's own
+	// table offers the shop's products again under its own keys, and one
+	// order holds to what is left of the row, whichever way it came.
+	taken := map[string]int{}
 	for _, it := range items {
 		if seen[it.ID] || !storefront.OnForm(it, f.basketOnly) {
 			continue
 		}
 		seen[it.ID] = true
-		taken := 0
+		row := f.rowOf(it.ID)
 		for k := 1; k <= maxVariants; k++ {
 			key := lineKey(it.ID, k)
 			raw := strings.TrimSpace(v.Get(quantityField + key))
@@ -1182,7 +1205,7 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 				f.clearQty(it.ID)
 				return it.Name + " is not available right now. Please choose something else."
 			}
-			if taken += n; taken > most(it) {
+			if taken[row] += n; taken[row] > most(it) {
 				f.clearQty(it.ID)
 				return tooMany(most(it), it.Name)
 			}
@@ -1427,6 +1450,20 @@ func (f *formData) laterNotice() {
 			f.Notice = strings.TrimSpace(words + " " + f.Notice)
 		}
 	}
+}
+
+// rowOf is the catalogue row an item's key names: a front's item of the
+// catalogue's own table ("shoes:20") is the shop's product 20; any other
+// key is its own.
+func (f *formData) rowOf(id string) string {
+	if slug, base, ok := strings.Cut(id, storefront.FrontSep); ok && f.catalogue != "" {
+		for _, fr := range f.joint {
+			if fr.Slug == slug && fr.ListTable() == f.catalogue {
+				return base
+			}
+		}
+	}
+	return id
 }
 
 // noteOK reports whether a line of the item with this id takes the

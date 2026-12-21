@@ -146,6 +146,13 @@ for (const look of LOOKS) {
     expect(cart.o["/a/order"]).toBeUndefined();
     await page.goBack();
     await expect(page.locator(".cart-sent:visible")).toHaveCount(1);
+    // The bag page of the same lines (Back to it, after sending): they are
+    // not put back in the cart (second review: they were, and sent again).
+    await page.goto(page.url().replace("step=details", "step=bag"));
+    await expect(page.locator("[data-cart-sync]")).toHaveCount(1);
+    expect(
+      await page.evaluate(() => (JSON.parse(localStorage.getItem("taskiem-cart") ?? "{}") as { o: Record<string, unknown> }).o["/a/order"]),
+    ).toBeUndefined();
     await page.goto(site + "/");
     await expect(page.locator("a.sticky [data-bag-show]").first()).toBeHidden();
     // Adding again is a new order: the sent one no longer holds Send back.

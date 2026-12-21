@@ -20,6 +20,10 @@ func TestFoodSettings(t *testing.T) {
 	if _, err := CheckFrontSettings("food", json.RawMessage(`{"promise": "x"}`)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("another field: %v", err)
 	}
+	// Its own hours with every day closed: refused (second review).
+	if _, err := CheckFrontSettings("food", json.RawMessage(`{"hours": {"days": [[], [], [], [], [], [], []]}}`)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("no day open: %v", err)
+	}
 	if _, err := CheckFrontSettings("hire", json.RawMessage(`{"hours": {}}`)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a hire front's: %v", err)
 	}

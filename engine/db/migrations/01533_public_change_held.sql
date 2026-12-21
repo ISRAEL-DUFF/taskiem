@@ -21,7 +21,7 @@ DECLARE
   used int;
   setup interval := interval '0';
 BEGIN
-  SELECT x.id, x.tenant_id, x.storefront_id, x.kind, x.status, x.starts_at, x.ends_at, x.paid_at INTO o
+  SELECT x.id, x.tenant_id, x.storefront_id, x.kind, x.status, x.starts_at, x.ends_at, x.paid_at, x.paid_kobo INTO o
     FROM storefront_orders x WHERE x.reference = p_reference AND x.status_hash = p_status_hash FOR UPDATE;
   IF o.id IS NULL OR o.kind NOT IN ('hire', 'space') OR o.status NOT IN ('received', 'accepted', 'awaiting_payment', 'paid') OR o.starts_at IS NULL THEN
     RETURN 'not_allowed';
@@ -30,7 +30,9 @@ BEGIN
     RETURN 'too_late';
   END IF;
   IF p_action = 'cancel' THEN
-    UPDATE storefront_orders SET status = CASE WHEN o.paid_at IS NOT NULL THEN 'refund_due' ELSE 'cancelled' END, updated_at = now() WHERE id = o.id;
+    -- Paid in full or in part (a short transfer counts paid_kobo only),
+    -- as the owner's cancel: what was paid is owed back.
+    UPDATE storefront_orders SET status = CASE WHEN o.paid_at IS NOT NULL OR COALESCE(o.paid_kobo, 0) > 0 THEN 'refund_due' ELSE 'cancelled' END, updated_at = now() WHERE id = o.id;
     DELETE FROM storefront_claims WHERE reference = p_reference;
   ELSIF p_action = 'move' THEN
     IF o.status <> 'received' THEN
@@ -54,9 +56,7 @@ BEGIN
       ELSE
         have := COALESCE((it->>'capacity')::int, 0);
       END IF;
-      SELECT COALESCE(sum(c.qty), 0) INTO used FROM storefront_claims c
-       WHERE c.block_id = h.block_id AND c.item_id = h.item_id AND c.reference <> p_reference AND (c.expires_at IS NULL OR c.expires_at > now())
-         AND c.starts_at < p_until + setup AND p_start - setup < c.until_at;
+      used := taskiem_claims_peak(h.block_id, h.item_id, p_start, p_until, setup, p_reference);
       IF have - used < h.qty THEN
         RETURN 'taken';
       END IF;

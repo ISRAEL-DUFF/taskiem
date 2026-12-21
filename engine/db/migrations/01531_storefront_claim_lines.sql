@@ -12,6 +12,27 @@ ALTER TABLE storefront_claims DROP CONSTRAINT storefront_holds_pkey;
 ALTER TABLE storefront_claims ADD CONSTRAINT storefront_claims_pkey PRIMARY KEY (reference, item_id);
 ALTER TABLE storefront_tickets ADD COLUMN item_id text;
 
+-- taskiem_claims_peak is how many of an item are claimed at once at the
+-- busiest moment between two times, the list's setup time kept clear
+-- either side of each claim, an order's own claims left out when it is
+-- moved: two hires that never meet do not add up (a hire of days 3 to 5
+-- while one is out on day 3 and another on day 5 has one of two free).
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_claims_peak(p_block uuid, p_item text, p_start timestamptz, p_until timestamptz, p_setup interval, p_except text)
+RETURNS int
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  WITH c AS (
+    SELECT h.qty, h.starts_at - p_setup AS s, h.until_at + p_setup AS u FROM storefront_claims h
+     WHERE h.block_id = p_block AND h.item_id = p_item AND (h.expires_at IS NULL OR h.expires_at > now())
+       AND h.reference IS DISTINCT FROM p_except
+       AND h.starts_at < p_until + p_setup AND p_start - p_setup < h.until_at)
+  SELECT COALESCE(max(x.n), 0)::int FROM (
+    SELECT (SELECT COALESCE(sum(c.qty), 0) FROM c WHERE c.s <= t.at AND t.at < c.u) AS n
+      FROM (SELECT p_start AS at UNION SELECT c.s FROM c WHERE c.s > p_start AND c.s < p_until) t) x
+$$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION taskiem_claims_peak(uuid, text, timestamptz, timestamptz, interval, text) FROM PUBLIC;
+
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_public_claim_lines(p_action uuid, p_reference text, p_idem bytea, p_status_hash bytea, p_payload bytea,
   p_items text[], p_qtys int[], p_start timestamptz, p_until timestamptz)
@@ -84,9 +105,7 @@ BEGIN
     ELSE
       have := COALESCE((it->>'capacity')::int, 0);
     END IF;
-    SELECT COALESCE(sum(h.qty), 0) INTO used FROM storefront_claims h
-     WHERE h.block_id = blk AND h.item_id = p_items[i] AND (h.expires_at IS NULL OR h.expires_at > now())
-       AND h.starts_at < p_until + setup AND p_start - setup < h.until_at;
+    used := taskiem_claims_peak(blk, p_items[i], p_start, p_until, setup, NULL);
     IF have - used < p_qtys[i] THEN
       RAISE EXCEPTION 'not free' USING ERRCODE = '23P01', CONSTRAINT = 'storefront_claims_free', DETAIL = p_items[i], HINT = GREATEST(have - used, 0)::text;
     END IF;
@@ -104,6 +123,7 @@ GRANT EXECUTE ON FUNCTION taskiem_public_claim_lines(uuid, text, bytea, bytea, b
 
 -- +goose Down
 DROP FUNCTION taskiem_public_claim_lines(uuid, text, bytea, bytea, bytea, text[], int[], timestamptz, timestamptz);
+DROP FUNCTION taskiem_claims_peak(uuid, text, timestamptz, timestamptz, interval, text);
 ALTER TABLE storefront_tickets DROP COLUMN item_id;
 -- An order of several lines keeps its first line's claim alone.
 DELETE FROM storefront_claims h USING storefront_claims o

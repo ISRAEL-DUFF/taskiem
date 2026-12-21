@@ -84,29 +84,67 @@ func DBClaim(pool *pgxpool.Pool) Claim {
 }
 
 // Taken counts how many of each item of an action's list are claimed
-// between two times (shopping plan F8): every live claim that overlaps
-// them, as the claim counts, so what is shown free can be claimed.
+// between two times (shopping plan F8): the most claimed at once at the
+// busiest moment, as the claim counts (taskiem_claims_peak), so what is
+// shown free can be claimed; two hires that never meet do not add up.
 type Taken func(ctx context.Context, action uuid.UUID, from, until time.Time) (map[string]int, error)
 
 // DBTaken counts with taskiem_public_taken.
 func DBTaken(pool *pgxpool.Pool) Taken {
 	return func(ctx context.Context, action uuid.UUID, from, until time.Time) (map[string]int, error) {
-		rows, err := pool.Query(ctx, `SELECT item_id, qty FROM taskiem_public_taken($1, $2, $3)`, action, from, until)
+		rows, err := pool.Query(ctx, `SELECT item_id, greatest(starts_at, $2), least(until_at, $3), qty FROM taskiem_public_taken($1, $2, $3)`, action, from, until)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		out := map[string]int{}
+		// Times clamped to those asked: a ticket's or a class's claim runs
+		// from -infinity to infinity, which no time.Time holds.
+		claims := map[string][]heldSpan{}
 		for rows.Next() {
 			var id string
-			var n int
-			if err := rows.Scan(&id, &n); err != nil {
+			var c heldSpan
+			if err := rows.Scan(&id, &c.from, &c.until, &c.n); err != nil {
 				return nil, err
 			}
-			out[id] += n
+			claims[id] = append(claims[id], c)
 		}
-		return out, rows.Err()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		out := map[string]int{}
+		for id, cs := range claims {
+			out[id] = peakHeld(cs, from, until)
+		}
+		return out, nil
 	}
+}
+
+// heldSpan is a claim's times and how many it holds.
+type heldSpan struct {
+	from, until time.Time
+	n           int
+}
+
+// peakHeld is the most held at once between from and until: the sum of
+// the claims over each moment one starts (or from), the busiest of them.
+func peakHeld(cs []heldSpan, from, until time.Time) int {
+	at := []time.Time{from}
+	for _, c := range cs {
+		if c.from.After(from) && c.from.Before(until) {
+			at = append(at, c.from)
+		}
+	}
+	most := 0
+	for _, t := range at {
+		n := 0
+		for _, c := range cs {
+			if !c.from.After(t) && t.Before(c.until) {
+				n += c.n
+			}
+		}
+		most = max(most, n)
+	}
+	return most
 }
 
 // Always: a ticket's or a class's claim, counted whenever it is.
@@ -210,6 +248,11 @@ func (h *hireView) keep(v url.Values) {
 	}
 }
 
+// maxClaimLines is the most lines one hire, ticket or class order takes:
+// taskiem_public_claim_lines takes up to 30 (said here, so it is never a
+// refusal the customer cannot put right).
+const maxClaimLines = 30
+
 // hireQty names a line's how-many field: h.<item id> (shopping plan
 // P6b).
 const hireQty = "h."
@@ -228,13 +271,17 @@ func hireLines(v url.Values, items []storefront.Item) (lines []pickLine, bad str
 	seen := map[string]bool{}
 	for _, it := range items {
 		raw := strings.TrimSpace(v.Get(hireQty + it.ID))
-		if seen[it.ID] || raw == "" || raw == "0" {
+		if seen[it.ID] || raw == "" {
 			continue
 		}
 		seen[it.ID] = true
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 {
 			return nil, it.Name
+		}
+		// None of it ("0", "00", "+0"): no line.
+		if n == 0 {
+			continue
 		}
 		lines = append(lines, pickLine{it: it, qty: n})
 	}
@@ -276,8 +323,8 @@ func checkHire(v url.Values, items []storefront.Item, act storefront.PublicActio
 	if len(lines) == 0 {
 		return "Choose what you want to hire, and how many."
 	}
-	if len(lines) > maxLines {
-		return fmt.Sprintf("A hire can have up to %d different items.", maxLines)
+	if len(lines) > maxClaimLines {
+		return fmt.Sprintf("A hire can have up to %d different items.", maxClaimLines)
 	}
 	for _, l := range lines {
 		if it := l.it; !it.Available || it.PriceKobo == nil || *it.PriceKobo <= 0 || it.Capacity <= 0 {

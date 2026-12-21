@@ -393,6 +393,16 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
     if (f.delivery && zones.length > 0) options.zones = zones;
     return { enabled: f.enabled, label: f.label.trim(), payment: "after_accept", options };
   }
+  // A space, tickets, a class or a quote: this editor changes its name and
+  // whether it is on, nothing else, so its payment and options (a deposit,
+  // a connection) go back as they came, never emptied.
+  if (kind === "space" || kind === "tickets" || kind === "class" || kind === "quote")
+    return {
+      enabled: f.enabled,
+      label: f.label.trim(),
+      payment: f.payment,
+      options: { ...f.kept } as ActionOptions,
+    };
   if (kind !== "order")
     return {
       enabled: f.enabled,

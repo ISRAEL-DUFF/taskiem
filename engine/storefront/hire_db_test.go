@@ -313,4 +313,15 @@ func TestHireChangedByTheCustomer(t *testing.T) {
 	if got, _ := change(ctx, ref, hash, "cancel", nil, nil); got != "not_allowed" {
 		t.Fatalf("cancelled twice: %s", got)
 	}
+
+	// Part paid (a short transfer: paid_kobo, no paid_at), then cancelled
+	// by the customer: owed back, as the owner's cancel has it (review
+	// fix; it was cancelled with the money forgotten).
+	part, partHash := hire(20, 2)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted', paid_kobo = 300000 WHERE reference = $1`, part); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := change(ctx, part, partHash, "cancel", nil, nil); err != nil || got != "ok" || w.order(part).Status != "refund_due" {
+		t.Fatalf("part paid, cancelled: %s %s %v", got, w.order(part).Status, err)
+	}
 }

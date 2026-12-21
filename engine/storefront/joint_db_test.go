@@ -45,11 +45,24 @@ func TestOneOrderAcrossFronts(t *testing.T) {
 	}{
 		{`INSERT INTO storefront_fronts (id, tenant_id, storefront_id, slug, kind, name, enabled) VALUES ($1, $2, $3, 'snacks', 'food', 'Snacks', true)`, []any{front, w.env.Tenant, w.sf.ID}},
 		{`INSERT INTO storefront_blocks (id, tenant_id, front_id, kind, config) VALUES ($1, $2, $3, 'list', $4)`, []any{uuid.New(), w.env.Tenant, front, cfg}},
+		// Its own order form, a bag of every row: its items go in the
+		// shop's one order.
+		{`INSERT INTO storefront_actions (id, storefront_id, kind, tenant_id, enabled, label, payment, front_id, slug, builtin) VALUES ($1, $2, 'order', $3, true, 'Order', 'after_accept', $4, 'order', false)`,
+			[]any{uuid.New(), w.sf.ID, w.env.Tenant, front}},
 	} {
 		if _, err := w.env.DB.Admin.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
+	republish := func() {
+		t.Helper()
+		w.in(func(tx pgx.Tx) error {
+			var err error
+			w.sf, err = storefront.Publish(ctx, tx, w.env.Tenant, "shops.test", "user:ada", false)
+			return err
+		})
+	}
+	republish()
 	w.orders.Live = sourceLive{
 		"":            {"1": {ID: "1", Name: "Jollof rice", PriceKobo: kobo(150000), Available: true}},
 		menu.String(): {"1": {ID: "1", Name: "Puff puff", PriceKobo: kobo(60000), Available: true}},
@@ -127,6 +140,22 @@ func TestOneOrderAcrossFronts(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.orders.Moves = nil
+
+	// Its order form turned off (review fix: a stale cart's line was still
+	// priced): its line is gone, the shop's stays.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET enabled = false WHERE front_id = $1`, front); err != nil {
+		t.Fatal(err)
+	}
+	republish()
+	ref = send()
+	w.drain()
+	if o := w.order(ref); o.PriceChange == nil || len(o.PriceChange.Gone) != 1 || o.PriceChange.Gone[0] != "Puff puff" {
+		t.Fatalf("a front no longer ordered from: %+v", o.PriceChange)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET enabled = true WHERE front_id = $1`, front); err != nil {
+		t.Fatal(err)
+	}
+	republish()
 
 	// The front closed: its line is gone, the shop's stays.
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_fronts SET enabled = false WHERE id = $1`, front); err != nil {

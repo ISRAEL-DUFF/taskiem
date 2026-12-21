@@ -318,15 +318,20 @@ func (s *Server) receipt(ctx context.Context, d *statusData, p StorefrontPage, r
 			choices = append(choices, fmt.Sprintf("%d %s", qty, unit))
 			qty = 1
 		}
-		// The buyer's note on the line, as they wrote it (shopping plan P7).
-		if l.Note != "" {
-			choices = append(choices, "note: "+l.Note)
-		}
+		// No line's note: the link may be passed on, and a note may say
+		// what is the customer's own ("gate code 4471"); the business and
+		// the signed-in buyer see it (P7 review).
 		v.Lines = append(v.Lines, receiptLine{Qty: qty, Name: l.Name, Choices: strings.Join(choices, ", "), Amount: storefront.FormatNaira(l.LineKobo), Small: photos[l.Key()]})
 		sub += l.LineKobo
 	}
 	v.Subtotal, v.Total = storefront.FormatNaira(sub), storefront.FormatNaira(o.TotalKobo)
-	v.Title, v.Held, v.Tickets = receiptTitle(o.Kind), heldWords(o.Kind, r), ticketViews(r)
+	v.Title, v.Tickets = receiptTitle(o.Kind), ticketViews(r)
+	// The days or times held, while they are: an order ended holds none.
+	switch o.Status {
+	case "cancelled", "refund_due", "declined", "expired":
+	default:
+		v.Held = heldWords(o.Kind, r)
+	}
 	prefix := ""
 	if embed {
 		prefix = "/embed"
@@ -728,10 +733,18 @@ func statusWords(d *statusData, o OrderState) {
 		}
 	case "cancelled":
 		d.Headline = "Your order was cancelled"
+		if o.Kind == "hire" || o.Kind == "space" {
+			// A hire or a space is cancelled by its customer too (P6d):
+			// said as theirs, with no blame.
+			d.Headline = "Your " + heldWord(o.Kind) + " was cancelled"
+		}
 		d.Lines = []string{"Contact " + b + " directly if you have questions."}
 	case "refund_due":
 		d.Headline = "Your payment will be refunded"
 		d.Lines = []string{b + " could not take this order, so your payment is being returned."}
+		if o.Kind == "hire" || o.Kind == "space" {
+			d.Lines = []string{"Your " + heldWord(o.Kind) + " was cancelled, so your payment is being returned."}
+		}
 	default:
 		d.Headline = "Your order " + d.Reference
 		d.Lines = []string{b + " will be in touch by SMS."}
