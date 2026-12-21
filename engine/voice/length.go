@@ -50,6 +50,7 @@ func WebMDuration(data []byte) (time.Duration, bool) {
 	scale := uint64(1_000_000) // nanoseconds a tick, Matroska's default
 	var infoTicks float64
 	var cluster, last uint64
+	clusters := 0
 	found := false
 	for off := 0; off < len(data); {
 		id, n := webmID(data[off:])
@@ -90,7 +91,16 @@ func WebMDuration(data []byte) (time.Duration, bool) {
 				infoTicks = 0
 			}
 		case webmTimecode:
-			cluster = webmUint(body)
+			// Clusters' times only go forward: one that starts before a block
+			// already read would hide the clusters before it from the length
+			// (VF2 vf-length), so the length is not known and the file is
+			// not taken.
+			t := webmUint(body)
+			if clusters > 0 && t < max(cluster, last) {
+				return 0, false
+			}
+			cluster = t
+			clusters++
 		case webmSimpleBlock, webmBlock:
 			// The track's number, then the block's time from its cluster's
 			// (a signed 16-bit count of ticks).

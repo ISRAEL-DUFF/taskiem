@@ -11837,6 +11837,16 @@
     "wa.debt.from_saved": {
       "text": "echekwara",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "Ị ejirila ozi olu nke taa mechaa. Biko dee ozi gị, ma ọ bụ kwuo ọzọ echi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Azụmahịa a ejirila nkeji olu ya nke ọnwa a mechaa. Biko dee ozi gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

@@ -13643,6 +13643,16 @@
       "text": "saved",
       "reviewed": true,
       "context": "in a pick list, after a name: someone the business saved"
+    },
+    "voice.over_day": {
+      "text": "You've used today's voice notes. Please type your message, or speak again tomorrow.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "This business has used its voice minutes for the month. Please type your message.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

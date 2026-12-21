@@ -99,9 +99,10 @@ func Extension(mime string) string {
 }
 
 // Check applies the limits to a recording before it is sent: the type, the
-// size, and for Ogg the duration read from the stream itself (the last
-// page's granule position; Opus counts at 48 kHz). Other containers are
-// held to the size cap only.
+// size, and the duration read from the file itself, whatever its container
+// (Duration: Ogg, M4A, WebM, MP3). A recording whose length cannot be read
+// (WAV, AMR, or a file that is not what it says) is not taken: the speech
+// service would hear and bill all of it, however long (VF2 vf-chat-voice).
 func Check(a Audio, l Limits) (time.Duration, error) {
 	l = l.withDefaults()
 	if Extension(a.MimeType) == "" {
@@ -113,29 +114,14 @@ func Check(a Audio, l Limits) (time.Duration, error) {
 	if len(a.Data) == 0 {
 		return 0, ErrEmpty
 	}
-	if Extension(a.MimeType) == "m4a" {
-		// The app's own recordings (docs/spec/voice.md §20): the length
-		// is in the file's header; one without it is not taken.
-		d, ok := MP4Duration(a.Data)
-		if !ok {
-			return 0, ErrUnsupported
-		}
-		if d > l.MaxDuration {
-			return d, ErrTooLong
-		}
-		return d, nil
+	d, ok := Duration(a.Data, a.MimeType)
+	if !ok {
+		return 0, ErrUnsupported
 	}
-	if Extension(a.MimeType) == "ogg" {
-		d, ok := OggDuration(a.Data)
-		if !ok {
-			return 0, ErrUnsupported
-		}
-		if d > l.MaxDuration {
-			return d, ErrTooLong
-		}
-		return d, nil
+	if d > l.MaxDuration {
+		return d, ErrTooLong
 	}
-	return 0, nil
+	return d, nil
 }
 
 // MP4Duration reads an MP4/M4A file's length from its movie header
@@ -165,7 +151,16 @@ func MP4Duration(data []byte) (time.Duration, bool) {
 			}
 			body := b[head:size]
 			switch typ {
-			case "moov", "trak", "mdia":
+			case "trak":
+				// What a decoder plays: the track's samples (stts), over
+				// its media timescale. A header may claim seconds over a
+				// sample table of minutes (VF2 vf-length).
+				if d, ok := mp4TrackSamples(body); ok {
+					found = true
+					longest = max(longest, d)
+				}
+				walk(body, depth+1)
+			case "moov", "mdia":
 				walk(body, depth+1)
 			case "mvhd", "mdhd":
 				if d, ok := mp4HeaderDuration(body); ok {
@@ -178,6 +173,83 @@ func MP4Duration(data []byte) (time.Duration, bool) {
 	}
 	walk(data, 0)
 	return longest, found
+}
+
+// mp4Box is the body of the first box of typ directly inside b.
+func mp4Box(b []byte, typ string) ([]byte, bool) {
+	for len(b) >= 8 {
+		size := uint64(binary.BigEndian.Uint32(b[:4]))
+		head := uint64(8)
+		switch size {
+		case 1:
+			if len(b) < 16 {
+				return nil, false
+			}
+			size, head = binary.BigEndian.Uint64(b[8:16]), 16
+		case 0:
+			size = uint64(len(b))
+		}
+		if size < head || size > uint64(len(b)) {
+			return nil, false
+		}
+		if string(b[4:8]) == typ {
+			return b[head:size], true
+		}
+		b = b[size:]
+	}
+	return nil, false
+}
+
+// mp4TrackSamples is a track's length from its sample table: the sum of
+// stts's sample counts times their durations (trak › mdia › minf › stbl ›
+// stts), over the timescale of its media header (mdia › mdhd).
+func mp4TrackSamples(trak []byte) (time.Duration, bool) {
+	mdia, ok := mp4Box(trak, "mdia")
+	if !ok {
+		return 0, false
+	}
+	mdhd, ok := mp4Box(mdia, "mdhd")
+	if !ok || len(mdhd) < 4 {
+		return 0, false
+	}
+	var scale uint32
+	switch mdhd[0] {
+	case 0:
+		if len(mdhd) < 16 {
+			return 0, false
+		}
+		scale = binary.BigEndian.Uint32(mdhd[12:16])
+	case 1:
+		if len(mdhd) < 24 {
+			return 0, false
+		}
+		scale = binary.BigEndian.Uint32(mdhd[20:24])
+	}
+	if scale == 0 {
+		return 0, false
+	}
+	stts := mdia
+	for _, t := range []string{"minf", "stbl", "stts"} {
+		if stts, ok = mp4Box(stts, t); !ok {
+			return 0, false
+		}
+	}
+	if len(stts) < 8 {
+		return 0, false
+	}
+	n := binary.BigEndian.Uint32(stts[4:8])
+	var ticks uint64
+	for i := uint64(0); i < uint64(n); i++ {
+		at := 8 + i*8
+		if at+8 > uint64(len(stts)) {
+			break
+		}
+		ticks += uint64(binary.BigEndian.Uint32(stts[at:at+4])) * uint64(binary.BigEndian.Uint32(stts[at+4:at+8]))
+		if ticks/uint64(scale) > uint64(24*time.Hour/time.Second) {
+			return 24 * time.Hour, true
+		}
+	}
+	return time.Duration(ticks/uint64(scale))*time.Second + time.Duration(ticks%uint64(scale))*time.Second/time.Duration(scale), true //nolint:gosec // bounded to a day above
 }
 
 // mp4HeaderDuration is an mvhd or mdhd box's duration over its timescale.
@@ -226,7 +298,11 @@ func OggDuration(data []byte) (time.Duration, bool) {
 	// transcribes (and bills) all of it (security review R5). Every real
 	// page starts with the capture pattern, so a pattern inside packet data
 	// can only make the estimate longer, never shorter.
-	granule, found := uint64(0), false
+	// Each logical stream's own largest granule, added up: links chained
+	// one after another (each with its own serial number) each count from
+	// 0 again, and are all played (VF2 vf-length).
+	streams := map[uint32]uint64{}
+	found := false
 	for i := 0; i+27 <= len(data); i++ {
 		if data[i] != 'O' || string(data[i:i+4]) != "OggS" || data[i+4] != 0 {
 			continue
@@ -235,10 +311,18 @@ func OggDuration(data []byte) (time.Duration, bool) {
 		if g == ^uint64(0) {
 			continue // a page with no packet ending on it
 		}
-		granule, found = max(granule, g), true
+		serial := binary.LittleEndian.Uint32(data[i+14 : i+18])
+		streams[serial], found = max(streams[serial], g), true
 	}
 	if !found {
 		return 0, false
+	}
+	var granule uint64
+	for _, g := range streams {
+		if granule+g < granule {
+			return 24 * time.Hour, true
+		}
+		granule += g
 	}
 	rate := uint64(48000)
 	var preSkip uint64

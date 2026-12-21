@@ -165,3 +165,53 @@ func TestTaskiemVoiceNote(t *testing.T) {
 		t.Errorf("purged with its recording: %d rows, %d files, %v", left, files(), err)
 	}
 }
+
+// VF2 vf-chat-voice: a voice note in the Taskiem chat keeps the rules a
+// voice command's recording does: one heard counts in the month; over the
+// business's month, and a WebM over the length, are each refused before
+// the speech service hears anything.
+func TestTaskiemVoiceNoteKeepsTheRules(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	owner := w.tenant(t, "Ada's Kitchen", "ada@voicerules.test")
+	fake := &voice.Fake{Text: "status"}
+	w.srv.Voice = &api.VoiceSettings{Provider: fake, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 30 * time.Second}, Retention: time.Hour}
+	owner.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	said := func(name string, data []byte) string {
+		t.Helper()
+		code, out := owner.taskiemFile(t, name, data, "")
+		if code != 200 {
+			t.Fatalf("a voice note: %d %v", code, out)
+		}
+		ms := out["messages"].([]any)
+		return ms[len(ms)-1].(map[string]any)["text"].(string)
+	}
+	// Heard: counted in the month.
+	said("voice-note.ogg", voice.TestOgg(3, 61))
+	if n := len(fake.Calls()); n != 1 {
+		t.Fatalf("heard: %d calls", n)
+	}
+	if m := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); m["seconds"].(float64) < 3 {
+		t.Fatalf("the month after a chat voice note: %v", m)
+	}
+	// A WebM over the length: refused, not heard.
+	if text := said("voice-note.webm", voice.TestWebM(90, 0)); !strings.Contains(text, "30") {
+		t.Errorf("a 90 s WebM: %q", text)
+	}
+	// Over the business's month.
+	tenant := tenantID(t, owner)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": 1}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_answers_heard (tenant_id, user_id, seconds) VALUES ($1, NULL, 56)`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	if text := said("voice-note.ogg", voice.TestOgg(3, 62)); !strings.Contains(text, "voice minutes for the month") {
+		t.Errorf("over the month: %q", text)
+	}
+	if n := len(fake.Calls()); n != 1 {
+		t.Errorf("the speech service heard %d notes; want only the first", n)
+	}
+}

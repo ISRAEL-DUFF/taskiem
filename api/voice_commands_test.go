@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"mime/multipart"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -689,5 +690,66 @@ func TestVoiceMadeThenUnsortedNeverMadeTwice(t *testing.T) {
 	}
 	if live, undone := sales(); live != 1 || undone != 1 {
 		t.Fatalf("after reading again: %d sales live, %d undone; want 1 and 1", live, undone)
+	}
+}
+
+// VF2 vf-allow-delete: deleting a note does not give its minutes back,
+// nor its place in the day's count: the next recording over the month is
+// kept unsorted, and Settings still shows the minutes used.
+func TestVoiceDeletedNoteStaysUsed(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada's Kitchen", "ada@deleted.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) {
+		return voice.Transcript{Text: "note rice is going up next week"}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	tenant := tenantID(t, owner)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": 1}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+	note := uuid.New()
+	owner.voiceSay(t, note, voice.TestOgg(2, 81), time.Now())
+	if v := owner.voiceEnded(t, note); v["state"] != "note" {
+		t.Fatalf("a note: %v", v)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET seconds = 59 WHERE id = $1`, note); err != nil {
+		t.Fatal(err)
+	}
+	owner.must(204, "DELETE", "/v1/voice/commands/"+note.String(), nil)
+	if m := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); m["seconds"].(float64) < 59 || m["commands"].(float64) != 1 {
+		t.Fatalf("the month after deleting: %v", m)
+	}
+	next := uuid.New()
+	if code, got := owner.voiceSay(t, next, voice.TestOgg(2, 82), time.Now()); code != 202 || got["state"] != "unsorted" || !strings.Contains(got["reason"].(string), "this month's voice") {
+		t.Fatalf("the next one, over the month: %d %v", code, got)
+	}
+}
+
+// VF2 vf-made-count: a record made from a note (Make it into something)
+// has no recording: it is not a voice note of the day or the month.
+func TestVoiceMadeFromNoteNotCounted(t *testing.T) {
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada's Kitchen", "ada@makecount.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) {
+		return voice.Transcript{Text: "note diesel is now 1,200 a litre"}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	note := uuid.New()
+	owner.voiceSay(t, note, voice.TestOgg(2, 91), time.Now())
+	if v := owner.voiceEnded(t, note); v["state"] != "note" {
+		t.Fatalf("a note: %v", v)
+	}
+	for i := range 3 {
+		made := owner.must(201, "POST", "/v1/voice/commands/"+note.String()+"/make", map[string]any{"words": "spent " + strconv.Itoa(i+1) + "k on diesel"})
+		owner.voiceEnded(t, uuid.MustParse(made["id"].(string)))
+	}
+	if m := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); m["commands"].(float64) != 1 {
+		t.Fatalf("voice notes this month: %v; want 1, the note", m)
 	}
 }

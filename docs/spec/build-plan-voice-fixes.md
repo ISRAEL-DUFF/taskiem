@@ -49,7 +49,7 @@ The worst kind: something recorded against the wrong delivery, student or sale, 
 - `vf-made-kept`: a reading keeps what it made whatever state it ends in; Undo is offered on an unsorted command that made a record (`voiceUndoStates`); reading it again (Change the words, an answer) lets the record go first, or refuses when it can't be undone (`voiceUnmakeTx(…, reread)`). Nothing to do leaves the record, which can still be undone. Test: `TestVoiceMadeThenUnsortedNeverMadeTwice`.
 - `vf-wrong-rider`: no change (above).
 
-## 4. Phase VF2: the limits hold (server)
+## 4. Phase VF2: the limits hold (server) — built 21 December 2026
 
 Each of these spends the speech service's money past what the plan allows.
 
@@ -61,6 +61,12 @@ Each of these spends the speech service's money past what the plan allows.
 | **"Make it into something" is not a voice note** | `vf-made-count` | `api/voice_used.go:396`; the counts in `api/voice_allowance.go:44` and Settings | Leave rows made from a note out of the 300 a day and "voice notes this month" (`from_note IS NULL`). | Three notes made into records: the day's count and Settings unchanged. |
 
 **Done when:** no way found in the review spends more than the day's or the month's allowance.
+
+**Built (21 December 2026):**
+- `vf-allow-delete`: migration `01529_voice_deleted_use` adds `voice_deleted_use`, append-only; deleting a note or a command kept with nothing to do writes there its seconds and its place in the day's count (when nothing after it takes on the recording's length). The person's day, the business's month (`voiceUseTx`), Settings › Voice and the family page's month (`taskiem_public_school_family_voice`, made again) add it in; the rider and customer voice role reads it (`dispatch_columns.txt`). Simpler than drafted: only what deletion took away is kept, not every recording copied. Test: `TestVoiceDeletedNoteStaysUsed`.
+- `vf-length`: an M4A's length is also its tracks' sample tables (`stts`, what a decoder plays); a WebM cluster that starts before a block already read makes the length unknown (refused); an Ogg file's chained streams are added up. No bitrate rule was needed. Test: `TestLengthClaimsNotTrusted`.
+- `vf-chat-voice`: `voice.Check` measures every container (Ogg, M4A, WebM, MP3) and refuses one it cannot measure, for chat and customers' voice notes alike; a voice note to Taskiem is counted in the person's day and the business's month at once, in the allowance's hold, refused over either ("You've used today's voice notes…", "This business has used its voice minutes for the month…", reasons `over_day`, `over_month`), and given back when the speech service gives no answer. **Settings › Voice off is not a refusal here:** as built since V3, it turns voice commands off and a voice note is then read as typed (the Languages switch turns voice notes off); the review's claim that this skipped D13 was wrong, and the tests that hold it (`TestWhatsAppVoiceNotes`, `TestVoiceOnWhatsApp`) stay. Tests: `TestTaskiemVoiceNoteKeepsTheRules`, `TestCheckLimits`.
+- `vf-made-count`: records made from a note are left out of the day's count and Settings' voice notes, and add nothing when deleted. Test: `TestVoiceMadeFromNoteNotCounted`.
 
 ## 5. Phase VF3: nothing said is lost (server, phone, web)
 
@@ -165,7 +171,7 @@ Also noted, not a task: on the web, other pages' Save does not wait while a box 
 | WRONG flags another rider's step | Server | VF1 `vf-wrong-rider` (not a bug: no change) |
 | Deleting a command gives its minutes back | Server | VF2 `vf-allow-delete` |
 | The 60 s check fooled (M4A header, WebM timecodes, chained Ogg) | Server | VF2 `vf-length` |
-| Taskiem chat voice notes skip voice off, the allowance, the length | Server | VF2 `vf-chat-voice` |
+| Taskiem chat voice notes skip the allowance and the length (voice off: not a bug) | Server | VF2 `vf-chat-voice` |
 | Make it into something counts as a voice note | Server | VF2 `vf-made-count` |
 | A refused recording vanishes on the phone | Phone | VF3 `vf-phone-refused` |
 | A retry loses a recording when storing it fails | Server | VF3 `vf-store-first` |

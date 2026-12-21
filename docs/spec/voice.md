@@ -2381,3 +2381,9 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **A name read with the scores that is not in the class** is a doubt, with the classmate it sounds like offered, never that classmate: only filler words ("okay", "next") are let go before a name. Submit waits until it is settled.
 - **The bursar's words** find a student among all of the school's, not the first 1,000; two of a name are asked about.
 - **A reading that made a record and then failed or asked more** keeps the record with it: Undo is offered, and reading it again (Change the words, an answer) lets the record go first, or refuses when it cannot be undone. A sale is never made twice.
+
+**VF2, the limits hold (21 December 2026).**
+- **Deleting a note** no longer gives its minutes back or its place in the day's count: what it used is kept (`voice_deleted_use`).
+- **A recording's length** is what a decoder plays: an M4A's sample tables, every link of a chained Ogg; a WebM whose clusters go back in time is refused. Every container is measured, and one that cannot be is refused.
+- **A voice note to Taskiem** (WhatsApp, Telegram, the app's and the web's Taskiem chat) counts in the person's day and the business's month, and is refused over either, said in words; Settings › Voice off still turns off voice commands only, the note then read as typed.
+- **A record made from a note** is not counted as a voice note.

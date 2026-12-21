@@ -11838,6 +11838,16 @@
     "wa.debt.from_saved": {
       "text": "tí ẹ fi pamọ́",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "O ti lo àwọn ìfọ̀rọ̀ ohùn ti òní tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ, tàbí sọ̀rọ̀ lẹ́ẹ̀kan sí i lọ́la.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }
