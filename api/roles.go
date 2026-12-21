@@ -298,8 +298,9 @@ func canGrant(ctx context.Context, tx pgx.Tx, p *Principal, roles []string) erro
 var errInvitationLapsed = fmt.Errorf("%w: this invitation is no longer good: ask to be invited again", errGone)
 
 // invitationGrantor is who wrote an invitation, as they stand in the
-// business now: by is a person's id, or "key:" and an API key's (its
-// owner then). nil when they are no longer an active member of it.
+// business now: by is a person's id, or "key:" and an API key's (the key
+// then: its owner, with only what the key itself may do). nil when they
+// are no longer an active member of it, or the key is revoked or expired.
 //
 // An invitation is a grant that waits (security review AUTHZ-4): the
 // check made when it was written says nothing about the day it is
@@ -309,21 +310,24 @@ var errInvitationLapsed = fmt.Errorf("%w: this invitation is no longer good: ask
 // nothing.
 func (s *Server) invitationGrantor(ctx context.Context, tenant uuid.UUID, by string) *Principal {
 	user, err := uuid.Parse(by)
-	if id, ok := strings.CutPrefix(by, "key:"); ok {
+	var keyPerms []string
+	id, byKey := strings.CutPrefix(by, "key:")
+	if byKey {
 		key, kerr := uuid.Parse(id)
 		if kerr != nil {
 			return nil
 		}
+		// The key as it is now: one revoked or expired since gives
+		// nothing, as it would if it asked today.
 		var owner *uuid.UUID
+		var live bool
 		err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `SELECT owner_id FROM api_keys WHERE id = $1`, key).Scan(&owner)
+			return tx.QueryRow(ctx, `SELECT owner_id, permissions, revoked_at IS NULL AND expires_at > now() FROM api_keys WHERE id = $1`, key).Scan(&owner, &keyPerms, &live)
 		})
-		if err == nil && owner == nil {
+		if err != nil || owner == nil || !live {
 			return nil
 		}
-		if owner != nil {
-			user = *owner
-		}
+		user = *owner
 	}
 	if err != nil {
 		return nil
@@ -331,6 +335,18 @@ func (s *Server) invitationGrantor(ctx context.Context, tenant uuid.UUID, by str
 	p, err := s.principalOf(ctx, tenant, user)
 	if err != nil {
 		return nil
+	}
+	if byKey {
+		// A key acts within what it was given and its owner still holds
+		// (resolve): its invitation stands on that, not on all its owner
+		// may do.
+		held := p.Permissions
+		p.Permissions = map[string]bool{}
+		for _, x := range keyPerms {
+			if held[x] {
+				p.Permissions[x] = true
+			}
+		}
 	}
 	return p
 }
