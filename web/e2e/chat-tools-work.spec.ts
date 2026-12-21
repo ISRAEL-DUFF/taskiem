@@ -363,7 +363,7 @@ test("a product's choices, saved from chat: extras that take up to two", async (
   await pane.getByRole("button", { name: "Open tools" }).click();
   await owner.getByRole("region", { name: "Tools" }).getByRole("button", { name: /^Products/ }).click();
   await sheet.getByRole("button", { name: /Rice, 50kg bag/ }).click();
-  await sheet.getByRole("button", { name: "Add a group of choices" }).click();
+  await sheet.getByRole("button", { name: "Add choices" }).click();
   const group = sheet.getByRole("group", { name: "Group 1" });
   await group.getByRole("textbox", { name: "Group 1", exact: true }).fill("Extras");
   const extras = sheet.getByRole("group", { name: "Extras" });
@@ -374,6 +374,12 @@ test("a product's choices, saved from chat: extras that take up to two", async (
   await extras.getByRole("button", { name: "Add a choice to Extras" }).click();
   await extras.getByRole("textbox", { name: "Choice 2", exact: true }).fill("Gift wrap");
   await axeBoth(owner, "a product's choices");
+  await owner.setViewportSize({ width: 360, height: 800 });
+  for (const theme of ["light", "dark"]) {
+    await owner.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    await sheet.getByRole("group", { name: "Extras" }).scrollIntoViewIfNeeded();
+    await owner.screenshot({ path: `test-results/chat-product-choices-360-${theme}.png` });
+  }
   await sheet.getByRole("button", { name: "Save changes" }).click();
   await expect(sheet).toHaveCount(0, { timeout: 5000 });
   expect(sent.filter((x) => x.path.includes("/v1/stock/items/")).map((x) => x.body)).toEqual([

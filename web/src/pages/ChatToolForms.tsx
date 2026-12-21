@@ -574,7 +574,7 @@ export function ProductForm({
       />
       {/* Its choices to pick when ordering (shopping plan P7), after what it
           costs and whether it shows, as the app has them. */}
-      <OptionsEditor value={options} onChange={setOptions} />
+      <OptionsEditor kit value={options} onChange={setOptions} />
       {optionsWrong && <p className="error-text">{optionsWrong}</p>}
       {chosen && (
         <p className="tk-share-note">
