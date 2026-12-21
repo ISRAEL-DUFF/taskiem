@@ -244,6 +244,8 @@ taskiem connector submit ./ledger/p_acme_ledger-1.0.0.tcpkg
 
 Add a connection for it (Connections → New connection), then use it like any connector: `"connector": "x_ledger@1"` (or `p_acme_ledger@1` once installed from the catalogue) in a definition, or the step palette, or `connector("x_ledger@1", "get_balance", ...)` in workflow code. Provider webhooks declared under `triggers` work as for built-ins.
 
+An action of your connector that writes is taken to send money out, whatever `category` the manifest names: a workflow that uses it is an owner's to publish, with a passkey, and each run waits for an approval. If the connector moves no money, an owner says so once under Connections → Your connectors → **Moves no money**; its writes then need no approval. A new version with another host or another write needs the owner's word again ([connectors Taskiem did not make](governance.md#connectors-taskiem-did-not-make)).
+
 Declare output schemas carefully: Taskiem compares every output with them, and a field that changes type, a value outside an `enum`, or a missing `required` field shows under Connections → Contract drift, for every connector, built-in, your own or installed.
 
 ## The package format
