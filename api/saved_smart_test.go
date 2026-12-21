@@ -76,6 +76,13 @@ func TestSmartos(t *testing.T) {
 		t.Fatalf("place: %q", p)
 	}
 
+	// Airtime to the group, the one it is for first (the founder's "Recharge
+	// @israel 100 airtime MTN"): its phone, never asked which part.
+	if got := taskiemSays(t, owner, "Recharge @adeyemi 100 airtime MTN"); strings.Contains(got, "Which") || !strings.Contains(got, "MTN") || !strings.Contains(got, "4567") {
+		t.Fatalf("airtime to the group: %q", got)
+	}
+	taskiemSays(t, owner, "cancel")
+
 	// Paid: its main account.
 	pay := owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "@adeyemi", "amount_kobo": 2000000, "purpose": "delivery"})["payment"].(map[string]any)
 	if pay["account"] != "••6789" {

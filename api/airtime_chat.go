@@ -27,6 +27,9 @@ var (
 	airtimeTo    = regexp.MustCompile(`(?i)\b(?:to|for|on)\s+(@[a-z0-9][a-z0-9_-]{0,31}|\+?\d[\d\s-]{9,15}\d)`)
 	airtimeData  = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*(gb|mb)\b`)
 	airtimeNet   = regexp.MustCompile(`(?i)\b(mtn|airtel|glo|9mobile|etisalat)\b`)
+	// airtimeWhoFirst is the one it is for right after the first word:
+	// "recharge @israel 100 airtime MTN", "top up 08031234567 500".
+	airtimeWhoFirst = regexp.MustCompile(`(?i)^\s*(?:recharge|top\s*-?\s*up|topup|load|buy|get|send)\s+(@[a-z0-9][a-z0-9_-]{0,31}|\+?\d{10,14})\b(.*)$`)
 )
 
 // airtimeAsk is what the words ask to buy.
@@ -50,15 +53,20 @@ func readAirtime(text string) (airtimeAsk, bool) {
 	if !airtimeWords.MatchString(t) {
 		return airtimeAsk{}, false
 	}
-	to := airtimeTo.FindStringSubmatch(t)
-	if to == nil {
+	var who, before string
+	if to := airtimeTo.FindStringSubmatch(t); to != nil {
+		who, before = to[1], t[:strings.Index(t, to[0])]
+	} else if m := airtimeWhoFirst.FindStringSubmatch(t); m != nil {
+		// The one it is for first, what to buy after:
+		// "recharge @israel 100 airtime MTN".
+		who, before = m[1], m[2]
+	} else {
 		return airtimeAsk{}, false
 	}
-	a := airtimeAsk{To: strings.TrimSpace(to[1])}
+	a := airtimeAsk{To: strings.TrimSpace(who)}
 	if n := airtimeNet.FindStringSubmatch(t); n != nil {
 		a.Network = map[string]string{"mtn": "MTN", "airtel": "Airtel", "glo": "Glo", "9mobile": "9mobile", "etisalat": "9mobile"}[strings.ToLower(n[1])]
 	}
-	before := t[:strings.Index(t, to[0])]
 	if d := airtimeData.FindStringSubmatch(before); d != nil {
 		a.Data, a.Size = true, d[1]+strings.ToUpper(d[2])
 	} else if strings.Contains(strings.ToLower(before), "data") {
