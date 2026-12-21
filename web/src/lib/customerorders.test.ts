@@ -157,6 +157,9 @@ describe("customer orders", () => {
       lineWords({ item_id: "1", name: "Jollof rice plate", quantity: 2 }),
     ).toBe("2 × Jollof rice plate");
     expect(lineWords({ said: "1 shawarma" })).toBe("“1 shawarma”");
+    expect(lineWords({ item_id: "j", name: "Party jollof", quantity: 2, options: [{ name: "Size", choice: "Large", price_kobo: 100_000 }, { name: "Extras", choice: "Egg", price_kobo: 20_000 }] })).toBe(
+      "2 × Party jollof (Large, Egg)",
+    );
     expect(lineKobo({ item_id: "1", quantity: 2, price_kobo: 450000 })).toBe(
       900000,
     );

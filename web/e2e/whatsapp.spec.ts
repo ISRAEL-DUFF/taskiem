@@ -668,7 +668,23 @@ test.describe("customers' conversations", () => {
     const items = [
       { id: "jp", name: "Jollof rice plate", price_kobo: 450000 },
       { id: "ch", name: "Chapman", price_kobo: 150000 },
+      // A dish with choices (PR 307): its size, priced in.
+      {
+        id: "pj",
+        name: "Party jollof",
+        price_kobo: 450000,
+        options: [{ name: "Size", choices: [{ name: "Regular", price_kobo: 0 }, { name: "Large", price_kobo: 100000 }] }],
+      },
     ];
+    // A line's choices as the server keeps them: picked, else the first.
+    const chosen = (id: string | undefined, picks?: number[][]) => {
+      const it = items.find((x) => x.id === id);
+      const g = it && "options" in it ? it.options?.[0] : undefined;
+      if (!g) return {};
+      const at = picks?.[0]?.[0] ?? 0;
+      const c = g.choices[at] ?? g.choices[0];
+      return { picks: [[at]], options: [{ name: g.name, choice: c?.name ?? "", price_kobo: c?.price_kobo ?? 0 }], price_kobo: (it?.price_kobo ?? 0) + (c?.price_kobo ?? 0) };
+    };
     type Line = {
       id?: string;
       item_id?: string;
@@ -677,6 +693,8 @@ test.describe("customers' conversations", () => {
       price_kobo?: number;
       said?: string;
       ask?: unknown;
+      picks?: number[][];
+      options?: unknown[];
     };
     let order:
       | (Record<string, unknown> & { lines: Line[]; version: number })
@@ -780,9 +798,16 @@ test.describe("customers' conversations", () => {
             name: it?.name,
             quantity: 1,
             price_kobo: it?.price_kobo,
+            ...chosen(it?.id),
           });
           break;
         }
+        case "options":
+          order.lines[line] = { ...order.lines[line], ...chosen(order.lines[line]?.item_id, body.options as number[][]) };
+          break;
+        case "remove":
+          order.lines.splice(line, 1);
+          break;
         case "quantity":
           order.lines[line] = {
             ...order.lines[line],
@@ -841,6 +866,17 @@ test.describe("customers' conversations", () => {
     await expect(card.getByTestId("customer-order-line")).toContainText(
       "2 × Jollof rice plate",
     );
+    // A dish with choices: its first size, changed on the line.
+    await card.getByLabel("Add an item").selectOption({ label: "Party jollof · ₦4,500.00" });
+    const dish = card.getByTestId("customer-order-line").filter({ hasText: "Party jollof" });
+    await expect(dish).toContainText("1 × Party jollof (Regular)");
+    await expect(dish.getByRole("button", { name: "Regular" })).toHaveAttribute("aria-pressed", "true");
+    await dish.getByRole("button", { name: "Large · +₦1,000.00" }).click();
+    await expect(dish).toContainText("1 × Party jollof (Large)");
+    await expect(dish).toContainText("₦5,500.00");
+    await bothThemes(page, "a dish's choices on a customer's order");
+    await dish.getByRole("button", { name: "Remove Party jollof" }).click();
+    await expect(dish).toHaveCount(0);
     await card.getByLabel("Delivered").check();
     await card.getByLabel("Deliver to").fill("12 Herbert Macaulay, Yaba");
     await card.getByLabel("Delivery fee, ₦").fill("1500");
