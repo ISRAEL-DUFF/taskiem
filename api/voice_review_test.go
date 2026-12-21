@@ -858,3 +858,47 @@ func TestVoiceReviewDebts(t *testing.T) {
 		t.Fatalf("customer names offered to a cashier: %v", got)
 	}
 }
+
+// VF9 vf-gap-new: a customer not in the book is asked about, "Who is
+// Adaeze?", with the closest names and Someone new; Someone new makes
+// them as said, with no phone; a name tapped records it on them.
+func TestVoiceSomeoneNew(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vnew.test")
+	owner := g.owner
+	chat := func(text, want string) {
+		t.Helper()
+		out := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any)
+		if got, _ := out[len(out)-1].(map[string]any)["text"].(string); !strings.Contains(got, want) {
+			t.Fatalf("%q: %q, want %q", text, got, want)
+		}
+	}
+	chat("Ada owes 5,000", "Ada is new")
+	chat("skip", "How long do you give customers to pay")
+	chat("2", "Record that Ada owes ₦5,000?")
+	chat("yes", "Recorded: Ada owes ₦5,000")
+
+	v := g.say(t, owner, "Adaeze owes 4,000")
+	if v["state"] != "unsorted" || v["ask"] != "customer" || !strings.HasPrefix(v["question"].(string), "Who is Adaeze?") {
+		t.Fatalf("asked who: %v", v)
+	}
+	var labels []string
+	for _, c := range v["choices"].([]any) {
+		labels = append(labels, c.(map[string]any)["label"].(string))
+	}
+	if len(labels) != 2 || labels[0] != "Ada" || labels[1] != "Someone new" {
+		t.Fatalf("choices: %v", labels)
+	}
+	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "new"})
+	if got["state"] != "recorded" || got["made_kind"] != "debt" || !strings.Contains(got["line"].(string), "Adaeze") {
+		t.Fatalf("someone new: %v", got)
+	}
+	// A name tapped: recorded on Ada, no one new made.
+	v = g.say(t, owner, "Adda owes 1,000")
+	if v["ask"] != "customer" {
+		t.Fatalf("asked who: %v", v)
+	}
+	got = owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "Ada"})
+	if got["state"] != "recorded" || !strings.Contains(got["line"].(string), "Ada owes") {
+		t.Fatalf("Ada tapped: %v", got)
+	}
+}

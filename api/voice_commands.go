@@ -2075,6 +2075,16 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		asked = rd.a.Shortcut
 	}
 	c, err := say(asked)
+	if ctx.Value(voiceNewKey{}) != nil {
+		// Answered Someone new: the chat's own Someone new, then made with
+		// no phone, as its skip.
+		if d := c.data.Debt; err == nil && d != nil && d.Phase == "pick" && d.Op == "owes" && c.state != stateIdle {
+			c, err = say(strconv.Itoa(len(d.Pick) + 1))
+		}
+		if d := c.data.Debt; err == nil && d != nil && d.Phase == "phone" && c.state != stateIdle {
+			c, err = say("skip")
+		}
+	}
 	end.lang = c.lang.Tag
 	if err != nil {
 		s.Logger.Warn("voice: reading a command", "err", err)
@@ -2225,6 +2235,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	ch.mu.Unlock()
 	end.q = s.voiceAskFor(ctx, j, end, rd)
 	if q, ok := s.voiceSchoolQuestion(ctx, c); ok && end.state == "unsorted" {
+		end.q = q
+	}
+	if q, ok := s.voiceNewCustomer(ctx, j, c); ok && end.state == "unsorted" {
 		end.q = q
 	}
 	s.voiceFinish(ctx, j, end)

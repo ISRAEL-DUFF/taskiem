@@ -188,6 +188,28 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 	return voiceQuestion{ask: "words", text: "I wasn't sure what to do with this. What did you mean?"}
 }
 
+// voiceNewCustomer is the question when the chat found no customer of
+// the name said, or only others like it, and may make one (B2 "Someone
+// new", VF9): "Who is Bisi?", the closest names in the book as taps, and
+// *Someone new*, which makes them as said, with no phone yet. false when
+// the chat asks nothing of the kind.
+func (s *Server) voiceNewCustomer(ctx context.Context, j voiceJob, c *chat) (voiceQuestion, bool) {
+	d := c.data.Debt
+	if d == nil || c.state == stateIdle || d.Name == "" || d.Phase != "phone" && (d.Phase != "pick" || d.Op != "owes") {
+		return voiceQuestion{}, false
+	}
+	q := voiceQuestion{ask: "customer", text: "Who is " + d.Name + "? They're not in your customers yet.", choices: s.voiceCloseNames(ctx, j, d.Name)}
+	q.choices = append(q.choices, VoiceChoice{Label: "Someone new", Value: voiceSomeoneNew})
+	return q, true
+}
+
+// voiceSomeoneNew is the answer that makes the customer said, new.
+const voiceSomeoneNew = "new"
+
+// voiceNewKey marks a reading answered with Someone new: the chat's ask
+// for the new customer's phone is skipped for the person.
+type voiceNewKey struct{}
+
 // voiceWasWere: "How much was the rice?", "How much were the 3 Indomie?".
 func voiceWasWere(what string) string {
 	if n, _ := voiceQuantity(what); n > 1 {
@@ -513,6 +535,13 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Words = words
+	}
+	if ask == "customer" && in.Value == voiceSomeoneNew && j.words != "" {
+		// Someone new: the words read again as said, the new customer
+		// made from them.
+		r = r.WithContext(context.WithValue(r.Context(), voiceNewKey{}, true))
+		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		return
 	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
 	if err != nil {
