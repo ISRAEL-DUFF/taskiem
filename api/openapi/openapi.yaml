@@ -28642,13 +28642,13 @@ paths:
       tags:
       - E-commerce
       summary: Take a source away
-      description: Its name and what was entered as spent on it are forgotten. Orders keep the word they came with. Audited (desk.source_removed).
+      description: Its name and what was entered as spent on it are forgotten. Orders keep the word they came with. Needs invoice.read as well, since its spending goes with it. Audited (desk.source_removed).
       security:
       - sessionCookie: []
         csrfHeader: []
       - sessionToken: []
       - apiKey: []
-      x-taskiem-permission: desk.manage
+      x-taskiem-permission: desk.manage,invoice.read
       x-taskiem-all-environments: true
       parameters:
       - name: word

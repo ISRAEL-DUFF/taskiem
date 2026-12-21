@@ -9,6 +9,7 @@ import {
   madeWords,
   moneyLines,
   moneyWords,
+  nothingIn,
   rowName,
   ruleTyped,
   ruleValue,
@@ -58,7 +59,12 @@ export function DeskProfitPage() {
       </Field>
       <ErrorBox error={view.error} />
       {!p && !view.error && <Skeleton rows={5} label="Loading…" />}
-      {p && data && (
+      {p && data && nothingIn(p.total) && (
+        <EmptyState icon="reports">
+          No order reached your desk in this period.
+        </EmptyState>
+      )}
+      {p && data && !nothingIn(p.total) && (
         <>
           <section aria-labelledby="profit-total-h" className="desk-forms">
             <h2 id="profit-total-h">In all</h2>
@@ -93,7 +99,7 @@ export function DeskProfitPage() {
             )}
           </section>
           {p.total.orders === 0 && p.total.confirmed === 0 && p.total.delivered === 0 ? (
-            <EmptyState icon="reports">No order reached your desk in this period.</EmptyState>
+            <EmptyState icon="reports">No order reached your desk in this period, only what was spent on adverts.</EmptyState>
           ) : (
             PROFIT_DIMS.map(([dim, title]) =>
               p[dim].length === 0 ? null : (
@@ -286,7 +292,7 @@ function Sources({ money, onChange }: { money: boolean; onChange: () => void }) 
                       <span className="sub">Publish your page, then its link shows here. Until then, add ?src={s.word} to the end of a form's address.</span>
                     </li>
                   )}
-                  {spent.map((x) => (
+                  {money && spent.map((x) => (
                     <li key={x.id} data-testid="profit-spend">
                       <span className="grow">
                         <span className="sub">Spent {spendWords(x)}</span>
@@ -308,17 +314,19 @@ function Sources({ money, onChange }: { money: boolean; onChange: () => void }) 
                     Enter spending
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="small"
-                  disabled={act.busy}
-                  aria-label={`Remove ${s.name}`}
-                  onClick={() => {
-                    if (window.confirm(`Remove ${s.name}? What you entered as spent on it goes too. Orders keep its word.`)) void act.run(async () => (await del(`/v1/desk/sources/${s.word}`), done()), "Removed.");
-                  }}
-                >
-                  Remove
-                </button>
+                {money && (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={act.busy}
+                    aria-label={`Remove ${s.name}`}
+                    onClick={() => {
+                      if (window.confirm(`Remove ${s.name}? What you entered as spent on it goes too. Orders keep its word.`)) void act.run(async () => (await del(`/v1/desk/sources/${s.word}`), done()), "Removed.");
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
               </Row>
             );
           })}

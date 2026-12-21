@@ -97,7 +97,7 @@ It shows them in total and **by product, by sales person, by area, by rider and 
 
 **Where buyers come from.** Add a source for each advert or marketer ("Facebook December", "Tunde"). Each gets a word and a link to each of your forms that carries it (`?src=facebook-dec`); an order made through the link is counted under the source. Enter what you spent on a source for a day, or for a whole month (a period then counts the month's amount by the share of its days in it). Nothing is read from an advertising account.
 
-Cost, profit, commission rules and spending are for people who may see your business's money. A desk manager who may not sees the counts and the sales.
+Cost, profit, commission rules and spending are for people who may see your business's money, and so is removing a source, which takes its spending with it. A desk manager who may not sees the counts and the sales, and can add sources.
 
 **In the morning's summary** the desk has a line: the orders that came, were confirmed and were delivered yesterday, and what they made.
 

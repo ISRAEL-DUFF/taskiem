@@ -33,7 +33,8 @@ func (s *Server) deskProfitRoutes(r chi.Router) {
 	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Put("/desk/commission", s.putDeskCommission)
 	r.With(manage).Get("/desk/sources", s.listDeskSources)
 	r.With(manage, s.tenantWide).Post("/desk/sources", s.setDeskSource)
-	r.With(manage, s.tenantWide).Delete("/desk/sources/{word}", s.removeDeskSource)
+	// Removing a source drops what was spent on it: money, as entering it is.
+	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Delete("/desk/sources/{word}", s.removeDeskSource)
 	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Post("/desk/sources/{word}/spend", s.addDeskSpend)
 	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Delete("/desk/sources/spend/{id}", s.removeDeskSpend)
 	r.With(manage).Get("/desk/codes", s.listDeskCodes)

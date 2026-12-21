@@ -1417,6 +1417,8 @@ func TestDeskProfit(t *testing.T) {
 	chidi.must(403, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{}})
 	chidi.must(403, "GET", "/v1/desk/commission", nil)
 	chidi.must(403, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 100})
+	// Removing a source drops its spending with it: not theirs to do either.
+	chidi.must(403, "DELETE", "/v1/desk/sources/facebook-dec", nil)
 	if len(chidi.must(200, "GET", "/v1/desk/sources", nil)["spend"].([]any)) != 0 {
 		t.Fatal("spending shown to one who may not see money")
 	}

@@ -93,6 +93,11 @@ export function countWords(f: ProfitFigures, dim?: ProfitDim): string {
   return `${many(f.orders, "order")} · ${f.confirmed} confirmed · ${f.delivered} delivered`;
 }
 
+/** A period with nothing in it: no order, and nothing spent on adverts either. */
+export function nothingIn(f: ProfitFigures): boolean {
+  return f.orders === 0 && f.confirmed === 0 && f.delivered === 0 && f.adverts_kobo === 0 && f.sales_kobo === 0 && f.commission_kobo === 0;
+}
+
 /** The share of the orders that came which were delivered, as "41%"; "" with none. */
 export function deliveredShare(f: ProfitFigures): string {
   return f.orders > 0 ? `${Math.round((f.delivered * 100) / f.orders)}%` : "";

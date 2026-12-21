@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countWords, deliveredShare, madeWords, mineWords, moneyLines, moneyWords, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { countWords, deliveredShare, madeWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -7,6 +7,12 @@ const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
 const row = (key: string, name = ""): ProfitRow => ({ ...f(), key, name });
 
 describe("what the desk made", () => {
+  it("knows a period with nothing in it", () => {
+    const none = { orders: 0, confirmed: 0, delivered: 0, sales_kobo: 0, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0 };
+    expect(nothingIn(none)).toBe(true);
+    expect(nothingIn({ ...none, orders: 1 })).toBe(false);
+    expect(nothingIn({ ...none, adverts_kobo: 150000, made_kobo: -150000 })).toBe(false);
+  });
   it("says the counts that explain the money", () => {
     expect(countWords(f())).toBe("100 orders · 62 confirmed · 41 delivered");
     expect(countWords(f({ orders: 1 }))).toBe("1 order · 62 confirmed · 41 delivered");
