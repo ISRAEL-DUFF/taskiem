@@ -777,6 +777,70 @@ func GiveUnheldTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, er
 	return out, nil
 }
 
+// GiveLeftTx gives each unanswered order whose holder may no longer work
+// the desk (they left the business, their role changed, they were turned
+// off) to the next person by rotation, opened or not; with nobody to take
+// it, nobody holds it until someone can (GiveUnheldTx).
+func GiveLeftTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Passed, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('desk:' || $1::text, 0))`, tenant.String()); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT d.holder FROM desk_orders d WHERE d.tenant_id = $1 AND d.state = 'new' AND d.holder IS NOT NULL`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	holders, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	var out []Passed
+	for _, h := range holders {
+		ok, err := mayWorkTx(ctx, tx, tenant, h)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			continue
+		}
+		rows, err := tx.Query(ctx, `SELECT d.reference, d.order_id, COALESCE(NULLIF(u.name, ''), u.email, '') FROM desk_orders d LEFT JOIN users u ON u.id = d.holder
+			WHERE d.tenant_id = $1 AND d.state = 'new' AND d.holder = $2 ORDER BY d.created_at`, tenant, h)
+		if err != nil {
+			return nil, err
+		}
+		type left struct {
+			ref  string
+			id   uuid.UUID
+			name string
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (left, error) {
+			var x left
+			return x, r.Scan(&x.ref, &x.id, &x.name)
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range list {
+			next, err := nextTx(ctx, tx, tenant)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE desk_orders SET holder = $3, given_at = now(), given_by = 'system:desk', opened_at = NULL, told_at = NULL
+				WHERE tenant_id = $1 AND order_id = $2`, tenant, x.id, next); err != nil {
+				return nil, err
+			}
+			if err := eventTx(ctx, tx, tenant, x.id, "given", next, "system:desk", map[string]any{"how": "holder left", "from": h}); err != nil {
+				return nil, err
+			}
+			e, err := getTx(ctx, tx, tenant, x.ref)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, Passed{Entry: e, From: h, FromName: x.name})
+		}
+	}
+	return out, nil
+}
+
 // UntoldTx are the unanswered orders, to call now, whose holder has not
 // been told since they were given or came back.
 func UntoldTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, error) {

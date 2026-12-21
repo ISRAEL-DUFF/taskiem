@@ -37,6 +37,7 @@ On the **Desk** page, an owner chooses **Use the order desk** beside an order fo
 4. An order its holder has not opened in thirty minutes, between 8 in the morning and 8 at night, **passes to the next person**, and your desk managers are told. It passes once round your people, then stays for a manager to give by hand.
 5. An order nobody answers in three days (from when it was made, or last brought back) lapses and is declined. Whatever else, an order still unanswered fourteen days after it came lapses.
 6. An order that arrives when nobody can take it waits on the desk, and is given as soon as someone can (a sales person is added, or clocks in).
+7. An order held by someone who may no longer work the desk (they left, or their role changed) is given to the next person, opened or not, and your desk managers are told.
 
 If the form starts a workflow you made yourself, you are asked before it is replaced.
 

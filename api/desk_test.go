@@ -519,6 +519,23 @@ func TestDeskAtWork(t *testing.T) {
 	if s := status(mine[0]); s != "declined" {
 		t.Fatalf("fourteen days old, the order: %s", s)
 	}
+
+	// Chika opens an order and then leaves the desk: the next sweep gives
+	// it to Bisi, and the managers are told.
+	gone := w.submit(t, "none")
+	w.env.Drain(t)
+	if h := holder(gone); h != chikaID {
+		t.Fatalf("given to %s, not Chika", h)
+	}
+	chika.must(200, "GET", "/v1/desk/orders/"+gone, nil)
+	ada.must(204, "DELETE", "/v1/members/"+chikaID+"/roles/sales", nil)
+	tick()
+	if h := holder(gone); h != bisiID {
+		t.Fatalf("held by %q after Chika left", h)
+	}
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND group_key = $2`, w.biz, "desk-left:"+gone).Scan(&notices); err != nil || notices == 0 {
+		t.Fatalf("the managers were not told Chika's order was given on: %d %v", notices, err)
+	}
 }
 
 // TestDeskOutcomes (e-commerce E2): a rider's Could not deliver, with a

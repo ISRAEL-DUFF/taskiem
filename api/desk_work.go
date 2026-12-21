@@ -428,6 +428,27 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 		if _, err = desk.DueTx(ctx, tx, tenant, now); err != nil {
 			return err
 		}
+		// Held by someone who may no longer work the desk: given on.
+		left, err := desk.GiveLeftTx(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		if len(left) > 0 {
+			managers, err := deskManagersTx(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			for _, p := range left {
+				with := "Nobody on the desk can take it yet; it goes to the next person who can."
+				if p.Entry.Holder != nil {
+					with = "It is now with " + p.Entry.HolderName + "."
+				}
+				if err := notices.AddTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + p.Entry.Reference + " was given on",
+					Body: p.FromName + " may no longer work the desk. " + with, Link: "/desk", Group: "desk-left:" + p.Entry.Reference}); err != nil {
+					return err
+				}
+			}
+		}
 		if _, err = desk.GiveUnheldTx(ctx, tx, tenant); err != nil {
 			return err
 		}
