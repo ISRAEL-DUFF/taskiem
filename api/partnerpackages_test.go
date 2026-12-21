@@ -11,12 +11,16 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
+// Its last step reads the partner's API with a token. A package whose step
+// writes there with one sends a key outward: that is its owner's to
+// publish, with a passkey, and no partner's key installs it
+// (docs/governance.md, Workflows that pay).
 const payrollPackage = `{"schema":"wd/v1","id":"wf_payroll","version":1,"name":"payroll",
   "trigger":{"type":"webhook","config":{"path":"/wagely/payroll-approved","auth":"hmac"}},
   "steps":[
     {"id":"approve","type":"approval","config":{"role":"payroll_approver","timeout":"24h","subject":{"payroll":"=trigger.body.payroll_id"}}},
-    {"id":"report","type":"http","needs":["approve"],"config":{"method":"POST","url":"=env.wagely_api_url + '/reports'",
-      "headers":{"Authorization":"='Bearer ' + secrets.wagely_api_token"},"body":{"status":"=steps.approve.output.decision"},"class":"idempotent_write","idempotency_header":"Idempotency-Key"}}]}`
+    {"id":"report","type":"http","needs":["approve"],"config":{"method":"GET","url":"=env.wagely_api_url + '/reports'",
+      "headers":{"Authorization":"='Bearer ' + secrets.wagely_api_token"},"query":{"status":"=steps.approve.output.decision"}}}]}`
 
 // secretProbe hands a secret to a connector, so a run shows whose secret
 // it read.

@@ -7,7 +7,10 @@
 // It fails closed. A write on a payments connector sends money out unless
 // it is known not to (it only collects, or sets up collecting); so does a
 // capability that pays or refunds, and an action outside the payments
-// connectors known to spend the business's balance.
+// connectors known to spend the business's balance. A request or a program
+// of the business's own that carries one of its keys to a payment
+// provider, and a write of a connector Taskiem did not ship, may be a
+// payment by another name: classify.go.
 package moneyout
 
 import (
@@ -65,8 +68,10 @@ func Capability(uses string) bool {
 	return ok && spec.IsPayout()
 }
 
-// Action reports whether an action of the connector with manifest m sends
-// money out, or may.
+// Action reports whether an action of the connector with manifest m is
+// known to send money out: a payments connector's write, or an action
+// that spends a balance. What a connector Taskiem did not ship does is
+// Classify's to say.
 func Action(m *connector.Manifest, action string) bool {
 	if m == nil {
 		return false
@@ -98,40 +103,19 @@ func Action(m *connector.Manifest, action string) bool {
 }
 
 // Step reports whether a step of a definition, as written or as expanded,
-// sends money out. A connector Taskiem cannot find counts only when the
-// step is marked as a paying capability's.
+// sends money out, or may (Classify).
 func Step(st *wd.Step, reg connector.Lookup) bool {
-	switch st.Type {
-	case "capability":
-		return Capability(st.Uses)
-	case "connector":
-		if st.Capability != nil && Capability(st.Capability.Uses) {
-			// The composite's earlier calls (a saved recipient) send none.
-			if c, ok := reg.Get(st.Connector); ok {
-				return Action(c.Manifest, st.Action)
-			}
-			return true
-		}
-		c, ok := reg.Get(st.Connector)
-		if !ok {
-			return false
-		}
-		if Action(c.Manifest, st.Action) {
-			return true
-		}
-		return st.Compensate != nil && Action(c.Manifest, st.Compensate.Action)
-	}
-	return false
+	return Classify(st, reg, nil) == Money
 }
 
 // Steps are the ids of a definition's steps that send money out.
 func Steps(def *wd.Definition, reg connector.Lookup) []string {
 	var out []string
-	def.Walk(func(st *wd.Step) {
-		if Step(st, reg) {
-			out = append(out, st.ID)
+	for _, f := range Held(def, reg) {
+		if f.Tier == Money {
+			out = append(out, f.ID)
 		}
-	})
+	}
 	return out
 }
 

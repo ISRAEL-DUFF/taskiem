@@ -28556,6 +28556,89 @@ paths:
                 $ref: '#/components/schemas/ConnectorList'
         default:
           $ref: '#/components/responses/Error'
+  /v1/connectors/{id}/no-money:
+    get:
+      operationId: getConnectorNoMoney
+      tags:
+      - Connectors
+      summary: Whether an owner marked a connector as moving no money
+      description: For a connector Taskiem did not ship (a business's own, one from the catalogue). A write of such a
+        connector is taken to send money out, whatever category its manifest names, until an owner marks the connector
+        as moving no money (docs/governance.md, Workflows that pay). The mark is for the connector's `hosts` and
+        `writes` as they are; `holds` is false once either changed. One of Taskiem's own connectors answers 400.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Connector id (`x_…` or `p_…`)
+      responses:
+        '200':
+          description: The mark
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorNoMoney'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putConnectorNoMoney
+      tags:
+      - Connectors
+      summary: Mark a connector as moving no money, or take the mark off (the owner's alone, with a passkey)
+      description: An owner, a person, says a connector Taskiem did not ship moves no money. Its writes then send a key
+        outward and no more (an owner publishes the workflow, with a passkey; a run waits for no approval). Without
+        `passkey` the answer is 403 with `code` `owner_marks`, `step_up` (required), the `operation`
+        (`connector.no_money`) and the `target` to ask a passkey challenge for (`POST /v1/me/step-up/options`); send
+        the request again with `passkey`. An authenticator code does not do, and API keys cannot. A connector that may
+        reach a payment provider answers 409 with `code` `reaches_payment`. A new version of the connector with
+        another host or another write is not the one marked, until an owner marks it again.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: connector.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Connector id (`x_…` or `p_…`)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [marked]
+              properties:
+                marked:
+                  type: boolean
+                  description: true to mark the connector, false to take the mark off
+                passkey:
+                  $ref: '#/components/schemas/PasskeyCredential'
+                totp:
+                  type: string
+                  description: Not accepted here; a passkey is.
+      responses:
+        '200':
+          description: The mark, as it now is
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorNoMoney'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/capabilities:
     get:
       operationId: listCapabilities
@@ -52087,11 +52170,12 @@ paths:
         with `can_replace` false and the reason in `refused`, and no request is made. With `new_action` (fronts F2,
         offered as `can_new_action`) the held action is copied instead, off, on the same front, and a new version
         naming the copy by `action_id` is saved and published (or asked for, under four-eyes); the answer gives that
-        `version` and the `new_action`. A version with a step that sends money out is an owner's to publish, with a
-        passkey (docs/governance.md, Workflows that pay); without one the answer is 403 with `code` `owner_publishes`,
-        and for an owner `step_up` (required), the `operation` (`workflow.publish`) and the `target` to ask a passkey
-        challenge for (`POST /v1/me/step-up/options`); send the publish again with `passkey`. API keys cannot. Such a
-        step with no approval before it answers 422 with the problem.
+        `version` and the `new_action`. A version with a step that sends money out, or one that sends one of
+        the business's keys to an outside service, is an owner's to publish, with a passkey (docs/governance.md,
+        Workflows that pay); without one the answer is 403 with `code` `owner_publishes`, `why` (`money_out` or
+        `key_out`), and for an owner `step_up` (required), the `operation` (`workflow.publish`) and the `target` to ask
+        a passkey challenge for (`POST /v1/me/step-up/options`); send the publish again with `passkey`. API keys
+        cannot. A step that sends money out with no approval before it answers 422 with the problem.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -52192,8 +52276,9 @@ paths:
       tags:
       - Governance
       summary: Approve a publish request
-      description: A version with a step that sends money out is approved by an owner, with a passkey, as publishing
-        it is (docs/governance.md, Workflows that pay); without one the answer is 403 with `code` `owner_publishes`.
+      description: A version with a step that sends money out, or one that sends one of the business's keys to an
+        outside service, is approved by an owner, with a passkey, as publishing it is (docs/governance.md, Workflows
+        that pay); without one the answer is 403 with `code` `owner_publishes`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -61194,6 +61279,7 @@ components:
           - receive_money.withdraw
           - workflow.publish
           - run.resolve
+          - connector.no_money
         target:
           type: string
           maxLength: 200
@@ -76080,6 +76166,41 @@ components:
         plan_allows_byok:
           type: boolean
       additionalProperties: false
+    ConnectorNoMoney:
+      type: object
+      description: An owner's mark that a connector Taskiem did not ship moves no money.
+      additionalProperties: false
+      required: [connector, name, marked, holds, can_mark, hosts, writes]
+      properties:
+        connector:
+          type: string
+        name:
+          type: string
+        marked:
+          type: boolean
+          description: An owner marked it
+        holds:
+          type: boolean
+          description: The mark is for the connector as it is now; false once its hosts or its writes changed
+        marked_at:
+          type: string
+          format: date-time
+        can_mark:
+          type: boolean
+          description: false for a connector that may reach a payment provider
+        reason:
+          type: string
+          description: Why it cannot be marked, in plain words
+        hosts:
+          type: array
+          items:
+            type: string
+          description: The hosts the connector may reach
+        writes:
+          type: array
+          items:
+            type: string
+          description: Its actions that write
     StepUpProof:
       type: object
       description: 'The second factor key changes need: a passkey assertion for a challenge from `POST /v1/me/step-up/options`

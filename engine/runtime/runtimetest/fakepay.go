@@ -150,11 +150,14 @@ func (p *Provider) transfer(dedup bool) connector.ActionFunc {
 	}
 }
 
-// Work returns fakework: fakepay's actions, on the same provider, as a
-// connector that is not a payments rail. A workflow of a business's own
-// that pays waits for an approval (runtime's money guard); tests of
-// something else (repair, embedding, secrets) that only need a connector
-// that writes use this one.
+// Work returns fakework: fakepay's actions, on the same provider, as one
+// of Taskiem's own connectors that is not a payments rail. Fakepay's
+// writes send money out, so a workflow of a business's own that uses them
+// waits for an approval (runtime's money guard). Fakework's writes do not:
+// tests of something else (repair, embedding, secrets) that only need a
+// connector that writes use it. A connector Taskiem did not ship (an x_ or
+// p_ id) is held as fakepay is, whatever its category, until an owner
+// marks it.
 func (p *Provider) Work() *connector.Connector {
 	c := p.Connector()
 	m := strings.NewReplacer("id: fakepay", "id: fakework", "name: Fakepay", "name: Fakework", "category: payments", "category: other").Replace(FakepayManifest)

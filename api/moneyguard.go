@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/expansion"
+	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -22,26 +23,32 @@ import (
 
 // Who may publish a workflow that pays, and who may start a run by hand
 // (security audit, findings PAY-1, AUTHZ-2, ENG-2, ENG-3; the founder's
-// decision 2 of 11 December 2026). The worker holds each paying step to an
-// approval (engine/runtime/moneyguard.go); these are the rules before it:
+// decisions of 11 and 21 December 2026). The worker holds each paying step
+// to an approval (engine/runtime/moneyguard.go); these are the rules before
+// it:
 //
-//   - a version with a step that sends money out is published only by an
+//   - a version with a step that sends money out, or one that sends one of
+//     the business's keys to an outside service, is published only by an
 //     owner, a person, who confirms it with a passkey asked for that
 //     version (anyone who may edit can save it as a draft); the workflows
 //     Taskiem keeps are Taskiem's to publish (publishToTx, whoever calls);
-//   - such a step must sit behind an approval, and may not pay from
-//     Taskiem's own wallet: said at publish, held again by the worker;
+//   - a step that sends money out must sit behind an approval, and may not
+//     pay from Taskiem's own wallet: said at publish, held again by the
+//     worker;
 //   - a run is started by hand only of a workflow that starts on demand
 //     (or on a schedule), never of one Taskiem keeps, and a tool's care
 //     holds however it is started (handStartRefusal).
+//
+// Which steps those are is one rule, moneyout.Classify, asked here of the
+// version as written and by the worker of what a run is about to send.
 
 // stepUpOpPublish is the passkey step-up for publishing a workflow that
 // pays; its target is "<workflow>/<version>".
 const stepUpOpPublish = "workflow.publish"
 
-// errOwnerPublishes refuses a publish of a paying version without an
-// owner's passkey.
-var errOwnerPublishes = fmt.Errorf("%w: this workflow sends money out, so only an owner publishes it, confirming with a passkey on the web or in the app; anyone who may edit can save it as a draft", errForbidden)
+// errOwnerPublishes refuses a publish of a version that pays, or sends a
+// key outward, without an owner's passkey.
+var errOwnerPublishes = fmt.Errorf("%w: this workflow sends money out, or sends one of your keys to an outside service, so only an owner publishes it, confirming with a passkey on the web or in the app; anyone who may edit can save it as a draft", errForbidden)
 
 type ownerPublishKey struct{}
 
@@ -61,55 +68,78 @@ func isOwnerPublish(ctx context.Context, wf uuid.UUID, digest string) bool {
 	return ok && got.wf == wf && (got.digest == "" || got.digest == digest)
 }
 
-// moneySteps are the steps of a saved version that send money out, with
-// the definition its template steps were expanded to.
-func (s *Server) moneySteps(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte) (*wd.Definition, []string, error) {
+// tenantLookup is the connectors a business can use, with what its owner
+// said of them and its allow-list of outside hosts in env (every
+// environment's when env is ""): what moneyout.Classify reads.
+func (s *Server) tenantLookup(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env string) (connector.Lookup, error) {
 	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
 	if err != nil {
-		return nil, nil, err
+		return nil, err
+	}
+	sc, err := runtime.MoneyScope(ctx, tx, tenant, env)
+	if err != nil {
+		return nil, err
+	}
+	return moneyout.In(reg, sc), nil
+}
+
+// moneySteps are the steps of a saved version that send money out or send
+// a key outward, with the definition its template steps were expanded to
+// and the business's connectors.
+func (s *Server) moneySteps(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte) (*wd.Definition, []moneyout.Found, connector.Lookup, error) {
+	// A version is deployed to every environment that takes it: the hosts
+	// any of them allows count.
+	reg, err := s.tenantLookup(ctx, tx, tenant, "")
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	def, err := wd.Load(doc)
 	if err != nil {
-		return nil, nil, nil // not a definition: its check says so
+		return nil, nil, nil, nil // not a definition: its check says so
 	}
 	if def.HasTemplates() {
 		find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, runtime.Callables(ctx, tx, templates.Default()))
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		expanded, _, err := expansion.ExpandTemplates(doc, find)
 		if err != nil {
-			return nil, nil, nil // its check says why
+			return nil, nil, nil, nil // its check says why
 		}
 		if def, err = wd.Load(expanded); err != nil {
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
 	}
-	return def, moneyout.Steps(def, reg), nil
+	return def, moneyout.Held(def, reg), reg, nil
 }
 
 // moneyPublishable holds a version about to be published to the rules for
-// one that pays: nothing for a version that sends no money out, or one
-// Taskiem wrote. Problems are for the author to put right; an error
-// refuses the publisher.
+// one that pays or sends a key outward: nothing for a version that does
+// neither, or one Taskiem wrote. Problems are for the author to put right;
+// an error refuses the publisher.
 func (s *Server) moneyPublishable(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, digest string) ([]problem, error) {
-	def, pays, err := s.moneySteps(ctx, tx, tenant, wf, v, doc)
-	if err != nil || len(pays) == 0 {
+	def, held, reg, err := s.moneySteps(ctx, tx, tenant, wf, v, doc)
+	if err != nil || len(held) == 0 {
 		return nil, err
 	}
 	if ok, err := managedIntact(ctx, tx, wf, v); err != nil || ok {
 		return nil, err
 	}
 	var probs []problem
-	for _, id := range pays {
+	for _, h := range held {
+		if h.Tier != moneyout.Money {
+			continue // it sends a key outward: an owner's to publish, no more
+		}
+		id := h.ID
 		st := def.Step(id)
 		path := "/steps/" + id
 		if st.Origin != nil {
 			path = "/steps/" + st.Origin.Step
 		}
 		if len(moneyout.Behind(def, id)) == 0 {
-			probs = append(probs, problem{Path: path, Message: "this step sends money out and no approval comes before it: put an approval step before it (in its needs) that shows the amount and where the money goes",
-				Plain: stepWords(st) + " sends money out, and nothing asks a person first. Add an approval before it that shows the amount and the account: the owner, or someone who may pay that much, approves each payment with a passkey."})
+			what, plain := payingWords(st, reg)
+			probs = append(probs, problem{Path: path, Message: "this step " + what + " and no approval comes before it: put an approval step before it (in its needs) that shows the amount and where the money goes",
+				Plain: stepWords(st) + " " + plain})
 		}
 		platform, err := platformConnection(ctx, tx, st)
 		if err != nil {
@@ -127,6 +157,33 @@ func (s *Server) moneyPublishable(ctx context.Context, tx pgx.Tx, tenant, wf uui
 		return nil, errOwnerPublishes
 	}
 	return nil, nil
+}
+
+// payingWords say why a step with no approval before it is taken to send
+// money out, and what its author does about it: for the builder (what)
+// and in plain words (plain, after the step's name).
+func payingWords(st *wd.Step, reg connector.Lookup) (what, plain string) {
+	const rest = "dd an approval before it that shows the amount and the account: the owner, or someone who may pay that much, approves each payment with a passkey."
+	const ask, askAfter = "A" + rest, "a" + rest
+	switch st.Type {
+	case "http":
+		if st.HTTP != nil && expr.IsExpr(st.HTTP.URL) {
+			return "writes with one of the business's secrets to an address that is not known until it runs, which can be a payment,",
+				"sends one of your keys to an address Taskiem cannot read until it runs, which could be a payment provider. Write the address in the step itself if it is not one. If it pays, " + askAfter
+		}
+		return "writes to a payment provider with one of the business's secrets, which is a payment by another name,",
+			"sends one of your keys to a payment provider, which can be a payment, and nothing asks a person first. " + ask
+	case "container":
+		return "runs a program that may reach a payment provider, which can be a payment,",
+			"runs a program that may reach a payment provider, which can be a payment, and nothing asks a person first. Name only the hosts it needs, or " + askAfter
+	case "connector":
+		if c, ok := reg.Get(st.Connector); ok && !moneyout.Action(c.Manifest, st.Action) && (st.Compensate == nil || !moneyout.Action(c.Manifest, st.Compensate.Action)) {
+			return "writes through a connector Taskiem did not make (" + c.Manifest.Name + "), which can be a payment,",
+				"writes through " + c.Manifest.Name + ", a connector Taskiem did not make, so it could be a payment, and nothing asks a person first. If " + c.Manifest.Name +
+					" moves no money, an owner can say so under Connections. If it does, " + askAfter
+		}
+	}
+	return "sends money out", "sends money out, and nothing asks a person first. " + ask
 }
 
 func stepWords(st *wd.Step) string {
@@ -162,25 +219,31 @@ func cutVersion(ref string) (id, version string, ok bool) {
 	return ref, "", false
 }
 
-// payingVersion reports whether version v of wf has a step that sends
-// money out and is not one Taskiem wrote (publishing it takes an owner's
-// passkey), with the version's digest.
-func (s *Server) payingVersion(r *http.Request, wf uuid.UUID, v int) (digest string, pays bool, err error) {
+// payingVersion reports how version v of wf reaches outside, when it is
+// not one Taskiem wrote: it sends money out, or sends a key outward
+// (publishing either takes an owner's passkey), or neither. With the
+// version's digest.
+func (s *Server) payingVersion(r *http.Request, wf uuid.UUID, v int) (digest string, tier moneyout.Tier, err error) {
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		var doc []byte
 		if err := tx.QueryRow(ctx, `SELECT definition, encode(digest, 'hex') FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).Scan(&doc, &digest); err != nil {
 			return err
 		}
-		_, steps, err := s.moneySteps(ctx, tx, principalFrom(ctx).TenantID, wf, v, doc)
-		if err != nil || len(steps) == 0 {
+		_, held, _, err := s.moneySteps(ctx, tx, principalFrom(ctx).TenantID, wf, v, doc)
+		if err != nil || len(held) == 0 {
 			return err
 		}
 		managed, err := managedIntact(ctx, tx, wf, v)
-		pays = !managed
-		return err
+		if err != nil || managed {
+			return err
+		}
+		for _, h := range held {
+			tier = max(tier, h.Tier)
+		}
+		return nil
 	})
-	return digest, pays, err
+	return digest, tier, err
 }
 
 // publishTarget is what a passkey that publishes a paying version is asked
@@ -200,19 +263,23 @@ func (s *Server) ownerPublishProof(w http.ResponseWriter, r *http.Request, proof
 	if proof.Passkey == nil {
 		return r, true
 	}
-	digest, pays, err := s.payingVersion(r, wf, v)
+	digest, tier, err := s.payingVersion(r, wf, v)
 	if err != nil {
 		s.fail(w, r, err)
 		return r, false
 	}
-	if !pays {
+	if tier == moneyout.None {
 		return r, true
 	}
 	if !ownerPerson(principalFrom(r.Context())) {
 		s.refuseOwnerPublish(w, r, wf, v)
 		return r, false
 	}
-	method, ok := s.personStepUp(w, r, stepUpProof{Passkey: proof.Passkey}, stepUpOpPublish, publishTarget(wf, v, digest), "Workflows that pay", "publishing a workflow that pays")
+	what, doing := "Workflows that pay", "publishing a workflow that pays"
+	if tier == moneyout.Credential {
+		what, doing = "Workflows that send a key to an outside service", "publishing a workflow that sends a key to an outside service"
+	}
+	method, ok := s.personStepUp(w, r, stepUpProof{Passkey: proof.Passkey}, stepUpOpPublish, publishTarget(wf, v, digest), what, doing)
 	if !ok {
 		return r, false
 	}
@@ -230,25 +297,30 @@ func ownerPerson(p *Principal) bool {
 	return p.UserID != uuid.Nil && p.KeyID == uuid.Nil && p.EndUser == nil && isOwnerOf(p)
 }
 
-// refuseOwnerPublish answers a publish of a paying version that had no
-// owner's passkey: an owner is told to confirm with one (and for what), and
-// anyone else that an owner publishes it.
+// refuseOwnerPublish answers a publish that had no owner's passkey, of a
+// version that pays or sends a key outward: an owner is told to confirm
+// with one (and for what), and anyone else that an owner publishes it.
+// why names which it is: money_out or key_out.
 func (s *Server) refuseOwnerPublish(w http.ResponseWriter, r *http.Request, wf uuid.UUID, v int) {
 	target := fmt.Sprintf("%s/%d", wf, v)
-	_ = s.tx(r, func(tx pgx.Tx) error {
-		return auditTx(r, tx, "workflow.publish.refused", target, map[string]any{"why": "it sends money out: an owner publishes it with a passkey"})
-	})
-	if !ownerPerson(principalFrom(r.Context())) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"code": "owner_publishes",
-			"error": "this workflow sends money out, so only an owner publishes it, confirming with a passkey on the web or in the app; it stays saved as a draft"})
-		return
-	}
-	digest, _, err := s.payingVersion(r, wf, v)
+	digest, tier, err := s.payingVersion(r, wf, v)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusForbidden, map[string]any{"code": "owner_publishes", "error": "this workflow sends money out: confirm publishing it with your passkey",
+	why, does := "money_out", "sends money out"
+	if tier == moneyout.Credential {
+		why, does = "key_out", "sends one of your keys to an outside service"
+	}
+	_ = s.tx(r, func(tx pgx.Tx) error {
+		return auditTx(r, tx, "workflow.publish.refused", target, map[string]any{"why": "it " + does + ": an owner publishes it with a passkey"})
+	})
+	if !ownerPerson(principalFrom(r.Context())) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"code": "owner_publishes", "why": why,
+			"error": "this workflow " + does + ", so only an owner publishes it, confirming with a passkey on the web or in the app; it stays saved as a draft"})
+		return
+	}
+	writeJSON(w, http.StatusForbidden, map[string]any{"code": "owner_publishes", "why": why, "error": "this workflow " + does + ": confirm publishing it with your passkey",
 		"step_up": "required", "methods": []string{"passkey"}, "operation": stepUpOpPublish, "target": publishTarget(wf, v, digest)})
 }
 

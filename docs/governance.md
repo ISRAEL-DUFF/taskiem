@@ -223,7 +223,13 @@ Git-led environments publish from merged commits: the repository's branch protec
 
 ## Workflows that pay
 
-A step **sends money out** when it pays a bank account, a wallet, a phone, a bill or a list, refunds a payment, or is a payments connector's own action that writes (one Taskiem cannot place counts as paying). The rules below hold for every such step. The worker checks them at the step, just before anything is sent, so they hold however the run was started: the app, the run API, an API key, a chat, a schedule, a webhook, another workflow.
+A step **sends money out** when it pays a bank account, a wallet, a phone, a bill or a list, refunds a payment, or is a payments connector's own action that writes (one Taskiem cannot place counts as paying). Three more kinds of step may be a payment by another name, and count as sending money out too:
+
+- an `http` step that writes (any method but `GET` and `HEAD`) with a secret or a connection, to a **payment provider** or to an address Taskiem cannot read when the version is published (an expression, an address kept in a secret);
+- a `container` step let out (`network: "egress"`) to a payment provider: by the `hosts` it names, or by the environment's allowed hosts if it names none;
+- an action that writes of a **connector Taskiem did not make** (your own `x_…`, or one from the catalogue, `p_…`), whatever category its manifest names, until an owner marks the connector as moving no money ([below](#connectors-taskiem-did-not-make)).
+
+The payment providers are the ones Taskiem's own payments connectors call, and the others a business is likely to hold a key for (Paystack, Flutterwave, Moniepoint, Monnify, Lenco, Breet, Kora, Squad, Interswitch, OPay, PalmPay, Stripe, Wise, and more): each provider's domain and every host under it. The rules below hold for every step that sends money out. The worker checks them at the step, just before anything is sent, so they hold however the run was started: the app, the run API, an API key, a chat, a schedule, a webhook, another workflow.
 
 **Taskiem's own workflows.** Pay one person, Buy a bill, Pay bills from linked suppliers, Pay riders, Withdraw to my bank and Send my money to my bank are made and kept by Taskiem for the business. They pay as their own screens confirm (a passkey, a PIN or a fingerprint, within the payer's limit). Nobody edits them: saving a version, publishing, promoting, undeploying and Git sync are refused, and so is starting one by hand or from another workflow. Before each start Taskiem compares the deployed version with the one it wrote; if they differ it makes the workflow again from its template, or refuses.
 
@@ -231,14 +237,34 @@ A step **sends money out** when it pays a bank account, a wallet, a phone, a bil
 
 | Rule | What it means |
 | --- | --- |
-| An owner publishes it, with a passkey | `POST /v1/workflows/{id}/versions/{v}/publish` answers `403` with `code: owner_publishes`. For an owner it also carries `step_up: required`, `operation: workflow.publish` and a `target`; ask for a passkey challenge for that operation and target (`POST /v1/me/step-up/options`) and send the publish again with `passkey`. The target names the version and its digest, so the passkey confirms that definition only. An authenticator code is not enough. An API key cannot publish it. Anyone who may edit can still save it as a draft. With four-eyes, anyone who may publish can ask; the owner who approves the request gives the passkey. Publishing from a chat, from Git or from a partner's package is refused for such a version |
+| An owner publishes it, with a passkey | `POST /v1/workflows/{id}/versions/{v}/publish` answers `403` with `code: owner_publishes`. For an owner it also carries `step_up: required`, `operation: workflow.publish` and a `target`; ask for a passkey challenge for that operation and target (`POST /v1/me/step-up/options`) and send the publish again with `passkey`. The target names the version and its digest, so the passkey confirms that definition only. An authenticator code is not enough. An API key cannot publish it. Anyone who may edit can still save it as a draft. With four-eyes, anyone who may publish can ask; the owner who approves the request gives the passkey. Publishing from a chat, from Git, from a partner's package or by accepting an AI repair is refused for such a version |
 | An approval comes before the paying step | The step needs an approval step (in its `needs`, or in the `needs` of a step it needs, or around it). Publishing answers `422` with a problem on the step when there is none |
-| The approval shows what is paid | The approval's `subject` carries the amount and where the money goes, as the step sends them: for `pay_bank` the amount, the bank code and the account number; for `pay_wallet` the amount and the wallet; for `pay_mobile_money` the amount and the phone; for `pay_bill` the amount, the biller and the customer; for `refund` the payment (and the amount, when part is refunded); for a list, each row's. An amount in kobo may be shown in naira. For a connector's own paying action, every value the run gives the step is shown. If the approvers were not shown one of them, the step fails and nothing is sent |
+| The approval shows what is paid | The approval's `subject` carries the amount and where the money goes, as the step sends them: for `pay_bank` the amount, the bank code and the account number; for `pay_wallet` the amount and the wallet; for `pay_mobile_money` the amount and the phone; for `pay_bill` the amount, the biller and the customer; for `refund` the payment (and the amount, when part is refunded); for a list, each row's. An amount in kobo may be shown in naira. For a connector's own paying action, every value the run gives the step is shown; for an `http` step, every value the run gives its request (never a secret). If the approvers were not shown one of them, the step fails and nothing is sent |
 | It is approved with a passkey | Every approval a paying step waits behind takes a passkey, whatever its policy says |
-| By an owner, or someone who may pay that much | The approver is an owner, or holds `money.pay` with a limit for one payment (Payments → Limits) at or above the amount. Where Taskiem cannot read the amount (a connector's own action, a list), only an owner's approval counts |
+| By an owner, or someone who may pay that much | The approver is an owner, or holds `money.pay` with a limit for one payment (Payments → Limits) at or above the amount. Where Taskiem cannot read the amount (a connector's own action, an `http` or `container` step, a list), only an owner's approval counts |
 | Not from the Taskiem wallet | Only Taskiem's own workflows pay from the business's Taskiem wallet. Pay from an account of your own, or use Pay |
 
 A paying step that is refused fails with the reason in the run, and nothing is sent. A schedule or a webhook can start such a workflow; the run then waits at its approval.
+
+**In the run, the address is read again.** An `http` step's address is checked as it is called, once its expressions and secrets are worked out. If it is a payment provider's, the step is sent only behind an approval, as above; a request another host sends on to a payment provider is not followed there. So a version published before these rules, or an address known only in the run, is held to them all the same. An address that turns out to be no payment provider's is called without an approval.
+
+### Steps that send a key outward
+
+A step **sends a key outward** when it carries one of the business's secrets or connections to an outside service that is not a payment provider, and writes there:
+
+- an `http` step that writes with a secret or a connection, anywhere in the request (its headers, its address, its body);
+- a `container` step given a secret, or let out to any outside host;
+- an action that writes of a connector Taskiem did not make that an owner marked as moving no money.
+
+**An owner publishes it, with a passkey**, exactly as a workflow that pays is published (the first row above; the refusal carries `why: key_out`, where a workflow that pays carries `why: money_out`). It needs no approval step, and runs with no approval. An `http` step that only reads, or one that writes with no secret, is anyone's to publish who may publish; so are the actions of Taskiem's own connectors that are not payments.
+
+A version published before this rule stays published. It is asked for an owner's passkey the next time a version of the workflow is published.
+
+### Connectors Taskiem did not make
+
+What a connector Taskiem did not make does when it writes is its author's to say, so each of its writes waits for an approval as a payment does. An owner who knows the connector moves no money says so under **Connections → Your connectors → Moves no money** (`PUT /v1/connectors/{id}/no-money` with `{"marked": true}`), with a passkey: without one the answer is `403` with `code: owner_marks`, `step_up: required`, `operation: connector.no_money` and the `target` to ask a passkey challenge for. Taking the mark off takes a passkey too. Both are in the audit log (`connector.no_money.mark`, `connector.no_money.unmark`).
+
+The mark is for the connector as it was: the hosts it may reach and its actions that write. A new version with another host or another write is not the one marked (`holds: false` in `GET /v1/connectors/{id}/no-money`), and its writes wait for an approval again until an owner marks it again. A connector that may reach a payment provider, or any host a connection names, is never marked (`409`, `code: reaches_payment`).
 
 **Starting by hand.** `POST /v1/workflows/{id}/runs` and a chat's `run` start a workflow whose trigger is `manual` or `schedule`. One that starts on a webhook, an event, a form or a message is not started with a body written by hand (`403`). An owner may still try it, and so may someone who may publish, in `dev` only. A [tool](tools.md) that asks before it runs is started as the tool, where a person answers, not on the run API.
 

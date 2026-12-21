@@ -97,6 +97,8 @@ Cancelling a run, or losing a `parallel` race, stops a running container step wi
            "network": "egress", "hosts": ["api.example.com"]}
 ```
 
+A step given a secret, or let out to any host, sends a key outward: an owner publishes the workflow, with a passkey. One let out to a payment provider may pay: it also needs an approval before it, given with a passkey on each run ([workflows that pay](governance.md#workflows-that-pay)). Name only the hosts the program needs.
+
 ## Security model
 
 The container sandbox is trust boundary B15 in the [threat model](security/threat-model.md). In production (the Kubernetes runner) each attempt is a Pod in a dedicated namespace:
