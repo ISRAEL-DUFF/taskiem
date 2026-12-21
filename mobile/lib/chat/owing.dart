@@ -300,16 +300,21 @@ String? accountChannel(String typed) {
 
 /// Opens Someone paid; [who] already picked from a card or a sheet.
 /// [name] and [amount]: what Taskiem took from the words, to start with.
-Future<void> openSomeonePaid(BuildContext context, Auth auth, {Debtor? who, bool inChat = false, String name = '', String amount = ''}) => showTkSheet<void>(
+/// [now]: the day the due dates are said from (tests set it).
+Future<void> openSomeonePaid(BuildContext context, Auth auth, {Debtor? who, bool inChat = false, String name = '', String amount = '', DateTime Function()? now}) => showTkSheet<void>(
   context,
   (_) => TkAppLook(
-    child: SomeonePaidSheet(auth: auth, who: who, inChat: inChat, name: name, amount: amount),
+    child: SomeonePaidSheet(auth: auth, who: who, inChat: inChat, name: name, amount: amount, now: now),
   ),
 );
 
 class SomeonePaidSheet extends StatefulWidget {
-  const SomeonePaidSheet({super.key, required this.auth, this.who, this.inChat = false, this.name = '', this.amount = ''});
+  const SomeonePaidSheet({super.key, required this.auth, this.who, this.inChat = false, this.name = '', this.amount = '', this.now});
   final Auth auth;
+
+  /// Today, for "due tomorrow" and the like (tests set it); the phone's
+  /// clock when null.
+  final DateTime Function()? now;
   final Debtor? who;
   final String name;
   final String amount;
@@ -464,7 +469,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = DateTime.now();
+    final now = widget.now?.call() ?? DateTime.now();
     final who = _who;
     final kobo = _kobo;
     final p = _plan != null && who != null && _plan!.customerId == who.customerId && _plan!.amountKobo == kobo ? _plan : null;
