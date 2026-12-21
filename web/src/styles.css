@@ -179,6 +179,14 @@ table:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .brand-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .brand-name strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-name span { font-size: 12px; color: var(--nav-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In the menu the business's name and the person's take the width there is
+   and wrap to a second line before they are cut: "Glow Naija Store" whole. */
+.nav .brand-name { flex: 1 1 auto; }
+.nav .brand-name strong, .nav .brand-name .switcher .switcher-name, .nav .who a {
+  white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.nav .brand-name .switcher { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; text-align: left; line-height: 1.25; }
+.nav .who a { line-height: 1.3; }
 .brand-mark {
   width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
   background: var(--accent); color: var(--accent-text); font-size: 13px; font-weight: 600;
