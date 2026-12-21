@@ -48,8 +48,11 @@ func TestStorefrontBookings(t *testing.T) {
 	} {
 		owner.must(400, "PUT", "/v1/storefront/bookings", bad)
 	}
+	// A day off, given twice (kept once): ten days ahead, never the day the
+	// bookings below are made on (three days ahead), whatever today is.
+	dayOff := time.Now().In(storefront.Lagos).AddDate(0, 0, 10).Format(time.DateOnly)
 	sf := owner.must(200, "PUT", "/v1/storefront/bookings", map[string]any{"services_table": table, "services_columns": cols,
-		"availability": map[string]any{"days": every, "off": []any{"2026-12-25", "2026-12-25"}, "cutoff_minutes": 60}})
+		"availability": map[string]any{"days": every, "off": []any{dayOff, dayOff}, "cutoff_minutes": 60}})
 	if sf["services_table"] != table || sf["availability"].(map[string]any)["cutoff_minutes"] != float64(60) || len(sf["availability"].(map[string]any)["off"].([]any)) != 1 {
 		t.Fatalf("%v", sf)
 	}
@@ -128,6 +131,11 @@ func TestStorefrontBookings(t *testing.T) {
 	times := owner.must(200, "GET", "/v1/storefront/bookings/"+first+"/times?day="+day.Format(time.DateOnly), nil)
 	if times["day"] != day.Format(time.DateOnly) || len(times["days"].([]any)) == 0 {
 		t.Fatalf("times: %v", times)
+	}
+	for _, d := range times["days"].([]any) {
+		if d == dayOff {
+			t.Fatalf("the day off offered: %v", times["days"])
+		}
 	}
 	for _, x := range times["times"].([]any) {
 		at, _ := time.Parse(time.RFC3339, x.(string))
