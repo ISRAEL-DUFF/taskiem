@@ -290,6 +290,11 @@ func codeSession(p *Principal) bool { return p.AuthMethod == "phone" || p.AuthMe
 type proofState struct {
 	needed, unprovable, deviceProved bool
 	ways                             secondProofWays
+	// code: the session was made by a code, on a device with no second
+	// proof. Such a session does not enter a business where its person
+	// has an authenticator app until it gives that app's code
+	// (authenticatorLocks), whatever other ways the person has.
+	code bool
 }
 
 func (s *Server) proofStateOf(r *http.Request, p *Principal) (proofState, error) {
@@ -306,15 +311,51 @@ func (s *Server) proofStateOf(r *http.Request, p *Principal) (proofState, error)
 		}
 	}
 	if codeSession(p) && !st.deviceProved {
+		st.code = true
 		st.needed, st.unprovable = ways.any(), !ways.any()
 	}
 	return st, nil
 }
 
+// authenticatorLocks reports whether the session must give a code from
+// the person's authenticator app before it enters tenant: a session made
+// by a code to their phone or chat, on a device with no second proof, and
+// they have an authenticator there. The code to the phone proves only
+// that someone holds the number today; the authenticator is a second
+// proof the person can give in that business, so they are not let in as
+// someone with none to give is.
+func (s *Server) authenticatorLocks(ctx context.Context, user, tenant uuid.UUID, proof proofState) (bool, error) {
+	if !proof.code {
+		return false, nil
+	}
+	return s.authenticatorIn(ctx, user, tenant)
+}
+
+// authenticatorIn is whether the person has a confirmed authenticator app
+// in a business they belong to.
+func (s *Server) authenticatorIn(ctx context.Context, user, tenant uuid.UUID) (bool, error) {
+	var has bool
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM member_mfa f WHERE f.tenant_id = $1 AND f.user_id = $2 AND f.totp_confirmed_at IS NOT NULL)
+			AND EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = $1 AND m.user_id = $2)`, tenant, user).Scan(&has)
+	})
+	return has, err
+}
+
 // secondProofRequiredOut is the 401 that asks for a second proof first.
-func secondProofRequiredOut(w http.ResponseWriter, ways secondProofWays) {
-	writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "this is a new device: prove it is you another way first (a passkey, a link to your email or your password)",
-		"second_proof_required": true, "ways": ways})
+// totp: the business being entered takes a code from the person's
+// authenticator app, given with the switch ({tenant_id, totp}).
+func secondProofRequiredOut(w http.ResponseWriter, ways secondProofWays, totp bool) {
+	out := map[string]any{"error": "this is a new device: prove it is you another way first (a passkey, a link to your email or your password)",
+		"second_proof_required": true, "ways": ways}
+	if totp {
+		out["error"] = "this is a new device: enter a code from your authenticator app for this business first"
+		if ways.any() {
+			out["error"] = "this is a new device: prove it is you another way first (a code from your authenticator app for this business, a passkey, a link to your email or your password)"
+		}
+		out["totp"] = true
+	}
+	writeJSON(w, http.StatusUnauthorized, out)
 }
 
 // refuseUnproved answers 401 second_proof_required, and reports true, for
@@ -336,7 +377,7 @@ func (s *Server) refuseUnproved(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	if st.needed {
-		secondProofRequiredOut(w, st.ways)
+		secondProofRequiredOut(w, st.ways, false)
 		return true
 	}
 	return false
@@ -372,6 +413,11 @@ func (s *Server) businessLock(ctx context.Context, p *Principal, tenant uuid.UUI
 	if proof.needed {
 		return "second_proof_required", nil
 	}
+	// No other second proof to give, yet an authenticator app in this
+	// business: its code is asked before the session enters.
+	if held, err := s.authenticatorLocks(ctx, p.UserID, tenant, proof); err != nil || held {
+		return "second_proof_required", err
+	}
 	return "", nil
 }
 
@@ -394,6 +440,14 @@ func (s *Server) businessesWithLocks(r *http.Request, p *Principal, proof proofS
 			}
 			if lock != "" {
 				b["locked"], b["lock"] = true, lock
+			}
+			if lock == "second_proof_required" {
+				// Its authenticator's code opens it, given with the switch.
+				if totp, err := s.authenticatorLocks(r.Context(), p.UserID, t.ID, proof); err != nil {
+					return nil, err
+				} else if totp {
+					b["totp"] = true
+				}
 			}
 		}
 		out = append(out, b)
@@ -480,7 +534,13 @@ func (s *Server) enterJoined(w http.ResponseWriter, r *http.Request, p *Principa
 	if lock == "second_proof_required" {
 		// Joined, but entered only once this device is proved: the person
 		// proves it, then switches (§5.4).
-		return map[string]any{"sign_in": lock, "ways": proof.ways}, nil
+		out := map[string]any{"sign_in": lock, "ways": proof.ways}
+		if totp, err := s.authenticatorLocks(ctx, p.UserID, tenant, proof); err != nil {
+			return nil, err
+		} else if totp {
+			out["totp"] = true
+		}
+		return out, nil
 	}
 	if lock != "" {
 		return map[string]any{"sign_in": lock}, nil

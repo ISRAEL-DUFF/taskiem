@@ -31056,7 +31056,10 @@ paths:
         Before moving into a business: 401 `sso_required` when that business signs in with single sign-on; 401
         `passkey_required` when the person is held to their passkey there and this session did not sign in with it; 401
         `second_proof_required` (with `ways`) when this session signed in by a code to the phone on a device with no
-        second proof, and the person has one to give (a person with none is let in, and it is audited); 409 when this
+        second proof, and the person has one to give (a person with none is let in, and it is audited). An authenticator
+        app in that business is one: the 401 then carries `totp: true`, and the switch asked again with `totp` (a code
+        from the app for that business) lets the session in and proves the device; a wrong code is 403 `totp_wrong`.
+        409 when this
         session signed in with single sign-on (it vouches for one business only: sign in to the other), or is on its own
         side already. Audited as `auth.switch`. An API key is refused (403): it belongs to one business.'
       security:
@@ -31079,6 +31082,10 @@ paths:
                 personal:
                   type: boolean
                   description: True for the person's own side (with no tenant_id).
+                totp:
+                  type: string
+                  description: A code from the person's authenticator app for the business being entered, when the 401
+                    asked for it (with `totp` true).
       responses:
         '200':
           description: Switched
@@ -43773,6 +43780,9 @@ paths:
       tags:
       - Account
       summary: Take a role from a member
+      description: The last owner keeps theirs. Taking one's own role asks a proof that it is the person, as FactorProof
+        describes (a passkey assertion is for `account.reauth` and `member.leave/{role}`); 403 with `reauth` without it.
+        Taking someone else's needs no body.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -43794,6 +43804,11 @@ paths:
         schema:
           type: string
         description: Role name
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FactorProof'
       responses:
         '204':
           $ref: '#/components/responses/NoContent'
@@ -55524,6 +55539,13 @@ components:
             or a chat, wait for it.'
         ways:
           $ref: '#/components/schemas/SecondProofWays'
+        totp:
+          type: boolean
+          description: With `second_proof_required` from POST /v1/me/switch, the business being entered takes a code from
+            the person's authenticator app, sent with the switch as `totp`.
+        totp_wrong:
+          type: boolean
+          description: A 403 from POST /v1/me/switch for an authenticator code that is not right, or was already used.
         tries_left:
           type: integer
           description: A wrong PIN (401, paying or approving) leaves this many tries before the lock.
@@ -56799,6 +56821,10 @@ components:
           type: [string, 'null']
           enum: [sso_required, passkey_required, second_proof_required, null]
           description: What this session must do first to enter it.
+        totp:
+          type: boolean
+          description: With `second_proof_required`, a code from the person's authenticator app for this business opens
+            it (POST /v1/me/switch with `totp`).
     DeviceProved:
       type: object
       required: [device_proved]
@@ -61262,6 +61288,10 @@ components:
             a personal session stays on the person''s own side.'
         ways:
           $ref: '#/components/schemas/SecondProofWays'
+        totp:
+          type: boolean
+          description: With `second_proof_required`, the organisation takes a code from the person's authenticator app
+            there, sent with the switch (POST /v1/me/switch with `totp`).
       additionalProperties: false
     EmailVerifyRequest:
       type: object

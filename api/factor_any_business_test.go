@@ -35,13 +35,14 @@ func TestAuthenticatorInAnyBusinessRefusesRecentSignInAsProof(t *testing.T) {
 	enrol(t, into(you, acme))
 
 	// Someone else now holds her number. A code signs them in.
+	// Acme, where her authenticator is, asks for its code first
+	// (TestCodeSessionGivesTheAuthenticatorCodeToEnterItsBusiness).
 	thief, _ := phoneIn(t, w, sms, number, nil)
-	inAcme := into(thief, acme)
-	if st, body := inAcme.do("POST", "/v1/me/passkeys/options", nil); st != 403 || toJSON(body["reauth"]) != `["totp"]` {
-		t.Fatalf("adding a passkey from Acme: %d %v", st, body)
+	if st, body := thief.do("POST", "/v1/me/switch", map[string]any{"tenant_id": acme}); st != 401 || body["totp"] != true {
+		t.Fatalf("entering Acme by a code alone: %d %v", st, body)
 	}
 	// They start a workspace of their own, and ask from there.
-	started := inAcme.must(201, "POST", "/v1/me/start", map[string]any{"kind": "workflows"})
+	started := thief.must(201, "POST", "/v1/me/start", map[string]any{"kind": "workflows"})
 	hop := &client{t: t, base: w.base, token: started["token"].(string)}
 	elsewhere := func(what, method, path string, body any) {
 		t.Helper()
@@ -63,10 +64,11 @@ func TestAuthenticatorInAnyBusinessRefusesRecentSignInAsProof(t *testing.T) {
 		t.Fatalf("a passkey was added: %v", got)
 	}
 
-	// Someone removed from the business where their authenticator was is a
-	// person with no factor again: they could not use it anywhere.
+	// Removed from the business where the authenticator was, they are not
+	// a person with no factor yet: it counts for 180 days more
+	// (TestAuthenticatorCountsAfterLeavingItsBusiness).
 	if _, err := w.env.DB.Admin.Exec(ctx, `DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2`, acme, made["user_id"]); err != nil {
 		t.Fatal(err)
 	}
-	hop.must(200, "POST", "/v1/me/passkeys/options", nil)
+	elsewhere("adding a passkey after leaving", "POST", "/v1/me/passkeys/options", nil)
 }

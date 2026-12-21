@@ -590,6 +590,8 @@ func approvalRole(ctx context.Context, tx pgx.Tx, role string) (bool, error) {
 }
 
 // revokeRole takes one role from a member. The last owner keeps theirs.
+// Taking one's own asks a proof first ({password?, totp?, passkey?}; 403
+// reauth).
 func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 	user, err := uuid.Parse(chi.URLParam(r, "user"))
 	if err != nil {
@@ -598,6 +600,22 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 	}
 	role := chi.URLParam(r, "role")
 	p := principalFrom(r.Context())
+	// Giving up one's own role is asked of the person, not only of their
+	// session: whoever took a session (or holds their number) would
+	// otherwise take them out of the business where their authenticator
+	// is kept. The proof is as for changing a factor (proveFactor): a
+	// fresh passkey assertion, authenticator code or password in the
+	// body, or, with none of those, a sign-in moments ago.
+	if user == p.UserID && p.KeyID == uuid.Nil {
+		var proof factorProof
+		if err := decodeOptional(r, &proof); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !s.proveFactor(w, r, proof, "member.leave/"+role) {
+			return
+		}
+	}
 	err = s.tx(r, func(tx pgx.Tx) error {
 		if err := mayTakeRoles(r.Context(), tx, p, user, []string{role}); err != nil {
 			return err

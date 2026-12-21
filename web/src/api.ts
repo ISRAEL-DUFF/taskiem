@@ -365,6 +365,9 @@ export interface Business {
   current?: boolean;
   locked?: boolean;
   lock?: Lock | null;
+  /** With second_proof_required: a code from the person's authenticator
+   * app for this business opens it (sent with the switch). */
+  totp?: boolean;
 }
 
 export interface Me {
@@ -452,6 +455,8 @@ export interface InvitationAccepted {
   personal?: boolean;
   sign_in?: Lock | "session_ended";
   ways?: ProofWays;
+  /** The business takes a code from the person's authenticator app. */
+  totp?: boolean;
 }
 
 export interface WorkflowSummary {

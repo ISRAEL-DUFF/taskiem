@@ -45,7 +45,8 @@ func TestCustomRoles(t *testing.T) {
 	owner.must(409, "DELETE", "/v1/roles/treasury_ops", nil)
 	owner.must(204, "DELETE", "/v1/members/"+memberID(t, owner, "tre@acme.test")+"/roles/treasury_ops", nil)
 	owner.must(204, "DELETE", "/v1/roles/treasury_ops", nil)
-	owner.must(409, "DELETE", "/v1/members/"+memberID(t, owner, "owner@acme.test")+"/roles/owner", nil)
+	owner.must(403, "DELETE", "/v1/members/"+memberID(t, owner, "owner@acme.test")+"/roles/owner", nil) // one's own asks a proof
+	owner.must(409, "DELETE", "/v1/members/"+memberID(t, owner, "owner@acme.test")+"/roles/owner", map[string]any{"password": testPassword})
 	if st, _ := tre.do("GET", "/v1/me", nil); st != 401 {
 		t.Errorf("a member with no roles left still signed in: %d", st)
 	}

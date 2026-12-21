@@ -245,7 +245,8 @@ func TestAccessOwnersRemovingEachOtherLeaveOne(t *testing.T) {
 	if st, out := b.do("POST", "/v1/staff/"+aID+"/remove", nil); st == 204 {
 		t.Fatalf("the last owner was removed: %v", out)
 	}
-	if st, out := a.do("DELETE", "/v1/members/"+aID+"/roles/owner", nil); st != 409 {
+	// (Giving up one's own role asks a proof first.)
+	if st, out := a.do("DELETE", "/v1/members/"+aID+"/roles/owner", map[string]any{"password": testPassword}); st != 409 {
 		t.Fatalf("the last owner gave up owner: %d %v", st, out)
 	}
 }

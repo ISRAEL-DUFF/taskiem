@@ -1,11 +1,21 @@
 import { useState } from "react";
-import { del, get, post, put } from "../api";
+import { del, get, post, put, type Me } from "../api";
 import { useAuth } from "../auth";
 import { proof } from "../passkeys";
 import { AgentVisits } from "./AgentVisits";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row, PasswordInput } from "../ui";
 import { Icon } from "../icons";
 import { roleLabel, roleName, type ApproverRole } from "../forms/RolePicker";
+
+/** Giving up a role of your own asks that it is you: your passkey, else
+ * a code from your authenticator app or your password. Nothing for
+ * someone else's role. */
+async function ownRoleProof(me: Me | null | undefined, user: string, role: string) {
+  if (!me?.user || me.user.id !== user) return undefined;
+  const f = me.factors;
+  const typed = f?.passkey ? "" : f?.totp ? prompt("To give up your own role, enter a code from your authenticator app.") : f?.password ? prompt("To give up your own role, enter your password.") : "";
+  return proof(f, typed ?? "", `member.leave/${role}`);
+}
 
 interface Permission {
   name: string;
@@ -89,7 +99,7 @@ function PendingInvitations({ refresh }: { refresh: unknown }) {
 }
 
 export function Members() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const members = useLoad(() => get<{ members: Member[] }>("/v1/members"), []);
   const keys = useLoad(() => get<{ api_keys: Key[] }>("/v1/api-keys"), []);
   const roles = useRoles();
@@ -127,7 +137,7 @@ export function Members() {
                     className="chip-x"
                     aria-label={`Take ${r} from ${m.email}`}
                     title={`Take ${r} from ${m.email}`}
-                    onClick={() => confirm(`Take ${r} from ${m.email}?`) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`), members.reload(), roles.reload()), "Role removed")}
+                    onClick={() => confirm(`Take ${r} from ${m.email}?`) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`, await ownRoleProof(me, m.user_id, r)), members.reload(), roles.reload()), "Role removed")}
                   >
                     ×
                   </button>

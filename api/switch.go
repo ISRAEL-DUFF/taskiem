@@ -49,8 +49,11 @@ func (s *Server) listBusinesses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"businesses": out, "personal": p.Personal})
 }
 
-// switchBusiness is POST /v1/me/switch ({tenant_id}): this session ends and
-// one in that business takes its place, answered as signing in is.
+// switchBusiness is POST /v1/me/switch ({tenant_id, totp?}): this session
+// ends and one in that business takes its place, answered as signing in
+// is. A session made by a code on a device with no second proof gives the
+// code of the person's authenticator app in that business, where they
+// have one (401 second_proof_required with totp: true asks for it).
 // {tenant_id: null} goes to the person's own side
 // (docs/spec/taskiem-for-everyone.md §5.4).
 func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +68,10 @@ func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 		// Personal asks for the person's own side, as tenant_id null does,
 		// for clients that leave out what is null.
 		Personal bool `json:"personal"`
+		// TOTP is a code from the person's authenticator app for the
+		// business being entered: asked of a session made by a code to
+		// their phone on a device with no second proof.
+		TOTP string `json:"totp"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -126,6 +133,7 @@ func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	byTOTP := false
 	switch lock {
 	case "sso_required":
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": errSSORequired.Error(), "sso_required": true})
@@ -134,8 +142,32 @@ func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 		passkeyRequiredOut(w)
 		return
 	case "second_proof_required":
-		secondProofRequiredOut(w, proof.ways)
-		return
+		// An authenticator app in that business is a second proof the
+		// person can give there: its code, with the switch, lets the
+		// session in and proves the device.
+		totp, err := s.authenticatorLocks(ctx, p.UserID, *target, proof)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		code := strings.TrimSpace(req.TOTP)
+		if !totp || code == "" {
+			secondProofRequiredOut(w, proof.ways, totp)
+			return
+		}
+		ok, err := s.verifyTOTP(ctx, *target, p.UserID, code)
+		if err != nil || !ok {
+			s.totpRefused(w, r, err, map[string]any{"error": "that authenticator code is not right, or was already used", "second_proof_required": true, "ways": proof.ways, "totp": true, "totp_wrong": true})
+			return
+		}
+		byTOTP = true
+		if key := s.sessionDeviceKey(r, p); key != nil {
+			if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_device_prove($1, $2, 'totp')`, p.UserID, key); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			_ = s.auditEverywhere(ctx, p.UserID, "auth.second_proof", map[string]any{"how": "totp", "ip": clientIP(r)})
+		}
 	}
 	next := newToken()
 	var moved bool
@@ -152,7 +184,10 @@ func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 		from = p.TenantID.String()
 	}
 	detail := map[string]any{"from": from, "ip": clientIP(r)}
-	if proof.unprovable {
+	switch {
+	case byTOTP:
+		detail["second_proof"] = "totp"
+	case proof.unprovable:
 		// Signed in by a code to the phone on a new device, with no second
 		// proof to give: let in, so no one is locked out of their own
 		// business, and recorded where its owners can see it.

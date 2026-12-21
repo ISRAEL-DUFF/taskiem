@@ -730,10 +730,12 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 // authenticator app in another business of theirs: what they ask is done
 // from that business, with its code. A sign-in moments ago is not taken
 // instead, or whoever holds their number would start a workspace and add
-// a passkey of their own from it.
+// a passkey of their own from it. The authenticator counts for 180 days
+// after the person leaves its business too (01613), or the same holder
+// would take them out of it first.
 func totpElsewhereOut(w http.ResponseWriter) {
 	writeJSON(w, http.StatusForbidden, map[string]any{
-		"error":          "you have an authenticator app in another of your businesses: switch to that business and do this there, with a code from the app",
+		"error":          "you have an authenticator app in another of your businesses, or had one in a business you left less than 180 days ago: switch to that business and do this there, with a code from the app",
 		"reauth":         []string{"totp"},
 		"totp_elsewhere": true})
 }

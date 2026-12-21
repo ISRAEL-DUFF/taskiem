@@ -279,6 +279,7 @@ function YouHome() {
             business: joining.business,
             lock: joining.lock,
             ways: joining.accepted.ways ?? me?.second_proof?.ways ?? { passkey: false, email: false, password: false },
+            totp: joining.accepted.totp,
           }}
           dest="/"
           onClose={() => setJoining(null)}

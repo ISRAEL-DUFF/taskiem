@@ -30,6 +30,8 @@ interface Asked {
   business: Business;
   lock: Lock;
   ways: ProofWays;
+  /** The business takes a code from the person's authenticator app. */
+  totp?: boolean;
 }
 
 /** Signs in with a passkey straight into the business (a business that
@@ -54,7 +56,7 @@ export function useSwitch(dest?: string) {
         const lock = e instanceof ApiError ? switchStep(e.body) : null;
         if (to !== "you" && lock) {
           const ways = (e as ApiError).body.ways as ProofWays | undefined;
-          setAsked({ business: to, lock, ways: ways ?? me?.second_proof?.ways ?? { passkey: false, email: false, password: false } });
+          setAsked({ business: to, lock, ways: ways ?? me?.second_proof?.ways ?? { passkey: false, email: false, password: false }, totp: (e as ApiError).body.totp === true });
           return;
         }
         throw e;
@@ -165,10 +167,10 @@ export function Switcher({ onStart, testid = "switcher" }: { onStart?: () => voi
 /** What a business asks for before it opens, as a sheet; [dest] is where
  * to go once it has. */
 export function SwitchStep({ asked, onClose, dest }: { asked: Asked; onClose: () => void; dest?: string }) {
-  const { business, lock, ways } = asked;
+  const { business, lock, ways, totp } = asked;
   if (lock === "sso_required") return <SSOStep business={business} onClose={onClose} dest={dest} />;
   if (lock === "passkey_required") return <PasskeyStep business={business} onClose={onClose} dest={dest} />;
-  return <ProofStep business={business} ways={ways} onClose={onClose} dest={dest} />;
+  return <ProofStep business={business} ways={ways} totp={totp} onClose={onClose} dest={dest} />;
 }
 
 function SSOStep({ business, onClose, dest }: { business: Business; onClose: () => void; dest?: string }) {
@@ -246,18 +248,23 @@ function PasskeyStep({ business, onClose, dest }: { business: Business; onClose:
 export function ProofStep({
   business,
   ways,
+  totp,
   onClose,
   onProved,
   dest,
 }: {
   business?: Business;
   ways: ProofWays;
+  /** The business takes a code from the person's authenticator app,
+   * sent with the switch. */
+  totp?: boolean;
   onClose: () => void;
   onProved?: () => void | Promise<void>;
   dest?: string;
 }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const act = useAction();
   const done = useRef(false);
   const proved = async () => {
@@ -295,7 +302,8 @@ export function ProofStep({
   const what = business ? `Before ${business.name} opens` : "First";
   // A passkey this browser cannot use is no way here.
   const passkey = ways.passkey && passkeysSupported();
-  const none = !passkey && !ways.email && !ways.password;
+  const byCode = !!totp && !!business;
+  const none = !passkey && !ways.email && !ways.password && !byCode;
   return (
     <Modal title="Prove it's you" onClose={onClose}>
       <div data-testid="second-proof">
@@ -309,6 +317,30 @@ export function ProofStep({
               ? "Your passkey can't be used in this browser. Sign in on your old phone, or on a device with your passkey, and add an email or a password there."
               : "You have no other way to prove it's you on this device. Sign in on your old phone and add a way there: an email, a password or a passkey."}
           </p>
+        )}
+        {byCode && business && (
+          <form
+            data-testid="proof-totp"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act.run(async () => {
+                try {
+                  await post("/v1/me/switch", { tenant_id: business.id, totp: code });
+                } catch (err) {
+                  if (err instanceof ApiError && err.body.totp_wrong) throw new Error("That code is not right, or was already used. Wait for the next one and try again.", { cause: err });
+                  throw err;
+                }
+                arrive(business, dest);
+              }, false);
+            }}
+          >
+            <Field label={`Code from your authenticator app for ${business.name}`}>
+              <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required />
+            </Field>
+            <button type="submit" className="primary" disabled={act.busy || code.length !== 6}>
+              Open {business.name}
+            </button>
+          </form>
         )}
         {passkey && (
           <p>

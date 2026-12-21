@@ -377,6 +377,16 @@ func (s *Server) chatSigninFinish(w http.ResponseWriter, r *http.Request, user u
 				s.chatSigninPersonal(w, r, user, channel, how, bearer, ways)
 				return
 			}
+			// An authenticator app in the business is a second proof they
+			// can give there: their own side first, then the switch asks
+			// for its code (personal.go).
+			if totp, err := s.authenticatorIn(ctx, user, want); err != nil {
+				s.fail(w, r, err)
+				return
+			} else if totp {
+				s.chatSigninPersonal(w, r, user, channel, how, bearer, ways)
+				return
+			}
 			noneProof = true
 		}
 	}
