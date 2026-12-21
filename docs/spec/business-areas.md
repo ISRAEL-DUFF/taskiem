@@ -79,7 +79,7 @@ The rule: **permission and area must both pass.** A permission alone no longer o
 ## 6. Web app
 
 - Read `areas` from `/me` into one helper, `lib/areas.ts` with `areaOn(me.areas, key)`, modelled on `lib/schools.ts` and tested the same way.
-- **Sidebar and phone tab bar** (`App.tsx`): each item's visibility becomes `can(perm) && areaOn(...)`. Orders, Storefront, Money, Bills and Invoices go behind their areas; the phone tab bar's four slots fill from what is on (a business with nothing on sees Home, Workflows, Activity).
+- **Sidebar and phone tab bar** (`App.tsx`): each item's visibility becomes `can(perm) && areaOn(...)`. Orders, Storefront, Money, Bills and Invoices go behind their areas; the phone tab bar's four slots fill from what is on (a business with nothing on sees Home, Workflows, Activity). The sidebar is in groups by area (Selling, E-commerce, Schools, Money, Team, Build, Settings; `lib/navGroups.ts`, described in [the screens guide](../brand/screens.md)), and a group whose items are all hidden or off has no heading.
 - **Routes:** a guard component sends someone who types an off area's URL to Settings, with the plain sentence, instead of a page of 404 errors.
 - **Home** (`pages/Home.tsx`): load orders, sales and money only when those areas are on; with none on, Home leads with workflows, runs and approvals.
 - **Get started checklist** (`onboarding.tsx`): steps that mention the shop, stock or invoices appear only when their area is on.

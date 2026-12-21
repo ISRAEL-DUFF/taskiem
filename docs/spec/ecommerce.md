@@ -304,7 +304,7 @@ On 7 December 2026 the founder took each recommendation below as the decision ([
 | 8 | May a sales person call someone who left a form half-filled? | **No.** They gave a contact to be sent one message, not to be called. Unchanged from forms that sell |
 | 9 | Orders from other tools (WooCommerce, a Google Form, a spreadsheet) onto the desk? | **Yes, last (E6)**, as a signed webhook in and a file to bring in, so a seller can move without rebuilding their pages first |
 | 10 | What does the area cost? | **In the Growing Business plan, with limits on sales people and agents; the Starter plan with a desk of two.** A founder's call with the pricing in [billing](../billing.md); Sniper's ₦12,000 and ₦15,000 are the figures a buyer will compare |
-| 11 | The name in the app | **E-commerce** in settings; the menu says **Desk**, **Agents** and **Profit**, since those are what people open |
+| 11 | The name in the app | **E-commerce** in settings; the menu says **Desk**, **Agents** and **Profit**, since those are what people open, under their own **E-commerce** heading |
 
 ## 15. Phases
 
