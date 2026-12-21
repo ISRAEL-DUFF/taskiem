@@ -123,16 +123,20 @@ text on anything but the sign.
 node video/assemble.mjs launch --name intro --jobs 4    # out/launch/intro-16x9.mp4 and .srt
 ```
 
-- **16:9** first cut made on 20 December 2026: 1:59, 1920 × 1080, the voice
+- **16:9** first cut made on 20 December 2026 (re-made on 21 December with
+  scene 7's cards in place and the end card's full hold): 1:59, 1920 × 1080, the voice
   over the music at −16 LUFS, the subtitles burned in up to the end card
   (and in `intro-16x9.srt`). A transcription of the finished cut puts
   every key word within 0.05 s of its scene's moment. Renders in about
   15 minutes on four cores (`--keep` reuses the scenes: about 3).
-- **9:16** (1080 × 1920) and **1:1** (1080 × 1080), from the same scenes
+- **9:16** (1080 × 1920) and **1:1** (1080 × 1080), made on 21 December
+  2026, 1:59 each at −16 LUFS, from the same scenes
   (`--size 9x16`, `--size 1x1`): the stills recrop themselves (`--focus`);
   the scenes with floating parts place them for each size (`.portrait …`,
   `.square …` in each scene); in 9:16 the photo, the mark or the words sit
-  above the phone, and the subtitles sit low, under the phone's foot.
+  above the phone, and the subtitles sit low, under the phone's foot. In
+  9:16 the customer walking in (scene 3) falls outside the crop; she is
+  seen looking up at him.
 
 The scenes: stills that move (`.photo`, a kit part) for her day and the
 close; the app's screens in the kit's phone for Taskiem (scenes 8–10), as

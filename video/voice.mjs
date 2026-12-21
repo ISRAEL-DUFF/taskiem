@@ -145,10 +145,11 @@ export async function subtitles(f, voice, size, until, base) {
 export const fontsdir = path.join(path.dirname(here), "mobile", "assets", "fonts");
 
 // The filter that lays the voice (input 1) over the music (input 0): the
-// voice placed at its moment, the music dipping under it and coming back in
+// voice placed at its moment (and padded to the end, so the dipping runs
+// the whole length), the music dipping under it and coming back in
 // the gaps, then the two mixed.
 export const mix = (voice) =>
-  `[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(voice.at * 1000)}:all=1,volume=${voice.gain ?? 1},asplit=2[vo][key];` +
+  `[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(voice.at * 1000)}:all=1,apad,volume=${voice.gain ?? 1},asplit=2[vo][key];` +
   `[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=${voice.music ?? 0.55}[mu];` +
   `[mu][key]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=600:makeup=1[duck];` +
   `[duck][vo]amix=inputs=2:normalize=0:duration=first[mixed]`;
