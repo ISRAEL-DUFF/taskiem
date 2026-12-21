@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 import { PUBLIC, familyLink, familySchool } from "./familyschool";
+import { K as SALES_LINK, salesStandIn } from "./salesfixture";
 
 // Automated accessibility checks (axe: WCAG 2.1 A/AA and best practices)
 // on the console's pages, in the light and the dark theme, plus keyboard
@@ -54,6 +55,13 @@ const PAGES = [
   "/storefront",
   "/storefront/look",
   "/storefront/fronts",
+  "/orders",
+  "/orders/settings",
+  "/orders/settings/places/new",
+  "/orders/settings/staff",
+  "/orders/to-make",
+  "/orders/send-back",
+  "/orders/items/a11y-parfait?name=Parfait",
   "/storefront/orders",
   "/storefront/bookings",
   "/storefront/riders",
@@ -85,6 +93,7 @@ const PAGES = [
   "/money/transactions",
   "/money/transactions?period=all&direction=out",
   "/money/fees",
+  "/money/owed",
   "/payments",
   "/payments/several",
   "/payments/several/list",
@@ -639,7 +648,9 @@ for (const scheme of ["light", "dark"] as const)
           json({
             messages: [
               { id: "m1", mine: false, kind: "text", body: "Hello", read_at: null, created_at: now },
-              { id: "m2", mine: false, kind: "card", body: "Order", card: { type: "order", reference: "MK-1", title: "Order MK-1", line: "1 × Jollof rice", status: "received", total_kobo: 250_000 }, read_at: null, created_at: now },
+              { id: "m2", mine: false, kind: "card", body: "Order", card: { type: "order", reference: "MK-1", title: "Order MK-1", line: "1 × Jollof rice", status: "received", total_kobo: 250_000, order: { stage: "working", name: "Preparing", steps: [{ stage: "awaiting", name: "Accepted", done: true, at: now }, { stage: "working", name: "Preparing", done: true, now: true, at: now }, { stage: "ready", name: "Ready", done: false }, { stage: "on_the_way", name: "On the way", done: false }, { stage: "done", name: "Delivered", done: false }], removed: [{ name: "Parfait", quantity: 1, refund_kobo: 300_000 }], usual_minutes: 40 } }, read_at: null, created_at: now },
+              // An order delivered, to rate (busy-day.md phase 6).
+              { id: "m2r", mine: false, kind: "card", body: "Order", card: { type: "order", reference: "MK-2", title: "Order MK-2", line: "2 × Chapman", status: "completed", total_kobo: 300_000, paid_kobo: 300_000, due_kobo: 0, order: { stage: "done", name: "Delivered", steps: [{ stage: "awaiting", name: "Accepted", done: true }, { stage: "done", name: "Delivered", done: true, now: true }], can_rate: true } }, read_at: null, created_at: now },
               { id: "m3", mine: true, kind: "text", body: "Thank you", read_at: now, created_at: now },
               { id: "m3w", mine: false, kind: "text", body: "Your rice is packed", read_at: now, created_at: now, line: "whatsapp" },
               { id: "m3x", mine: true, kind: "text", body: "I'm on my way", read_at: now, created_at: now, line: "whatsapp" },
@@ -681,6 +692,29 @@ for (const scheme of ["light", "dark"] as const)
       // The number in its last minutes: the warning colour.
       await expect(page.getByTestId("customer-transfer-card").getByTestId("transfer-time")).toHaveText(/^Expires in 2:\d\d$/);
       await check("/you/chats/{id}");
+      expect(found, found.join("\n\n")).toEqual([]);
+    });
+
+// A chat's sales and a sale's page (invoices-and-money-log.md §6.8), the
+// server's sales stood in for (chat-sales.spec.ts goes through the menu).
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [390, 360])
+    test(`a chat's sales and a purchase pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const found: string[] = [];
+      const check = async (where: string) => {
+        const vs = await axe(page);
+        if (vs.length > 0) found.push(describe(where, vs));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+      };
+      await salesStandIn(page);
+      await page.goto(`/chat/link/${SALES_LINK}/sales`);
+      await expect(page.getByTestId("sales-totals")).toContainText("You still owe");
+      await check("/chat/link/{link}/sales");
+      await page.goto(`/chat/link/${SALES_LINK}/sales/p1?side=buyer`);
+      await expect(page.getByTestId("sale-end")).toHaveText("You still owe ₦17,000");
+      await check("/chat/link/{link}/sales/{sale}");
       expect(found, found.join("\n\n")).toEqual([]);
     });
 
@@ -935,6 +969,8 @@ test.describe("on a phone-sized screen", () => {
       "/dashboard",
       "/storefront",
       "/storefront/fronts",
+      "/orders",
+      "/orders/settings",
       "/storefront/orders",
       "/storefront/bookings",
       "/storefront/riders",

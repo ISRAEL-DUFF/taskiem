@@ -252,6 +252,14 @@ type chat struct {
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool
+	// modelTried: the model was given this message before the commands
+	// read it (waUnderstandFirst), and is not asked again; modelCannot is
+	// what it said when it could not help, said if nothing else does.
+	modelTried  bool
+	modelCannot string
+	// waitingWas is what was waiting when this message let it go (a long
+	// message under a card's question), for the model to be told.
+	waitingWas string
 	// typedSeen: the message was looked at as a typed command (chat_typed.go),
 	// once, whatever reads it again; unread: nothing read it as a command.
 	typedSeen, unread bool
@@ -261,6 +269,9 @@ type chat struct {
 	// engine is the understanding engine's reading of a message no command
 	// recognised (chat_engine.go), for the model's answer to stand beside.
 	engine *engineReading
+	// engineText is the words engine was read from (waUnderstandFirst),
+	// so it is read again only for other words.
+	engineText string
 	// ownApp: a voice command said (or sorted) on a business's own
 	// WhatsApp app, read in its own conversation: its rights are capped
 	// as they are on that number (capOwnAppPrincipal).
@@ -801,11 +812,22 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 				return err
 			}
 		}
+		// "my orders": the customer's own orders link (orders_link.go);
+		// the words stay in their thread.
+		if err := s.ordersLinkOwn(ctx, wa, number, in); err != nil {
+			s.Logger.Warn("customer chat: the orders link", "err", err)
+		}
 		if done, err := s.customerInbound(ctx, wa, number, in); done || err != nil {
 			return err
 		}
 	} else if s.WhatsAppPublic != nil {
 		if done, err := s.WhatsAppPublic(ctx, number, in); done || err != nil {
+			return err
+		}
+	}
+	// "my orders" from someone businesses reach here (orders_link.go).
+	if !wa.Own() {
+		if done, err := s.ordersLinkReach(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 			return err
 		}
 	}
@@ -979,7 +1001,14 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waPayrollReports(ctx, c, text); done || err != nil {
 		return err
 	}
+	// Something waiting for Yes or No, answered: the subject is closed, and
+	// what was said before is not given to the model again (chat_window.go).
+	if c.state == stateConfirming && answersConfirm[cmd] {
+		defer s.clearWindow(ctx, c)
+	}
 	if cmd == "cancel" || cmd == "stop" {
+		// Cancelled: the conversation starts afresh for the model too.
+		s.clearWindow(ctx, c)
 		if c.state == stateIdle {
 			return c.say(ctx, s, c.t("wa.nothing_to_cancel"))
 		}
@@ -1123,6 +1152,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	// "tools", "/products": links to the tools on the web (chat_tool_requests.go).
+	// "/invoices", "my invoices": the invoices not paid, in the chat
+	// (chat_invoices_list.go), before the tools' links.
+	if c.state == stateIdle && c.p != nil && s.Invoices != nil && invoicesWords[cmd] && c.p.Can(PermInvoiceRead) && s.chatAreas(ctx, c).On(areas.Money) {
+		return s.waInvoicesShow(ctx, c)
+	}
 	if done, err := s.waToolsCommand(ctx, c, cmd); done || err != nil {
 		return err
 	}
@@ -1256,6 +1290,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		return c.say(ctx, s, c.t("wa.confirm_reminder", "workflow", c.data.Name), confirmButtons(c)...)
 	}
 	if c.state == stateIdle {
+		// The person's own words go to the model first; a command in its
+		// own form is read by the commands below (chat_understand.go).
+		if done, err := s.waUnderstandFirst(ctx, c, text); done || err != nil {
+			return err
+		}
 		// What the business turned off is not a command here: its words pass
 		// on as ordinary chat (docs/spec/business-areas.md).
 		on := s.chatAreas(ctx, c)
@@ -1558,25 +1597,38 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
-	if c.state == stateIdle && !c.understood {
+	if c.state == stateIdle && !c.understood && !c.modelTried {
 		if done, err := s.waUnderstand(ctx, c, text); done || err != nil {
 			return err
 		}
 	}
 	// No model: the engine's action, asking for what the words left out.
-	if c.state == stateIdle && !c.understood {
+	// Not when the model read the message and could not help: its words
+	// are said, never the engine's unsure guess ("How much does Show
+	// owe?").
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
 		if done, err := s.waEngineRest(ctx, c); done || err != nil {
 			return err
 		}
 	}
 	// No model could read it: a topic its words point to, as its menu
 	// (chat-menus.md §8.3).
-	if c.state == stateIdle && !c.understood {
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
 		if t, ok := s.topicByWords(ctx, c, text); ok {
 			return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})
 		}
 	}
 	// In the Taskiem chat, the topics to choose from with the short answer.
+	if c.modelCannot != "" && c.state == stateIdle {
+		// The model's own words for what it could not help with.
+		if c.cards() {
+			if err := c.say(ctx, s, whatsapp.SafeText(c.modelCannot)); err != nil {
+				return err
+			}
+			return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.here_help")})
+		}
+		return c.say(ctx, s, whatsapp.SafeText(c.modelCannot)+"\n\n"+c.t("wa.not_understood_help"))
+	}
 	if c.cards() && c.state == stateIdle {
 		if err := c.say(ctx, s, c.t("wa.not_understood")); err != nil {
 			return err

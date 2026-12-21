@@ -4,7 +4,7 @@
     "api_key": "isw_test_key"
   },
   "input": {
-    "biller_id": "mtn",
+    "biller_id": "BIL108",
     "customer": "08031234567",
     "amount_kobo": 50000,
     "source": "6f1e"
@@ -21,8 +21,16 @@
       },
       "response": {
         "status": 422,
-        "headers": { "X-Request-ID": "req_short" },
-        "body": { "error": { "code": "INSUFFICIENT_FUNDS", "message": "wallet balance is too low", "request_id": "req_short" } }
+        "headers": {
+          "X-Request-ID": "req_short"
+        },
+        "body": {
+          "error": {
+            "code": "INSUFFICIENT_FUNDS",
+            "message": "wallet balance is too low",
+            "request_id": "req_short"
+          }
+        }
       }
     }
   ],

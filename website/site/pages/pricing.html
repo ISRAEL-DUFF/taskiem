@@ -3,7 +3,7 @@
 /* ================= pricing page ================= */
 .pr-hero .hero-bleed{padding-block:128px clamp(150px,14vw,200px)}
 .pr-hero .wrap{text-align:center}
-.pr-hero h1{font-weight:800;font-size:clamp(40px,5.6vw,80px);line-height:1;letter-spacing:-.045em;color:var(--white);text-wrap:balance}
+.pr-hero h1{font-weight:700;font-size:clamp(40px,5.6vw,80px);line-height:1;letter-spacing:-.02em;color:var(--white);text-wrap:balance}
 .pr-hero h1 span{color:var(--lime)}
 .pr-hero .lede{margin:22px auto 0;max-width:46ch;color:rgba(255,255,255,.84);font-size:clamp(17px,1.45vw,20px)}
 .bill{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;margin-top:30px;padding:5px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18)}
@@ -18,13 +18,13 @@
 @keyframes rise{from{opacity:0;transform:translateY(30px)}}
 .plan.feat{background:var(--pine);border-color:var(--pine);color:var(--white);box-shadow:0 40px 80px -40px rgba(13,59,46,.8),0 0 0 1px var(--panel-edge);transform:translateY(-14px)}
 .plan .badge{align-self:flex-start;padding:5px 11px;border-radius:999px;background:var(--lime);color:var(--pine);font-size:12px;font-weight:800}
-.plan h3{font-size:24px;letter-spacing:-.03em;color:var(--head);font-weight:800}
+.plan h3{font-size:24px;letter-spacing:-.02em;color:var(--head);font-weight:700}
 .plan.feat h3{color:var(--white)}
 .psub{font-size:15px;color:var(--body);min-height:2.9em}
 .plan.feat .psub{color:rgba(255,255,255,.8)}
 .price{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
 .price .pre{font-size:15px;color:var(--muted)}
-.price .amt{font-size:clamp(34px,3.4vw,46px);letter-spacing:-.04em;color:var(--head);font-weight:800;display:inline-block}
+.price .amt{font-size:clamp(34px,3.4vw,46px);letter-spacing:-.02em;color:var(--head);font-weight:700;display:inline-block}
 .price .amt.roll{animation:amtroll .5s var(--spring)}
 @keyframes amtroll{0%{transform:translateY(-30%);opacity:0}100%{transform:none;opacity:1}}
 .price .per{font-size:15px;color:var(--muted)}
@@ -39,7 +39,7 @@
 .inc svg{width:12px;height:12px}
 .pfine{margin-top:22px;text-align:center;font-size:15px;color:var(--muted)}
 .cmp{padding-block:clamp(56px,8vw,110px) 0}
-.cmp h2,.faqs h2{font-weight:800;font-size:clamp(30px,3.6vw,48px);letter-spacing:-.04em;color:var(--head)}
+.cmp h2,.faqs h2{font-weight:700;font-size:clamp(30px,3.6vw,48px);letter-spacing:-.02em;color:var(--head)}
 .tbl{margin-top:24px;overflow-x:auto;border-radius:24px;border:1px solid var(--line);background:var(--card)}
 table{width:100%;min-width:640px;border-collapse:collapse;font-size:15px}
 th,td{padding:15px 18px;text-align:left;border-bottom:1px solid var(--line)}
@@ -68,8 +68,8 @@ td.f,th.f{box-shadow:inset 2px 0 0 color-mix(in srgb,var(--acc) 30%,transparent)
 @media (max-width:980px){.plans{grid-template-columns:minmax(0,1fr);max-width:560px;margin-inline:auto}.plan.feat{transform:none}.psub{min-height:0}}
 @media (prefers-reduced-motion: reduce){.plan{animation:none}}
 
-.pr-hero h1{font-size:clamp(34px,4.2vw,60px);letter-spacing:-.035em}
-.cmp h2,.faqs h2{font-size:clamp(26px,2.8vw,38px);font-weight:700;letter-spacing:-.03em}
+.pr-hero h1{font-size:clamp(34px,4.2vw,60px);letter-spacing:-.02em}
+.cmp h2,.faqs h2{font-size:clamp(26px,2.8vw,38px);font-weight:700;letter-spacing:-.02em}
 .plan h3{font-size:21px}.price .amt{font-size:clamp(30px,2.8vw,40px)}
 .faq summary{font-size:16px}
 @media (max-width:560px){.pr-hero h1{font-size:clamp(30px,9vw,40px)}}

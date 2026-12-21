@@ -16,12 +16,34 @@ import (
 // demand from the record, as the caller may see it (masked unless
 // revealed); nothing is kept.
 
-// PDF renders invoice x of business as a PDF.
-func PDF(business string, x Invoice, now time.Time) ([]byte, error) {
+// BankAccount is the business's own bank account, printed on its invoice
+// for its customer to pay into by bank transfer while nothing else takes
+// its invoices' payments (docs/spec/invoice-bank-account.md).
+type BankAccount struct {
+	BankName, AccountNumber, AccountName string
+}
+
+// PDF renders invoice x of business as a PDF. bank, when not nil, is the
+// business's own account, printed under the total while something is due:
+// the caller passes it only when no payments connection or wallet takes
+// the business's invoices.
+func PDF(business string, x Invoice, now time.Time, bank *BankAccount) ([]byte, error) {
 	d, err := pdf.New("Invoice " + x.Number)
 	if err != nil {
 		return nil, err
 	}
+	draw(d, business, x, now, bank)
+	return d.Bytes()
+}
+
+// Draw draws invoice x of business on d's page (A5): a sale's documents
+// in one PDF (engine/sales) start a page for each.
+func Draw(d *pdf.Doc, business string, x Invoice, now time.Time) {
+	draw(d, business, x, now, nil)
+}
+
+// draw is Draw, with the business's own bank account to pay into (PDF).
+func draw(d *pdf.Doc, business string, x Invoice, now time.Time, bank *BankAccount) {
 	const left, right = 36.0, pdf.A5Width - 36.0
 	width := right - left
 	lagos, _ := time.LoadLocation("Africa/Lagos")
@@ -124,6 +146,13 @@ func PDF(business string, x Invoice, now time.Time) ([]byte, error) {
 		d.Text(left+width/2, y, 11, "Due", true)
 		d.TextRight(right, y, 11, Naira(x.DueKobo), true)
 	}
+	if line := bankLine(x, bank); line != "" {
+		y += 24
+		for _, l := range d.Wrap(line, 9.5, false, width) {
+			d.Text(left, y, 9.5, l, false)
+			y += 13
+		}
+	}
 	if n := strings.TrimSpace(x.Note); n != "" {
 		y += 26
 		for _, l := range d.Wrap(n, 9, false, width) {
@@ -134,7 +163,19 @@ func PDF(business string, x Invoice, now time.Time) ([]byte, error) {
 	d.Gray(0.4)
 	d.Text(left, pdf.A5Height-30, 7.5, "Invoice "+x.Number+" · made "+now.In(lagos).Format("2 Jan 2006 15:04")+" · Taskiem", false)
 	d.Gray(0)
-	return d.Bytes()
+}
+
+// bankLine is how the PDF says to pay x into bank, or nothing: without an
+// account, or with nothing due on x.
+func bankLine(x Invoice, bank *BankAccount) string {
+	if bank == nil || bank.AccountNumber == "" || x.DueKobo <= 0 || x.Status == "paid" || x.Status == "void" {
+		return ""
+	}
+	to := strings.TrimSpace(bank.BankName + " " + bank.AccountNumber)
+	if bank.AccountName != "" {
+		to += ", " + bank.AccountName
+	}
+	return "Pay by bank transfer: " + to + ". Put " + x.Number + " in the description."
 }
 
 // pdfState is an invoice's state as the PDF prints it, or nothing.

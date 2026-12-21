@@ -5,8 +5,8 @@
 
 import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
-import { balanceAfter, feeWords, type Payment } from "../lib/payments";
-import { billWhat, customerWords, guessWords, nameLabel, tokenGroups, type PaymentBill } from "../lib/billbuy";
+import { balanceAfter, type Payment } from "../lib/payments";
+import { billFeeWords, billWhat, customerWords, guessWords, nameLabel, tokenGroups, type PaymentBill } from "../lib/billbuy";
 import { toast } from "../toast";
 
 /** A purchase as the person confirming sees it: what is bought, the name
@@ -43,7 +43,7 @@ export function BillCheck({ x }: { x: Payment }) {
         {x.status === "prepared" ? (
           <div>
             <dt>Fee</dt>
-            <dd data-testid="pay-fee">{feeWords({ ...x, route: undefined })}</dd>
+            <dd data-testid="pay-fee">{billFeeWords(x)}</dd>
           </div>
         ) : (
           x.fee_kobo != null && (
@@ -57,12 +57,6 @@ export function BillCheck({ x }: { x: Payment }) {
           <div>
             <dt>Balance after</dt>
             <dd data-testid="pay-balance-after">{naira(balanceAfter(x) ?? 0)}</dd>
-          </div>
-        )}
-        {b.units && (
-          <div>
-            <dt>Units</dt>
-            <dd data-testid="bill-units">{b.units}</dd>
           </div>
         )}
       </dl>
@@ -79,8 +73,8 @@ export function BillCheck({ x }: { x: Payment }) {
 
 /** A prepaid meter's token once paid ("token", as people and discos say
  * it: bills-airtime.md, Settled): large, in groups of four as it is typed
- * into the meter, with Copy and the units it buys. */
-export function BillToken({ bill }: { bill: Pick<PaymentBill, "token" | "units"> }) {
+ * into the meter, with Copy. */
+export function BillToken({ bill }: { bill: Pick<PaymentBill, "token"> }) {
   if (!bill.token) return null;
   const grouped = tokenGroups(bill.token);
   const copy = () => {
@@ -96,7 +90,6 @@ export function BillToken({ bill }: { bill: Pick<PaymentBill, "token" | "units">
         {grouped}
       </strong>
       <span className="bill-code-foot">
-        {bill.units && <span data-testid="bill-token-units">{bill.units}</span>}
         <button type="button" className="tk-btn soft" onClick={copy} data-testid="bill-token-copy">
           <Icon name="copy" /> Copy
         </button>

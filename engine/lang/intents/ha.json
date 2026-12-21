@@ -387,5 +387,6 @@
   },
   "money_in_lead": ["wannan", "shi ne", "wannan ne"],
   "order_yes": ["eh", "na'am", "to", "yi shi", "na yarda", "shi kenan"],
-  "order_yes_also": ["don allah", "na gode"]
+  "order_yes_also": ["don allah", "na gode"],
+  "my_orders": ["odar ta", "odarina", "odaruna", "rasit ɗina", "rasit dina", "takardun kuɗi na"]
 }

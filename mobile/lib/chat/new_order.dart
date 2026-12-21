@@ -339,6 +339,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
   /// address filled in when there is one; the fee empty, free, until
   /// typed: the business has no one fee to start from).
   String _getBy = 'delivery';
+
+  /// The shop a pickup is collected from, of the business's two or more
+  /// pickup places (phase 7); none chosen, the customer chooses as they
+  /// say yes, and They've already agreed asks for it first.
+  String? _pickupPlace;
+
+  /// The business's pickup places to choose from (two or more; else none).
+  List<ListOrderDraftsResponsePickupPlacesItem> get _pickupPlaces => (_list?.pickupPlaces?.length ?? 0) > 1 ? _list!.pickupPlaces! : const [];
   final _q = TextEditingController();
   final _address = TextEditingController();
   final _fee = TextEditingController();
@@ -489,7 +497,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
     final where = delivery && address != (d.address ?? '');
     final paid = fee != null && fee != d.deliveryKobo;
     final said = note != (d.note ?? '');
-    if (!getBy && !where && !paid && !said) return null;
+    final shop = !delivery && _pickupPlaces.isNotEmpty && _pickupPlace != null && _pickupPlace != d.pickupPlaceId;
+    if (!getBy && !where && !paid && !said && !shop) return null;
     return ChangeOrderDraftRequest(
       version: d.version,
       op: 'details',
@@ -497,6 +506,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       address: where ? address : null,
       deliveryKobo: paid || (getBy && delivery && fee != null) ? fee : null,
       note: said ? note : null,
+      pickupPlaceId: shop ? _pickupPlace : null,
     );
   }
 
@@ -505,6 +515,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
   /// elsewhere) its own count; lines gone are forgotten.
   void _took(OrderDraft d) {
     _d = d;
+    _pickupPlace ??= d.pickupPlaceId;
     final ids = <String>{};
     for (final l in d.lines) {
       final id = l.id;
@@ -657,6 +668,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
 
   Future<void> _agreed() async {
     if (_busy) return;
+    // Several shops to pick up from: which one first (the server asks).
+    if (_getBy == 'pickup' && _pickupPlaces.isNotEmpty && _pickupPlace == null) {
+      showTkToast(context, 'Choose where they’ll pick it up', error: true);
+      return;
+    }
     final pay = await pickOneOf(
       context,
       title: 'How are they paying?',
@@ -674,7 +690,10 @@ class _NewOrderPageState extends State<NewOrderPage> {
       }
       d = await _api.changeOrderDraft(id: d.id, body: ChangeOrderDraftRequest(version: d.version, op: 'details', pay: pay));
       _d = d;
-      final out = await _api.confirmOrderDraft(id: d.id, body: ConfirmOrderDraftRequest(version: d.version));
+      final out = await _api.confirmOrderDraft(
+        id: d.id,
+        body: ConfirmOrderDraftRequest(version: d.version, pickupPlaceId: _getBy == 'pickup' && _pickupPlaces.isNotEmpty ? _pickupPlace : null),
+      );
       _done = true;
       if (mounted) {
         Navigator.of(context).pop<NewOrderResult>((
@@ -975,6 +994,27 @@ class _NewOrderPageState extends State<NewOrderPage> {
                 },
               ),
             ),
+            // Two or more pickup places: which shop, as the app's checkout.
+            if (!delivery && _pickupPlaces.isNotEmpty)
+              for (final p in _pickupPlaces)
+                Semantics(
+                  selected: _pickupPlace == p.id,
+                  child: TkListRow(
+                    key: ValueKey('pickup ${p.id}'),
+                    title: p.name,
+                    titleLines: 2,
+                    sub: (p.address ?? '').trim(),
+                    subLines: 3,
+                    icon: 'b-store',
+                    chevron: false,
+                    trailing: TkTick(_pickupPlace == p.id),
+                    semanticsLabel: 'Pick up from ${p.name}',
+                    onTap: () {
+                      setState(() => _pickupPlace = p.id);
+                      _sync();
+                    },
+                  ),
+                ),
             if (delivery) ...[
               TkKitField(
                 label: 'Deliver to',

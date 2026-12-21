@@ -243,6 +243,37 @@ void main() {
   });
 
   // V7 gaps: kept as the server says now; the customer's own deletion said.
+  testWidgets('Make the order of a pickup, at a business with two pickup places: which shop first, sent with it; put away, nothing made', (t) async {
+    final api = await _staff(t, chat: _customerChat('Ngozi', '+2348035550101'), messages: [
+      _voiceNote('m1', 'I will pick up two jollof and one chapman', seconds: 6, more: {'suggested_order': {..._order, 'delivery': '', 'version': 3}}),
+    ]);
+    api.routes['GET /v1/customer-chats/$_ngozi/orders'] = (_) => {
+      'orders': [
+        {'id': 'd9', 'status': 'open', 'fulfilment': 'pickup', 'message_id': 'm1'},
+      ],
+      'pickup_places': [
+        {'id': 'p1', 'name': 'Lekki shop', 'address': '4 Admiralty Way'},
+        {'id': 'p2', 'name': 'Ikeja branch', 'address': '12 Allen Avenue'},
+      ],
+      'zones': <Object>[],
+      'pay_page': false,
+      'items': <Object>[],
+    };
+    api.routes['POST /v1/customer-chats/$_ngozi/messages/m1/make_order'] = (_) => {'order': {'id': 'd9', 'reference': 'OR-5K2Q', 'status': 'confirmed'}, 'told': true};
+    // Put away: nothing made.
+    await press(t, find.text('Make the order'));
+    expect(find.text('Where will they pick it up?'), findsOneWidget);
+    await t.tapAt(const Offset(195, 40));
+    await settle(t);
+    expect(api.sent('POST', '/v1/customer-chats/$_ngozi/messages/m1/make_order'), isEmpty);
+    // Chosen: sent with it.
+    await press(t, find.text('Make the order'));
+    await press(t, find.text('Ikeja branch'));
+    expect(api.body(api.sent('POST', '/v1/customer-chats/$_ngozi/messages/m1/make_order').single), {'version': 3, 'pickup_place_id': 'p2'});
+    expect(find.text('Order made: OR-5K2Q'), findsWidgets);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('kept as the server sends it: gone is not kept, no Play; deleted by the customer said so', (t) async {
     await _staff(t, chat: _customerChat('Ngozi', '+2348035550101'), messages: [
       _voiceNote('m1', 'Abeg call me', seconds: 2, more: {'attachment': {'kind': 'voice', 'size': 4200, 'type': 'audio/ogg', 'name': 'voice.ogg'}}, playable: false),

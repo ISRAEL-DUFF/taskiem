@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,7 +17,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
-	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -71,6 +71,11 @@ type chatDebt struct {
 	// Days are the credit terms chosen (0: no fixed time) for terms.
 	Days  int    `json:"days,omitempty"`
 	Nonce string `json:"nonce,omitempty"`
+	// Link is the linked business the customer is (or whose private record
+	// it is), and Invoiceable whether it buys from this one, so may be sent
+	// an invoice instead of a private debt.
+	Link        string `json:"link,omitempty"`
+	Invoiceable bool   `json:"invoiceable,omitempty"`
 }
 
 // use makes f the customer the conversation is about.
@@ -257,15 +262,101 @@ func owedBy(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer string) (
 	return due, n, err
 }
 
-// waFindDebtor looks a name up in the book: the customers it names, opened.
-func (s *Server) waFindDebtor(ctx context.Context, c *chat, name string) ([]invoicing.BookCustomer, error) {
-	var found []invoicing.BookCustomer
-	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-		var err error
-		found, err = s.Invoices.FindBookCustomers(ctx, tx, c.tenant.ID, name)
-		return err
+// pickedCustomerRe is a customer as a form's picker names them, by the id
+// their invoices carry (Invoice.CustomerID): a phone's or an email's, or
+// the book's own.
+var pickedCustomerRe = regexp.MustCompile(`^(?:(?:phone|email):[0-9a-f]{32}(?:~[0-9]{1,3})?|key:book:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
+
+// waFindDebtor finds the customers a name names: the book's, and the
+// customers of invoices sent to a phone or an email (the tester's ispend,
+// docs/spec/app-finishing-touches.md, item 3), matched as the picker
+// matches them (invoicing.SearchCustomers: a letter or two off still
+// finds them). best is how well the best of them matches
+// (invoicing.NameScore: 100 the name itself), so one may be taken without
+// asking; else they are offered as "Which …?". A customer a form's picker
+// chose, by their id, is found as they are (100).
+func (s *Server) waFindDebtor(ctx context.Context, c *chat, name string) (found []invoicing.BookCustomer, best int, err error) {
+	err = s.waBookIn(ctx, c, func(tx pgx.Tx) error {
+		if id := strings.TrimSpace(name); pickedCustomerRe.MatchString(id) {
+			f, err := s.pickedCustomer(ctx, tx, c.tenant.ID, id)
+			if errors.Is(err, invoicing.ErrNotFound) {
+				return nil
+			}
+			found, best = []invoicing.BookCustomer{f}, invoicing.ScoreExact
+			return err
+		}
+		got, err := s.Invoices.SearchCustomers(ctx, tx, c.tenant.ID, name)
+		if err != nil {
+			return err
+		}
+		for _, m := range got.Matches {
+			// A key's customer (a school's student, a linked business) is
+			// who their key says: not a debt of the book's.
+			if strings.HasPrefix(m.CustomerID, "key:") && m.Book == "" {
+				continue
+			}
+			if got.Exact && m.Score < invoicing.ScoreExact {
+				break
+			}
+			// As the book keeps them (or as their invoice was sent), to act on.
+			f, err := s.pickedCustomer(ctx, tx, c.tenant.ID, m.CustomerID)
+			if errors.Is(err, invoicing.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if len(found) == 0 {
+				best = m.Score
+			}
+			found = append(found, f)
+		}
+		return nil
 	})
-	return found, err
+	return found, best, err
+}
+
+// takeOne is whether the one customer found may be taken without asking:
+// the name itself, or, where what follows reads the name back before
+// anything is done (a payment, a reminder, a balance), a name the words
+// typed start (invoicing.ScoreSure). A debt for "Kemi" asks which Kemi,
+// with Someone new: another Kemi may be meant.
+func takeOne(found []invoicing.BookCustomer, best int, newPossible bool) bool {
+	if len(found) != 1 {
+		return false
+	}
+	if newPossible {
+		return best >= invoicing.ScoreExact
+	}
+	return best >= invoicing.ScoreSure
+}
+
+// pickedCustomerName is the name of the customer a form's picker chose,
+// to show what was asked; "a customer" when they cannot be read.
+func (s *Server) pickedCustomerName(ctx context.Context, tenant uuid.UUID, id string) string {
+	name := "a customer"
+	if s.Invoices == nil {
+		return name
+	}
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if f, err := s.pickedCustomer(ctx, tx, tenant, id); err == nil && f.Name != "" {
+			name = f.Name
+		}
+		return nil
+	})
+	return name
+}
+
+// pickedCustomer is the customer an id names: the book's record, or the
+// customer of an invoice sent to them.
+func (s *Server) pickedCustomer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, id string) (invoicing.BookCustomer, error) {
+	if key, ok := strings.CutPrefix(id, "key:"); ok {
+		return s.Invoices.BookCustomerByKey(ctx, tx, tenant, key)
+	}
+	if f, err := s.Invoices.BookCustomerByCustomer(ctx, tx, tenant, id); err == nil || !errors.Is(err, invoicing.ErrNotFound) {
+		return f, err
+	}
+	return s.Invoices.BookCustomerByRef(ctx, tx, tenant, invoicing.SentRefPrefix+id)
 }
 
 // pickList numbers the customers offered, with what each owes, then
@@ -279,8 +370,22 @@ func (s *Server) pickList(ctx context.Context, c *chat, found []invoicing.BookCu
 				return err
 			}
 			line := fmt.Sprintf("%d. %s", i+1, whatsapp.SafeText(f.Name))
+			// Where one not yet in the book was found, to tell two of a
+			// name apart.
+			var from []string
+			switch {
+			case strings.HasPrefix(f.Key, whoLinkPrefix):
+				from = append(from, c.t("wa.debt.from_link"))
+			case strings.HasPrefix(f.Key, whoChatPrefix):
+				from = append(from, c.t("wa.debt.from_chat"))
+			case strings.HasPrefix(f.Key, whoSavedPrefix):
+				from = append(from, c.t("wa.debt.from_saved"))
+			}
 			if f.Phone != "" {
-				line += " (" + whatsapp.MaskValue("phone", f.Phone) + ")"
+				from = append(from, whatsapp.MaskValue("phone", f.Phone))
+			}
+			if len(from) > 0 {
+				line += " (" + strings.Join(from, ", ") + ")"
 			}
 			lines = append(lines, line+": "+c.t("wa.debt.owes_short", "amount", invoicing.Naira(due)))
 		}
@@ -303,19 +408,21 @@ func (s *Server) waOwes(ctx context.Context, c *chat, name string, kobo int64, d
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
-	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(name), " "), AmountKobo: kobo, Description: strings.TrimSpace(desc)}
-	found, err := s.waFindDebtor(ctx, c, d.Name)
+	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo, Description: strings.TrimSpace(desc)}
+	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err
 	}
-	switch len(found) {
-	case 0:
+	switch {
+	case len(found) == 0:
+		// Someone new: their name as the book keeps one typed.
+		d.Name = tidyName(d.Name)
 		d.Phase = "phone"
 		if err := s.saveDebt(ctx, c, d); err != nil {
 			return err
 		}
 		return c.say(ctx, s, c.t("wa.debt.ask_phone", "name", whatsapp.SafeText(d.Name)))
-	case 1:
+	case takeOne(found, best, true):
 		d.use(found[0])
 		return s.waOwesTerms(ctx, c, d)
 	}
@@ -379,6 +486,9 @@ func termsWords(c *chat, days int) string {
 // due, and what they will owe in all.
 func (s *Server) waOwesConfirm(ctx context.Context, c *chat, d *chatDebt, st invoicing.Settings) error {
 	d.Phase, d.Nonce = "confirm", uuid.NewString()
+	if err := s.debtLink(ctx, c, d); err != nil {
+		return err
+	}
 	var before, credit int64
 	if d.Key != "" || d.Phone != nil {
 		if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
@@ -415,8 +525,17 @@ func (s *Server) waOwesConfirm(ctx context.Context, c *chat, d *chatDebt, st inv
 	} else if on := invoicing.CreditDue(st, time.Now()); on != "" {
 		due = c.t("wa.debt.due_on", "date", humanDate(on))
 	}
+	total := invoicing.Naira(before + d.AmountKobo - min(credit, d.AmountKobo))
+	switch {
+	case d.Link != "" && d.Invoiceable:
+		return c.say(ctx, s, c.t("wa.debt.confirm_owes_linked", "name", whatsapp.SafeText(d.Name), "amount", invoicing.Naira(d.AmountKobo), "due", due,
+			"total", total), tableYesButtons(c)...)
+	case d.Link != "":
+		return c.say(ctx, s, c.t("wa.debt.confirm_owes_private", "name", whatsapp.SafeText(d.Name), "amount", invoicing.Naira(d.AmountKobo), "due", due,
+			"total", total), tableYesButtons(c)...)
+	}
 	return c.say(ctx, s, c.t("wa.debt.confirm_owes", "name", whatsapp.SafeText(d.Name), "amount", invoicing.Naira(d.AmountKobo), "due", due,
-		"total", invoicing.Naira(before+d.AmountKobo-min(credit, d.AmountKobo))), tableYesButtons(c)...)
+		"total", total), tableYesButtons(c)...)
 }
 
 // humanDate is a date as a message shows it: 13 Nov 2026.
@@ -459,6 +578,12 @@ func (s *Server) waOwesNow(ctx context.Context, c *chat, d *chatDebt) error {
 				phone, _ = v.(string)
 			}
 			if cust, err = s.Invoices.NewBookCustomer(ctx, tx, c.tenant.ID, d.Name, phone, c.p.Actor()); err != nil {
+				return err
+			}
+		} else if isWhoRef(d.Key) {
+			// Someone who chatted, a saved person or a linked business: in
+			// the book from now on (a linked business's record private).
+			if cust, err = s.whoBook(ctx, tx, c.tenant.ID, d.Key, c.p.Actor()); err != nil {
 				return err
 			}
 		} else if strings.HasPrefix(d.Key, invoicing.SentRefPrefix) {
@@ -505,15 +630,15 @@ func (s *Server) waCustomerPaid(ctx context.Context, c *chat, name string, kobo 
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
-	d := &chatDebt{Op: "paid", Name: strings.Join(strings.Fields(name), " "), AmountKobo: kobo, How: how}
-	found, err := s.waFindDebtor(ctx, c, d.Name)
+	d := &chatDebt{Op: "paid", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo, How: how}
+	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err
 	}
-	switch len(found) {
-	case 0:
+	switch {
+	case len(found) == 0:
 		return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(d.Name)))
-	case 1:
+	case takeOne(found, best, false):
 		d.use(found[0])
 		return s.waPaidHow(ctx, c, d)
 	}
@@ -586,6 +711,9 @@ func (s *Server) waPaidAccount(ctx context.Context, c *chat, d *chatDebt) error 
 // waPaidConfirm reads the payment back: what they owe after it, and what
 // will be kept as their credit.
 func (s *Server) waPaidConfirm(ctx context.Context, c *chat, d *chatDebt) error {
+	if err := s.debtLink(ctx, c, d); err != nil {
+		return err
+	}
 	var owed int64
 	if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		var err error
@@ -607,6 +735,10 @@ func (s *Server) waPaidConfirm(ctx context.Context, c *chat, d *chatDebt) error 
 	if extra := d.AmountKobo - owed; extra > 0 {
 		msg += "\n" + c.t("wa.debt.extra_credit", "amount", invoicing.Naira(extra))
 	}
+	if d.Link != "" {
+		// Their Taskiem invoices are theirs to pay from their bills.
+		msg += "\n" + c.t("wa.debt.paid_private", "name", whatsapp.SafeText(d.Name))
+	}
 	return c.say(ctx, s, msg, tableYesButtons(c)...)
 }
 
@@ -615,49 +747,30 @@ func (s *Server) waPaidConfirm(ctx context.Context, c *chat, d *chatDebt) error 
 // money and counts it towards their open lines oldest first, the rest
 // their credit.
 func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
-	kind, channel := "cash", "cash"
-	if d.How == "transfer" {
-		kind, channel = "statement", d.Channel
-	}
-	customer := d.Customer
-	var parts []matching.CountedPart
-	var owed, credit int64
-	var paidEntry uuid.UUID
-	m := s.matcher()
+	var paid debtPaid
 	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-		now := time.Now()
-		amount := d.AmountKobo
-		entry, fresh, err := s.moneyLog().RecordTx(ctx, tx, c.tenant.ID, moneylog.Entry{Direction: "in", Kind: kind, Status: "settled", Channel: channel,
-			Reference: "chat:" + d.Nonce, Source: "entered", AmountKobo: &amount, OccurredAt: &now, Description: "Paid by " + d.Name, EnteredBy: c.p.Actor()})
-		if err != nil {
-			return err
-		}
-		paidEntry = entry
-		if fresh {
-			if err := moneylog.LockEntry(ctx, tx, entry); err != nil {
+		if isWhoRef(d.Key) {
+			// Paid by someone not yet in the book: in it from now on.
+			cust, err := s.whoBook(ctx, tx, c.tenant.ID, d.Key, c.p.Actor())
+			if err != nil {
 				return err
 			}
-			if err := invoicing.MarkCustomers(ctx, tx, c.tenant.ID, entry, customer, nil, "person", c.p.Actor()); err != nil {
-				return err
-			}
-			if parts, err = m.CountCustomer(ctx, tx, c.tenant.ID, entry, customer, matching.CustomerCounting{Connection: channel, How: "manual", By: c.p.Actor(),
-				Reasons: []string{"recorded in chat"}}); err != nil {
-				return err
-			}
+			d.use(cust)
 		}
-		if owed, _, err = owedBy(ctx, tx, c.tenant.ID, customer); err != nil {
-			return err
-		}
-		credit, err = invoicing.CreditOf(ctx, tx, c.tenant.ID, customer)
+		var err error
+		paid, err = s.recordDebtPayment(ctx, tx, c.tenant.ID, debtPayment{Customer: d.Customer, Name: d.Name, AmountKobo: d.AmountKobo, How: d.How,
+			Channel: d.Channel, Key: "chat:" + d.Nonce, By: c.p.Actor(), Reason: "recorded in chat"})
 		return err
 	})
-	if errors.Is(err, moneylog.ErrInvalid) {
+	if errors.Is(err, errBadRequest) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
-		return c.say(ctx, s, c.t("wa.debt.refused", "reason", whatsapp.SafeText(strings.TrimPrefix(err.Error(), "moneylog: invalid entry: "))))
+		return c.say(ctx, s, c.t("wa.debt.refused", "reason", whatsapp.SafeText(strings.TrimPrefix(err.Error(), errBadRequest.Error()+": "))))
 	}
 	if err != nil {
 		return err
 	}
+	parts, owed, credit, paidEntry := paid.Parts, paid.OwedKobo, paid.CreditKobo, paid.Entry
+	m := s.matcher()
 	if c.made != nil && paidEntry != uuid.Nil {
 		c.made("debt_payment", paidEntry)
 	}
@@ -671,7 +784,71 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	if credit > 0 {
 		msg += "\n" + c.t("wa.debt.credit_held", "amount", invoicing.Naira(credit))
 	}
-	return c.say(ctx, s, msg)
+	if err := c.say(ctx, s, msg); err != nil {
+		return err
+	}
+	if c.tools || c.cards() {
+		s.keepDebtCard(ctx, c, "debt_paid", debtPaidCardOf(paid, d.Customer, d.Name, d.AmountKobo, d.How))
+	}
+	return nil
+}
+
+// debtCardKind reports whether a kept message is a Who owes you card:
+// Taskiem's own JSON (amounts, ids), kept as it is.
+func debtCardKind(kind string) bool { return kind == "debtors" || kind == "debt_paid" }
+
+// debtorsCard is a debtors row's body: what was owed when asked. The card
+// reads the list live (GET /v1/debtors).
+type debtorsCard struct {
+	TotalKobo int64 `json:"total_kobo"`
+	Count     int   `json:"count"`
+}
+
+// debtPaidCard is a debt_paid row's body: a payment recorded, the invoices
+// it paid, what the customer still owes, and what of this payment was kept
+// as their credit (not credit they held before).
+type debtPaidCard struct {
+	EntryID    uuid.UUID  `json:"entry_id"`
+	CustomerID string     `json:"customer_id"`
+	Name       string     `json:"name"`
+	AmountKobo int64      `json:"amount_kobo"`
+	How        string     `json:"how"` // cash or transfer
+	Parts      []paidPart `json:"parts"`
+	OwedKobo   int64      `json:"owed_kobo"`
+	CreditKobo int64      `json:"credit_kobo"`
+}
+
+func debtPaidCardOf(paid debtPaid, customer, name string, amount int64, how string) debtPaidCard {
+	if how == "" {
+		how = "cash"
+	}
+	card := debtPaidCard{EntryID: paid.Entry, CustomerID: customer, Name: name, AmountKobo: amount, How: how, Parts: []paidPart{}, OwedKobo: paid.OwedKobo}
+	kept := amount
+	for _, x := range paid.Parts {
+		card.Parts = append(card.Parts, paidPart{InvoiceID: x.Invoice.ID, Number: x.Invoice.Number, AmountKobo: x.AmountKobo, Paid: x.Became})
+		kept -= x.AmountKobo
+	}
+	card.CreditKobo = max(kept, 0)
+	return card
+}
+
+// keepDebtCard keeps a Who owes you card in the person's Taskiem
+// conversation, and, on the web, in the answer to the message.
+func (s *Server) keepDebtCard(ctx context.Context, c *chat, kind string, body any) {
+	if c.p == nil {
+		return
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return
+	}
+	id := s.keepHistory(ctx, c.tenant.ID, c.p.UserID, "web", false, kind, string(b), nil)
+	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
+		if id == uuid.Nil {
+			id = uuid.Must(uuid.NewV7())
+		}
+		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: kind, Text: string(b), CreatedAt: time.Now().UTC()})
+	}
 }
 
 // --- the replies ---
@@ -693,7 +870,7 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 		switch {
 		case ok && n >= 1 && n <= len(d.Pick):
 			if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-				cust, err := s.Invoices.BookCustomerByRef(ctx, tx, c.tenant.ID, d.Pick[n-1])
+				cust, err := s.whoByRef(ctx, tx, c.tenant.ID, d.Pick[n-1])
 				d.use(cust)
 				return err
 			}); err != nil {
@@ -707,7 +884,7 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 			}
 			return s.waOwesTerms(ctx, c, d)
 		case ok && n == len(d.Pick)+1 && d.Op == "owes":
-			d.Key, d.Customer, d.Phase = "", "", "phone"
+			d.Key, d.Customer, d.Phase, d.Name = "", "", "phone", tidyName(d.Name)
 			if err := s.saveDebt(ctx, c, d); err != nil {
 				return err
 			}
@@ -807,6 +984,10 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 		case "no", "n":
 			_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 			return c.say(ctx, s, c.t("wa.debt.not_recorded"))
+		case "invoice", "invoice them", "bill", "bill them":
+			if d.Op == "owes" && d.Link != "" && d.Invoiceable {
+				return s.waDebtToInvoice(ctx, c, d)
+			}
 		}
 		return c.say(ctx, s, c.t("wa.rows.reminder"), tableYesButtons(c)...)
 	}
@@ -924,6 +1105,15 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 	if len(list) == 0 {
 		return c.say(ctx, s, c.t("wa.debt.nobody"))
 	}
+	if c.tools || c.cards() {
+		// The Taskiem chat shows them as the Who owes you card, read live
+		// (GET /v1/debtors): the late first, each to tap.
+		if err := c.say(ctx, s, c.t("wa.debt.who_head", "total", invoicing.Naira(total), "count", strconv.Itoa(count))); err != nil {
+			return err
+		}
+		s.keepDebtCard(ctx, c, "debtors", debtorsCard{TotalKobo: total, Count: count})
+		return nil
+	}
 	lines := []string{c.t("wa.debt.who_head", "total", invoicing.Naira(total), "count", strconv.Itoa(count))}
 	for i, o := range list {
 		line := c.t("wa.debt.who_line", "n", strconv.Itoa(i+1), "name", whatsapp.SafeText(names[i]), "amount", invoicing.Naira(o.due), "lines", strconv.Itoa(o.lines))
@@ -945,14 +1135,15 @@ func (s *Server) waStatement(ctx context.Context, c *chat, name string) error {
 	if !c.p.Can(PermInvoiceRead) {
 		return c.say(ctx, s, c.t("wa.debt.denied_read", "org", c.tenant.Name))
 	}
-	found, err := s.waFindDebtor(ctx, c, name)
+	found, _, err := s.waFindDebtor(ctx, c, name)
 	if err != nil {
 		return err
 	}
-	switch len(found) {
-	case 0:
+	switch {
+	case len(found) == 0:
 		return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(name)))
-	case 1:
+	case len(found) == 1:
+		// One found, however near: the answer names them.
 	default:
 		list, err := s.pickList(ctx, c, found, false)
 		if err != nil {
@@ -1030,10 +1221,11 @@ func (s *Server) waCustomerPhone(ctx context.Context, c *chat, name, phone strin
 	if err != nil {
 		return c.say(ctx, s, c.t("wa.debt.phone_bad"))
 	}
-	found, err := s.waFindDebtor(ctx, c, name)
+	found, _, err := s.waFindDebtor(ctx, c, name)
 	if err != nil {
 		return err
 	}
+	// One found, however near: the answer names whose number it is.
 	if len(found) != 1 {
 		if len(found) == 0 {
 			return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(name)))
@@ -1067,14 +1259,14 @@ func (s *Server) waSendBalance(ctx context.Context, c *chat, name string) error 
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
 	d := &chatDebt{Op: "send", Name: strings.Join(strings.Fields(name), " ")}
-	found, err := s.waFindDebtor(ctx, c, d.Name)
+	found, best, err := s.waFindDebtor(ctx, c, d.Name)
 	if err != nil {
 		return err
 	}
-	switch len(found) {
-	case 0:
+	switch {
+	case len(found) == 0:
 		return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(d.Name)))
-	case 1:
+	case takeOne(found, best, false):
 		d.use(found[0])
 		return s.waSendConfirm(ctx, c, d)
 	}

@@ -67,6 +67,10 @@ import (
 
 // Server serves the API.
 type Server struct {
+	// PageOrderCards writes an order from the page its own card in the
+	// Taskiem chat, as before the busy day's phase 4 (chat_page_order.go):
+	// off, the day's card and the pinned bar say how many there are.
+	PageOrderCards bool
 	// ChatCodes finds the business a chat link's code names
 	// (taskiem-for-everyone §8.2; stream B's customer_chat_codes); nil
 	// knows no code (customer_app.go).
@@ -167,6 +171,10 @@ type Server struct {
 	// tried for wallet to wallet (you_wallet.go), and when: a number the
 	// banks' list cannot place is not asked of it on every read.
 	walletKeptTried sync.Map
+	// billFees are bank fees quoted for paying a bill, by business, bill
+	// and amount, kept ten minutes (bill_wallet.go): a bill's page does not
+	// ask the provider on every read.
+	billFees sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache
@@ -187,6 +195,11 @@ type Server struct {
 	// PublicHosts are the public host's own domains (the preview domain):
 	// never an embed site. The first is where storefronts are previewed.
 	PublicHosts []string
+	// OwnSites are Taskiem's own websites by exact host
+	// (TASKIEM_OWN_SITES: taskiem.ng, www.taskiem.ng): they may be added
+	// as an embed site although they carry Taskiem's protected name, still
+	// with their proof (embedsites.NormaliseOrigin).
+	OwnSites []string
 	// DomainTarget is where businesses point their own domains
 	// (TASKIEM_PUBLIC_CNAME, TASKIEM_PUBLIC_ADDRESSES; storefront_domains.go).
 	DomainTarget storefront.DomainTarget
@@ -243,6 +256,14 @@ type Server struct {
 	// to the public catalogue; nil refuses submissions (browsing and
 	// installing still work).
 	Catalogue *catalogue.Checker
+	// BillPayNowWait is how long a bill paid at once with the PIN waits
+	// for its run to reach its sign-off before the payer's vote is left to
+	// Approvals (bill_pay_now.go); 0 is two minutes.
+	BillPayNowWait time.Duration
+	// BillPayNowSync is how long Pay from wallet waits, wallet to wallet,
+	// for the transfer to be made before answering paying instead of paid
+	// (bill_wallet.go); 0 is six seconds.
+	BillPayNowSync time.Duration
 	// PublicURL is where people reach the web app (TASKIEM_PUBLIC_URL);
 	// single sign-on and OAuth connection callbacks are built from it.
 	// BillBanks lists the banks a payments connection pays, for paying a
@@ -403,6 +424,9 @@ type Server struct {
 	previewAnyPort bool
 	bg             sync.WaitGroup
 	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
+	// failShopRefresh makes every refresh of a shop's copy fail (tests:
+	// FailShopRefresh).
+	failShopRefresh bool
 	// groupPushing: group messages' pushes being queued after their send
 	// committed (people_group_messages.go); groupTickRuns: the live
 	// connection's recomputing of a group's ticks (people_group_live.go).
@@ -722,28 +746,35 @@ func (s *Server) Handler() http.Handler {
 			// Paying by fingerprint (payments_fingerprint.go).
 			s.fingerprintPayRoutes(r)
 			s.invoiceRoutes(r)
-			s.linkRoutes(r)         // business links (links.go)
-			s.profileRoutes(r)      // a business's profile and gallery (business_profile.go)
-			s.exploreRoutes(r)      // finding a business by browsing (explore.go)
-			s.billRoutes(r)         // their bills (bills.go)
-			s.paymentRoutes(r)      // paying people (payments.go)
-			s.billBuyRoutes(r)      // buying airtime, data, electricity and TV (bills_buy.go)
-			s.paymentBatchRoutes(r) // paying several (payment_batches.go)
-			s.linkOrderRoutes(r)    // their orders (link_orders.go)
-			s.tradeDealRoutes(r)    // their price deliberation (trade_deals.go)
-			s.linkChatRoutes(r)     // their conversations (link_chat.go)
-			s.linkBookingRoutes(r)  // booking their services from it (link_bookings.go)
-			s.customerChatRoutes(r) // customers' conversations (customer_chat.go)
-			s.customerAppRoutes(r)  // customers in the app: blocks, files, offers (customer_app.go)
-			s.orderDraftRoutes(r)   // orders read from them (order_drafts.go)
-			s.taskiemChatRoutes(r)  // the Taskiem conversation on the web (chat_history.go)
-			s.voiceRoutes(r)        // voice commands (voice_commands.go)
-			s.priceListRoutes(r)    // price lists and item links (price_lists.go)
-			s.schoolRoutes(r)       // the Schools area (schools.go)
-			s.deskRoutes(r)         // the order desk (E-commerce, desk.go)
+			s.linkRoutes(r)          // business links (links.go)
+			s.profileRoutes(r)       // a business's profile and gallery (business_profile.go)
+			s.exploreRoutes(r)       // finding a business by browsing (explore.go)
+			s.exploreMarketRoutes(r) // the market for a business (explore_market.go)
+			s.billRoutes(r)          // their bills (bills.go)
+			s.paymentRoutes(r)       // paying people (payments.go)
+			s.billBuyRoutes(r)       // buying airtime, data, electricity and TV (bills_buy.go)
+			s.paymentBatchRoutes(r)  // paying several (payment_batches.go)
+			s.linkOrderRoutes(r)     // their orders (link_orders.go)
+			s.orderQueueRoutes(r)    // the day of orders: stages, taking, counts (order_queue.go)
+			s.orderBatchRoutes(r)    // the queue and actions on many orders (order_batch.go)
+			s.orderPlaceRoutes(r)    // a place's settings: auto-accept (order_auto_accept.go)
+			s.madeDailyRoutes(r)     // what is made daily: out for today, made, To make today (order_made_daily.go)
+			s.tradeDealRoutes(r)     // their price deliberation (trade_deals.go)
+			s.linkChatRoutes(r)      // their conversations (link_chat.go)
+			s.linkBookingRoutes(r)   // booking their services from it (link_bookings.go)
+			s.customerChatRoutes(r)  // customers' conversations (customer_chat.go)
+			s.customerAppRoutes(r)   // customers in the app: blocks, files, offers (customer_app.go)
+			s.ratingRoutes(r)        // the business's ratings, and reporting one (ratings.go)
+			s.orderDraftRoutes(r)    // orders read from them (order_drafts.go)
+			s.taskiemChatRoutes(r)   // the Taskiem conversation on the web (chat_history.go)
+			s.voiceRoutes(r)         // voice commands (voice_commands.go)
+			s.priceListRoutes(r)     // price lists and item links (price_lists.go)
+			s.schoolRoutes(r)        // the Schools area (schools.go)
+			s.deskRoutes(r)          // the order desk (E-commerce, desk.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)
-			r.With(s.need(PermOrders)).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
-			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)
+			r.With(s.need(PermOrders), s.inMyPlaces("reference")).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
+			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)
+			r.With(s.need(PermOrders), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/cancel", s.cancelStorefrontOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refund", s.refundStorefrontOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refunded", s.markStorefrontRefunded)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/quote", s.quoteStorefrontOrder)
@@ -812,9 +843,9 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermTableEdit), s.tenantWide).Patch("/things/{id}", s.patchThing)
 			// Deliveries with riders (dispatch.go, D2 to D4).
 			r.With(s.need(PermOrders)).Get("/deliveries", s.listDeliveries)
-			r.With(s.need(PermOrders)).Get("/storefront/orders/{reference}/deliveries", s.orderDeliveries)
-			r.With(s.need(PermOrders), s.tenantWide).Post("/storefront/orders/{reference}/offer", s.offerOrder)
-			r.With(s.need(PermOrders), s.tenantWide).Post("/storefront/orders/{reference}/release", s.releaseOrder)
+			r.With(s.need(PermOrders), s.inMyPlaces("reference")).Get("/storefront/orders/{reference}/deliveries", s.orderDeliveries)
+			r.With(s.need(PermOrders), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/offer", s.offerOrder)
+			r.With(s.need(PermOrders), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/release", s.releaseOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/confirm", s.confirmOrder) // the rider's fee (dispatch_confirm.go)
 			r.With(s.need(PermStorefrontManage)).Get("/dispatch/settings", s.getDispatchSettings)
 			r.With(s.need(PermStorefrontManage)).Get("/dispatch/workflow", s.getDeliveriesOn)

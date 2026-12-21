@@ -59,9 +59,9 @@ var dependsOn = map[Area][]Area{
 var info = map[Area]Info{
 	Storefront: {Name: "Online shop", Covers: "Your shop page and its look, other pages, bookings, riders and deliveries."},
 	Orders:     {Name: "Orders", Covers: "Orders from your shop, refunds and quotes, and orders to and from businesses you are linked with."},
-	Stock:      {Name: "Stock", Covers: "What you have in stock, your suppliers and price lists."},
+	Stock:      {Name: "Stock", Covers: "What you have in stock, your other suppliers and your price lists."},
 	Money:      {Name: "Money and invoices", Covers: "Invoices, money received, bills you owe and your money reports."},
-	Links:      {Name: "Linked businesses", Covers: "Finding and linking with other businesses on Taskiem, and chatting with them."},
+	Links:      {Name: "Linked businesses", Covers: "Finding and linking with other businesses on Taskiem, chatting with them, and buying from those that supply you."},
 	Schools:    {Name: "Schools", Covers: "Students, families, classes, terms and school fees."},
 	Ecommerce:  {Name: "E-commerce", Covers: "An order desk for your sales people, your delivery agents, and what each product made."},
 }

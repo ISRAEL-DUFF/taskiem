@@ -30,9 +30,15 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	`POST /v1/me/phone/(start|verify)|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
 	`GET /v1/me/invitations|POST /v1/me/invitations/[^/]+/(accept|decline)|POST /v1/auth/logout|` +
 	// A person's chats with businesses (customer_door.go, stage 2).
-	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
+	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|photo|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
 	`POST /v1/me/chats/[^/]+/(messages|files|read|typing|block|report|orders|orders/confirm|bookings)|DELETE /v1/me/chats/[^/]+/block|PATCH /v1/me/chats/[^/]+/messages/[^/]+|(GET|DELETE) /v1/me/chats/[^/]+/messages/[^/]+/voice|` +
 	`(GET|POST) /v1/me/chats/[^/]+/invoices/[^/]+/transfer|` +
+	`POST /v1/me/chats/[^/]+/invoices/[^/]+/declare|` +
+	// Receipts, credit notes and an order's transfer in the chat (receipts.go).
+	`GET /v1/me/chats/[^/]+/(receipts|credit-notes)/[^/]+(/pdf)?|(GET|POST) /v1/me/chats/[^/]+/orders/[^/]+/transfer|` +
+	`(GET|POST) /v1/me/chats/[^/]+/ratings/[^/]+|` +
+	// Sales with the business (sales.go).
+	`GET /v1/me/chats/[^/]+/sales(/[^/]+(/pdf|/order/pdf|/invoices/[^/]+/pdf)?)?|` +
 	// The composer's link previews (link_preview_chats.go).
 	`POST /v1/link-preview|GET /v1/link-preview/[^/]+/image|` +
 	// The person's own devices for pushes on You (push.go, 00460).
@@ -62,8 +68,10 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	`GET /v1/me/storefront-orders|POST /v1/me/storefront-orders/confirm)$`)
 
 // discoverPersonRoutes are Discover's routes for a person (discover.go,
-// stage 3).
-var discoverPersonRoutes = regexp.MustCompile(`^(POST /v1/discover/search|GET /v1/discover/[^/]+|POST /v1/discover/[^/]+/report)$`)
+// stage 3), the market's (§10.1) and an item's page and a service's free
+// times (discover_item.go).
+var discoverPersonRoutes = regexp.MustCompile(`^(POST /v1/discover/(search|items|home)|GET /v1/discover/[^/]+|POST /v1/discover/[^/]+/report|` +
+	`GET /v1/discover/[^/]+/items/[^/]+|GET /v1/discover/[^/]+/services/[^/]+/times)$`)
 
 // peoplePersonRoutes are finding and seeing other people (people.go,
 // stage 5a).

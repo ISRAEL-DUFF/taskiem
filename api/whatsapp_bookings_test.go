@@ -242,3 +242,7 @@ func (p *refundPay) Refund(context.Context, uuid.UUID, string, string, string) (
 	p.n++
 	return "pending", nil
 }
+func (p *refundPay) RefundPart(context.Context, uuid.UUID, string, string, int64, string) (string, error) {
+	p.n++
+	return "pending", nil
+}

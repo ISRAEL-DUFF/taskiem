@@ -22,6 +22,9 @@ var BillOut = billOut
 // business with a catalogue.
 func (s *Server) CheckOldColumnsAll(ctx context.Context) error { return s.checkOldColumnsAll(ctx) }
 
+// FailShopRefresh makes every refresh of a shop's copy fail (or not).
+func (s *Server) FailShopRefresh(on bool) { s.failShopRefresh = on }
+
 // WaitBackground waits for work done after answering (reset emails).
 func (s *Server) WaitBackground() { s.bg.Wait() }
 

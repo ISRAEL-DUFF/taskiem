@@ -53,6 +53,7 @@ type Bot struct {
 	nextID    int64
 	failNext  int // status for the next sendMessage
 	failEdits bool
+	failEdit  int // status for the next editMessageText or editMessageCaption
 	retry     int // retry_after for a 429
 	blocked   map[int64]bool
 	files     map[string]file // by file id
@@ -65,6 +66,15 @@ func (b *Bot) FailEdits(fail bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.failEdits = fail
+}
+
+// FailNextEdit makes the next editMessageText or editMessageCaption fail
+// once: 429 (flood control, with retryAfter seconds) or another status,
+// as a 5xx.
+func (b *Bot) FailNextEdit(status, retryAfter int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.failEdit, b.retry = status, retryAfter
 }
 
 // New starts a fake for a bot token.
@@ -309,6 +319,15 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 			"photo": []any{map[string]any{"file_id": "sent", "width": 320, "height": 320}}})
 		return
 	case "editMessageText", "editMessageCaption":
+		if fail, retry := b.failEdit, b.retry; fail != 0 {
+			b.failEdit, b.retry = 0, 0
+			if fail == http.StatusTooManyRequests {
+				refuse(w, fail, fmt.Sprintf("Too Many Requests: retry after %d", retry), retry)
+			} else {
+				refuse(w, fail, "refused by the fake", 0)
+			}
+			return
+		}
 		if in.ChatID == 0 || in.MessageID == 0 || in.MessageID > b.nextID || b.failEdits {
 			refuse(w, http.StatusBadRequest, "Bad Request: message can't be edited", 0)
 			return

@@ -1,0 +1,42 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL121",
+    "customer": "7000000000",
+    "amount_kobo": 1900000,
+    "product_code": "dstv-compact",
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_unknown_customer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-Request-ID": "req_unknown"
+        },
+        "body": {
+          "error": {
+            "message": "customer could not be validated by the biller",
+            "request_id": "req_unknown"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "req_unknown",
+    "status": "failed",
+    "reason": "The biller does not know that number. Nothing was taken."
+  }
+}

@@ -6,6 +6,7 @@ import { fileSize } from "../lib/linkchat";
 import { frameOf } from "../lib/chatfiles";
 import { FileCard } from "./ChatFiles";
 import { AnswerCard } from "./CustomerVoice";
+import { OrderCardView } from "./OrderCard";
 import { cardFigure, cardKicker, cardState, deliveryStep, type AppAttachment, type AppCard } from "../lib/personchat";
 
 // What an app conversation carries besides words (docs/spec/taskiem-for-
@@ -24,14 +25,19 @@ const ICON: Record<AppCard["type"], string> = {
   delivery: "package",
   saved: "note",
   answer: "chat",
+  receipt: "invoices",
+  credit: "money",
 };
 
-/** A card in a conversation; `actions` are the side's own buttons. */
-export function AppCardView({ card, actions, mine = false, saveTo }: { card: AppCard; actions?: ReactNode; mine?: boolean; saveTo?: "mine" | "business" }) {
+/** A card in a conversation; `actions` are the side's own buttons, and
+ * `onRate` (the person's side) opens an order's rating sheet. */
+export function AppCardView({ card, actions, mine = false, saveTo, onRate }: { card: AppCard; actions?: ReactNode; mine?: boolean; saveTo?: "mine" | "business"; onRate?: () => void }) {
   // A saved thing shared (saved objects S1): its own card, with Copy and Save this.
   if (card.type === "saved" && card.saved) return <SavedCardView card={card.saved} mine={mine} saveTo={saveTo} />;
   // An answer given at once from the person's own records (voice V7).
   if (card.type === "answer") return <AnswerCard card={card} />;
+  // An order as it is now, with its steps (busy-day.md phase 6).
+  if (card.type === "order" && card.order) return <OrderCardView card={card} order={card.order} actions={actions} onRate={onRate} />;
   const st = cardState(card);
   const step = card.type === "delivery" && card.status ? deliveryStep({ status: card.status as "accepted" }) : 0;
   const figure = cardFigure(card);

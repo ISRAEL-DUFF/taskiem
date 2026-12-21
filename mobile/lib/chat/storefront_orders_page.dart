@@ -10,7 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show OpenAppCustomerChatRequest, SaveOrderCustomerRequest;
+import '../api/api.g.dart' show InvoiceStorefrontOrderRequest, OpenAppCustomerChatRequest, SalesList, SaveOrderCustomerRequest;
 import '../api/transport.dart';
 import '../app/openers.dart';
 import '../app/auth.dart';
@@ -36,6 +36,10 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
+import 'groups.dart' show askSure;
+import 'sales.dart' show SalesWith, invoicedWords, openSales;
+import 'order_take.dart' show OrderTakeRow, orderTakeShows;
+import 'order_places.dart' show OrderPlaceRow;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -557,9 +561,14 @@ void openTradeOrders(BuildContext context, Auth auth) => _push(context, TradeOrd
 /// StorefrontOrder: one order, its customer's details for those who may
 /// see them.
 class StorefrontOrderPage extends StatefulWidget {
-  const StorefrontOrderPage({super.key, required this.auth, required this.reference, this.now, this.backLabel = 'Back'});
+  const StorefrontOrderPage({super.key, required this.auth, required this.reference, this.now, this.backLabel = 'Back', this.placeId = ''});
   final Auth auth;
   final String reference;
+
+  /// The place it is at, as the Orders tab's row said, until the order's
+  /// own `place_id` is read (an older server has none): Move to another
+  /// place leaves it out of the choice.
+  final String placeId;
   final DateTime Function()? now;
 
   /// Where Back goes, said: the list's "Back to Orders", or just Back from
@@ -605,11 +614,67 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   /// The order's delivery reads again with it.
   int _loads = 0;
 
+  /// The customer's sales, found by this order (a customer with no thread,
+  /// one on Telegram, too): its row under them, and whether the server
+  /// would invoice this order (Invoice this order, in ⋯).
+  SalesList? _sales;
+  bool _invoiceable = false;
+
+  /// Its invoice made and not sent yet (a send that failed): the same ⋯
+  /// row sends it (Send invoice).
+  bool _unsent = false;
+
+  SalesWith get _salesWith => SalesWith.doc(_auth, 'order:${widget.reference}');
+
+  Future<void> _readSales() async {
+    if (!(_auth.can('storefront.manage|order.handle') && _auth.can('invoice.read'))) return;
+    try {
+      final list = await _salesWith.list(q: widget.reference);
+      final sale = list.sales.where((s) => s.kind == 'order' && s.references.firstOrNull == widget.reference).firstOrNull;
+      var may = false, unsent = false;
+      // An order of no invoice, not cancelled, with something left: the
+      // sale's page says whether it may be invoiced (not a linked
+      // business's), or its invoice made and not sent yet sent, for
+      // whoever manages invoices.
+      if (sale != null && sale.references.length == 1 && sale.state != 'cancelled' && sale.leftKobo > 0 && _auth.can('invoice.manage')) {
+        final a = (await _salesWith.sale(sale.id)).actions;
+        unsent = a.send != null && a.invoiceOrder == null;
+        may = a.invoiceOrder != null || unsent;
+      }
+      if (mounted) setState(() => (_sales = list, _invoiceable = may, _unsent = unsent));
+    } on Object {
+      // No sales row: the page is the same without it.
+    }
+  }
+
+  /// Invoice this order: asked first, made and sent (409 said as it is);
+  /// one made and not sent yet is sent (the same call). Not sent, the
+  /// server's words, and the ⋯ row stays as Send invoice.
+  Future<void> _invoice() async {
+    final yes = _unsent
+        ? await askSure(context, title: 'Send the invoice of order ${widget.reference}?', body: 'It was made but not sent to the customer.', ok: 'Send invoice')
+        : await askSure(context, title: 'Invoice order ${widget.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice');
+    if (!yes || !mounted) return;
+    setState(() => (_busy = true, _actError = null));
+    try {
+      final r = await _auth.api.invoiceStorefrontOrder(body: const InvoiceStorefrontOrderRequest(), reference: widget.reference);
+      if (mounted) showTkToast(context, invoicedWords(r), error: !r.sent);
+      if (mounted) setState(() => (_invoiceable = !r.sent, _unsent = !r.sent));
+      unawaited(_readSales());
+    } on ApiError catch (e) {
+      if (mounted) showTkToast(context, e.message, error: true);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _load() async {
     // Only the newest read is shown: a slow poll does not undo an action's.
     final asked = ++_asked;
     try {
       final r = (await _auth.transport.send('GET', '/v1/storefront/orders/$_ref') as Map).cast<String, dynamic>();
+      if (mounted && asked == _asked && _view == null) unawaited(_readSales());
       if (mounted && asked == _asked) setState(() => (_view = r, _error = null, _loads++));
     } on Object catch (e) {
       if (mounted && asked == _asked) setState(() => _error = errorWords(e));
@@ -656,7 +721,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       titleSize: 22,
       backLabel: widget.backLabel,
       onRefresh: _load,
-      action: _holder == null ? null : TkHeadButton(icon: 'b-more', label: 'More about this order', onTap: _more),
+      action: _holder == null && !_invoiceable ? null : TkHeadButton(icon: 'b-more', label: 'More about this order', onTap: _more),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (o == null && _error == null) Text('Loading the order…', style: tkHint(t)),
@@ -668,9 +733,18 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   /// ⋯: what else can be done to it (take it back from its rider).
   Future<void> _more() async {
     final rider = _holder;
-    if (rider == null) return;
-    final pick = await showTkModalChoices(context, title: 'Order ${widget.reference}', choices: [('back', 'Take it back from $rider')]);
-    if (pick == 'back' && mounted) await _delivery.currentState?.takeBack(rider);
+    if (rider == null && !_invoiceable) return;
+    final pick = await showTkModalChoices(
+      context,
+      title: 'Order ${widget.reference}',
+      choices: [
+        if (_invoiceable) ('invoice', _unsent ? 'Send invoice' : 'Invoice this order'),
+        if (rider != null) ('back', 'Take it back from $rider'),
+      ],
+    );
+    if (!mounted) return;
+    if (pick == 'invoice') await _invoice();
+    if (pick == 'back' && rider != null) await _delivery.currentState?.takeBack(rider);
   }
 
   List<Widget> _order(TkTokens t, Map<String, dynamic> o) {
@@ -703,8 +777,15 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     ];
     return [
       _top(t, o),
+      // I'm on it (docs/spec/busy-day.md, "Taking"), while it is open.
+      if (orderTakeShows(o) && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: widget.reference, order: o),
+      // Handed to another place (phase 7), while it is open, with two or
+      // more places.
+      if (orderTakeShows(o) && _str(o['kind']) != 'booking' && _auth.can('storefront.manage|order.handle'))
+        OrderPlaceRow(auth: _auth, reference: widget.reference, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId, onMoved: () => unawaited(_load())),
       if (_actError != null) TkErrorBox(_actError!),
       _customer(t, c),
+      ?_salesRow(),
       ?_saveCustomer(c, kind),
       // Made in the Taskiem app: the customer's own conversation with you.
       if (o['in_app'] == true && _auth.can('storefront.manage|order.handle'))
@@ -745,6 +826,26 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       TkSection(inset: 56, children: details),
       Text(decideWhere, style: tkHint(t)),
     ];
+  }
+
+  /// The customer's sales with the business ("Sales to Vedhub"), from
+  /// this order: a customer with no thread has them here.
+  Widget? _salesRow() {
+    final l = _sales;
+    if (l == null || l.totals.sales == 0) return null;
+    final n = l.totals.sales;
+    return TkSection(
+      inset: 56,
+      children: [
+        TkListRow(
+          title: l.title,
+          sub: '$n ${n == 1 ? 'sale' : 'sales'} · ${naira(l.totals.soldKobo)}',
+          icon: 'b-bag',
+          square: TkLook.of(context).teal,
+          onTap: () => unawaited(openSales(context, _salesWith, backLabel: 'Back to order ${widget.reference}')),
+        ),
+      ],
+    );
   }
 
   String get _savedKey => '${_auth.session}/${widget.reference}';
@@ -1021,6 +1122,36 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
               for (final (i, a) in refund.indexed)
                 (label: a.label, semantics: a.semantics, primary: a.primary && refund.indexWhere((x) => x.primary) == i, onTap: a.onTap),
             ]),
+          ],
+          // An order taken that can no longer be fulfilled (no way for the
+          // customer to pay, out of stock): cancelled, the customer told,
+          // never left stuck waiting.
+          // Not once a rider has it, or was offered it: taken back first.
+          if (!booking && o['kind'] != 'trade' && _holder == null && _auth.can('storefront.manage|order.handle') &&
+              const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(status)) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(
+                label: 'Cancel order',
+                semantics: 'Cancel order ${widget.reference}',
+                danger: true,
+                onTap: _busy
+                    ? null
+                    : () async {
+                        if (!await askSure(
+                          context,
+                          title: 'Cancel order ${widget.reference}?',
+                          body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
+                          ok: 'Cancel order',
+                          danger: true,
+                        )) {
+                          return;
+                        }
+                        await _run(() => _auth.transport.send('POST', '/v1/storefront/orders/${widget.reference}/cancel', body: const {}), 'Cancelled. The customer is told');
+                      },
+              ),
+            ),
           ],
           if (booking && canChange(o)) ...[
             const SizedBox(height: 12),

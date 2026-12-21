@@ -273,7 +273,7 @@ void main() {
       ));
       await settle(t);
       expect(find.text('Book club'), findsOneWidget);
-      expect(find.text('Group'), findsOneWidget);
+      expect(find.text('Group'), findsNothing, reason: 'two lines a row: the group is said, not marked');
       expect(find.textContaining('Ada Obi: See you Friday'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('A group, you were mentioned')), findsOneWidget);
       hearLive(live, 'ready', {'connection': 'c1'});

@@ -146,6 +146,11 @@ placeMyChatOrder
 bookInMyChat
 payMyChatOrder
 confirmMyChatOrder
+# Ratings (§10.1, step 5): the rate card's sheet, and the business's own.
+getMyRating
+rateMyOrder
+listRatings
+reportRating
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool
@@ -160,6 +165,13 @@ discoverSearch
 discoverCategories
 discoverProfile
 discoverReport
+# The market (§10.1): products and services across businesses, and its
+# first screen (both POSTs: the place in the body); an item's page and a
+# service's free times without a chat.
+discoverItems
+discoverHome
+discoverItem
+discoverServiceTimes
 getDiscoverSettings
 putDiscoverSettings
 
@@ -190,6 +202,11 @@ deleteCountedBy
 
 # Find a business (M3)
 explore
+exploreAreas
+exploreProfile
+exploreItems
+exploreHome
+exploreItem
 
 # "Give this to…" on a card: the people, and the task (M3)
 listStaffTasks
@@ -204,6 +221,7 @@ chatCard
 linkChatCard
 linkChatRefs
 listSupplierPrices
+sellerCheckout
 
 # Settings: your email, your linked chats and the approval PIN, chat tools (M3, S2-S5)
 addEmail
@@ -483,6 +501,51 @@ askBillTransfer
 getBillTransfer
 getMyInvoiceTransfer
 askMyInvoiceTransfer
+# Pay in the chat, then a receipt (docs/spec/invoices-and-money-log.md §6.6):
+# an order's transfer, Pay from wallet on a bill, receipts and credit notes
+getMyOrderTransfer
+askMyOrderTransfer
+getBill
+payBillNow
+billPayNowFingerprint
+getMyReceipt
+getMyReceiptPDF
+getMyCreditNote
+getMyCreditNotePDF
+listInvoiceReceipts
+getReceipt
+getReceiptPDF
+getCreditNote
+getCreditNotePDF
+getLinkReceiptPDF
+getLinkCreditNotePDF
+# Sales between two parties (docs/spec/invoices-and-money-log.md §6.8): each
+# chat's sales list, a sale's page, its PDFs, Invoice this order
+listCustomerChatSales
+getCustomerChatSale
+getCustomerChatSalePDF
+getCustomerChatSaleOrderPDF
+getCustomerChatSaleInvoicePDF
+listCustomerDocSales
+getCustomerChatOrdersLink
+putCustomerChatOrdersLink
+getCustomerDocOrdersLink
+putCustomerDocOrdersLink
+getCustomerDocSale
+getCustomerDocSalePDF
+getCustomerDocSaleOrderPDF
+getCustomerDocSaleInvoicePDF
+listLinkSales
+getLinkSale
+getLinkSalePDF
+getLinkSaleOrderPDF
+getLinkSaleInvoicePDF
+listMySales
+getMySale
+getMySalePDF
+getMySaleOrderPDF
+getMySaleInvoicePDF
+invoiceStorefrontOrder
 listTools
 readTool
 startTool
@@ -657,3 +720,17 @@ youChatActions
 youRunChatAction
 youChatActionChoices
 youTaskiemStream
+
+# Who owes you: the card, the customer picker, a payment previewed and
+# recorded (and undone), reminders, merging (debtors.go;
+# docs/spec/app-finishing-touches.md, items 2 and 3)
+listDebtors
+searchDebtors
+listDebtAccounts
+recordDebt
+planDebtPayment
+recordDebtPayment
+undoDebtPayment
+remindDebtors
+mergeDebtors
+undoDebtorMerge

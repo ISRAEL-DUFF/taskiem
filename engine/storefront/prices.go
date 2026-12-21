@@ -148,6 +148,10 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 			continue
 		}
 		n.PriceKobo = *it.PriceKobo + add
+		if l.Kept && n.PriceKobo > l.PriceKobo {
+			// The price the buyer was shown, kept (SeenPrice).
+			n.PriceKobo = l.PriceKobo
+		}
 		n.LineKobo = n.PriceKobo * int64(n.Quantity)
 		if n.PriceKobo != l.PriceKobo {
 			changed = true

@@ -27,6 +27,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -249,6 +250,12 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	}
 	mo := parseMentions(body, linked)
 	if len(mo.Parts) == 0 && len(mo.Unknown) == 0 {
+		return false, nil
+	}
+	if len(mo.Parts) == 0 && s.saysOtherThanBuying(ctx, c, text) {
+		// "@" naming no linked business, in words of another action ("an
+		// invoice of 1500 naira to @iSpend"): not an order; the words go on
+		// to what they say (chat-understanding-plan.md, the tester's).
 		return false, nil
 	}
 	if len(mo.Unknown) > 0 {
@@ -665,3 +672,22 @@ func (s *Server) linkChatPhoto(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
 }
+
+// saysOtherThanBuying reports whether a message's words say an invoice
+// or a debt (money owed, paid back, a balance sent), the actions an "@"
+// name may be a customer in: "an invoice of 1500 naira to @iSpend". Any
+// other words beside an order ("we pay on delivery") leave it an order.
+func (s *Server) saysOtherThanBuying(ctx context.Context, c *chat, text string) bool {
+	if c.p == nil {
+		return false
+	}
+	for _, a := range engineSaid(understanding.Read(text, understanding.Options{}), s.chatActionsFor(ctx, c)) {
+		if mentionGivesWayTo[a.ID] {
+			return true
+		}
+	}
+	return false
+}
+
+// mentionGivesWayTo are the actions an "@" order gives way to.
+var mentionGivesWayTo = map[string]bool{"money.invoice": true, "owe.add": true, "owe.paid": true, "owe.send": true}

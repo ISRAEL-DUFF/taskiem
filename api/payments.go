@@ -541,10 +541,16 @@ func listedCode(items []bankItem, name string) (string, bool) {
 	if len(codes) == 1 {
 		return codes[0], true
 	}
-	for _, want := range append(slices.Clone(d.Listed), d.CBN) {
+	// Several of the list's entries are the bank (OPay as "OPay" 100004
+	// and "Paycom" 305): the provider's own number for it, its CBN code,
+	// then the bank's own codes in their order; else the first listed.
+	for _, want := range append(append(slices.Clone(d.Listed), d.CBN), d.Codes...) {
 		if want != "" && slices.Contains(codes, want) {
 			return want, true
 		}
+	}
+	if len(codes) > 0 {
+		return codes[0], true
 	}
 	return "", false
 }

@@ -91,7 +91,7 @@ func TestChatDebtorBook(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM money_entries WHERE kind = 'cash' AND direction = 'in' AND amount_kobo = 200000`).Scan(&cash); err != nil || cash != 1 {
 		t.Errorf("cash in the log: %d %v", cash, err)
 	}
-	if r := w.say(t, bn, "who owes me"); !strings.Contains(r, "1 customer(s) owe you ₦4,000") || !strings.Contains(r, "1. Ada: ₦4,000 (2 line(s))") {
+	if r := w.say(t, bn, "who owes me"); !strings.Contains(r, "Who owes you: ₦4,000 in all, from 1.") || !strings.Contains(r, "1. Ada: ₦4,000 (2 open)") {
 		t.Fatalf("who owes: %q", r)
 	}
 
@@ -133,14 +133,22 @@ func TestChatDebtorBook(t *testing.T) {
 		t.Fatalf("one Ada: %q", r)
 	}
 	w.say(t, bn, "cancel")
-	w.say(t, bn, "Ada Obi owes 700")
+	// A longer name of someone in the book may be them: asked, with
+	// Someone new.
+	if r := w.say(t, bn, "Ada Obi owes 700"); !strings.Contains(r, "Which Ada Obi?") || !strings.Contains(r, "1. Ada") || !strings.Contains(r, "2. Someone new") {
+		t.Fatalf("may be Ada: %q", r)
+	}
+	if r := w.say(t, bn, "2"); !strings.Contains(r, "Ada Obi is new") {
+		t.Fatalf("someone new: %q", r)
+	}
 	w.say(t, bn, "skip")
 	w.say(t, bn, "yes")
-	// The exact name is one customer; words several names start are a pick.
-	if r := w.say(t, cn, "Ad owes 300"); !strings.Contains(r, "Which Ad?") || !strings.Contains(r, "1. Ada") || !strings.Contains(r, "2. Ada Obi") || !strings.Contains(r, "3. Someone new") {
+	// The exact name is one customer; words several names start are a
+	// pick, who owes more first.
+	if r := w.say(t, cn, "Ad owes 300"); !strings.Contains(r, "Which Ad?") || !strings.Contains(r, "1. Ada Obi") || !strings.Contains(r, "2. Ada:") || !strings.Contains(r, "3. Someone new") {
 		t.Fatalf("pick: %q", r)
 	}
-	if r := w.say(t, cn, "2"); !strings.Contains(r, "Record that Ada Obi owes ₦300?") || !strings.Contains(r, "₦1,000 in all") {
+	if r := w.say(t, cn, "1"); !strings.Contains(r, "Record that Ada Obi owes ₦300?") || !strings.Contains(r, "₦1,000 in all") {
 		t.Fatalf("picked: %q", r)
 	}
 	w.say(t, cn, "yes")
@@ -155,13 +163,13 @@ func TestChatDebtorBook(t *testing.T) {
 	if c := invoice("INV-0003")["customer"].(map[string]any); c["phone"] == nil {
 		t.Errorf("the phone on her line: %v", c)
 	}
-	if r := w.say(t, on, "credit terms 30 days"); !strings.Contains(r, "Customers now have 30 days") || !strings.Contains(r, "Apply them to the 2 debt(s)") {
+	if r := w.say(t, on, "credit terms 30 days"); !strings.Contains(r, "Customers now have 30 days") || !strings.Contains(r, "Apply them to the debts already recorded too (2 open)") {
 		t.Fatalf("terms changed: %q", r)
 	}
-	if r := w.say(t, on, "yes"); !strings.Contains(r, "2 open debt(s) now follow") {
+	if r := w.say(t, on, "yes"); !strings.Contains(r, "open debts now follow these terms (2 changed)") {
 		t.Errorf("applied: %q", r)
 	}
-	if r := w.say(t, vn, "who owes me?"); !strings.Contains(r, "owe you ₦1,000") {
+	if r := w.say(t, vn, "who owes me?"); !strings.Contains(r, "Who owes you: ₦1,000 in all") {
 		t.Errorf("viewer reads: %q", r)
 	}
 
@@ -193,7 +201,7 @@ func TestChatDebtorBook(t *testing.T) {
 	}
 	r = w.say(t, on, "send Ada Obi her balance")
 	if !strings.Contains(r, "Send Ada Obi what they owe, ₦1,000 (INV-0003, INV-0004), to •••567, with a link to pay it, all or part?") ||
-		!strings.Contains(r, "2 notebook line(s) will show as sent") || strings.Contains(r, "1234567") {
+		!strings.Contains(r, "notebook debts will show as sent (2)") || strings.Contains(r, "1234567") {
 		t.Fatalf("send read back: %q", r)
 	}
 	if r := w.say(t, on, "yes"); !strings.Contains(r, "Sent Ada Obi their balance of ₦1,000 by SMS") {
@@ -245,8 +253,12 @@ func TestChatDebtorBookSentInvoices(t *testing.T) {
 	}
 	send("Kemi Bello", "+2348035550101", 250000, "k1")
 
-	// One customer found, from her invoice: the line joins it.
-	if r := w.say(t, on, "Kemi owes 1,000"); !strings.Contains(r, "How long do you give customers to pay") {
+	// One customer found, from her invoice: asked which Kemi (another may
+	// be meant), the line joins hers.
+	if r := w.say(t, on, "Kemi owes 1,000"); !strings.Contains(r, "Which Kemi?") || !strings.Contains(r, "1. Kemi Bello") || !strings.Contains(r, "2. Someone new") {
+		t.Fatalf("which Kemi: %q", r)
+	}
+	if r := w.say(t, on, "1"); !strings.Contains(r, "How long do you give customers to pay") {
 		t.Fatalf("terms first: %q", r)
 	}
 	if r := all("4"); !strings.Contains(r, "Record that Kemi Bello owes ₦1,000?") || !strings.Contains(r, "₦3,500 in all") {
@@ -258,7 +270,7 @@ func TestChatDebtorBookSentInvoices(t *testing.T) {
 	if c := invoice("INV-0002")["customer"].(map[string]any); c["phone"] == nil || c["key"] != nil {
 		t.Errorf("her line: %v", c)
 	}
-	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "1 customer(s) owe you ₦3,500") || !strings.Contains(r, "(2 line(s))") {
+	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "Who owes you: ₦3,500 in all, from 1.") || !strings.Contains(r, "(2 open)") {
 		t.Fatalf("one balance: %q", r)
 	}
 	// Paid: oldest first, so the invoice sent to her.

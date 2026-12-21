@@ -33,6 +33,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/reach"
+	"github.com/israel-duff/taskiem/engine/receipts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -117,6 +118,9 @@ type Draft struct {
 	Connection        string   `json:"connection,omitempty"`
 	FeePaidBy         string   `json:"fee_paid_by,omitempty"`
 	AllowPartPayments *bool    `json:"allow_part_payments,omitempty"`
+	// Order is the order the invoice is made from ("Invoice this order",
+	// api/sales.go): set by the caller, never from a request's body.
+	Order *uuid.UUID `json:"-"`
 }
 
 // Invoice is an invoice as the business sees it, the customer opened.
@@ -181,6 +185,19 @@ type Payment struct {
 	// rail said what it kept and the payment took the whole transfer: the
 	// payer sent AmountKobo and the business received that less the fee.
 	FeeKobo *int64 `json:"fee_kobo,omitempty"`
+	// Method is how the money came (transfer, cash, wallet, card, credit or
+	// other: the receipt's word, from its money log entry); EntryID that
+	// entry. Claimed: it was a payment the customer said they made outside
+	// Taskiem, confirmed by the business (payment_claims). ByName and
+	// Payer are filled in by the API: who counted it, by name, and the
+	// payer's name on the money, masked as the customer's is.
+	Method  string     `json:"method,omitempty"`
+	EntryID *uuid.UUID `json:"-"`
+	Claimed bool       `json:"claimed,omitempty"`
+	ByName  string     `json:"by_name,omitempty"`
+	Payer   string     `json:"payer,omitempty"`
+	// ReceiptNumber is its receipt's (RCT-2026-0005), once issued.
+	ReceiptNumber string `json:"receipt_number,omitempty"`
 }
 
 // Fee is the rail's fee on the payments counted towards the invoice, for
@@ -459,8 +476,11 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	// The fee is the money log entry's when the part took the whole of it
 	// (the schools' receipts' rule, engine/schools).
 	rows, err := tx.Query(ctx, `SELECT p.id, p.amount_kobo, p.payment_id, COALESCE(p.connection, ''), p.how, p.by, p.reasons, p.undoes, u.id, p.created_at,
-		(SELECT e.fee_kobo FROM money_entries e WHERE e.id = p.entry_id AND e.amount_kobo = p.amount_kobo AND e.fee_kobo > 0 AND e.fee_kobo < e.amount_kobo)
-		FROM customer_invoice_payments p LEFT JOIN customer_invoice_payments u ON u.undoes = p.id
+		(SELECT e.fee_kobo FROM money_entries e WHERE e.id = p.entry_id AND e.amount_kobo = p.amount_kobo AND e.fee_kobo > 0 AND e.fee_kobo < e.amount_kobo),
+		p.entry_id, COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.reference, ''),
+		EXISTS (SELECT 1 FROM payment_claims c WHERE c.payment_id = p.id AND c.status = 'confirmed'),
+		COALESCE((SELECT r.number FROM customer_receipts r WHERE r.part_id = p.id ORDER BY r.issued_at LIMIT 1), '')
+		FROM customer_invoice_payments p LEFT JOIN customer_invoice_payments u ON u.undoes = p.id LEFT JOIN money_entries e ON e.id = p.entry_id
 		WHERE p.invoice_id = $1 ORDER BY p.created_at, p.id`, invoice)
 	if err != nil {
 		return nil, err
@@ -468,7 +488,13 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) {
 		var p Payment
 		var reasons []byte
-		err := r.Scan(&p.ID, &p.AmountKobo, &p.PaymentID, &p.Connection, &p.How, &p.By, &reasons, &p.Undoes, &p.UndoneBy, &p.CreatedAt, &p.FeeKobo)
+		var channel, kind, reference string
+		err := r.Scan(&p.ID, &p.AmountKobo, &p.PaymentID, &p.Connection, &p.How, &p.By, &reasons, &p.Undoes, &p.UndoneBy, &p.CreatedAt, &p.FeeKobo,
+			&p.EntryID, &channel, &kind, &reference, &p.Claimed, &p.ReceiptNumber)
+		if channel == "" {
+			channel = p.Connection
+		}
+		p.Method = receipts.MethodOf(channel, kind, p.By, reference, WalletChannel)
 		_ = json.Unmarshal(reasons, &p.Reasons)
 		if p.Reasons == nil {
 			p.Reasons = []string{}
@@ -706,6 +732,11 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return Invoice{}, err
 	}
+	// A customer merged into another: theirs now (merge.go).
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, subject, d.Customer.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	conn, fee, part := st.Connection, st.FeePaidBy, st.AllowPartPayments
 	if d.Connection != "" {
 		conn = d.Connection
@@ -720,8 +751,8 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	linesRaw, _ := json.Marshal(lines)
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
-		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(d.Customer.Key)); err != nil {
+		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16)`,
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {
@@ -748,6 +779,10 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	if err != nil {
 		return Invoice{}, err
 	}
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, subject, d.Customer.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	conn, fee, part := cur.Connection, cur.FeePaidBy, cur.AllowPartPayments
 	if d.Connection != "" {
 		conn = d.Connection
@@ -762,7 +797,7 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	linesRaw, _ := json.Marshal(lines)
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET customer = $3, subject_id = $4, lines = $5, total_kobo = $6, due_on = $7::date, note = $8,
 		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
-		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(d.Customer.Key)); err != nil {
+		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.updated", cur.Number, map[string]any{"total_kobo": total}); err != nil {
@@ -838,8 +873,22 @@ func (s *Invoices) Send(ctx context.Context, tenant uuid.UUID, idOrNumber, by, k
 			return err
 		}
 		if cur.SentAt == nil {
-			if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET sent_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, cur.ID); err != nil {
+			var order *uuid.UUID
+			if err := tx.QueryRow(ctx, `UPDATE customer_invoices SET sent_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2 RETURNING order_id`,
+				tenant, cur.ID).Scan(&order); err != nil {
 				return err
+			}
+			// An order's invoice, sent: the order is paid through it now,
+			// so an account number open for the order is closed.
+			if order != nil {
+				// Under the order's accounts' lock (IssueForOrder): a number
+				// asked for at the same moment is closed, or refused.
+				if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('order-accounts:' || $1::text))`, *order); err != nil {
+					return err
+				}
+				if err := CloseAccounts(ctx, tx, tenant, nil, order, "invoiced", ""); err != nil {
+					return err
+				}
 			}
 			if cur, err = s.Get(ctx, tx, tenant, cur.ID.String()); err != nil {
 				return err
@@ -1342,6 +1391,11 @@ func (s *Invoices) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			return Counted{}, err
 		}
 	}
+	// Its receipt, whatever path counted it (receipts.go): a school's
+	// term invoice has the school's, from Counted.
+	if err := s.issueReceipt(ctx, tx, tenant, out, p); err != nil {
+		return Counted{}, err
+	}
 	// Workflows that start on a payment counted, and on an invoice being
 	// paid: queued here, in the payment's transaction, so the payment and
 	// its runs commit together (StartPayments and StartPaid start them).
@@ -1401,6 +1455,20 @@ func (s *Invoices) UndoPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	}
 	if s.Undone != nil {
 		if err := s.Undone(ctx, tx, tenant, x, p.ID, by); err != nil {
+			return Invoice{}, err
+		}
+	}
+	// Its receipt no longer stands; the chats are told (receipts.go).
+	reason := "the payment was undone"
+	if by == "system:reversal" {
+		reason = "the money went back to the payer"
+	}
+	if _, err := receipts.VoidParts(ctx, tx, tenant, []uuid.UUID{p.ID}, reason); err != nil {
+		return Invoice{}, err
+	}
+	// Due again: an account number closed as it was paid takes money again.
+	if x.Status != "paid" && x.Status != "void" && x.DueKobo > 0 {
+		if err := ReopenAccounts(ctx, tx, tenant, &x.ID, nil); err != nil {
 			return Invoice{}, err
 		}
 	}

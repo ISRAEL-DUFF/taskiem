@@ -237,6 +237,48 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
     final bar = TkNoticeFloor.above(mq.size.height);
     final bottom = math.max(bar != null ? bar + 12 : 76 + mq.padding.bottom, mq.viewInsets.bottom + 12);
     final action = widget.action;
+    final under = action != null && action.length > 14;
+    // A tap on the words puts it away; a screen reader's Dismiss.
+    Widget said(EdgeInsets padding, int lines) => Semantics(
+      container: true,
+      button: true,
+      label: 'Dismiss',
+      onTap: _leave,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _leave,
+        child: Padding(
+          padding: padding,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.error) ...[
+                TkIcon('b-alert', size: 18, stroke: 2, color: t.toastDanger),
+                const SizedBox(width: 10),
+              ],
+              Flexible(child: Text(widget.text, maxLines: lines, overflow: TextOverflow.ellipsis, style: words)),
+            ],
+          ),
+        ),
+      ),
+    );
+    Widget doIt(EdgeInsets padding) => TapArea(
+      child: Semantics(
+        link: true,
+        label: action,
+        onTap: _act,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _act,
+          child: Padding(
+            padding: padding,
+            child: Text(action!, maxLines: under ? 2 : 1, style: words.copyWith(fontWeight: FontWeight.w700, color: t.toastAction)),
+          ),
+        ),
+      ),
+    );
     final pill = Semantics(
       container: true,
       liveRegion: true,
@@ -249,65 +291,29 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
           constraints: const BoxConstraints(minHeight: tapMin),
           decoration: tkNoticeBox(context),
           // The words and the action as tall as the pill: 48 to a finger.
-          child: IntrinsicHeight(
-            child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A tap on the words puts it away; a screen reader's Dismiss.
-              Flexible(
-                child: Semantics(
-                  container: true,
-                  button: true,
-                  label: 'Dismiss',
-                  onTap: _leave,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _leave,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(widget.error ? 14 : 18, 13, action != null ? 8 : 18, 13),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.error) ...[
-                            TkIcon('b-alert', size: 18, stroke: 2, color: t.toastDanger),
-                            const SizedBox(width: 10),
-                          ],
-                          Flexible(
-                            child: Text(
-                              widget.text,
-                              maxLines: MediaQuery.textScalerOf(context).scale(14) > 18 ? 4 : 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: words,
-                            ),
-                          ),
-                        ],
+          // A long action (more than a word or two: "Change it in Money ›
+          // Bills") goes under the words, so neither is cut.
+          child: under
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [said(const EdgeInsets.fromLTRB(18, 13, 18, 2), 4), doIt(const EdgeInsets.fromLTRB(18, 2, 18, 13))],
+                )
+              : IntrinsicHeight(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Flexible(
+                        child: said(
+                          EdgeInsets.fromLTRB(widget.error ? 14 : 18, 13, action != null ? 8 : 18, 13),
+                          MediaQuery.textScalerOf(context).scale(14) > 18 ? 4 : 2,
+                        ),
                       ),
-                    ),
+                      if (action != null) doIt(const EdgeInsets.fromLTRB(8, 13, 16, 13)),
+                    ],
                   ),
                 ),
-              ),
-              if (action != null)
-                TapArea(
-                  child: Semantics(
-                    link: true,
-                    label: action,
-                    onTap: _act,
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _act,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 13, 16, 13),
-                        child: Text(action, maxLines: 1, style: words.copyWith(fontWeight: FontWeight.w700, color: t.toastAction)),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          ),
         ),
       ),
     );

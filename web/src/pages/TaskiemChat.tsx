@@ -11,6 +11,7 @@ import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
+import { ChatApprovalCard } from "./ChatApprovalCard";
 import { useChatTools } from "../lib/useChatTools";
 import { useThread } from "../lib/useThread";
 import { ThreadJump } from "./ThreadParts";
@@ -32,10 +33,15 @@ import { parseMoneyWeek } from "../lib/moneyweek";
 import { ChatLeakCard } from "./ChatLeakCard";
 import { ChatPageOrderCard } from "./ChatPageOrderCard";
 import { parsePageOrder } from "../lib/pageorder";
+import { ChatOrderDayCard, OrdersBar, useOrdersToday } from "./ChatOrderDay";
+import { parseOrderDay } from "../lib/orderDay";
+import { areaOn } from "../lib/areas";
 import { parseLeak } from "../lib/chatleak";
 import { ChatAccountCard } from "./ChatAccountCard";
 import { parseAccountCard } from "../lib/chataccount";
 import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
+import { DebtPaidChatCard, DebtorsChatCard } from "./ChatOwing";
+import { OWING_CHANGED, parseDebtPaid, parseDebtors } from "../lib/owing";
 import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
@@ -430,6 +436,12 @@ export function TaskiemPane({
   }, []);
   afterDiary.current = () =>
     void pull(messages?.[messages.length - 1]?.created_at).catch(setError);
+  // A payment recorded from its sheet: its card lands here.
+  useEffect(() => {
+    const landed = () => afterDiary.current();
+    window.addEventListener(OWING_CHANGED, landed);
+    return () => window.removeEventListener(OWING_CHANGED, landed);
+  }, []);
   // A link from the chat apps ("tools", a typed request) opens its tool,
   // at its form, filled in (chat_tool_requests.go); the link's words go.
   const [params, setParams] = useSearchParams();
@@ -512,14 +524,23 @@ export function TaskiemPane({
   // open the polling only reconciles.
   const chat = useChatLive();
   const connected = chat.connected;
+  // The day's orders (busy-day phase 4): the pinned bar and today's card,
+  // for those who work the orders (as the app shows Orders), read again
+  // when Taskiem's chat brings something (an order's notice comes so; a
+  // linked business's message or a payroll's does not).
+  const [streamed, setStreamed] = useState(0);
   useEffect(
     () =>
       chat.subscribe((e) => {
-        if (e.type === "taskiem")
-          setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
+        if (e.type !== "taskiem") return;
+        setStreamed((n) => n + 1);
+        setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
       }),
     [chat],
   );
+  const worksOrders =
+    !you && can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
+  const today = useOrdersToday(worksOrders, `${streamed}/${last ?? ""}`);
   useEffect(() => {
     const t = setInterval(
       () => {
@@ -610,7 +631,7 @@ export function TaskiemPane({
   // For each of Taskiem's answers with buttons: the one pressed (the
   // person's next message, when it is the button's title); and which of the
   // person's messages Taskiem has answered (their ticks go blue).
-  const { pressed, answered, pressableId, lastMenu } = useMemo(() => {
+  const { pressed, answered, pressableId, lastMenu, approvalAt } = useMemo(() => {
     const pressed = new Map<string, string>();
     const answered = new Set<string>();
     const list = messages ?? [];
@@ -646,7 +667,15 @@ export function TaskiemPane({
         break;
       }
     }
-    return { pressed, answered, pressableId, lastMenu };
+    // One card per approval: the server draws it on one message; a second
+    // that names it (sent on another chat app) stays its words.
+    const approvalAt = new Map<string, string>();
+    for (const m of list) {
+      const a = m.approval;
+      const k = a ? `${a.run_id}/${a.step_id}` : "";
+      if (a && !approvalAt.has(k)) approvalAt.set(k, m.id);
+    }
+    return { pressed, answered, pressableId, lastMenu, approvalAt };
   }, [messages]);
 
   return (
@@ -676,6 +705,7 @@ export function TaskiemPane({
           )
         }
       />
+      {worksOrders && <OrdersBar today={today} />}
       <ErrorBox error={error ?? act.error ?? c.fileError} />
       <ChatStream
         items={messages}
@@ -844,6 +874,17 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // The day's orders: one card a day, today's live from the bar's
+          // counts (ChatOrderDay.tsx).
+          if (m.kind === "order_day") {
+            const card = parseOrderDay(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatOrderDayCard card={card} today={today} />
+                </div>
+              );
+          }
           // A leak Taskiem found: closed from its card, Undo for 24 hours
           // (ChatLeakCard.tsx).
           // An order from the page, followed to Delivered (ChatPageOrderCard.tsx).
@@ -870,6 +911,25 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // Who owes you, and a payment recorded (ChatOwing.tsx).
+          if (m.kind === "debtors") {
+            const card = parseDebtors(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <DebtorsChatCard card={card} may={can("invoice.manage")} id={m.id} />
+                </div>
+              );
+          }
+          if (m.kind === "debt_paid") {
+            const card = parseDebtPaid(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <DebtPaidChatCard card={card} may={can("invoice.manage")} />
+                </div>
+              );
+          }
           if (m.kind === "matched") {
             const card = parseMatched(m.text);
             if (card)
@@ -892,12 +952,21 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // An approval request sent on a chat app: its card, the
+          // approval as it stands (ChatApprovalCard.tsx).
+          if (m.approval && approvalAt.get(`${m.approval.run_id}/${m.approval.step_id}`) === m.id)
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatApprovalCard m={m} a={m.approval} />
+              </div>
+            );
           // A change made with a chat tool: a line, not a bubble. A
           // payment's (or a batch's) says how it stands now.
           if (m.kind === "diary")
             return (
               <DiaryLine
                 msg={m.id}
+                time={clock(m.created_at)}
                 fresh={Date.now() - Date.parse(m.created_at) < 60_000}
                 when={
                   <time dateTime={m.created_at} title={fmtTime(m.created_at)}>

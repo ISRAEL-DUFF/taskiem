@@ -166,6 +166,39 @@ const tkLookDark = TkLook(
   accent: Color(0xFFB6F23A),
 );
 
+/// The dark look inside a card on the chat's wallpaper (an invoice, an
+/// order, a transfer number…), drawn in the incoming bubble's grey
+/// (`--chat-in`, 15 December 2026): its card and ground that grey, so a dot
+/// cut out of it matches; its soft fills (a plain button, the transfer
+/// number's box) and its hairlines a step lighter, so they show on it as
+/// the dark look's own show on the near-black page.
+const tkLookDarkOnChatCard = TkLook(
+  lime: Color(0xFFB6F23A),
+  teal: Color(0xFF2FE0C0),
+  orange: Color(0xFFFF9A52),
+  red: Color(0xFFFF5A74),
+  blue: Color(0xFF7AA9FF),
+  violet: Color(0xFFA99BFF),
+  limeInk: Color(0xFFB6F23A),
+  tealInk: Color(0xFF2FE0C0),
+  orangeInk: Color(0xFFFF9A52),
+  redInk: Color(0xFFFF7A8E),
+  blueInk: Color(0xFF8DB6FF),
+  violetInk: Color(0xFFBDB2FF),
+  glow: Color(0x00000000),
+  ground: Color(0xFF1F2A26),
+  card: Color(0xFF1F2A26),
+  line: Color(0xFF3A4842),
+  bar: Color(0xFF0B0D0C),
+  on: Color(0xFFC8F169),
+  chatPicked: Color(0x332FE0C0),
+  soft: Color(0xFF2F3B36),
+  icon: Color(0xFFAEBAC1),
+  chipOn: Color(0xFF1D3A2D),
+  chipOnInk: Color(0xFFC8F169),
+  accent: Color(0xFFB6F23A),
+);
+
 /// A person's or a business's letters on one of these, chosen by the name,
 /// so the same name always has the same colour.
 const tkFaces = <List<Color>>[

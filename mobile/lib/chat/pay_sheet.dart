@@ -86,10 +86,19 @@ int? _koboOf(Object? v) => v is num ? v.toInt() : null;
 
 /// The fee before paying, in words (paying people H7, Settled 4 and 7):
 /// "₦45,000 + ₦25 fee", that the fee shows after paying, or the wallet's
-/// route (lib/payments.ts feeWords).
+/// route (lib/payments.ts feeWords); a purchase's, the provider's on top
+/// or none.
 String payFeeWords(Payment p) {
   if (p.route == 'wallet') return 'Taskiem wallet · arrives at once, no fee';
   final fee = _koboOf(p.feeQuoteKobo);
+  final bill = p.bill;
+  if (bill != null) {
+    // A purchase: none on airtime and data; on electricity and TV the
+    // provider's, on top of the amount (lib/billbuy.ts billFeeWords).
+    if (bill.feeOnTop != true) return 'No fee';
+    if (fee == null) return "Plus the provider's fee, taken with it";
+    return "${naira(p.amountKobo)} + ${naira(fee)} provider's fee";
+  }
   if (fee == null) return 'The fee shows after paying';
   return '${naira(p.amountKobo)} + ${naira(fee)} fee';
 }
@@ -1370,7 +1379,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
     // still waiting for its meter's token keeps its words until it comes;
     // one sent for the owner's OK is not done yet.
     final tokenToCome = bill && p.bill!.category == 'electricity' && p.bill!.meterType == 'prepaid';
-    final success = _sent && (p.status == 'paid' || ((p.status == 'sending' || p.status == 'unknown') && !tokenToCome));
+    // Paying an invoice or an order from the wallet by bank, still at the
+    // bank: on its way, not done; its card waits until it lands.
+    final onItsWay = _sent && p.pays != null && p.route != 'wallet' && (p.status == 'sending' || p.status == 'unknown');
+    final success = _sent && !onItsWay && (p.status == 'paid' || ((p.status == 'sending' || p.status == 'unknown') && !tokenToCome));
     final lines = <(String, String)>[
       ('Amount', amount),
       if (prepared) (p.route == 'wallet' ? 'How' : (_koboOf(p.feeQuoteKobo) == null ? 'Fee' : 'With the fee'), payFeeWords(p)),
@@ -1381,10 +1393,15 @@ class _PaymentSheetState extends State<PaymentSheet> {
       // What a payment from the wallet pays (an order, an invoice, a
       // share): said in its place of a label.
       if (p.pays != null) ('For', p.pays!.title) else if (p.purpose != 'other' || note.isEmpty) ('Label', labelWords(purposeWords(p))),
-      if (!prepared) ('Status', success ? 'Successful' : status.words),
+      if (!prepared) ('Status', success ? 'Successful' : onItsWay ? 'On its way' : status.words),
       if ((p.needsOk ?? '').isNotEmpty) ('Why it waits', needsOkWords(p.needsOk!)),
       if (reason.isNotEmpty) ('Why', reason),
     ];
+    // An invoice paid by bank into the business's own bank account
+    // (docs/spec/invoice-bank-account.md): said so under the name, and
+    // how it is counted.
+    final ownBank = p.pays?.ownBank == true;
+    final where = ownBank ? '${[p.bankName, p.account].where((x) => x.isNotEmpty).join(' ')} · their bank account' : paymentWhere(p);
     final differs = p.accountName is String && widget.said.trim().isNotEmpty && !sameName(widget.said, p.accountName as String);
     final warnings = <Widget>[
       if (differs) _warn('b-alert', look.orangeInk, 'The ${widget.saidIn} says ${widget.said.trim()}; the bank says ${(p.accountName as String).trim()}. Check with them before you pay.'),
@@ -1392,6 +1409,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       if (p.firstPayment == true) _warn('b-alert', look.orangeInk, 'First payment to this account. Check the account number and name with them before you pay.'),
       if (guess.isNotEmpty && prepared) _warn('b-alert', look.orangeInk, 'The number looks like a $guess number; this buys ${p.bill!.biller}. Check the network before you pay.'),
       if (again && prepared) _warn('b-refund', look.orangeInk, '${_c.againWords ?? 'You paid them $amount in the last day'}. Pay again only if this is a second payment.'),
+      if (ownBank && prepared) _warn('b-bank', t.muted, 'A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through.'),
     ];
     // The details on the soft colour, as a receipt's.
     final details = Container(
@@ -1428,7 +1446,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
             )
           : Semantics(
         container: true,
-        label: 'You are sending $amount to $name. ${paymentWhere(p)}.',
+        label: 'You are sending $amount to $name. $where.',
         excludeSemantics: true,
         child: Column(
           children: [
@@ -1445,8 +1463,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name, style: tkText(size: 16, weight: 600, color: t.text)),
-                      Text(paymentWhere(p), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                      Text(ownBank ? 'To $name' : name, style: tkText(size: 16, weight: 600, color: t.text)),
+                      Text(where, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
                     ],
                   ),
                 ),
@@ -1526,7 +1544,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       _ => ('b-clock', look.orange.withValues(alpha: 0.16), look.orangeInk),
     };
     final words = _sent
-        ? (success ? (bill ? 'Bought' : 'Transfer successful') : (bill ? (p.status == 'waiting_ok' ? 'Sent for the owner’s OK' : 'Sent to ${p.bill!.biller}') : paymentSentWords(p)))
+        ? (success ? (bill ? 'Bought' : 'Transfer successful') : onItsWay ? 'On its way' : (bill ? (p.status == 'waiting_ok' ? 'Sent for the owner’s OK' : 'Sent to ${p.bill!.biller}') : paymentSentWords(p)))
         : status.words;
     final token = bill && p.status == 'paid' ? (p.bill!.token ?? '').trim() : '';
     final top = bill
@@ -1599,7 +1617,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       children: [
         top,
         // A prepaid meter's token, to type into the meter: first.
-        if (token.isNotEmpty) BillToken(token: token, units: p.bill!.units is String ? p.bill!.units as String : null),
+        if (token.isNotEmpty) BillToken(token: token),
         // The receipt carries the token (bills-airtime.md, settled 5
         // December 2026): said before it is shared.
         if (token.isNotEmpty && paid)

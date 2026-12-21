@@ -1546,6 +1546,9 @@ func (p *commitPay) Verify(context.Context, uuid.UUID, string, string) (string, 
 func (p *commitPay) Refund(context.Context, uuid.UUID, string, string, string) (string, error) {
 	return "pending", nil
 }
+func (p *commitPay) RefundPart(context.Context, uuid.UUID, string, string, int64, string) (string, error) {
+	return "refunded", nil
+}
 
 // TestOrdersFromOutside (e-commerce E6): a WooCommerce order sent to a
 // business's webhook reaches its desk, once however often it is sent, and

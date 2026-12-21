@@ -53,6 +53,7 @@ func (s *Server) basketRoutes(r chi.Router) {
 	r.Get("/me/baskets/{id}", s.getBasket)
 	r.Put("/me/baskets/{id}", s.putBasket)
 	r.Get("/me/baskets/{id}/shop", s.basketShop)
+	r.Get("/me/baskets/{id}/photo", s.basketShopPhoto)
 	r.Put("/me/baskets/{id}/mine", s.putMyBasketLines)
 	r.Delete("/me/baskets/{id}/lines/{line}", s.deleteBasketLine)
 	r.Post("/me/baskets/{id}/close", s.closeBasket)
@@ -65,7 +66,7 @@ func (s *Server) basketRoutes(r chi.Router) {
 }
 
 // basketPersonRoutes are the basket routes a personal session reaches.
-var basketPersonRoutes = regexp.MustCompile(`^(POST /v1/me/baskets|(GET|PUT) /v1/me/baskets/[^/]+|GET /v1/me/baskets/[^/]+/(shop|pay)|PUT /v1/me/baskets/[^/]+/(mine|holder)|` +
+var basketPersonRoutes = regexp.MustCompile(`^(POST /v1/me/baskets|(GET|PUT) /v1/me/baskets/[^/]+|GET /v1/me/baskets/[^/]+/(shop|photo|pay)|PUT /v1/me/baskets/[^/]+/(mine|holder)|` +
 	`DELETE /v1/me/baskets/[^/]+/lines/[^/]+|POST /v1/me/baskets/[^/]+/(close|reopen|cancel|place|share-cards))$`)
 
 var (
@@ -89,15 +90,17 @@ type basketRow struct {
 	CreatedAt                 time.Time
 	ClosedAt, PlacedAt        *time.Time
 	PlacingAt                 *time.Time
+	// PickupPlace: for pickup, where it is collected (phase 7).
+	PickupPlace *uuid.UUID
 }
 
 const basketCols = `id, business_id, business_name, group_id, conversation_id, starter_id, holder_id, state, fulfilment, zone, payment,
-	order_reference, placed_by, placed_kobo, delivery_kobo, created_at, closed_at, placed_at, placing_at`
+	order_reference, placed_by, placed_kobo, delivery_kobo, created_at, closed_at, placed_at, placing_at, pickup_place_id`
 
 func scanBasket(r pgx.Row) (basketRow, error) {
 	var b basketRow
 	err := r.Scan(&b.ID, &b.Business, &b.BusinessName, &b.Group, &b.Conversation, &b.Starter, &b.Holder, &b.State, &b.Fulfilment, &b.Zone, &b.Payment,
-		&b.Reference, &b.PlacedBy, &b.PlacedKobo, &b.DeliveryKobo, &b.CreatedAt, &b.ClosedAt, &b.PlacedAt, &b.PlacingAt)
+		&b.Reference, &b.PlacedBy, &b.PlacedKobo, &b.DeliveryKobo, &b.CreatedAt, &b.ClosedAt, &b.PlacedAt, &b.PlacingAt, &b.PickupPlace)
 	return b, err
 }
 
@@ -301,6 +304,18 @@ func deliveryFee(shop theirShop, fulfilment, zone string) (int64, bool) {
 	return 0, false
 }
 
+// onlyWay is the shop's one way of having it, or "" when it offers both
+// or neither.
+func onlyWay(shop theirShop) string {
+	switch {
+	case shop.Pickup && !shop.Delivery:
+		return "pickup"
+	case shop.Delivery && !shop.Pickup:
+		return "delivery"
+	}
+	return ""
+}
+
 // eachOffered: each member may pay their own share (C2): the business
 // takes payment in the app, by card through Taskiem's pay links.
 func eachOffered(shop theirShop) bool {
@@ -356,13 +371,15 @@ type basketPersonOut struct {
 }
 
 type basketShopOut struct {
-	Open        bool              `json:"open"`
-	Closed      string            `json:"closed,omitempty"`
-	Pickup      bool              `json:"pickup"`
-	Delivery    bool              `json:"delivery"`
-	Zones       []storefront.Zone `json:"zones"`
-	Payment     string            `json:"payment"`
-	EachOffered bool              `json:"each_offered"`
+	Open     bool              `json:"open"`
+	Closed   string            `json:"closed,omitempty"`
+	Pickup   bool              `json:"pickup"`
+	Delivery bool              `json:"delivery"`
+	Zones    []storefront.Zone `json:"zones"`
+	// PickupPlaces: where it may be collected, when two or more (phase 7).
+	PickupPlaces []pickupPlace `json:"pickup_places,omitempty"`
+	Payment      string        `json:"payment"`
+	EachOffered  bool          `json:"each_offered"`
 }
 
 type basketOrderOut struct {
@@ -401,6 +418,8 @@ type basketOut struct {
 	HolderGone bool      `json:"holder_gone"`
 	Fulfilment string    `json:"fulfilment,omitempty"`
 	Zone       string    `json:"zone,omitempty"`
+	// PickupPlaceID: for pickup, where it is collected.
+	PickupPlaceID *uuid.UUID `json:"pickup_place_id,omitempty"`
 	// Payment once placed: all (the placer paid) or each.
 	Payment      string            `json:"payment,omitempty"`
 	Shop         *basketShopOut    `json:"shop,omitempty"`
@@ -542,7 +561,7 @@ func (d basketData) counted() []basketLine {
 func (d basketData) view(person uuid.UUID) basketOut {
 	b := d.b
 	out := basketOut{ID: b.ID, BusinessID: b.Business, Business: b.BusinessName, YouID: person, Members: []basketMemberOut{}, State: b.State, StarterID: b.Starter, HolderID: b.Holder,
-		Holder: d.names[b.Holder], YouHold: b.Holder == person, Fulfilment: b.str(b.Fulfilment), Zone: b.str(b.Zone), Payment: b.str(b.Payment),
+		Holder: d.names[b.Holder], YouHold: b.Holder == person, Fulfilment: b.str(b.Fulfilment), Zone: b.str(b.Zone), Payment: b.str(b.Payment), PickupPlaceID: b.PickupPlace,
 		People: []basketPersonOut{}, Problems: []string{}, PlacedBy: b.PlacedBy, CreatedAt: b.CreatedAt, ClosedAt: b.ClosedAt, PlacedAt: b.PlacedAt}
 	if b.Group != nil {
 		out.Where, out.GroupID = "group", b.Group
@@ -557,7 +576,7 @@ func (d basketData) view(person uuid.UUID) basketOut {
 	var price func(string) shopPrice
 	if d.shop != nil && open {
 		sh := *d.shop
-		out.Shop = &basketShopOut{Open: sh.Open, Closed: sh.Closed, Pickup: sh.Pickup, Delivery: sh.Delivery, Zones: sh.Zones, Payment: sh.Payment, EachOffered: eachOffered(sh)}
+		out.Shop = &basketShopOut{Open: sh.Open, Closed: sh.Closed, Pickup: sh.Pickup, Delivery: sh.Delivery, Zones: sh.Zones, PickupPlaces: sh.PickupPlaces, Payment: sh.Payment, EachOffered: eachOffered(sh)}
 		if !sh.Open {
 			out.Problems = append(out.Problems, sh.Closed)
 		}
@@ -641,6 +660,10 @@ func (d basketData) view(person uuid.UUID) basketOut {
 			out.TotalKobo = *b.PlacedKobo
 		}
 	case d.shop != nil:
+		// One way offered: it is the basket's, with nothing to choose.
+		if out.Fulfilment == "" {
+			out.Fulfilment = onlyWay(*d.shop)
+		}
 		fee, ok := deliveryFee(*d.shop, out.Fulfilment, out.Zone)
 		if !ok && d.shop.Open {
 			switch {
@@ -649,6 +672,10 @@ func (d basketData) view(person uuid.UUID) basketOut {
 			default:
 				problem("Choose pick-up or delivery, as they offer it.")
 			}
+		}
+		if ok && d.shop.Open && out.Fulfilment == "pickup" && len(d.shop.PickupPlaces) > 1 &&
+			(b.PickupPlace == nil || !slices.ContainsFunc(d.shop.PickupPlaces, func(x pickupPlace) bool { return x.ID == *b.PickupPlace })) {
+			problem("Choose where you'll pick it up.")
 		}
 		out.DeliveryKobo = fee
 		out.TotalKobo = out.ItemsKobo + fee
@@ -890,6 +917,55 @@ func (s *Server) basketShop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, shop)
 }
 
+// basketShopPhoto is GET /v1/me/baskets/{id}/photo?item=: an item's photo
+// in the shop a basket is filled from, sent from Taskiem's own address
+// (doorShopPhoto).
+func (s *Server) basketShopPhoto(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	person, err := personOf(r)
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if s.Media == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	item := r.URL.Query().Get("item")
+	var b basketRow
+	var shop theirShop
+	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		if b, err = basketTx(ctx, tx, chi.URLParam(r, "id"), false); err != nil {
+			return err
+		}
+		shop, err = basketShopTx(ctx, tx, b, "look")
+		return err
+	})
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	src := ""
+	for _, it := range shop.Items {
+		if it.ID == item {
+			src = it.Photo
+		}
+	}
+	if src == "" {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	data, ctype, err := s.Media.FetchPublic(ctx, b.Business, src)
+	if err != nil {
+		s.Logger.Debug("baskets: a shop's photo", "err", err)
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
+}
+
 // basketWrite runs a change to a basket in the person's transaction, the
 // basket locked, then answers the basket as it is now.
 func (s *Server) basketWrite(w http.ResponseWriter, r *http.Request, fn func(tx pgx.Tx, person uuid.UUID, d basketData) error) {
@@ -962,6 +1038,8 @@ func (s *Server) putBasket(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Fulfilment *string `json:"fulfilment"`
 		Zone       *string `json:"zone"`
+		// PickupPlaceID: for pickup, one of the shop's pickup_places.
+		PickupPlaceID *uuid.UUID `json:"pickup_place_id"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -995,7 +1073,15 @@ func (s *Server) putBasket(w http.ResponseWriter, r *http.Request) {
 		if f == nil || *f != "delivery" {
 			z = nil
 		}
-		_, err := tx.Exec(r.Context(), `UPDATE people_baskets SET fulfilment = $2, zone = $3 WHERE id = $1`, d.b.ID, f, z)
+		pp := d.b.PickupPlace
+		if in.PickupPlaceID != nil {
+			pp = in.PickupPlaceID
+		}
+		if f == nil || *f != "pickup" {
+			pp = nil
+		}
+		// Checked against the shop's places when it is looked at and placed.
+		_, err := tx.Exec(r.Context(), `UPDATE people_baskets SET fulfilment = $2, zone = $3, pickup_place_id = $4 WHERE id = $1`, d.b.ID, f, z, pp)
 		return err
 	})
 }

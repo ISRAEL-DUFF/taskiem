@@ -152,6 +152,22 @@ func TestYouPayReviewSteps(t *testing.T) {
 	if o, _ := cards(); o != nil {
 		t.Fatalf("the order card offered while paying: %v", o)
 	}
+	// The card says what is on its way, read again whenever the chat is
+	// opened; the invoice card, not being paid, says nothing.
+	for _, m := range tolu.must(200, "GET", "/v1/me/chats/"+chat+"/messages", nil)["messages"].([]any) {
+		c, _ := m.(map[string]any)["card"].(map[string]any)
+		switch {
+		case c == nil, m.(map[string]any)["mine"] == true:
+		case c["type"] == "order" && c["reference"] == ref2:
+			if c["wallet_paying_kobo"] != y["amount_kobo"] {
+				t.Fatalf("the order card's paying: %v (paying %v)", c, y["amount_kobo"])
+			}
+		case c["type"] == "invoice" && c["invoice_id"] == inv2:
+			if _, ok := c["wallet_paying_kobo"]; ok {
+				t.Fatalf("the invoice card paying: %v", c)
+			}
+		}
+	}
 	if o := orderRow(t, tolu.must(200, "GET", "/v1/me/orders", nil)["orders"].([]any), ref2); o["pay"] != true || o["pay_from_wallet"] != false {
 		t.Fatalf("listed while paying: %v", o)
 	}

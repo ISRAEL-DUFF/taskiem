@@ -14,19 +14,23 @@ package api
 // never confirms: yes, no, cancel and a button's own words are refused.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -42,6 +46,77 @@ import (
 // placeholder.
 func maskForModel(text string) understanding.Masked {
 	return understanding.Read(text, understanding.Options{}).Mask()
+}
+
+// groundEarlier checks the values the message did not hold (refused)
+// against the person's own earlier words: each found there is taken
+// (leaned), the rest stay refused. Values already taken are kept.
+func (s *Server) groundEarlier(ctx context.Context, c *chat, words string, a chatAction, given, values map[string]string, refused []string) (
+	out map[string]string, still, leaned []string) {
+	out = values
+	if out == nil {
+		out = map[string]string{}
+	}
+	if strings.TrimSpace(words) == "" {
+		return out, refused, nil
+	}
+	again := map[string]string{}
+	for _, k := range refused {
+		if v := given[k]; v != "" {
+			again[k] = v
+		}
+	}
+	known := s.chatKnown(ctx, c, knownKindsFor([]chatAction{a}))
+	got, _ := groundValues(understanding.Read(words, understanding.Options{Known: known}), a, again, known)
+	for _, k := range refused {
+		if v, ok := got[k]; ok && again[k] != "" {
+			out[k] = v
+			leaned = append(leaned, k)
+			continue
+		}
+		still = append(still, k)
+	}
+	return out, still, leaned
+}
+
+// modelCanRead reports whether the model would read this person's own
+// words now, in any language (told the person's, it reads Yorùbá, Hausa,
+// Igbo and Pidgin as it reads English; the word lists read after it, and
+// when it is not there): the model there and on the plan, the budget not spent,
+// the chat's hourly limit not reached (looked at, not used: understandWith
+// takes its turn).
+func (s *Server) modelCanRead(ctx context.Context, c *chat) (bool, error) {
+	if c.p == nil || s.chatModel() == nil || !s.aiOnPlan(ctx, c) {
+		return false, nil
+	}
+	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
+		return false, err
+	}
+	return s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Tokens() >= 1, nil
+}
+
+// earlierSep stands between the earlier messages and the message while
+// they are masked together: no reader takes it for anything.
+const earlierSep = "\n§§§\n"
+
+// maskWithEarlier masks the earlier messages and the message under one
+// mask (chat-understanding-plan.md, PR 2): each number has one placeholder
+// wherever it is, and one the model copies from an earlier message comes
+// back as written. It answers the message's mask, whose Text is the
+// message alone, and the earlier messages masked.
+func maskWithEarlier(earlier, text string) (understanding.Masked, string) {
+	if strings.TrimSpace(earlier) == "" || strings.Contains(earlier+text, strings.TrimSpace(earlierSep)) {
+		return maskForModel(text), ""
+	}
+	m := maskForModel(earlier + earlierSep + text)
+	before, after, ok := strings.Cut(m.Text, earlierSep)
+	if !ok {
+		// The separator did not come through the reader whole: the message
+		// alone, as before.
+		return maskForModel(text), ""
+	}
+	m.Text = after
+	return m, before
 }
 
 // unmaskResult puts the digits back where the model's answer copies a
@@ -112,6 +187,10 @@ const understandPerHour = 30
 type chatUnderstand struct {
 	Command string `json:"command,omitempty"`
 	Said    string `json:"said,omitempty"`
+	// Action and Values: the catalogue's action the command was made
+	// from, read back in words, for Change (stepsDone).
+	Action string            `json:"action,omitempty"`
+	Values map[string]string `json:"values,omitempty"`
 }
 
 // understoodReads are commands that only show something: done at once.
@@ -174,6 +253,39 @@ func notUnderstood(c *chat) string {
 // when the model is not there, not on the plan, out of budget or limit,
 // or its answer cannot be used, so the short answer follows.
 func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, error) {
+	return s.understandWith(ctx, c, text, false)
+}
+
+// waUnderstandFirst gives the model a message typed in the person's own
+// words before Taskiem's commands read it (docs/spec/chat-understanding-plan.md,
+// "Model first"): what it picks is done, what it asks is asked. When it
+// cannot help, or is not there, the commands read the message as before
+// (false), its words kept for the short answer if nothing does.
+func (s *Server) waUnderstandFirst(ctx context.Context, c *chat, text string) (bool, error) {
+	if c.understood || c.modelTried || c.state != stateIdle {
+		return false, nil
+	}
+	// The model's own gates first, before anything is read for it (a
+	// business without the model pays nothing for this step).
+	if ok, err := s.modelCanRead(ctx, c); !ok || err != nil {
+		if err != nil {
+			// The budget could not be read: the commands read the message
+			// as before, never left unanswered.
+			s.Logger.Warn("chat: whether the model may read", "err", err)
+		}
+		return false, nil
+	}
+	if s.ownForm(ctx, c, text) {
+		return false, nil
+	}
+	c.modelTried = true
+	// The engine's reading, told to the model beside the commands, as
+	// when the model reads after it, and kept for waEngine after it.
+	c.engine, c.engineText = s.engineReadChat(ctx, c, text), text
+	return s.understandWith(ctx, c, text, true)
+}
+
+func (s *Server) understandWith(ctx context.Context, c *chat, text string, first bool) (bool, error) {
 	model := s.chatModel()
 	if model == nil || c.p == nil || strings.TrimSpace(text) == "" || !s.aiOnPlan(ctx, c) {
 		return false, nil
@@ -192,23 +304,30 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
+	// The conversation before it, this channel's (chat_window.go): the
+	// earlier messages and what is waiting, given for meaning only.
+	window := s.chatWindow(ctx, c)
+	earlier := windowWords(window)
 	// The model reads the message with its numbers hidden; what it gives
-	// back is read against the message as written. The engine's reading of
-	// it, put with the commands, is hidden under the same placeholders.
-	masked := maskForModel(text)
-	commands := s.modelCatalogue(ctx, c) + masked.Hide(engineHint(c.engine))
+	// back is read against the message as written. The earlier messages
+	// are hidden under the same mask, so a number from them comes back as
+	// written; the engine's reading too.
+	masked, maskedEarlier := maskWithEarlier(earlier, text)
+	hint := masked.Hide(engineHint(c.engine) + s.modelPeopleHint(ctx, c, text))
 	if c.engine == nil || c.engine.Action == "" {
-		commands += accountHint(masked, text)
+		hint += accountHint(masked, text)
 	}
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
-	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, tools, info, 0).Estimate(), chatAIReservation)
+	in := understand.Input{Text: masked.Text, Commands: s.modelCatalogue(ctx, c), Tools: tools, Lang: info, Earlier: maskedEarlier,
+		Waiting: masked.Hide(cmp.Or(s.waitingWords(c), c.waitingWas)), Hint: hint}
+	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.RequestFor(in, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return false, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
-	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, tools, info)
+	res, resp, err := (&understand.Helper{Provider: model}).UnderstandIn(ctx, in)
 	res, unmasked := unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
@@ -240,7 +359,18 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 			// engine (chat_engine.go): one it does not hold is asked for.
 			a, _ := chatActionByID(res.ID)
 			var refused []string
+			given := res.Values
 			res.Values, refused = s.groundModel(ctx, c, text, a, res.Values)
+			// Not in the message: the person's own earlier words in the
+			// window may hold it ("ispend", then "They paid 17,000"),
+			// never Taskiem's (chat-understanding-plan.md, PR 2).
+			if len(refused) > 0 && len(window) > 0 {
+				var leaned []string
+				res.Values, refused, leaned = s.groundEarlier(ctx, c, personWords(window), a, given, res.Values, refused)
+				if len(leaned) > 0 {
+					s.Logger.Info("chat understanding: values from earlier in the conversation", "action", a.ID, "fields", leaned)
+				}
+			}
 			if len(refused) > 0 {
 				s.Logger.Info("chat understanding: the model's values not in the message", "action", a.ID, "fields", refused)
 			}
@@ -261,6 +391,12 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 		}
 		return true, c.say(ctx, s, whatsapp.SafeText(res.Reply))
 	case understand.Cannot:
+		if first {
+			// The commands may still know it; if none does, this is
+			// what is said.
+			c.modelCannot = res.Reply
+			return false, nil
+		}
 		if c.cards() {
 			if err := c.say(ctx, s, whatsapp.SafeText(res.Reply)); err != nil {
 				return true, err
@@ -271,6 +407,41 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	}
 	if !unmasked || understoodRefused(c, res.Command) {
 		return false, nil
+	}
+	// One of the catalogue's commands: that action, with the values its
+	// words hold, done or read back in words as the action's own is
+	// (modelPicked), never the command's text. First, before one that
+	// asks by itself is run as given: its values are the model's, checked
+	// against the person's words like any action's.
+	if id := typedActionID(res.Command, lang.Match{}, false); id != "" {
+		if a, ok := chatActionByID(id); ok && s.mayAct(c, s.chatAreas(ctx, c), a) {
+			kinds := knownKindsFor([]chatAction{a})
+			er := engineRead(res.Command, []chatAction{a}, understanding.Options{Known: s.chatKnown(ctx, c, kinds)})
+			values := map[string]string{}
+			if er.Action == a.ID {
+				values = sureValues(er.Values, er.Unsure)
+			}
+			// What the engine did not read, as the command's shape holds it.
+			for k, v := range typedValues(a, res.Command) {
+				if _, ok := values[k]; !ok && v != "" {
+					values[k] = v
+				}
+			}
+			// The command is the model's words: each value checked against
+			// the person's, as an action's are (the message, then their own
+			// earlier words, never Taskiem's); one refused is asked.
+			given := values
+			var refused []string
+			values, refused = s.groundModel(ctx, c, text, a, values)
+			if len(refused) > 0 && len(window) > 0 {
+				values, refused, _ = s.groundEarlier(ctx, c, personWords(window), a, given, values, refused)
+			}
+			if len(refused) > 0 {
+				s.Logger.Info("chat understanding: the model's command's values not in the person's words", "action", a.ID, "fields", refused)
+			}
+			c.engine = nil
+			return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: a.ID, Values: values})
+		}
 	}
 	if understoodAtOnce(res.Command) {
 		return true, s.waUnderstood(ctx, c, res.Command)
@@ -340,7 +511,14 @@ func understoodButtons(c *chat) []whatsapp.Button {
 func (s *Server) waUnderstood(ctx context.Context, c *chat, command string) error {
 	c.in.Text, c.in.Reply, c.in.Quoted = command, "", ""
 	c.understood = true
-	return s.waCommand(ctx, c)
+	err := s.waCommand(ctx, c)
+	// Something carried out (an action read at once, or Yes to one): what
+	// was said before is not given to the model again; a command that asks
+	// questions of its own keeps them in its session, not the window.
+	if err == nil && c.state == stateIdle {
+		s.clearWindow(ctx, c)
+	}
+	return err
 }
 
 // waUnderstandReply answers what the model's help left waiting: Yes or No
@@ -371,8 +549,25 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return s.waUnderstood(ctx, c, u.Command)
 	case "no", "n":
 		return c.say(ctx, s, c.t("wa.understood.left"))
+	case "change":
+		// Its form, or its questions, again with what was read.
+		if a, ok := chatActionByID(u.Action); ok && s.mayAct(c, s.chatAreas(ctx, c), a) {
+			return s.changeReadBack(ctx, c, a, u.Values)
+		}
 	}
 	return s.waCommand(ctx, c)
+}
+
+// changeReadBack opens a change read back for its values to be changed:
+// in the app and on the web its form, filled in; elsewhere its questions,
+// each with what was read.
+func (s *Server) changeReadBack(ctx context.Context, c *chat, a chatAction, values map[string]string) error {
+	if c.cards() {
+		return s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
+			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))})
+	}
+	// Each question again, with what was read: "same" keeps it.
+	return s.stepsNext(ctx, c, a, &chatSteps{Action: a.ID, Values: map[string]string{}, Was: values}, c.t("menu.change_words"))
 }
 
 // standsAlone reports whether a message is a request of its own, not an
@@ -502,7 +697,59 @@ func (s *Server) modelCatalogue(ctx context.Context, c *chat) string {
 	if line := s.savedNamesLine(ctx, c); line != "" {
 		b.WriteString("\n" + line + "\n")
 	}
+	// Who the business is, and the businesses linked with it, by name: a
+	// business's name, never a person's (its customers' names are not
+	// sent; those the message names are, beside it: modelPeopleHint).
+	b.WriteString(s.modelBusinessLine(ctx, c))
 	return b.String()
+}
+
+// modelBusinessLine tells the model the business's own name (never the one
+// invoiced, owing or paid) and the businesses linked with it, which may be
+// invoiced, owe or be paid by their names, written however the person
+// writes them.
+func (s *Server) modelBusinessLine(ctx context.Context, c *chat) string {
+	var b strings.Builder
+	if c.tenant.Name != "" {
+		fmt.Fprintf(&b, "\nThis business is %q: it is never the customer, the one who owes or the one paid.\n", c.tenant.Name)
+	}
+	var names []string
+	_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		ls, _, err := links.ListTx(ctx, tx)
+		for _, l := range ls {
+			if l.State == links.Active && strings.TrimSpace(l.Name) != "" && len(names) < 100 {
+				names = append(names, fmt.Sprintf("%q", l.Name))
+			}
+		}
+		return err
+	})
+	if len(names) > 0 {
+		b.WriteString("Businesses linked with this one (each may be invoiced, owe or be paid by its name): " + strings.Join(names, ", ") + ".\n")
+	}
+	return b.String()
+}
+
+// modelPeopleHint names the business's customers the message itself names
+// (from the book and its invoices), for the model to take as written: none
+// other is sent.
+func (s *Server) modelPeopleHint(ctx context.Context, c *chat, text string) string {
+	if s.Invoices == nil || !c.p.Can(PermInvoiceManage) {
+		return ""
+	}
+	known := s.chatKnown(ctx, c, customers)
+	if len(known) == 0 {
+		return ""
+	}
+	var names []string
+	for _, e := range understanding.Read(text, understanding.Options{Known: known}).KnownOf(customers) {
+		if n := noPossessive(text[e.Span.Start:e.Span.End]); n != "" && !slices.Contains(names, n) {
+			names = append(names, fmt.Sprintf("%q", n))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "\nCustomers of this business the message names: " + strings.Join(names, ", ") + ".\n"
 }
 
 // knownToModel reports whether the model's action or topic is the
@@ -557,21 +804,19 @@ func (s *Server) modelPicked(ctx context.Context, c *chat, res understand.Result
 		return s.stepsDone(ctx, c, a, &chatSteps{Action: a.ID, Values: values})
 	}
 	// In the app and on the web: the action's row, picked and filled in,
-	// opens its form there (M4).
+	// opens its form there (M4); and under it the first question missing,
+	// in words, kept waiting as on WhatsApp, so typed words answer it
+	// (chat-understanding-plan.md, PR 2: "questions asked twice").
 	if c.cards() {
-		return s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
-			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))})
-	}
-	st := &chatSteps{Action: a.ID, Values: values}
-	before := ""
-	if len(values) > 0 {
-		var given []string
-		for _, f := range a.Fields {
-			if v := values[f.Key]; v != "" {
-				given = append(given, whatsapp.SafeText(v))
-			}
+		if err := s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
+			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))}); err != nil {
+			return err
 		}
-		before = c.t("menu.taken", "title", word(c.lang.Tag, titleWordID(a), a.Title), "values", strings.Join(given, ", "))
+	}
+	st := &chatSteps{Action: a.ID, Values: values, Card: c.cards()}
+	before := ""
+	if given := valuesInWords(a, values); given != "" {
+		before = c.t("menu.taken", "title", word(c.lang.Tag, titleWordID(a), a.Title), "values", given)
 	}
 	return s.stepsNext(ctx, c, a, st, before)
 }
@@ -615,4 +860,92 @@ func takenValues(a chatAction, given map[string]string) map[string]string {
 func mustTopic(id string) chatTopic {
 	t, _ := chatTopicByID(id)
 	return t
+}
+
+// ownForm reports whether a typed message is a command in its own form,
+// for Taskiem's commands to read with no model (chat-understanding-plan.md,
+// "Model first"): a press or a quoted reply; a "/" shortcut; a word or
+// two; a command
+// word of the word lists alone ("balance", "help", "hi"); a catalogue's
+// command typed in full ("who owes me", "invoice Ada 25,000 for rice"),
+// an order to a supplier by name ("order 10 bags of rice from dangote"),
+// one of the business's own tools by its command or its words ("fuel
+// 4500 diesel"),
+// by its own words (typedInFull), or a word list's command in another
+// language with what it needs;
+// an order to a linked business by "@"; a saved thing's name alone
+// ("@mum"); a topic's name; or a whole command (wholeCommand). Anything
+// else is the person's own words, for the model first.
+func (s *Server) ownForm(ctx context.Context, c *chat, text string) bool {
+	t := strings.TrimSpace(text)
+	cmd := normalizeCommand(t)
+	if cmd == "" || c.in.Reply != "" || c.in.Quoted != "" || c.p == nil || strings.HasPrefix(cmd, "/") {
+		return true
+	}
+	for _, p := range []string{linkPrefix, orderPrefix, billPairPrefix, taskPrefix} {
+		if strings.HasPrefix(t, p) {
+			return true
+		}
+	}
+	// A word or two ("links", "my suppliers", "ispend"): the commands
+	// read it first; the model after them, if none does, as before.
+	if len(strings.Fields(cmd)) <= 2 {
+		return true
+	}
+	// A word list's command ("balance", "help", "language yo", "switch
+	// Acme", "find rice"); those whose words after it say what money or
+	// things moved are read whole (wholeCommand) or by the model.
+	// Only the command's word alone: with more words after it, the words
+	// are the person's own, for the model first (the commands read them
+	// after it when it cannot help).
+	m, matched := lang.MatchIntent(t, c.lang.Match())
+	if matched && strings.TrimSpace(m.Arg) == "" {
+		return true
+	}
+	if typedInFull(t) || matched && m.Language != lang.EN && typedActionID(t, m, matched) != "" {
+		return true
+	}
+	if _, ok := chatTopicNamed(cmd); ok {
+		return true
+	}
+	if savedNameAlone.MatchString(t) || orderLinesRe.MatchString(t) || s.mentionOrderTo(ctx, c, t) || s.callsOwnTool(ctx, c, t) {
+		return true
+	}
+	return s.wholeCommand(ctx, c, t)
+}
+
+// savedNameAlone is a saved thing's name alone: "@mum", "@car-insurance".
+var savedNameAlone = regexp.MustCompile(`^@[\p{L}\p{N}][\p{L}\p{N}_.-]*$`)
+
+// mentionOrderTo reports whether a message is an order to linked
+// businesses by "@" ("buy 400 bags of cement from @Dangote"): an order's
+// words, and every name mentioned one of the business's links.
+func (s *Server) mentionOrderTo(ctx context.Context, c *chat, text string) bool {
+	if !strings.Contains(text, "@") || !orderVerbRe.MatchString(text) {
+		return false
+	}
+	var linked []links.Link
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		linked, _, err = links.ListTx(ctx, tx)
+		return err
+	}); err != nil {
+		return false
+	}
+	mo := parseMentions(text, linked)
+	return len(mo.Parts) > 0 && len(mo.Unknown) == 0
+}
+
+// callsOwnTool reports whether a message calls one of the business's own
+// tools by its command or the words it says at the start (toolCalled).
+func (s *Server) callsOwnTool(ctx context.Context, c *chat, text string) bool {
+	if !c.p.Can(PermRunStart) {
+		return false
+	}
+	tools, err := s.chatToolsOf(ctx, c.tenant.ID)
+	if err != nil || len(tools) == 0 {
+		return false
+	}
+	_, _, ok := toolCalled(tools, text)
+	return ok
 }

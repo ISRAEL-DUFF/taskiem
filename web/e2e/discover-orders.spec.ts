@@ -225,9 +225,9 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await page.getByTestId("shop-checkout").click();
   const sheet = page.getByTestId("shop-sheet");
   await expect(sheet).toBeVisible();
-  await sheet.getByLabel("Deliver it to me").check();
-  await sheet.getByLabel("Where to").selectOption("Yaba");
-  await sheet.getByLabel("Your address").fill("12 Herbert Macaulay Way");
+  await sheet.getByTestId("shop-way").getByRole("radio", { name: "Delivery" }).check();
+  await sheet.getByRole("combobox", { name: /^Delivery area/ }).selectOption("Yaba");
+  await sheet.getByRole("textbox", { name: /^Address/ }).fill("12 Herbert Macaulay Way");
   await sheet.getByLabel("Landmark").fill("Opposite the bank");
   await sheet.getByTestId("shop-keep-address").check();
   await expect(sheet.getByLabel("Name it")).toHaveValue("Home");
@@ -302,9 +302,14 @@ test("a person finds a business in Discover, orders with a saved address, and fi
   await page.getByTestId("shop").getByRole("button", { name: "Add Chapman to the bag" }).click();
   await page.getByTestId("shop-bag-bar").click();
   await page.getByTestId("shop-checkout").click();
-  await page.getByTestId("shop-sheet").getByLabel("Deliver it to me").check();
+  await page.getByTestId("shop-sheet").getByTestId("shop-way").getByRole("radio", { name: "Delivery" }).check();
+  await expect(page.getByTestId("shop-address")).toContainText("Work");
+  await expect(page.getByTestId("shop-sheet").getByRole("textbox", { name: /^Address/ })).toHaveCount(0);
+  await check(page, "a saved address at checkout, as a card", 360);
+  // Change: the saved ones as rows, Work ticked, and another to type.
+  await page.getByTestId("shop-address").getByRole("button", { name: /^Change/ }).click();
   await expect(page.getByTestId("shop-saved-addresses").getByRole("radio", { name: /Work/ })).toBeChecked();
-  await expect(page.getByTestId("shop-sheet").getByLabel("Your address")).toHaveCount(0);
+  await expect(page.getByTestId("shop-saved-addresses").getByRole("radio")).toHaveCount(3);
   await check(page, "a saved address at checkout", 360);
   await page.keyboard.press("Escape");
 

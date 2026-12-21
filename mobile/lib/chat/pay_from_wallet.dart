@@ -106,6 +106,8 @@ String? youPaysTitle(Object? code) => switch (code) {
   'not_found' => 'Not found',
   'earlier' => 'An earlier order',
   'area_off' => 'Not taking orders now',
+  // An order invoiced: paid through its invoice (the server's words name it).
+  'invoiced' => 'Pay the invoice instead',
   _ => null,
 };
 
@@ -114,7 +116,7 @@ String? youPaysTitle(Object? code) => switch (code) {
 /// network, a limit, another payment on its way) may go on Try again.
 const _final = {
   'already_paid', 'closed', 'not_payable', 'other_currency', 'amount_changed', 'no_account', 'no_way', 'own_share', 'not_a_share', //
-  'not_accepted', 'blocked', 'not_your_share', 'not_found', 'earlier', 'area_off', 'no_wallet', 'wallet_closed', 'on_hold', 'key_reused',
+  'not_accepted', 'blocked', 'not_your_share', 'not_found', 'earlier', 'area_off', 'no_wallet', 'wallet_closed', 'on_hold', 'key_reused', 'invoiced',
 };
 
 /// Pays [what] from the person's own wallet over [context]: prepared with

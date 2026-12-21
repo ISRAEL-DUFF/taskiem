@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { post, put } from "../api";
+import { get, post, put } from "../api";
 import { Icon } from "../icons";
 import {
   answerFoot,
@@ -8,6 +8,7 @@ import {
   draftChanged,
   makeOrderBody,
   makeOrderPath,
+  makeOrderShops,
   orderLine,
   planLine,
   recordPlanPath,
@@ -18,7 +19,7 @@ import {
   type SuggestedOrder,
   type SuggestedPlan,
 } from "../lib/customervoice";
-import type { OrderDraft } from "../lib/customerorders";
+import type { DraftPickupPlace, OrderDraft, OrdersOfChat } from "../lib/customerorders";
 import type { AppCard } from "../lib/personchat";
 import { toast } from "../toast";
 import { ErrorBox, useAction } from "../ui";
@@ -161,18 +162,33 @@ export function OrderInWords({
   // The draft changed since this card was shown (staff in the form, or the
   // customer said more): the server's words, and the card is read again.
   const [changed, setChanged] = useState("");
-  const make = () =>
+  // A pickup with two or more shops and none chosen: which shop is asked
+  // first, then the order is made collected there.
+  const [shops, setShops] = useState<DraftPickupPlace[]>([]);
+  const [shop, setShop] = useState("");
+  const make = (pickupPlace?: string) =>
     void act.run(async () => {
       setChanged("");
+      if (!pickupPlace) {
+        const data = await get<OrdersOfChat>(`/v1/customer-chats/${encodeURIComponent(chat)}/orders`).catch(() => null);
+        const ask = makeOrderShops(o, data);
+        if (ask.length > 0) {
+          setShops(ask);
+          setShop("");
+          return;
+        }
+      }
       try {
-        const r = await post<{ order?: { reference?: string } }>(makeOrderPath(chat, msg), makeOrderBody(o));
+        const r = await post<{ order?: { reference?: string } }>(makeOrderPath(chat, msg), makeOrderBody(o, pickupPlace));
         const ref = r.order?.reference ?? "";
+        setShops([]);
         setMade(ref || "made");
         toast(ref ? `Order ${ref} made` : "Order made");
         onMade();
       } catch (e) {
         const words = draftChanged(e);
         if (!words) throw e;
+        setShops([]);
         onMade();
         setChanged(words);
       }
@@ -204,10 +220,28 @@ export function OrderInWords({
       ) : (
         canSend && (
           <span className="cv-card-acts">
-            {o.ready !== false && (
-              <button type="button" className="link" disabled={act.busy} onClick={make} data-testid="voice-make-order">
+            {o.ready !== false && shops.length === 0 && (
+              <button type="button" className="link" disabled={act.busy} onClick={() => make()} data-testid="voice-make-order">
                 Make the order
               </button>
+            )}
+            {shops.length > 0 && (
+              <span className="cv-card-shop" data-testid="voice-make-shop">
+                <label>
+                  <span>Pick up from</span>
+                  <select value={shop} required disabled={act.busy} onChange={(e) => setShop(e.target.value)}>
+                    <option value="">Choose the shop…</option>
+                    {shops.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.address ? `${p.name} · ${p.address}` : p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="link" disabled={act.busy || !shop} onClick={() => make(shop)}>
+                  Make the order
+                </button>
+              </span>
             )}
             <button type="button" className="link" disabled={act.busy} onClick={change} data-testid="voice-change-order">
               Change it

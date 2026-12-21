@@ -202,13 +202,17 @@ class TkFilterChip extends StatelessWidget {
 /// out, a status), as pills that wrap onto more lines rather than scroll:
 /// the one chosen pine (lime in the dark), the rest soft.
 class TkChoiceChips<T> extends StatelessWidget {
-  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick});
+  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}});
 
   /// What a screen reader hears the group as.
   final String label;
   final List<(T, String)> chips;
   final T on;
   final ValueChanged<T> onPick;
+
+  /// Choices that cannot be picked now (a size sold out), with why: drawn
+  /// quiet, said as not enabled with the reason as a hint.
+  final Map<T, String> off;
 
   @override
   Widget build(BuildContext context) {
@@ -226,17 +230,22 @@ class TkChoiceChips<T> extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: v == on,
+                enabled: !off.containsKey(v),
                 label: words,
+                hint: off[v],
                 excludeSemantics: true,
-                onTap: () => onPick(v),
+                onTap: off.containsKey(v) ? null : () => onPick(v),
                 child: TkPress(
-                  onTap: () => onPick(v),
+                  onTap: off.containsKey(v) ? null : () => onPick(v),
                   scale: 0.95,
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 36),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(color: v == on ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(words, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: v == on ? t.primaryText : t.text)),
+                    child: Text(
+                      words,
+                      style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: v == on ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text)),
+                    ),
                   ),
                 ),
               ),

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/chat/cards.dart' show keepCodesWhole;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/alerts.dart';
 import 'package:taskiem/chat/chats.dart';
@@ -90,8 +91,8 @@ void main() {
     await open(t);
     // The thread builds what is near the view, as WhatsApp's: each looked
     // for where it is.
-    await seeInThread(t, find.textContaining('Sent invoice INV-0003', findRichText: true));
-    expect(find.textContaining('Sent invoice INV-0003', findRichText: true), findsOneWidget);
+    await seeInThread(t, find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true));
+    expect(find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true), findsOneWidget);
     expect(find.text('Taskiem'), findsWidgets);
     await seeInThread(t, find.text('SALES, THE LAST 7 DAYS'));
     expect(find.text('SALES, THE LAST 7 DAYS'), findsOneWidget);

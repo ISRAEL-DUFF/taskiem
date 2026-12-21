@@ -75,6 +75,7 @@ import 'screens/you_pin.dart' show PinStepScreen;
 import 'screens/forgot_password.dart';
 import 'screens/sign_in.dart';
 import 'screens/switcher.dart' show showSwitcher;
+import 'screens/sign_up.dart';
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
@@ -350,7 +351,7 @@ class _SignedOutState extends State<_SignedOut> {
     return PopScope(
       canPop: _at == 'phone',
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _at != 'phone') go(_at == 'in' ? 'phone' : 'in');
+        if (!popped && _at != 'phone') go(_at == 'in' || _at == 'up' ? 'phone' : 'in');
       },
       child: switch (_at) {
         'in' => SignInScreen(
@@ -363,6 +364,8 @@ class _SignedOutState extends State<_SignedOut> {
             go('forgot');
           },
         ),
+        // Sign up with email (the phone way in's link beside Sign in with email).
+        'up' => SignUpScreen(auth: widget.auth, onSignIn: () => go('phone')),
         'forgot' => ForgotPasswordScreen(auth: widget.auth, email: _forgotEmail, onBack: () => go('in')),
         'reset' when _reset != null => ResetPasswordScreen(key: ValueKey(_reset), auth: widget.auth, token: _reset!, onDone: () => go('in')),
         _ => Builder(
@@ -370,7 +373,7 @@ class _SignedOutState extends State<_SignedOut> {
             // A business's chat link waiting: its card over the way in.
             final code = chatCodeOf(widget.links?.peek);
             if (code != null) widget.links!.shownSignedOut = true;
-            return WelcomeScreen(key: ValueKey('welcome $code'), auth: widget.auth, onEmail: () => go('in'), chatCode: code);
+            return WelcomeScreen(key: ValueKey('welcome $code'), auth: widget.auth, onEmail: () => go('in'), onSignUp: () => go('up'), chatCode: code);
           },
         ),
       },
@@ -466,6 +469,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Settings › Voice opens the list of what was said (Your recordings),
     // and the microphone's menu its tabs.
     voiceOpenList = _voiceList;
+    // The Taskiem chat's pinned bar and day card: the Orders tab.
+    _chats.openOrders = () => unawaited(_openPath('/storefront/orders'));
     // Notifications on this phone: started for this session's business; a
     // tapped one opens its page; one that comes with the app in front is a
     // toast; asked once after signing in.

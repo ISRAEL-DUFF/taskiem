@@ -78,7 +78,7 @@ func (s *Server) addEmbedSite(w http.ResponseWriter, r *http.Request) {
 		platform = append(platform, u.Hostname())
 	}
 	platform = append(platform, s.PublicHosts...)
-	origin, err := embedsites.NormaliseOrigin(req.Origin, platform)
+	origin, err := embedsites.NormaliseOrigin(req.Origin, platform, s.OwnSites...)
 	if err != nil {
 		s.fail(w, r, siteErr(err))
 		return

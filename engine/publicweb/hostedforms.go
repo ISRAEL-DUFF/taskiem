@@ -32,6 +32,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/internal/schemacheck"
+	"github.com/israel-duff/taskiem/engine/orderslink"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telemetry"
@@ -230,6 +231,12 @@ func (s *Server) routeForms(w http.ResponseWriter, r *http.Request) {
 	// A school report card's check (reportcard.go).
 	if !embed && head == "rc" && sub == "" {
 		s.serveReportCard(w, r, key)
+		return
+	}
+	// A customer's "Your orders" page (orderslink.go) shares /s/ too: its
+	// token is 27 characters, a family link's 32.
+	if !embed && head == "s" && s.OrdersLinks != nil && orderslink.TokenRe.MatchString(key) {
+		s.serveOrdersLink(w, r, key, sub)
 		return
 	}
 	// A school family's page (family.go) shares /s/ with status links and

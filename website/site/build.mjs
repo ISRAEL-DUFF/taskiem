@@ -11,7 +11,7 @@
 // points the buttons at WhatsApp or the app, and writes dist/.
 import { readFile, writeFile, mkdir, rm, copyFile, readdir, mkdtemp } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -26,23 +26,53 @@ const arg = (name) => {
 };
 const whatsapp = arg("whatsapp").replace(/[^0-9]/g, "");
 const app = arg("app").replace(/\/$/, "");
-// The company behind Taskiem (Taskiem is the product's name). Its address and
-// phone number are shown in the footer and on the contact page; each is left
-// off while empty.
+// The company behind Taskiem (Taskiem is the product's name), exactly as on its
+// registration and on Meta's business verification: the name in capitals, the
+// RC number, the address as spelt there ("Cres"), and the one phone number
+// registered with Meta. The site shows no other phone number. Shown as text in
+// the footer and on the contact page; each is left off while empty.
 const COMPANY = {
-  name: "iSpend Digital Services Limited",
-  address: "Plot 437, Kusa Jisalo Crescent, Garki Town, FCT, Nigeria",
-  phone: "0808 436 8572",
+  name: "ISPEND DIGITAL SERVICES LIMITED",
+  rc: "RC 9602954",
+  address: "Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria",
+  phone: "+234 813 564 5485",
   email: "taskiemautomation@gmail.com",
 };
 const email = (COMPANY.email || arg("email")).trim();
 const tel = COMPANY.phone.replace(/[^0-9+]/g, "").replace(/^0/, "+234");
+const legalName = COMPANY.rc ? `${COMPANY.name} (${COMPANY.rc})` : COMPANY.name;
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
-// Where the buttons go. Without a WhatsApp number the chat buttons lead to
-// the app's sign-up; without either, to the contact page.
+// Taskiem's own forms (made in Taskiem's own business), embedded from its form host:
+// each is given as the form's https://<form host>/embed/f/<id> address, and
+// each is left off while empty (the contact page then keeps its email form,
+// and there is no /waitlist page).
+const embedForm = (name) => {
+  const u = arg(name).trim();
+  if (!u) return null;
+  let x;
+  try { x = new URL(u); } catch { throw new Error(`--${name}: not an address: ${u}`); }
+  const local = x.protocol === "http:" && ["localhost", "127.0.0.1"].includes(x.hostname); // a form host on this machine, for trying the site
+  if ((x.protocol !== "https:" && !local) || !/^\/embed\/f\/[A-Za-z0-9_-]+$/.test(x.pathname)) throw new Error(`--${name}: give the form's https://…/embed/f/<id> address, not ${u}`);
+  return { src: x.origin + x.pathname, page: x.origin + x.pathname.replace("/embed/f/", "/f/"), origin: x.origin };
+};
+const contactForm = embedForm("contact-form");
+const waitlistForm = embedForm("waitlist-form");
+// The proof that this site may embed the forms (docs/embed-sites.md): served at
+// /.well-known/taskiem-site.txt, one value a line (staging's and production's).
+const siteVerify = arg("site-verify").split(/[\s,]+/).filter(Boolean);
+for (const v of siteVerify) if (!/^taskiem-site-verify=[A-Za-z0-9_-]+$/.test(v)) throw new Error(`--site-verify: not a taskiem-site-verify= value: ${v}`);
+
+// Where the buttons go. The "start" buttons lead to the app's sign-up, or
+// while the app is not open to everyone, to the waiting list; without
+// either, to the contact page. The chat buttons lead to WhatsApp, else the
+// app's sign-up, else the contact page.
 const signup = app ? `${app}/signup?start=business` : "/contact";
-const go = { chat: whatsapp ? `https://wa.me/${whatsapp}?text=hi` : signup, web: signup };
+const waiting = !app && waitlistForm;
+const startWords = waiting ? "Join the waiting list" : "Start free";
+const go = { chat: whatsapp ? `https://wa.me/${whatsapp}?text=hi` : signup, web: waiting ? "/waitlist" : signup };
+// The waiting list is told which page a visitor came from (the form's hidden source).
+const webFrom = (path) => (waiting ? `/waitlist?from=${path}` : go.web);
 
 // ---------- the repository's facts ----------
 let facts;
@@ -69,7 +99,7 @@ const header = (current) => `<header class="top">
       <nav class="nav" id="nav" aria-label="Main">
         ${NAV.map(([t, h]) => `<a href="${h}"${h === current ? ' aria-current="page"' : ""}>${t}</a>`).join("\n        ")}
       </nav>
-      <a class="btn btn-main mag" href="${go.web}">Start free</a>
+      <a class="btn btn-main mag" href="${webFrom(current)}">${startWords}</a>
       <button class="theme" id="theme" type="button" aria-label="Switch light or dark">
         <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
@@ -93,11 +123,11 @@ const footer = `<footer class="foot">
       </nav>
     </div>
     <div class="foot-co">
-      <p><b>${COMPANY.name}</b></p>
+      <p><b>${COMPANY.name}</b>${COMPANY.rc ? ` · ${COMPANY.rc}` : ""}</p>
       ${[COMPANY.address && `<p>${esc(COMPANY.address)}</p>`, (email || tel) && `<p>${[email && `<a href="mailto:${esc(email)}">${esc(email)}</a>`, tel && `<a href="tel:${tel}">${esc(COMPANY.phone)}</a>`].filter(Boolean).join(" · ")}</p>`].filter(Boolean).join("\n      ")}
     </div>
     <div class="foot-bottom">
-      <p>Taskiem is a product of ${COMPANY.name}.</p>
+      <p>Taskiem is a product of ${legalName}</p>
       <p>© ${new Date().getFullYear()} ${COMPANY.name}</p>
     </div>
   </div>
@@ -111,7 +141,7 @@ const plans = P.Plans.map((p, k) => {
   const feat = p.Name === P.TrialPlan;
   const btn = p.Contact || p.ID === "enterprise"
     ? `<a class="btn btn-alt btn-big mag" href="/contact">Talk to us</a>`
-    : `<a class="btn ${feat ? "btn-lime" : "btn-main"} btn-big mag" href="${go.web}">Start ${P.TrialDays} days free${feat ? ' <span class="arr">→</span>' : ""}</a>`;
+    : `<a class="btn ${feat ? "btn-lime" : "btn-main"} btn-big mag" href="${webFrom("/pricing")}">${waiting ? startWords : `Start ${P.TrialDays} days free`}${feat ? ' <span class="arr">→</span>' : ""}</a>`;
   const pre = p.ID === "enterprise" ? "from " : "";
   return `        <article class="plan${feat ? " feat" : ""}" style="--k:${k}">
           ${feat ? `<span class="badge">Your ${P.TrialDays} free days are on this plan</span>` : ""}
@@ -135,12 +165,23 @@ const logos = order.filter(([id]) => has(id))
 
 // ---------- the contact page's ways in ----------
 const ways = [
-  whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>+${whatsapp}</span><em>Chat with Taskiem →</em></a>`,
+  whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>Message Taskiem</span><em>Chat with Taskiem →</em></a>`,
   tel && `<a class="way" href="tel:${tel}"><span class="way-ic">☎</span><b>Phone</b><span>${esc(COMPANY.phone)}</span><em>Call us →</em></a>`,
   email && `<a class="way" href="mailto:${esc(email)}"><span class="way-ic">@</span><b>Email</b><span>${esc(email)}</span><em>Write to us →</em></a>`,
   app && `<a class="way" href="${signup}"><span class="way-ic">↗</span><b>Start on the web</b><span>${esc(app.replace(/^https?:\/\//, ""))}</span><em>Open the app →</em></a>`,
-  COMPANY.address && `<div class="way"><span class="way-ic">⌂</span><b>Office</b><span>${esc(COMPANY.address)}</span><em>${COMPANY.name}</em></div>`,
+  COMPANY.address && `<div class="way"><span class="way-ic">⌂</span><b>Office</b><span>${esc(COMPANY.address)}</span><em>${legalName}</em></div>`,
 ].filter(Boolean).join("\n") || `<p class="way-none">Taskiem's WhatsApp number and email go here once they are switched on. In the meantime, use the form.</p>`;
+
+// ---------- Taskiem's forms, framed ----------
+// The frame's address is set by site.js, which adds the page it came from as
+// the form's hidden source; it fits the frame to the form's height
+// (form:height) and brings the thank-you into view (form:submitted). Without
+// JavaScript, or if the form host refuses to be framed, the form's own page
+// is a link away.
+const embed = (f, title, source) => `<div class="tform">
+        <div class="tform-box"><iframe class="tform-frame" title="${esc(title)}" data-src="${esc(f.src)}" data-origin="${esc(f.origin)}" data-source="${esc(source)}" height="640"></iframe></div>
+        <p class="tform-alt">Form not showing? <a href="${esc(f.page)}?source=${encodeURIComponent(source)}" rel="noopener">Open it on its own page</a>.</p>
+      </div>`;
 
 // ---------- pages ----------
 const page = (meta, own, body) => `<!doctype html>
@@ -163,9 +204,11 @@ const page = (meta, own, body) => `<!doctype html>
 <link rel="apple-touch-icon" href="/img/avatar.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 ${own}
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 ${body}
@@ -185,6 +228,7 @@ await copyFile(path.join(here, "assets/style.css"), path.join(dist, "style.css")
 await copyFile(path.join(here, "assets/site.js"), path.join(dist, "site.js"));
 
 for (const f of (await readdir(path.join(here, "pages"))).filter((f) => f.endsWith(".html"))) {
+  if (f === "waitlist.html" && !waiting) continue; // no waiting list: no page for it
   const src = await readFile(path.join(here, "pages", f), "utf8");
   const m = src.match(/^<!--page (\{.*?\})-->\n/);
   if (!m) throw new Error(`${f}: no <!--page {...}--> line`);
@@ -204,8 +248,12 @@ for (const f of (await readdir(path.join(here, "pages"))).filter((f) => f.endsWi
     .replaceAll("{{TRIAL}}", String(P.TrialDays))
     .replaceAll("{{CONNECTORS}}", String(facts.ConnectorCount))
     .replace("{{WAYS}}", ways)
-    .replaceAll("{{EMAIL}}", esc(email));
-  body = body.replace(/href="\/contact" data-go="(chat|web)"/g, (_, k) => `href="${go[k]}"`);
+    .replaceAll("{{EMAIL}}", esc(email))
+    .replace("{{WAITLIST_FORM}}", waiting ? embed(waitlistForm, "Join the Taskiem waiting list", "/waitlist") : "");
+  // The contact page's email form gives way to Taskiem's own contact form.
+  if (contactForm) body = body.replace(/<!--mailform-->[\s\S]*?<!--\/mailform-->/, embed(contactForm, "Write to Taskiem", "/contact"));
+  if (waiting) body = body.replace(/(data-go="web">)(Start free|Start on the web)/g, `$1${startWords}`);
+  body = body.replace(/href="\/contact" data-go="(chat|web)"/g, (_, k) => `href="${k === "web" ? webFrom(meta.path) : go[k]}"`);
   const left = body.match(/\{\{[A-Z]+\}\}/);
   if (left) throw new Error(`${f}: ${left[0]} was not filled`);
   await writeFile(path.join(dist, f), page(meta, own, body));
@@ -224,4 +272,10 @@ vercel.redirects = [
   { source: "/integrations/:id", destination: "/#trade", permanent: true },
 ];
 await writeFile(path.join(dist, "vercel.json"), JSON.stringify(vercel, null, 2) + "\n");
+
+// The proof that this site may frame Taskiem's forms (docs/embed-sites.md).
+if (siteVerify.length) {
+  await mkdir(path.join(dist, ".well-known"), { recursive: true });
+  await writeFile(path.join(dist, ".well-known", "taskiem-site.txt"), siteVerify.join("\n") + "\n");
+}
 console.log("dist/vercel.json");

@@ -4,22 +4,32 @@
     "api_key": "isw_test_key"
   },
   "input": {
-    "biller_id": "dstv"
+    "biller_id": "BIL121"
   },
   "exchanges": [
     {
-      "name": "products_dstv",
+      "name": "plans_dstv",
       "request": {
         "method": "GET",
-        "path": "/v1/bills/billers/dstv/products",
-        "headers": { "Authorization": "Bearer isw_test_key" }
+        "path": "/v1/bills/billers/BIL121/plans",
+        "headers": {
+          "Authorization": "Bearer isw_test_key"
+        }
       },
       "response": {
         "status": 200,
         "body": {
-          "products": [
-            { "code": "dstv-compact", "name": "DStv Compact", "amount_kobo": 1900000, "validity_days": 30 },
-            { "code": "dstv-padi", "name": "DStv Padi", "amount_kobo": 440000, "validity_days": 30 }
+          "plans": [
+            {
+              "PlanCode": "dstv-compact",
+              "Name": "DStv Compact",
+              "Amount": 1900000
+            },
+            {
+              "PlanCode": "dstv-padi",
+              "Name": "DStv Padi",
+              "Amount": 440000
+            }
           ]
         }
       }
@@ -27,8 +37,16 @@
   ],
   "expect": {
     "products": [
-      { "code": "dstv-compact", "name": "DStv Compact", "amount_kobo": 1900000, "validity_days": 30 },
-      { "code": "dstv-padi", "name": "DStv Padi", "amount_kobo": 440000, "validity_days": 30 }
+      {
+        "code": "dstv-compact",
+        "name": "DStv Compact",
+        "amount_kobo": 1900000
+      },
+      {
+        "code": "dstv-padi",
+        "name": "DStv Padi",
+        "amount_kobo": 440000
+      }
     ]
   }
 }

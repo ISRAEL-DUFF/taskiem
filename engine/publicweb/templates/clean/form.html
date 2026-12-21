@@ -19,7 +19,7 @@ front (forms that sell §5.4, oneproduct.html). */}}
 {{if .Orderable}}<label for="q-{{.N}}"><span class="line-name">{{.Name}}</span> <span class="line-price">{{.Price}}</span></label>
 <input id="q-{{.N}}" class="qty" type="number" name="q.{{.ID}}" value="{{.Qty}}" min="0" max="{{.Max}}" step="1" inputmode="numeric" data-price="{{.PriceKobo}}">{{range .Options}}
 <select class="opt" name="{{.Input}}" aria-label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
-{{else}}<span>{{.Name}}</span> <span class="badge">{{if .SoldOut}}Sold out{{else}}Unavailable{{end}}</span>{{end}}
+{{else}}<span>{{.Name}}</span> <span class="badge">{{if .SoldOut}}{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}{{else}}Unavailable{{end}}</span>{{end}}
 </div>
 {{end}}{{end}}
 <p class="total" data-total aria-live="polite"></p>
@@ -45,7 +45,9 @@ front (forms that sell §5.4, oneproduct.html). */}}
 <div class="field"><label for="f-email">Email <span class="hint">(optional)</span></label>
 <input id="f-email" type="email" name="email" value="{{.Email}}" maxlength="254" autocomplete="email"></div>
 {{template "sfconsent" .}}{{if eq .Kind "order"}}
-{{if .Delivery}}{{with .Zones}}<div class="field"><label for="f-zone">Delivery area{{if $.Pickup}} <span class="hint">(for delivery)</span>{{end}}</label>
+{{if .Pickup}}{{with .PickupPlaces}}<div class="field"><label for="f-pickup">Pick up from{{if $.Delivery}} <span class="hint">(for pickup)</span>{{end}}</label>
+<select id="f-pickup" name="pickup_place"{{if not $.Delivery}} required{{end}}><option value="">Choose where</option>{{range .}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}{{with .Address}}, {{.}}{{end}}</option>{{end}}</select></div>
+{{end}}{{end}}{{if .Delivery}}{{with .Zones}}<div class="field"><label for="f-zone">Delivery area{{if $.Pickup}} <span class="hint">(for delivery)</span>{{end}}</label>
 <select id="f-zone" name="zone"{{if not $.Pickup}} required{{end}}><option value="">Choose your area</option>{{range .}}<option value="{{.Name}}" data-fee="{{.FeeKobo}}"{{if .Selected}} selected{{end}}>{{.Name}}, {{.Fee}}</option>{{end}}</select></div>
 {{end}}<div class="field"><label for="f-address">Delivery address{{if .Pickup}} <span class="hint">(for delivery)</span>{{end}}</label>
 <textarea id="f-address" name="address" rows="2" maxlength="200" autocomplete="street-address"{{if not .Pickup}} required{{end}}>{{.Address}}</textarea></div>

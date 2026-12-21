@@ -16,7 +16,7 @@ import '../app/auth.dart';
 import '../chat/attachments.dart' show ChatFiles, VoicePlayer;
 import '../chat/door.dart' show doorFileMessage;
 import '../chat/groups.dart' show pickOneOf;
-import '../chat/cards.dart' show cardDecoration;
+import '../chat/cards.dart' show cardDecoration, onChatCard;
 import '../chat/thread.dart' show BubbleFrame;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch, errorWords;
@@ -408,7 +408,7 @@ class _StaffCard extends StatelessWidget {
           margin: const EdgeInsets.only(top: 6, bottom: 2),
           padding: const EdgeInsets.fromLTRB(14, 12, 8, 2),
           decoration: cardDecoration(context, mine: false, first: false),
-          child: Semantics(
+          child: onChatCard(context, Semantics(
             container: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -420,7 +420,7 @@ class _StaffCard extends StatelessWidget {
                 if (actions.isEmpty) const SizedBox(height: 10) else Transform.translate(offset: const Offset(-6, 0), child: Wrap(spacing: 8, children: actions)),
               ],
             ),
-          ),
+          )),
         ),
       ),
     );
@@ -511,7 +511,7 @@ class VoiceAnswerCard extends StatelessWidget {
           width: (box.maxWidth * 0.84).clamp(0.0, 340.0),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
           decoration: cardDecoration(context, mine: false, first: true),
-          child: Semantics(
+          child: onChatCard(context, Semantics(
             container: true,
             label: 'Answered at once: $title',
             child: Column(
@@ -535,7 +535,7 @@ class VoiceAnswerCard extends StatelessWidget {
                 ),
               ],
             ),
-          ),
+          )),
         ),
       ),
     );

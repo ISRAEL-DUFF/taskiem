@@ -123,7 +123,7 @@ func TestChatMenusInTheTaskiemChat(t *testing.T) {
 		t.Fatalf("wrong answer: %q", r)
 	}
 	taskiemSays(t, owner, "0803 123 4567")
-	if r := taskiemSays(t, owner, "Yaba"); !strings.Contains(r, "*add rider Musa Bello •••4567 Yaba*") || !strings.Contains(r, "Shall I do it?") {
+	if r := taskiemSays(t, owner, "Yaba"); !strings.Contains(r, "Add a rider: Musa Bello, •••4567, Yaba.") || !strings.Contains(r, "Shall I do it?") {
 		t.Fatalf("shown for a Yes: %q", r)
 	}
 	if r := taskiemSays(t, owner, "yes"); !strings.Contains(r, "Musa Bello is now your rider") {
@@ -149,7 +149,7 @@ func TestChatMenusInTheTaskiemChat(t *testing.T) {
 	if r := textOf(msgs); !strings.Contains(r, "Which rider?") || len(offered) != 1 || offered[0] != "ans:Musa Bello" {
 		t.Fatalf("rider question: %q %v", r, offered)
 	}
-	if r := textOf(taskiemAll(t, owner, map[string]any{"text": "Musa Bello", "reply": "ans:Musa Bello"})); !strings.Contains(r, "*order tk-a1b2c3 to Musa Bello*") && !strings.Contains(r, "*order TK-A1B2C3 to Musa Bello*") {
+	if r := textOf(taskiemAll(t, owner, map[string]any{"text": "Musa Bello", "reply": "ans:Musa Bello"})); !strings.Contains(r, "Give an order to a rider: TK-A1B2C3, Musa Bello.") {
 		t.Fatalf("a choice pressed: %q", r)
 	}
 	if r := taskiemSays(t, owner, "no"); !strings.Contains(r, "OK, I left it.") {
@@ -289,7 +289,7 @@ func TestChatModelPicksFromTheCatalogue(t *testing.T) {
 	}
 
 	// Every value: shown for a Yes, then done.
-	if r := taskiemSays(t, owner, "Tunde will ride for us in Yaba, reach him on 0803 111 2222"); !strings.Contains(r, "*add rider Tunde •••2222 Yaba*") || !strings.Contains(r, "Shall I do it?") {
+	if r := taskiemSays(t, owner, "Tunde will ride for us in Yaba, reach him on 0803 111 2222"); !strings.Contains(r, "Add a rider: Tunde, •••2222, Yaba.") || !strings.Contains(r, "Shall I do it?") {
 		t.Fatalf("every value: %q", r)
 	}
 	if r := taskiemSays(t, owner, "yes"); !strings.Contains(r, "Tunde is now your rider") {

@@ -52,6 +52,8 @@ type savedAddress struct {
 type deliverTo struct {
 	Address  string
 	Landmark string
+	// PickupPlace: for pickup, the business's pickup point chosen.
+	PickupPlace *uuid.UUID
 }
 
 // deliverTo is the address as copied into an order: the line and the

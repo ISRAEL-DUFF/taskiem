@@ -69,6 +69,25 @@ type Hours struct {
 	Note string    `json:"note,omitempty"`
 }
 
+// Check reports what is wrong with opening hours: at most three openings
+// a day, each like 08:00 to 18:30, and a note of at most 120 letters.
+func (h Hours) Check() error {
+	if len([]rune(h.Note)) > 120 {
+		return fmt.Errorf("%w: hours note is at most 120 characters", ErrInvalid)
+	}
+	for d, spans := range h.Days {
+		if len(spans) > 3 {
+			return fmt.Errorf("%w: at most three openings a day", ErrInvalid)
+		}
+		for _, sp := range spans {
+			if !hhmm.MatchString(sp.Open) || !hhmm.MatchString(sp.Close) || sp.Open == sp.Close {
+				return fmt.Errorf("%w: opening hours on %s must be like 08:00 to 18:30", ErrInvalid, dayNames[d])
+			}
+		}
+	}
+	return nil
+}
+
 // Span is one opening, "08:00" to "18:30". Close before Open runs past
 // midnight.
 type Span struct {
@@ -112,6 +131,11 @@ type Columns struct {
 	// An event's or a class's (fronts F6): when it starts, and where.
 	Starts string `json:"starts,omitempty"`
 	Venue  string `json:"venue,omitempty"`
+	// A service's (the market, taskiem-for-everyone §10.1): whether the
+	// business comes to the customer (boolean), and the areas it travels
+	// to (text: areas separated by commas or new lines).
+	ComesToYou string `json:"comes_to_you,omitempty"`
+	TravelsTo  string `json:"travels_to,omitempty"`
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -158,15 +182,8 @@ func (c *Card) Check() error {
 		}
 		*p = n
 	}
-	for d, spans := range c.Hours.Days {
-		if len(spans) > 3 {
-			return fmt.Errorf("%w: at most three openings a day", ErrInvalid)
-		}
-		for _, sp := range spans {
-			if !hhmm.MatchString(sp.Open) || !hhmm.MatchString(sp.Close) || sp.Open == sp.Close {
-				return fmt.Errorf("%w: opening hours on %s must be like 08:00 to 18:30", ErrInvalid, dayNames[d])
-			}
-		}
+	if err := c.Hours.Check(); err != nil {
+		return err
 	}
 	if c.Template == "" {
 		c.Template = Templates[0]
@@ -203,6 +220,7 @@ func (m *Columns) Check(known func(string) (typ string, ok bool)) error {
 		m.Duration: {"integer", "number"}, m.Capacity: {"integer", "number"}, m.Buffer: {"integer", "number"},
 		m.Starts: {"datetime", "date"}, m.Venue: {"text"},
 		m.VariantOf: {"text"}, m.Variant: {"text"}, m.Choices: {"text"},
+		m.ComesToYou: {"boolean"}, m.TravelsTo: {"text"},
 	}
 	for col, types := range want {
 		if col == "" {

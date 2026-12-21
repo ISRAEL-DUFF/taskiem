@@ -44,6 +44,10 @@ class _Shop {
   bool started = false;
   bool taken = false;
 
+  /// The business's pickup places (two or more: chosen on the order).
+  List<Map<String, dynamic>> shops = const [];
+  String? pickupPlace;
+
   /// How long a change takes to be answered (Add, −, Back at once).
   Duration? slow;
 
@@ -116,6 +120,7 @@ class _Shop {
     if (address.isNotEmpty) 'address': address,
     if (note.isNotEmpty) 'note': note,
     'pay': ?pay,
+    'pickup_place_id': ?pickupPlace,
     'delivery_kobo': feeShown,
     'items_kobo': itemsKobo,
     'total_kobo': itemsKobo + feeShown,
@@ -162,6 +167,7 @@ class _Shop {
           'zones': [],
           'pay_page': true,
           'items': items,
+          if (shops.isNotEmpty) 'pickup_places': shops,
         });
       case ('PUT', '/v1/order-drafts/OD1'):
         if (slow != null) await Future<void>.delayed(slow!);
@@ -198,6 +204,7 @@ class _Shop {
             if (b.containsKey('delivery_kobo')) fee = b['delivery_kobo'] as int;
             if (b.containsKey('note')) note = b['note'] as String;
             if (b.containsKey('pay')) pay = b['pay'] as String;
+            if (b.containsKey('pickup_place_id')) pickupPlace = b['pickup_place_id'] as String;
         }
         version++;
         return ok(draft());
@@ -205,6 +212,10 @@ class _Shop {
         status = 'asked';
         return ok({...draft(), 'to_confirm': true});
       case ('POST', '/v1/order-drafts/OD1/confirm'):
+        final c = jsonDecode(req.body) as Map<String, dynamic>;
+        if (fulfilment == 'pickup' && shops.length > 1 && c['pickup_place_id'] == null && pickupPlace == null) {
+          return ok({'error': 'choose the shop they pick it up from'}, 400);
+        }
         status = 'confirmed';
         return ok({
           'order': {...draft(), if (pay == 'cash') 'cash_payment_id': 'P1'},
@@ -402,8 +413,8 @@ void main() {
     expect(find.text('Zuri Atelier'), findsNothing);
   });
 
-  Future<_Shop> openOrder(WidgetTester t, {double width = 390, TkMode mode = TkMode.light, List<String>? opened}) async {
-    final shop = _Shop();
+  Future<_Shop> openOrder(WidgetTester t, {double width = 390, TkMode mode = TkMode.light, List<String>? opened, _Shop? with_}) async {
+    final shop = with_ ?? _Shop();
     await show(t, OrdersTab(auth: authFor(shop), now: () => now), width: width, mode: mode);
     await tap(t, find.bySemanticsLabel('New: order, sale, stock, booking'));
     await tap(t, find.text('New order'));
@@ -516,6 +527,34 @@ void main() {
     expect(find.text('Order confirmed'), findsOneWidget);
     expect(find.text('New order'), findsNothing);
   });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('picked up, with two pickup places: Pick up from saved; They’ve already agreed waits for it, then sends it (${mode.name})', (t) async {
+      final shop = _Shop()
+        ..shops = [
+          {'id': 'p1', 'name': 'Lekki shop', 'address': '4 Admiralty Way'},
+          {'id': 'p2', 'name': 'Ikeja branch', 'address': '12 Allen Avenue'},
+        ];
+      await openOrder(t, with_: shop, mode: mode);
+      await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
+      expect(find.text('Lekki shop'), findsNothing, reason: 'a delivery has no shop');
+      await tap(t, find.text('They pick it up'));
+      expect(find.text('Lekki shop'), findsOneWidget);
+      // Not chosen yet: asked for first, nothing confirmed.
+      await tap(t, find.text('They’ve already agreed'));
+      expect(find.text('Choose where they’ll pick it up'), findsOneWidget);
+      expect(find.text('How are they paying?'), findsNothing);
+      expect(shop.changes.where((x) => x.contains('/confirm')), isEmpty);
+      await t.pump(const Duration(seconds: 7));
+      await tap(t, find.text('Ikeja branch'));
+      expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"op":"details","pickup_place_id":"p2"}');
+      await snap(t, 'new-order-pickup-${mode.name}');
+      await tap(t, find.text('They’ve already agreed'));
+      await tap(t, find.text('Paid in cash'));
+      expect(shop.changes.last, 'POST /v1/order-drafts/OD1/confirm {"pickup_place_id":"p2"}');
+      expect(shop.status, 'confirmed');
+    });
+  }
 
   testWidgets('They’ve already agreed, paid in cash: confirmed paid, and Undo takes the cash back', (t) async {
     final shop = await openOrder(t);

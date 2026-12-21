@@ -36,6 +36,7 @@ func (w *sellWorld) sellerForm(t *testing.T) (id, slug string) {
 	id, slug = act["id"].(string), act["slug"].(string)
 	wf := ada.must(201, "POST", "/v1/storefront/actions/"+id+"/setup", nil)["workflow_id"].(string)
 	ada.must(200, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)
+	paystackConnected(t, w.world, ada)
 	ada.must(200, "PUT", "/v1/storefront/actions/"+id, map[string]any{"enabled": true, "label": "Order the ear cleaner", "payment": "after_accept", "options": map[string]any{
 		"delivery": true, "pay_on_delivery": true, "zones": []map[string]any{{"name": "Lekki", "fee_kobo": 150000}, {"name": "Yaba", "fee_kobo": 0}}}})
 	w.publishPage(t)

@@ -44,6 +44,9 @@ export const ZONE_LIMITS = { zones: 30, name: 40, feeKobo: 10_000_000 } as const
 
 /** One of the storefront's forms (StorefrontAction). */
 export interface StorefrontAction {
+  /** On saving: what stops it working as set (paid online with no way to
+   * take the money yet). */
+  warning?: string;
   /** The action's id and slug; builtin is one of the four found by kind,
    * the others copies made for a workflow (fronts F2). */
   id?: string;
@@ -115,6 +118,13 @@ export interface Customer {
 export interface Order {
   id: string;
   reference: string;
+  /** Where it is in the business's day (busy day, phase 1): to_accept,
+   * awaiting, working, working2, ready, on_the_way, done or cancelled. */
+  stage?: string;
+  /** The place it belongs to (phase 7), when the server says. */
+  place_id?: string;
+  /** Who is on it now ("I'm on it"); absent when nobody is. */
+  taken?: { user_id: string; name: string; mine: boolean; since: string };
   /** The front the submission came from (fronts F3). */
   front_id?: string;
   kind: FormKind | "trade" | "app";

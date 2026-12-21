@@ -3,6 +3,7 @@ package expansion_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -326,7 +327,7 @@ func TestBillSettlesByItsOwnEvents(t *testing.T) {
   "trigger": {"type": "manual"},
   "steps": [
     {"id": "pay", "type": "capability", "uses": "pay_bill", "connection": "rail",
-     "input": {"biller_id": "ikeja-electric", "customer": "45012345678", "amount_kobo": 1000000, "meter_type": "prepaid", "source": "w1"},
+     "input": {"biller_id": "ikeja-electric", "customer": "45012345678", "amount_kobo": 1000000, "product_code": "prepaid", "source": "w1"},
      "effect": {"idempotency_seed": "='payment:1'"}},
     {"id": "settle", "type": "capability", "uses": "await_settlement", "needs": ["pay"], "timeout": "72h",
      "when": "=steps.pay.output.status == 'pending'", "input": {"payout_id": "=steps.pay.output.payout_id"}}
@@ -339,16 +340,26 @@ func TestBillSettlesByItsOwnEvents(t *testing.T) {
 	if pay := d.Step("pay"); pay == nil || pay.Action != "pay_bill" || pay.Capability.Uses != "pay_bill" {
 		t.Fatalf("pay %+v", pay)
 	}
-	for branch, ev := range map[string]string{"settled": "completed", "failed": "failed", "reversed": "reversed"} {
+	for branch, ev := range map[string]string{"settled": "completed", "failed": "failed"} {
 		if sig := d.Step("settle__" + branch); sig == nil || sig.Signal.Event != "iswallet@1:bill_payment."+ev || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
 			t.Fatalf("%s: %+v", branch, sig)
 		}
 	}
+	// iswallet never reverses a bill: no branch waits for it.
+	if sig := d.Step("settle__reversed"); sig != nil {
+		t.Fatalf("a reversed branch: %+v", sig)
+	}
 	if look := d.Step("settle__lookup"); look == nil || look.Action != "get_bill_payment" || look.Capability.Uses != "get_bill_payment" {
 		t.Fatalf("lookup %+v", look)
 	}
+	// iswallet's completed event carries no token: the payment is looked
+	// up once it comes, unless the event carried one.
+	fetch := d.Step("settle__fetch")
+	if fetch == nil || fetch.Action != "get_bill_payment" || !slices.Equal(fetch.Needs, []string{"settle__settled"}) || !strings.Contains(fetch.When, "token") {
+		t.Fatalf("fetch %+v", fetch)
+	}
 	b, _ := json.Marshal(d.Step("settle").Transform.Output)
-	if !strings.Contains(string(b), "'token'") || !strings.Contains(string(b), "'units'") {
+	if !strings.Contains(string(b), "'token'") || !strings.Contains(string(b), "'units'") || !strings.Contains(string(b), "settle__fetch") {
 		t.Fatalf("outcome %s", b)
 	}
 }

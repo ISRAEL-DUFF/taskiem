@@ -229,13 +229,18 @@
 
 /* ---------- Diary lines ---------- */
 
-.tk-diary { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 6px 0; max-width: 92%; border-radius: 999px; }
+/* A notice (drawn 11 December 2026): a small box with corners of 8, the
+   tick at the start of the first line, the words left-aligned, the time
+   small at their end. */
+.tk-diary { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px 0; max-width: 86%; }
 .tk-diary-pill {
-  display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 8px 14px; border-radius: 999px;
-  background: var(--panel); color: var(--text); font-size: 13px; text-decoration: none; box-shadow: 0 2px 8px var(--chat-shadow);
+  display: flex; align-items: flex-start; gap: 7px; padding: 6px 10px; border-radius: 8px; text-align: left; line-height: 1.4;
+  background: var(--panel); color: var(--text); font-size: 13px; text-decoration: none; box-shadow: 0 1px 1px var(--chat-shadow);
 }
 .tk-diary-pill:hover { text-decoration: none; background: var(--panel-2); }
-.tk-diary-pill svg { width: 16px; height: 16px; color: var(--ok); flex: none; }
+.tk-diary-pill svg { width: 15px; height: 15px; margin-top: 1.5px; color: var(--ok); flex: none; }
+.tk-diary-words { flex: 1; min-width: 0; }
+.tk-diary-time { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tk-diary-sub { color: var(--muted); }
 .tk-diary-when { font-size: 12px; color: var(--muted); }
 
@@ -630,6 +635,38 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-page-order-rated { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .tk-page-order-rated svg { width: 16px; height: 16px; color: var(--tk-warn-ink); }
 .tk-page-order .tk-approve-acts .tk-alert-go { flex: 1; }
+/* A busy day of orders (ChatOrderDay.tsx): the pinned bar under the
+   Taskiem chat's head, and the one day card a day. */
+.tk-orders-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); font-size: 14px; text-decoration: none; }
+.tk-orders-bar:hover { background: var(--chat-select); color: var(--text); text-decoration: none; }
+.tk-orders-bar:focus-visible { outline: none; box-shadow: inset var(--ring); }
+.tk-orders-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--star); }
+/* It wraps on a small phone rather than cut off who needs a rider. */
+.tk-orders-words { flex: 1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tk-orders-words b { font-weight: 700; }
+.tk-orders-words > span { color: var(--muted); }
+.tk-orders-bar svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.tk-chart-row > .tk-order-day { flex: 1; min-width: 0; max-width: 420px; gap: 6px; }
+.tk-order-day-figure { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tk-order-day-tiles { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.tk-order-day-tiles li { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 10px 8px 10px 10px; border-radius: 14px; background: var(--tk-tile); }
+.tk-order-day-tiles b { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-order-day-tiles span { font-size: 12.5px; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
+@media (max-width: 380px) { .tk-order-day-tiles li { padding: 8px 6px 8px 8px; } .tk-order-day-tiles span { font-size: 12px; } }
+.tk-order-day-tiles li.warn { background: var(--tk-warn-bg); }
+.tk-order-day-tiles li.warn b, .tk-order-day-tiles li.warn span { color: var(--tk-warn-ink); }
+.tk-order-day-done { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tk-order-day-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-order-day .tk-alert-acts { margin-top: 6px; }
+.tk-order-day .tk-alert-go { text-decoration: none; }
+.tk-order-day-gone { margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: 0 1px 0.5px var(--chat-shadow); font-size: 13px; color: var(--muted); }
+/* Order notifications (NotificationSettings.tsx): each choice's title and the line under it. */
+fieldset.tk-notice-choices { flex: 1 1 100%; margin: 0; }
+fieldset.tk-notice-choices label.row:has(> input[type="radio"]) { cursor: pointer; margin: 0; padding: 7px 0; }
+fieldset.tk-notice-choices label.row > input[type="radio"] { margin: 3px 0 0; }
+.tk-notice-choices label.row > span > span { display: block; }
+.tk-notice-choices .tk-notice-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.tk-notice-choices .tk-notice-sub { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
 /* Give to a rider: the fee and rating at each row's end; a rider off or
    not covering the area last, greyed. */
 .tk-rider-end { flex: none; display: grid; justify-items: end; gap: 2px; font-size: 13.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -781,6 +818,10 @@ input[type="checkbox"].tk-switch { appearance: none; -webkit-appearance: none; w
 input.tk-switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--tk-on-pine); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: left 0.25s var(--spring); }
 input.tk-switch:checked { background: var(--brand); }
 input.tk-switch:checked::before { left: 23px; }
+/* On, under the pointer: still on (.tk-switch:hover would grey it). */
+input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-hover); }
+:root[data-theme="dark"] input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-dark); } }
 :root[data-theme="dark"] input.tk-switch:checked { background: var(--brand-dark); }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked { background: var(--brand-dark); } }
 :root[data-theme="dark"] input.tk-switch:checked::before { background: var(--brand-dark-text); }
@@ -1096,3 +1137,120 @@ button.tk-filter-row, button.tk-filter-row:hover:not(:disabled) { display: flex;
 .tk-filters-foot .tk-cta { flex: 2; }
 button.tk-filters-clearall, button.tk-filters-clearall:hover:not(:disabled) { flex: 1; min-height: 56px; margin: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 15px; font-weight: 600; }
 button.tk-filters-clearall:disabled { opacity: 0.5; }
+
+/* ---------- Who owes you (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
+
+.tk-owing { gap: 2px; }
+.tk-owing-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-owing-kicker.late { color: var(--danger); }
+.tk-owing-sub { font-size: 13.5px; color: var(--muted); margin: 0; }
+.tk-owing-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; }
+.tk-owing-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; border-bottom: 1px solid var(--border); }
+.tk-owing-rows li:last-child > .tk-owing-row, .tk-owing-rows li.tk-owing-row:last-child { border-bottom: 0; }
+button.tk-owing-row { cursor: pointer; }
+.tk-owing-row .chat-avatar, .tk-owing-picked .chat-avatar { width: 40px; height: 40px; flex: none; }
+.tk-owing-words { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.tk-owing-name { font-size: 15.5px; color: var(--text); overflow-wrap: anywhere; }
+.tk-owing-line { font-size: 13.5px; color: var(--muted); }
+.tk-owing-line.late { color: var(--danger); }
+.tk-owing-line.soon { color: var(--warn); }
+.tk-owing-line.paid { color: var(--accent); }
+.tk-owing-kobo { display: grid; justify-items: end; gap: 2px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tk-owing-pays-part { font-size: 13px; font-weight: 500; color: var(--accent); }
+.tk-owing-new .tk-owing-name { color: var(--accent); font-weight: 600; }
+.tk-owing-plus { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--field); color: var(--accent); font-size: 20px; }
+.tk-owing-pick { display: grid; gap: 8px; }
+.tk-owing-ask { font-size: 13.5px; color: var(--muted); }
+.tk-owing-picked { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--field); }
+.tk-owing-money { display: flex; align-items: center; gap: 6px; }
+.tk-owing-money > span { color: var(--muted); }
+.tk-owing-money input { flex: 1; min-width: 0; }
+.tk-owing-pays { display: grid; gap: 4px; }
+.tk-owing-pays-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 0; font-size: 16px; color: var(--text); }
+.tk-owing-pays-head select { width: auto; }
+.tk-owing-note { margin: 6px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; color: var(--text); }
+.tk-owing-left { margin: 6px 0 0; font-weight: 600; color: var(--text); }
+.tk-owing-merge { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--field); font-size: 14px; color: var(--text); }
+.tk-owing-merge > span { flex: 1; }
+.tk-owing-sheet { display: grid; gap: 12px; padding: 0 16px 16px; }
+.tk-owing-owes { font-size: 18px; color: var(--text); }
+.tk-owing-acts { display: grid; gap: 10px; margin-top: 8px; }
+.tk-owing-merge-with { display: flex; gap: 8px; }
+.tk-owing-merge-with select { flex: 1; min-width: 0; }
+.tk-owing-struck { text-decoration: line-through; color: var(--muted); }
+.tk-owing .tk-alert-acts { flex-wrap: nowrap; margin-top: 12px; }
+.tk-owing .tk-alert-acts > * { flex: 1 1 0; min-width: 0; padding-inline: 8px; justify-content: center; text-align: center; }
+
+/* Pickup or delivery on the review of an order to a linked supplier
+   (CheckoutWays.tsx; docs/spec/business-links.md, "Pickup or delivery"):
+   a two-way switch, the seller's places as rows with a round tick, our
+   delivery address as a soft card. */
+.tk-ways { display: flex; flex-direction: column; gap: 14px; }
+.tk-ways fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tk-way-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; background: var(--tk-soft); border-radius: 14px; }
+.tk-way-opt { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 11px; font-size: 15px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.tk-way-opt svg { width: 19px; height: 19px; flex: none; }
+.tk-way-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tk-way-opt:has(input:checked) { background: var(--panel); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px rgba(14, 15, 12, 0.14); }
+.tk-way-opt:has(input:checked) svg { color: var(--accent); }
+.tk-way-opt:has(input:focus-visible) { box-shadow: var(--ring); }
+.tk-way-group { display: flex; flex-direction: column; gap: 10px; }
+.tk-way-label { margin: 2px 0 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tk-way-group > .tk-way-label + .tk-way-row { margin-top: -6px; }
+.tk-way-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.tk-way-row > svg, .tk-addr > svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.tk-addr > svg { color: var(--accent); margin-top: 1px; }
+.tk-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tk-way-words b { font-size: 16px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.tk-way-words small { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.tk-open { color: var(--ok); }
+.tk-shut { color: var(--warn); }
+.tk-dot { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 50%; border: 2px solid var(--border-strong); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.tk-dot::after { content: ""; width: 9px; height: 5px; border: 2.4px solid var(--primary-text); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.tk-dot:checked { background: var(--primary); border-color: var(--primary); }
+.tk-dot:checked::after { opacity: 1; }
+.tk-addr { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: var(--tk-soft); border-radius: 16px; }
+.tk-ways .tk-link { flex: none; align-self: center; min-height: 36px; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 650; font-size: 14.5px; }
+.tk-ways .tk-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.tk-addr-form { display: flex; flex-direction: column; gap: 14px; }
+.tk-addr-form .tk-link { align-self: flex-start; }
+.tk-addr-form .switch-line { align-self: flex-start; border: 0; padding: 0; font-size: 15px; min-height: 40px; }
+.tk-addr-form .switch-line input { width: 20px; height: 20px; accent-color: var(--primary); }
+.tk-review-sum { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tk-review-sum li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .tk-dot { transition: none; } }
+/* The same parts at a person's checkouts (their shop, a basket): one way
+   to choose as a single segment, a saved address chosen from rows, and a
+   group waiting on the server dimmed. */
+.tk-way-switch.one { grid-template-columns: 1fr; }
+.tk-ways fieldset:disabled { opacity: 0.6; }
+.tk-ways fieldset:disabled .tk-way-row, .tk-ways fieldset:disabled .tk-way-opt, .tk-ways fieldset:disabled input { cursor: default; }
+.tk-addr-form .switch-line + .tk-field { margin-top: -4px; }
+/* Their shop's check and a basket scroll as one column: nothing in it
+   shrinks to fit (a card with overflow hidden would vanish). */
+.basket.tk-form-body > *, .pc-check.tk-sheet-list > * { flex-shrink: 0; }
+/* The review's buttons when Place order says the total: it takes the
+   width, Ask for a quote a quiet line under it (the drawing). */
+.tk-foot-two.stack { flex-direction: column-reverse; gap: 4px; }
+.tk-foot-two.stack > * { flex: none; }
+.tk-foot-two.stack .tk-btn.ghost, .tk-foot-two.stack .tk-btn.ghost:hover:not(:disabled) { min-height: 44px; border-color: transparent; background: none; color: var(--accent); }
+
+/* The Who owes you card's ✕, and the card folded into one line (drawn 19 December 2026). */
+.tk-owing { position: relative; }
+button.tk-owing-close, button.tk-owing-close:hover:not(:disabled) { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
+button.tk-owing-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.tk-owing-close svg { width: 18px; height: 18px; }
+.tk-owing > .tk-owing-kicker { padding-right: 40px; }
+.tk-owing-all { justify-self: start; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
+p.tk-owing-folded { margin: 0; max-width: 420px; align-items: center; gap: 12px; font-size: 14px; padding: 8px 12px; border-radius: 12px; }
+p.tk-owing-folded:hover { background: var(--panel); }
+.tk-owing-folded .link { flex: none; font-weight: 600; }
+
+/* The Who owes you page (WhoOwes.tsx). */
+.owed-actions { margin: 0 0 12px; }
+.owed-card { padding: 14px 16px; }
+.owed-card .tk-search.owed-search { margin: 0 0 12px; }
+.owed-card .tk-chips.owed-chips { padding: 0 0 6px; }
+.owed-card .tk-owing-rows { margin-top: 4px; }
+.owed-none { margin: 12px 0; }
+button.owed-more { width: 100%; margin-top: 8px; }

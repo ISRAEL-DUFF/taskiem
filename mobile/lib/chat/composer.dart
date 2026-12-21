@@ -863,7 +863,7 @@ class EditingStrip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(16)),
         child: Row(
           children: [
             TkIcon('pencil', size: 18, color: t.muted),
@@ -923,7 +923,7 @@ class _Replying extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(16)),
         child: Row(
         children: [
           Expanded(

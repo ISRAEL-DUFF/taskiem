@@ -118,6 +118,10 @@ type formData struct {
 	// one chosen (dispatch D1).
 	Zones []zoneItem
 	Zone  string
+	// PickupPlaces are the pickup points to choose from, when there are
+	// two or more (phase 7); PickupPlace the one chosen.
+	PickupPlaces []pickupItem
+	PickupPlace  string
 	// Area (no areas set), Landmark and Pin say where a delivery goes;
 	// PayOnDelivery offers paying at the door, PayLater is it chosen
 	// (dispatch D2, D4).
@@ -208,6 +212,8 @@ type formItem struct {
 	Max       int // the most one order may take: maxQuantity, or the stock left
 	Orderable bool
 	SoldOut   bool
+	// SoldOutToday: sold out for today alone (back tomorrow).
+	SoldOutToday bool
 	// Small is the item's thumbnail, for the bag.
 	Small string
 	// Options are a Food dish's groups, a choice each (fronts F3).
@@ -341,6 +347,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		return
 	}
 	f := formView(p, act, site, embed, base)
+	s.withPickups(r.Context(), &f, site)
 	switch act.Kind {
 	case "hire":
 		f.Hire = hireField(p.Items, s.now(), act.DepositPercent)
@@ -691,6 +698,7 @@ func (f *formData) keep(v url.Values) {
 		f.Fulfilment = fl
 	}
 	f.chooseZone(v.Get("zone"))
+	f.choosePickup(v.Get("pickup_place"))
 	f.Area, f.Landmark, f.Pin = v.Get("area"), v.Get("landmark"), v.Get("pin")
 	f.PayLater = f.PayOnDelivery && v.Get("pay") == "on_delivery"
 	for _, q := range f.Questions {
@@ -836,6 +844,12 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 		default:
 			sub.Fulfilment = f.Fulfilment
 		}
+		if sub.Fulfilment == "pickup" && len(f.PickupPlaces) > 0 {
+			if !f.choosePickup(v.Get("pickup_place")) {
+				return sub, "Please choose where you will pick it up."
+			}
+			sub.PickupPlace = f.PickupPlace
+		}
 		if sub.Fulfilment == "delivery" {
 			if len(f.Zones) > 0 {
 				z, ok := f.chooseZone(v.Get("zone"))
@@ -968,6 +982,9 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			}
 			if it.SoldOut() {
 				f.clearQty(it.ID)
+				if it.SoldOutToday {
+					return it.Name + " is sold out today. Please choose something else."
+				}
 				return it.Name + " is sold out. Please choose something else."
 			}
 			if !orderable(it) {
@@ -1143,7 +1160,7 @@ func basketItems(items []storefront.Item) []formItem {
 			continue
 		}
 		seen[it.ID] = true
-		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), Options: formOptions(it, it.ID), Small: it.Photo["320"],
+		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), SoldOutToday: it.SoldOutToday, Options: formOptions(it, it.ID), Small: it.Photo["320"],
 			Size: it.VariantOf != ""}
 		if len(it.Sizes) > 0 && it.Available && !it.SoldOut() {
 			x.Choose = it.ID

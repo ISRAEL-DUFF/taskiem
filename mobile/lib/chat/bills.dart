@@ -159,18 +159,17 @@ class BillFor extends StatelessWidget {
 }
 
 /// A prepaid meter's token, shown to type into the meter: its digits in
-/// groups of four, large, with Copy; and the units it buys.
+/// groups of four, large, with Copy. iswallet gives no units, so none are
+/// shown.
 class BillToken extends StatelessWidget {
-  const BillToken({super.key, required this.token, this.units});
+  const BillToken({super.key, required this.token});
   final String token;
-  final String? units;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final groups = tokenGroups(token);
-    final u = (units ?? '').trim();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 6, 6, 14),
       decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
@@ -180,7 +179,7 @@ class BillToken extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(u.isEmpty ? 'Token for the meter' : 'Token for the meter · $u', style: tkText(size: 13, weight: 500, lineHeight: 1.3, color: t.muted)),
+                child: Text('Token for the meter', style: tkText(size: 13, weight: 500, lineHeight: 1.3, color: t.muted)),
               ),
               TkTextButton(
                 label: 'Copy',
@@ -195,7 +194,7 @@ class BillToken extends StatelessWidget {
           // On one line, as it is typed into the meter; smaller where it
           // does not fit.
           Semantics(
-            label: 'Token ${groups.replaceAll(' ', ', ')}${u.isEmpty ? '' : '. $u'}',
+            label: 'Token ${groups.replaceAll(' ', ', ')}',
             excludeSemantics: true,
             child: Padding(
               padding: const EdgeInsets.only(right: 10),
@@ -304,9 +303,10 @@ class _BuyBillPageState extends State<BuyBillPage> {
   String? _numberSays;
   List<BillProduct>? _products;
   BillProduct? _product;
+  // Prepaid or postpaid: a meter's side is its company's plan, so it is
+  // said before the meter is checked (never tried one side, then the
+  // other).
   String _meterType = '';
-  // Prepaid or postpaid tapped; else the biller's check says it.
-  bool _typeSaid = false;
   String _group = '';
   final _number = TextEditingController();
   final _amount = TextEditingController();
@@ -363,7 +363,11 @@ class _BuyBillPageState extends State<BuyBillPage> {
     }
   }
 
-  List<String> _meterTypes(BillBiller b) => [for (final x in (b.meterTypes is List ? b.meterTypes as List : const [])) '$x'];
+  /// A company's meter sides: those it says, else prepaid and postpaid.
+  List<String> _meterTypes(BillBiller b) {
+    final said = [for (final x in (b.meterTypes is List ? b.meterTypes as List : const [])) '$x'];
+    return said.isNotEmpty ? said : const ['prepaid', 'postpaid'];
+  }
 
   void _chooseBiller(BillBiller b, {bool fromNumber = false}) {
     final same = _biller?.id == b.id;
@@ -374,7 +378,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
         _product = null;
         _products = null;
         final types = _meterTypes(b);
-        _meterType = types.contains(_meterType) ? _meterType : (types.isEmpty ? '' : types.first);
+        _meterType = types.contains(_meterType) ? _meterType : (types.length == 1 ? types.single : '');
       }
     });
     if (!same && _fixed) unawaited(_loadProducts(b));
@@ -410,11 +414,11 @@ class _BuyBillPageState extends State<BuyBillPage> {
   };
 
   String _billerLine(BillBiller b) {
-    if (b.fixedPrice) return '';
+    if (b.fixedPrice || b.minAmountKobo <= 0 || b.maxAmountKobo <= 0) return '';
     return '${naira(b.minAmountKobo)} to ${naira(b.maxAmountKobo)}';
   }
 
-  String _productLine(BillProduct p) => [naira(p.amountKobo), if ((p.validityDays ?? 0) > 0) _days(p.validityDays!)].join(' · ');
+  String _productLine(BillProduct p) => [if (p.amountKobo > 0) naira(p.amountKobo), if ((p.validityDays ?? 0) > 0) _days(p.validityDays!)].join(' · ');
 
   static String _days(int d) => d == 1 ? '1 day' : '$d days';
 
@@ -445,8 +449,6 @@ class _BuyBillPageState extends State<BuyBillPage> {
       // Its provider, where it says one of the billers.
       final said = (x.details.provider ?? '').toLowerCase();
       final b = (_billers ?? const <BillBiller>[]).where((b) => said.isNotEmpty && (said.contains(b.shortName.toLowerCase()) || b.name.toLowerCase().contains(said))).firstOrNull;
-      // The meter's type is the biller's to say: asked without one.
-      setState(() => _typeSaid = false);
       if (b != null) _chooseBiller(b);
       // Bought by its id when it is the business's (or a person's own,
       // in a personal account); else by the number it holds.
@@ -460,14 +462,15 @@ class _BuyBillPageState extends State<BuyBillPage> {
   String get _typed => _number.text.replaceAll(RegExp(r'[\s-]'), '');
 
   /// The number to check with the biller: a meter or smartcard of ten
-  /// digits or more, with the biller chosen.
+  /// digits or more, with the biller chosen (and a meter's side said).
   String? get _toCheck {
     if (_phone || _biller == null) return null;
     final n = _typed;
-    return RegExp(r'^\d{10,13}$').hasMatch(n) ? n : null;
+    if (!RegExp(r'^\d{10,13}$').hasMatch(n)) return null;
+    return _cat == 'electricity' && _meterType.isEmpty && _product == null ? null : n;
   }
 
-  String get _checkKey => '${_biller?.id}|${_typeSaid ? _meterType : ''}|${_toCheck ?? ''}';
+  String get _checkKey => '${_biller?.id}|$_meterType|${_cat == 'electricity' ? _product?.code ?? '' : ''}|${_toCheck ?? ''}';
 
   void _numberChanged() {
     if (_saved != null && _saved!.number.replaceAll(RegExp(r'[\s-]'), '') != _typed) _saved = null;
@@ -502,16 +505,35 @@ class _BuyBillPageState extends State<BuyBillPage> {
     setState(() => (_checkedFor = key, _check = null, _checkError = null, _checking = true));
     try {
       final r = await widget.auth.api.validateBillCustomer(
-        body: ValidateBillCustomerRequest(billerId: _biller!.id, customer: n, meterType: _typeSaid && _meterType.isNotEmpty ? _meterType : null),
+        body: ValidateBillCustomerRequest(
+          billerId: _biller!.id,
+          category: _cat,
+          customer: n,
+          meterType: _meterType.isNotEmpty ? _meterType : null,
+          productCode: _cat == 'electricity' ? _product?.code : null,
+        ),
       );
-      if (mounted && _checkedFor == key) {
-        setState(() {
-          _check = r;
-          // The meter's type as the biller found it.
-          final mt = (r.meterType ?? '').trim();
-          if (r.valid && mt.isNotEmpty && !_typeSaid) _meterType = mt;
-        });
+      if (mounted && _checkedFor == key) setState(() => _check = r);
+    } on ApiError catch (e) {
+      // An electricity company whose plans don't say which side they are:
+      // its plans are offered to pick from, then the meter is checked again.
+      final options = e.body['options'];
+      if (e.body['code'] == 'which_product' && options is List && options.isNotEmpty && mounted && _checkedFor == key) {
+        setState(() => _checking = false);
+        final list = [for (final o in options) BillProduct.fromJson(o as Map<String, dynamic>)];
+        final code = await pickOneOf(context, title: e.message, choices: [for (final p in list) (p.code, p.name, _productLine(p))]);
+        final p = list.where((x) => x.code == code).firstOrNull;
+        if (!mounted || _checkedFor != key) return;
+        if (p == null) {
+          setState(() => _checkError = e.message);
+          return;
+        }
+        setState(() => (_products = list, _product = p, _meterType = (p.meterType ?? _meterType)));
+        // Checked again, on the plan picked.
+        _numberChanged();
+        return;
       }
+      if (mounted && _checkedFor == key) setState(() => _checkError = errorWords(e));
     } on Object catch (e) {
       if (mounted && _checkedFor == key) setState(() => _checkError = errorWords(e));
     } finally {
@@ -521,8 +543,12 @@ class _BuyBillPageState extends State<BuyBillPage> {
 
   int? get _kobo => dealKobo(_amount.text.trim());
 
-  int? get _minKobo => _check?.minAmountKobo ?? _biller?.minAmountKobo ?? _billers?.map((b) => b.minAmountKobo).fold<int?>(null, (a, b) => a == null || b < a ? b : a);
-  int? get _maxKobo => _biller?.maxAmountKobo ?? _billers?.map((b) => b.maxAmountKobo).fold<int?>(null, (a, b) => a == null || b > a ? b : a);
+  // The least and most a biller sells, when it says them (0: not said;
+  // iswallet's say no most).
+  int? _said(int? k) => k != null && k > 0 ? k : null;
+  int? get _minKobo =>
+      _said(_check?.minAmountKobo) ?? _said(_biller?.minAmountKobo) ?? _billers?.map((b) => _said(b.minAmountKobo)).nonNulls.fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+  int? get _maxKobo => _biller != null ? _said(_biller!.maxAmountKobo) : _billers?.map((b) => _said(b.maxAmountKobo)).nonNulls.fold<int?>(null, (a, b) => a == null || b > a ? b : a);
 
   /// What is missing or wrong, for Continue to wait on: where it is
   /// ('number' or 'amount') and its words ('' when nothing needs saying).
@@ -545,6 +571,8 @@ class _BuyBillPageState extends State<BuyBillPage> {
       final k = _kobo;
       if (_amount.text.trim().isEmpty) return wait;
       if (k == null || k < 100) return (at: 'amount', words: 'Say how much, like 500 or 5k.');
+      // Billers sell whole naira only (iswallet's FRACTIONAL_AMOUNT).
+      if (k % 100 != 0) return (at: 'amount', words: 'Bills are bought in whole naira, like 500 or 1,000.');
       final min = _minKobo, max = _maxKobo;
       if (min != null && k < min) return (at: 'amount', words: 'At least ${naira(min)}.');
       if (max != null && k > max) return (at: 'amount', words: 'At most ${naira(max)}.');
@@ -565,7 +593,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
   CreateBillPurchaseRequest _body() => CreateBillPurchaseRequest(
     category: _cat,
     billerId: _biller?.id,
-    productCode: _fixed ? _product?.code : null,
+    productCode: _fixed || _cat == 'electricity' ? _product?.code : null,
     customer: _saved == null ? _typed : null,
     savedId: _saved?.id,
     amountKobo: _fixed ? null : _kobo,
@@ -604,7 +632,8 @@ class _BuyBillPageState extends State<BuyBillPage> {
             final code = await pickOneOf(context, title: e.message, choices: [for (final p in list) (p.code, _cat == 'data' ? dataPlanWords(p.name) : p.name, _productLine(p))]);
             final p = list.where((x) => x.code == code).firstOrNull;
             if (p == null || !mounted) return;
-            setState(() => (_products = list, _product = p));
+            // A meter's plan (bought at any amount) is its side.
+            setState(() => (_products = list, _product = p, _meterType = (p.meterType ?? _meterType)));
           }
         }
       }
@@ -627,7 +656,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
     if (err != null || (c != null && !c.valid)) {
       return Semantics(
         liveRegion: true,
-        child: Text(err ?? 'No $what with that number at ${_biller!.name}. Check the number.', style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
+        child: Text(err ?? "We couldn't find that number with ${_biller!.name}. Check it and try again.", style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
       );
     }
     if (c == null) return null;
@@ -693,11 +722,15 @@ class _BuyBillPageState extends State<BuyBillPage> {
 
   /// The number's field: the box and Saved; for a phone, My number under it.
   Widget _numberField(String? error) {
-    final numberLabel = switch (_cat) {
-      'electricity' => 'Meter number',
-      'tv' => 'Smartcard or IUC number',
-      _ => 'Phone number',
-    };
+    // The biller's own words for it when it says them ("IUC number").
+    final label = (_biller?.customerRefLabel ?? '').trim();
+    final numberLabel = label.isNotEmpty
+        ? label
+        : switch (_cat) {
+            'electricity' => 'Meter number',
+            'tv' => 'Smartcard or IUC number',
+            _ => 'Phone number',
+          };
     final mine = _phone ? _myNumber : null;
     return TkKitField(
       label: numberLabel,
@@ -870,7 +903,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
                   chips: [for (final x in types) (x, x[0].toUpperCase() + x.substring(1))],
                   on: _meterType,
                   onPick: (v) {
-                    setState(() => (_meterType = v, _typeSaid = true));
+                    setState(() => (_meterType = v, _product = null));
                     _numberChanged();
                   },
                 ),

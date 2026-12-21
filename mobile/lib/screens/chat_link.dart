@@ -23,6 +23,7 @@ import '../chat/cards.dart' show CardButton, CardPill;
 import '../chat/door.dart' show BusinessFace;
 import '../chat/my_chat.dart';
 import '../chat/words.dart' show CardTone;
+import '../kit/hours.dart' show tkHoursWeek;
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkSquare, TkTopCard, tkTabular;
 import '../kit/modal.dart' show openOrSay;
@@ -38,22 +39,9 @@ String? chatCodeOf(String? page) {
   return m?[1];
 }
 
-const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/// A business's hours, a line a day: "Mon 09:00–18:00", "Sun Closed".
-List<(String, String)> hoursLines(Map<String, dynamic>? hours) {
-  final days = hours?['days'];
-  if (days is! List || days.length != 7) return const [];
-  return [
-    for (var i = 0; i < 7; i++)
-      (
-        _days[i],
-        (days[i] is List && (days[i] as List).isNotEmpty)
-            ? (days[i] as List).whereType<Map<String, dynamic>>().map((s) => '${s['open']}–${s['close']}').join(', ')
-            : 'Closed',
-      ),
-  ];
-}
+/// A business's hours, a line a day: "Mon 09:00–18:00", "Sun Closed"
+/// (the hours row's own reading, `tkHoursWeek`).
+List<(String, String)> hoursLines(Map<String, dynamic>? hours) => [for (final d in tkHoursWeek(hours)) (d.day, d.words)];
 
 /// The business's WhatsApp number, when its link offers Chat on WhatsApp
 /// (§11), or null.

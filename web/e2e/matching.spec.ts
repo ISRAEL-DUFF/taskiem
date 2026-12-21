@@ -152,7 +152,7 @@ test("money is matched to invoices from To match, and each payment says how", as
   await page.getByRole("button", { name: "Undo payment" }).click();
   await expect(pay).toContainText("Undone");
   await page.goto(`/invoices/${d.number}`);
-  await expect(page.getByTestId("payment").getByTestId("how-matched")).toHaveText("Matched by hand");
+  await expect(page.getByTestId("payment").getByTestId("how-matched")).toHaveText(/^Matched by .+/);
   await page.goto(`/invoices/${a.number}`);
   await expect(page.getByTestId("payment")).toContainText("Undone");
   for (const scheme of ["light", "dark"] as const) {

@@ -23,6 +23,13 @@ export interface TaskiemMessage {
   /** On a "paid you" card: how its payment stands now. */
   payment_status?: string;
   batch?: string;
+  /** On a diary line about an order's step: the order's reference and the
+   * step (accept, decline, ready, dispatched, delivered, cancel, offered). */
+  order_ref?: string;
+  order_step?: string;
+  /** On an approval request sent on a chat app: the approval as it stands,
+   * drawn as its card (ChatApprovalCard.tsx). */
+  approval?: TaskiemApproval;
   /** On the person's own voice note: its recording as kept now
    * (taskiemvoice.ts). */
   voice?: TaskiemVoice | null;
@@ -30,6 +37,28 @@ export interface TaskiemMessage {
   heard?: TaskiemHeard | null;
   /** Being sent from this page: shown at once, until the answer comes. */
   local?: boolean;
+}
+
+export interface TaskiemApproval {
+  run_id: string;
+  step_id: string;
+  step_name: string;
+  workflow: string;
+  /** open (to decide now), approved or rejected (what the person decided),
+   * closed (decided by someone else, expired or cancelled). */
+  state: "open" | "approved" | "rejected" | "closed";
+  sole_approver?: boolean;
+  step_up?: string;
+  expires_at?: string;
+  subject?: unknown;
+  order?: {
+    reference: string;
+    customer?: string;
+    lines: { name: string; quantity: number; unit?: string; line_kobo: number }[];
+    delivery_kobo?: number;
+    total_kobo: number;
+    paid: boolean;
+  };
 }
 
 export const NIL = "00000000-0000-0000-0000-000000000000";
