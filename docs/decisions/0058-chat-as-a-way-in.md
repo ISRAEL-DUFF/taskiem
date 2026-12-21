@@ -83,6 +83,8 @@ A business can connect its own WhatsApp number on its own Meta app ([own numbers
 
 **This must be revisited before the first business with its own number goes live with real members.** Until then the three findings stay open as accepted risks.
 
+**Added 2026-12-21.** The chat `email` command on a business's own number is covered by this same accepted risk: whoever holds that Meta app can ask, as a member, for the link that confirms a new email on the member's account.
+
 ## Provenance
 
 From the founder on 29 October 2026, after stock by chat (0057) merged: "write the plan for whatsapp as the way in. but don't remove the current way in today, they should coexists if possible. Also, whatever implementation we do for whatsapp, we should also do for telegram too. (and we should also consider doing them for Slack as well, is this even possible?)".
