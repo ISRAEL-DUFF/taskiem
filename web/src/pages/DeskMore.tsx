@@ -322,12 +322,8 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
               ? "In WooCommerce, open Settings, then Advanced, and add two new deliveries: one for the topic Order created and one for Order updated. Give both this link as the delivery URL and this secret. The E-commerce guide has each step."
               : "Give the link and the secret to whoever set up your other tool, with the E-commerce guide, which says how an order is sent."}
           </p>
-          <Field label="Link">
-            <input type="text" readOnly value={made.hook.url} onFocus={(e) => e.target.select()} />
-          </Field>
-          <Field label="Secret" hint="Copy it now. It is not shown again.">
-            <input type="text" readOnly value={made.secret} onFocus={(e) => e.target.select()} data-testid="desk-hook-secret" />
-          </Field>
+          <ShownWhole label="Link" value={made.hook.url} testid="desk-hook-url" />
+          <ShownWhole label="Secret" value={made.secret} hint="Copy it now. It is not shown again." testid="desk-hook-secret" />
           <div className="row-actions">
             <button type="button" className="primary" onClick={() => setMade(null)}>
               I have copied it
@@ -336,6 +332,27 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
         </Modal>
       )}
     </section>
+  );
+}
+
+/** A value to copy, shown whole on any screen (wrapped, never scrolled or
+ * selected), with its own Copy button. */
+function ShownWhole({ label, value, hint, testid }: { label: string; value: string; hint?: string; testid: string }) {
+  const act = useAction();
+  return (
+    <div className="desk-once">
+      <p className="desk-once-label">{label}</p>
+      <pre className="secret-once" data-testid={testid}>
+        {value}
+      </pre>
+      <div className="desk-once-foot">
+        {hint && <span className="hint">{hint}</span>}
+        <button type="button" className="small" aria-label={`Copy the ${label.toLowerCase()}`} onClick={() => void act.run(async () => navigator.clipboard.writeText(value), "Copied.")}>
+          Copy
+        </button>
+      </div>
+      <ErrorBox error={act.error} />
+    </div>
   );
 }
 

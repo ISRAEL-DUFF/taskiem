@@ -130,8 +130,8 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await check(page, "adding a link for another tool");
   await addHook.getByRole("button", { name: "Add", exact: true }).click();
   const ready = page.getByRole("dialog", { name: "Your link is ready" });
-  await expect(ready.getByTestId("desk-hook-secret")).toHaveValue(/^tsk_in_/);
-  await expect(ready.getByLabel("Link")).toHaveValue(/\/v1\/in\/orders\//);
+  await expect(ready.getByTestId("desk-hook-secret")).toHaveText(/^tsk_in_/);
+  await expect(ready.getByTestId("desk-hook-url")).toHaveText(/\/v1\/in\/orders\//);
   await check(page, "a new link for another tool");
   await ready.getByRole("button", { name: "I have copied it" }).click();
   await expect(page.getByTestId("desk-hook")).toContainText("WooCommerce · No order yet");
