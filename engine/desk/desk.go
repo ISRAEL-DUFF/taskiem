@@ -1140,6 +1140,18 @@ func CloseStaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.
 	return out, nil
 }
 
+// ClosedOpenTx are the orders closed on the desk whose order is still
+// open, in a status a cancel moves: the cancel that follows the close
+// failed. The caller cancels each again.
+func ClosedOpenTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, error) {
+	rows, err := tx.Query(ctx, entrySQL+` WHERE d.tenant_id = $1 AND d.delivery = 'closed'
+		AND o.status IN ('received', 'accepted', 'awaiting_payment', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed') ORDER BY d.created_at LIMIT 50`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) { return scan(r) })
+}
+
 // SignalledTx marks that an answered order's workflow was told.
 func SignalledTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) error {
 	_, err := tx.Exec(ctx, `UPDATE desk_orders SET signalled_at = now() WHERE tenant_id = $1 AND order_id = $2 AND signalled_at IS NULL`, tenant, order)

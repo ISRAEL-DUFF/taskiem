@@ -49,7 +49,7 @@ The order comes back to the sales person who confirmed it, in their chat and und
 - **Try again**: it is offered to the rider again, now or on the morning of a day they pick.
 - **Close it**: the order is cancelled.
 
-After two failed deliveries only a desk manager can send it out again, and the managers are told. With no word for a day, the desk closes it. If a delivery kept for a day cannot be offered to a rider when the day comes, it comes back to its sales person to try again or close.
+After two failed deliveries only a desk manager can send it out again, and the managers are told. With no word for a day, the desk closes it. A closed order whose cancel did not go through is cancelled by the desk later. If a delivery kept for a day cannot be offered to a rider when the day comes, it comes back to its sales person to try again or close.
 
 ## Agents: riders who hold your stock
 

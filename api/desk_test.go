@@ -688,6 +688,25 @@ func TestDeskOutcomes(t *testing.T) {
 		t.Fatalf("closed by its sales person: %s", s)
 	}
 
+	// A close kept whose cancel failed: the sweep cancels the order.
+	ref = w.submit(t, "none")
+	w.env.Drain(t)
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, out(ref), dispatch.FailedFor+"no_money"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET delivery = 'closed' WHERE tenant_id = $1 AND reference = $2`, w.biz, ref); err != nil {
+		t.Fatal(err)
+	}
+	if s := status(ref); s != "accepted" {
+		t.Fatalf("before the sweep: %s", s)
+	}
+	tick()
+	if s := status(ref); s != "cancelled" {
+		t.Fatalf("a closed order the sweep left open: %s", s)
+	}
+
 	// The same order sent twice: marked, with the same person, and
 	// confirming one closes the other.
 	w.phone = "+2348031112222"

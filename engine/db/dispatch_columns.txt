@@ -1921,6 +1921,7 @@ desk_orders.state
 desk_orders.tenant_id
 desk_orders.delivery
 desk_orders.signalled_at
+desk_orders.order_id
 customer_credit_notes.amount_kobo
 customer_credit_notes.invoice_id
 customer_credit_notes.issued_at

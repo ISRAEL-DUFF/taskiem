@@ -416,9 +416,15 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 		if again, err = desk.RetryDueTx(ctx, tx, tenant, now); err != nil {
 			return err
 		}
-		if closed, err = desk.CloseStaleTx(ctx, tx, tenant, now.Add(-desk.CloseAfter)); err != nil {
+		// Closed before and still open: the cancel after the close failed.
+		if closed, err = desk.ClosedOpenTx(ctx, tx, tenant); err != nil {
 			return err
 		}
+		stale, err := desk.CloseStaleTx(ctx, tx, tenant, now.Add(-desk.CloseAfter))
+		if err != nil {
+			return err
+		}
+		closed = append(closed, stale...)
 		if _, err = desk.DueTx(ctx, tx, tenant, now); err != nil {
 			return err
 		}
@@ -586,7 +592,8 @@ func (s *Server) deskOfferAgain(ctx context.Context, tenant uuid.UUID, e desk.En
 }
 
 // deskCancelClosed cancels an order closed after its delivery failed, and
-// ends its run's wait for the delivery.
+// ends its run's wait for the delivery. A cancel that fails is tried again
+// by the sweep, which finds the order closed and still open.
 func (s *Server) deskCancelClosed(ctx context.Context, tenant uuid.UUID, e desk.Entry, by string) {
 	if s.Orders == nil {
 		return
