@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -705,6 +706,30 @@ func TestDeskOutcomes(t *testing.T) {
 	tick()
 	if s := status(ref); s != "cancelled" {
 		t.Fatalf("a closed order the sweep left open: %s", s)
+	}
+
+	// Cash taken at the door is never Could not deliver.
+	ref = w.submit(t, "none")
+	w.env.Drain(t)
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	cashID := out(ref)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE deliveries SET paid_how = 'cash' WHERE id = $1`, cashID); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{dispatch.Failed, dispatch.FailedFor + "refused"} {
+		if _, err := w.srv.Dispatch.Press(ctx, w.biz, cashID, a); !errors.Is(err, dispatch.ErrMove) {
+			t.Fatalf("%s after the cash: %v", a, err)
+		}
+	}
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status FROM deliveries WHERE id = $1`, cashID).Scan(&how); err != nil || how != "arrived" {
+		t.Fatalf("after the cash: %s %v", how, err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE deliveries SET paid_how = NULL WHERE id = $1`, cashID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, cashID, dispatch.FailedFor+"refused"); err != nil {
+		t.Fatal(err)
 	}
 
 	// The same order sent twice: marked, with the same person, and

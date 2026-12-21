@@ -42,7 +42,7 @@ If the form starts a workflow you made yourself, you are asked before it is repl
 
 ## When a delivery cannot be made
 
-Beside **Delivered**, a rider has **Could not deliver**, and says why: the buyer could not be reached, nobody was at the address, the buyer had no money, refused the goods, wants another day, or the address was wrong.
+Beside **Delivered**, a rider has **Could not deliver** (not once they have taken the cash), and says why: the buyer could not be reached, nobody was at the address, the buyer had no money, refused the goods, wants another day, or the address was wrong.
 
 The order comes back to the sales person who confirmed it, in their chat and under **Could not deliver** on the desk. They choose:
 

@@ -992,6 +992,9 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		if inner || (x.Status != "arrived" && x.Status != "picked_up") {
 			return t, nil, fmt.Errorf("%w: %s is not out for delivery with you", ErrMove, ord.Reference)
 		}
+		if x.PaidHow == "cash" {
+			return t, nil, fmt.Errorf("%w: %s: you took the cash for it; hand it over and tap Delivered", ErrMove, ord.Reference)
+		}
 		for _, stage := range []string{StageWhy, StageWhyMore} {
 			if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, stage, fmt.Sprint(d.now().Unix())); err != nil {
 				return t, nil, err
@@ -1007,6 +1010,11 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		}
 		if inner || (x.Status != "arrived" && x.Status != "picked_up") {
 			return t, nil, fmt.Errorf("%w: %s is not out for delivery with you", ErrMove, ord.Reference)
+		}
+		// Cash taken is owed by the rider: the order is delivered, never
+		// back to be sent out again with the cash still counted.
+		if x.PaidHow == "cash" {
+			return t, nil, fmt.Errorf("%w: %s: you took the cash for it; hand it over and tap Delivered", ErrMove, ord.Reference)
 		}
 		// The order goes back to where a released one does: it can be
 		// offered again, or closed (the desk's Try again and Close it).
