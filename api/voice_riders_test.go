@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/telegram/telegramtest"
 	"github.com/israel-duff/taskiem/engine/voice"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 	"github.com/israel-duff/taskiem/templates"
@@ -939,5 +940,99 @@ func TestVoiceRidersWhatsAppAnswers(t *testing.T) {
 	w.press(t, musa, cash.Buttons[0].ID)
 	if d := deliveryOf(t, ada, c); d["status"] != "delivered" || d["paid_how"] != "cash" {
 		t.Fatalf("all of it: %v", d)
+	}
+}
+
+// VF9 vf-gap-tg-rider: a rider tapped in on Telegram says a step in a voice
+// note, as on WhatsApp: read as their words, the delivery moved, replied
+// with Wrong one?, counted in the business's voice.
+func TestVoiceRidersTelegram(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	rv := newRiderVoice(w)
+	ada.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	const tunde = int64(7191)
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/telegram", nil).Header().Get("Location"))
+	w.telegram(t, tunde, func(id int64) []byte { return telegramtest.Start(id, tunde, "", loc.Query().Get("start")) })
+	w.telegram(t, tunde, func(id int64) []byte { return telegramtest.ContactMessage(id, tunde, "+2348031110093", tunde) })
+	if r := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Tunde Ade", "phone": "+2348031110093", "zones": []string{"Lekki"}})["rider"].(map[string]any); r["reached"] != "telegram" {
+		t.Fatalf("tunde %v", r)
+	}
+	ref := w.order(t, "none")
+	ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{})
+	w.tick(t)
+	offer := w.bot.Last(t, tunde)
+	w.telegram(t, tunde, func(id int64) []byte {
+		return telegramtest.Callback(id, tunde, offer.MessageID, fmt.Sprintf("q%d", id), offer.Keyboard[0][0].Data)
+	})
+	if d := deliveryOf(t, ada, ref); d["status"] != "accepted" {
+		t.Fatalf("accepted: %v", d)
+	}
+	w.bot.SetFile("v-tg-1", "voice/v-tg-1.oga", rv.recording("I don pick am"), 0)
+	got := w.telegram(t, tunde, func(id int64) []byte { return telegramtest.VoiceMessage(id, tunde, "v-tg-1", 3) })
+	var said string
+	for _, c := range got {
+		if c.Method == "sendMessage" && strings.Contains(c.Text, "picked up") {
+			said = c.Text
+		}
+	}
+	if !strings.Contains(said, ref+" picked up") || deliveryOf(t, ada, ref)["status"] != "picked_up" {
+		t.Fatalf("picked up by voice on Telegram: %q, %v", said, deliveryOf(t, ada, ref)["status"])
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM delivery_said WHERE tenant_id = $1 AND seconds > 0 AND channel = 'telegram'`, w.biz); n != 1 {
+		t.Fatalf("counted in the business's voice: %d", n)
+	}
+}
+
+// A rider who took a delivery says they can't after all (VF9
+// vf-gap-release): given back before the pickup, the business told; after
+// the pickup, refused with what to do.
+func TestVoiceRiderGivesBack(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	rv := newRiderVoice(w)
+	ada.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	const musa = "+2348031110071"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}})["rider"].(map[string]any)["id"].(string)
+	n := 0
+	note := func(said string) string {
+		t.Helper()
+		n++
+		id := fmt.Sprintf("m-back-%d", n)
+		w.graph.AddMedia(id, "audio/ogg; codecs=opus", rv.recording(said), 0)
+		got := w.waSend(t, musa, whatsapptest.Audio(id, "audio/ogg; codecs=opus", true))
+		var all []string
+		for _, m := range got {
+			all = append(all, m.Text)
+		}
+		return strings.Join(all, "\n")
+	}
+	take := func() string {
+		t.Helper()
+		ref := w.order(t, "none")
+		ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{"rider_id": rider})
+		w.tick(t)
+		w.press(t, musa, w.graph.Last(t, musa).Buttons[0].ID)
+		if d := deliveryOf(t, ada, ref); d["status"] != "accepted" {
+			t.Fatalf("accepted: %v", d)
+		}
+		return ref
+	}
+	ref := take()
+	got := note("I can't do it")
+	if d := deliveryOf(t, ada, ref); d["status"] != "released" {
+		t.Fatalf("given back by voice: %q, %v", got, d["status"])
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = 'dispatch.rider_released'`, w.biz); n != 1 {
+		t.Fatalf("the business told: %d", n)
+	}
+	// Picked up: refused, and told what to do.
+	ref = take()
+	note("I don pick am")
+	got = note("I can't do it")
+	if d := deliveryOf(t, ada, ref); d["status"] != "picked_up" || !strings.Contains(got, "call them") {
+		t.Fatalf("after the pickup: %q, %v", got, d["status"])
 	}
 }

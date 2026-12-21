@@ -394,7 +394,7 @@ var riderActionWords = map[string]string{
 
 // actionFits names the statuses a delivery must have for an action.
 var actionFits = map[string][]string{
-	dispatch.Accept: {"offered"}, dispatch.Cant: {"offered"}, dispatch.PickedUp: {"accepted"}, dispatch.Arrived: {"picked_up", "accepted"},
+	dispatch.Accept: {"offered"}, dispatch.Cant: {"offered", "accepted", "picked_up", "arrived"}, dispatch.PickedUp: {"accepted"}, dispatch.Arrived: {"picked_up", "accepted"},
 	dispatch.Delivered: {"arrived", "picked_up"}, dispatch.Cash: {"arrived", "picked_up"}, dispatch.NewNumber: {"arrived"},
 }
 
@@ -473,8 +473,9 @@ func (s *Server) riderDeliveryWord(ctx context.Context, ch chatChannel, channel,
 	if err != nil || len(list) == 0 {
 		return false, err
 	}
-	for _, o := range list {
-		for _, st := range actionFits[action] {
+	// The first status fits first: an offer before one held (Can't).
+	for _, st := range actionFits[action] {
+		for _, o := range list {
 			if o.Status == st && (ch.OwnTenant() == uuid.Nil || ch.OwnTenant() == o.Tenant) {
 				return true, s.riderAct(ctx, ch, addr, o.Tenant, o.Delivery, action)
 			}

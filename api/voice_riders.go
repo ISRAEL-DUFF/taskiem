@@ -248,8 +248,12 @@ type riderJob struct {
 // list preferred: Delivered is said at the door, else on the way.
 func riderFrom(action string) [][]string {
 	switch action {
-	case dispatch.Accept, dispatch.Cant:
+	case dispatch.Accept:
 		return [][]string{{"offered"}}
+	case dispatch.Cant:
+		// An offer first; else one taken and not picked up yet, given
+		// back; else one on its way, which dispatch refuses with what to do.
+		return [][]string{{"offered"}, {"accepted"}, {"picked_up", "arrived"}}
 	case dispatch.PickedUp:
 		return [][]string{{"accepted"}}
 	case dispatch.Coming:
