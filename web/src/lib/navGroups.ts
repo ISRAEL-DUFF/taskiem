@@ -78,16 +78,12 @@ export function groupHolding(
   return best?.key;
 }
 
-/** Build and Settings start folded; the rest open. A business with the
- * technical parts on (Advanced) has them open, as More was; a business that
- * only builds workflows has Build open, since that is what it is for. */
-export function foldedAtFirst(
-  key: NavGroupKey,
-  o: { advanced?: boolean; workflowsOnly?: boolean },
-): boolean {
-  if (o.advanced) return false;
-  if (key === "build") return !o.workflowsOnly;
-  return key === "settings";
+/** Build and Settings start folded; the rest open. Build starts folded for
+ * every business; Settings starts open for a business with the technical parts
+ * on (Advanced), as More was. */
+export function foldedAtFirst(key: NavGroupKey, o: { advanced?: boolean }): boolean {
+  if (key === "build") return true;
+  return key === "settings" && !o.advanced;
 }
 
 /** Whether a group's items show: the top group always; the group holding the
@@ -100,7 +96,6 @@ export function groupOpen(
     foldedHere?: boolean;
     chosen: Partial<Record<NavGroupKey, boolean>>;
     advanced?: boolean;
-    workflowsOnly?: boolean;
   },
 ): boolean {
   if (key === "top") return true;

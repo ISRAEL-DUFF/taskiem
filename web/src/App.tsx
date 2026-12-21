@@ -609,7 +609,6 @@ function SignedIn() {
       "storefront",
       can("storefront.manage") && areaOn(me.areas, "storefront"),
     ),
-    entry("selling", "/forms", "Forms", "forms", can("workflow.read")),
     // The E-commerce area (pages/Desk.tsx): off unless the business turned it on.
     entry("ecommerce", "/desk", "Desk", "phone", ecommerce && can("desk.work|desk.manage")),
     entry("ecommerce", "/desk/agents", "Agents", "package", ecommerce && can("desk.manage")),
@@ -659,6 +658,7 @@ function SignedIn() {
     ),
     // Build: how the business's work is put together.
     entry("build", "/workflows", "Workflows", "workflows", can("workflow.read")),
+    entry("build", "/forms", "Forms", "forms", can("workflow.read")),
     entry("build", "/runs", "Activity", "activity", can("run.read")),
     entry("build", "/tables", "Tables", "tables", can("table.read")),
     // The business's own screens (pages/Pages.tsx).
@@ -717,7 +717,6 @@ function SignedIn() {
     foldedHere,
     chosen: folds,
     advanced: !!me.advanced,
-    workflowsOnly: me.tenant_kind === "workflows",
   };
   const toggle = (key: NavGroupKey) => {
     const open = groupOpen(key, fold);

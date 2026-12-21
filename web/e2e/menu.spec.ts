@@ -5,7 +5,9 @@ import { axe, describe } from "./a11y";
 // folds its group, the choice is kept in this browser, and the group of the
 // page on screen is open.
 
-test.use({ bypassCSP: true }); // axe is injected into the page
+// axe is injected into the page; the browser starts with no folds kept
+// (playwright.config.ts unfolds Build for the other specs).
+test.use({ bypassCSP: true, storageState: { cookies: [], origins: [] } });
 
 const H = { "X-Taskiem-Request": "1" };
 
@@ -44,6 +46,8 @@ test("the menu is in groups that fold, remembered, with the current page's group
   await expect(nav.getByRole("link", { name: "Invoices" })).toBeVisible();
   await expect(heading("Build")).toHaveAttribute("aria-expanded", "false");
   await expect(nav.getByRole("link", { name: "Workflows" })).toBeHidden();
+  // Forms is under Build, not Selling.
+  await expect(nav.getByRole("link", { name: "Forms", exact: true })).toBeHidden();
   await expect(heading("Settings")).toHaveAttribute("aria-expanded", "false");
   // E-commerce is off for a new business: no heading at all.
   await expect(heading("E-commerce")).toHaveCount(0);
@@ -53,6 +57,7 @@ test("the menu is in groups that fold, remembered, with the current page's group
   await page.keyboard.press("Enter");
   await expect(heading("Build")).toHaveAttribute("aria-expanded", "true");
   await expect(nav.getByRole("link", { name: "Workflows" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Forms", exact: true })).toBeVisible();
   await heading("Money").click();
   await expect(nav.getByRole("link", { name: "Invoices" })).toBeHidden();
   await noAxe(page, "the menu with Build open and Money folded");

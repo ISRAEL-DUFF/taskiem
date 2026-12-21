@@ -57,7 +57,7 @@ describe("groupHolding", () => {
   const groups = groupNav([
     e("top", "/home"),
     e("top", "/forms/requests"),
-    e("selling", "/forms"),
+    e("build", "/forms"),
     e("money", "/money"),
     e("money", "/money/transactions"),
     e("pages", "/pages/sales"),
@@ -68,7 +68,7 @@ describe("groupHolding", () => {
   it("finds the group of the page or a page under it", () => {
     expect(groupHolding(groups, "/money/transactions")).toBe("money");
     expect(groupHolding(groups, "/money/things")).toBe("money");
-    expect(groupHolding(groups, "/forms")).toBe("selling");
+    expect(groupHolding(groups, "/forms")).toBe("build");
     expect(groupHolding(groups, "/settings/areas")).toBe("settings");
     expect(groupHolding(groups, "/settings")).toBe("settings");
   });
@@ -90,11 +90,9 @@ describe("folding", () => {
     expect(at("build")).toBe(true);
     expect(at("settings")).toBe(true);
   });
-  it("opens them for a business with the technical parts on, and Build for one that only builds", () => {
-    expect(foldedAtFirst("build", { advanced: true })).toBe(false);
+  it("folds Build for every business, and opens Settings for one with the technical parts on", () => {
+    expect(foldedAtFirst("build", { advanced: true })).toBe(true);
     expect(foldedAtFirst("settings", { advanced: true })).toBe(false);
-    expect(foldedAtFirst("build", { workflowsOnly: true })).toBe(false);
-    expect(foldedAtFirst("settings", { workflowsOnly: true })).toBe(true);
   });
   it("keeps the person's choice, the top always open, and the current page's group open unless folded there", () => {
     expect(groupOpen("top", { chosen: { top: true } })).toBe(true);
