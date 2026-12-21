@@ -30,10 +30,10 @@ describe("groupNav", () => {
       e("top", "/chat"),
     ]);
     expect(g.map((x) => x.key)).toEqual(["top", "selling", "money", "build", "settings"]);
-    expect(g[0]!.items.map((x) => x.to)).toEqual(["/home", "/chat"]);
-    expect(g[2]!.items.map((x) => x.to)).toEqual(["/money", "/invoices"]);
-    expect(g[1]!.label).toBe("Selling");
-    expect(g[0]!.label).toBe("");
+    expect(g[0]?.items.map((x) => x.to)).toEqual(["/home", "/chat"]);
+    expect(g[2]?.items.map((x) => x.to)).toEqual(["/money", "/invoices"]);
+    expect(g[1]?.label).toBe("Selling");
+    expect(g[0]?.label).toBe("");
   });
 
   it("leaves out items not shown, and a group with none shown", () => {
@@ -45,7 +45,7 @@ describe("groupNav", () => {
       e("money", "/payments"),
     ]);
     expect(g.map((x) => x.key)).toEqual(["top", "money"]);
-    expect(g[1]!.items.map((x) => x.to)).toEqual(["/payments"]);
+    expect(g[1]?.items.map((x) => x.to)).toEqual(["/payments"]);
   });
 
   it("shows nothing when nothing is shown", () => {

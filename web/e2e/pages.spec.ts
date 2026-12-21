@@ -229,8 +229,10 @@ test("a table's columns are pressed to order it only where the viewer may", asyn
   const ordered = page.waitForRequest((r) => r.url().includes("/v1/pages/tickets/blocks/people") && r.url().includes("order=team"));
   await page.goto("/pages/tickets");
   await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Name", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Team", exact: true }).click();
+  // The column's button, not the menu's Team heading.
+  const drawnPart = page.getByTestId("page-part");
+  await expect(drawnPart.getByRole("button", { name: "Name", exact: true })).toHaveCount(0);
+  await drawnPart.getByRole("button", { name: "Team", exact: true }).click();
   await ordered;
   await expect(page.getByRole("columnheader", { name: "Team" })).toHaveAttribute("aria-sort", "ascending");
 });
