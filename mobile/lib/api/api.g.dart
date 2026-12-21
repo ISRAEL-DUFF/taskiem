@@ -13100,7 +13100,7 @@ class GetStockResponse {
 }
 
 class StorefrontColumns {
-  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.comesToYou, this.description, this.duration, this.name, this.photo, this.price, this.priceUnit, this.sort, this.travelsTo, this.variant, this.variantOf});
+  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.comesToYou, this.description, this.duration, this.name, this.options, this.photo, this.price, this.priceUnit, this.sort, this.travelsTo, this.variant, this.variantOf});
 
   final String? available;
   /// Minutes kept free after each booking (default 0)
@@ -13117,6 +13117,9 @@ class StorefrontColumns {
   /// A services table's length in minutes (required there)
   final String? duration;
   final String? name;
+  /// A product's groups of choices to pick when ordering (a size, extras that
+  /// take several or none; shopping plan P7), json or text
+  final String? options;
   final String? photo;
   final String? price;
   final String? priceUnit;
@@ -13139,6 +13142,7 @@ class StorefrontColumns {
         description: j['description'] == null ? null : j['description'] as String,
         duration: j['duration'] == null ? null : j['duration'] as String,
         name: j['name'] == null ? null : j['name'] as String,
+        options: j['options'] == null ? null : j['options'] as String,
         photo: j['photo'] == null ? null : j['photo'] as String,
         price: j['price'] == null ? null : j['price'] as String,
         priceUnit: j['price_unit'] == null ? null : j['price_unit'] as String,
@@ -13158,6 +13162,7 @@ class StorefrontColumns {
         'description': ?description,
         'duration': ?duration,
         'name': ?name,
+        'options': ?options,
         'photo': ?photo,
         'price': ?price,
         'price_unit': ?priceUnit,
@@ -13169,7 +13174,7 @@ class StorefrontColumns {
 }
 
 class StockItem {
-  const StockItem({required this.available, this.category, this.choices, this.code, this.costKobo, this.countedAt, this.countedBy, this.description, required this.id, this.low, this.material, required this.name, this.ownPrice, this.priceKobo, this.reorderLevel, this.stock, this.stockItemId, this.suggest, this.supplier, this.supplierId, this.targetLevel, this.unit, this.uses, this.variant, this.variantOf});
+  const StockItem({required this.available, this.category, this.choices, this.code, this.costKobo, this.countedAt, this.countedBy, this.description, required this.id, this.low, this.material, required this.name, this.options, this.ownPrice, this.priceKobo, this.reorderLevel, this.stock, this.stockItemId, this.suggest, this.supplier, this.supplierId, this.targetLevel, this.unit, this.uses, this.variant, this.variantOf});
 
   final bool available;
   /// The kind of thing it is ("Sneakers"), when the catalogue has a category
@@ -13195,6 +13200,10 @@ class StockItem {
   /// A stock item no product is counted by
   final bool? material;
   final String name;
+  /// Its groups of choices to pick when ordering (a size, extras that take
+  /// several or none), when the catalogue has an options column; a size or
+  /// colour's are its product's
+  final List<ItemOption>? options;
   /// On a product, its sizes and colours with a price of their own, each as its
   /// values in lower case ("colour=black|size=42"); the others follow the
   /// product's price
@@ -13233,6 +13242,7 @@ class StockItem {
         low: j['low'] == null ? null : j['low'] as bool,
         material: j['material'] == null ? null : j['material'] as bool,
         name: j['name'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => ItemOption.fromJson(e as Map<String, dynamic>)).toList(),
         ownPrice: j['own_price'] == null ? null : (j['own_price'] as List).map((e) => e as String).toList(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         reorderLevel: j['reorder_level'] == null ? null : (j['reorder_level'] as num).toInt(),
@@ -13261,6 +13271,7 @@ class StockItem {
         'low': ?low,
         'material': ?material,
         'name': name,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'own_price': ?ownPrice?.map((e) => e).toList(),
         'price_kobo': ?priceKobo,
         'reorder_level': ?reorderLevel,
@@ -13274,6 +13285,49 @@ class StockItem {
         'uses': ?uses,
         'variant': ?variant,
         'variant_of': ?variantOf,
+      };
+}
+
+/// A group of an item's choices, one of them, or with any up to most (none for
+/// all), or none
+class ItemOption {
+  const ItemOption({this.any, required this.choices, this.most, required this.name});
+
+  final bool? any;
+  final List<ItemOptionChoicesItem> choices;
+  final int? most;
+  final String name;
+
+  factory ItemOption.fromJson(Map<String, dynamic> j) => ItemOption(
+        any: j['any'] == null ? null : j['any'] as bool,
+        choices: (j['choices'] as List).map((e) => ItemOptionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        most: j['most'] == null ? null : (j['most'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'any': ?any,
+        'choices': choices.map((e) => e.toJson()).toList(),
+        'most': ?most,
+        'name': name,
+      };
+}
+
+class ItemOptionChoicesItem {
+  const ItemOptionChoicesItem({required this.name, this.priceKobo});
+
+  final String name;
+  /// What the choice adds to the item's price
+  final int? priceKobo;
+
+  factory ItemOptionChoicesItem.fromJson(Map<String, dynamic> j) => ItemOptionChoicesItem(
+        name: j['name'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'price_kobo': ?priceKobo,
       };
 }
 
