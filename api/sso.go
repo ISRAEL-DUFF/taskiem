@@ -935,6 +935,13 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 	}
 	var user uuid.UUID
 	var granted, revoked []string
+	// An account already under the address, which nobody has proved and
+	// which this business has not joined, is made the provider's person's
+	// before it is joined (claimForProvider).
+	if err := s.claimForProvider(r, c, email); err != nil {
+		s.ssoFail(w, r, err)
+		return
+	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant}, func(tx pgx.Tx) error {
 		var groupsRaw []byte
 		if err := tx.QueryRow(ctx, `SELECT default_roles, group_roles, jit, owner_approved_at IS NOT NULL FROM sso_connections WHERE id = $1`, c.id).
@@ -1035,6 +1042,75 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 	}
 	s.setSessionCookie(w, sess.token)
 	http.Redirect(w, r, safeReturn(req.returnTo), http.StatusFound)
+}
+
+// claimForProvider runs before single sign-on joins an existing account
+// to the business. The verified domain's provider speaks for the address,
+// not for whoever holds an account under it: an account whose email
+// nobody has proved (accountUnproved) may be a stranger's, who signed up
+// with the address and a password of their own, and would enter the
+// business by it once joined. So every way into such an account that is
+// not the provider's goes first: its password, passkeys, authenticators
+// and API keys (clearUnclaimedFactors), its sessions, phone, linked
+// chats, devices, PIN and pay keys (taskiem_auth_provider_claim). The
+// email counts as confirmed from here, by the provider. Memberships and
+// a money space the account holds elsewhere stay with it.
+//
+// Nothing happens for an account the business has joined already, for a
+// connection that makes no members, or for one its SCIM provider turned
+// off: those are refused or signed in as before.
+func (s *Server) claimForProvider(r *http.Request, c ssoConn, email string) error {
+	ctx := r.Context()
+	var user uuid.UUID
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, email).Scan(&user); errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	unproved, _, err := s.accountUnproved(ctx, user)
+	if err != nil || !unproved {
+		return err
+	}
+	var joins bool
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant}, func(tx pgx.Tx) error {
+		var jit, member bool
+		if err := tx.QueryRow(ctx, `SELECT jit, EXISTS (SELECT 1 FROM memberships WHERE user_id = $2) FROM sso_connections WHERE id = $1`, c.id, user).Scan(&jit, &member); err != nil {
+			return err
+		}
+		off, err := scimDeactivated(ctx, tx, user)
+		joins = jit && !member && !off
+		return err
+	}); err != nil || !joins {
+		return err
+	}
+	var tenants []uuid.UUID
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_tenant_scope($1, false)`, user).Scan(&tenants); err != nil {
+		return err
+	}
+	ip := clientIP(r)
+	return db.InTenantTx(ctx, s.Store.Pool, append(slices.Clone(tenants), c.tenant), func(tx pgx.Tx) error {
+		// The person's own row, whether or not they are in a business.
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.person_scope', $1, true)`, user.String()); err != nil {
+			return err
+		}
+		var sessions, chats, devices, payFactors int64
+		var phone bool
+		if err := tx.QueryRow(ctx, `SELECT sessions, phone, chats, devices, pay_factors FROM taskiem_auth_provider_claim($1)`, user).
+			Scan(&sessions, &phone, &chats, &devices, &payFactors); err != nil {
+			return err
+		}
+		pw, err := tx.Exec(ctx, `UPDATE users SET password_hash = NULL, password_chosen_at = NULL WHERE id = $1 AND password_hash IS NOT NULL`, user)
+		if err != nil {
+			return err
+		}
+		if err := clearUnclaimedFactors(ctx, tx, user, tenants, ip, "claimed by single sign-on"); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'auth.sso.claim', $2, jsonb_build_object('connection', $3::text, 'ip', $4::text,
+			'password_cleared', $5::boolean, 'sessions_ended', $6::bigint, 'phone_removed', $7::boolean, 'chats_unlinked', $8::bigint, 'devices_forgotten', $9::bigint, 'pay_factors_removed', $10::bigint))`,
+			c.tenant, user.String(), c.id.String(), ip, pw.RowsAffected() > 0, sessions, phone, chats, devices, payFactors)
+		return err
+	})
 }
 
 func toJSONB(v []string) string {

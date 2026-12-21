@@ -307,7 +307,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		if err := choosePassword(ctx, tx, *user); err != nil {
 			return err
 		}
-		return clearUnclaimedFactors(ctx, tx, *user, tenants, clientIP(r))
+		return clearUnclaimedFactors(ctx, tx, *user, tenants, clientIP(r), "first confirmed reset")
 	}, "auth.password.reset", clientIP(r))
 	switch {
 	case errors.Is(err, errResetLink):
@@ -415,8 +415,9 @@ func choosePassword(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 // password that someone chose), so the passkeys, authenticators and API
 // keys on it until now are not known to be theirs: they go, and the email
 // counts as confirmed from here (finding F9). A confirmed account keeps
-// its factors (docs/governance.md, Forgot password).
-func clearUnclaimedFactors(ctx context.Context, tx pgx.Tx, user uuid.UUID, tenants []uuid.UUID, ip string) error {
+// its factors (docs/governance.md, Forgot password). Single sign-on calls
+// it too, before it joins an unproved account to a business (sso.go).
+func clearUnclaimedFactors(ctx context.Context, tx pgx.Tx, user uuid.UUID, tenants []uuid.UUID, ip, reason string) error {
 	var unconfirmed bool
 	if err := tx.QueryRow(ctx, `SELECT email_verified_at IS NULL FROM users WHERE id = $1 FOR UPDATE`, user).Scan(&unconfirmed); err != nil {
 		return err
@@ -441,8 +442,8 @@ func clearUnclaimedFactors(ctx context.Context, tx pgx.Tx, user uuid.UUID, tenan
 	}
 	for _, t := range tenants {
 		if _, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'auth.factors.clear', $2,
-			jsonb_build_object('ip', $3::text, 'passkeys', $4::bigint, 'authenticators', $5::bigint, 'api_keys', $6::bigint, 'reason', 'first confirmed reset'))`,
-			t, user.String(), ip, passkeys.RowsAffected(), totp.RowsAffected(), keys.RowsAffected()); err != nil {
+			jsonb_build_object('ip', $3::text, 'passkeys', $4::bigint, 'authenticators', $5::bigint, 'api_keys', $6::bigint, 'reason', $7::text))`,
+			t, user.String(), ip, passkeys.RowsAffected(), totp.RowsAffected(), keys.RowsAffected(), reason); err != nil {
 			return err
 		}
 	}
