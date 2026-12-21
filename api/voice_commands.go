@@ -2354,6 +2354,22 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	return "waiting", a.ID, amount, rd
 }
 
+// voiceBareAfter are the words that may follow a figure said as money:
+// what it was on, for or to, how it was paid, when. Any other word makes
+// it a count ("3 generators", "2 customers").
+var voiceBareAfter = map[string]bool{"on": true, "for": true, "to": true, "at": true, "from": true, "by": true, "and": true, "cash": true,
+	"transfer": true, "pos": true, "card": true, "today": true, "yesterday": true, "naira": true, "only": true, "in": true, "out": true}
+
+// voiceBareMoney reports whether a bare figure reads as money: ₦50 or
+// more, and nothing after it but the end or a word of voiceBareAfter.
+func voiceBareMoney(text string, f understanding.Entity) bool {
+	if f.Kobo < 5000 || f.Span.End > len(text) {
+		return false
+	}
+	next := strings.Fields(strings.ToLower(strings.TrimLeft(text[f.Span.End:], " ,.;")))
+	return len(next) == 0 || voiceBareAfter[strings.Trim(next[0], ",.;:!?")]
+}
+
 // voiceBareAmount takes a figure said with no "naira" or "k" as the
 // action's amount ("spent four thousand five hundred on diesel", VF9):
 // when the words hold that one figure and no other, its money field
@@ -2361,7 +2377,7 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 // 3 rice for 4500") still wait. true when it took the figure.
 func voiceBareAmount(plain *understanding.Analysis, a chatAction, er engineReading) (engineReading, bool) {
 	figures := plain.All(understanding.KindAmount)
-	if len(figures) != 1 || figures[0].Kobo < 100 {
+	if len(figures) != 1 || !voiceBareMoney(plain.Text, figures[0]) {
 		return er, false
 	}
 	took := false

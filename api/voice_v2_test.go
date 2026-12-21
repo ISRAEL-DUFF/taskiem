@@ -61,6 +61,12 @@ func TestVoiceV2(t *testing.T) {
 	if two := say(11, "spent four thousand five hundred on diesel for 3 generators"); two["state"] != "waiting" {
 		t.Fatalf("two figures: %v", two)
 	}
+	// A count is never the amount: "3 generators", "2 customers", ₦3.
+	for k, said := range []string{"spent on diesel for 3 generators", "cash in 2 customers", "spent 3 on diesel"} {
+		if v := say(12+k, said); v["state"] == "recorded" {
+			t.Fatalf("%q recorded: %v", said, v)
+		}
+	}
 	if v["part"].(float64) != 1 || v["parts"].(float64) != 1 || v["part_of"] != nil {
 		t.Errorf("one thing: %v", v)
 	}
@@ -121,7 +127,7 @@ func TestVoiceV2(t *testing.T) {
 	if v := owner.voiceEnded(t, first); v["state"] != "recorded" {
 		t.Errorf("the sale after undoing the other: %v", v)
 	}
-	if set := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); set["commands"].(float64) != 3 { // the two above, and this one
+	if set := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); set["commands"].(float64) != 6 { // the two above, and the four before
 		t.Errorf("counted once: %v", set)
 	}
 	// Deleting the recording from a part deletes the one recording.
