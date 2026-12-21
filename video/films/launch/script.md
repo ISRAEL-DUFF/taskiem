@@ -143,6 +143,22 @@ close; the app's screens in the kit's phone for Taskiem (scenes 8–10), as
 the website's chat shows them; the mark drawn from its own paths (8, 13).
 What floats over the stills is in `scenes/launch.css`.
 
+## Thumbnails
+
+```sh
+node video/films/launch/make-thumbnails.mjs    # out/launch/thumbnails/thumbnail-<name>.jpg and .png
+```
+
+Drawn in `thumbnails.html` from the film's stills, in the relay brand (the
+on-pine mark, `docs/brand/relay/mark-reversed.svg`; lime only on pine):
+
+| Name | Size | What it shows |
+| --- | --- | --- |
+| `say` | 1280 × 720 | Ngozi speaking to her phone, her voice note and the sale it recorded; "Run your business from the chat." |
+| `familiar` | 1280 × 720 | Her knowing look; "Too much to keep track of?" and **Meet Taskiem** |
+| `before` | 1280 × 720 | The notebook in grey beside her speaking to the chat; the tagline |
+| `short` | 1080 × 1920 | The Short's cover: "Just say it." over the voice note and the sale |
+
 ## Credits
 
 About 15,500 ElevenLabs credits were left on 20 December 2026 (Starter

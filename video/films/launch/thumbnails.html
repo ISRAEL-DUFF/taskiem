@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introducing Taskiem · thumbnails</title>
+<!-- YouTube thumbnails for the pre-launch film (script.md, "Thumbnails"):
+     ?v=say, familiar or before at 1280 × 720, and ?v=short at 1080 × 1920
+     for the Short's cover. Drawn from the film's stills in the relay brand:
+     pine and lime (lime only on pine), Inter. make-thumbnails.mjs renders
+     them. -->
+<style>
+:root { --pine: #0d3b2e; --lime: #c8f169; --ink: #0e1a14; --paper: #efeae2; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #111; }
+.t { position: relative; width: 1280px; height: 720px; overflow: hidden; font-family: "Inter", system-ui, sans-serif; color: #fff; background: var(--pine); }
+.t.tall { width: 1080px; height: 1920px; }
+.t img.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mark { width: 84px; height: 84px; display: block; }
+h1 { margin: 0; font-weight: 900; letter-spacing: -.045em; line-height: .95; }
+h1 em { font-style: normal; color: var(--lime); }
+.pill { display: inline-flex; align-items: center; gap: 12px; padding: 14px 24px; border-radius: 999px; background: var(--lime); color: var(--pine); font-weight: 800; font-size: 30px; letter-spacing: -.01em; }
+.pill i { width: 12px; height: 12px; border-radius: 50%; background: var(--pine); }
+.bubble { position: absolute; display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-radius: 26px 26px 8px 26px; background: #d9fdd3; color: var(--ink); font-weight: 700; font-size: 28px; box-shadow: 0 24px 50px -20px rgba(0,0,0,.6); }
+.bubble .mic { width: 46px; height: 46px; border-radius: 50%; background: var(--pine); display: grid; place-items: center; flex: none; }
+.card { position: absolute; padding: 16px 22px; border-radius: 22px; background: #fff; color: var(--ink); box-shadow: 0 24px 50px -20px rgba(0,0,0,.6); }
+.card small { display: block; font-size: 17px; font-weight: 800; letter-spacing: .08em; color: #55615a; }
+.card b { display: block; font-size: 30px; letter-spacing: -.02em; margin-top: 2px; }
+.card .ok { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 999px; background: #e9f7d0; color: var(--pine); font-weight: 800; font-size: 18px; }
+
+/* say: Ngozi speaks to the chat, and the sale is recorded. */
+.say img.bg { left: 400px; width: 880px; object-position: 30% 40%; }
+.say .side { position: absolute; left: 0; top: 0; bottom: 0; width: 560px; padding: 64px 0 0 60px; background: linear-gradient(90deg, var(--pine) 0 72%, rgba(13,59,46,0) 100%); }
+.say h1 { margin-top: 44px; font-size: 104px; }
+.say .bubble { left: 610px; top: 46px; }
+.say .card { right: 40px; bottom: 44px; }
+
+/* familiar: her look, and the question. */
+.familiar img.bg { left: 420px; width: 860px; object-position: 50% 30%; }
+.familiar .shade { position: absolute; inset: 0; background: linear-gradient(90deg, var(--pine) 0 33%, rgba(13,59,46,.85) 38%, rgba(13,59,46,0) 52%); }
+.familiar .side { position: absolute; left: 60px; top: 70px; width: 600px; }
+.familiar h1 { font-size: 112px; margin-top: 40px; }
+.familiar .pill { margin-top: 42px; }
+
+/* before: the notebook, then the chat. */
+.before .half { position: absolute; top: 0; bottom: 0; width: 640px; overflow: hidden; }
+.before .half img { width: 100%; height: 100%; object-fit: cover; }
+.before .l { left: 0; } .before .l img { object-position: 45% 50%; filter: grayscale(.85) contrast(1.05) brightness(.8); }
+.before .r { right: 0; } .before .r img { object-position: 32% 40%; }
+.before .tag { position: absolute; top: 34px; padding: 10px 22px; border-radius: 999px; font-weight: 900; font-size: 34px; letter-spacing: -.02em; }
+.before .l .tag { left: 34px; background: rgba(255,255,255,.92); color: var(--ink); }
+.before .r .tag { right: 34px; background: var(--pine); color: var(--lime); }
+.before .band { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; background: var(--pine); display: flex; align-items: center; gap: 30px; padding: 0 50px; }
+.before .band h1 { font-size: 66px; white-space: nowrap; }
+.before .divider { position: absolute; left: 636px; top: 0; bottom: 200px; width: 8px; background: var(--lime); }
+
+/* short: the Short's cover. */
+.short img.bg { object-position: 32% 40%; }
+.short .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(13,59,46,.97) 0 30%, rgba(13,59,46,0) 48%, rgba(13,59,46,0) 70%, rgba(13,59,46,.9) 100%); }
+.short .top { position: absolute; left: 80px; right: 80px; top: 130px; }
+.short h1 { font-size: 140px; margin-top: 44px; }
+.short .bubble { left: 60px; right: 60px; top: 1130px; font-size: 44px; padding: 24px 30px; } .short .bubble .mic { width: 64px; height: 64px; }
+.short .card { left: 60px; right: 60px; bottom: 200px; padding: 26px 32px; } .short .card small { font-size: 24px; } .short .card .ok { font-size: 26px; padding: 6px 16px; }
+.short .card b { font-size: 48px; }
+</style>
+</head>
+<body>
+<script>
+const MARK = '<img class="mark" src="../../../docs/brand/relay/mark-reversed.svg" alt="Taskiem">';
+const WORD = '<img src="../../../web/public/brand/relay/wordmark-reversed.svg" alt="Taskiem" style="height:48px;display:block">';
+const MIC = '<span class="mic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c8f169" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>';
+const SALE = '<div class="card"><small>SALE RECORDED</small><b>3 × Rice, 25kg bag · ₦45,000</b><span class="ok">✓ Stock 6 → 3</span></div>';
+const v = new URLSearchParams(location.search).get("v") || "say";
+const pages = {
+  say: `<div class="t say"><img class="bg" src="pictures/s10.jpg" alt=""><div class="side">${MARK}<h1>Run your business <em>from the chat.</em></h1></div><div class="bubble">${MIC}“Sold 3 bags of rice, 45,000 cash”</div>${SALE}</div>`,
+  familiar: `<div class="t familiar"><img class="bg" src="pictures/s09.jpg" alt=""><div class="shade"></div><div class="side">${WORD}<h1>Too much <em>to keep track of?</em></h1><span class="pill"><i></i>Meet Taskiem</span></div></div>`,
+  before: `<div class="t before"><div class="half l"><img src="pictures/s07.jpg" alt=""><span class="tag">Notebooks</span></div><div class="half r"><img src="pictures/s10.jpg" alt=""><span class="tag">Just say it</span></div><div class="divider"></div><div class="band">${MARK}<h1>Run your business <em>from the chat.</em></h1></div></div>`,
+  short: `<div class="t tall short"><img class="bg" src="pictures/s10.jpg" alt=""><div class="shade"></div><div class="top">${MARK}<h1>Just <em>say it.</em></h1></div><div class="bubble">${MIC}“Sold 3 bags of rice, 45,000 cash”</div>${SALE}</div>`,
+};
+document.body.innerHTML = pages[v];
+</script>
+</body>
+</html>
