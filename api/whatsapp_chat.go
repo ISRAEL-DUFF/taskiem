@@ -421,6 +421,10 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 		if done, err := s.riderPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
 			return err
 		}
+		// A rider's answer to a question asked of a voice note (VF8).
+		if done, err := s.riderWordsPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
+			return err
+		}
 		// A supplier's Confirm and Change (whatsapp_purchases.go).
 		if done, err := s.supplierPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
 			return err

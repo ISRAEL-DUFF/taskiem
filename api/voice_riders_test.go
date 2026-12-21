@@ -874,3 +874,70 @@ func TestVoiceRidersTwoBusinesses(t *testing.T) {
 		t.Fatalf("counted at Bisi's: %d", n)
 	}
 }
+
+// VF8 vf-wa-rider-ask: on WhatsApp, Which one? and the cash question come
+// with a button for each answer, and a tap answers them as the app's do:
+// the words read again with the one chosen, or the cash put right.
+func TestVoiceRidersWhatsAppAnswers(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	rv := newRiderVoice(w)
+	ada.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	const musa, tunde = "+2348031110091", "+2348031110092"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+	n := 0
+	note := func(said string) whatsapptest.Sent {
+		t.Helper()
+		n++
+		id := fmt.Sprintf("m-ask-%d", n)
+		w.graph.AddMedia(id, "audio/ogg; codecs=opus", rv.recording(said), 0)
+		got := w.waSend(t, musa, whatsapptest.Audio(id, "audio/ogg; codecs=opus", true))
+		if len(got) == 0 {
+			t.Fatalf("%q: nothing said back", said)
+		}
+		return got[0]
+	}
+	offer := func(payment string) string {
+		t.Helper()
+		ref := w.order(t, payment)
+		ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{"rider_id": rider})
+		w.tick(t)
+		w.press(t, musa, w.graph.Last(t, musa).Buttons[0].ID)
+		return ref
+	}
+	// Which one? Two accepted: a button for each, and a tap picks that one up.
+	a, b := offer("none"), offer("none")
+	ask := note("picked up")
+	if !strings.Contains(ask.Text, "Which one did you pick up?") || len(ask.Buttons) != 2 || ask.Buttons[0].Title != a && ask.Buttons[1].Title != a {
+		t.Fatalf("which one: %+v", ask)
+	}
+	pick := ask.Buttons[0]
+	if pick.Title != b {
+		pick = ask.Buttons[1]
+	}
+	w.press(t, musa, pick.ID)
+	if deliveryOf(t, ada, b)["status"] != "picked_up" || deliveryOf(t, ada, a)["status"] != "accepted" {
+		t.Fatalf("the one tapped: %v / %v", deliveryOf(t, ada, b)["status"], deliveryOf(t, ada, a)["status"])
+	}
+	// Another's tap of Musa's button does nothing.
+	if got := w.waSend(t, tunde, whatsapptest.ButtonReply(ask.Buttons[0].ID, ask.Buttons[0].Title)); len(got) != 1 || deliveryOf(t, ada, a)["status"] != "accepted" {
+		t.Fatalf("another's tap: %+v", got)
+	}
+	// The cash question: all of it, tapped, is recorded.
+	c := offer("on_delivery")
+	note("picked up " + c)
+	note("I don reach " + c)
+	cash := note("delivered " + c + " collected 5,000")
+	if len(cash.Buttons) != 2 || !strings.Contains(cash.Buttons[0].Title, "all of it") || !strings.Contains(cash.Buttons[1].Title, "short") {
+		t.Fatalf("the cash question: %+v", cash)
+	}
+	if d := deliveryOf(t, ada, c); d["status"] != "arrived" {
+		t.Fatalf("asked, nothing recorded: %v", d)
+	}
+	w.press(t, musa, cash.Buttons[0].ID)
+	if d := deliveryOf(t, ada, c); d["status"] != "delivered" || d["paid_how"] != "cash" {
+		t.Fatalf("all of it: %v", d)
+	}
+}

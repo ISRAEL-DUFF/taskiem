@@ -2414,3 +2414,6 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 **VF7, reading and keeping (21 December 2026).**
 - **Each thing in one recording** has its own time to be read, so a long one is read to its end.
 - **Saving Settings › Voice** moves no recording's keeping time unless the keeping time changed; a recording of several things is kept from the last of them sorted.
+
+**VF8, riders on WhatsApp (21 December 2026).**
+- **Which one? and the cash question** come with a button for each answer on WhatsApp ("TK-…", "₦6,500, all of it", "₦5,000, short"); a tap answers them as the app's taps do. On Telegram they are asked in words, as before.

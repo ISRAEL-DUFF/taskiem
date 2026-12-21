@@ -1193,22 +1193,7 @@ func (s *Server) riderVoiceNote(ctx context.Context, ch chatChannel, wa *whatsap
 		return say("rider.voice.over")
 	}
 	// The deliveries it may be for, with what the speech service is sent.
-	var jobs []riderJob
-	for _, o := range list {
-		if o.Status == "declined" || o.Status == "passed" || o.Status == "withdrawn" || o.Status == "released" {
-			continue
-		}
-		var v dispatch.View
-		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{o.Tenant}, func(tx pgx.Tx) error {
-			var err error
-			v, err = s.Dispatch.ViewTx(ctx, tx, o.Tenant, o.Delivery)
-			return err
-		}); err != nil {
-			continue
-		}
-		jobs = append(jobs, riderJob{tenant: o.Tenant, delivery: o.Delivery, ref: v.Reference, business: v.Business, area: v.Area, customer: v.Customer,
-			status: o.Status, door: v.DueKobo > 0})
-	}
+	jobs := s.riderJobsOf(ctx, list)
 	audio := voice.Audio{Data: data, MimeType: mime, Prompt: riderPrompt(riderHintsOf(jobs))}
 	if info, ok := lang.Lookup(tc.Default); ok {
 		audio.Language = info.Speech
@@ -1230,6 +1215,45 @@ func (s *Server) riderVoiceNote(ctx context.Context, ch chatChannel, wa *whatsap
 	if words == "" {
 		heard()
 		return say("voice.empty")
+	}
+	return s.riderWords(ctx, ch, channel, addr, own, tenant, jobs, words, seconds)
+}
+
+// riderJobsOf are the deliveries a rider's words may be for, as they read
+// them: those still theirs (not declined, passed, withdrawn or released).
+func (s *Server) riderJobsOf(ctx context.Context, list []dispatch.Open) []riderJob {
+	var jobs []riderJob
+	for _, o := range list {
+		if o.Status == "declined" || o.Status == "passed" || o.Status == "withdrawn" || o.Status == "released" {
+			continue
+		}
+		var v dispatch.View
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{o.Tenant}, func(tx pgx.Tx) error {
+			var err error
+			v, err = s.Dispatch.ViewTx(ctx, tx, o.Tenant, o.Delivery)
+			return err
+		}); err != nil {
+			continue
+		}
+		jobs = append(jobs, riderJob{tenant: o.Tenant, delivery: o.Delivery, ref: v.Reference, business: v.Business, area: v.Area, customer: v.Customer,
+			status: o.Status, door: v.DueKobo > 0})
+	}
+	return jobs
+}
+
+// riderWords does what a rider's words on WhatsApp or Telegram say: heard
+// in a voice note, or carried by a question's button (VF8 vf-wa-rider-ask).
+// seconds is the voice note's length (0 for a button's words).
+func (s *Server) riderWords(ctx context.Context, ch chatChannel, channel, addr string, own, tenant uuid.UUID, jobs []riderJob, words string, seconds int) (bool, error) {
+	var l lang.Tag
+	say := func(id string, kv ...string) (bool, error) { return true, s.waSay(ctx, ch, addr, "", tr(l, id, kv...)) }
+	heard := func() {
+		if seconds <= 0 {
+			return
+		}
+		if err := s.Dispatch.Heard(ctx, tenant, channel, seconds); err != nil {
+			s.Logger.Warn("dispatch: counting a rider's voice note", "err", err)
+		}
 	}
 	l = s.chooseLang(ctx, tenant, addr, words).Tag
 	rs, ok := readRiderWords(understanding.SpokenNumbers(words))
@@ -1258,6 +1282,7 @@ func (s *Server) riderVoiceNote(ctx context.Context, ch chatChannel, wa *whatsap
 			return say(riderNone(rs.action))
 		}
 		lines := []string{tr(l, riderWhich(rs.action))}
+		var choices []riderChoice
 		for _, m := range many[:min(len(many), 6)] {
 			line := m.ref
 			if m.area != "" {
@@ -1267,8 +1292,10 @@ func (s *Server) riderVoiceNote(ctx context.Context, ch chatChannel, wa *whatsap
 				line += " · " + whatsapp.SafeText(m.business)
 			}
 			lines = append(lines, line)
+			// The words read again with the one chosen, as the app's tap.
+			choices = append(choices, riderChoice{label: m.ref, words: words + " " + m.ref})
 		}
-		return true, s.waSay(ctx, ch, addr, "", strings.Join(lines, "\n"))
+		return true, s.riderAsk(ctx, ch, channel, addr, tenant, strings.Join(lines, "\n"), choices)
 	}
 	in2 := dispatch.SayIn{Action: rs.action, CashKobo: rs.cashKobo, Short: rs.short,
 		Said: dispatch.Said{Words: words, Channel: channel, Seconds: seconds}}
@@ -1282,7 +1309,16 @@ func (s *Server) riderVoiceNote(ctx context.Context, ch chatChannel, wa *whatsap
 	var cd *dispatch.CashDiffers
 	switch {
 	case errors.As(err, &cd):
-		return say("rider.voice.cash_ask", "amount", storefront.FormatNaira(cd.SaidKobo), "reference", cd.Reference, "due", storefront.FormatNaira(cd.DueKobo))
+		// All of it, or what was said as short: each the words read again
+		// with the cash put right (voiceRiderAnswered's words), as the
+		// app's taps; else typed, as before.
+		base := strings.TrimSpace(riderShort.ReplaceAllString(riderCash.ReplaceAllString(riderNorm(understanding.SpokenNumbers(words)), " "), " "))
+		choices := []riderChoice{{label: tr(l, "rider.voice.cash_all", "due", storefront.FormatNaira(cd.DueKobo)), words: base + " " + cd.Reference + " collected " + nairaWords(cd.DueKobo)}}
+		if cd.SaidKobo > 0 && cd.SaidKobo < cd.DueKobo {
+			choices = append(choices, riderChoice{label: tr(l, "rider.voice.cash_short", "amount", storefront.FormatNaira(cd.SaidKobo)), words: base + " " + cd.Reference + " collected " + nairaWords(cd.SaidKobo) + " short"})
+		}
+		text := tr(l, "rider.voice.cash_ask", "amount", storefront.FormatNaira(cd.SaidKobo), "reference", cd.Reference, "due", storefront.FormatNaira(cd.DueKobo))
+		return true, s.riderAsk(ctx, ch, channel, addr, job.tenant, text, choices)
 	case errors.Is(err, dispatch.ErrMove), errors.Is(err, storefront.ErrDecision):
 		return say("rider.refused", "reason", dispatchWords(err))
 	case errors.Is(err, dispatch.ErrNoDelivery):

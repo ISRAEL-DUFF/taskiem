@@ -159,11 +159,13 @@ Each of these spends the speech service's money past what the plan allows.
 - `vf-part-deadline`: each thing in a recording is read with its own `voiceReadTimeout`, its claim made fresh as it starts so one waiting behind slow ones is never taken for stuck (the 3-minute sweep); telling what they came to has its own 30 seconds. No test reaches a deadline without slowing the chat engine on purpose; the multi-part tests (`voice_v2_test.go`) and the voice suite pass.
 - `vf-keep-parts`: Settings › Voice moves keeping times only when a keeping time changes (the customers' and the business's, each on its own); when it does, a recording of several things counts from the last of them sorted. Test: `TestVoiceSettingsKeepPartsKept` (10 days left on main, 90 here).
 
-## 10. Phase VF8: riders on WhatsApp
+## 10. Phase VF8: riders on WhatsApp — built 21 December 2026
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
 | **"Which one?" and the cash question can be answered on WhatsApp** | `vf-wa-rider-ask` | `api/voice_riders.go:1246-1260`, :1271 | Send them as buttons (as `deliveryButton`), each carrying the step said; or keep the step asked about against the rider's number for 10 minutes and read a typed reference, "all of it" or an amount as its answer. | A rider's "delivered" with two deliveries at that step on WhatsApp: tapping one moves it; "short" then "3000" typed records the cash question's answer. |
+
+**Built (21 December 2026):** on WhatsApp, Which one? and the cash question come with a reply button for each answer (three at most), each carrying the words to read again with the answer, signed for the business and the rider's address (`rw1.`, `api/voice_riders_buttons.go`); a tap reads them through the same path as a voice note (`riderWords`, split from `riderVoiceNote`), counting no voice. Too long for a button, or on Telegram (whose buttons carry 64 bytes), the question is in text as before. Test: `TestVoiceRidersWhatsAppAnswers` (another's tap does nothing).
 
 ## 11. Phase VF9: gaps the spec lists that can be built now
 
