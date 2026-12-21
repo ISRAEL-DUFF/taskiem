@@ -744,9 +744,11 @@ const (
 // returns with a top-level GET, which carries a Lax cookie. SAML returns
 // with a cross-site form POST, which carries no Lax cookie, so its cookie
 // is SameSite=None, and so always Secure (browsers refuse None without it;
-// they treat http://localhost as secure).
+// they treat http://localhost as secure). Where cookies are Secure it is
+// host-locked (bindingCookie).
 func (s *Server) ssoBindingCookie(protocol, value string, maxAge int) *http.Cookie {
-	c := &http.Cookie{Name: ssoCookie, Value: value, Path: "/v1/auth/sso/", MaxAge: maxAge, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}
+	name, path := s.bindingCookie(ssoCookie, "/v1/auth/sso/")
+	c := &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}
 	if protocol == "saml" {
 		c.Secure, c.SameSite = true, http.SameSiteNoneMode
 	}
@@ -785,7 +787,8 @@ func (s *Server) takeSSO(w http.ResponseWriter, r *http.Request, state string) (
 		return ssoRequest{}, err
 	}
 	http.SetCookie(w, s.ssoBindingCookie("", "", -1)) // spent
-	c, err := r.Cookie(ssoCookie)
+	name, _ := s.bindingCookie(ssoCookie, "")
+	c, err := r.Cookie(name)
 	if err != nil || len(binding) == 0 || subtle.ConstantTimeCompare(hashToken(c.Value), binding) != 1 {
 		return ssoRequest{}, errSSOBrowser
 	}

@@ -317,6 +317,21 @@ func (s *Server) sessionCookie() string {
 	return sessionCookieName
 }
 
+// bindingCookie is the name and path of a cookie that ties a redirect
+// flow (single sign-on, linking a connection, adding Taskiem to Slack) to
+// the browser that started it. Where cookies are Secure it is host-locked
+// as the session cookie is: named __Host-, with Path=/ and no Domain, so
+// another host under the same domain cannot plant one and have this
+// browser finish a flow someone else started. The plain name is not read
+// there. Over plain http browsers refuse the prefix, so the plain name
+// and its narrow path are used.
+func (s *Server) bindingCookie(name, path string) (string, string) {
+	if s.SecureCookies {
+		return "__Host-" + name, "/"
+	}
+	return name, path
+}
+
 func hashToken(tok string) []byte {
 	h := sha256.Sum256([]byte(tok))
 	return h[:]

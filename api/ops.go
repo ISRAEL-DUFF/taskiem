@@ -699,7 +699,8 @@ func (s *Server) opsSSOStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	//nolint:gosec // Secure is configuration, as for the session cookie
-	http.SetCookie(w, &http.Cookie{Name: opsSSOCookie, Value: bind, Path: "/v1/ops/auth/sso/", MaxAge: int(opsSSORequestTT.Seconds()), HttpOnly: true,
+	name, path := s.bindingCookie(opsSSOCookie, "/v1/ops/auth/sso/")
+	http.SetCookie(w, &http.Cookie{Name: name, Value: bind, Path: path, MaxAge: int(opsSSORequestTT.Seconds()), HttpOnly: true,
 		Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // the configured operator identity provider
 }
@@ -733,8 +734,9 @@ func (s *Server) opsSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	//nolint:gosec // as at the start
-	http.SetCookie(w, &http.Cookie{Name: opsSSOCookie, Value: "", Path: "/v1/ops/auth/sso/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode})
-	if c, err := r.Cookie(opsSSOCookie); err != nil || subtle.ConstantTimeCompare(hashToken(c.Value), binding) != 1 {
+	name, path := s.bindingCookie(opsSSOCookie, "/v1/ops/auth/sso/")
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: path, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode})
+	if c, err := r.Cookie(name); err != nil || subtle.ConstantTimeCompare(hashToken(c.Value), binding) != 1 {
 		s.opsSSOFail(w, r, errSSOBrowser)
 		return
 	}

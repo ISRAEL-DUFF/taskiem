@@ -131,7 +131,8 @@ func (s *Server) slackInstallStart(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: slackInstallCookie, Value: browser, Path: slackInstallCallbackPath, MaxAge: int(secrets.OAuthRequestTTL.Seconds()), //nolint:gosec // Secure is TASKIEM_SECURE_COOKIES (on by default), as for the session cookie
+	name, path := s.bindingCookie(slackInstallCookie, slackInstallCallbackPath)
+	http.SetCookie(w, &http.Cookie{Name: name, Value: browser, Path: path, MaxAge: int(secrets.OAuthRequestTTL.Seconds()), //nolint:gosec // Secure is TASKIEM_SECURE_COOKIES (on by default), as for the session cookie
 		HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode})
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
@@ -154,8 +155,9 @@ func (s *Server) slackInstallCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	cookie, _ := r.Cookie(slackInstallCookie)
-	http.SetCookie(w, &http.Cookie{Name: slackInstallCookie, Value: "", Path: slackInstallCallbackPath, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}) //nolint:gosec // as when it is set
+	name, path := s.bindingCookie(slackInstallCookie, slackInstallCallbackPath)
+	cookie, _ := r.Cookie(name)
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: path, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}) //nolint:gosec // as when it is set
 	fail := func(msg string, err error) {
 		if err != nil {
 			s.Logger.Warn("slack install refused", "err", err, "ip", clientIP(r))

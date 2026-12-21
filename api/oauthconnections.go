@@ -294,7 +294,8 @@ func (s *Server) beginOAuth(ctx context.Context, p *Principal, c *connector.Conn
 
 // setOAuthBrowser binds a linking request to this browser.
 func (s *Server) setOAuthBrowser(w http.ResponseWriter, browser string, c *connector.Connector) {
-	http.SetCookie(w, &http.Cookie{Name: oauthBrowserCookie, Value: browser, Path: oauthCallbackFor(c), MaxAge: int(secrets.OAuthRequestTTL.Seconds()), //nolint:gosec // Secure is TASKIEM_SECURE_COOKIES (on by default), as for the session cookie
+	name, path := s.bindingCookie(oauthBrowserCookie, oauthCallbackFor(c))
+	http.SetCookie(w, &http.Cookie{Name: name, Value: browser, Path: path, MaxAge: int(secrets.OAuthRequestTTL.Seconds()), //nolint:gosec // Secure is TASKIEM_SECURE_COOKIES (on by default), as for the session cookie
 		HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode})
 }
 
@@ -316,8 +317,9 @@ func (s *Server) failOAuth(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) oauthConnectionCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ctx := r.Context()
-	cookie, _ := r.Cookie(oauthBrowserCookie)
-	http.SetCookie(w, &http.Cookie{Name: oauthBrowserCookie, Value: "", Path: r.URL.Path, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}) //nolint:gosec // as when it is set
+	name, path := s.bindingCookie(oauthBrowserCookie, r.URL.Path)
+	cookie, _ := r.Cookie(name)
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: path, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteLaxMode}) //nolint:gosec // as when it is set
 	if cookie == nil {
 		s.oauthDone(w, r, "", fmt.Errorf("%w: finish linking in the browser where you started it (start again from Connections)", errOAuthGrant))
 		return
