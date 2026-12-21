@@ -29200,11 +29200,11 @@ paths:
       description: |
         Where another tool sends an order: the address a webhook made under /v1/desk/inbound gives. No session: the delivery
         is trusted by its signature, the HMAC-SHA256 of the body made with the webhook's secret. A woocommerce webhook reads it
-        from X-WC-Webhook-Signature (base64), as WooCommerce sends it, and takes orders that are processing, on-hold or
-        completed. A plain webhook reads X-Taskiem-Signature: sha256=<hex> and takes
+        from X-WC-Webhook-Signature (base64), as WooCommerce sends it, and takes orders that are processing or on-hold; a
+        completed order is answered only when it was taken before (seen first completed, it is taken false). A plain webhook reads X-Taskiem-Signature: sha256=<hex> and takes
         {"ref", "name", "phone", "email", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo", "id"}]}.
         The order is written as the other tool has it, joins the webhook's order form and reaches the desk; sent again with
-        the same ref it is the same order (new is false). 401 for a signature that does not match, 404 for an address that
+        the same ref to the same webhook it is the same order (new is false); another webhook's order of that ref is its own. 401 for a signature that does not match, 404 for an address that
         is nobody's or a business with E-commerce off, 400 for an order that cannot be read.
       security: []
       parameters:

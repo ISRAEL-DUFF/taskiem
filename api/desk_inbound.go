@@ -238,8 +238,23 @@ type wooAmount struct {
 
 // wooTaken are the WooCommerce statuses an order is taken in: placed and
 // going ahead. One still waiting for an online payment, or cancelled,
-// refunded or failed, is left.
-var wooTaken = map[string]bool{"processing": true, "on-hold": true, "completed": true}
+// refunded or failed, is left. A completed order is answered only when it
+// was taken before (KnownOnly): seen first completed (Order updated after
+// an edit of an old order), it is done, not one to call.
+var wooTaken = map[string]bool{"processing": true, "on-hold": true}
+
+const wooCompleted = "completed"
+
+// inboundRefSource is the word an order's ref is unique within for one
+// webhook: its kind and its id, so two shops' order 1234 are two orders
+// and one shop's order sent again is one.
+func inboundRefSource(kind string, id uuid.UUID) string {
+	short := "plain"
+	if kind == inboundWoo {
+		short = "woo"
+	}
+	return short + "-" + strings.ReplaceAll(id.String(), "-", "")
+}
 
 // fromWoo reads a WooCommerce order. skip says why it is left alone.
 func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) {
@@ -247,7 +262,7 @@ func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) 
 	if err := json.Unmarshal(body, &o); err != nil || o.ID == 0 {
 		return out, "", fmt.Errorf("%w: that is not a WooCommerce order", errBadRequest)
 	}
-	if !wooTaken[o.Status] {
+	if !wooTaken[o.Status] && o.Status != wooCompleted {
 		return out, "an order that is " + o.Status + " is not taken", nil
 	}
 	a := o.Shipping
@@ -262,7 +277,7 @@ func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) 
 	if strings.TrimSpace(phone) == "" {
 		phone = o.Billing.Phone
 	}
-	out = storefront.OutsideOrder{Source: inboundWoo, Ref: strconv.FormatInt(o.ID, 10), Paid: o.DatePaid != nil && *o.DatePaid != "",
+	out = storefront.OutsideOrder{Source: inboundWoo, Ref: strconv.FormatInt(o.ID, 10), KnownOnly: o.Status == wooCompleted, Paid: o.DatePaid != nil && *o.DatePaid != "",
 		Customer: storefront.Customer{Name: name, Phone: phone, Email: o.Billing.Email, Message: o.Note,
 			Address: strings.Join(nonEmptyParts(a.Line1, a.Line2, a.City), ", ")},
 		Zone: strings.TrimSpace(a.City)}
@@ -420,8 +435,11 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 		} else if in, err = fromPlain(body, inboundPlain); err != nil {
 			return err
 		}
-		in.Action = action
-		if ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, *tenant, in, "webhook:"+id.String()); errors.Is(err, storefront.ErrInvalid) && kind == inboundWoo {
+		in.Action, in.RefSource = action, inboundRefSource(kind, id)
+		if ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, *tenant, in, "webhook:"+id.String()); errors.Is(err, storefront.ErrNotKnown) {
+			skipped = "an order that is " + wooCompleted + " is not taken"
+			return nil
+		} else if errors.Is(err, storefront.ErrInvalid) && kind == inboundWoo {
 			// An order the desk cannot take (a number that is not a
 			// Nigerian mobile, no name) is answered, not failed: a shop's
 			// tool that sees failures stops sending every order.

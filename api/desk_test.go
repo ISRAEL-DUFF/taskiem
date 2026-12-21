@@ -1726,6 +1726,26 @@ func TestOrdersFromOutside(t *testing.T) {
 	if st, out := send(path, foreign, "X-WC-Webhook-Signature", wooSign(foreign, secret)); st != 200 || out["taken"] != false || !strings.Contains(fmt.Sprint(out["why"]), "phone") {
 		t.Fatalf("a number that is not Nigerian: %d %v", st, out)
 	}
+	// A completed order seen for the first time (an old order edited) is
+	// done, not one to call; completed, one taken before is answered.
+	done := woo(900, "completed")
+	if st, out := send(path, done, "X-WC-Webhook-Signature", wooSign(done, secret)); st != 200 || out["taken"] != false {
+		t.Fatalf("an old completed order: %d %v", st, out)
+	}
+	done = woo(1001, "completed")
+	if st, out := send(path, done, "X-WC-Webhook-Signature", wooSign(done, secret)); st != 200 || out["taken"] != true || out["new"] != false || out["reference"] != ref {
+		t.Fatalf("a taken order completed: %d %v", st, out)
+	}
+	// Another shop's webhook: its own order 1001 is an order of its own.
+	shop2 := ada.must(201, "POST", "/v1/desk/inbound", map[string]any{"name": "My other shop", "kind": "woocommerce"})
+	path2, secret2 := "/v1/in/orders/"+shop2["hook"].(map[string]any)["id"].(string), shop2["secret"].(string)
+	st, out = send(path2, body, "X-WC-Webhook-Signature", wooSign(body, secret2))
+	if st != 200 || out["taken"] != true || out["new"] != true || out["reference"] == ref {
+		t.Fatalf("the other shop's order 1001: %d %v", st, out)
+	}
+	if st, again := send(path2, body, "X-WC-Webhook-Signature", wooSign(body, secret2)); st != 200 || again["new"] != false || again["reference"] != out["reference"] {
+		t.Fatalf("the other shop's order sent again: %d %v", st, again)
+	}
 	w.env.Drain(t)
 
 	// The plain shape, signed with sha256=<hex>.
@@ -1767,8 +1787,8 @@ func TestOrdersFromOutside(t *testing.T) {
 	if st, _ := ada.rawPost(t, "/v1/desk/orders/import", "text/csv", []byte("Name,Phone\nA,B\n")); st != 400 {
 		t.Fatalf("a file without its columns: %d", st)
 	}
-	if n := len(bisi.must(200, "GET", "/v1/desk/orders", nil)["orders"].([]any)); n != 5 {
-		t.Fatalf("%d orders on the desk, want 5", n)
+	if n := len(bisi.must(200, "GET", "/v1/desk/orders", nil)["orders"].([]any)); n != 6 {
+		t.Fatalf("%d orders on the desk, want 6", n)
 	}
 	var fromFile int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_orders WHERE tenant_id = $1 AND outside_source = 'file' AND total_kobo IN (4650000, 2500000)`, w.biz).Scan(&fromFile); err != nil || fromFile != 2 {

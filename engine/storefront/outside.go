@@ -25,10 +25,17 @@ import (
 // OutsideOrder is an order as another tool has it.
 type OutsideOrder struct {
 	// Source is where it came from ("woocommerce", "file", or a word of the
-	// business's own) and Ref the other tool's id for it: the two together
-	// name it, so one sent twice is one order.
-	Source string
-	Ref    string
+	// business's own), the order's source, and Ref the other tool's id for
+	// it. Ref is unique within RefSource (one webhook's own word, as two
+	// shops each have their order 1234), or within Source when that is
+	// empty: the two together name it, so one sent twice is one order.
+	Source    string
+	RefSource string
+	Ref       string
+	// KnownOnly: the order is returned only when the business has it
+	// already; else ErrNotKnown (WooCommerce's completed order, seen for
+	// the first time, is an old one, not one to call).
+	KnownOnly bool
 	// Action is the order form it joins; nil is the home page's.
 	Action   *uuid.UUID
 	Customer Customer
@@ -58,8 +65,12 @@ const (
 // the transaction commits.
 func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in OutsideOrder, by string) (ord Order, fresh bool, err error) {
 	source, ref := CleanSource(in.Source), strings.TrimSpace(in.Ref)
+	key := source
+	if in.RefSource != "" {
+		key = CleanSource(in.RefSource)
+	}
 	switch {
-	case source == "":
+	case source == "" || key == "":
 		return Order{}, false, fmt.Errorf("%w: where the order came from is a word of small letters, numbers and dashes", ErrInvalid)
 	case ref == "" || len(ref) > MaxOutsideRef:
 		return Order{}, false, fmt.Errorf("%w: the order needs the other tool's own number for it, up to %d characters", ErrInvalid, MaxOutsideRef)
@@ -67,13 +78,16 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		return Order{}, false, fmt.Errorf("%w: an order has 1 to %d lines", ErrInvalid, MaxOutsideLines)
 	}
 	var was string
-	err = tx.QueryRow(ctx, `SELECT reference FROM storefront_orders WHERE tenant_id = $1 AND outside_source = $2 AND outside_ref = $3`, tenant, source, ref).Scan(&was)
+	err = tx.QueryRow(ctx, `SELECT reference FROM storefront_orders WHERE tenant_id = $1 AND outside_source = $2 AND outside_ref = $3`, tenant, key, ref).Scan(&was)
 	if err == nil {
 		ord, err = scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, tenant, was))
 		return ord, false, err
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, false, err
+	}
+	if in.KnownOnly {
+		return Order{}, false, ErrNotKnown
 	}
 	c := in.Customer
 	c.Name, c.Address, c.Landmark, c.Message = clip(c.Name, 80), clip(c.Address, 200), clip(c.Landmark, 120), clip(c.Message, 500)
@@ -160,9 +174,9 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		reference = NewReference(slug)
 		tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
 				total_kobo, fulfilment, payment, zone, delivery_kobo, action_id, front_id, source, outside_source, outside_ref, paid_at, discount_kobo)
-			VALUES ($1, $2, $3, 'order', $4, $5, 'received', $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, $16, $17, CASE WHEN $18 THEN now() END, $19)
+			VALUES ($1, $2, $3, 'order', $4, $5, 'received', $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, $20, $17, CASE WHEN $18 THEN now() END, $19)
 			ON CONFLICT (reference) DO NOTHING`,
-			id, tenant, sf, reference, hash, customer, subject, basket, total, fulfilment, payment, zone, in.DeliveryKobo, action, front, source, ref, in.Paid, discount)
+			id, tenant, sf, reference, hash, customer, subject, basket, total, fulfilment, payment, zone, in.DeliveryKobo, action, front, source, ref, in.Paid, discount, key)
 		if err != nil {
 			return Order{}, false, err
 		}
@@ -178,7 +192,7 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			return Order{}, false, err
 		}
 	}
-	if err := audit(ctx, tx, tenant, "storefront.order_from_outside", reference, map[string]any{"source": source, "ref": ref, "total_kobo": total, "paid": in.Paid, "by": by}); err != nil {
+	if err := audit(ctx, tx, tenant, "storefront.order_from_outside", reference, map[string]any{"source": source, "outside": key, "ref": ref, "total_kobo": total, "paid": in.Paid, "by": by}); err != nil {
 		return Order{}, false, err
 	}
 	ord, err = scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, tenant, reference))
@@ -195,6 +209,10 @@ func (o *Orders) StartOutside(ctx context.Context, tenant uuid.UUID, ord Order) 
 	}
 	return o.startRun(ctx, tenant, ord.Reference)
 }
+
+// ErrNotKnown is an order PlaceOutsideTx takes only when the business has
+// it already (KnownOnly), and does not.
+var ErrNotKnown = errors.New("storefront: an order from outside not taken before")
 
 // OutsideTaken reports whether an error is the business's order of that
 // source and ref being written by another request at the same moment.
