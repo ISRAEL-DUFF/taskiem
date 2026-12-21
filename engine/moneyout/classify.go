@@ -226,7 +226,7 @@ func HTTPAuthored(c *wd.HTTPConfig) map[string]any {
 }
 
 // readMethods are the http methods that only read.
-var readMethods = []string{"GET", "HEAD", "OPTIONS"}
+var readMethods = []string{"GET", "HEAD"}
 
 // httpTier is the tier of an http step. One that only reads, or carries
 // no secret and no connection, is None. One that writes with either sends
@@ -237,7 +237,9 @@ func httpTier(st *wd.Step, sent *Sent) Tier {
 	if st.HTTP == nil {
 		return None
 	}
-	if slices.Contains(readMethods, st.HTTP.Method) {
+	// A request that carries a body, or says it writes, is no read
+	// whatever its method.
+	if slices.Contains(readMethods, st.HTTP.Method) && st.HTTP.Body == nil && !strings.Contains(st.HTTP.Class, "write") {
 		return None
 	}
 	if st.Connection == "" && len(exprs.SecretPaths(HTTPAuthored(st.HTTP))) == 0 {

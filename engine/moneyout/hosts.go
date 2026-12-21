@@ -1,6 +1,7 @@
 package moneyout
 
 import (
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -60,11 +61,19 @@ func cleanHost(h string) string {
 }
 
 // PaymentHost reports whether host is a payment provider's: one of the
-// domains known, or a host under one.
+// domains known, or a host under one. An address given as a number on the
+// open internet names nobody, so it is held as one: whose it is cannot be
+// read. One on the machine or a private network is not.
 func PaymentHost(host string) bool {
 	host = cleanHost(host)
 	if host == "" {
 		return false
+	}
+	if ip, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		ip = ip.Unmap()
+		if !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()) {
+			return true
+		}
 	}
 	for _, d := range paymentList() {
 		if host == d || strings.HasSuffix(host, "."+d) {
