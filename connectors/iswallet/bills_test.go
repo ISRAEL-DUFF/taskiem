@@ -240,7 +240,7 @@ func TestBillsNotReadableLeftOut(t *testing.T) {
 	}
 	line := buf.String()
 	if strings.Count(line, "\n") != 1 || !strings.Contains(line, "level=WARN") || !strings.Contains(line, "left_out=1") ||
-		!strings.Contains(line, "fields=\"[biller_code category customer_ref_label name requires_validation]\"") || strings.Contains(line, "Nameless") {
+		!strings.Contains(line, "fields=\"[Category Code CustomerRefLabel Name RequiresValidation]\"") || strings.Contains(line, "Nameless") {
 		t.Errorf("the log line: %q", line)
 	}
 	buf.Reset()

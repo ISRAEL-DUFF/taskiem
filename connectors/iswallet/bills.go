@@ -19,7 +19,9 @@ import (
 // Bills: airtime, data, electricity and TV paid from a wallet
 // (docs/spec/bills-airtime.md §4), against iswallet's bills API as its
 // engineering described it on 5 December 2026
-// (docs/integrations/iswallet-answers-2026-12-05-bills.md). Taskiem adapts
+// (docs/integrations/iswallet-answers-2026-12-05-bills.md) and corrected
+// on 21 December 2026 (iswallet-answers-2026-12-21-bills.md: the
+// listings' fields are capitalised, Code, Name, PlanCode, Amount). Taskiem adapts
 // to iswallet's names, which do not change and take no aliases (an
 // unknown field is refused): biller_code, plans and plan_code,
 // customer_ref, amount (kobo, whole naira), cable_tv, two statuses
@@ -56,6 +58,11 @@ var billRefusals = map[string]string{
 	"LIMIT_EXCEEDED":             "The wallet's limit is reached. Nothing was taken.",
 	"WALLET_NOT_OWNED_BY_CLIENT": "That wallet is not this account's. Nothing was taken.",
 	"WALLET_NOT_FOUND":           "iswallet does not know that wallet. Nothing was taken.",
+	"UNKNOWN_PLAN":               "That plan is not the biller's any more: choose it again. Nothing was taken.",
+	"UNKNOWN_BILLER":             "That biller is not offered any more: choose it again. Nothing was taken.",
+	"UNKNOWN_CATEGORY":           "That kind of bill is not offered. Nothing was taken.",
+	"CATEGORY_MISMATCH":          "The biller sells another kind of bill. Nothing was taken.",
+	"CURRENCY_MISMATCH":          "The biller is paid in another currency. Nothing was taken.",
 }
 
 // BillRefusal says in words why a bill payment was refused; "" for a code
@@ -88,7 +95,8 @@ func billRefusalOf(err error) string {
 }
 
 // typedBillCodes are the bills' 400s that are not an unknown customer.
-var typedBillCodes = []string{"PLAN_REQUIRED", "BILLER_INACTIVE", "FRACTIONAL_AMOUNT", "INSUFFICIENT_FUNDS", "LIMIT_EXCEEDED", "DUPLICATE_REFERENCE", "IDEMPOTENCY_KEY_REUSED"}
+var typedBillCodes = []string{"PLAN_REQUIRED", "BILLER_INACTIVE", "FRACTIONAL_AMOUNT", "INSUFFICIENT_FUNDS", "LIMIT_EXCEEDED", "DUPLICATE_REFERENCE", "IDEMPOTENCY_KEY_REUSED",
+	"UNKNOWN_PLAN", "UNKNOWN_BILLER", "UNKNOWN_CATEGORY", "CATEGORY_MISMATCH", "CURRENCY_MISMATCH"}
 
 // customerWords are what a 400 about the customer says.
 var customerWords = []string{"customer", "meter", "smartcard", "iuc", "phone", "not found", "could not be validated", "verif", "invalid account", "account number"}
@@ -195,45 +203,39 @@ func inactive(m map[string]any) bool {
 // billerOf is one of iswallet's billers in Taskiem's words; ok false when
 // it has no code or no name.
 func billerOf(m map[string]any, cat string) (map[string]any, bool) {
-	code, name := str2(m, "biller_code"), str2(m, "name", "biller_name")
+	// iswallet's listings name their fields with capitals (Code, Name,
+	// CustomerRefLabel, RequiresValidation; answers of 21 December 2026),
+	// unlike its payments; any other field is its own and ignored.
+	code, name := str2(m, "Code"), str2(m, "Name")
 	if code == "" || name == "" {
 		return nil, false
 	}
 	b := map[string]any{"id": code, "name": name, "category": cat, "customer_field": customerField[cat]}
-	if s := str2(m, "short_name"); s != "" {
-		b["short_name"] = s
-	}
-	if s := str2(m, "customer_ref_label"); s != "" {
+	if s := str2(m, "CustomerRefLabel"); s != "" {
 		b["customer_ref_label"] = s
 	}
-	if v, ok := m["requires_validation"].(bool); ok {
+	if v, ok := m["RequiresValidation"].(bool); ok {
 		b["requires_validation"] = v
 	}
-	for _, k := range []string{"fee_kobo", "min_amount_kobo", "max_amount_kobo"} {
-		if v, ok := num(m, k); ok {
-			b[k] = v
-		}
+	// The provider's fee, once iswallet passes it on (not charged today,
+	// its field still to be named: read under the name it was asked by).
+	if v, ok := num(m, "fee_kobo"); ok {
+		b["fee_kobo"] = v
 	}
 	return b, true
 }
 
 // planOf is one of a biller's plans in Taskiem's words (a product); ok
-// false when it has no code or no name. amount is kobo; a plan bought at
-// any amount (a meter's prepaid or postpaid side) has none, or 0.
+// false when it has no code or no name. Amount is kobo; a plan bought at
+// any amount (a meter's prepaid or postpaid side) has it null.
 func planOf(m map[string]any) (map[string]any, bool) {
-	code, name := str2(m, "plan_code"), str2(m, "name", "plan_name", "description")
+	code, name := str2(m, "PlanCode"), str2(m, "Name")
 	if code == "" || name == "" {
 		return nil, false
 	}
 	p := map[string]any{"code": code, "name": name}
-	if v, ok := num(m, "amount"); ok {
+	if v, ok := num(m, "Amount"); ok {
 		p["amount_kobo"] = v
-	}
-	if v, ok := num(m, "validity_days"); ok {
-		p["validity_days"] = v
-	}
-	if v, ok := num(m, "fee_kobo"); ok {
-		p["fee_kobo"] = v
 	}
 	return p, true
 }

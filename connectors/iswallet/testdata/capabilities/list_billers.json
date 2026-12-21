@@ -24,18 +24,18 @@
         "body": {
           "billers": [
             {
-              "biller_code": "BIL119",
-              "name": "Ikeja Electric",
-              "category": "electricity",
-              "requires_validation": true,
-              "customer_ref_label": "Meter number",
-              "aggregator": "flutterwave",
-              "logo_url": "https://example.test/ie.png"
+              "Code": "BIL119",
+              "Name": "Ikeja Electric",
+              "Category": "electricity",
+              "RequiresValidation": true,
+              "CustomerRefLabel": "Meter number",
+              "Aggregator": "flutterwave",
+              "LogoURL": "https://example.test/ie.png"
             },
             {
-              "biller_code": "BIL120",
-              "category": "electricity",
-              "requires_validation": true
+              "Code": "BIL120",
+              "Category": "electricity",
+              "RequiresValidation": true
             }
           ]
         }
