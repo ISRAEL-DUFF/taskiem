@@ -154,8 +154,13 @@ def make_reel(spec, films_root, work):
         base = n
         cues.append({"kind": "say", "t": n / fps, "text": beat["caption"], "who": beat["tag"]})
         kb = [c for c in src.meta["cues"] if c["kind"] == "keyboard" and c["t"] < a / fps]
+        # Every beat starts with the keyboard's true state, up or down. Without
+        # the "down" cue the last beat's keyboard stayed drawn over screens
+        # that have no text field.
         if kb and kb[-1]["show"]:
             cues.append({**kb[-1], "t": base / fps, "instant": True})
+        else:
+            cues.append({"kind": "keyboard", "t": base / fps, "show": False, "type": "number", "height": 290, "instant": True})
         for i in range(a, b):
             os.symlink(src.dir / f"f{i:05d}.png", work / f"f{n:05d}.png")
             n += 1
