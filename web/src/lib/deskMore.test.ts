@@ -26,6 +26,7 @@ describe("more on the desk", () => {
     expect(codeWords(code({ uses: 1 }), "2026-12-08")).toBe("10% off · Used 1 time");
     expect(codeWords(code({ uses: 3, max_uses: 50, last_day: "2026-12-31", source: "tunde" }), "2026-12-08")).toBe("10% off · Used 3 of 50 · Until 31 Dec 2026 · Counts under tunde");
     expect(codeWords(code({ last_day: "2026-11-30" }), "2026-12-08")).toContain("Ended 30 Nov 2026");
+    expect(codeWords(code({ source: "tunde" }), "2026-12-08", { tunde: "Tunde the marketer" })).toBe("10% off · Used 0 times · Counts under Tunde the marketer");
   });
   it("says whether a code can still be used", () => {
     expect(codeState(code(), "2026-12-08")).toEqual({ label: "On", tone: "ok" });

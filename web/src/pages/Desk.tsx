@@ -2,11 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
-import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView } from "../lib/desk";
+import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
 import { del } from "../api";
 import { mineWords, type MyFigures } from "../lib/profit";
 import { moreWords } from "../lib/deskMore";
-import { DeskCodes, DeskInbound, FormMoreSheet } from "./DeskMore";
+import { DeskCodes, DeskInbound, FormMoreSheet, useSourceNames } from "./DeskMore";
 import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
 import { toast } from "../toast";
@@ -24,6 +24,8 @@ interface DeskList {
 }
 
 function DeskScreen() {
+  const { can } = useAuth();
+  const names = useSourceNames(can("desk.manage"));
   const [view, setView] = useState<DeskView>("call");
   const list = useLoad(() => get<DeskList>(`/v1/desk/orders${DESK_VIEWS.find((v) => v[0] === view)?.[2] ?? ""}`), [view], true);
   const [open, setOpen] = useState<string | null>(null);
@@ -57,40 +59,41 @@ function DeskScreen() {
       )}
       {orders && orders.length > 0 && (
         <Items label="Orders">
-          {orders.map((o) => (
-            <Row
-              key={o.order_id}
-              icon="phone"
-              tone={STATE_WORDS[o.state].tone}
-              title={o.summary || o.reference}
-              testid={`desk-order-${o.reference}`}
-              attrs={{ "data-state": o.state }}
-              side={
-                <span className={`badge sf-status ${o.call_at ? "muted" : STATE_WORDS[o.state].tone}`}>{o.call_at ? `Back ${fmtTime(o.call_at)}` : STATE_WORDS[o.state].label}</span>
-              }
-              sub={
-                <>
-                  <span className="sub">
-                    {naira(o.total_kobo)} · {o.reference} · {fmtTime(o.ordered_at)}
-                  </span>
-                  {whereWords(o) && <span className="sub">{whereWords(o)}</span>}
-                  {o.state === "new" && asideWords(o) && <span className="sub">{asideWords(o)}</span>}
-                  {deliveryWords(o) && <span className="sub">{deliveryWords(o)}</span>}
-                  {holdWords(o) && <span className="sub">{holdWords(o)}</span>}
-                  {data?.manages && <span className="sub">{holderWords(o)}</span>}
-                  {o.state === "cancelled" && o.reason && <span className="sub">{reasonWords(o.reason)}</span>}
-                </>
-              }
-            >
-              <button
-                type="button"
-                className={o.state === "new" || o.delivery === "failed" ? "primary small" : "small"}
-                onClick={() => setOpen(o.reference)}
+          {orders.map((o) => {
+            const badge = deskBadge(o, fmtTime);
+            return (
+              <Row
+                key={o.order_id}
+                icon="phone"
+                tone={badge.tone}
+                title={o.summary || o.reference}
+                testid={`desk-order-${o.reference}`}
+                attrs={{ "data-state": o.state }}
+                side={<span className={`badge sf-status ${badge.tone}`}>{badge.label}</span>}
+                sub={
+                  <>
+                    <span className="sub">
+                      {naira(o.total_kobo)} · {o.reference} · {fmtTime(o.ordered_at)}
+                    </span>
+                    {whereWords(o, names) && <span className="sub">{whereWords(o, names)}</span>}
+                    {o.state === "new" && asideWords(o) && <span className="sub">{asideWords(o)}</span>}
+                    {deliveryWords(o) && <span className="sub">{deliveryWords(o)}</span>}
+                    {holdWords(o) && <span className="sub">{holdWords(o)}</span>}
+                    {data?.manages && <span className="sub">{holderWords(o)}</span>}
+                    {o.state === "cancelled" && o.reason && <span className="sub">{reasonWords(o.reason)}</span>}
+                  </>
+                }
               >
-                {o.delivery === "failed" ? "Open and decide" : o.state === "new" && !(o.hold === "blocked" && !o.released) ? "Open and call" : "Open"}
-              </button>
-            </Row>
-          ))}
+                <button
+                  type="button"
+                  className={o.state === "new" || o.delivery === "failed" ? "primary small" : "small"}
+                  onClick={() => setOpen(o.reference)}
+                >
+                  {o.delivery === "failed" ? "Open and decide" : o.state === "new" && !(o.hold === "blocked" && !o.released) ? "Open and call" : "Open"}
+                </button>
+              </Row>
+            );
+          })}
         </Items>
       )}
       {open && data && (
@@ -98,6 +101,7 @@ function DeskScreen() {
           reference={open}
           manages={data.manages}
           reasons={data.reasons}
+          names={names}
           onClose={() => setOpen(null)}
           onChanged={() => {
             setOpen(null);
@@ -109,7 +113,7 @@ function DeskScreen() {
   );
 }
 
-function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { reference: string; manages: boolean; reasons: string[]; onClose: () => void; onChanged: () => void }) {
+function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged }: { reference: string; manages: boolean; reasons: string[]; names: SourceNames; onClose: () => void; onChanged: () => void }) {
   const one = useLoad(() => get<{ order: DeskOrder; buyer: DeskBuyer }>(`/v1/desk/orders/${encodeURIComponent(reference)}`), [reference]);
   const people = useLoad(() => (manages ? get<{ people: DeskPerson[] }>("/v1/desk/people") : Promise.resolve({ people: [] as DeskPerson[] })), [manages]);
   const act = useAction();
@@ -157,7 +161,7 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
           <p className="desk-total">
             {naira(o.total_kobo)} <span className="hint">· {o.reference}</span>
           </p>
-          {whereWords(o) && <p className="hint">{whereWords(o)}</p>}
+          {whereWords(o, names) && <p className="hint">{whereWords(o, names)}</p>}
           <dl className="desk-buyer">
             <dt>Buyer</dt>
             <dd>{b.name}</dd>

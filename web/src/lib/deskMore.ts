@@ -5,6 +5,7 @@
 import { nairaShort, typedKobo } from "./agents";
 import { dateLabel } from "./invoices";
 import { percentText } from "./profit";
+import { sourceName, type SourceNames } from "./desk";
 
 export interface FormExtra {
   item: string;
@@ -75,14 +76,14 @@ export function codeOff(c: Pick<DiscountCode, "kind" | "value">): string {
 }
 
 /** A code's limits and use, in a line. */
-export function codeWords(c: DiscountCode, today = new Date().toISOString().slice(0, 10)): string {
+export function codeWords(c: DiscountCode, today = new Date().toISOString().slice(0, 10), names: SourceNames = {}): string {
   const parts = [codeOff(c)];
   parts.push(c.max_uses ? `Used ${c.uses} of ${c.max_uses}` : `Used ${c.uses} ${c.uses === 1 ? "time" : "times"}`);
   if (c.last_day) {
     const d = dateLabel(c.last_day);
     parts.push(c.last_day < today ? `Ended ${d}` : `Until ${d}`);
   }
-  if (c.source) parts.push(`Counts under ${c.source}`);
+  if (c.source) parts.push(`Counts under ${sourceName(c.source, names)}`);
   return parts.join(" · ");
 }
 

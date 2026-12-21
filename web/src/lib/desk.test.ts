@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asideWords, deliveryWords, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskOrder } from "./desk";
+import { asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, sourceNames, telHref, toCallFirst, whereWords, type DeskOrder } from "./desk";
 
 const order = (over: Partial<DeskOrder>): DeskOrder => ({
   order_id: "1", reference: "AK-1", state: "new", holder_id: null, given_at: null, answered_at: null, created_at: "2026-12-07T09:00:00Z", attempts: 0, call_at: null, delivery_tries: 0,
@@ -17,6 +17,21 @@ describe("the order desk's words", () => {
     expect(whereWords({ fulfilment: "delivery" })).toBe("Delivery");
     expect(whereWords({ fulfilment: "pickup" })).toBe("Pickup");
     expect(whereWords({})).toBe("");
+    const names = sourceNames([{ word: "ig-ad1", name: "Instagram advert, December" }, { word: "tolu", name: " " }]);
+    expect(whereWords({ fulfilment: "pickup", source: "ig-ad1" }, names)).toBe("Pickup · From Instagram advert, December");
+    expect(whereWords({ source: "tolu" }, names)).toBe("From tolu");
+    expect(whereWords({ source: "tiktok" }, names)).toBe("From tiktok");
+  });
+  it("badges an order with what is to be done with it", () => {
+    const at = () => "Tomorrow, 08:00";
+    expect(deskBadge(order({}), at)).toEqual({ label: "To call", tone: "warn" });
+    expect(deskBadge(order({ call_at: "2026-12-08T07:00:00Z" }), at)).toEqual({ label: "Back Tomorrow, 08:00", tone: "muted" });
+    expect(deskBadge(order({ hold: "blocked" }), at)).toEqual({ label: "Held", tone: "muted" });
+    expect(deskBadge(order({ hold: "blocked", released: true }), at).label).toBe("To call");
+    expect(deskBadge(order({ state: "confirmed", delivery: "failed" }), at)).toEqual({ label: "Could not deliver", tone: "danger" });
+    expect(deskBadge(order({ state: "confirmed", delivery: "retry" }), at)).toEqual({ label: "Going out again", tone: "info" });
+    expect(deskBadge(order({ state: "confirmed" }), at)).toEqual({ label: "Confirmed", tone: "ok" });
+    expect(deskBadge(order({ state: "cancelled", delivery: "closed" }), at)).toEqual({ label: "Cancelled", tone: "muted" });
   });
   it("names a reason, or shows one it does not know as sent", () => {
     expect(reasonWords("wrong_number")).toBe("Wrong number");

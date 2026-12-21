@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { del, get, post, put, uploadFile } from "../api";
-import type { DeskForm } from "../lib/desk";
+import { sourceNames, type DeskForm, type SourceNames } from "../lib/desk";
+import type { SourcesView } from "../lib/profit";
 import {
   codeProblem,
   codeState,
@@ -21,6 +22,12 @@ import { ErrorBox, Field, Items, Modal, Row, fmtTime, useAction, useLoad } from 
 // discount codes, and orders that come from other tools.
 
 const formName = (f: DeskForm) => f.front || "Your shop";
+
+/** The names the business gave its sources, by word, for one who manages the desk; none for anyone else. */
+export function useSourceNames(manages: boolean): SourceNames {
+  const view = useLoad(() => (manages ? get<SourcesView>("/v1/desk/sources").then((v) => sourceNames(v.sources)).catch(() => ({})) : Promise.resolve({})), [manages]);
+  return view.data ?? {};
+}
 
 /** One form's extra, codes and commitment fee. */
 export function FormMoreSheet({ form, onClose, onDone }: { form: DeskForm; onClose: () => void; onDone: () => void }) {
@@ -113,6 +120,7 @@ export function FormMoreSheet({ form, onClose, onDone }: { form: DeskForm; onClo
 /** The business's discount codes. */
 export function DeskCodes() {
   const view = useLoad(() => get<{ codes: DiscountCode[] }>("/v1/desk/codes"), []);
+  const names = useSourceNames(true);
   const [adding, setAdding] = useState(false);
   const act = useAction();
   const codes = view.data?.codes;
@@ -132,7 +140,7 @@ export function DeskCodes() {
           {codes.map((c) => {
             const state = codeState(c);
             return (
-              <Row key={c.code} icon="tag" title={c.code} tone={state.tone === "ok" ? "ok" : "muted"} testid="desk-code" side={<span className={`badge sf-status ${state.tone}`}>{state.label}</span>} sub={<span className="sub">{codeWords(c)}</span>}>
+              <Row key={c.code} icon="tag" title={c.code} tone={state.tone === "ok" ? "ok" : "muted"} testid="desk-code" side={<span className={`badge sf-status ${state.tone}`}>{state.label}</span>} sub={<span className="sub">{codeWords(c, undefined, names)}</span>}>
                 <button type="button" className="small" disabled={act.busy} aria-label={c.active ? `Switch off ${c.code}` : `Switch on ${c.code}`} onClick={() => save(c, !c.active)}>
                   {c.active ? "Switch off" : "Switch on"}
                 </button>

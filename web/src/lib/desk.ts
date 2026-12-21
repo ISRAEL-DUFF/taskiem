@@ -170,13 +170,35 @@ export function holderWords(o: Pick<DeskOrder, "holder_id" | "holder_name">): st
   return `With ${o.holder_name || "someone who has left"}`;
 }
 
+/** The business's sources by their word: the name each was given. */
+export type SourceNames = Record<string, string>;
+
+/** The names of the business's sources (GET /v1/desk/sources), by word. */
+export function sourceNames(list: { word: string; name: string }[] | undefined): SourceNames {
+  const out: SourceNames = {};
+  for (const s of list ?? []) if (s.name.trim()) out[s.word] = s.name.trim();
+  return out;
+}
+
+/** A source as a person reads it: its name where the business gave one, else its word. */
+export const sourceName = (word: string, names: SourceNames = {}) => names[word] || word;
+
 /** Where the order goes and where the buyer came from, in a line. */
-export function whereWords(o: Pick<DeskOrder, "fulfilment" | "zone" | "source">): string {
+export function whereWords(o: Pick<DeskOrder, "fulfilment" | "zone" | "source">, names: SourceNames = {}): string {
   const parts: string[] = [];
   if (o.fulfilment === "delivery") parts.push(o.zone ? `Delivery to ${o.zone}` : "Delivery");
   else if (o.fulfilment === "pickup") parts.push("Pickup");
-  if (o.source) parts.push(`From ${o.source}`);
+  if (o.source) parts.push(`From ${sourceName(o.source, names)}`);
   return parts.join(" · ");
+}
+
+/** An order's badge on the desk, and the tone its row takes: what is to be done with it now. */
+export function deskBadge(o: Pick<DeskOrder, "state" | "call_at" | "delivery" | "hold" | "released">, when: (at: string) => string): { label: string; tone: "warn" | "ok" | "muted" | "danger" | "info" } {
+  if (o.state === "new" && o.hold === "blocked" && !o.released) return { label: "Held", tone: "muted" };
+  if (o.delivery === "failed") return { label: "Could not deliver", tone: "danger" };
+  if (o.delivery === "retry") return { label: "Going out again", tone: "info" };
+  if (o.state === "new" && o.call_at) return { label: `Back ${when(o.call_at)}`, tone: "muted" };
+  return STATE_WORDS[o.state];
 }
 
 /** A number to dial: digits and a leading plus. */
