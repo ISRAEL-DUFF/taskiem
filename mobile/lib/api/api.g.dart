@@ -3668,7 +3668,7 @@ class Me {
 
 /// One of the person's businesses in the switcher.
 class BusinessEntry {
-  const BusinessEntry({this.current, required this.id, this.kind, this.lock, required this.locked, required this.name});
+  const BusinessEntry({this.current, required this.id, this.kind, this.lock, required this.locked, required this.name, this.totp});
 
   /// This session is in it.
   final bool? current;
@@ -3679,6 +3679,9 @@ class BusinessEntry {
   final Object? lock;
   final bool locked;
   final String name;
+  /// With `second_proof_required`, a code from the person's authenticator app
+  /// for this business opens it (POST /v1/me/switch with `totp`).
+  final bool? totp;
 
   factory BusinessEntry.fromJson(Map<String, dynamic> j) => BusinessEntry(
         current: j['current'] == null ? null : j['current'] as bool,
@@ -3687,6 +3690,7 @@ class BusinessEntry {
         lock: j['lock'],
         locked: j['locked'] as bool,
         name: j['name'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -3696,6 +3700,7 @@ class BusinessEntry {
         'lock': ?lock,
         'locked': locked,
         'name': name,
+        'totp': ?totp,
       };
 }
 
@@ -3918,21 +3923,26 @@ class ListBusinessesResponse {
 /// A business's `tenant_id`; for the person's own side, `tenant_id` null or
 /// `personal` true.
 class SwitchBusinessRequest {
-  const SwitchBusinessRequest({this.personal, this.tenantId});
+  const SwitchBusinessRequest({this.personal, this.tenantId, this.totp});
 
   /// True for the person's own side (with no tenant_id).
   final bool? personal;
   /// The business, or null for the person's own side.
   final Object? tenantId;
+  /// A code from the person's authenticator app for the business being entered,
+  /// when the 401 asked for it (with `totp` true).
+  final String? totp;
 
   factory SwitchBusinessRequest.fromJson(Map<String, dynamic> j) => SwitchBusinessRequest(
         personal: j['personal'] == null ? null : j['personal'] as bool,
         tenantId: j['tenant_id'],
+        totp: j['totp'] == null ? null : j['totp'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'personal': ?personal,
         'tenant_id': ?tenantId,
+        'totp': ?totp,
       };
 }
 
@@ -4360,7 +4370,7 @@ class Invitation {
 }
 
 class InvitationAccepted {
-  const InvitationAccepted({this.personal, required this.roles, this.signIn, required this.tenantId, this.tenants, this.token, this.ways});
+  const InvitationAccepted({this.personal, required this.roles, this.signIn, required this.tenantId, this.tenants, this.token, this.totp, this.ways});
 
   /// False when a personal session moved into the organisation.
   final bool? personal;
@@ -4379,6 +4389,10 @@ class InvitationAccepted {
   /// The new session token, when the invitee or personal session was a bearer
   /// token.
   final String? token;
+  /// With `second_proof_required`, the organisation takes a code from the
+  /// person's authenticator app there, sent with the switch (POST /v1/me/switch
+  /// with `totp`).
+  final bool? totp;
   final SecondProofWays? ways;
 
   factory InvitationAccepted.fromJson(Map<String, dynamic> j) => InvitationAccepted(
@@ -4388,6 +4402,7 @@ class InvitationAccepted {
         tenantId: j['tenant_id'] as String,
         tenants: j['tenants'] == null ? null : (j['tenants'] as List).map((e) => e as String).toList(),
         token: j['token'] == null ? null : j['token'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as bool,
         ways: j['ways'] == null ? null : SecondProofWays.fromJson(j['ways'] as Map<String, dynamic>),
       );
 
@@ -4398,6 +4413,7 @@ class InvitationAccepted {
         'tenant_id': tenantId,
         'tenants': ?tenants?.map((e) => e).toList(),
         'token': ?token,
+        'totp': ?totp,
         'ways': ?ways?.toJson(),
       };
 }
