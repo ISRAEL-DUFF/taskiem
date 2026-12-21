@@ -21127,6 +21127,11 @@ paths:
                         product_name:
                           type: string
                           description: A size's product's name.
+                        options:
+                          type: array
+                          description: Its groups of choices (a dish's size, extras), each choice's price in kobo; a line picks of them (op options)
+                          items:
+                            $ref: '#/components/schemas/ItemOption'
                   orders:
                     type: array
                     items:
@@ -22342,7 +22347,7 @@ paths:
                   type: integer
                 op:
                   type: string
-                  enum: [choose, quantity, price, remove, add, own, details, not_sold, new_product]
+                  enum: [choose, quantity, price, remove, add, own, details, not_sold, new_product, options]
                 name:
                   type: string
                   maxLength: 120
@@ -22372,6 +22377,15 @@ paths:
                   type: string
                   enum: [transfer, on_delivery, later, cash, bank_transfer, '']
                   description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
+                options:
+                  type: array
+                  maxItems: 5
+                  description: 'add or options: the line''s choices picked (an item with options, items[].options), a list of choice numbers per group; one in a group of one (its first when none is given), extras up to their most. The line''s price is then one with them. 400 for choices the item has not.'
+                  items:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: integer
                 pickup_place_id:
                   type: string
                   description: 'details, on an order they pick up: the shop it is collected from, one of the business''s pickup places (pickup_places); "" takes it off. 400 for a shop that does not take pickups, or on a delivery. Changing the order to a delivery takes it off.'
@@ -73532,6 +73546,27 @@ components:
           type: integer
         ask:
           $ref: '#/components/schemas/OrderQuestion'
+        picks:
+          type: array
+          description: The choices picked of an item that has some, by group then by number (as items[].options lists them); none picked is as the shop takes it, each group of one its first
+          items:
+            type: array
+            items:
+              type: integer
+        options:
+          type: array
+          description: The line's choices as the order keeps them; price_kobo is one with them
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, choice, price_kobo]
+            properties:
+              name:
+                type: string
+              choice:
+                type: string
+              price_kobo:
+                type: integer
     OrderQuestion:
       type: object
       additionalProperties: false

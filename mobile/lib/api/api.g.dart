@@ -9553,11 +9553,14 @@ class ListOrderDraftsResponse {
 }
 
 class ListOrderDraftsResponseItemsItem {
-  const ListOrderDraftsResponseItemsItem({required this.id, this.left, required this.name, this.priceKobo, this.product, this.productName});
+  const ListOrderDraftsResponseItemsItem({required this.id, this.left, required this.name, this.options, this.priceKobo, this.product, this.productName});
 
   final String id;
   final int? left;
   final String name;
+  /// Its groups of choices (a dish's size, extras), each choice's price in
+  /// kobo; a line picks of them (op options)
+  final List<ItemOption>? options;
   final int? priceKobo;
   /// A size's product (its row id), so a list shows the product once and opens
   /// its sizes.
@@ -9569,6 +9572,7 @@ class ListOrderDraftsResponseItemsItem {
         id: j['id'] as String,
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
         name: j['name'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => ItemOption.fromJson(e as Map<String, dynamic>)).toList(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         product: j['product'] == null ? null : j['product'] as String,
         productName: j['product_name'] == null ? null : j['product_name'] as String,
@@ -9578,9 +9582,53 @@ class ListOrderDraftsResponseItemsItem {
         'id': id,
         'left': ?left,
         'name': name,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'price_kobo': ?priceKobo,
         'product': ?product,
         'product_name': ?productName,
+      };
+}
+
+/// A group of an item's choices, one of them, or with any up to most (none for
+/// all), or none
+class ItemOption {
+  const ItemOption({this.any, required this.choices, this.most, required this.name});
+
+  final bool? any;
+  final List<ItemOptionChoicesItem> choices;
+  final int? most;
+  final String name;
+
+  factory ItemOption.fromJson(Map<String, dynamic> j) => ItemOption(
+        any: j['any'] == null ? null : j['any'] as bool,
+        choices: (j['choices'] as List).map((e) => ItemOptionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        most: j['most'] == null ? null : (j['most'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'any': ?any,
+        'choices': choices.map((e) => e.toJson()).toList(),
+        'most': ?most,
+        'name': name,
+      };
+}
+
+class ItemOptionChoicesItem {
+  const ItemOptionChoicesItem({required this.name, this.priceKobo});
+
+  final String name;
+  /// What the choice adds to the item's price
+  final int? priceKobo;
+
+  factory ItemOptionChoicesItem.fromJson(Map<String, dynamic> j) => ItemOptionChoicesItem(
+        name: j['name'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'price_kobo': ?priceKobo,
       };
 }
 
@@ -9711,7 +9759,7 @@ class OrderDraft {
 }
 
 class OrderDraftLine {
-  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.out, this.own, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
+  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.options, this.out, this.own, this.picks, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
 
   final OrderQuestion? ask;
   /// What the customer asked for in their own unit ("2 cartons"), once
@@ -9725,11 +9773,17 @@ class OrderDraftLine {
   final int? left;
   final String? name;
   final bool? noPrice;
+  /// The line's choices as the order keeps them; price_kobo is one with them
+  final List<OrderDraftLineOptionsItem>? options;
   /// Not on sale now, or fewer left than asked.
   final bool? out;
   /// A one-off line staff put on this order only, with no item (never one of
   /// the business's products).
   final bool? own;
+  /// The choices picked of an item that has some, by group then by number (as
+  /// items[].options lists them); none picked is as the shop takes it, each
+  /// group of one its first
+  final List<List<int>>? picks;
   final int? priceKobo;
   final int? quantity;
   /// The customer's words for it.
@@ -9747,8 +9801,10 @@ class OrderDraftLine {
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
         name: j['name'] == null ? null : j['name'] as String,
         noPrice: j['no_price'] == null ? null : j['no_price'] as bool,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => OrderDraftLineOptionsItem.fromJson(e as Map<String, dynamic>)).toList(),
         out: j['out'] == null ? null : j['out'] as bool,
         own: j['own'] == null ? null : j['own'] as bool,
+        picks: j['picks'] == null ? null : (j['picks'] as List).map((e) => (e as List).map((e) => (e as num).toInt()).toList()).toList(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
         said: j['said'] == null ? null : j['said'] as String,
@@ -9764,8 +9820,10 @@ class OrderDraftLine {
         'left': ?left,
         'name': ?name,
         'no_price': ?noPrice,
+        'options': ?options?.map((e) => e.toJson()).toList(),
         'out': ?out,
         'own': ?own,
+        'picks': ?picks?.map((e) => e.map((e) => e).toList()).toList(),
         'price_kobo': ?priceKobo,
         'quantity': ?quantity,
         'said': ?said,
@@ -9819,6 +9877,26 @@ class OrderQuestionChoicesItem {
       };
 }
 
+class OrderDraftLineOptionsItem {
+  const OrderDraftLineOptionsItem({required this.choice, required this.name, required this.priceKobo});
+
+  final String choice;
+  final String name;
+  final int priceKobo;
+
+  factory OrderDraftLineOptionsItem.fromJson(Map<String, dynamic> j) => OrderDraftLineOptionsItem(
+        choice: j['choice'] as String,
+        name: j['name'] as String,
+        priceKobo: (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'choice': choice,
+        'name': name,
+        'price_kobo': priceKobo,
+      };
+}
+
 class ListOrderDraftsResponsePickupPlacesItem {
   const ListOrderDraftsResponsePickupPlacesItem({this.address, required this.id, required this.name});
 
@@ -9857,7 +9935,7 @@ class ListOrderDraftsResponseZonesItem {
 }
 
 class ChangeOrderDraftRequest {
-  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.pay, this.pickupPlaceId, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
+  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.options, this.pay, this.pickupPlaceId, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
 
   final String? address;
   final int? deliveryKobo;
@@ -9869,6 +9947,11 @@ class ChangeOrderDraftRequest {
   final String? name;
   final String? note;
   final String op;
+  /// add or options: the line's choices picked (an item with options,
+  /// items[].options), a list of choice numbers per group; one in a group of
+  /// one (its first when none is given), extras up to their most. The line's
+  /// price is then one with them. 400 for choices the item has not.
+  final List<List<int>>? options;
   /// How they pay: transfer, by the pay link (only where the business has a
   /// page to pay on); on_delivery (a delivery only); later, as arranged; cash,
   /// paid in cash as it is confirmed (recorded as cash in, the order paid);
@@ -9895,6 +9978,7 @@ class ChangeOrderDraftRequest {
         name: j['name'] == null ? null : j['name'] as String,
         note: j['note'] == null ? null : j['note'] as String,
         op: j['op'] as String,
+        options: j['options'] == null ? null : (j['options'] as List).map((e) => (e as List).map((e) => (e as num).toInt()).toList()).toList(),
         pay: j['pay'] == null ? null : j['pay'] as String,
         pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
@@ -9913,6 +9997,7 @@ class ChangeOrderDraftRequest {
         'name': ?name,
         'note': ?note,
         'op': op,
+        'options': ?options?.map((e) => e.map((e) => e).toList()).toList(),
         'pay': ?pay,
         'pickup_place_id': ?pickupPlaceId,
         'price_kobo': ?priceKobo,
@@ -10518,49 +10603,6 @@ class ShopItem {
         'photo': ?photo,
         'price_kobo': ?priceKobo,
         'sizes': ?sizes?.map((e) => e.toJson()).toList(),
-      };
-}
-
-/// A group of an item's choices, one of them, or with any up to most (none for
-/// all), or none
-class ItemOption {
-  const ItemOption({this.any, required this.choices, this.most, required this.name});
-
-  final bool? any;
-  final List<ItemOptionChoicesItem> choices;
-  final int? most;
-  final String name;
-
-  factory ItemOption.fromJson(Map<String, dynamic> j) => ItemOption(
-        any: j['any'] == null ? null : j['any'] as bool,
-        choices: (j['choices'] as List).map((e) => ItemOptionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
-        most: j['most'] == null ? null : (j['most'] as num).toInt(),
-        name: j['name'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'any': ?any,
-        'choices': choices.map((e) => e.toJson()).toList(),
-        'most': ?most,
-        'name': name,
-      };
-}
-
-class ItemOptionChoicesItem {
-  const ItemOptionChoicesItem({required this.name, this.priceKobo});
-
-  final String name;
-  /// What the choice adds to the item's price
-  final int? priceKobo;
-
-  factory ItemOptionChoicesItem.fromJson(Map<String, dynamic> j) => ItemOptionChoicesItem(
-        name: j['name'] as String,
-        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'price_kobo': ?priceKobo,
       };
 }
 

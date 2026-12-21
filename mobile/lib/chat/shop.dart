@@ -40,6 +40,7 @@ import 'buyer.dart' show Break;
 import 'cards.dart' show CardPill;
 import 'door.dart' show BusinessFace;
 import 'my_chat.dart';
+import 'option_groups.dart' show firstPicks, pickLimit, pickedOf;
 import 'my_chat_tools.dart' show ShopSheet, variantWords;
 import 'people_cards.dart' show shareWithPeople;
 import 'thread.dart' show ChatHeadBar;
@@ -163,32 +164,6 @@ List<List<int>>? bagPicksOf(String key) {
   } catch (_) {
     return null;
   }
-}
-
-/// Each group of one its first, each group of any none: as the shop takes
-/// an item ordered with none picked.
-List<List<int>> firstPicks(List<ItemOption>? options) => [for (final g in options ?? const <ItemOption>[]) g.any == true ? <int>[] : <int>[0]];
-
-/// The most of a group a customer may pick.
-int pickLimit(ItemOption g) => g.any != true ? 1 : (g.most != null && g.most! > 0 && g.most! < g.choices.length ? g.most! : g.choices.length);
-
-/// What [picks] add to one and their words, or null where they are not
-/// the item's (a group of one with other than one, too many extras).
-({int add, String words})? pickedOf(List<ItemOption>? options, List<List<int>> picks) {
-  final opts = options ?? const <ItemOption>[];
-  if (picks.length > opts.length) return null;
-  var add = 0;
-  final words = <String>[];
-  for (final (gi, g) in opts.indexed) {
-    final p = gi < picks.length ? picks[gi] : (g.any == true ? const <int>[] : const [0]);
-    if (g.any != true ? p.length != 1 : p.length > pickLimit(g)) return null;
-    for (final i in p) {
-      if (i < 0 || i >= g.choices.length) return null;
-      add += g.choices[i].priceKobo ?? 0;
-      words.add(g.choices[i].name);
-    }
-  }
-  return (add: add, words: words.join(', '));
 }
 
 /// The thing a bag line is: the item or size, priced and said with its

@@ -10,10 +10,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../api/api.g.dart' show ItemOption;
+
 import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo, nairaText;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkKitField, TkPickBox;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
+import '../theme/theme.dart';
+import 'words.dart' show naira;
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickOneOf;
 
@@ -273,6 +278,112 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
               ),
             ],
           ),
+      ],
+    );
+  }
+}
+
+// --- picking them, for one of an item (a customer's, staff's) ---
+
+/// Each group of one its first, each group of any none: as the shop takes
+/// an item ordered with none picked.
+List<List<int>> firstPicks(List<ItemOption>? options) => [for (final g in options ?? const <ItemOption>[]) g.any == true ? <int>[] : <int>[0]];
+
+/// The most of a group a customer may pick.
+int pickLimit(ItemOption g) => g.any != true ? 1 : (g.most != null && g.most! > 0 && g.most! < g.choices.length ? g.most! : g.choices.length);
+
+/// What [picks] add to one and their words, or null where they are not
+/// the item's (a group of one with other than one, too many extras).
+({int add, String words})? pickedOf(List<ItemOption>? options, List<List<int>> picks) {
+  final opts = options ?? const <ItemOption>[];
+  if (picks.length > opts.length) return null;
+  var add = 0;
+  final words = <String>[];
+  for (final (gi, g) in opts.indexed) {
+    final p = gi < picks.length ? picks[gi] : (g.any == true ? const <int>[] : const [0]);
+    if (g.any != true ? p.length != 1 : p.length > pickLimit(g)) return null;
+    for (final i in p) {
+      if (i < 0 || i >= g.choices.length) return null;
+      add += g.choices[i].priceKobo ?? 0;
+      words.add(g.choices[i].name);
+    }
+  }
+  return (add: add, words: words.join(', '));
+}
+
+/// Choices picked for one of an item (staff's New order): each group its
+/// chips, as the shop's item page; the button adds it at what one comes to.
+/// Null when put away.
+Future<List<List<int>>?> pickChoices(BuildContext context, {required String name, required List<ItemOption> options, int? priceKobo}) =>
+    showTkSheet<List<List<int>>>(context, (_) => _ChoicesSheet(name: name, options: options, priceKobo: priceKobo));
+
+class _ChoicesSheet extends StatefulWidget {
+  const _ChoicesSheet({required this.name, required this.options, this.priceKobo});
+  final String name;
+  final List<ItemOption> options;
+  final int? priceKobo;
+
+  @override
+  State<_ChoicesSheet> createState() => _ChoicesSheetState();
+}
+
+class _ChoicesSheetState extends State<_ChoicesSheet> {
+  late List<List<int>> _picks = firstPicks(widget.options);
+
+  void _pick(int gi, int ci) => setState(() {
+    final g = widget.options[gi];
+    final now = _picks[gi];
+    _picks = [
+      for (final (k, p) in _picks.indexed)
+        if (k != gi)
+          p
+        else if (g.any != true)
+          [ci]
+        else if (now.contains(ci))
+          [for (final x in now) if (x != ci) x]
+        else if (now.length < pickLimit(g))
+          ([...now, ci]..sort())
+        else
+          now,
+    ];
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final add = pickedOf(widget.options, _picks)?.add ?? 0;
+    final price = widget.priceKobo;
+    return TkFormSheet(
+      title: widget.name,
+      action: price == null ? 'Add' : 'Add · ${naira(price + add)}',
+      onAction: () => Navigator.of(context).pop(_picks),
+      children: [
+        for (final (gi, g) in widget.options.indexed) ...[
+          if (gi > 0) const SizedBox(height: 16),
+          Semantics(
+            header: true,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: g.name, style: tkDisplay(size: 16, color: t.text)),
+                  if (g.any == true)
+                    TextSpan(text: pickLimit(g) < g.choices.length ? '  Choose up to ${pickLimit(g)}' : '  Choose any', style: tkText(size: 13, color: t.muted)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TkChoiceChips<int>(
+            label: g.name,
+            chips: [for (final (ci, c) in g.choices.indexed) (ci, [c.name, if ((c.priceKobo ?? 0) > 0) '+${naira(c.priceKobo!)}'].join(' · '))],
+            on: g.any == true ? -1 : (_picks[gi].firstOrNull ?? -1),
+            ons: g.any == true ? _picks[gi].toSet() : null,
+            off: g.any == true && _picks[gi].length >= pickLimit(g)
+                ? {for (var ci = 0; ci < g.choices.length; ci++) if (!_picks[gi].contains(ci)) ci: 'Up to ${pickLimit(g)}'}
+                : const {},
+            onPick: (ci) => _pick(gi, ci),
+          ),
+        ],
       ],
     );
   }

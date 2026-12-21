@@ -111,4 +111,49 @@ func TestDoorOrderWithChoices(t *testing.T) {
 		len(basket[1].(map[string]any)["options"].([]any)) != 1 {
 		t.Fatalf("the order at the business: %v", so)
 	}
+
+	// Staff's New order: the items carry their choices; a line takes
+	// picks, priced in, changed later; the order placed keeps them.
+	owner.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
+	thread := door.threadOf(t, personID(t, tolu))
+	d := owner.must(201, "POST", "/v1/customer-chats/"+thread+"/orders", nil)
+	draft := d["id"].(string)
+	for _, x := range owner.must(200, "GET", "/v1/customer-chats/"+thread+"/orders", nil)["items"].([]any) {
+		if it := x.(map[string]any); it["id"] == jollof {
+			if o, _ := it["options"].([]any); len(o) != 2 {
+				t.Fatalf("staff's items with their choices: %v", it)
+			}
+		}
+	}
+	put := func(status int, change map[string]any) map[string]any {
+		t.Helper()
+		change["version"] = d["version"]
+		out := owner.must(status, "PUT", "/v1/order-drafts/"+draft, change)
+		if status == 200 {
+			d = out
+		}
+		return out
+	}
+	put(400, map[string]any{"op": "add", "item_id": jollof, "quantity": 2, "options": []any{[]int{0}, []int{0, 1, 2}}})
+	put(200, map[string]any{"op": "add", "item_id": jollof, "quantity": 2, "options": []any{[]int{1}, []int{0}}})
+	line := d["lines"].([]any)[0].(map[string]any)
+	if line["price_kobo"] != float64(580000) || len(line["options"].([]any)) != 2 || d["items_kobo"] != float64(1160000) {
+		t.Fatalf("a line with its choices: %v", d)
+	}
+	put(200, map[string]any{"op": "options", "line": 0, "options": []any{[]int{0}, []int{}}})
+	if line := d["lines"].([]any)[0].(map[string]any); line["price_kobo"] != float64(450000) || len(line["options"].([]any)) != 1 {
+		t.Fatalf("its choices changed: %v", line)
+	}
+	put(400, map[string]any{"op": "options", "line": 0, "options": []any{[]int{7}}})
+	// None picked on an item with choices: as the shop takes it.
+	put(200, map[string]any{"op": "add", "item_id": sizeM, "quantity": 1})
+	if line := d["lines"].([]any)[1].(map[string]any); line["price_kobo"] != float64(650000) || line["options"] != nil {
+		t.Fatalf("a shirt with no print picked: %v", line)
+	}
+	put(200, map[string]any{"op": "details", "fulfilment": "pickup", "pay": "later"})
+	ref := owner.must(200, "POST", "/v1/order-drafts/"+draft+"/confirm", map[string]any{"version": d["version"]})["order"].(map[string]any)["reference"].(string)
+	staff := owner.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any)
+	if b := staff["basket"].([]any); len(b) != 2 || b[0].(map[string]any)["options"].([]any)[0].(map[string]any)["choice"] != "Regular" || staff["total_kobo"] != float64(900000+650000) {
+		t.Fatalf("the order staff placed: %v", staff)
+	}
 }
