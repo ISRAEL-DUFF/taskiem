@@ -152,6 +152,12 @@ void main() {
     expect(r.value.text, 'Hello dear world');
     r = voiceInsert(TextEditingValue.empty, '  Well done. ');
     expect(r.value.text, 'Well done.');
+    // VF5 vf-type-newline: a new line or new paragraph said at the start
+    // or the end is kept, with no space beside it.
+    r = voiceInsert(const TextEditingValue(text: 'First point.', selection: TextSelection.collapsed(offset: 12)), '\n\nThe next point.');
+    expect(r.value.text, 'First point.\n\nThe next point.');
+    r = voiceInsert(const TextEditingValue(text: 'Dear Ada,End', selection: TextSelection.collapsed(offset: 9)), 'thank you\n');
+    expect(r.value.text, 'Dear Ada, thank you\nEnd');
     expect(countOver('538 / 500'), isTrue);
     expect(countOver('1,200 / 1,000'), isTrue);
     expect(countOver('147 / 500'), isFalse);

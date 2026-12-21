@@ -2399,3 +2399,8 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **A recording Taskiem does not take** says why in its words while it waits; the network back sends at once.
 - **Leaving** agreed to turns the close-tab warning off for a moment only; a recording under way is warned about.
 - **No microphone** while a code, a password or a passkey is asked; the microphone is let go when recording cannot start; the 200 waiting are each person's own.
+
+**VF5, typing by voice and spoken marks (21 December 2026).**
+- **A full stop said before "new line"** is kept ("Thanks, Ada. New line." is "Thanks, Ada." and a new line).
+- **A new line or new paragraph** said at the start or the end of the words goes in, on the web and the phone.
+- **One box at a time**: another box's microphone hides while one listens, and if one starts, the first box's words go into it, never lost.

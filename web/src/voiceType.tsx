@@ -278,6 +278,10 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
     box.current?.setCustomValidity(over > 0 ? overWords(over) : "");
   }, [over]);
   const busy = mode.at !== "idle";
+  // Another box on the page listening or writing: this one's microphone
+  // hides until it is done, one at a time, as on the phone (§32, VF5).
+  const anyBusy = useVoiceTypeBusy();
+  const othersBusy = anyBusy && !busy;
   // Told to the page, whose Save (or Next) waits.
   const overTold = useRef(onOver);
   overTold.current = onOver;
@@ -381,7 +385,9 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
   );
 
   const stopHere = useRef<() => void>(() => undefined);
-  stopHere.current = () => rec.current?.stop(false);
+  // Another box's microphone started: this one's words, said so far, go
+  // into this box, never thrown away (VF5 vf-type-two).
+  stopHere.current = () => rec.current?.stop(true);
 
   const start = async () => {
     setProblem("");
@@ -456,7 +462,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
             props.onChange?.(e);
           }}
         />
-        {shown && !busy && (
+        {shown && !busy && !othersBusy && (
           <button
             type="button"
             className="vt-mic"

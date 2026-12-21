@@ -116,7 +116,7 @@ Each of these spends the speech service's money past what the plan allows.
 - `vf-web-stepup`: no microphone on the step-up sheet (a code) or on Prove it's you (a password, a passkey).
 - `vf-web-cap`: the 200 counts this person's own. Test: `voiceQueue.test.ts`.
 
-## 7. Phase VF5: typing by voice and spoken marks
+## 7. Phase VF5: typing by voice and spoken marks — built 21 December 2026
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
@@ -125,6 +125,11 @@ Each of these spends the speech service's money past what the plan allows.
 | **A second box's mic finishes the first, never throws it away (web)** | `vf-type-two` | `web/src/voiceType.tsx:386`, :376 | `listening` stops the other box keeping its words (`stop(true)`), and the other boxes' mics hide while one listens (as the phone, §32). | Box A listening, B's mic tapped: A's words go into A. |
 
 **Done when:** the marks tests and the web and phone insert tests pass with the review's sentences.
+
+**Built (21 December 2026):**
+- `vf-marks-stop`: a sentence's own end (`.`, `?`, `!`) just before a spoken new line or new paragraph is kept; only what the speech service put around a mark it stands for is let go ("well, full stop." stays one full stop). Tests: three new cases in `TestMarks`.
+- `vf-type-newline`: the web (`insertWords`) and the phone (`voiceInsert`) trim spaces and tabs only, and add no space beside a new line at the start or the end. Tests: `voiceType.test.ts`, `voice_type_test.dart`.
+- `vf-type-two`: another box's microphone starting puts this box's words in (`stop(true)`), and the other boxes' microphones hide while one listens or writes. No page shows two voice boxes at once today (each is in its own form or sheet), so no end-to-end test reaches it; checked by type checking and the typing-by-voice specs.
 
 ## 8. Phase VF6: the phone
 
