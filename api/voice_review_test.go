@@ -918,8 +918,20 @@ func TestVoiceWhichDidYouMean(t *testing.T) {
 		t.Fatalf("choices: %v", choices)
 	}
 	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": choices[1].(map[string]any)["value"]})
-	if got["state"] != "recorded" || !strings.Contains(got["line"].(string), "₦5,000") || got["ask"] == "which" {
-		t.Fatalf("you paid Tunde: %v", got)
+	if got["state"] != "recorded" || got["action"] != "money.spent" || got["made_kind"] != "money" || !strings.Contains(got["line"].(string), "₦5,000 out") {
+		t.Fatalf("you paid Tunde: money out, never Tunde paying: %v", got)
+	}
+	if n := g.count(t, `SELECT count(*) FROM money_entries WHERE direction = 'out' AND amount_kobo = 500000`); n != 1 {
+		t.Fatalf("money out recorded: %d", n)
+	}
+	// Answered in words: which way the money went, never words in place
+	// of what was said.
+	v = g.say(t, owner, "paid Tunde six thousand cash")
+	owner.must(400, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": "the usual"})
+	owner.must(400, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "spent 900000 on cars"})
+	got = owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": "Tunde paid me"})
+	if got["action"] != "owe.paid" || !strings.Contains(got["words"].(string), "6000") {
+		t.Fatalf("Tunde paid me: %v", got)
 	}
 	// Said with who first: read as said, never asked.
 	if v := g.say(t, owner, "Tunde paid five thousand cash"); v["ask"] == "which" {

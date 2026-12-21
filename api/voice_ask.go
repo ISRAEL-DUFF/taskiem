@@ -229,8 +229,35 @@ func voiceWhich(words string, rd voiceReading) (voiceQuestion, bool) {
 	}
 	return voiceQuestion{ask: "which", text: "Did " + who + " pay you, or did you pay " + who + "?", choices: []VoiceChoice{
 		{Label: who + " paid you " + much, Value: in},
-		{Label: "You paid " + who + " " + much, Value: "paid " + figure + " to " + who},
+		// Money that went out, as the chat records it ("paid 5000 to
+		// Tunde" would be read as Tunde paying again).
+		{Label: "You paid " + who + " " + much, Value: "spent " + figure + " on " + who},
 	}}, true
+}
+
+var (
+	// voicePaidIn: the money came in ("he paid me", "Tunde paid", "they did").
+	voicePaidIn = regexp.MustCompile(`(?i)\bpaid\s+(?:me|us)\b|\b(?:he|she|they|him|her|them)\s+(?:paid|did)\b|\bfrom\s+(?:him|her|them)\b`)
+	// voicePaidOut: the money went out ("I paid him", "we did", "to him").
+	voicePaidOut = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:paid|did|gave)\b|\bto\s+(?:him|her|them)\b`)
+)
+
+// voicePaidWay reads which way an answer in words says the money went:
+// "in" (they paid you), "out" (you paid them), or "" when it says neither
+// or both. who's own name counts as "he" ("Tunde paid me", "Tunde did").
+func voicePaidWay(answer, who string) string {
+	a := answer
+	if who != "" {
+		a = regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(who)+`\b`).ReplaceAllString(a, "he")
+	}
+	in, out := voicePaidIn.MatchString(a), voicePaidOut.MatchString(a)
+	switch {
+	case in && !out:
+		return "in"
+	case out && !in:
+		return "out"
+	}
+	return ""
 }
 
 // voiceSomeoneNew is the answer that makes the customer said, new.
@@ -409,9 +436,29 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 		return j.words, true, nil
 	}
 	if ask == "which" {
-		// A tap is the words said the one way; words typed or said are
-		// read as they are.
-		return answer, false, nil
+		// One of the two readings, never other words in their place: a
+		// tap's value, or words that say which way the money went ("he
+		// paid me", "I paid him"). A tap is the person's Yes: the amount
+		// was on it.
+		_, _, _, rd := s.voiceKind(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
+		q, ok := voiceWhich(j.words, rd)
+		if !ok {
+			return "", false, fmt.Errorf("%w: this can no longer be answered this way: change the words instead", errConflict)
+		}
+		for _, c := range q.choices {
+			if value != "" && value == c.Value {
+				return c.Value, true, nil
+			}
+		}
+		if value == "" {
+			switch voicePaidWay(answer, strings.TrimSpace(rd.er.Values["who"])) {
+			case "in":
+				return q.choices[0].Value, false, nil
+			case "out":
+				return q.choices[1].Value, false, nil
+			}
+		}
+		return "", false, fmt.Errorf("%w: tap one of the two, or say who paid whom (\"he paid me\", \"I paid him\")", errBadRequest)
 	}
 	_, _, _, rd := s.voiceKind(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
 	set := func(key, to string) (string, bool) {
