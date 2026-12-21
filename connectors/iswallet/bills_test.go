@@ -283,3 +283,14 @@ func TestBillRefusalOfWords(t *testing.T) {
 		}
 	}
 }
+
+// How long a plan lasts, read from its name (iswallet's listing has no
+// field for it): for data plans grouped by day, week and month.
+func TestDaysInName(t *testing.T) {
+	for name, want := range map[string]int{"500MB, 1 day": 1, "2GB, 30 days": 30, "1.5GB 30Days": 30, "MTN 1GB 24hrs": 1, "2 weeks bundle": 14,
+		"1GB Weekly": 7, "Monthly 10GB": 30, "3 Months 50GB": 90, "DStv Padi": 0, "IKEDC PREPAID": 0, "10GB": 0} {
+		if got := daysInName(name); got != want {
+			t.Errorf("%q: %d, want %d", name, got, want)
+		}
+	}
+}

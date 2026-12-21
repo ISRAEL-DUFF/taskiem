@@ -8,7 +8,9 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/israel-duff/taskiem/connectors/internal/money"
@@ -237,7 +239,48 @@ func planOf(m map[string]any) (map[string]any, bool) {
 	if v, ok := num(m, "Amount"); ok {
 		p["amount_kobo"] = v
 	}
+	// How long a plan lasts is not a field of iswallet's listing: read
+	// from its name ("2GB, 30 days", "Weekly 1GB"), for grouping data
+	// plans by day, week and month; none when the name does not say.
+	if d := daysInName(name); d > 0 {
+		p["validity_days"] = d
+	}
 	return p, true
+}
+
+// planDays are the ways a plan's name says how long it lasts.
+var (
+	planDaysRe   = regexp.MustCompile(`(?i)\b(\d{1,3})\s*-?\s*(days?|d|hrs?|hours?|weeks?|wks?|months?|mths?)\b`)
+	planPeriodRe = regexp.MustCompile(`(?i)\b(daily|weekly|monthly|yearly|annual)\b`)
+)
+
+// daysInName is how many days a plan's name says it lasts, 0 when it
+// says none: "1 day", "7 days", "24hrs", "2 weeks", "1 month", "Weekly".
+func daysInName(name string) int {
+	if m := planDaysRe.FindStringSubmatch(name); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		switch u := strings.ToLower(m[2]); {
+		case strings.HasPrefix(u, "h"):
+			return max(1, (n+23)/24)
+		case strings.HasPrefix(u, "w"):
+			return 7 * n
+		case strings.HasPrefix(u, "m"):
+			return 30 * n
+		default:
+			return n
+		}
+	}
+	switch strings.ToLower(planPeriodRe.FindString(name)) {
+	case "daily":
+		return 1
+	case "weekly":
+		return 7
+	case "monthly":
+		return 30
+	case "yearly", "annual":
+		return 365
+	}
+	return 0
 }
 
 func (c *client) listBillers(ctx context.Context, req connector.Request) (connector.Response, error) {
