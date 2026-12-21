@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, statementLines, typedKobo, type Agent, type AgentHolding, type AgentStatement, type StockSending } from "./agents";
+import { agentAway, agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentStatement, type StockSending } from "./agents";
 
 const holding = (over: Partial<AgentHolding>): AgentHolding => ({ rider_id: "r", stock_item_id: "i", item: "Ear cleaner", count: 0, on_way: 0, lost: 0, ...over });
 const agent = (name: string, holdings: AgentHolding[] = [], zones: string[] = []): Agent => ({ id: name, name, zones, active: true, holdings, keeps_fee: false, owed_kobo: 0 });
@@ -13,6 +13,16 @@ describe("stock with agents", () => {
   it("says what a rider holds", () => {
     expect(holdingWords(holding({ count: 18 }))).toBe("18 with them");
     expect(holdingWords(holding({ count: 3, on_way: 5, lost: 2, unit: "pack" }))).toBe("3 packs with them · 5 on the way · 2 lost");
+    expect(holdingWords(holding({ count: 0, on_way: 20, unit: "bottle" }))).toBe("20 bottles on the way to them");
+    expect(holdingWords(holding({ count: 0, on_way: 1, lost: 2 }))).toBe("1 on the way to them · 2 lost");
+    expect(holdingWords(holding({ count: 0, lost: 2 }))).toBe("0 with them · 2 lost");
+  });
+  it("says a rider is on leave, and finds what a holding waits on", () => {
+    expect(agentAway({ active: true })).toBe("");
+    expect(agentAway({ active: false })).toBe("On leave");
+    const s = (id: string, rider_id: string, stock_item_id: string, status: StockSending["status"]) => ({ id, rider_id, stock_item_id, status }) as StockSending;
+    const list = [s("1", "r", "i", "sent"), s("2", "r", "i", "arrived"), s("3", "r", "j", "sent"), s("4", "x", "i", "asked"), s("5", "r", "i", "asked")];
+    expect(sendingsFor(list, holding({})).map((x) => x.id)).toEqual(["1", "5"]);
   });
   it("says where a rider delivers, and when they hold nothing", () => {
     expect(agentSub(agent("Musa", [], ["Kano"]))).toBe("Kano · Holds none of your stock");

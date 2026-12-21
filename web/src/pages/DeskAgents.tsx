@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch, post, postOnce } from "../api";
-import { agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, statementLines, typedKobo, type Agent, type AgentHolding, type AgentMoney, type AgentsView, type StockSending } from "../lib/agents";
+import { agentAway, agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentMoney, type AgentsView, type StockSending } from "../lib/agents";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 // E-commerce > Agents (docs/ecommerce.md): the riders who hold some of
@@ -21,6 +21,20 @@ export function DeskAgentsPage() {
   const act = useAction();
   const data = view.data;
   const name = (id: string) => data?.agents.find((a) => a.id === id)?.name ?? "";
+  // What can be said of a sending: it all came, or how many did. Shown on
+  // the sending and on the holding it is on its way to.
+  const arrivedButtons = (s: StockSending, of = "") => (
+    <>
+      {s.status === "sent" && (
+        <button type="button" className="small" disabled={act.busy} aria-label={of ? `It all arrived: ${of}` : undefined} onClick={() => void act.run(async () => (await post(`/v1/desk/agents/sendings/${s.id}/arrived`, {}), view.reload()), "Arrived. It is with them now.")}>
+          It all arrived
+        </button>
+      )}
+      <button type="button" className="small" disabled={act.busy} aria-label={of ? `${s.status === "asked" ? "Record how many came" : "Not all came"}: ${of}` : undefined} onClick={() => setArriving(s)}>
+        {s.status === "asked" ? "Record how many came" : "Not all came"}
+      </button>
+    </>
+  );
   const done = () => {
     setSending(false);
     setArriving(null);
@@ -72,14 +86,7 @@ export function DeskAgentsPage() {
                   </>
                 }
               >
-                {s.status === "sent" && (
-                  <button type="button" className="small" disabled={act.busy} onClick={() => void act.run(async () => (await post(`/v1/desk/agents/sendings/${s.id}/arrived`, {}), view.reload()), "Arrived. It is with them now.")}>
-                    It all arrived
-                  </button>
-                )}
-                <button type="button" className="small" disabled={act.busy} onClick={() => setArriving(s)}>
-                  {s.status === "asked" ? "Record how many came" : "Not all came"}
-                </button>
+                {arrivedButtons(s)}
               </Row>
             ))}
           </Items>
@@ -96,6 +103,7 @@ export function DeskAgentsPage() {
                 letter={a.name.charAt(0).toUpperCase() || "R"}
                 title={a.name}
                 tone={a.active ? undefined : "muted"}
+                side={agentAway(a) ? <span className="badge sf-status muted">{agentAway(a)}</span> : undefined}
                 testid="agent"
                 sub={
                   <>
@@ -118,6 +126,7 @@ export function DeskAgentsPage() {
                           <strong>{h.item}</strong>
                           <span className="sub">{holdingWords(h)}</span>
                         </span>
+                        {h.count === 0 && h.on_way > 0 && sendingsFor(data.sendings, h).map((x) => <Fragment key={x.id}>{arrivedButtons(x, `${quantityWords(x.quantity, x.unit)} × ${x.item} to ${a.name}`)}</Fragment>)}
                         {h.count > 0 && (
                           <>
                             <button type="button" className="small" onClick={() => setChanging({ agent: a, holding: h, what: "count" })}>

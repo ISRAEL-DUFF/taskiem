@@ -95,6 +95,12 @@ export const quantityWords = (n: number, unit?: string) => (unit ? `${n} ${unit}
 
 /** What a rider holds of one item, in a line. */
 export function holdingWords(h: AgentHolding): string {
+  // None in hand yet, only some on the way: say that, not "0 with them".
+  if (h.count === 0 && h.on_way > 0) {
+    const parts = [`${quantityWords(h.on_way, h.unit)} on the way to them`];
+    if (h.lost > 0) parts.push(`${h.lost} lost`);
+    return parts.join(" · ");
+  }
   const parts = [`${quantityWords(h.count, h.unit)} with them`];
   if (h.on_way > 0) parts.push(`${h.on_way} on the way`);
   if (h.lost > 0) parts.push(`${h.lost} lost`);
@@ -112,6 +118,13 @@ export function sendingWords(s: StockSending, rider: string): string {
   const by = [s.carrier, s.waybill].filter(Boolean).join(", ");
   return `To ${rider || "a rider"}${by ? ` by ${by}` : ""}`;
 }
+
+/** A rider kept but offered nothing, as the riders page says it. */
+export const agentAway = (a: Pick<Agent, "active">) => (a.active ? "" : "On leave");
+
+/** The sendings still on the way to a rider of one item: what a holding with none in hand waits on. */
+export const sendingsFor = (list: StockSending[], h: Pick<AgentHolding, "rider_id" | "stock_item_id">) =>
+  list.filter((s) => s.rider_id === h.rider_id && s.stock_item_id === h.stock_item_id && (s.status === "sent" || s.status === "asked"));
 
 /** The riders who hold stock first, then the rest, each by name. */
 export function agentsFirst(list: Agent[]): Agent[] {
