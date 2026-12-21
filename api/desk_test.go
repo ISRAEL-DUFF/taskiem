@@ -84,6 +84,17 @@ func TestOrderDesk(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM triggers WHERE type = 'storefront' AND environment = 'prod' AND tenant_id = $1`, w.biz).Scan(&triggers); err != nil || triggers != 1 {
 		t.Fatalf("the form starts %d workflows: %v", triggers, err)
 	}
+	// The desk's workflow offers riders itself: deliveries are on, and
+	// turning them on leaves the form on the desk.
+	if d := ada.must(200, "GET", "/v1/dispatch/workflow", nil); d["on"] != true || d["workflow_id"] != on["workflow_id"] {
+		t.Fatalf("deliveries with the form on the desk: %v", d)
+	}
+	if d := ada.must(200, "POST", "/v1/dispatch/workflow", map[string]any{"replace": true}); d["on"] != true || d["workflow_id"] != on["workflow_id"] {
+		t.Fatalf("deliveries turned on with the form on the desk: %v", d)
+	}
+	if f := ada.must(200, "GET", "/v1/desk/forms", nil)["forms"].([]any); f[0].(map[string]any)["on_desk"] != true {
+		t.Fatalf("taken off the desk: %v", f)
+	}
 	people := ada.must(200, "GET", "/v1/desk/people", nil)["people"].([]any)
 	if len(people) != 2 {
 		t.Fatalf("people: %v", people)

@@ -39,7 +39,7 @@ On the **Desk** page, an owner chooses **Use the order desk** beside an order fo
 6. An order that arrives when nobody can take it waits on the desk, and is given as soon as someone can (a sales person is added, or clocks in).
 7. An order held by someone who may no longer work the desk (they left, or their role changed) is given to the next person, opened or not, and your desk managers are told.
 
-If the form starts a workflow you made yourself, you are asked before it is replaced.
+If the form starts a workflow you made yourself, you are asked before it is replaced. A form on the desk offers its orders to your riders itself: Deliveries shows as on, and turning deliveries on leaves the form on the desk.
 
 ## When a delivery cannot be made
 

@@ -126,7 +126,9 @@ func (s *Server) turnOnDeliveriesTx(ctx context.Context, tx pgx.Tx, p *Principal
 	if err != nil {
 		return deliveriesView{}, err
 	}
-	if tplID == dispatchOrdersTemplate {
+	// The desk's workflow offers riders itself (ecommerce §6): on already,
+	// never swapped for dispatch-orders, which would take the form off the desk.
+	if tplID == dispatchOrdersTemplate || tplID == deskTemplate {
 		return deliveriesView{On: true, WorkflowID: old}, nil
 	}
 	if old != nil && tplID != "storefront-order" && !replace {
@@ -246,7 +248,7 @@ func (s *Server) getDeliveriesOn(w http.ResponseWriter, r *http.Request) {
 	var out deliveriesView
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		wf, tpl, err := orderWorkflowTx(r.Context(), tx)
-		out = deliveriesView{On: tpl == dispatchOrdersTemplate, WorkflowID: wf}
+		out = deliveriesView{On: tpl == dispatchOrdersTemplate || tpl == deskTemplate, WorkflowID: wf}
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
