@@ -251,6 +251,8 @@ type PublicFront struct {
 	// Hours are a Food front's own opening hours (shopping plan F10), as
 	// published; nil keeps the business's.
 	Hours *Hours `json:"hours,omitempty"`
+	// Notes is whether its lines take the buyer's note (shopping plan P7).
+	Notes bool `json:"notes,omitempty"`
 }
 
 // PublicBlock is a published block.
@@ -316,6 +318,7 @@ func publicFronts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, actions []Pu
 		if f.Kind == "food" {
 			pf.Hours = ReadFood(f.Settings).Hours
 		}
+		pf.Notes = LineNotes(f.Kind, f.Settings)
 		blocks, err := Blocks(ctx, tx, f.ID)
 		if err != nil {
 			return nil, err

@@ -1666,3 +1666,80 @@ func TestCountsAndWaitlistKept(t *testing.T) {
 		t.Fatalf("the shop's order: %q", g.Notice)
 	}
 }
+
+// Extras that take several or none, and a note on each line (shopping plan
+// P7): the item page ticks the extras up to their most and asks the note
+// where its front takes one; the order takes the extras and the note, and
+// refuses more than the group takes; the bag carries both to checkout.
+func TestExtrasAndNotes(t *testing.T) {
+	order := uuid.New()
+	p := orderPage()
+	home := storefront.PublicFront{Slug: "", Kind: "shop", Name: "Ada's <Kitchen>"}
+	food := storefront.PublicFront{Slug: "food", Kind: "food", Name: "Food", Notes: true,
+		Blocks:  []storefront.PublicBlock{{Kind: "list", Config: json.RawMessage(`{"table": "00000000-0000-0000-0000-000000000001", "table_name": "menu", "columns": {"name": "name"}}`)}},
+		Actions: []storefront.PublicAction{{ID: &order, Slug: "order", Kind: "order", Label: "Order food", Payment: "after_accept", Pickup: true, Form: storefront.BuiltinForm("order")}}}
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	rice := storefront.Item{ID: "1", Name: "Jollof rice", PriceKobo: kobo(150000), Available: true,
+		Options: storefront.ParseOptions(`[{"name": "Size", "choices": ["Regular", {"name": "Large", "price": 500}]},
+			{"name": "Extras", "any": true, "most": 2, "choices": [{"name": "Plantain", "price": 300}, {"name": "Egg", "price": 200}, {"name": "Chicken", "price": 1000}]}]`)}
+	p.Lists = map[string][]storefront.Item{"menu": {rice}}
+	e := formServer(t, p)
+
+	page := get(e.h, "GET", sfHost, "/food/i/1").Body.String()
+	for _, want := range []string{`<fieldset class="pdp-opt pdp-opt-other" data-most="2"><legend>Extras <small class="pdp-pick">Choose up to 2</small></legend>`,
+		`<input type="checkbox" name="o.1.1" value="0" data-add="30000">`, `name="n.1" maxlength="80"`, `<input type="radio" name="o.1.0" value="0" data-add="0" checked>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the item page lacks %q", want)
+		}
+	}
+	body, tok := e.form(t, "/food/a/order")
+	if !strings.Contains(body, `<fieldset class="opt opt-any" data-most="2">`) || !strings.Contains(body, `<input class="opt" type="checkbox" name="o.1.1" value="2" data-add="100000">`) {
+		t.Fatalf("the one-page form's extras: %s", body)
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	v := url.Values{"token": {tok}, "website": {""}, "name": {"Ada Obi"}, "phone": {"0803 123 4567"}, "q.1": {"2"}, "o.1.0": {"1"}, "o.1.1": {"0", "1"}, "n.1": {"No pepper"}}
+	w := e.post("/food/a/order", v)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	ref := regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+	if err != nil || len(sub.Basket) != 1 || len(sub.Basket[0].Options) != 3 || sub.Basket[0].Note != "No pepper" || sub.Basket[0].PriceKobo != 150000+50000+30000+20000 ||
+		sub.TotalKobo != 2*250000 {
+		t.Fatalf("sent: %+v %v", sub, err)
+	}
+	// Three extras where two are taken: refused, saying so. None: taken.
+	_, tok = e.form(t, "/food/a/order")
+	*e.now = e.now.Add(20 * time.Second)
+	v.Set("token", tok)
+	v.Set("o.1.1", "0,1,2")
+	if w := e.post("/food/a/order", v); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Please choose up to 2 of extras for Jollof rice.") {
+		t.Fatalf("three extras: %d", w.Code)
+	}
+	// The bag carries the extras and the note to checkout.
+	bag := get(e.h, "GET", sfHost, "/food/a/order?step=bag&q.1=1&o.1.1=0%2C1&n.1=No+pepper").Body.String()
+	if !strings.Contains(bag, "Regular, Plantain, Egg") || !strings.Contains(bag, `name="n.1" value="No pepper"`) || !strings.Contains(bag, `name="o.1.1" value="0,1"`) {
+		t.Fatalf("the bag: %s", bag)
+	}
+	details := get(e.h, "GET", sfHost, "/food/a/order?step=details&q.1=1&o.1.1=0%2C1&n.1=No+pepper").Body.String()
+	if !strings.Contains(details, "“No pepper”") || !strings.Contains(details, `<input type="hidden" name="n.1" value="No pepper">`) {
+		t.Fatalf("checkout: %s", details)
+	}
+
+	// A front that takes no notes asks none and keeps none.
+	food.Notes = false
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	e = formServer(t, p)
+	if page := get(e.h, "GET", sfHost, "/food/i/1").Body.String(); strings.Contains(page, `name="n.1"`) {
+		t.Fatal("a note asked where the front takes none")
+	}
+	_, tok = e.form(t, "/food/a/order")
+	*e.now = e.now.Add(20 * time.Second)
+	v.Set("token", tok)
+	v.Set("o.1.1", "0")
+	w = e.post("/food/a/order", v)
+	ref = regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	if sub, _ = storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload); sub.Basket[0].Note != "" {
+		t.Fatalf("a note kept: %+v", sub.Basket)
+	}
+}

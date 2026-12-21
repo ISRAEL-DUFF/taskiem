@@ -40,9 +40,11 @@ show (data-cart-line). */}}
       {{range .Sizes}}{{$in := .Input}}{{$k := .Kind}}<fieldset class="pdp-opt pdp-opt-{{$k}} pdp-size" data-size-choice="{{.Name}}"><legend>{{.Name}}</legend>
       {{range .Values}}<label class="pdp-choice{{if .Out}} is-out{{end}}"><input type="radio" name="{{$in}}" value="{{.Value}}" required{{if .Out}} disabled{{end}}{{with .Large}} data-photo="{{.}}"{{end}}>{{if .Photo}}<img class="sw" src="{{.Photo}}" alt="" width="36" height="36" loading="lazy">{{else if eq $k "colour"}}<i class="sw {{swatch .Value}}" aria-hidden="true"></i>{{end}}<span>{{.Value}}</span>{{if .Out}}<span class="sr"> (none left)</span>{{end}}</label>
       {{end}}</fieldset>
-      {{end}}      {{range .Options}}{{$in := .Input}}{{$k := optkind .Name}}<fieldset class="pdp-opt pdp-opt-{{$k}}"><legend>{{.Name}}</legend>
-      {{range .Choices}}<label class="pdp-choice"><input type="radio" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}>{{if eq $k "colour"}}<i class="sw {{swatch .Name}}" aria-hidden="true"></i>{{end}}<span>{{.Name}}{{with .Plus}}<small class="pdp-plus"> {{.}}</small>{{end}}</span></label>
+      {{end}}      {{range .Options}}{{$in := .Input}}{{$k := optkind .Name}}{{$any := .Any}}<fieldset class="pdp-opt pdp-opt-{{$k}}"{{if .Any}} data-most="{{.Most}}"{{end}}><legend>{{.Name}}{{if .Any}} <small class="pdp-pick">{{.Pick}}</small>{{end}}</legend>
+      {{range .Choices}}<label class="pdp-choice"><input type="{{if $any}}checkbox{{else}}radio{{end}}" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}>{{if eq $k "colour"}}<i class="sw {{swatch .Name}}" aria-hidden="true"></i>{{end}}<span>{{.Name}}{{with .Plus}}<small class="pdp-plus"> {{.}}</small>{{end}}</span></label>
       {{end}}</fieldset>
+      {{end}}{{if .NoteOK}}<p class="pdp-note"><label for="pdp-note">A note for {{$.Business}} <span class="hint">(optional)</span></label>
+      <input id="pdp-note" type="text" name="{{.NoteInput}}" maxlength="80" placeholder="No pepper" autocomplete="off"></p>
       {{end}}<div class="pdp-buy"><div class="pdp-qty"><label for="pdp-qty">Quantity</label>
       <span class="pdp-q"><input id="pdp-qty" class="qty" type="number" name="q.{{.Key}}" value="1" min="1" max="{{.Max}}" step="1" inputmode="numeric" data-stepper="{{.It.Name}}"></span></div>
       <div class="pdp-cta"><button class="btn btn-primary btn-brand btn-block pdp-go" type="submit" data-price="{{.It.PriceKobo}}">{{$w.Add}}{{with .It.Price}}<span class="pdp-run" data-run-total>· {{.}}</span>{{end}}</button>
@@ -63,7 +65,7 @@ show (data-cart-line). */}}
 
 {{define "bagmark"}}<span hidden data-cart-sync></span>{{end}}
 
-{{define "cartline"}} data-cart-line data-key="{{.Key}}" data-name="{{.Name}}" data-price="{{.UnitKobo}}" data-qty="{{.Qty}}" data-max="{{.Max}}" data-img="{{.Small}}" data-choices="{{.Choices}}" data-opts="{{range .Hidden}}{{.Name}}={{.Value}}&amp;{{end}}"{{end}}
+{{define "cartline"}} data-cart-line data-key="{{.Key}}" data-name="{{.Name}}" data-price="{{.UnitKobo}}" data-qty="{{.Qty}}" data-max="{{.Max}}" data-img="{{.Small}}" data-choices="{{.Choices}}" data-opts="{{range .Hidden}}{{.Name}}={{.Value}}&amp;{{end}}{{with .Note}}{{$.NoteInput | urlquery}}={{. | urlquery}}{{end}}"{{end}}
 
 {{define "bagstep"}}{{$w := .Brand.Words}}{{if not .Bag}}<div class="bag bag-empty">
 <span hidden data-bag-clear></span>
@@ -77,6 +79,8 @@ show (data-cart-line). */}}
   <div class="bag-text">
   <div class="bag-top"><label for="q-{{.N}}" class="line-name">{{.Name}}</label><span class="bag-amt">{{.Line}}</span></div>
   {{with .Choices}}<span class="bag-opts">{{.}}</span>{{end}}
+  {{if .NoteOK}}<p class="bag-note"><label for="n-{{.N}}">Note <span class="sr">for {{.Name}}</span><span class="hint">(optional)</span></label>
+  <input id="n-{{.N}}" type="text" name="{{.NoteInput}}" value="{{.Note}}" maxlength="80" placeholder="No pepper" autocomplete="off"></p>{{end}}
   <span class="bag-unit">{{.Unit}} each</span>
   <div class="bag-act"><span class="bag-q"><input id="q-{{.N}}" class="qty" type="number" name="q.{{.Key}}" value="{{.Qty}}" min="0" max="{{.Max}}" step="1" inputmode="numeric" data-price="{{.UnitKobo}}"></span>{{$n := .Name}}{{with .Remove}}<a class="bag-remove" href="{{.}}">Remove<span class="sr"> {{$n}}</span></a>{{end}}</div>
   {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
@@ -102,8 +106,8 @@ show (data-cart-line). */}}
 <div class="bag-head"><h2 id="bag-sum-h" class="bag-h">{{$w.Your}}</h2>{{with .ChangeHref}}<a href="{{.}}">Change</a>{{end}}</div>
 {{range .Bag}}<div class="bag-row"{{template "cartline" .}}>
   {{if .Small}}<img class="bag-thumb bag-thumb-s" src="{{.Small}}" alt="" width="56" height="56" loading="lazy">{{end}}
-  <span class="bag-what">{{.Qty}} × {{.Name}}{{with .Choices}} <span class="bag-opts">{{.}}</span>{{end}}</span><span class="bag-amt">{{.Line}}</span>
-  <input type="hidden" name="q.{{.Key}}" value="{{.Qty}}" max="{{.Max}}" data-price="{{.UnitKobo}}">
+  <span class="bag-what">{{.Qty}} × {{.Name}}{{with .Choices}} <span class="bag-opts">{{.}}</span>{{end}}{{with .Note}} <span class="bag-opts bag-note-said">“{{.}}”</span>{{end}}</span><span class="bag-amt">{{.Line}}</span>
+  <input type="hidden" name="q.{{.Key}}" value="{{.Qty}}" max="{{.Max}}" data-price="{{.UnitKobo}}">{{$ni := .NoteInput}}{{with .Note}}<input type="hidden" name="{{$ni}}" value="{{.}}">{{end}}
   {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
   {{end}}</div>
 {{end}}
@@ -239,3 +243,7 @@ my order restores the choice once, Stop these messages stops them. */}}
 <p class="hint">Several are booked back to back, in one visit. For another day, book again after this one.</p>
 <button class="btn btn-primary btn-brand btn-block" type="submit">Choose a time</button></form>
 {{else}}<p class="notice" role="status">{{$.NoTimes}}</p>{{end}}{{end}}
+
+{{/* One group of a dish's choices on the one-page form: one from a list,
+     or ticks for a group of any, up to its most (shopping plan P7). */}}
+{{define "optfield"}}{{if .Any}}<fieldset class="opt opt-any" data-most="{{.Most}}"><legend>{{.Name}} <span class="hint">{{.Pick}}</span></legend>{{$in := .Input}}{{range .Choices}}<label class="opt-tick"><input class="opt" type="checkbox" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}</fieldset>{{else}}<select class="opt" name="{{.Input}}" aria-label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}

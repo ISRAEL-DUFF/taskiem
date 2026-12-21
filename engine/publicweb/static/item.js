@@ -14,7 +14,19 @@
     a.setAttribute("aria-current", "true");
   }
   for (i = 0; i < pics.length; i++) pics[i].addEventListener("click", show);
+
+  // A group of any takes up to its most: the rest are off once it is
+  // reached (shopping plan P7). The server holds to it too.
+  function most(root) {
+    var gs = root.querySelectorAll("fieldset[data-most]");
+    for (var g = 0; g < gs.length; g++) {
+      var m = parseInt(gs[g].getAttribute("data-most"), 10) || 0, boxes = gs[g].querySelectorAll("input[type=checkbox]"), on = 0, b;
+      for (b = 0; b < boxes.length; b++) if (boxes[b].checked) on++;
+      for (b = 0; b < boxes.length; b++) boxes[b].disabled = m > 0 && on >= m && !boxes[b].checked;
+    }
+  }
   var form = d.querySelector("form[data-run]"), out = form && form.querySelector("[data-run-total]");
+  if (form) { form.addEventListener("change", function () { most(form); }); most(form); }
   if (form && form.hasAttribute("data-sizes")) sizes(form);
   if (!out) return;
   var btn = form.querySelector("[data-price]"), qty = form.querySelector("input.qty");

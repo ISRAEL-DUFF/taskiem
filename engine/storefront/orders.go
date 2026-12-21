@@ -1237,6 +1237,9 @@ func Summary(lines []Line) string {
 	parts := make([]string, len(lines))
 	for i, l := range lines {
 		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineName())
+		if l.Note != "" {
+			parts[i] += " (note: " + l.Note + ")"
+		}
 	}
 	return strings.Join(parts, ", ")
 }

@@ -24,7 +24,7 @@ export interface Front {
   items: number;
   /** A One product front's settings (forms that sell §5.4), or a Food
    * front's own hours (shopping plan F10); null else. */
-  settings?: OneProductSettings | FoodSettings | null;
+  settings?: OneProductSettings | FoodSettings | ShopSettings | null;
   /** What a One product front's order form sells. */
   sells?: FrontSells;
   /** A new One product front's packages dearer per item than the product. */
@@ -35,6 +35,14 @@ export interface Front {
  * business's. */
 export interface FoodSettings {
   hours?: Hours | null;
+  /** Whether a line takes the buyer's note; on unless false (shopping plan P7). */
+  notes?: boolean;
+}
+
+/** A Shop front's settings, the home page's included: whether a line takes
+ * the buyer's note, off unless true (shopping plan P7). */
+export interface ShopSettings {
+  notes?: boolean;
 }
 
 /** A One product front's settings: the promise line, the feature chips
@@ -98,7 +106,30 @@ export interface FrontItem {
   /** The photos after the first, and every photo's media id in order. */
   gallery?: Image[];
   photo_ids?: string[];
+  /** Its groups of choices (shopping plan P7). */
+  options?: ItemOption[];
 }
+
+/** A group of an item's choices: one of them, or with `any` up to `most`
+ * (none or 0 for all of them), or none. */
+export interface ItemOption {
+  name: string;
+  any?: boolean;
+  most?: number;
+  choices: { name: string; price_kobo?: number }[];
+}
+
+/** A group as the item form holds it: "one", "any" or "most" (up to a
+ * number), each choice's price as typed in naira. */
+export interface OptionForm {
+  name: string;
+  pick: "one" | "any" | "most";
+  most: string;
+  choices: { name: string; price: string }[];
+}
+
+export const MAX_OPTION_GROUPS = 5;
+export const MAX_OPTION_CHOICES = 10;
 
 /** GET /v1/storefront/fronts/{id}/items: the items and which of the list's
  * columns exist (a list with no price takes none). */
@@ -111,6 +142,7 @@ export interface FrontItemsView {
     category?: boolean;
     available?: boolean;
     photo?: boolean;
+    options?: boolean;
   };
 }
 
@@ -120,6 +152,7 @@ export interface ItemForm {
   price: string;
   description: string;
   category: string;
+  options: OptionForm[];
 }
 
 export const emptyItem: ItemForm = {
@@ -127,7 +160,59 @@ export const emptyItem: ItemForm = {
   price: "",
   description: "",
   category: "",
+  options: [],
 };
+
+/** An item's groups as the form holds them. */
+export function optionForms(opts: ItemOption[] | undefined): OptionForm[] {
+  return (opts ?? []).map((g) => ({
+    name: g.name,
+    pick: !g.any ? "one" : g.most && g.most < g.choices.length ? "most" : "any",
+    most: g.any && g.most ? String(g.most) : "",
+    choices: g.choices.map((c) => ({ name: c.name, price: c.price_kobo ? String(c.price_kobo / 100) : "" })),
+  }));
+}
+
+/** The groups as the API takes them, each choice's price in kobo. */
+export function optionsRequest(f: OptionForm[]): ItemOption[] {
+  return f.map((g) => {
+    const out: ItemOption = {
+      name: g.name.trim(),
+      choices: g.choices.map((c) => {
+        const naira = c.price.trim() === "" ? 0 : (nairaOf(c.price) ?? 0);
+        return naira > 0 ? { name: c.name.trim(), price_kobo: Math.round(naira * 100) } : { name: c.name.trim() };
+      }),
+    };
+    if (g.pick !== "one") out.any = true;
+    if (g.pick === "most") out.most = Number(g.most);
+    return out;
+  });
+}
+
+/** What is wrong with the groups typed in, in plain words, or "". */
+export function optionsProblem(f: OptionForm[]): string {
+  for (const g of f) {
+    const name = g.name.trim();
+    if (!name) return "Give each group of choices a name, such as Size or Extras.";
+    if ([...name].length > 40) return "A group's name is up to 40 characters.";
+    if (g.choices.length === 0) return `Add a choice to ${name}.`;
+    const seen = new Set<string>();
+    for (const c of g.choices) {
+      const cn = c.name.trim().toLowerCase();
+      if (!cn) return `Give each choice of ${name} a name.`;
+      if ([...cn].length > 40) return "A choice's name is up to 40 characters.";
+      if (seen.has(cn)) return `${c.name.trim()} is in ${name} twice.`;
+      seen.add(cn);
+      if (c.price.trim() !== "" && nairaOf(c.price) === null) return `Type what ${c.name.trim()} adds in naira, such as 500.`;
+    }
+    if (g.pick === "most") {
+      const n = Number(g.most);
+      if (!Number.isInteger(n) || n < 1 || n >= g.choices.length)
+        return `Say how many of ${name} a customer may choose: 1 to ${Math.max(1, g.choices.length - 1)}.`;
+    }
+  }
+  return "";
+}
 
 /** The form of an item, to be changed. */
 export function itemForm(it: FrontItem): ItemForm {
@@ -136,6 +221,7 @@ export function itemForm(it: FrontItem): ItemForm {
     price: it.price_kobo === undefined ? "" : String(it.price_kobo / 100),
     description: it.description ?? "",
     category: it.category ?? "",
+    options: optionForms(it.options),
   };
 }
 
@@ -164,6 +250,7 @@ export function itemProblem(
     return "A description is up to 1,000 characters.";
   if ([...f.category.trim()].length > 60)
     return "A category is up to 60 characters.";
+  if (takes.options) return optionsProblem(f.options);
   return "";
 }
 
@@ -175,7 +262,7 @@ export function itemRequest(
   was?: ItemForm,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const changed = (k: keyof ItemForm) => !was || was[k].trim() !== f[k].trim();
+  const changed = (k: Exclude<keyof ItemForm, "options">) => !was || was[k].trim() !== f[k].trim();
   if (changed("name")) out.name = f.name.trim();
   if (takes.price && changed("price") && f.price.trim() !== "")
     out.price_naira = nairaOf(f.price);
@@ -191,6 +278,9 @@ export function itemRequest(
     (was || f.category.trim() !== "")
   )
     out.category = f.category.trim();
+  // Its choices (shopping plan P7), when they were changed.
+  if (takes.options && (was ? JSON.stringify(optionsRequest(was.options)) !== JSON.stringify(optionsRequest(f.options)) : f.options.length > 0))
+    out.options = optionsRequest(f.options);
   return out;
 }
 

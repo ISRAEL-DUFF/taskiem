@@ -65,7 +65,7 @@
     var q = new URLSearchParams({ step: "details" });
     lines(p).forEach(function (x) {
       q.set("q." + x.k, x.q);
-      for (var g in x.o) if (has.call(x.o, g)) q.set("o." + x.k + "." + g, x.o[g]);
+      for (var g in x.o) if (has.call(x.o, g)) q.set(g === "n" ? "n." + x.k : "o." + x.k + "." + g, x.o[g]);
     });
     return (p || P) + "?" + q;
   }
@@ -113,7 +113,9 @@
       e = f.elements[j];
       if (!e.name || (/radio|checkbox/.test(e.type) && !e.checked)) continue;
       if ((m = /^q\.([\w:-]+)$/.exec(e.name))) { x.id = m[1]; x.q = int(e.value, 0); x.m = int(e.getAttribute("max"), 0) || int(f.getAttribute("data-max"), 20); }
-      else if ((m = /^o\.[\w:-]+\.(\d+)$/.exec(e.name))) { x.o[m[1]] = e.value; x.c.push(label(e)); }
+      // A group of any's ticks are one field, "0,2" (P7); a note is "n".
+      else if ((m = /^o\.[\w:-]+\.(\d+)$/.exec(e.name))) { x.o[m[1]] = x.o[m[1]] ? x.o[m[1]] + "," + e.value : e.value; x.c.push(label(e)); }
+      else if (/^n\./.test(e.name) && e.value.trim()) x.o.n = e.value.trim();
       else if (e.closest("[data-size-choice]")) x.c.push(e.value);
     }
     x.u = int(b ? b.getAttribute("data-price") : f.getAttribute("data-price"), 0);
@@ -294,6 +296,7 @@
       new URLSearchParams(e.getAttribute("data-opts") || "").forEach(function (v, n) {
         var m = /^o\.[\w~:-]+\.(\d+)$/.exec(n);
         if (m) o[m[1]] = v;
+        else if (/^n\./.test(n) && v) o.n = v;
       });
       l.push({ k: k, id: k.split("~")[0], n: e.getAttribute("data-name"), c: e.getAttribute("data-choices") || "", u: int(e.getAttribute("data-price"), 0), q: int(e.getAttribute("data-qty"), 0), m: int(e.getAttribute("data-max"), 20), i: e.getAttribute("data-img") || "", o: o });
     });

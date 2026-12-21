@@ -29,6 +29,9 @@
         var o = picks[j].options[picks[j].selectedIndex];
         p += (o && parseInt(o.getAttribute("data-add"), 10)) || 0;
       }
+      // Extras ticked in a group of any (P7).
+      var ticks = line ? line.querySelectorAll("input.opt:checked") : [];
+      for (j = 0; j < ticks.length; j++) p += parseInt(ticks[j].getAttribute("data-add"), 10) || 0;
       if (q > 0 && q <= most && p >= 0) total += q * p;
     }
     // A hire's lines are priced a day, for one set of days (P6b): the
@@ -151,6 +154,18 @@
   }
   form.addEventListener("input", update);
   form.addEventListener("change", update);
+  // A group of any takes up to its most: the rest are off once it is
+  // reached (shopping plan P7). The server holds to it too.
+  function most(root) {
+    var gs = root.querySelectorAll("fieldset[data-most]");
+    for (var g = 0; g < gs.length; g++) {
+      var m = parseInt(gs[g].getAttribute("data-most"), 10) || 0, boxes = gs[g].querySelectorAll("input[type=checkbox]"), on = 0, b;
+      for (b = 0; b < boxes.length; b++) if (boxes[b].checked) on++;
+      for (b = 0; b < boxes.length; b++) boxes[b].disabled = m > 0 && on >= m && !boxes[b].checked;
+    }
+  }
+  form.addEventListener("change", function () { most(form); });
+  most(form);
   form.addEventListener("change", askFree);
   // Sent once on a slow connection; back on the page frees the button.
   if ((form.getAttribute("method") || "").toLowerCase() === "post") {

@@ -1994,6 +1994,7 @@ paths:
                   oneOf:
                   - $ref: '#/components/schemas/OneProductSettings'
                   - $ref: '#/components/schemas/FoodSettings'
+                  - $ref: '#/components/schemas/ShopSettings'
       responses:
         '200':
           description: The front
@@ -66538,6 +66539,41 @@ components:
             type: string
             maxLength: 80
           description: The areas a service travels to, where the list maps a travels to column
+        options:
+          type: array
+          maxItems: 5
+          description: Its groups of choices, where the list maps an options column (shopping plan P7); empty for none
+          items:
+            $ref: '#/components/schemas/ItemOption'
+    ItemOption:
+      type: object
+      required: [name, choices]
+      additionalProperties: false
+      description: A group of an item's choices, one of them, or with any up to most (none for all), or none
+      properties:
+        name:
+          type: string
+          maxLength: 40
+        any:
+          type: boolean
+        most:
+          type: integer
+          minimum: 0
+        choices:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                maxLength: 40
+              price_kobo:
+                type: integer
+                minimum: 0
+                description: What the choice adds to the item's price
     FrontItems:
       type: object
       required: [table_id, items, takes]
@@ -66566,6 +66602,10 @@ components:
                 type: object
                 additionalProperties:
                   type: string
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ItemOption'
         takes:
           type: object
           additionalProperties:
@@ -74434,6 +74474,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/OneProductSettings'
           - $ref: '#/components/schemas/FoodSettings'
+          - $ref: '#/components/schemas/ShopSettings'
           - type: 'null'
         sells:
           type: object
@@ -74466,6 +74507,17 @@ components:
         hours:
           description: Its own opening hours; outside them its page is closed and orders sent then are made when it opens. Unset for the business's hours
           $ref: '#/components/schemas/StorefrontHours'
+        notes:
+          type: boolean
+          description: Whether a line takes the buyer's note ("no pepper"); on unless false (shopping plan P7)
+    ShopSettings:
+      type: object
+      additionalProperties: false
+      description: A Shop front's settings, the home page's included (shopping plan P7)
+      properties:
+        notes:
+          type: boolean
+          description: Whether a line takes the buyer's note; off unless true
     OneProductSettings:
       type: object
       additionalProperties: false

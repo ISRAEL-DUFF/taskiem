@@ -93,8 +93,11 @@ func CheckFrontSettings(kind string, raw json.RawMessage) (json.RawMessage, erro
 	if kind == "food" {
 		return checkFoodSettings(raw)
 	}
+	if kind == "shop" {
+		return checkShopSettings(raw)
+	}
 	if kind != OneProduct {
-		return nil, fmt.Errorf("%w: only a One product or a Food front has settings of its own", ErrInvalid)
+		return nil, fmt.Errorf("%w: only a One product, a Food or a Shop front has settings of its own", ErrInvalid)
 	}
 	var s OneProductSettings
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -254,6 +257,42 @@ func oneProductKind() (FrontKind, bool) {
 // hours, when it takes orders to make; nil for the shop's.
 type FoodSettings struct {
 	Hours *Hours `json:"hours,omitempty"`
+	// Notes is whether a line takes the buyer's note ("no pepper"; shopping
+	// plan P7): on unless turned off.
+	Notes *bool `json:"notes,omitempty"`
+}
+
+// ShopSettings are a Shop front's own, the home page's included: whether
+// a line takes the buyer's note (shopping plan P7), off unless turned on.
+type ShopSettings struct {
+	Notes bool `json:"notes,omitempty"`
+}
+
+func checkShopSettings(raw json.RawMessage) (json.RawMessage, error) {
+	var s ShopSettings
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		return nil, fmt.Errorf("%w: a Shop front's settings are whether a line takes a note", ErrInvalid)
+	}
+	return json.Marshal(s)
+}
+
+// LineNotes reports whether a front's lines take the buyer's note: a Food
+// front's unless turned off, a Shop front's when turned on.
+func LineNotes(kind string, raw json.RawMessage) bool {
+	switch kind {
+	case "food":
+		n := ReadFood(raw).Notes
+		return n == nil || *n
+	case "shop":
+		var s ShopSettings
+		if len(raw) > 0 {
+			_ = json.Unmarshal(raw, &s)
+		}
+		return s.Notes
+	}
+	return false
 }
 
 func checkFoodSettings(raw json.RawMessage) (json.RawMessage, error) {
@@ -261,7 +300,7 @@ func checkFoodSettings(raw json.RawMessage) (json.RawMessage, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&s); err != nil {
-		return nil, fmt.Errorf("%w: a Food front's settings are its opening hours", ErrInvalid)
+		return nil, fmt.Errorf("%w: a Food front's settings are its opening hours and whether a line takes a note", ErrInvalid)
 	}
 	if s.Hours != nil {
 		s.Hours.Note = strings.TrimSpace(s.Hours.Note)

@@ -38,7 +38,11 @@ type itemData struct {
 	Key   string
 	Note  string
 	Whats string
-	Phone string
+	// NoteOK is whether its line takes the buyer's note, NoteInput the
+	// note's field (shopping plan P7).
+	NoteOK    bool
+	NoteInput string
+	Phone     string
 	// Pickup, Delivery and DeliveryNote are how the order form hands
 	// over, for the item's Delivery section.
 	Pickup, Delivery bool
@@ -156,6 +160,11 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	if hasOrder {
 		d.Pickup, d.Delivery, d.DeliveryNote = act.Pickup, act.Delivery, act.DeliveryNote
 		d.BagHref = order
+	}
+	// The buyer's note on the line, as its list's front says (P7).
+	d.NoteOK, d.NoteInput = p.Model.Home().Notes, noteField+d.Key
+	if f, ok := frontOf(p, front); ok && front != "" {
+		d.NoteOK = f.Notes
 	}
 	hasBasket := hasOrder && storefront.HasWidget(storefront.EffectiveForm(act.Form, act.Kind), "basket")
 	switch {

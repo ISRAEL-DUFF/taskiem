@@ -39,6 +39,8 @@ const (
 	maxArea       = 40
 	maxLandmark   = 120
 	maxOrderNote  = 500
+	maxLineNote   = 80   // a line's note ("no pepper"; shopping plan P7)
+	noteField     = "n." // + the line's key
 	maxEnquiry    = 1000
 	maxBestTime   = 60
 	maxQuantity   = 20
@@ -98,6 +100,10 @@ type formData struct {
 	// hours, when its items are made (F10), by its slug.
 	joint []storefront.PublicFront
 	later map[string]string
+	// notes is whether the form's own lines take a note, jointNotes the
+	// joint fronts' (shopping plan P7), by slug.
+	notes      bool
+	jointNotes map[string]bool
 	pageData
 	Business string
 	Kind     string
@@ -217,8 +223,13 @@ type formItem struct {
 	SoldOutToday bool
 	// Small is the item's thumbnail, for the bag.
 	Small string
-	// Options are a Food dish's groups, a choice each (fronts F3).
+	// Options are a Food dish's groups, a choice each (fronts F3), or in a
+	// group of any several or none (shopping plan P7).
 	Options []formOption
+	// NoteOK is whether the line takes the buyer's note, Note the note
+	// (shopping plan P7).
+	NoteOK bool
+	Note   string
 	// More are the bag's other lines of this item, each with its own
 	// choices (Key <id>~2 and on).
 	More []formItem
@@ -236,10 +247,35 @@ func lineKey(id string, k int) string {
 	return id + "~" + strconv.Itoa(k)
 }
 
-// formOption is one group of a dish's choices as the form asks it.
+// formOption is one group of a dish's choices as the form asks it: one,
+// or with Any up to Most of them, or none (shopping plan P7).
 type formOption struct {
 	Input, Name string
 	Choices     []formChoice
+	Any         bool
+	Most        int
+}
+
+// Pick says what a group of any asks: "Choose up to 2", "Choose any".
+func (o formOption) Pick() string {
+	if o.Most > 0 && o.Most < len(o.Choices) {
+		return "Choose up to " + strconv.Itoa(o.Most)
+	}
+	return "Choose any"
+}
+
+// pickedValues are a group's choices sent: each field of its name, each
+// split at commas (a group of any carries "0,2" as one field).
+func pickedValues(v url.Values, input string) []string {
+	var out []string
+	for _, raw := range v[input] {
+		for _, x := range strings.Split(raw, ",") {
+			if x = strings.TrimSpace(x); x != "" {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
 }
 
 type formChoice struct {
@@ -260,7 +296,10 @@ func optionInput(id string, group int) string { return fmt.Sprintf("o.%s.%d", id
 func formOptions(it storefront.Item, key string) []formOption {
 	var out []formOption
 	for gi, g := range it.Options {
-		o := formOption{Input: optionInput(key, gi), Name: g.Name}
+		o := formOption{Input: optionInput(key, gi), Name: g.Name, Any: g.Any}
+		if g.Any {
+			o.Most = g.Limit()
+		}
 		for ci, c := range g.Choices {
 			label := c.Name
 			if c.PriceKobo > 0 {
@@ -270,7 +309,7 @@ func formOptions(it storefront.Item, key string) []formOption {
 			if c.PriceKobo > 0 {
 				plus = "+" + storefront.FormatNaira(c.PriceKobo)
 			}
-			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0, Plus: plus})
+			o.Choices = append(o.Choices, formChoice{Value: strconv.Itoa(ci), Label: label, Name: c.Name, PriceKobo: c.PriceKobo, Selected: ci == 0 && !g.Any, Plus: plus})
 		}
 		out = append(out, o)
 	}
@@ -334,6 +373,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		return
 	}
 	actions, base := p.Model.Home().Actions, ""
+	notes := p.Model.Home().Notes
 	var cal *storefront.Calendar
 	if frontSlug != "" {
 		f, found := frontOf(p, frontSlug)
@@ -343,6 +383,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		}
 		// A front's basket draws on its own list.
 		actions, base = f.Actions, "/"+f.Slug
+		notes = f.Notes
 		cal = f.ListCalendar()
 		p.Items = p.Lists[f.ListTable()]
 		p.Model.HasServices = false
@@ -373,6 +414,16 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	}
 	f := formView(p, act, site, embed, base, s.now())
 	f.joint = joint
+	// Which lines take the buyer's note (shopping plan P7): the form's own
+	// list's, and each joint front's by its own setting.
+	f.notes = notes
+	for _, fr := range joint {
+		if f.jointNotes == nil {
+			f.jointNotes = map[string]bool{}
+		}
+		f.jointNotes[fr.Slug] = fr.Notes
+	}
+	f.allowNotes()
 	for _, fr := range joint {
 		if fr.Hours == nil {
 			continue
@@ -840,9 +891,9 @@ func (f *formData) keepBasket(v url.Values) {
 			x.Key = key
 			x.Options = make([]formOption, len(base.Options))
 			for gi, o := range base.Options {
-				x.Options[gi] = formOption{Input: optionInput(key, gi), Name: o.Name, Choices: append([]formChoice(nil), o.Choices...)}
+				x.Options[gi] = formOption{Input: optionInput(key, gi), Name: o.Name, Choices: append([]formChoice(nil), o.Choices...), Any: o.Any, Most: o.Most}
 				for c := range x.Options[gi].Choices {
-					x.Options[gi].Choices[c].Selected = c == 0
+					x.Options[gi].Choices[c].Selected = c == 0 && !o.Any
 				}
 			}
 			if f.keepLine(&x, v) {
@@ -869,22 +920,34 @@ func (f *formData) keepLine(x *formItem, v url.Values) bool {
 		n = x.Max
 	}
 	for _, o := range x.Options {
-		picked := v.Get(o.Input)
-		if picked == "" {
+		picked := pickedValues(v, o.Input)
+		if len(picked) == 0 {
 			continue
 		}
-		found := false
-		for c := range o.Choices {
-			if o.Choices[c].Value == picked {
-				found = true
+		if !o.Any {
+			picked = picked[:1]
+		}
+		on := map[string]bool{}
+		for _, p := range picked {
+			found := false
+			for c := range o.Choices {
+				if o.Choices[c].Value == p {
+					found = true
+				}
 			}
-		}
-		if !found {
-			f.Error = "The choices for " + x.Name + " have changed. Please choose again."
-			return false
+			if !found {
+				f.Error = "The choices for " + x.Name + " have changed. Please choose again."
+				return false
+			}
+			on[p] = true
 		}
 		for c := range o.Choices {
-			o.Choices[c].Selected = o.Choices[c].Value == picked
+			o.Choices[c].Selected = on[o.Choices[c].Value]
+		}
+	}
+	if x.NoteOK {
+		if note, bad := text(v.Get(noteField+x.Key), maxLineNote, false); !bad {
+			x.Note = note
 		}
 	}
 	x.Qty = n
@@ -1117,21 +1180,44 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			if len(sub.Basket) == maxLines {
 				return fmt.Sprintf("An order can have up to %d different items.", maxLines)
 			}
-			// A dish's choices, one per group, priced from the copy.
-			picked := make([]int, len(it.Options))
-			for gi := range it.Options {
-				if raw := v.Get(optionInput(key, gi)); raw != "" {
-					if picked[gi], err = strconv.Atoi(raw); err != nil {
-						picked[gi] = -1
+			// A dish's choices, one per group or several in a group of any
+			// (shopping plan P7), priced from the copy.
+			picked := make([][]int, len(it.Options))
+			for gi, g := range it.Options {
+				vals := pickedValues(v, optionInput(key, gi))
+				if !g.Any && len(vals) > 1 {
+					vals = vals[:1]
+				}
+				for _, raw := range vals {
+					i, err := strconv.Atoi(raw)
+					if err != nil {
+						i = -1
 					}
+					picked[gi] = append(picked[gi], i)
 				}
 			}
-			opts, add, ok := it.Choose(picked)
+			opts, add, ok := it.ChooseAll(picked)
 			if !ok {
+				for _, g := range it.Options {
+					if g.Any && g.Limit() < len(g.Choices) {
+						return fmt.Sprintf("Please choose up to %d of %s for %s.", g.Limit(), strings.ToLower(g.Name), it.Name)
+					}
+				}
 				return "Please choose from the options for " + it.Name + "."
 			}
+			// The buyer's note on the line, where its list asks for one.
+			note := ""
+			if f.noteOK(it.ID) {
+				var bad bool
+				if note, bad = text(v.Get(noteField+key), maxLineNote, false); bad {
+					return fmt.Sprintf("Please keep the note for %s to %d characters.", it.Name, maxLineNote)
+				}
+				if sensitive(note) {
+					return "Please do not put card numbers, BVNs or NINs in this form. " + f.Business + " will never ask for them here."
+				}
+			}
 			unit := *it.PriceKobo + add
-			line := storefront.Line{ID: it.ID, Name: it.Name, Quantity: n, PriceKobo: unit, LineKobo: unit * int64(n), Options: opts}
+			line := storefront.Line{ID: it.ID, Name: it.Name, Quantity: n, PriceKobo: unit, LineKobo: unit * int64(n), Options: opts, Note: note}
 			sub.Basket = append(sub.Basket, line)
 			sub.TotalKobo += line.LineKobo
 		}
@@ -1308,5 +1394,23 @@ func (f *formData) laterNotice() {
 		if has && !strings.Contains(f.Notice, words) {
 			f.Notice = strings.TrimSpace(words + " " + f.Notice)
 		}
+	}
+}
+
+// noteOK reports whether a line of the item with this id takes the
+// buyer's note: its front's setting (shopping plan P7).
+func (f *formData) noteOK(id string) bool {
+	if slug, _, ok := strings.Cut(id, storefront.FrontSep); ok {
+		if n, joint := f.jointNotes[slug]; joint {
+			return n
+		}
+	}
+	return f.notes
+}
+
+// allowNotes marks the lines that take a note.
+func (f *formData) allowNotes() {
+	for i := range f.Items {
+		f.Items[i].NoteOK = f.noteOK(f.Items[i].ID)
 	}
 }

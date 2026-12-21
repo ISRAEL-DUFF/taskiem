@@ -181,6 +181,9 @@ type Line struct {
 	// Starts is an event's or a class's start, on a ticket or class
 	// order's line (shopping plan P6b).
 	Starts *time.Time `json:"starts,omitempty"`
+	// Note is the buyer's few words on the line ("no pepper"), where the
+	// list asks for one (shopping plan P7).
+	Note string `json:"note,omitempty"`
 	// Front is the front whose list the line is from, on an order of the
 	// shop that takes its Food and Shop fronts' items too (shopping plan
 	// P6c); "" for the order's own list.

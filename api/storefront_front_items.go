@@ -95,7 +95,8 @@ func (s *Server) listFrontItems(w http.ResponseWriter, r *http.Request) {
 		"table_id": t.ID,
 		"items":    items,
 		"takes": map[string]bool{"price": m.Price != "", "description": m.Description != "", "category": m.Category != "",
-			"available": m.Available != "", "photo": m.Photo != "", "comes_to_you": m.ComesToYou != "", "travels_to": m.TravelsTo != ""},
+			"available": m.Available != "", "photo": m.Photo != "", "comes_to_you": m.ComesToYou != "", "travels_to": m.TravelsTo != "",
+			"options": m.Options != ""},
 	})
 }
 
@@ -110,6 +111,9 @@ type frontItemReq struct {
 	// areas it travels to (taskiem-for-everyone §10.1).
 	ComesToYou *bool     `json:"comes_to_you"`
 	TravelsTo  *[]string `json:"travels_to"`
+	// Options are its groups of choices (a size, extras that take several
+	// or none; shopping plan P7), each choice's price in kobo.
+	Options *[]storefront.ItemOption `json:"options"`
 }
 
 // row maps the request to the list's columns, checked by the table's own.
@@ -179,6 +183,16 @@ func (q frontItemReq) row(lc storefront.ListConfig, t datatables.Table, create b
 			}
 		}
 		row[m.TravelsTo] = strings.Join(storefront.TravelAreas(strings.Join(*q.TravelsTo, "\n")), ", ")
+	}
+	if q.Options != nil {
+		if m.Options == "" {
+			return nil, fmt.Errorf("%w: this list has no options", errBadRequest)
+		}
+		cell, err := storefront.OptionsCell(*q.Options)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "storefront: invalid: "))
+		}
+		row[m.Options] = cell
 	}
 	// A Hire item's count starts at one; the owner changes it in the list.
 	if create && m.Capacity != "" {
