@@ -105,7 +105,8 @@ type paymentBill struct {
 // billCol is a payment's bill, as paymentCols reads it (no sealed field).
 const billCol = `(SELECT jsonb_build_object('category', b.category, 'biller_id', b.biller_id, 'biller', b.biller_name, 'customer_field', b.customer_field,
 	'product_code', b.product_code, 'product', b.product_name, 'meter_type', b.meter_type, 'network_guess', b.network_guess, 'units', b.units,
-	'has_token', b.token_sealed IS NOT NULL, 'fee_on_top', b.category IN ('electricity', 'tv'), 'requires_validation', b.requires_validation)
+	'has_token', b.token_sealed IS NOT NULL, 'fee_on_top', b.category IN ('electricity', 'tv') AND payments.fee_quote_kobo IS NOT NULL,
+	'requires_validation', b.requires_validation)
 	FROM payment_bills b WHERE b.payment_id = payments.id)`
 
 // billRail is the payments account bills are bought from: the first that
@@ -326,7 +327,10 @@ func (s *Server) billBillers(ctx context.Context, tenant uuid.UUID, rl invoicing
 		if !b.FixedPrice && b.MinKobo < billMinKobo {
 			b.MinKobo = billMinKobo
 		}
-		b.FeeOnTop = category == "electricity" || category == "tv"
+		// A fee on top only once the provider says it: iswallet charges
+		// none today (21 December 2026), so none is spoken of until it
+		// gives one.
+		b.FeeOnTop = (category == "electricity" || category == "tv") && b.FeeKobo != nil
 		if b.ShortName == "" {
 			b.ShortName = shortBiller(b.Name)
 		}
