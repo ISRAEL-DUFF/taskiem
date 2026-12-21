@@ -2419,10 +2419,19 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **Which one? and the cash question** come with a button for each answer on WhatsApp ("TK-…", "₦6,500, all of it", "₦5,000, short"); a tap answers them as the app's taps do. On Telegram they are asked in words, as before.
 
 **VF9, gaps built (21 December 2026).**
-- **Which did you mean?** "paid Tunde 5,000" (no one said before "paid") asks "Did Tunde pay you, or did you pay Tunde?", a tap each, nothing done until one is tapped (`ask: which`).
+- **Which did you mean?** "paid Tunde 5,000" (no one said before "paid") asks "Did Tunde pay you, or did you pay Tunde?", a tap each, nothing done until one is tapped (`ask: which`). "You paid Tunde" records money out; an answer in words must say which way it went.
 - **Someone new.** A debt for a name not in the book asks "Who is Adaeze? They're not in your customers yet.", the closest names and *Someone new*, which makes them as said, with no phone.
-- **Amounts with no "naira" or "k".** The one figure said is the amount ("spent four thousand five hundred on diesel" is recorded); two figures still wait.
+- **Amounts with no "naira" or "k".** The one figure said is the amount when it is ₦50 or more and not a count ("spent four thousand five hundred on diesel" is recorded; "… for 3 generators" waits); two figures still wait.
 - **Change the words on one thing** reads that one again: as built in V3, as the founder chose.
 - **Spoken corrections in a score reading:** "no, Bola eight", "I mean Bola eight", "clear Tunde".
 - **A rider gives back one they took**, before the pickup, by Can't (tapped, typed or said): released, the business alerted, offered on by rotation. After the pickup, refused with what to do. Not for a dispatch company's or linked rider's delivery.
 - **Telegram riders' voice notes** are tested end to end.
+
+**Review of VF1 to VF9 (21 December 2026).**
+- A rider's typed Can't with more than one delivery asks which, a button each.
+- Score readings: "Bola seven, no, eight" scores Bola again; "Clear Tunde, Bola" said last in a part carries Bola on.
+- Every part of one recording stays claimed while the first are read.
+- A chat voice note's count is given back after a timeout.
+- A recording's length is what it plays (Opus packets, AAC samples, fragments included); a WebM or Ogg whose times go back, or of another codec, is refused.
+- A record undone where it is kept no longer blocks reading its command again.
+- Signing out on the web while recording keeps nothing.

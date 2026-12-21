@@ -182,13 +182,31 @@ Each is drawn for the founder first where it changes a screen, as voice's phases
 | **Telegram riders' voice notes tested** | `vf-gap-tg-rider` | §34 | Wired, not tested: an end-to-end test as WhatsApp's. |
 
 **Built (21 December 2026):**
-- `vf-gap-which`: "paid Tunde 5,000", with no one said before "paid", asks "Did Tunde pay you, or did you pay Tunde?" (`ask: which`, migration `01530_voice_ask_which`), nothing done; each tap is the words said that way ("Tunde paid 5000", "paid 5000 to Tunde"), read again. "Tunde paid 5,000" is read as said. The engine's own two-as-likely readings (`Others`) are not asked about yet: none was found in what people say. Test: `TestVoiceWhichDidYouMean`.
+- `vf-gap-which`: "paid Tunde 5,000", with no one said before "paid", asks "Did Tunde pay you, or did you pay Tunde?" (`ask: which`, migration `01530_voice_ask_which`), nothing done; each tap is the words said that way ("Tunde paid 5000", "spent 5000 on Tunde"), read again; words answering it must say which way the money went. "Tunde paid 5,000" is read as said. The engine's own two-as-likely readings (`Others`) are not asked about yet: none was found in what people say. Test: `TestVoiceWhichDidYouMean`.
 - `vf-gap-new`: a debt said for a name the book does not have, or has only others like, asks "Who is Adaeze? They're not in your customers yet.", the closest names and **Someone new**. A name tapped records it on them; Someone new reads the words again through the chat's own Someone new and *skip*: made as said, no phone. Test: `TestVoiceSomeoneNew`.
-- `vf-gap-bare`: a figure said with no "naira" or "k" is the amount when it is the only figure said ("spent four thousand five hundred on diesel" is recorded); with another beside it ("… for 3 generators") it waits. Test: `TestVoiceV2`.
+- `vf-gap-bare`: a figure said with no "naira" or "k" is the amount when it is the only figure said, ₦50 or more, and not a count ("spent four thousand five hundred on diesel" is recorded; "… for 3 generators" and "cash in 2 customers" wait). Test: `TestVoiceV2`.
 - `vf-gap-part`: **already built in V3**, as the founder chose ("Just that line"): Change the words on one thing reads that one again (`j.by` set skips the split; §28's sheet says "Only this one is read again"). No change.
 - `vf-gap-score-fix`: "no, Bola eight" and "I mean Bola eight" keep the later score, as a name said twice; "clear Tunde" (remove, delete, erase, cancel, scratch) takes Tunde's score, or a name not placed, out; "clear Tunde Bola Ade six" parts the names against the class. Test: `TestReadingSpokenCorrections`.
 - `vf-gap-release`: a rider's Can't (tapped, typed or said) on one they accepted and have not picked up gives it back: released, the order ready to offer again, the business alerted (`dispatch.rider_released`), offered on by rotation when it came that way. Once picked up, Can't is refused: "take it back to the business, or call them". A dispatch company's or a linked rider's delivery is still released by the business. The apps' *Can't deliver* button stays on offers. Tests: `TestRiderGivesBackBeforePickup`, `TestVoiceRiderGivesBack`.
 - `vf-gap-tg-rider`: a Telegram rider's voice note moves their delivery and is counted in the business's voice. Test: `TestVoiceRidersTelegram`.
+
+## 11a. Review of VF1 to VF9 — fixed 21 December 2026
+
+A review of the whole PR found eleven things; each has a test that fails on the code before the fix.
+
+| Phase | Found | Fixed | Test |
+| --- | --- | --- | --- |
+| VF9 which | "You paid Tunde" recorded Tunde paying ("paid 5000 to Tunde" read the same way) | The tap is "spent 5000 on Tunde", money out; a tap is the person's Yes | `TestVoiceWhichDidYouMean` |
+| VF9 which | An answer in words replaced what was said | Words must say which way the money went ("Tunde paid me", "I paid him"), else refused | `TestVoiceWhichDidYouMean` |
+| VF9 bare | A count was taken as the amount ("3 generators" as ₦3) | A bare figure is ₦50 or more and followed by nothing or what it was on, for, to, how or when | `TestVoiceV2` |
+| VF9 release | A typed Can't gave back the first of two held deliveries | Asks "Which one can't you do?", a button each; "can't TK-…" names one | `TestRiderTypedCantAsksWhich` |
+| VF9 scores | "Bola seven, no, eight" was dropped | A correction alone scores the name heard last | `TestReadingCorrectionsReviewed` |
+| VF9 scores | "Clear Tunde, Bola" said last in a part lost both | Tunde is cleared, Bola carried to the next part | `TestReadingCorrectionsReviewed` |
+| VF7 parts | Later parts of a recording could be swept for stuck and made with nothing kept | Every part still waiting stays claimed; one whose claim was lost is not read | `TestVoicePartsStayClaimed` |
+| VF2 chat | A chat voice note's count stayed after a timeout | Given back without the request's cancel | `TestChatVoiceGivenBackAfterTimeout` |
+| VF2 length | Fragmented M4A, Ogg granules and WebM blocks could hide minutes | The length is what the audio plays: Opus packets, AAC samples (fragments included), at least a frame each; WebM and Ogg whose times go back, laced blocks, other codecs refused | `TestLengthIsWhatIsPlayed` |
+| VF1 made | A record undone elsewhere blocked reading the command again | Let go when already undone, voided or corrected | `TestVoiceRecordGoneElsewhereReadsAgain` |
+| VF3 web | Signing out while recording kept the recording for the next sign-in | It counts in Sign out's question and is thrown away | `e2e/voice.spec.ts` |
 
 ## 12. Waiting on something outside the code
 
