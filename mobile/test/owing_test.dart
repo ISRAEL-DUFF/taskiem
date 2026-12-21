@@ -457,7 +457,7 @@ void main() {
             title: 'Taskiem',
             children: [
               GestureDetector(
-                onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000', inChat: true),
+                onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000', inChat: true, now: () => _now),
                 child: const Text('Open'),
               ),
             ],

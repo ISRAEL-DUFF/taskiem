@@ -28,6 +28,7 @@ import 'book_sheet.dart' show dayLabel, lagosDay;
 import 'composer.dart' show Pickers;
 import 'groups.dart' show pickOneOf;
 import 'order_pickers.dart' show BookingsDo, BookingsPickPage, OrdersDo, OrdersPickPage;
+import 'front_items_page.dart' show FrontsPage;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
@@ -44,10 +45,11 @@ enum ProductsDo { list, hide, price, count }
 /// A menu row (chat_actions.go) the app has a screen of its own for,
 /// opened over [context] in place of a form of questions or its web link
 /// in words: Products' (Change a price and Hide or show here, Price lists,
-/// Add product), Record a sale and the handover (their sheets), and any
-/// `Page` the app has (Your bills, Your money…). [values], what Taskiem
-/// took from the person's words ("price jollof rice 2500"): a form with
-/// them (Add product, Record a sale) stays the form. True when opened.
+/// Add product), Other pages (a front's items), Record a sale and the
+/// handover (their sheets), and any `Page` the app has (Your bills, Your
+/// money…). [values], what Taskiem took from the person's words ("price
+/// jollof rice 2500"): a form with them (Add product, Record a sale)
+/// stays the form. True when opened.
 bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}, String backLabel = 'Back', bool inChat = false}) {
   final Widget page;
   switch (a.id) {
@@ -57,6 +59,9 @@ bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String,
       page = ProductsPage(auth: auth, does: ProductsDo.hide, name: values['name'], showing: values['do'] == 'show', backLabel: backLabel);
     case 'products.prices':
       page = PriceListsPage(auth: auth);
+    // A storefront's other pages and their items (shopping plan P7).
+    case 'page.fronts':
+      page = FrontsPage(auth: auth, backLabel: backLabel);
     case 'orders.refund':
       page = OrdersPickPage(auth: auth, does: OrdersDo.refund, ref: values['ref'], backLabel: backLabel);
     case 'orders.move':
