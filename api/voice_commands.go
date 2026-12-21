@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -2002,14 +2003,35 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 				// claim made fresh as it starts, so one waiting behind slow
 				// ones is never taken for stuck.
 				base := context.WithoutCancel(ctx)
-				for _, pj := range jobs {
+				for k, pj := range jobs {
 					pj.quiet = true
+					if f := voicePartHook.Load(); f != nil {
+						(*f)(pj.tenant, k)
+					}
 					pctx, cancel := context.WithTimeout(base, voiceReadTimeout)
+					// Every part still waiting is kept claimed, not only
+					// this one, so none is swept for stuck while those
+					// before it are read; one whose claim was lost
+					// meanwhile (swept to sort) is never read here.
+					ids, claims := make([]uuid.UUID, 0, len(jobs)-k), make([]uuid.UUID, 0, len(jobs)-k)
+					for _, q := range jobs[k:] {
+						ids, claims = append(ids, q.id), append(claims, q.claim)
+					}
+					held := false
 					if err := db.InTenantTx(pctx, s.Store.Pool, []uuid.UUID{pj.tenant}, func(tx pgx.Tx) error {
-						_, err := tx.Exec(pctx, `UPDATE voice_commands SET claimed_at = now() WHERE tenant_id = $1 AND id = $2 AND claim = $3`, pj.tenant, pj.id, pj.claim)
+						rows, err := tx.Query(pctx, `UPDATE voice_commands v SET claimed_at = now() FROM unnest($2::uuid[], $3::uuid[]) AS w(id, claim)
+							WHERE v.tenant_id = $1 AND v.id = w.id AND v.claim = w.claim AND v.state = 'heard' RETURNING v.id`, pj.tenant, ids, claims)
+						if err != nil {
+							return err
+						}
+						got, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+						held = slices.Contains(got, pj.id)
 						return err
 					}); err != nil {
 						s.Logger.Warn("voice: starting one of the things said", "err", err)
+					} else if !held {
+						cancel()
+						continue
 					}
 					s.voiceReadWords(pctx, pj)
 					cancel()
@@ -2353,6 +2375,10 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	}
 	return "waiting", a.ID, amount, rd
 }
+
+// voicePartHook is told before each thing of one recording is read (the
+// tests stand in for the time it takes; voice_parts_export_test.go).
+var voicePartHook atomic.Pointer[func(tenant uuid.UUID, part int)]
 
 // voiceBareAfter are the words that may follow a figure said as money:
 // what it was on, for or to, how it was paid, when. Any other word makes

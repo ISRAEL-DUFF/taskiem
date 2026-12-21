@@ -938,3 +938,45 @@ func TestVoiceWhichDidYouMean(t *testing.T) {
 		t.Fatalf("asked which of a plain one: %v", v)
 	}
 }
+
+// Review of VF7: while the first things of one recording are read, the
+// rest stay claimed, so another upload's sweep never takes one for stuck
+// and has it made with nothing kept on its command.
+func TestVoicePartsStayClaimed(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vparts.test")
+	ctx := context.Background()
+	stop := api.VoiceBeforePart(func(tenant uuid.UUID, part int) {
+		switch part {
+		case 1:
+			// The first took long: every part waiting looks old.
+			if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET claimed_at = now() - interval '4 minutes' WHERE tenant_id = $1 AND state = 'heard'`, tenant); err != nil {
+				t.Error(err)
+			}
+		case 2:
+			// Another upload's sweep, as voiceClaim's.
+			if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted', claim = NULL WHERE tenant_id = $1 AND state = 'heard' AND claimed_at <= now() - interval '3 minutes'`, tenant); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	defer stop()
+	v := g.say(t, g.owner, "spent 12k on diesel, spent 3k on water, spent 2k on bread")
+	parts := g.owner.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any)
+	made := 0
+	for _, c := range parts {
+		c := c.(map[string]any)
+		if c["id"] == v["id"] || c["part_of"] == v["id"] {
+			c = g.owner.voiceEnded(t, uuid.MustParse(c["id"].(string)))
+			if c["state"] != "recorded" || c["made_id"] == nil {
+				t.Fatalf("a part lost its record: %v", c)
+			}
+			made++
+		}
+	}
+	if made != 3 {
+		t.Fatalf("three things recorded: %d", made)
+	}
+	if n := g.count(t, `SELECT count(*) FROM money_entries WHERE direction = 'out'`); n != 3 {
+		t.Fatalf("money out: %d", n)
+	}
+}
