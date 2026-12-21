@@ -59,8 +59,8 @@ func (f found) List() []*connector.Connector { return nil }
 func (f found) Pins() map[string]string      { return nil }
 
 // An http step that writes with a secret sends a credential outward; to a
-// payment provider, or to a host not known when it is published, it may
-// be a payment. One that only reads, or carries no secret, is neither.
+// payment provider it may be a payment; to a host not known when it is
+// published, the run decides. One that only reads, or carries no secret, is neither.
 func TestHTTPStepTiers(t *testing.T) {
 	const key = `"headers":{"Authorization":"='Bearer ' + secrets.rail_key"}`
 	for name, c := range map[string]struct {
@@ -70,8 +70,8 @@ func TestHTTPStepTiers(t *testing.T) {
 		"a write with a key to a payment provider":      {`"method":"POST","url":"https://api.paystack.co/transfer",` + key, moneyout.Money},
 		"a write with a key under a provider's domain":  {`"method":"POST","url":"https://sandbox.api.flutterwave.com/v3/transfers",` + key, moneyout.Money},
 		"a write with a key to another host":            {`"method":"POST","url":"https://billing.example.com/suspend",` + key, moneyout.Credential},
-		"a write with a key to a host worked out later": {`"method":"POST","url":"=env.api + '/pay'",` + key, moneyout.Money},
-		"a write to an address kept in a secret":        {`"method":"POST","url":"=secrets.hook_url"`, moneyout.Money},
+		"a write with a key to a host worked out later": {`"method":"POST","url":"=env.api + '/pay'",` + key, moneyout.Credential},
+		"a write to an address kept in a secret":        {`"method":"POST","url":"=secrets.hook_url"`, moneyout.Credential},
 		"a write with a key in its body":                {`"method":"PUT","url":"https://billing.example.com/x","body":{"token":"=secrets.t"}`, moneyout.Credential},
 		"a write with a key in its address":             {`"method":"DELETE","url":"https://billing.example.com/x","query":{"key":"=secrets.t"}`, moneyout.Credential},
 		"a read with a key":                             {`"method":"GET","url":"https://api.paystack.co/balance",` + key, moneyout.None},

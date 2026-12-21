@@ -21,15 +21,19 @@ import (
 //     not ship that an owner marked as moving no money. An owner
 //     publishes it, with a passkey; it runs with no approval;
 //   - it sends money out, or may (Money): what Action and Capability say,
-//     such an http or container step whose host is a payment provider's
-//     or is not known, and a write of a connector Taskiem did not ship
-//     that no owner marked. An owner publishes it, with a passkey, and
+//     such an http or container step whose host is a payment provider's,
+//     and a write of a connector Taskiem did not ship that no owner
+//     marked. An owner publishes it, with a passkey, and
 //     each run waits for an approval given with one.
 //
 // Classify is the one rule. The publish check (api) asks it of the step
 // as written; the worker (engine/runtime) asks it again of what the run is
 // about to send, so the two cannot disagree, and a version published
-// before the rule, or a host only known in the run, is still held to it.
+// before the rule is still held to it. An http step's address that is an
+// expression is not known as written: it is published as one that sends a
+// credential outward, and the run, which knows the address, decides
+// whether it pays (the founder's decision of 22 December 2026). Unsettled
+// names such a step, so an approval before it is voted with a passkey.
 
 // Tier is how a step reaches outside with what the business holds.
 type Tier int
@@ -226,8 +230,9 @@ var readMethods = []string{"GET", "HEAD", "OPTIONS"}
 
 // httpTier is the tier of an http step. One that only reads, or carries
 // no secret and no connection, is None. One that writes with either sends
-// a credential outward; to a payment provider, or to a host not known, it
-// may be a payment.
+// a credential outward; to a payment provider it may be a payment. As
+// written, an address that is an expression is not known, and the run
+// decides; an address that cannot be read at all is held as one that pays.
 func httpTier(st *wd.Step, sent *Sent) Tier {
 	if st.HTTP == nil {
 		return None
@@ -243,13 +248,22 @@ func httpTier(st *wd.Step, sent *Sent) Tier {
 	case sent != nil && sent.URLHidden:
 	case sent != nil:
 		host = hostOf(sent.URL)
-	case !expr.IsExpr(st.HTTP.URL):
+	case expr.IsExpr(st.HTTP.URL):
+		return Credential
+	default:
 		host = hostOf(st.HTTP.URL)
 	}
 	if host == "" || PaymentHost(host) {
 		return Money
 	}
 	return Credential
+}
+
+// Unsettled reports whether st is an http step that sends a credential
+// outward to an address not known as written: the run decides whether it
+// pays.
+func Unsettled(st *wd.Step) bool {
+	return st != nil && st.Type == "http" && st.HTTP != nil && expr.IsExpr(st.HTTP.URL) && httpTier(st, nil) != None
 }
 
 // containerTier is the tier of a container step. One given no secret, no

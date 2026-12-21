@@ -225,7 +225,7 @@ Git-led environments publish from merged commits: the repository's branch protec
 
 A step **sends money out** when it pays a bank account, a wallet, a phone, a bill or a list, refunds a payment, or is a payments connector's own action that writes (one Taskiem cannot place counts as paying). Three more kinds of step may be a payment by another name, and count as sending money out too:
 
-- an `http` step that writes (any method but `GET` and `HEAD`) with a secret or a connection, to a **payment provider** or to an address Taskiem cannot read when the version is published (an expression, an address kept in a secret);
+- an `http` step that writes (any method but `GET` and `HEAD`) with a secret or a connection, to a **payment provider**. Where the address cannot be read when the version is published (an expression, an address kept in a secret), the version is published as one that sends a key outward, and the run decides: see below;
 - a `container` step let out (`network: "egress"`) to a payment provider: by the `hosts` it names, or by the environment's allowed hosts if it names none;
 - an action that writes of a **connector Taskiem did not make** (your own `x_…`, or one from the catalogue, `p_…`), whatever category its manifest names, until an owner marks the connector as moving no money ([below](#connectors-taskiem-did-not-make)).
 
@@ -246,7 +246,7 @@ The payment providers are the ones Taskiem's own payments connectors call, and t
 
 A paying step that is refused fails with the reason in the run, and nothing is sent. A schedule or a webhook can start such a workflow; the run then waits at its approval.
 
-**In the run, the address is read again.** An `http` step's address is checked as it is called, once its expressions and secrets are worked out. If it is a payment provider's, the step is sent only behind an approval, as above; a request another host sends on to a payment provider is not followed there. So a version published before these rules, or an address known only in the run, is held to them all the same. An address that turns out to be no payment provider's is called without an approval.
+**In the run, the address is read again.** An `http` step's address is checked as it is called, once its expressions and secrets are worked out. If it is a payment provider's, the step is sent only behind an approval, as above; a request another host sends on to a payment provider is not followed there. So a version published before these rules, or an address known only in the run, is held to them all the same: an approval that stands before a step whose address only the run knows is voted with a passkey. An address that turns out to be no payment provider's is called without an approval.
 
 ### Steps that send a key outward
 

@@ -12,7 +12,6 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/expansion"
-	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -167,10 +166,6 @@ func payingWords(st *wd.Step, reg connector.Lookup) (what, plain string) {
 	const ask, askAfter = "A" + rest, "a" + rest
 	switch st.Type {
 	case "http":
-		if st.HTTP != nil && expr.IsExpr(st.HTTP.URL) {
-			return "writes with one of the business's secrets to an address that is not known until it runs, which can be a payment,",
-				"sends one of your keys to an address Taskiem cannot read until it runs, which could be a payment provider. Write the address in the step itself if it is not one. If it pays, " + askAfter
-		}
 		return "writes to a payment provider with one of the business's secrets, which is a payment by another name,",
 			"sends one of your keys to a payment provider, which can be a payment, and nothing asks a person first. " + ask
 	case "container":

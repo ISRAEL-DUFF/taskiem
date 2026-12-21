@@ -133,18 +133,48 @@ func TestRequestThatPaysWithAKeyIsAnOwnersToPublish(t *testing.T) {
 	}
 }
 
-// An address worked out in the run could be a payment provider's: the
-// version is held as one that pays, and says what to do.
-func TestRequestWithAKeyToAnAddressNotKnownIsHeldAsOneThatPays(t *testing.T) {
+// An address worked out in the run is not known as written: the version
+// is the owner's to publish, as one that sends a key outward, with or
+// without an approval, and the run decides whether it pays.
+func TestRequestWithAKeyToAnAddressNotKnownIsAnOwnersToPublish(t *testing.T) {
 	k := newKeyWorld(t)
-	wf := saveDraft(t, k.owner, requestFlow("POST", "=trigger.body.to", false))
-	if code, body := k.owner.do("POST", publishPath(wf), nil); code != 422 || !strings.Contains(toJSON(body), "Write the address in the step itself") {
-		t.Fatalf("an address not known, with no approval: %d %v", code, body)
+	flows := map[bool]string{}
+	for _, approval := range []bool{false, true} {
+		// The approval shows where the request goes, as one for a payment does.
+		doc := strings.Replace(requestFlow("POST", "=trigger.body.to", approval), `"subject":{`, `"subject":{"to":"=trigger.body.to",`, 1)
+		wf := saveDraft(t, k.admin, doc)
+		refusedAsOwners(t, "an admin", k.admin, wf, "key_out")
+		ownerPublishes(t, k.owner, k.key, wf)
+		flows[approval] = wf
 	}
-	// Behind an approval it is the owner's to publish, as one that pays.
-	asks := saveDraft(t, k.admin, requestFlow("POST", "=trigger.body.to", true))
-	refusedAsOwners(t, "an admin", k.admin, asks, "money_out")
-	ownerPublishes(t, k.owner, k.key, asks)
+	start := func(wf, to string) string {
+		t.Helper()
+		run := k.admin.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 5000, "to": to}})["run_id"].(string)
+		k.env.Drain(t)
+		return run
+	}
+	// With no approval: another system's address is called, a payment
+	// provider's is not.
+	start(flows[false], k.other+"/hook")
+	if n := k.got.Load(); n != 1 {
+		t.Fatalf("to another system: sent %d times", n)
+	}
+	run := start(flows[false], k.rail+"/transfer")
+	if st := k.owner.must(200, "GET", "/v1/runs/"+run, nil)["run"].(map[string]any)["status"]; k.paid.Load() != 0 || st != "failed" {
+		t.Fatalf("to a payment provider with no approval: sent %d times, run %v", k.paid.Load(), st)
+	}
+	// Behind an approval: the vote takes a passkey, and then it is sent.
+	run = start(flows[true], k.rail+"/transfer")
+	if code, body := k.owner.do("POST", "/v1/approvals/"+run+"/ok", map[string]any{"decision": "approved"}); code != 403 {
+		t.Fatalf("approved with no passkey: %d %v", code, body)
+	}
+	if n := k.paid.Load(); n != 0 {
+		t.Fatalf("sent %d times before the approval", n)
+	}
+	approveToPay(t, k.world, k.owner, k.key, run)
+	if n := k.paid.Load(); n != 1 {
+		t.Fatalf("approved by the owner with a passkey: sent %d times: %s", n, toJSON(k.owner.must(200, "GET", "/v1/runs/"+run, nil)["events"]))
+	}
 }
 
 // The same request to a host that is no payment provider's sends a key

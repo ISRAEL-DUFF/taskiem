@@ -351,5 +351,13 @@ func MayPay(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, kobo int64, 
 // that sends money out: an approval the money guard will look to. Its
 // votes then need a passkey, whatever its policy asks (applyEffects).
 func gatesMoney(def *wd.Definition, reg connector.Lookup, id string) bool {
-	return slices.ContainsFunc(moneyout.Steps(def, reg), func(step string) bool { return slices.Contains(moneyout.Behind(def, step), id) })
+	steps := moneyout.Steps(def, reg)
+	// A request whose address only the run knows may turn out to pay: an
+	// approval before it is voted as one a payment waits behind.
+	def.Walk(func(st *wd.Step) {
+		if moneyout.Unsettled(st) {
+			steps = append(steps, st.ID)
+		}
+	})
+	return slices.ContainsFunc(steps, func(step string) bool { return slices.Contains(moneyout.Behind(def, step), id) })
 }
