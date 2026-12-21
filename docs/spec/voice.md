@@ -1160,9 +1160,8 @@ The phases (§22) take it in this order, each drawn first:
     with what was said, and its taps with *Just keep it*. On the web the
     list rows are the sentences; the taps are on the question's page.
   - Settings › Voice: **Remind me in the evening**.
-- **Not built yet:** *Which* (two actions as likely: "Did Tunde pay you,
-  or did you pay Tunde?") and *Someone new* for a customer; questions on
-  WhatsApp (B4).
+- **Not built yet:** questions on WhatsApp (B4). *Which* and *Someone
+  new* were built in VF9 (§37).
 
 **B3, as built (6 December 2026).**
 
@@ -1368,9 +1367,8 @@ buddy's words: what it hears better, and more of what is said is done.
   page lists *N things in this voice note*, this one marked, the others
   opening.
 - **Not done yet, or simpler than drawn:**
-  - A figure said with no "naira" or "k" ("spent four thousand five
-    hundred on diesel") is read as the engine reads a bare typed one: it
-    waits for a tap, as now.
+  - A figure said with no "naira" or "k" waited for a tap: since VF9
+    (§37) the one figure said is the amount.
   - Change the words on one thing reads that one again, not the whole
     recording (kept in V3, below).
   - Yoruba, Hausa and Igbo numbers wait for native speakers (§15).
@@ -1758,8 +1756,8 @@ names as never sent.
 - The class opened by the head's words says "You said “…”" over it.
 
 **Not built yet.**
-- Spoken corrections inside a reading ("no, Bola eight", "clear Tunde").
-  For now a row is changed by tapping it on the check.
+- Spoken corrections inside a reading ("no, Bola eight", "clear Tunde"):
+  built in VF9 (§37).
 - Yoruba, Hausa and Igbo words for the school answers are English drafts,
   marked unreviewed. Pidgin is a real draft.
 - The browser tests stand in for the speech service. Readings are tested
@@ -2045,8 +2043,9 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - **The Names page** shows the rider words.
 
 **Different from the drawings.**
-- *Can't deliver* shows only on an offered delivery. The server's Can't
-  answers an offer, and a held delivery is released by the business.
+- *Can't deliver* shows only on an offered delivery. Since VF9 (§37) a
+  rider's Can't said or typed also gives back one accepted and not
+  picked up; otherwise a held delivery is released by the business.
 - The business's order has no Play, as above.
 - On the web, the Deliveries list rows do not show the cash or "said by
   voice", because the list does not carry them. The phone reads them.
@@ -2091,8 +2090,9 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - The list's cash comes from `delivery.cash_kobo`.
 
 **Not built yet.**
-- A rider releasing a held delivery themselves.
-- Telegram voice notes from riders are wired but not tested.
+- A rider releasing a held delivery themselves: built in VF9 (§37),
+  before the pickup.
+- Telegram voice notes from riders: tested in VF9 (§37).
 - The Yoruba, Hausa and Igbo rider words and replies are English drafts,
   marked unreviewed. Pidgin is a real draft.
 
@@ -2417,3 +2417,12 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 
 **VF8, riders on WhatsApp (21 December 2026).**
 - **Which one? and the cash question** come with a button for each answer on WhatsApp ("TK-…", "₦6,500, all of it", "₦5,000, short"); a tap answers them as the app's taps do. On Telegram they are asked in words, as before.
+
+**VF9, gaps built (21 December 2026).**
+- **Which did you mean?** "paid Tunde 5,000" (no one said before "paid") asks "Did Tunde pay you, or did you pay Tunde?", a tap each, nothing done until one is tapped (`ask: which`).
+- **Someone new.** A debt for a name not in the book asks "Who is Adaeze? They're not in your customers yet.", the closest names and *Someone new*, which makes them as said, with no phone.
+- **Amounts with no "naira" or "k".** The one figure said is the amount ("spent four thousand five hundred on diesel" is recorded); two figures still wait.
+- **Change the words on one thing** reads that one again: as built in V3, as the founder chose.
+- **Spoken corrections in a score reading:** "no, Bola eight", "I mean Bola eight", "clear Tunde".
+- **A rider gives back one they took**, before the pickup, by Can't (tapped, typed or said): released, the business alerted, offered on by rotation. After the pickup, refused with what to do. Not for a dispatch company's or linked rider's delivery.
+- **Telegram riders' voice notes** are tested end to end.

@@ -203,6 +203,36 @@ func (s *Server) voiceNewCustomer(ctx context.Context, j voiceJob, c *chat) (voi
 	return q, true
 }
 
+// voicePaidFirst is "paid Tunde 5,000" with no one said before "paid":
+// Tunde paid you, or you paid Tunde.
+var voicePaidFirst = regexp.MustCompile(`(?i)^\s*paid\s+`)
+
+// voiceWhich is the question when two readings are as likely (B2 "Which",
+// VF9): "paid Tunde 5,000" is read by the chat as Tunde paying you, but
+// may be you paying Tunde. Each tap is the words said the one way ("Tunde
+// paid 5000", "paid 5000 to Tunde"), read again as if said so. false when
+// the words are not of that kind.
+func voiceWhich(words string, rd voiceReading) (voiceQuestion, bool) {
+	if !rd.ok || rd.a.ID != "owe.paid" || !voicePaidFirst.MatchString(words) {
+		return voiceQuestion{}, false
+	}
+	who := strings.Trim(voiceUnUm(rd.er.Values["who"]), " ,.")
+	k, ok := parseKobo(rd.er.Values["amount"])
+	if who == "" || !ok {
+		return voiceQuestion{}, false
+	}
+	much, figure := naira(k), strconv.FormatInt(k/100, 10)
+	how := strings.TrimSpace(rd.er.Values["how"])
+	in := who + " paid " + figure
+	if how != "" {
+		in += " " + how
+	}
+	return voiceQuestion{ask: "which", text: "Did " + who + " pay you, or did you pay " + who + "?", choices: []VoiceChoice{
+		{Label: who + " paid you " + much, Value: in},
+		{Label: "You paid " + who + " " + much, Value: "paid " + figure + " to " + who},
+	}}, true
+}
+
 // voiceSomeoneNew is the answer that makes the customer said, new.
 const voiceSomeoneNew = "new"
 
@@ -377,6 +407,11 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	j.words = understanding.SpokenNumbers(j.words)
 	if ask == "confirm" && strings.EqualFold(answer, "yes") {
 		return j.words, true, nil
+	}
+	if ask == "which" {
+		// A tap is the words said the one way; words typed or said are
+		// read as they are.
+		return answer, false, nil
 	}
 	_, _, _, rd := s.voiceKind(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
 	set := func(key, to string) (string, bool) {

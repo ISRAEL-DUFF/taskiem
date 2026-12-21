@@ -902,3 +902,27 @@ func TestVoiceSomeoneNew(t *testing.T) {
 		t.Fatalf("Ada tapped: %v", got)
 	}
 }
+
+// VF9 vf-gap-which: "paid Tunde 5,000", no one said before "paid", is
+// read two ways as likely: asked which, nothing done; each tap reads it
+// that way.
+func TestVoiceWhichDidYouMean(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vwhich.test")
+	owner := g.owner
+	v := g.say(t, owner, "paid Tunde five thousand cash")
+	if v["state"] != "unsorted" || v["ask"] != "which" || v["question"] != "Did Tunde pay you, or did you pay Tunde?" || v["made_id"] != nil {
+		t.Fatalf("asked which: %v", v)
+	}
+	choices := v["choices"].([]any)
+	if len(choices) != 2 || choices[0].(map[string]any)["label"] != "Tunde paid you ₦5,000" || choices[1].(map[string]any)["label"] != "You paid Tunde ₦5,000" {
+		t.Fatalf("choices: %v", choices)
+	}
+	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": choices[1].(map[string]any)["value"]})
+	if got["state"] != "recorded" || !strings.Contains(got["line"].(string), "₦5,000") || got["ask"] == "which" {
+		t.Fatalf("you paid Tunde: %v", got)
+	}
+	// Said with who first: read as said, never asked.
+	if v := g.say(t, owner, "Tunde paid five thousand cash"); v["ask"] == "which" {
+		t.Fatalf("asked which of a plain one: %v", v)
+	}
+}

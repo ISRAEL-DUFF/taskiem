@@ -167,7 +167,7 @@ Each of these spends the speech service's money past what the plan allows.
 
 **Built (21 December 2026):** on WhatsApp, Which one? and the cash question come with a reply button for each answer (three at most), each carrying the words to read again with the answer, signed for the business and the rider's address (`rw1.`, `api/voice_riders_buttons.go`); a tap reads them through the same path as a voice note (`riderWords`, split from `riderVoiceNote`), counting no voice. Too long for a button, or on Telegram (whose buttons carry 64 bytes), the question is in text as before. Test: `TestVoiceRidersWhatsAppAnswers` (another's tap does nothing).
 
-## 11. Phase VF9: gaps the spec lists that can be built now
+## 11. Phase VF9: gaps the spec lists that can be built now — built 21 December 2026
 
 Each is drawn for the founder first where it changes a screen, as voice's phases were.
 
@@ -180,6 +180,15 @@ Each is drawn for the founder first where it changes a screen, as voice's phases
 | **Spoken corrections in a score reading** | `vf-gap-score-fix` | §30 "Not built yet" | "no, Bola eight", "clear Tunde" change the row. |
 | **A rider releasing a held delivery** | `vf-gap-release` | §34 "Not built yet" | "can't do it" on one already accepted, through the tap's own path. |
 | **Telegram riders' voice notes tested** | `vf-gap-tg-rider` | §34 | Wired, not tested: an end-to-end test as WhatsApp's. |
+
+**Built (21 December 2026):**
+- `vf-gap-which`: "paid Tunde 5,000", with no one said before "paid", asks "Did Tunde pay you, or did you pay Tunde?" (`ask: which`, migration `01530_voice_ask_which`), nothing done; each tap is the words said that way ("Tunde paid 5000", "paid 5000 to Tunde"), read again. "Tunde paid 5,000" is read as said. The engine's own two-as-likely readings (`Others`) are not asked about yet: none was found in what people say. Test: `TestVoiceWhichDidYouMean`.
+- `vf-gap-new`: a debt said for a name the book does not have, or has only others like, asks "Who is Adaeze? They're not in your customers yet.", the closest names and **Someone new**. A name tapped records it on them; Someone new reads the words again through the chat's own Someone new and *skip*: made as said, no phone. Test: `TestVoiceSomeoneNew`.
+- `vf-gap-bare`: a figure said with no "naira" or "k" is the amount when it is the only figure said ("spent four thousand five hundred on diesel" is recorded); with another beside it ("… for 3 generators") it waits. Test: `TestVoiceV2`.
+- `vf-gap-part`: **already built in V3**, as the founder chose ("Just that line"): Change the words on one thing reads that one again (`j.by` set skips the split; §28's sheet says "Only this one is read again"). No change.
+- `vf-gap-score-fix`: "no, Bola eight" and "I mean Bola eight" keep the later score, as a name said twice; "clear Tunde" (remove, delete, erase, cancel, scratch) takes Tunde's score, or a name not placed, out; "clear Tunde Bola Ade six" parts the names against the class. Test: `TestReadingSpokenCorrections`.
+- `vf-gap-release`: a rider's Can't (tapped, typed or said) on one they accepted and have not picked up gives it back: released, the order ready to offer again, the business alerted (`dispatch.rider_released`), offered on by rotation when it came that way. Once picked up, Can't is refused: "take it back to the business, or call them". A dispatch company's or a linked rider's delivery is still released by the business. The apps' *Can't deliver* button stays on offers. Tests: `TestRiderGivesBackBeforePickup`, `TestVoiceRiderGivesBack`.
+- `vf-gap-tg-rider`: a Telegram rider's voice note moves their delivery and is counted in the business's voice. Test: `TestVoiceRidersTelegram`.
 
 ## 12. Waiting on something outside the code
 

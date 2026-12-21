@@ -2042,6 +2042,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// done: it decides whether a Yes may be said for the person.
 	kind, action, amount, rd := s.voiceKind(ctx, j, ch, addr)
 	end.action = action
+	// Two readings as likely: asked which, nothing done yet.
+	if q, ok := voiceWhich(j.words, rd); ok && !j.answered && !j.yes && j.by == uuid.Nil {
+		end.state, end.reason, end.q = "unsorted", "Two ways to read it: which did you mean?", q
+		s.voiceFinish(ctx, j, end)
+		return
+	}
 	// Said to be kept ("note…"), or no action read and nothing asked: a
 	// note, or talk not meant for Taskiem (§25.2); never not understood.
 	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) {
