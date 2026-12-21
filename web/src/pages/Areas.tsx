@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, put } from "../api";
 import { useAuth } from "../auth";
-import { AREA_NAMES, alsoOnWords, neededBy, needsWords, offWords, type AreaKey, type AreaRow } from "../lib/areas";
+import { AREA_NAMES, alsoOnWords, andList, neededBy, needsWords, offWords, type AreaKey, type AreaRow } from "../lib/areas";
 import { toast } from "../toast";
 import { ErrorBox, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 
@@ -80,7 +80,7 @@ export function Areas() {
                 sub={
                   <span className="sub">
                     {r.covers}
-                    {r.depends_on.length > 0 && ` Needs ${r.depends_on.map((d) => AREA_NAMES[d]).join(" and ")}.`}
+                    {r.depends_on.length > 0 && ` Needs ${andList(r.depends_on.map((d) => AREA_NAMES[d]))}.`}
                   </span>
                 }
               >
