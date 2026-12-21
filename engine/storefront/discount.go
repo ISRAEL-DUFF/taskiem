@@ -89,3 +89,35 @@ func DiscountTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, code string) (
 	}
 	return &d, err
 }
+
+// lockDiscountTx locks a business's code until the caller's transaction
+// ends, then reports whether an order may use it now: the uses are
+// counted after the lock, so two orders taken at once cannot both have
+// the last one.
+func lockDiscountTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, code string) (bool, error) {
+	var one int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM discount_codes WHERE tenant_id = $1 AND code = $2 FOR UPDATE`, tenant, code).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var usable bool
+	err = tx.QueryRow(ctx, `SELECT `+discountUsableSQL+` FROM discount_codes c WHERE c.tenant_id = $1 AND c.code = $2`, tenant, code).Scan(&usable)
+	return usable, err
+}
+
+// dropDiscount is a submission's prices (as checked, when they changed)
+// without its code: what it took off is back on the total.
+func dropDiscount(sub Submission, pc PriceChange, changed bool) (PriceChange, bool) {
+	if !changed {
+		pc = PriceChange{Basket: sub.Basket, TotalKobo: sub.TotalKobo, DepositKobo: sub.DepositKobo, DiscountKobo: sub.DiscountKobo}
+	}
+	if pc.DiscountKobo <= 0 {
+		return pc, changed // the check took it off already
+	}
+	pc.TotalKobo += pc.DiscountKobo
+	pc.DiscountKobo = 0
+	return pc, true
+}

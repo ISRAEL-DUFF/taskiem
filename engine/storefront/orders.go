@@ -689,6 +689,19 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 			pc, changed = dropOver(sub, pc, changed, over)
 		}
 	}
+	// The order's code, asked again with its row locked: orders sent
+	// together may each have seen its last use (ecommerce §9.2). One used
+	// up since takes nothing off, and the buyer is asked, as for a code
+	// the price check found gone.
+	if code := CleanCode(sub.DiscountCode); code != "" && sub.DiscountKobo > 0 {
+		usable, err := lockDiscountTx(ctx, tx, x.tenant, code)
+		if err != nil {
+			return Order{}, err
+		}
+		if !usable {
+			pc, changed = dropDiscount(sub, pc, changed)
+		}
+	}
 	envPhone, err := o.Vault.SealTx(ctx, tx, x.tenant, "phone", sub.Customer.Phone)
 	if err != nil {
 		return Order{}, err

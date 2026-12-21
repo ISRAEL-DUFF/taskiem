@@ -1461,6 +1461,20 @@ func TestDeskCodes(t *testing.T) {
 	if usable("SAVE10") {
 		t.Fatal("a code used up is still offered")
 	}
+	// An order that comes with the code after its last use (the page, or
+	// the check before the order is taken in, saw one left): the code is
+	// asked again as the order is kept, takes nothing off, and the buyer
+	// is asked, as for a price that moved.
+	late := w.submit(t, "on_delivery")
+	lo := ada.must(200, "GET", "/v1/storefront/orders/"+late, nil)["order"].(map[string]any)
+	if pc, _ := lo["price_change"].(map[string]any); lo["status"] != "price_changed" || pc == nil || pc["total_kobo"] != float64(650000) || pc["discount_kobo"] != nil {
+		t.Fatalf("an order with a code used up: %v", lo)
+	}
+	// The buyer never answers it.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'expired' WHERE tenant_id = $1 AND reference = $2`, w.biz, late); err != nil {
+		t.Fatal(err)
+	}
+	w.code, w.off = "", 0
 	// The order does not go ahead: its use comes back.
 	if _, err := w.orders.Decide(ctx, w.biz, ref, "decline", "The buyer changed their mind", "user:ada"); err != nil {
 		t.Fatal(err)
