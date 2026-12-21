@@ -68,7 +68,7 @@ Each of these spends the speech service's money past what the plan allows.
 - `vf-chat-voice`: `voice.Check` measures every container (Ogg, M4A, WebM, MP3) and refuses one it cannot measure, for chat and customers' voice notes alike; a voice note to Taskiem is counted in the person's day and the business's month at once, in the allowance's hold, refused over either ("You've used today's voice notes…", "This business has used its voice minutes for the month…", reasons `over_day`, `over_month`), and given back when the speech service gives no answer. **Settings › Voice off is not a refusal here:** as built since V3, it turns voice commands off and a voice note is then read as typed (the Languages switch turns voice notes off); the review's claim that this skipped D13 was wrong, and the tests that hold it (`TestWhatsAppVoiceNotes`, `TestVoiceOnWhatsApp`) stay. Tests: `TestTaskiemVoiceNoteKeepsTheRules`, `TestCheckLimits`.
 - `vf-made-count`: records made from a note are left out of the day's count and Settings' voice notes, and add nothing when deleted. Test: `TestVoiceMadeFromNoteNotCounted`.
 
-## 5. Phase VF3: nothing said is lost (server, phone, web)
+## 5. Phase VF3: nothing said is lost (server, phone, web) — built 21 December 2026
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
@@ -83,11 +83,21 @@ Each of these spends the speech service's money past what the plan allows.
 
 **Done when:** every way the review found to lose a recording keeps it, or tells the person it was not taken and why.
 
+**Built (21 December 2026):**
+- `vf-store-first`: the recording is stored first and the command made with its place in one step; storage failing leaves no command (the app keeps it and sends it again); an upload of the same id finding the command made meanwhile gets it back (202), its own copy let go, never `id_taken`. Test: `TestVoiceStoredBeforeTheCommand`.
+- `vf-phone-refused`: a recording refused for good stays on the phone marked with the server's words (`LocalStore.refuseVoice`), never sent again, said at once ("Not taken: …"), shown in Waiting to send and let go by the person (Let it go, asked first). The background sender does the same. Tests in `voice_test.dart`.
+- `vf-web-401-rec`: the web's command microphone keeps what was said when its page goes (`keepOnUnmount`), and who said it, where and when are taken as it starts (`onStart`), so the shared queue keeps it after a 401. Test: `voiceQueue.test.ts`.
+- `vf-phone-tenant`: nothing is recorded while the business is not known and a business's store is open ("Still connecting to your business"), so no recording is kept for no business in another's store. Simpler than drafted: recordings from before businesses were kept with them are still sent as before. Test in `voice_test.dart`.
+- `vf-phone-order`: the queue and the background sender skip past only a refusal about that one recording (409 `other_business`, `id_taken`); anything else stops and tries again, so they are read in the order said. Test in `voice_test.dart`.
+- `vf-phone-answer-401`: an answer by voice is sent with `endsSession: false`, kept with Try again on a 401. Left as they are: the follow-up and settings reads, whose 401 is the session truly ended (§28 accepts the clearing then).
+- `vf-phone-nostore`: with no store on the phone, each recording says "Not saved on this phone: keep Taskiem open until it is sent". Simpler than drafted: no one-at-a-time cap, which would stop a trader in a rush.
+- `vf-phone-bg-reading`: the background sender and the queue share `voiceOurs`, which leaves score readings to their own outbox. Test in `voice_test.dart`.
+
 ## 6. Phase VF4: the web's microphone
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
-| **Where it was said is where it started** | `vf-web-where` | `web/src/voice.tsx:269`, `web/src/lib/voice.ts:109`, `web/src/lib/voiceQueue.ts:198` | Take `voiceWhere(pathname)` and the time when the recording starts, and pass both to `queue.add`. (The phone already does.) | Start on delivery A's page, end on B's: sent with A's `where` and the start time. |
+| **Where it was said is where it started** (built with VF3, 21 December 2026: `onStart` takes where and when) | `vf-web-where` | `web/src/voice.tsx:269`, `web/src/lib/voice.ts:109`, `web/src/lib/voiceQueue.ts:198` | Take `voiceWhere(pathname)` and the time when the recording starts, and pass both to `queue.add`. (The phone already does.) | Start on delivery A's page, end on B's: sent with A's `where` and the start time. |
 | **Answer by voice goes to the command it was started on** | `vf-web-answer` | `web/src/pages/Voice.tsx:381-396`, :651 | Take the id when recording starts; stop (and keep) the recording when the page's id changes; keep the file for Try again on a failed upload. | Recording an answer to X, opening part Y: nothing posted to Y; the mic closed; a failed upload offers Try again. |
 | **A refusal says why, and sending wakes with the network** | `vf-web-retry` | `web/src/lib/voiceQueue.ts:271-279`, `web/src/voice.tsx:524` | Keep the last error on the job and show the server's words in the line (409 `voice_off`, 403, 429 `voice_limit`); stop retrying a `voice_off` until settings change; `online` wakes the retry wait. | Voice off: the line says so and the retries stop; network back: sent within a second. |
 | **The close-tab warning stays on** | `vf-web-leave` | `web/src/voice.tsx:221,237,248` | Reset `leaving` when the switch does not happen; count a recording in progress in the warning. | A switch that fails: closing the tab with one waiting asks; recording when closing: asks. |

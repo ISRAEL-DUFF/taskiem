@@ -290,7 +290,10 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     if (b == null || !mounted || _busy) return;
     setState(() => (_busy = true, _spokenFailed = false));
     try {
-      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4');
+      // A 401 keeps the answer, with Try again, as a recording waiting to
+      // be sent is kept (§28, VF3): never the sign-out that clears what
+      // waits on the phone.
+      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4', endsSession: false);
       if (!mounted) return;
       _spoken = null;
       if (res is Map) {

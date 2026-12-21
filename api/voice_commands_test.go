@@ -753,3 +753,72 @@ func TestVoiceMadeFromNoteNotCounted(t *testing.T) {
 		t.Fatalf("voice notes this month: %v; want 1, the note", m)
 	}
 }
+
+// VF3 vf-store-first: a command is made only once its recording is kept.
+// Storage failing leaves no command (the app keeps the recording and
+// sends it again); the same recording sent again while the first is still
+// being stored, the first having made the command meanwhile, gets that
+// command back, never "someone else's", and its own copy is let go.
+func TestVoiceStoredBeforeTheCommand(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	store := newProjectStorage(t)
+	w.srv.Media = store.service()
+	owner := w.tenant(t, "Ada's Kitchen", "ada@storefirst.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Text: "note the freezer is noisy"}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	commands := func(id uuid.UUID) int {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_commands WHERE id = $1`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	files := func() int {
+		t.Helper()
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		return len(store.files)
+	}
+	// Storage refuses: an error, and no command.
+	project := ""
+	store.onPut = func(p string) { project = p }
+	warm := uuid.New()
+	owner.voiceSay(t, warm, voice.TestOgg(2, 95), time.Now())
+	owner.voiceEnded(t, warm)
+	store.onPut = nil
+	before := files()
+	store.mu.Lock()
+	store.refuse = project
+	store.mu.Unlock()
+	id := uuid.New()
+	if code, got := owner.voiceSay(t, id, voice.TestOgg(2, 96), time.Now()); code < 500 {
+		t.Fatalf("storage refusing: %d %v; want a server error, kept on the phone", code, got)
+	}
+	if n := commands(id); n != 0 {
+		t.Fatalf("a command with no recording: %d", n)
+	}
+	store.mu.Lock()
+	store.refuse = ""
+	store.mu.Unlock()
+	if code, got := owner.voiceSay(t, id, voice.TestOgg(2, 96), time.Now()); code != 202 || got["has_recording"] != true {
+		t.Fatalf("sent again: %d %v", code, got)
+	}
+	// The same recording made into a command by another upload while this
+	// one was storing: that command, and this copy let go.
+	user, tenant := userID(t, owner), tenantID(t, owner)
+	other := uuid.New()
+	store.onPut = func(string) {
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, said_at, state) VALUES ($1, $2, $3, now(), 'unsorted')`, other, tenant, user); err != nil {
+			t.Error(err)
+		}
+	}
+	code, got := owner.voiceSay(t, other, voice.TestOgg(2, 97), time.Now())
+	store.onPut = nil
+	if code != 202 || got["id"] != other.String() {
+		t.Fatalf("made meanwhile: %d %v; want 202 and that command", code, got)
+	}
+	if n := files(); n != before+1 {
+		t.Errorf("files kept: %d, want %d (the copy let go)", n, before+1)
+	}
+}

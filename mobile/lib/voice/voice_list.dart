@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show clock, dayLabel, whenWords;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
@@ -168,7 +169,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
   /// One row of the list, as drawn (premium): what it became, the words
   /// heard on one line, the time at its end.
   Widget _row(VoiceCommand c, DateTime now, {int times = 1, bool clockOnly = false}) =>
-      voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c), times: times, mine: _mine(c), clockOnly: clockOnly);
+      voiceRow(c, now, onTap: c.onPhone ? (c.j['refused'] == true ? () => _letGo(c) : null) : () => _open(c), times: times, mine: _mine(c), clockOnly: clockOnly);
 
   /// Everything and Notes (premium): what waits for a tap first, then
   /// each day, the same words said again on one row ("Said 4 times").
@@ -205,6 +206,19 @@ class _VoiceListPageState extends State<VoiceListPage> {
           children: [for (final c in e.value) _row(c, now, times: c.words.trim().isEmpty ? 1 : times[same(c)]!, clockOnly: true)],
         ),
     ];
+  }
+
+  /// One Taskiem refused for good (VF3): it stays on the phone, with why,
+  /// until the person lets it go.
+  Future<void> _letGo(VoiceCommand c) async {
+    final yes = await askSure(
+      context,
+      title: 'Let this voice note go?',
+      body: 'Taskiem did not take it: ${c.reason}. It is deleted from this phone. Say it again, or fill it in by hand.',
+      ok: 'Let it go',
+      danger: true,
+    );
+    if (yes && mounted) widget.queue.letGo(c.id);
   }
 
   Future<void> _open(VoiceCommand c) async {
@@ -296,7 +310,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final q = widget.queue;
     final phone = [
       for (final v in q.waiting.reversed)
-        VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds'], 'reason': ?q.whyNotSent(v.id)}),
+        VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds'], 'reason': ?q.whyNotSent(v.id), 'refused': v.json['refused'] != null}),
     ];
     // The server answered and did not take them: its words, not the network.
     final refused = phone.any((c) => c.reason.isNotEmpty);

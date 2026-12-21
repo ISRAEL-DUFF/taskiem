@@ -188,14 +188,18 @@ export class VoiceQueue {
     where: string,
     seconds: number,
     name = "voice-command.webm",
+    /** Who it was said by and when, as it started (VF3, VF4): a recording
+     * that ends after the session did (a 401 took the page away) or on
+     * another page keeps whose it is and when it was said. */
+    started?: { here?: VoiceHere | null; at?: Date },
   ): VoiceJob | null {
-    const here = this.deps.here();
+    const here = started?.here ?? this.deps.here();
     if (!here || this.jobs.length >= VOICE_WAITING_MAX) return null;
     const job: VoiceJob = {
       id: this.deps.newId?.() ?? crypto.randomUUID(),
       file,
       name,
-      said_at: (this.deps.now?.() ?? new Date()).toISOString(),
+      said_at: (started?.at ?? this.deps.now?.() ?? new Date()).toISOString(),
       where: where.slice(0, 40),
       seconds: Math.max(0, Math.round(seconds)),
       tries: 0,

@@ -294,6 +294,17 @@ class LocalStore implements PageKeep {
     _db.execute('DELETE FROM voice_out WHERE id = ?', [id]);
   }
 
+  /// Marks a waiting recording refused for good by the server, with its
+  /// words (VF3): kept on the phone, never sent again, until the person
+  /// lets it go.
+  void refuseVoice(String id, String why) {
+    if (_closed) return;
+    final rows = _db.select('SELECT j FROM voice_out WHERE id = ?', [id]);
+    if (rows.isEmpty) return;
+    final j = (jsonDecode(rows.first['j'] as String) as Map).cast<String, dynamic>()..['refused'] = why;
+    _db.execute('UPDATE voice_out SET j = ? WHERE id = ?', [jsonEncode(j), id]);
+  }
+
   // --- pages (Today, Money, Orders, the tools' lists: K4) ---
 
   /// How many pages are kept, the least lately read going first.

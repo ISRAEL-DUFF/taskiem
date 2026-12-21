@@ -179,6 +179,11 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
   /// Whether it may record now: past 200 waiting, connect first (§13);
   /// the first time, the short note.
   Future<bool> _ready({required bool holding}) async {
+    if (widget.queue.noBusiness) {
+      // Signing in or switching: not recorded until the business is known.
+      showTkToast(context, 'Still connecting to your business: try again in a moment', error: true);
+      return false;
+    }
     if (widget.queue.full) {
       showTkToast(context, voiceFullWords, error: true);
       return false;

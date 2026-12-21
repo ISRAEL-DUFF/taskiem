@@ -433,7 +433,10 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
     await t.pump();
     expect(q.readingCount, 0);
-    expect([for (final n in told) n.command.state], ['recorded', 'unsorted', 'recorded']);
+    // With no store on this phone, each kept one said so first (VF3).
+    expect([for (final n in told) n.command.state], ['on_phone', 'on_phone', 'on_phone', 'recorded', 'unsorted', 'recorded']);
+    expect(told.first.text, 'Not saved on this phone: keep Taskiem open until it is sent');
+    told.removeRange(0, 3);
     expect(told[0].text, 'Sale recorded: sold 1 rice');
     expect(told[1].action, 'Answer');
     expect(told[1].text, 'A question about “sold 2 rice”');
@@ -442,7 +445,7 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('a recording refused for good is let go, the others still sent', (t) async {
+  testWidgets('a recording refused for good is kept with why, never sent again, said at once; the others still sent; let go by the person (VF3)', (t) async {
     final s = _Server();
     var first = true;
     final a = Auth(
@@ -460,12 +463,26 @@ void main() {
       store: SessionStore(MemoryKeyStore(), describe: () async => (name: 'Test phone', platform: 'android')),
     )..state = AuthState.signedIn;
     final q = VoiceQueue(a);
+    final told = <VoiceNews>[];
+    final sub = q.news.stream.listen(told.add);
     await t.runAsync(() async {
       await q.add(_rec(1), where: 'today', seconds: 90);
       await q.add(_rec(2), where: 'today', seconds: 3);
     });
-    expect(q.waitingCount, 0);
+    // The refused one stays, with the server's words; the other was sent.
+    expect(q.waitingCount, 1);
     expect(s.sent, hasLength(1));
+    final refused = q.waiting.single.id;
+    expect(q.refusedForGood(refused), isTrue);
+    expect(q.whyNotSent(refused), 'a voice command is 60 seconds at most');
+    expect(told.where((n) => n.text == 'Not taken: a voice command is 60 seconds at most'), hasLength(1));
+    // Never sent again.
+    await t.runAsync(q.send);
+    expect(s.sent, hasLength(1));
+    // Let go by the person.
+    q.letGo(refused);
+    expect(q.waitingCount, 0);
+    await t.runAsync(sub.cancel);
     q.dispose();
   });
 
@@ -1278,7 +1295,27 @@ void main() {
   });
   // --- The outbox (docs/spec/voice.md §13; A1, A2) ---
 
-  testWidgets('outbox: 400, 413 and 415 let go; 401, 403, 404, 409, 429 and 5xx kept and sent later; a 401 signs nobody out', (t) async {
+  testWidgets('outbox: a server error on the first stops the rest, so they are read in the order said (VF3)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s), retries: const [Duration(hours: 1)]);
+    s.down = true;
+    await t.runAsync(() async {
+      await q.add(_rec(1), where: 'today', seconds: 3);
+      await q.add(_rec(2), where: 'today', seconds: 3);
+      await q.add(_rec(3), where: 'today', seconds: 3);
+    });
+    final order = [for (final v in q.waiting) v.id];
+    s.down = false;
+    s.refuse.add((500, {'error': 'not now'}));
+    await t.runAsync(q.send);
+    expect(s.sent, isEmpty, reason: 'none sent past the first');
+    expect(q.waitingCount, 3);
+    await t.runAsync(q.send);
+    expect(s.sent, order, reason: 'then all, in the order said');
+    q.dispose();
+  });
+
+  testWidgets('outbox: 400, 413 and 415 kept as refused (never sent again, let go by the person); 401, 403, 404, 409, 429 and 5xx kept and sent later; a 401 signs nobody out', (t) async {
     final s = _Server();
     final a = _auth(s);
     final q = VoiceQueue(a, retries: const [Duration(hours: 1)]);
@@ -1288,7 +1325,11 @@ void main() {
         await q.add(_rec(1), where: 'today', seconds: 3);
       }
     });
-    expect(q.waitingCount, 0, reason: 'refused for good: let go');
+    expect([for (final v in q.waiting) q.refusedForGood(v.id)], [true, true, true], reason: 'refused for good: kept, with why (VF3)');
+    for (final v in [...q.waiting]) {
+      q.letGo(v.id);
+    }
+    expect(q.waitingCount, 0, reason: 'let go by the person');
     for (final status in [401, 403, 404, 409, 429, 500, 503]) {
       s.refuse.add((status, {'error': 'not now'}));
       await t.runAsync(() => q.add(_rec(2), where: 'today', seconds: 3));
@@ -1460,7 +1501,7 @@ void main() {
     }
   });
 
-  test('with no screen open: this business\'s recordings sent, the refused let go, another\'s kept (C3)', () async {
+  test('with no screen open: this business\'s recordings sent, the refused kept with why and not sent again (VF3), another\'s kept (C3)', () async {
     final tmp = Directory.systemTemp.createTempSync('voice');
     LocalStore.enabled = true;
     LocalStore.dataRoot = () async => Directory('${tmp.path}/data');
@@ -1477,10 +1518,40 @@ void main() {
       s.refuse.add((413, {'error': 'too big'}));
       final r = await voiceSendKept(a.transport, st, tenant: mine);
       expect(r, (sent: 1, left: 0));
-      expect(st.voiceWaiting().map((v) => v.id), ['v3'], reason: 'another business\'s waits for it');
+      expect(st.voiceWaiting().map((v) => v.id), ['v1', 'v3'], reason: 'the refused one kept with why; another business\'s waits for it');
+      expect(st.voiceWaiting().first.json['refused'], 'too big');
       s.down = true;
       st.keepVoice((id: 'v4', at: at.add(const Duration(seconds: 3)), json: {'where': 'today', 'seconds': 3, 'tenant': mine}, file: _rec(1)));
       expect(await voiceSendKept(a.transport, st, tenant: mine), (sent: 0, left: 1), reason: 'no network: kept');
+      st.close();
+    } finally {
+      LocalStore.enabled = false;
+      tmp.deleteSync(recursive: true);
+    }
+  });
+
+  test('VF3: the background sender leaves score readings to their own outbox; nothing is recorded for no business while a store is open', () async {
+    final tmp = Directory.systemTemp.createTempSync('voice');
+    LocalStore.enabled = true;
+    LocalStore.dataRoot = () async => Directory('${tmp.path}/data');
+    LocalStore.mediaRoot = () async => Directory('${tmp.path}/media');
+    try {
+      final s = _Server();
+      final a = _auth(s);
+      final mine = a.me?.tenantId?.toString();
+      final st = await LocalStore.open('t_u', MemoryKeyStore());
+      st.keepVoice((id: 'r1', at: DateTime.utc(2026, 12, 5, 9), json: {'where': 'school', 'seconds': 3, 'tenant': mine, 'reading': 'rd-1'}, file: _rec(1)));
+      expect(await voiceSendKept(a.transport, st, tenant: mine), (sent: 0, left: 0));
+      expect(s.sent, isEmpty, reason: 'a score reading is never sent as a voice command');
+      expect(st.voiceWaiting().map((v) => v.id), ['r1'], reason: 'left for its own outbox');
+      // The business not known while a store is open: nothing recorded.
+      final b = _auth(s)..me = null;
+      b.local = st;
+      final q = VoiceQueue(b);
+      expect(q.noBusiness, isTrue);
+      expect(await q.add(_rec(2), where: 'today', seconds: 3), isFalse);
+      expect(st.voiceWaiting().map((v) => v.id), ['r1']);
+      q.dispose();
       st.close();
     } finally {
       LocalStore.enabled = false;

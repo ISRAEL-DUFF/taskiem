@@ -263,14 +263,27 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [lines]);
 
+  // Where it was said, who by and when: as the recording starts, so a
+  // rider's step is the page it was said on (VF4), and one that ends after
+  // the session did (VF3) is still theirs.
+  const startedAs = useRef<{ where: string; here: VoiceHere | null; at: Date } | null>(null);
   const note = useVoiceNote(
     (file, _send, secs) => {
       void _send;
-      if (!queue.add(file, voiceWhere(where.current), secs, file.name))
+      const s = startedAs.current;
+      startedAs.current = null;
+      if (!queue.add(file, s?.where ?? voiceWhere(where.current), secs, file.name, { here: s?.here, at: s?.at }))
         errorLine("full", `Connect first: ${VOICE_WAITING_MAX} recordings are waiting`);
     },
     (e) => errorLine("microphone", errorText(e)),
-    { maxSecs: VOICE_MAX_SECONDS, quietStop: true },
+    {
+      maxSecs: VOICE_MAX_SECONDS,
+      quietStop: true,
+      onStart: () => {
+        startedAs.current = { where: voiceWhere(where.current), here: hooks.here(), at: new Date() };
+      },
+      keepOnUnmount: true,
+    },
   );
 
   const undoLine = (l: VoiceLine) => {

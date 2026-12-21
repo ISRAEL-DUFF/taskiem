@@ -26,6 +26,12 @@ export interface VoiceNoteOptions {
   maxSecs?: number;
   /** A tapped recording ends after a short quiet once speech was heard. */
   quietStop?: boolean;
+  /** Told as the microphone starts recording (to take where and who it is
+   * said by then, not when it ends). */
+  onStart?: () => void;
+  /** Leaving the page (the session ending takes it away) keeps what was
+   * said, handed to onDone, rather than throwing it away (VF3). */
+  keepOnUnmount?: boolean;
 }
 
 /** Why the microphone could not start, in words. */
@@ -48,7 +54,7 @@ function micProblem(e: unknown): Error {
 export function useVoiceNote(
   onDone: (f: File, send: boolean, secs: number) => void,
   onError: (e: unknown) => void,
-  { maxSecs = MAX_VOICE_SECONDS, quietStop = false }: VoiceNoteOptions = {},
+  { maxSecs = MAX_VOICE_SECONDS, quietStop = false, onStart, keepOnUnmount = false }: VoiceNoteOptions = {},
 ) {
   const [secs, setSecs] = useState<number>();
   const [holding, setHolding] = useState(false);
@@ -81,7 +87,11 @@ export function useVoiceNote(
     if (rec.current && rec.current.state !== "inactive") rec.current.stop();
     else cancelled.current = true;
   }, []);
-  useEffect(() => () => stop(false), [stop]);
+  const keepOnLeave = useRef(keepOnUnmount);
+  keepOnLeave.current = keepOnUnmount;
+  const started = useRef(onStart);
+  started.current = onStart;
+  useEffect(() => () => stop(keepOnLeave.current), [stop]);
   useEffect(() => {
     if (secs === undefined) return;
     if (secs >= maxSecs) {
@@ -145,6 +155,7 @@ export function useVoiceNote(
       r.start();
       rec.current = r;
       startedAt.current = Date.now();
+      started.current?.();
       setSecs(0);
       if (quietStop)
         quiet = listenForQuiet(live, () => !held.current && stop(true));

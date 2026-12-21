@@ -361,3 +361,18 @@ describe("quiet lines", () => {
     expect(ls.map((l) => l.text)).toEqual(["bad", "b", "Undone"]);
   });
 });
+
+describe("a recording that ends after it started (VF3, VF4)", () => {
+  it("keeps who said it and when, as it started, though the session ended meanwhile", () => {
+    const { q, here } = setup();
+    const startedAt = new Date("2026-12-21T09:00:00Z");
+    const as = { here: here.now, at: startedAt };
+    here.now = null; // a 401: the page that knew who it was is gone
+    expect(q.add(new Blob(["x"]), "delivery TK-AAAA1", 3)).toBeNull();
+    const job = q.add(new Blob(["x"]), "delivery TK-AAAA1", 3, "voice-command.webm", as);
+    expect(job?.tenant_id).toBe("t1");
+    expect(job?.user_id).toBe("u1");
+    expect(job?.said_at).toBe("2026-12-21T09:00:00.000Z");
+    expect(job?.where).toBe("delivery TK-AAAA1");
+  });
+});

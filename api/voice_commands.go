@@ -454,6 +454,30 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The recording first, in the business's own private storage (§14),
+	// cleaned of its tags: the command is made only once it is kept, with
+	// its place, so a command never stands without its recording, and an
+	// upload that fails leaves nothing here and the app still holding it
+	// (VF3 vf-store-first). A second upload of the same id meanwhile finds
+	// no command yet, stores its own copy, and lets it go when the first
+	// made the command.
+	var stored *media.File
+	if s.Media != nil {
+		f, err := s.Media.PutChatFile(r.Context(), p.TenantID, data)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		stored = &f
+	}
+	letGo := func() {
+		if stored == nil {
+			return
+		}
+		if derr := s.Media.Delete(context.WithoutCancel(r.Context()), p.TenantID, media.PrivateBucket, []string{stored.Path}); derr != nil {
+			s.Logger.Warn("voice: deleting a recording not kept", "err", derr)
+		}
+	}
 	// D13: on for the business. D14: within the person's day and the
 	// business's month, checked and kept at once (one at a time for a
 	// business); over either, the recording is still kept, to play and
@@ -461,6 +485,7 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 	// refused.
 	var set voiceSettings
 	var over string
+	errHere := errors.New("already here")
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var overToday int
 		var err error
@@ -480,16 +505,26 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 			q := voiceAgain(over)
 			ask = &q.ask
 		}
+		var path, ptype *string
+		if stored != nil {
+			path, ptype = &stored.Path, &stored.Type
+		}
 		tag, err := tx.Exec(r.Context(), `INSERT INTO voice_commands (id, tenant_id, user_id, channel, said_where, said_at, seconds, bytes, state, ask, chat_channel, chat_addr,
-				own_app, forwarded, over)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+				own_app, forwarded, over, audio_path, audio_type, audio_until)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+				CASE WHEN $16::text IS NULL THEN NULL ELSE now() + make_interval(days => $18) END)
 			ON CONFLICT (id) DO NOTHING`,
-			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), state, ask, chatChannel, chatAddr, ownApp, forwarded, over != "")
+			id, p.TenantID, p.UserID, channel, where, saidAt, seconds, len(data), state, ask, chatChannel, chatAddr, ownApp, forwarded, over != "",
+			path, ptype, set.KeepDays)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			// Another business's: nothing stored.
+			// Made meanwhile: by this person's own upload of it (the same
+			// answer), else another business's or person's (nothing kept).
+			if o, err := s.voiceIDOwnerTx(r.Context(), tx, p.TenantID, id); err == nil && o == p.UserID {
+				return errHere
+			}
 			return voiceIDTaken
 		}
 		if over != "" {
@@ -498,42 +533,23 @@ func (s *Server) voiceAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
-	if err != nil {
-		s.voiceFail(w, r, err)
-		return
-	}
-	key := voiceAudioKey{p.TenantID, id}
-	if over == "" {
-		s.voiceAudio.Store(key, voiceHeldAudio{data: data, mime: mime})
-	}
-	// The recording in the business's own private storage (§14), cleaned
-	// of its tags; held in memory too, for the reading. Not kept: the
-	// command goes too, and the app sends it again.
-	if s.Media != nil {
-		stored, err := s.Media.PutChatFile(r.Context(), p.TenantID, data)
-		if err == nil {
-			err = s.tx(r, func(tx pgx.Tx) error {
-				_, err := tx.Exec(r.Context(), `UPDATE voice_commands SET audio_path = $3, audio_type = $4, audio_until = now() + make_interval(days => $5)
-					WHERE tenant_id = $1 AND id = $2`, p.TenantID, id, stored.Path, stored.Type, set.KeepDays)
-				return err
-			})
-			if err != nil {
-				if derr := s.Media.Delete(context.WithoutCancel(r.Context()), p.TenantID, media.PrivateBucket, []string{stored.Path}); derr != nil {
-					s.Logger.Warn("voice: deleting a recording not kept", "err", derr)
-				}
-			}
-		}
+	if errors.Is(err, errHere) {
+		letGo()
+		got, err := s.voiceGet(r, id)
 		if err != nil {
-			s.voiceAudio.Delete(key)
-			if derr := s.tx(r, func(tx pgx.Tx) error {
-				_, err := tx.Exec(context.WithoutCancel(r.Context()), `DELETE FROM voice_commands WHERE tenant_id = $1 AND id = $2 AND state IN ('received', 'unsorted')`, p.TenantID, id)
-				return err
-			}); derr != nil {
-				s.Logger.Warn("voice: letting go a command whose recording was not kept", "err", derr)
-			}
 			s.fail(w, r, err)
 			return
 		}
+		writeJSON(w, http.StatusAccepted, got)
+		return
+	}
+	if err != nil {
+		letGo()
+		s.voiceFail(w, r, err)
+		return
+	}
+	if over == "" {
+		s.voiceAudio.Store(voiceAudioKey{p.TenantID, id}, voiceHeldAudio{data: data, mime: mime})
 	}
 	got, err := s.voiceGet(r, id)
 	if err != nil {
@@ -559,12 +575,21 @@ var (
 func (s *Server) voiceIDOwner(r *http.Request, id uuid.UUID) (uuid.UUID, error) {
 	var owner uuid.UUID
 	err := s.tx(r, func(tx pgx.Tx) error {
-		err := tx.QueryRow(r.Context(), `SELECT user_id FROM voice_commands WHERE tenant_id = $1 AND id = $2`, principalFrom(r.Context()).TenantID, id).Scan(&owner)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
+		var err error
+		owner, err = s.voiceIDOwnerTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id)
 		return err
 	})
+	return owner, err
+}
+
+// voiceIDOwnerTx is who said a command of this business (uuid.Nil: none
+// here; another business's is not seen).
+func (s *Server) voiceIDOwnerTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (uuid.UUID, error) {
+	var owner uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT user_id FROM voice_commands WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil
+	}
 	return owner, err
 }
 

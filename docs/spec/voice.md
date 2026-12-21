@@ -2387,3 +2387,9 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **A recording's length** is what a decoder plays: an M4A's sample tables, every link of a chained Ogg; a WebM whose clusters go back in time is refused. Every container is measured, and one that cannot be is refused.
 - **A voice note to Taskiem** (WhatsApp, Telegram, the app's and the web's Taskiem chat) counts in the person's day and the business's month, and is refused over either, said in words; Settings › Voice off still turns off voice commands only, the note then read as typed.
 - **A record made from a note** is not counted as a voice note.
+
+**VF3, nothing said is lost (21 December 2026).**
+- **The server** keeps a recording before it makes its command: a command never stands without its recording, and an upload that fails leaves the phone holding it.
+- **A recording Taskiem refuses for good** (too long, its length not readable) stays on the phone with the server's words, in Waiting to send, until the person lets it go; it is said at once, never deleted without a word.
+- **On the web**, a recording under way when the session ends is kept and sent once signed in again, and where it was said is where it started.
+- **On the phone**, nothing is recorded while the business is not known; recordings are sent in the order said, an answer by voice is kept on a 401 with Try again, a phone that cannot keep recordings says so on each, and score readings are never sent as voice commands.
