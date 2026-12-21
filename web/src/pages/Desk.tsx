@@ -31,7 +31,7 @@ function DeskScreen() {
   const orders = data ? toCallFirst(data.orders) : undefined;
   return (
     <div data-testid="desk-screen">
-      <nav className="tabs" aria-label="Orders on the desk">
+      <nav className="tabs desk-tabs" aria-label="Orders on the desk">
         {deskViews(!!data?.manages).map(([key, label]) => (
           <button key={key} type="button" className={view === key ? "active" : undefined} aria-pressed={view === key} onClick={() => setView(key)}>
             {label}

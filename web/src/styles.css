@@ -1273,6 +1273,11 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .desk-chat { margin-top: 28px; }
 .desk-chat summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .desk-forms h2 { font-size: 16px; margin: 0 0 4px; }
+/* The desk's seven lists wrap onto a second line on a phone rather than
+   scroll out of sight: each is a place to work, and none may hide. */
+@media (max-width: 860px) {
+  .tabs.desk-tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+}
 .gate-main { min-height: 100vh; background: var(--bg); padding: 16px; }
 .gate { max-width: 560px; margin: 0 auto; }
 .gate.standalone { padding-bottom: 32px; }
