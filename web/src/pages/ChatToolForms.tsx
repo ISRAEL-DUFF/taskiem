@@ -437,8 +437,6 @@ export function ProductForm({
         />
       </KitField>
       <CategoryField value={category} onChange={setCategory} />
-      <OptionsEditor value={options} onChange={setOptions} />
-      {optionsWrong && <p className="error-text">{optionsWrong}</p>}
       {chosen ? (
         <>
           <div className="tk-form-two">
@@ -574,6 +572,10 @@ export function ProductForm({
         on={shown}
         onChange={setShown}
       />
+      {/* Its choices to pick when ordering (shopping plan P7), after what it
+          costs and whether it shows, as the app has them. */}
+      <OptionsEditor value={options} onChange={setOptions} />
+      {optionsWrong && <p className="error-text">{optionsWrong}</p>}
       {chosen && (
         <p className="tk-share-note">
           <b>Saving posts a line in this chat</b> and updates the price for
