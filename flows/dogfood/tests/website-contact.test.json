@@ -1,0 +1,22 @@
+{
+  "schema": "wd-test/v1",
+  "workflow": "../website-contact.wd.json",
+  "cases": [
+    {
+      "name": "a message is kept, the team is told and the sender hears it arrived",
+      "trigger": {
+        "body": { "name": "Chidi Okafor", "phone": "+2348031234567", "about": "Pricing", "message": "Is there a plan for two shops?", "source": "/contact" },
+        "form": { "submission_id": "sub_3", "reference": "C-2001", "respondent": { "kind": "anonymous" } }
+      },
+      "mocks": { "save": { "output": { "inserted": 1 } }, "tell_team": { "output": { "people": 2 } }, "acknowledge": { "output": { "via": "whatsapp" } } },
+      "expect": {
+        "status": "completed",
+        "inputs": {
+          "save": { "table": "website_messages", "row": { "reference": "C-2001", "name": "Chidi Okafor", "phone": "+2348031234567", "email": "", "about": "Pricing", "message": "Is there a plan for two shops?", "source": "/contact", "status": "new" } },
+          "tell_team": { "title": "Pricing: message from taskiem.ng", "message": "Chidi Okafor (+2348031234567) wrote: Is there a plan for two shops? Ref C-2001." },
+          "acknowledge": { "phone": "+2348031234567", "message": "Hi Chidi Okafor, thank you for writing to Taskiem (ref C-2001). We will reply within a working day." }
+        }
+      }
+    }
+  ]
+}

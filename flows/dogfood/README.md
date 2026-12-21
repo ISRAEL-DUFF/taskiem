@@ -4,7 +4,7 @@ These are Phase 1 acceptance workflows required by gate G0. The group's products
 
 The third, Payrolla's salary disbursement, was retired by [decision 0044](../../docs/decisions/0044-rails-and-products.md): Payrolla pays its customers' staff itself, so Taskiem connects to it as a product rather than paying for it. Payroll in Taskiem is Payrolla's (22 November 2026: Taskiem's own Run payroll template, which had carried the old flow's cases, was deleted; [payrolla-api-requests](../../docs/integrations/payrolla-api-requests.md)).
 
-Both validate against `schemas/wd-v1.schema.json` and the semantic rules in `docs/contracts/wd-v1.md` (`taskiem validate flows/dogfood/*.wd.json`). Their behaviour is pinned by workflow tests in `tests/` ([format](../../docs/contracts/wd-test-v1.md)): run `taskiem test flows`.
+All four validate against `schemas/wd-v1.schema.json` and the semantic rules in `docs/contracts/wd-v1.md` (`taskiem validate flows/dogfood/*.wd.json`). Their behaviour is pinned by workflow tests in `tests/` ([format](../../docs/contracts/wd-test-v1.md)): run `taskiem test flows`.
 
 ## 1. iSpend credit exceptions — `ispend-credit-exceptions.wd.json`
 
@@ -31,3 +31,25 @@ Both validate against `schemas/wd-v1.schema.json` and the semantic rules in `doc
 **Open finding for Phase 1.** Termii SMS and Slack incoming webhooks have no idempotency key or status API, so both are `unsafe_write`: an unknown outcome parks the step in `needs_reconciliation` rather than retrying. That is right for money and wrong for alerts, where a duplicate is harmless but a missing alert is not. Recorded in `docs/contracts/action-classes.md`.
 
 **Assumptions to confirm.** On-call phone and Slack webhook held as tenant variables and secrets; Termii sender and channel.
+
+## 3. The website's waiting list — `website-waiting-list.wd.json`
+
+**Why this workflow.** taskiem.ng's waiting list runs on Taskiem's own [forms](../../docs/forms.md) (the founder, 21 December 2026: "It's our dog food"), so sign-ups land in Taskiem, not a third party.
+
+**Trigger.** A public form ("Join the Taskiem waiting list"), embedded on taskiem.ng's `/waitlist` page: name, WhatsApp number, email (optional), business name (optional), kind of business, where they are (optional), consent to be messaged, and a hidden `source` the website fills with the page it was opened from.
+
+**Expected behaviour.** Keep the sign-up in the `waiting_list` table (reference, name, phone, email, business, kind, city, source, status `waiting`); then, in parallel, tell the owners (`notify@1` `tell`) and tell the person they are on the list (`notify@1` `message`, which also offers them WhatsApp or Telegram updates on the thank-you page).
+
+**Must never happen.** A sign-up that is not in the table.
+
+**Setting it up.** In Taskiem's own organisation: make the `waiting_list` table with those columns, publish this workflow, and add `https://www.taskiem.ng` as a website that may embed it ([embed sites](../../docs/embed-sites.md); the file proof is served by the website build); the website build takes the form's `/embed/f/<id>` address ([website README](../../website/site/README.md)).
+
+## 4. The website's contact form — `website-contact.wd.json`
+
+**Trigger.** A public form ("Write to Taskiem"), embedded on taskiem.ng's Contact page: name, phone, email (optional), what it is about, the message, and the hidden `source`.
+
+**Expected behaviour.** Keep the message in the `website_messages` table (reference, name, phone, email, about, message, source, status `new`); then tell the owners, and tell the sender it arrived.
+
+**Must never happen.** A message nobody hears about.
+
+**Setting it up.** As the waiting list, with the `website_messages` table.

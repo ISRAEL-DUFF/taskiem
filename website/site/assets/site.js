@@ -60,3 +60,29 @@
     else el.classList.add("go");
   });
 })();
+
+(() => {
+  // Taskiem's own forms framed on the site (build.mjs embed): the frame's
+  // address gets the page the visitor came from as the form's hidden source
+  // (/waitlist?from=/pricing; only a plain path is passed on), the frame is
+  // fitted to the form's height, and the thank-you is brought into view.
+  // Only messages from the form's own host, from this frame, are heard.
+  const frames = Array.from(document.querySelectorAll("iframe.tform-frame[data-src]"));
+  if (!frames.length) return;
+  const from = new URLSearchParams(location.search).get("from") || "";
+  frames.forEach((f) => {
+    const source = /^\/[a-z0-9/-]{0,60}$/.test(from) ? from : f.dataset.source || location.pathname;
+    f.src = `${f.dataset.src}?source=${encodeURIComponent(source)}`;
+  });
+  addEventListener("message", (e) => {
+    const f = frames.find((x) => x.contentWindow === e.source && x.dataset.origin === e.origin);
+    const m = e.data;
+    if (!f || !m || typeof m !== "object") return;
+    if (m.type === "form:height" && Number.isFinite(m.height) && m.height > 0) f.style.height = `${Math.min(Math.ceil(m.height), 4000)}px`;
+    if (m.type === "form:submitted") {
+      f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      // A named event for Vercel Web Analytics, where the plan counts them.
+      if (typeof window.va === "function") window.va("event", { name: f.title === "Write to Taskiem" ? "Contact form sent" : "Joined the waiting list" });
+    }
+  });
+})();
