@@ -11,7 +11,7 @@
 // points the buttons at WhatsApp or the app, and writes dist/.
 import { readFile, writeFile, mkdir, rm, copyFile, readdir, mkdtemp } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -43,7 +43,7 @@ const tel = COMPANY.phone.replace(/[^0-9+]/g, "").replace(/^0/, "+234");
 const legalName = COMPANY.rc ? `${COMPANY.name} (${COMPANY.rc})` : COMPANY.name;
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
-// Taskiem's own forms, embedded from its form host (flows/dogfood/website-*.wd.json):
+// Taskiem's own forms (made in Taskiem's own business), embedded from its form host:
 // each is given as the form's https://<form host>/embed/f/<id> address, and
 // each is left off while empty (the contact page then keeps its email form,
 // and there is no /waitlist page).

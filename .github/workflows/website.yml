@@ -49,7 +49,7 @@ jobs:
           SITE_WHATSAPP: ${{ vars.SITE_WHATSAPP }}
           SITE_APP: ${{ vars.SITE_APP }}
           SITE_EMAIL: ${{ vars.SITE_EMAIL }}
-          # Taskiem's own forms on the site (flows/dogfood/website-*.wd.json):
+          # Taskiem's own forms on the site (made in Taskiem's own business):
           # each form's https://<form host>/embed/f/<id> address, and the
           # taskiem-site-verify= value(s) that prove the site may frame them.
           SITE_CONTACT_FORM: ${{ vars.SITE_CONTACT_FORM }}

@@ -69,9 +69,9 @@
   // Only messages from the form's own host, from this frame, are heard.
   const frames = Array.from(document.querySelectorAll("iframe.tform-frame[data-src]"));
   if (!frames.length) return;
-  const from = new URLSearchParams(location.search).get("from") || "";
+  const from = new window.URLSearchParams(window.location.search).get("from") || "";
   frames.forEach((f) => {
-    const source = /^\/[a-z0-9/-]{0,60}$/.test(from) ? from : f.dataset.source || location.pathname;
+    const source = /^\/[a-z0-9/-]{0,60}$/.test(from) ? from : f.dataset.source || window.location.pathname;
     f.src = `${f.dataset.src}?source=${encodeURIComponent(source)}`;
   });
   addEventListener("message", (e) => {

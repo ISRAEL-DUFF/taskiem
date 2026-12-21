@@ -31,8 +31,8 @@ Home, Schools, Pricing, Inventory, Security, Your records (`/tables`), Your page
 | Home: the logo strip | The connectors in `connectors/` that have a logo in `logos/` |
 | Every "Start free" and "Chat on WhatsApp" button | `--whatsapp` gives a `wa.me` link; otherwise `--app`'s sign-up; otherwise `/contact` |
 | Contact: the ways in, and where the form's message goes | `--whatsapp`, `--email`, `--app`; each left off while empty |
-| Contact: the form | `--contact-form`: Taskiem's own contact form (`flows/dogfood/website-contact.wd.json`), framed in place of the email form |
-| `/waitlist`, and where "Start free" goes | `--waitlist-form`: Taskiem's own waiting-list form (`flows/dogfood/website-waiting-list.wd.json`). While the app is not open (no `--app`), every "Start free" becomes **Join the waiting list** and leads to `/waitlist?from=<page>`; the page passes `from` to the form as its hidden `source`. Without it there is no `/waitlist` |
+| Contact: the form | `--contact-form`: Taskiem's own contact form, framed in place of the email form |
+| `/waitlist`, and where "Start free" goes | `--waitlist-form`: Taskiem's own waiting-list form. While the app is not open (no `--app`), every "Start free" becomes **Join the waiting list** and leads to `/waitlist?from=<page>`; the page passes `from` to the form as its hidden `source`. Without it there is no `/waitlist` |
 | `/.well-known/taskiem-site.txt` | `--site-verify`: the `taskiem-site-verify=` value(s), comma-separated, that prove the site may frame the forms ([embed sites](../../docs/embed-sites.md)) |
 | `/privacy` and `/delete-account` | Forwarded to the app when `--app` is given (Google Play keeps these addresses) |
 
@@ -49,7 +49,7 @@ The `website` workflow passes the repository's Actions variables `SITE_WHATSAPP`
 The contact form and the waiting list are Taskiem's own [forms](../../docs/forms.md) (the founder, 21 December 2026: our dog food), so every message and sign-up lands in Taskiem: the `website_messages` and `waiting_list` tables, with the owners told on WhatsApp. They are framed from the form host's `/embed/f/<id>` pages; `site.js` fits each frame to its form (`form:height`), listening only to the form host's own origin. To switch them on, in Taskiem's own organisation on the deployment with public pages:
 
 1. Make the tables `waiting_list` (reference, name, phone, email, business, kind, city, source, status) and `website_messages` (reference, name, phone, email, about, message, source, status).
-2. Publish `flows/dogfood/website-waiting-list.wd.json` and `website-contact.wd.json`; each form's address is on the Forms page.
+2. Make and publish the two forms in the dashboard (they live in Taskiem's own business, not in this repository); each form's embed address is on the Forms page.
 3. Add `https://www.taskiem.ng` (the address visitors are on: `taskiem.ng` redirects there) as a website that may embed them, with the **file** proof, and put its `taskiem-site-verify=` value in the `SITE_VERIFY` variable.
 4. Set `SITE_CONTACT_FORM` and `SITE_WAITLIST_FORM` to the forms' `/embed/f/<id>` addresses, publish the site, then **Check** the website in Taskiem.
 
