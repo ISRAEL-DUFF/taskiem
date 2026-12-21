@@ -40,3 +40,9 @@ Payrolla wants one sub-tenant per customer company, set up by an API call when t
 - A sub-tenant's later changes to an installed workflow are its own; a newer package version arrives as a draft beside them, merged by the sub-tenant's people.
 - Without email (`TASKIEM_SMTP_URL`, `TASKIEM_ALERT_FROM`, `TASKIEM_PUBLIC_URL`), invitations are recorded (`delivery: none`) but someone with no account cannot set one up.
 - Approvals under four-eyes in a fresh sub-tenant need a person in it, or a second person at the partner with their own key.
+
+## Amendment, 2026-12-21: unclaimed means never used
+
+"Unclaimed" was read as no password, no passkey and no membership. A person whose account began with their phone has none of those, yet the account is theirs: a number, a wallet, a PIN. A partner's invitation to their confirmed email sent the link, and whoever read the mailbox could make a passkey on the account and open the person's own side.
+
+An account is now unclaimed only when it also has no verified phone, no linked chat (WhatsApp, Telegram, Slack), no money space, PIN or pay key, no confirmed authenticator in any business, and has never been signed in to (migration 01611; `taskiem_auth_unclaimed`). Sessions are removed after they end, so that an account was ever signed in to is kept in `user_signed_in`, written when a session is made. Anyone else is sent the ordinary invitation: they sign in themselves and accept. A link sent before the account was used stops working once it is, so the accept route never renames or adds a passkey to an account in use. Unused links to accounts that were someone's after all were removed by the migration.

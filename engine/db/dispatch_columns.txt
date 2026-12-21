@@ -1944,3 +1944,5 @@ tenant_channel_settings.voice_notes
 voice_answers_heard.heard_at
 voice_answers_heard.seconds
 voice_answers_heard.tenant_id
+user_signed_in.first_at
+user_signed_in.user_id

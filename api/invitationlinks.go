@@ -190,7 +190,10 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		// A member now: the passkey and the name are theirs to set.
+		// A member now: the passkey and the name are theirs to set. The
+		// link was used above only because nobody has ever signed in to
+		// the account or left any mark on it (taskiem_auth_unclaimed,
+		// asked in this transaction), so no person in use is renamed.
 		if name != "" {
 			if _, err := tx.Exec(ctx, `UPDATE users SET name = $2 WHERE id = $1`, user, name); err != nil {
 				return err
