@@ -27,6 +27,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/lru"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -823,9 +824,15 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 		// whatever its policy asks: the money guard counts no other vote
 		// (moneyguard.go). A managed workflow's is as Taskiem wrote it.
 		if stepUpRank(p.StepUp) < stepUpRank(StepUpPasskey) && s.Registry != nil {
-			if lk, err := s.Registry.For(ctx, tenant.String()); err != nil {
+			lk, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
+			if err != nil {
 				return nil, err
-			} else if _, id := history.SplitInstance(ev.StepID); gatesMoney(def, lk, id) {
+			}
+			sc, err := MoneyScope(ctx, tx, tenant, run.env)
+			if err != nil {
+				return nil, err
+			}
+			if _, id := history.SplitInstance(ev.StepID); gatesMoney(def, moneyout.In(lk, sc), id) {
 				managed, err := managedRun(ctx, tx, run.workflowID, run.version)
 				if err != nil {
 					return nil, err

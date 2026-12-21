@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -63,28 +65,116 @@ func managedAsksPasskey(ctx context.Context, tx pgx.Tx, wf uuid.UUID, version in
 	return ok, err
 }
 
+// MoneyScope reads what the rule for steps that reach outside
+// (moneyout.Classify) needs of a business: the connectors its owner marked
+// as moving no money, and its allow-list of outside hosts in env (every
+// environment's when env is "", for a version not yet deployed anywhere).
+func MoneyScope(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, env string) (moneyout.Scope, error) {
+	sc := moneyout.Scope{NoMoney: map[string]string{}, EgressKnown: true}
+	rows, err := tx.Query(ctx, `SELECT connector, digest FROM connector_no_money WHERE tenant_id = $1`, tenant)
+	if err != nil {
+		return sc, err
+	}
+	var id, digest string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &digest}, func() error {
+		sc.NoMoney[id] = digest
+		return nil
+	}); err != nil {
+		return sc, err
+	}
+	hosts, err := tx.Query(ctx, `SELECT DISTINCT host FROM egress_rules WHERE tenant_id = $1 AND ($2 = '' OR environment = $2) ORDER BY host`, tenant, env)
+	if err != nil {
+		return sc, err
+	}
+	sc.Egress, err = pgx.CollectRows(hosts, pgx.RowTo[string])
+	return sc, err
+}
+
+// sentNow is what the run knows of the step p is about to send, for the
+// rule: the connector version the run holds and its action, or an http
+// step's address as decide worked it out. An address read from a secret
+// is not known until it is sent (doHTTP looks again).
+func sentNow(p *plan) *moneyout.Sent {
+	if p.conn != nil {
+		return &moneyout.Sent{Manifest: p.conn.Manifest, Action: p.action}
+	}
+	if p.stepType != "http" {
+		return nil
+	}
+	in, _ := p.sched.Input.(map[string]any)
+	url, _ := in["url"].(string)
+	return &moneyout.Sent{URL: url, URLHidden: slices.Contains(secretPlaces(p), "/url")}
+}
+
 // moneyGuard is why the step p is about to send may not be sent, or "".
+// It sets p.tier, and p.held when the refusal waits on an address the run
+// does not know yet.
 func (w *Worker) moneyGuard(ctx context.Context, tx pgx.Tx, p *plan, def *wd.Definition, wf uuid.UUID, version int) (string, error) {
-	if p.conn == nil || !moneyout.Action(p.conn.Manifest, p.action) {
+	if p.step == nil && p.conn == nil {
 		return "", nil
 	}
+	sc, err := MoneyScope(ctx, tx, p.c.tenant, p.env)
+	if err != nil {
+		return "", err
+	}
+	st := p.step
+	if st == nil {
+		st = &wd.Step{Type: "connector"}
+	}
+	sent := sentNow(p)
+	p.tier = moneyout.Classify(st, moneyout.In(emptyLookup{}, sc), sent)
+	if p.tier == moneyout.None {
+		return "", nil
+	}
+	// A workflow Taskiem keeps is as Taskiem wrote it.
 	managed, err := managedRun(ctx, tx, wf, version)
 	if err != nil || managed {
+		p.cleared = managed
 		return "", err
 	}
-	var platform bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = $1 AND connector = $2 AND status = 'active'
-		AND ($3 = '' OR name = $3) AND platform IS NOT NULL)`, p.env, p.conn.Manifest.ID, p.sched.Connection).Scan(&platform); err != nil {
+	if p.tier != moneyout.Money {
+		return "", nil
+	}
+	why, err := w.unapproved(ctx, tx, p, def)
+	if err != nil {
 		return "", err
 	}
-	if platform {
-		return "This step pays from your Taskiem wallet, and only Taskiem's own workflows do that (Pay, Bills, Withdraw): nothing was sent.", nil
+	if why == "" {
+		p.cleared = true
+		return "", nil
+	}
+	if sent != nil && sent.URLHidden {
+		// Whether the address is a payment provider's is known only once
+		// its secret is read: the refusal waits for that (doHTTP).
+		p.held = why
+		return "", nil
+	}
+	return why, nil
+}
+
+// unapproved is why a step that sends money out was not approved to, or "".
+func (w *Worker) unapproved(ctx context.Context, tx pgx.Tx, p *plan, def *wd.Definition) (string, error) {
+	if p.conn != nil {
+		var platform bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = $1 AND connector = $2 AND status = 'active'
+			AND ($3 = '' OR name = $3) AND platform IS NOT NULL)`, p.env, p.conn.Manifest.ID, p.sched.Connection).Scan(&platform); err != nil {
+			return "", err
+		}
+		if platform {
+			return "This step pays from your Taskiem wallet, and only Taskiem's own workflows do that (Pay, Bills, Withdraw): nothing was sent.", nil
+		}
+	}
+	what := "This step sends money out"
+	if p.conn == nil {
+		what = "This step sends one of your keys to a payment provider, which can be a payment,"
+	} else if !moneyout.Action(p.conn.Manifest, p.action) {
+		what = "This step writes through a connector Taskiem did not make, which can be a payment,"
 	}
 	facts := w.moneyFacts(p)
 	prefix, id := history.SplitInstance(p.c.step)
 	behind := moneyout.Behind(def, id)
 	if len(behind) == 0 {
-		return "This step sends money out and no approval comes before it: a payment needs an approval, with a passkey, by the owner or someone who may pay that much. Nothing was sent.", nil
+		return what + " and no approval comes before it: a payment needs an approval, with a passkey, by the owner or someone who may pay that much. Nothing was sent.", nil
 	}
 	why := ""
 	for _, approval := range behind {
@@ -102,8 +192,17 @@ func (w *Worker) moneyGuard(ctx context.Context, tx pgx.Tx, p *plan, def *wd.Def
 	return why + " Nothing was sent.", nil
 }
 
+// emptyLookup finds no connector: the worker hands the rule the version
+// the run holds (moneyout.Sent) instead of looking one up.
+type emptyLookup struct{}
+
+func (emptyLookup) Get(string) (*connector.Connector, bool) { return nil, false }
+func (emptyLookup) List() []*connector.Connector            { return nil }
+func (emptyLookup) Pins() map[string]string                 { return nil }
+
 // moneyFacts are what the step sends: its capability's input when it
-// stands for one, else the action's own input.
+// stands for one, else the action's own input. For an http step, its
+// request, less the places that read a secret: no approver is shown a key.
 func (w *Worker) moneyFacts(p *plan) moneyout.Facts {
 	if p.sched.Capability != nil && p.step != nil && p.step.Capability != nil {
 		resolved, _ := p.sched.Capability.Input.(map[string]any)
@@ -113,8 +212,20 @@ func (w *Worker) moneyFacts(p *plan) moneyout.Facts {
 	var authored map[string]any
 	if p.step != nil {
 		authored = p.step.Input
-		if strings.HasPrefix(p.c.step, history.CompensationPrefix) && p.step.Compensate != nil {
+		switch {
+		case strings.HasPrefix(p.c.step, history.CompensationPrefix) && p.step.Compensate != nil:
 			authored = p.step.Compensate.Input
+		case p.stepType == "http" && p.step.HTTP != nil:
+			authored = moneyout.HTTPAuthored(p.step.HTTP)
+			var sent any = maps.Clone(resolved)
+			for _, at := range secretPlaces(p) {
+				if v, err := expr.SetAt(sent, at, nil); err == nil {
+					sent = v
+				}
+			}
+			resolved, _ = sent.(map[string]any)
+			// How it is sent is not what is sent.
+			delete(resolved, "class")
 		}
 	}
 	return moneyout.FactsOf("", authored, resolved)

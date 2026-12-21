@@ -12,8 +12,23 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
+	"github.com/israel-duff/taskiem/engine/moneyout"
 )
+
+// payingUncleared is why an http step about to call host may not, or "":
+// the step sends a credential outward, the host is a payment provider's,
+// and the money guard did not clear the step to pay.
+func (w *Worker) payingUncleared(p *plan, host string) string {
+	if p.tier == moneyout.None || p.cleared || !moneyout.PaymentHost(host) {
+		return ""
+	}
+	if p.held != "" {
+		return p.held
+	}
+	return "This step sends one of your keys to a payment provider, which can be a payment, and it was not approved as one. Nothing was sent."
+}
 
 // maxHTTPBody bounds a response kept as step output (spec 4.9: 256 KB inline).
 const maxHTTPBody = 256 << 10
@@ -58,9 +73,29 @@ func (w *Worker) doHTTP(ctx context.Context, p *plan, in any) (any, error) {
 	if strings.HasPrefix(p.field, "header:") && p.key != "" {
 		req.Header.Set(strings.TrimPrefix(p.field, "header:"), p.key)
 	}
+	// The address as it is called, with every expression and secret worked
+	// out: a request that writes with one of the business's keys to a
+	// payment provider is sent only when the money guard cleared it
+	// (moneyguard.go). The same holds for a host it is redirected to.
+	if why := w.payingUncleared(p, u.Hostname()); why != "" {
+		return nil, fmt.Errorf("%s: %w", why, effects.ErrFatal)
+	}
 	hc, err := w.client(ctx, p, w.CallTimeout)
 	if err != nil {
 		return nil, err
+	}
+	if next := hc.CheckRedirect; p.tier != moneyout.None && !p.cleared {
+		guarded := *hc
+		guarded.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if moneyout.PaymentHost(req.URL.Hostname()) {
+				return fmt.Errorf("%w: the request was sent on to a payment provider (%s), and a step that pays needs an approval: %w", egress.ErrDenied, req.URL.Hostname(), effects.ErrFatal)
+			}
+			if next != nil {
+				return next(req, via)
+			}
+			return nil
+		}
+		hc = &guarded
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

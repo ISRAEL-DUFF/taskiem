@@ -34,6 +34,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -513,6 +514,14 @@ type plan struct {
 	owes bool
 	// resend: the key in force was already sent by an earlier attempt.
 	resend bool
+
+	// tier is how the step reaches outside with what the business holds
+	// (moneyguard.go). cleared: it sends money out and may (a workflow
+	// Taskiem keeps, or an approval given). held is why it may not, kept
+	// until an address read from a secret is known (doHTTP).
+	tier    moneyout.Tier
+	cleared bool
+	held    string
 }
 
 // execute runs one claimed task: prepare (and record intent), call, record
@@ -827,16 +836,18 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 		// A step that sends money out is sent only from a workflow Taskiem
 		// keeps, or behind an approval given with a passkey by someone who
 		// may pay it (moneyguard.go). Checked before the intent: a step
-		// with one recorded passed it then.
-		if len(intents) == 0 {
-			why, err := w.moneyGuard(ctx, tx, p, def, wfID, version)
-			if err != nil {
-				return err
-			}
-			if why != "" {
+		// with one recorded passed it then, and is not failed here as if
+		// nothing had left.
+		why, err := w.moneyGuard(ctx, tx, p, def, wfID, version)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			if len(intents) == 0 {
 				p.mode = modeDone
 				return w.recordFailure(ctx, tx, p, "fatal", why)
 			}
+			p.cleared = true
 		}
 		if !p.class.IsWrite() {
 			return takeRate(ctx, tx, p)
