@@ -128,6 +128,9 @@ export function DeskProfitPage() {
   );
 }
 
+/** The rule that is not one person's: it is for every sales person without their own. */
+const ALL_SALES = "All sales people";
+
 interface CommissionView {
   rules: CommissionRule[];
   people: { id: string; name: string }[];
@@ -137,7 +140,7 @@ function Commission({ onSet }: { onSet: () => void }) {
   const view = useLoad(() => get<CommissionView>("/v1/desk/commission"), []);
   const [changing, setChanging] = useState(false);
   const data = view.data;
-  const who = (r: CommissionRule) => (r.user_id === null ? "Everyone" : (data?.people.find((x) => x.id === r.user_id)?.name ?? "Someone who has left"));
+  const who = (r: CommissionRule) => (r.user_id === null ? ALL_SALES : (data?.people.find((x) => x.id === r.user_id)?.name ?? "Someone who has left"));
   return (
     <section aria-labelledby="profit-commission-h" className="desk-forms">
       <h2 id="profit-commission-h">What sales people earn</h2>
@@ -187,13 +190,15 @@ function CommissionForm({ view, onClose, onDone }: { view: CommissionView; onClo
   const problems = Object.entries(drafts).map(([id, d]) => [id, d.kind === "none" || d.raw.trim() === "" ? "" : ruleValue(d.kind, d.raw).problem] as [string, string]);
   const missing = Object.values(drafts).some((d) => d.kind !== "none" && d.raw.trim() === "");
   const bad = missing || problems.some(([, p]) => p !== "");
-  const one = (id: string, label: string, none: string) => {
+  // The rule for all sales people is asked of "each sales person"; a
+  // person's own, of them by name.
+  const one = (id: string, label: string, none: string, whom = label) => {
     const d = drafts[id] ?? NO_RULE;
     const problem = problems.find(([x]) => x === id)?.[1];
     return (
       <fieldset key={id} className="profit-rule">
         <legend>{label}</legend>
-        <Field label={`How ${label} earns`}>
+        <Field label={`How ${whom} earns`}>
           <select value={d.kind} onChange={(e) => set(id, { kind: e.target.value as RuleDraft["kind"] })}>
             <option value="none">{none}</option>
             <option value="amount">An amount for each order</option>
@@ -201,7 +206,7 @@ function CommissionForm({ view, onClose, onDone }: { view: CommissionView; onClo
           </select>
         </Field>
         {d.kind !== "none" && (
-          <Field label={d.kind === "amount" ? `Amount for ${label} (₦)` : `Percent for ${label}`} hint={problem || undefined}>
+          <Field label={d.kind === "amount" ? `Amount for ${whom} (₦)` : `Percent for ${whom}`} hint={problem || undefined}>
             <input type="text" inputMode="decimal" value={d.raw} onChange={(e) => set(id, { raw: e.target.value })} required />
           </Field>
         )}
@@ -210,7 +215,7 @@ function CommissionForm({ view, onClose, onDone }: { view: CommissionView; onClo
   };
   return (
     <Modal title="What sales people earn" onClose={onClose}>
-      <p>For each order delivered and paid for. A person's own rule is used in place of everyone's.</p>
+      <p>For each order delivered and paid for. A person's own rule is used in place of the one for all sales people.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -223,8 +228,8 @@ function CommissionForm({ view, onClose, onDone }: { view: CommissionView; onClo
           }, "Saved.");
         }}
       >
-        {one("", "everyone", "Nothing")}
-        {view.people.map((x) => one(x.id, x.name, "As everyone"))}
+        {one("", ALL_SALES, "Nothing", "each sales person")}
+        {view.people.map((x) => one(x.id, x.name, "The same as all sales people"))}
         <ErrorBox error={act.error} />
         <div className="row-actions">
           <button type="button" onClick={onClose}>

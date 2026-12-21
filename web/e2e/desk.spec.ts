@@ -173,14 +173,14 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(page.getByTestId("profit-total")).toContainText("Lost");
   await page.getByRole("button", { name: "Change what they earn" }).click();
   const earn = page.getByRole("dialog", { name: "What sales people earn" });
-  await earn.getByLabel("How everyone earns").selectOption("percent");
-  await earn.getByLabel("Percent for everyone").fill("101");
+  await earn.getByLabel("How each sales person earns").selectOption("percent");
+  await earn.getByLabel("Percent for each sales person").fill("101");
   await expect(earn.getByText("A percent is 100 at most.")).toBeVisible();
   await expect(earn.getByRole("button", { name: "Save" })).toBeDisabled();
-  await earn.getByLabel("Percent for everyone").fill("5");
+  await earn.getByLabel("Percent for each sales person").fill("5");
   await check(page, "setting what sales people earn");
   await earn.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByTestId("profit-rule")).toContainText("Everyone");
+  await expect(page.getByTestId("profit-rule")).toContainText("All sales people");
   await expect(page.getByTestId("profit-rule")).toContainText("5% of what the buyer paid");
   // With orders (the test server takes none in, so the figures are stood in).
   const figures = (over: object) => ({ orders: 0, confirmed: 0, delivered: 0, sales_kobo: 0, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, ...over });

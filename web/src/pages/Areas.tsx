@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, put } from "../api";
 import { useAuth } from "../auth";
-import { AREA_NAMES, neededBy, offWords, type AreaKey, type AreaRow } from "../lib/areas";
+import { AREA_NAMES, alsoOnWords, neededBy, needsWords, offWords, type AreaKey, type AreaRow } from "../lib/areas";
 import { toast } from "../toast";
 import { ErrorBox, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 
@@ -47,7 +47,7 @@ export function Areas() {
     // What else came on with it, because it needs it.
     const asked = Object.keys(change);
     const also = out.areas.filter((r) => r.enabled && !before.has(r.area) && !asked.includes(r.area)).map((r) => r.name);
-    if (also.length > 0) toast(`${also.join(" and ")} turned on too, because ${asked.map((a) => AREA_NAMES[a as AreaKey]).join(" and ")} needs it.`);
+    if (also.length > 0) toast(alsoOnWords(also, asked.map((a) => AREA_NAMES[a as AreaKey])));
     else toast("Saved");
   }
 
@@ -67,7 +67,7 @@ export function Areas() {
         <Items label="Parts of Taskiem">
           {rows.map((r) => {
             const needs = neededBy(rows, r.area);
-            const lock = needs.length > 0 ? `${needs.map((n) => n.name).join(" and ")} needs it.` : "";
+            const lock = needsWords(needs.map((n) => n.name));
             return (
               <Row
                 key={r.area}
