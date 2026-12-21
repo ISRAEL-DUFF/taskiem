@@ -70,6 +70,17 @@ export interface OrderLine {
   /** The package the line is (part of), from a form that sells: how many it is and its price. */
   package_qty?: number;
   package_kobo?: number;
+  /** The choices it took (a size, extras; shopping plan P7). */
+  options?: { name: string; choice: string; price_kobo?: number }[];
+  /** The buyer's few words on it ("no pepper"). */
+  note?: string;
+}
+
+/** A line's choices and the buyer's note, as the order shows them under
+ * its name: "Large, Plantain · Note: no pepper"; "" for neither. */
+export function lineExtras(l: OrderLine): string {
+  const choices = (l.options ?? []).map((o) => o.choice).filter(Boolean).join(", ");
+  return [choices, l.note ? `Note: ${l.note}` : ""].filter(Boolean).join(" · ");
 }
 
 export type OrderStatus =
@@ -318,6 +329,9 @@ export interface ActionForm {
   notice: string;
   /** What the Desk set on the form, kept as it is when the form is saved here. */
   more: Pick<ActionOptions, "extra" | "codes" | "commitment_kobo">;
+  /** The options this editor does not change (a hire's deposit and late
+   * fee), sent back as they came. */
+  kept: Record<string, unknown>;
 }
 
 export function actionForm(a: StorefrontAction): ActionForm {
@@ -338,6 +352,7 @@ export function actionForm(a: StorefrontAction): ActionForm {
     keepDeposit: a.options.cancel_refund === "keep_deposit",
     notice: a.options.notice ?? "",
     more: { extra: a.options.extra, codes: a.options.codes, commitment_kobo: a.options.commitment_kobo },
+    kept: { ...(a.options as Record<string, unknown>) },
   };
 }
 
@@ -373,6 +388,30 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
       options,
     };
   }
+  if (kind === "hire") {
+    // A hire's pickup or delivery, its note and areas (shopping plan F6);
+    // its deposit and late fee are kept as they were.
+    const rest: Record<string, unknown> = { ...f.kept };
+    for (const k of ["pickup", "delivery", "delivery_note", "zones"]) Reflect.deleteProperty(rest, k);
+    const options: ActionOptions = { ...rest } as ActionOptions;
+    if (f.pickup) options.pickup = true;
+    if (f.delivery) options.delivery = true;
+    const note = f.deliveryNote.trim();
+    if (f.delivery && note) options.delivery_note = note;
+    const zones = zoneList(f.zones);
+    if (f.delivery && zones.length > 0) options.zones = zones;
+    return { enabled: f.enabled, label: f.label.trim(), payment: "after_accept", options };
+  }
+  // A space, tickets, a class or a quote: this editor changes its name and
+  // whether it is on, nothing else, so its payment and options (a deposit,
+  // a connection) go back as they came, never emptied.
+  if (kind === "space" || kind === "tickets" || kind === "class" || kind === "quote")
+    return {
+      enabled: f.enabled,
+      label: f.label.trim(),
+      payment: f.payment,
+      options: { ...f.kept } as ActionOptions,
+    };
   if (kind !== "order")
     return {
       enabled: f.enabled,
@@ -417,14 +456,12 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
 export function actionProblem(kind: FormKind, f: ActionForm): string | null {
   if (f.label.trim().length > ACTION_LIMITS.label)
     return `The button's label is at most ${ACTION_LIMITS.label} characters.`;
-  if (
-    kind === "order" &&
-    f.deliveryNote.trim().length > ACTION_LIMITS.delivery_note
-  )
+  const gets = kind === "order" || kind === "hire";
+  if (gets && f.deliveryNote.trim().length > ACTION_LIMITS.delivery_note)
     return `The delivery note is at most ${ACTION_LIMITS.delivery_note} characters.`;
-  if (kind === "order" && f.enabled && !f.pickup && !f.delivery)
+  if (gets && f.enabled && !f.pickup && !f.delivery)
     return "Choose pickup, delivery or both.";
-  if (kind === "order" && f.delivery) {
+  if (gets && f.delivery) {
     const z = zoneProblem(f.zones);
     if (z) return z;
   }

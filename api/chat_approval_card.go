@@ -240,7 +240,7 @@ func approvalOrderOf(o storefront.Order, reveal bool) *TaskiemApprovalOrder {
 		if kobo == 0 {
 			kobo = l.PriceKobo * int64(l.Quantity)
 		}
-		out.Lines = append(out.Lines, TaskiemOrderLine{Name: l.LineName(), Quantity: l.Quantity, Unit: l.Unit, LineKobo: kobo})
+		out.Lines = append(out.Lines, TaskiemOrderLine{Name: l.LineWords(), Quantity: l.Quantity, Unit: l.Unit, LineKobo: kobo})
 	}
 	return out
 }

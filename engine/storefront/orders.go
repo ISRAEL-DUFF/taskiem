@@ -525,8 +525,21 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	var ids []string
 	if sub.Booking != nil {
 		ids = []string{sub.Booking.ServiceID}
+		if len(sub.Booking.Parts) > 0 {
+			ids = nil
+			for _, part := range sub.Booking.Parts {
+				ids = append(ids, part.ServiceID)
+			}
+		}
 	}
+	// A line from one of the shop's Food or Shop fronts is priced from
+	// that front's list (shopping plan P6c).
+	fronts := map[string][]string{}
 	for _, l := range sub.Basket {
+		if l.Front != "" {
+			fronts[l.Front] = append(fronts[l.Front], l.ID)
+			continue
+		}
 		ids = append(ids, l.ID)
 	}
 	from := Source{Services: sub.Booking != nil}
@@ -547,6 +560,22 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 		}
 	}
 	live, err := o.Live.Items(ctx, x.tenant, from, ids)
+	for front, fids := range fronts {
+		if err != nil {
+			break
+		}
+		var src Source
+		var ok bool
+		if src, ok, err = o.frontSource(ctx, x, front); err != nil || !ok {
+			continue // no such front any more: its lines are gone
+		}
+		var got map[string]Item
+		if got, err = o.Live.Items(ctx, x.tenant, src, fids); err == nil {
+			for id, it := range got {
+				live[Line{Front: front, ID: id}.Key()] = it
+			}
+		}
+	}
 	var pf PackagesField
 	var only []string
 	if err == nil {
@@ -572,12 +601,81 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	// lost is: the form never offered it.
 	for id, it := range live {
 		// The form's extra is offered beside its basket, not in it.
-		if !OnForm(it, only) && (pf.Extra == nil || pf.Extra.Item != id) {
+		if !strings.Contains(id, FrontSep) && !OnForm(it, only) && (pf.Extra == nil || pf.Extra.Item != id) {
 			delete(live, id)
 		}
 	}
 	pc, changed := reprice(sub, live, opts, pf)
 	return pc, changed, "", nil
+}
+
+// JointFronts are the fronts whose items go in the shop's one order
+// (shopping plan P6c): the Food and Shop fronts that sell from a bag of
+// every row, while the home page's order form is open and does too.
+func (m Model) JointFronts() []PublicFront {
+	act, ok := orderAction(m.Home().Actions)
+	if !ok || !Joinable(act) {
+		return nil
+	}
+	var out []PublicFront
+	for _, f := range m.Fronts {
+		if f.Slug == "" || (f.Kind != "food" && f.Kind != "shop") {
+			continue
+		}
+		if a, ok := orderAction(f.Actions); ok && Joinable(a) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func orderAction(list []PublicAction) (PublicAction, bool) {
+	for _, a := range list {
+		if a.Ref() == "order" {
+			return a, true
+		}
+	}
+	return PublicAction{}, false
+}
+
+// Joinable reports whether an order form sells from a bag of every row
+// of its list: not one product, packages or chosen rows alone.
+func Joinable(act PublicAction) bool {
+	form := EffectiveForm(act.Form, act.Kind)
+	return HasWidget(form, "basket") && !HasWidget(form, "packages") && BasketItems(form) == nil && OneItem(form) == ""
+}
+
+// frontSource is where a Food or Shop front's list is read from, by the
+// front's address on the submission's storefront; ok is false when there
+// is no such front, enabled, of those kinds, or when its items no longer
+// go in the shop's one order as published (its order form turned off,
+// or no longer a bag of every row): its lines are then gone.
+func (o *Orders) frontSource(ctx context.Context, x inboxRow, front string) (Source, bool, error) {
+	var raw []byte
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) error {
+		m, err := PublishedModel(ctx, tx, x.tenant)
+		if errors.Is(err, ErrNotFound) {
+			return pgx.ErrNoRows
+		}
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(m.JointFronts(), func(f PublicFront) bool { return f.Slug == front }) {
+			return pgx.ErrNoRows
+		}
+		return tx.QueryRow(ctx, `SELECT b.config FROM storefront_fronts f JOIN storefront_blocks b ON b.front_id = f.id AND b.kind = 'list'
+			WHERE f.storefront_id = $1 AND f.slug = $2 AND f.slug <> '' AND f.enabled AND f.kind IN ('food', 'shop') ORDER BY b.position LIMIT 1`, x.storefront, front).Scan(&raw)
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Source{}, false, nil
+	case err != nil:
+		return Source{}, false, err
+	}
+	// A list that names no table reads as no front: its lines are gone.
+	var lc ListConfig
+	_ = json.Unmarshal(raw, &lc)
+	return Source{Table: lc.Table, Columns: lc.Columns}, lc.Table != nil, nil
 }
 
 // publishedForm reads the action a submission was sent to as the
@@ -792,6 +890,19 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	}
 	if h != nil {
 		serviceID, serviceName = &h.ItemID, &h.Item
+		// An order of several items is named by them all (shopping plan
+		// P6b); the first is its item.
+		if len(h.Lines) > 1 {
+			names := make([]string, len(h.Lines))
+			for i, l := range h.Lines {
+				names[i] = l.Item
+			}
+			all := strings.Join(names, ", ")
+			if r := []rune(all); len(r) > 200 {
+				all = string(r[:199]) + "…"
+			}
+			serviceName = &all
+		}
 		// A ticket or a place has its event's or class's start, and no end.
 		if !h.From.IsZero() {
 			starts = &h.From
@@ -942,9 +1053,12 @@ func keepHold(ctx context.Context, tx pgx.Tx, tenant, storefront uuid.UUID, refe
 	if err := tx.QueryRow(ctx, `SELECT taskiem_storefront_slot_free($1, $2, $3, $4, $5, $6)`, storefront, reference, b.ServiceID, b.Start, b.Until, b.Capacity).Scan(&free); err != nil || !free {
 		return false, err
 	}
+	// The lapsed hold goes, and the slot is held again.
+	if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, reference); err != nil {
+		return false, err
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO storefront_claims (reference, storefront_id, tenant_id, item_id, starts_at, until_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (reference) DO UPDATE SET starts_at = EXCLUDED.starts_at, until_at = EXCLUDED.until_at, expires_at = EXCLUDED.expires_at`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		reference, storefront, tenant, b.ServiceID, b.Start, b.Until, expires)
 	return err == nil, err
 }
@@ -1202,9 +1316,18 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 			if q, ok := v["qty"].(int); ok && q > 1 {
 				body["summary"] = fmt.Sprintf("%d × %s, %s", q, ord.ServiceName, w)
 			}
+			// Several items (shopping plan P6b): each with how many.
+			if items, ok := v["items"].([]map[string]any); ok && len(items) > 1 {
+				body["summary"] = heldSummary(items) + ", " + w
+			}
 		}
 	}
 	dedup := ord.ID.String()
+	// A hire or a space moved by its customer starts a new run, as a
+	// booking moved does (shopping plan P6d).
+	if (ord.Kind == "hire" || ord.Kind == "space") && ord.Version > 0 {
+		dedup += fmt.Sprintf(":%d", ord.Version)
+	}
 	if ord.Kind == "booking" {
 		body["booking"] = o.bookingBody(ord, autoConfirm)
 		body["summary"] = ord.ServiceName + ", " + When(*ord.StartsAt)
@@ -1260,7 +1383,7 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 func Summary(lines []Line) string {
 	parts := make([]string, len(lines))
 	for i, l := range lines {
-		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineName())
+		parts[i] = fmt.Sprintf("%d × %s", l.Quantity, l.LineWords())
 	}
 	return strings.Join(parts, ", ")
 }

@@ -517,7 +517,14 @@ function ShopItemView({
     setSize((it.sizes ?? []).find((z) => z.available)?.id ?? "");
     setN(first());
     setAdded("");
-  }, [it]);
+    // Another item, not the same one drawn again: adding to the bag draws
+    // it again, and what was added must stay said.
+  }, [it.id]);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(""), 4000);
+    return () => clearTimeout(t);
+  }, [added]);
   // A supplier's product sold in sizes: how many of each, typed in its grid.
   const grid = shop.open ? trade?.sizes(it, qty, onSet) : undefined;
   const z = sizes.find((x) => x.id === size);
@@ -625,16 +632,18 @@ function ShopItemView({
               </ul>
             </>
           )}
-          {added && (
-            <p className="shop-added" role="status">
-              {added}.{" "}
-              <button type="button" className="link-button" onClick={onBag}>
-                View bag
-              </button>
-            </p>
-          )}
         </div>
       </div>
+      {/* What was added, said over the button that added it (W1, W2), with
+          the way to the bag; it goes after a few seconds. */}
+      {added && (
+        <p className="toast shop-toast" role="status">
+          <span className="toast-text">{added}</span>
+          <button type="button" className="toast-action" onClick={onBag}>
+            View bag
+          </button>
+        </p>
+      )}
       <footer className="shop-foot">
         {!shop.open ? (
           <p className="hint">{shop.closed || `${business} is not taking orders right now. Ask them in the chat.`}</p>

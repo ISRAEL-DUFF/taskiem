@@ -55,14 +55,34 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 	var pc PriceChange
 	changed := false
 	if sub.Booking != nil {
-		it, ok := live[sub.Booking.ServiceID]
-		if !ok || !it.Available {
-			pc.Gone = []string{sub.Booking.ServiceName}
-			return pc, true
+		// A visit's services are priced together; one gone, the visit
+		// cannot go ahead (shopping plan F17).
+		parts := sub.Booking.Parts
+		if len(parts) == 0 {
+			parts = []BookedPart{{ServiceID: sub.Booking.ServiceID, ServiceName: sub.Booking.ServiceName}}
 		}
 		pc.TotalKobo = 0
-		if it.PriceKobo != nil {
-			pc.TotalKobo = *it.PriceKobo
+		for _, part := range parts {
+			it, ok := live[part.ServiceID]
+			if !ok || !it.Available {
+				pc.Gone = append(pc.Gone, part.ServiceName)
+				continue
+			}
+			if it.PriceKobo != nil {
+				pc.TotalKobo += *it.PriceKobo
+			}
+		}
+		if len(pc.Gone) > 0 {
+			pc.TotalKobo = 0
+			return pc, true
+		}
+		// A visit's lines (one a service) at the prices it is had at now.
+		for _, l := range sub.Basket {
+			if it, ok := live[l.ID]; ok && it.PriceKobo != nil {
+				l.PriceKobo = *it.PriceKobo
+				l.LineKobo = l.PriceKobo * int64(max(1, l.Quantity))
+			}
+			pc.Basket = append(pc.Basket, l)
 		}
 		if pc.TotalKobo != sub.TotalKobo {
 			changed = true
@@ -93,7 +113,7 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 	// (a size sold out), what is left of it is no package the form offers,
 	// so every line of it goes, never the survivor at the package's price.
 	gone := func(l Line) bool {
-		it, ok := live[l.ID]
+		it, ok := live[l.Key()]
 		return !ok || !it.Available || it.PriceKobo == nil || it.SoldOut()
 	}
 	pkgGone := false
@@ -103,7 +123,7 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 		}
 	}
 	for i, l := range sub.Basket {
-		it := live[l.ID]
+		it := live[l.Key()]
 		if gone(l) || (l.PackageQty > 0 && pkgGone) {
 			pc.Gone = append(pc.Gone, l.Name)
 			changed = true

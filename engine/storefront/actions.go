@@ -463,10 +463,19 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		if !a.Options.Pickup && !a.Options.Delivery {
 			a.Options.Pickup = true
 		}
+		// Delivered to the business's areas, each with its fee, as an
+		// order is (shopping plan F6).
+		zones, err := CleanZones(a.Options.Zones)
+		if err != nil {
+			return Action{}, err
+		}
+		if !a.Options.Delivery {
+			zones = nil
+		}
 		// A hire takes its deposit once accepted, and the rest later.
 		a.Payment = "after_accept"
 		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, LateFeeKobo: a.Options.LateFeeKobo,
-			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote}
+			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote, Zones: zones}
 	case "space":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)

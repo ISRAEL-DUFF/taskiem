@@ -168,6 +168,17 @@ String packageLine(Map<String, dynamic> l) {
   return 'Package of $qty for ${naira(_int(l['package_kobo']))}';
 }
 
+/// orders.ts lineExtras: a line's choices and the buyer's note, as the
+/// order shows them under its name ("Large, Plantain · Note: no pepper";
+/// shopping plan P7); '' for neither.
+String lineExtras(Map<String, dynamic> l) {
+  final choices = [
+    for (final o in _maps(l['options']))
+      if (_str(o['choice']).isNotEmpty) _str(o['choice']),
+  ].join(', ');
+  return [choices, if (_str(l['note']).isNotEmpty) 'Note: ${_str(l['note'])}'].where((x) => x.isNotEmpty).join(' · ');
+}
+
 String orderWhat(Map<String, dynamic> o) {
   if (o['kind'] == 'booking') {
     return [_str(o['service_name']), if (_str(o['starts_at']).isNotEmpty) whenLabel(_str(o['starts_at']))].where((x) => x.isNotEmpty).join(' · ');
@@ -812,7 +823,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                     name: '${_str(l['name'])}${((l['quantity'] as num?)?.toInt() ?? 1) == 1 ? '' : ' × ${(l['quantity'] as num).toInt()}'}',
                     // A package of a form that sells (forms that sell §5.2):
                     // its price is the package's, not each one's.
-                    sub: packageLine(l),
+                    sub: [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
                     under: null,
                     amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
                   ),

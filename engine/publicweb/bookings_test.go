@@ -227,14 +227,14 @@ func TestBookingFormRenders(t *testing.T) {
 	e, c := bookingEnv(t, "after_accept", 0)
 	w := get(e.h, "GET", sfHost, "/a/booking")
 	body := w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, "Choose a service.") || !strings.Contains(body, `href="/a/booking?service=8"`) || tokenRe.MatchString(body) {
+	if w.Code != 200 || !strings.Contains(body, "Choose one service, or more for one visit") || !strings.Contains(body, `name="service" value="8"`) || tokenRe.MatchString(body) {
 		t.Fatalf("services: %d %s", w.Code, body)
 	}
 
 	c.holds["XX-AAAAAA"] = storefront.Busy{Service: "7", Start: at(20, 9, 0), Until: at(20, 9, 30), Count: 1}
 	body, _ = e.form(t, "/a/booking?service=7")
 	for _, want := range []string{
-		"Haircut", "30 min · ₦3,000", `href="/a/booking">Choose another</a>`,
+		"Haircut", "30 min · ₦3,000", `href="/a/booking?service=7&amp;change=1">Change services</a>`,
 		// The first day is Tuesday (Monday is past its notice); Thursday is off, Sunday closed.
 		`href="/a/booking?service=7&amp;day=2026-10-20" aria-current="date">Tue 20 Oct</a>`, `href="/a/booking?service=7&amp;day=2026-10-21">Wed 21 Oct</a>`,
 		"Times on Tue 20 Oct", `value="` + unix(at(20, 9, 30)) + `" required>`, `> 09:30`, `> 11:30`,
@@ -267,7 +267,7 @@ func TestBookingFormRenders(t *testing.T) {
 	if !strings.Contains(body, "> 09:00") || !strings.Contains(body, "> 10:30") || strings.Contains(body, "> 10:00") {
 		t.Fatalf("class slots: %s", body)
 	}
-	if w := get(e.h, "GET", sfHost, "/a/booking?service=10"); !strings.Contains(w.Body.String(), "Choose a service.") {
+	if w := get(e.h, "GET", sfHost, "/a/booking?service=10"); !strings.Contains(w.Body.String(), "Choose one service, or more") {
 		t.Fatal("an unavailable service has a form")
 	}
 }
@@ -443,6 +443,10 @@ func TestBookingStatusPage(t *testing.T) {
 		links := strings.Contains(body, `href="/o/`+ref+`/move?k=`+key+`">Move to another time</a>`) && strings.Contains(body, `/o/`+ref+`/cancel?k=`+key+`">Cancel booking</a>`)
 		if links != s.change {
 			t.Errorf("%s: change links %v\n%s", s.status, links, body)
+		}
+		// Another visit is booked from the page while this one stands.
+		if another := strings.Contains(body, `href="/a/booking">Book another time</a>`); another != liveBooking(s.status) {
+			t.Errorf("%s: Book another time %v", s.status, another)
 		}
 		if strings.Contains(body, "Ada Obi") || strings.Contains(body, "8031234567") {
 			t.Errorf("%s: the page shows the customer", s.status)
@@ -626,7 +630,7 @@ func TestEmbeddedBooking(t *testing.T) {
 	e, c := bookingEnv(t, "after_accept", 0)
 	e.s.Origins = func(context.Context, uuid.UUID) ([]string, error) { return []string{"https://adakitchen.ng"}, nil }
 	w := get(e.h, "GET", sfHost, "/embed/a/booking")
-	if body := w.Body.String(); !strings.Contains(body, `href="/embed/a/booking?service=7"`) || strings.Contains(body, `class="sf-back"`) ||
+	if body := w.Body.String(); !strings.Contains(body, `<form method="get" action="/embed/a/booking" class="svc-pick">`) || !strings.Contains(body, `name="service" value="7"`) || strings.Contains(body, `class="sf-back"`) ||
 		!strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors https://adakitchen.ng") {
 		t.Fatalf("embedded list: %s", body)
 	}
@@ -735,5 +739,50 @@ func TestChatOrderOnTheStatusPage(t *testing.T) {
 		if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, want) {
 			t.Errorf("%s: no %q", status, want)
 		}
+	}
+}
+
+// Several services in one visit, back to back (shopping plan F17): the
+// form names them, their length and price together; a time is offered
+// where the whole visit fits; it is held as one, by one customer, and
+// its services are the booking's lines.
+func TestBookingAVisit(t *testing.T) {
+	e, c := bookingEnv(t, "after_accept", 0)
+	body, tok := e.form(t, "/a/booking?service=7&service=8&day=2026-10-21")
+	// 30 minutes, then 60 and 15 to clear: 09:00 fits the morning, 10:45 does not.
+	for _, want := range []string{"Haircut, then Consultation", "1 hr 30 min · ₦3,000, the rest on the day", `name="service" value="7&#43;8"`,
+		`href="/a/booking?service=7%2B8&amp;day=2026-10-21" aria-current="date"`, `value="` + unix(at(21, 9, 0)) + `" required>`, `href="/a/booking?service=7%2B8&amp;change=1">Change services</a>`,
+		`src="/_static/booking.`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the visit's form lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "> 10:45") || strings.Contains(body, "> 09:30") {
+		t.Error("a time the visit does not fit")
+	}
+	*e.now = e.now.Add(10 * time.Second)
+	v := goodBooking(tok, at(21, 9, 0))
+	v.Set("service", "7+8")
+	w := e.post("/a/booking", v)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("book: %d %s", w.Code, w.Body.String())
+	}
+	ref := refOf(w.Header().Get("Location"))
+	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+	b := sub.Booking
+	if err != nil || b == nil || b.ServiceID != "7+8" || b.ServiceName != "Haircut, then Consultation" || len(b.Parts) != 2 || b.Parts[1].ServiceID != "8" ||
+		!b.End.Equal(at(21, 10, 30)) || !b.Until.Equal(at(21, 10, 45)) || b.Capacity != 1 || sub.TotalKobo != 300000 || len(sub.Basket) != 2 || sub.Basket[0].Name != "Haircut" {
+		t.Fatalf("sent: %+v %+v %v", sub, b, err)
+	}
+	if h := c.holds[ref]; h.Service != "7+8" || !h.Until.Equal(at(21, 10, 45)) {
+		t.Fatalf("held: %+v", h)
+	}
+	// Held as one: a haircut alone at 09:30 that day is not offered.
+	if body, _ = e.form(t, "/a/booking?service=7&day=2026-10-21"); strings.Contains(body, "> 09:30") || strings.Contains(body, "> 10:00") {
+		t.Fatalf("the visit's time offered to another: %s", body)
+	}
+	// The services page ticks what was chosen; changing them keeps them.
+	if body = get(e.h, "GET", sfHost, "/a/booking?service=7%2B8&change=1").Body.String(); !strings.Contains(body, `value="7" checked>`) || !strings.Contains(body, `value="8" checked>`) {
+		t.Fatalf("change services: %s", body)
 	}
 }
