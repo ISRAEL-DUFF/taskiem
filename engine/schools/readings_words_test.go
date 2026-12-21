@@ -130,3 +130,39 @@ func TestReadingNameNotInClassIsADoubt(t *testing.T) {
 		t.Fatalf("Halima Yusuf a doubt offering Amina: %+v", b.Doubts)
 	}
 }
+
+// VF9 vf-gap-score-fix: corrections said inside a reading change the row:
+// "no, Bola eight" keeps the later score; "clear Tunde" takes his out.
+func TestReadingSpokenCorrections(t *testing.T) {
+	st := func(name string) enrolledStudent { return enrolledStudent{ID: uuid.New(), Name: name} }
+	bola, tunde, amina := st("Bola Ade"), st("Tunde Okafor"), st("Amina Yusuf")
+	class := []enrolledStudent{bola, tunde, amina}
+	b := newReadingBody()
+	b.hear(1, "Bola seven, Tunde nine. No, Bola eight. Amina twelve", class)
+	if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 8 {
+		t.Fatalf("no, Bola eight: %+v", r)
+	}
+	if len(b.Doubts) != 0 {
+		t.Fatalf("a correction is no name: %+v", b.Doubts)
+	}
+	b.hear(2, "I mean Amina eleven. Clear Tunde", class)
+	if r := b.Rows[amina.ID.String()]; r.Value == nil || *r.Value != 11 {
+		t.Fatalf("I mean Amina eleven: %+v", r)
+	}
+	if _, ok := b.Rows[tunde.ID.String()]; ok || b.Tail != "" {
+		t.Fatalf("clear Tunde: %+v %q", b.Rows, b.Tail)
+	}
+	// A clear with a score said after it: the first name out, the next scored.
+	b.hear(3, "Tunde ten. Clear Tunde Bola Ade six", class)
+	if _, ok := b.Rows[tunde.ID.String()]; ok {
+		t.Fatalf("Tunde not cleared: %+v", b.Rows)
+	}
+	if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 6 {
+		t.Fatalf("Bola after the clear: %+v", r)
+	}
+	// A name not placed can be cleared too.
+	b.hear(4, "Chinedu five. Remove Chinedu", class)
+	if len(b.Doubts) != 0 {
+		t.Fatalf("doubt not cleared: %+v", b.Doubts)
+	}
+}
