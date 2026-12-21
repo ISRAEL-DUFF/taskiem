@@ -701,6 +701,15 @@ type requestOut struct {
 	Prefill   map[string]any `json:"prefill,omitempty"`
 }
 
+// rolesToAnswer are the roles whose form steps the caller may answer:
+// none while the business's second-way switch holds them (memberRequest).
+func rolesToAnswer(p *Principal) []string {
+	if p.SecondWay.Held {
+		return []string{}
+	}
+	return p.Roles
+}
+
 // listFormRequests are the form steps waiting for members of the
 // caller's roles, for the caller by name (to: {member}), and those another
 // business put to the caller through a link (to: {link}).
@@ -714,7 +723,7 @@ func (s *Server) listFormRequests(w http.ResponseWriter, r *http.Request) {
 		rows, err := tx.Query(r.Context(), `SELECT id, run_id, title, description, schema, recipient->>'role', recipient->>'member', status, expires_at, created_at FROM form_requests
 			WHERE status = 'pending' AND expires_at > now()
 			  AND ((recipient ? 'role' AND ($1 OR recipient->>'role' = ANY($2))) OR recipient->>'member' = $3)
-			ORDER BY created_at DESC LIMIT 100`, p.HasRole("owner"), p.Roles, p.UserID.String())
+			ORDER BY created_at DESC LIMIT 100`, p.HasRole("owner"), rolesToAnswer(p), p.UserID.String())
 		if err != nil {
 			return err
 		}
@@ -861,6 +870,13 @@ func (s *Server) memberRequest(ctx context.Context, tx pgx.Tx, id string) (reque
 	byName := x.Member != nil && p.UserID != uuid.Nil && *x.Member == p.UserID.String()
 	if !byRole && !byName {
 		return requestOut{}, nil, pgx.ErrNoRows
+	}
+	// A step put to a role is answered for the role, as an approval that
+	// names it is decided: held back from a member the business's
+	// second-way switch holds (second_way.go). One put to them by name
+	// is theirs still.
+	if !byName && p.SecondWay.Held {
+		return requestOut{}, nil, fmt.Errorf("%w: this business asks for a second way to sign in before you answer for a role: add a passkey or an authenticator app under Account", errForbidden)
 	}
 	out := x.out()
 	if err := tx.QueryRow(ctx, `SELECT prefill FROM form_requests WHERE id = $1`, rid).Scan(&prefill); err != nil {
