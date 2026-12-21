@@ -1179,6 +1179,8 @@ class _ProductFormState extends State<ProductForm> {
           if (_groupsChanged && optionsProblem(_groups) != null)
             Semantics(liveRegion: true, child: Text(optionsProblem(_groups)!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
         ],
+        // Seen, not changed, by one who may not change them.
+        if (!widget.canEdit && _it['material'] != true) OptionGroupsView(groups: _groups),
         if (chosen != null)
           // `.tk-share-note`: dashed, on the green tone.
           Container(

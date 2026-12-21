@@ -243,6 +243,31 @@ void main() {
     expect(find.text('Rice · 1 bag a sale · 20 bags now'), findsOneWidget);
   });
 
+  testWidgets('someone who may only look sees its choices, not the editor (PR 307)', (t) async {
+    final cake = {
+      ...rice,
+      'options': [
+        {
+          'name': 'Extras',
+          'any': true,
+          'most': 1,
+          'choices': [
+            {'name': 'Candles', 'price_kobo': 50000},
+            {'name': 'Gift wrap'},
+          ],
+        },
+      ],
+    };
+    await open(t, (chats, said) => ProductForm(auth: chats.auth, item: cake, onSaved: said.add, canEdit: false));
+    expect(find.text('Extras'), findsOneWidget);
+    expect(find.text('Up to 1 · Candles +₦500 · Gift wrap'), findsOneWidget);
+    expect(find.text('Add another group of choices'), findsNothing);
+    await t.ensureVisible(find.text('Extras'));
+    await t.pump();
+    await looks(t, 'product-choices-view');
+    expect(find.byType(EditableText).evaluate().where((e) => (e.widget as EditableText).controller.text == 'Candles'), isEmpty);
+  });
+
   Future<void> sheetUp(WidgetTester t) async {
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

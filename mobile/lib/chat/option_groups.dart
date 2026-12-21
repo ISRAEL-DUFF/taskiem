@@ -137,12 +137,44 @@ class OptionGroupsEditor extends StatefulWidget {
 class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
   List<OptionGroupForm> get _groups => widget.groups;
 
+  /// The names and prices listened to: each group's and choice's as they
+  /// are now, the listeners off those gone and when the editor goes.
+  final _watched = <Listenable>{};
+
+  void _sync() {
+    final now = <Listenable>{
+      for (final g in _groups) ...[g.name, for (final c in g.choices) ...[c.name, c.price]],
+    };
+    for (final n in now.difference(_watched)) {
+      n.addListener(_changed);
+    }
+    for (final n in _watched.difference(now)) {
+      n.removeListener(_changed);
+    }
+    _watched
+      ..clear()
+      ..addAll(now);
+  }
+
   @override
   void initState() {
     super.initState();
-    for (final g in _groups) {
-      _watch(g);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(OptionGroupsEditor old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    for (final n in _watched) {
+      n.removeListener(_changed);
     }
+    _watched.clear();
+    super.dispose();
   }
 
   /// A group's and its choices' names name their buttons ("Remove Egg from
@@ -153,22 +185,28 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
     widget.onChanged();
   }
 
-  OptionGroupForm _watch(OptionGroupForm g) {
-    g.name.addListener(_changed);
-    for (final c in g.choices) {
-      _watchChoice(c);
+  /// A group or choice taken out: no longer listened to, then let go.
+  void _drop(Object form) {
+    final gone = switch (form) {
+      OptionGroupForm g => [g.name, for (final c in g.choices) ...[c.name, c.price]],
+      OptionChoiceForm c => [c.name, c.price],
+      _ => const <Listenable>[],
+    };
+    for (final n in gone) {
+      n.removeListener(_changed);
+      _watched.remove(n);
     }
-    return g;
-  }
-
-  OptionChoiceForm _watchChoice(OptionChoiceForm c) {
-    c.name.addListener(_changed);
-    c.price.addListener(_changed);
-    return c;
+    switch (form) {
+      case OptionGroupForm g:
+        g.dispose();
+      case OptionChoiceForm c:
+        c.dispose();
+    }
   }
 
   void _change(VoidCallback f) {
     setState(f);
+    _sync();
     widget.onChanged();
   }
 
@@ -236,7 +274,7 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
                 TkHeadButton(
                   icon: 'b-x',
                   label: 'Remove ${c.name.text.trim().isEmpty ? 'choice ${j + 1}' : c.name.text.trim()} from $label',
-                  onTap: () => _change(() => g.choices.removeAt(j).dispose()),
+                  onTap: () => _change(() => _drop(g.choices.removeAt(j))),
                 )
               else
                 const SizedBox(width: 48),
@@ -246,8 +284,8 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
           spacing: 16,
           children: [
             if (g.choices.length < maxOptionChoices)
-              TkTextButton(label: 'Add a choice', semantics: 'Add a choice to $label', onTap: () => _change(() => g.choices.add(_watchChoice(OptionChoiceForm())))),
-            TkTextButton(label: 'Remove this group', semantics: 'Remove $label', danger: true, onTap: () => _change(() => _groups.removeAt(i).dispose())),
+              TkTextButton(label: 'Add a choice', semantics: 'Add a choice to $label', onTap: () => _change(() => g.choices.add(OptionChoiceForm()))),
+            TkTextButton(label: 'Remove this group', semantics: 'Remove $label', danger: true, onTap: () => _change(() => _drop(_groups.removeAt(i)))),
           ],
         ),
       ],
@@ -274,9 +312,46 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
                 icon: 'b-plus',
                 accent: true,
                 chevron: false,
-                onTap: widget.busy ? null : () => _change(() => _groups.add(_watch(OptionGroupForm()))),
+                onTap: widget.busy ? null : () => _change(() => _groups.add(OptionGroupForm())),
               ),
             ],
+          ),
+      ],
+    );
+  }
+}
+
+/// The groups to see, for one who may not change them: a row each, how
+/// customers choose and its choices with what each adds; nothing when it
+/// has none.
+class OptionGroupsView extends StatelessWidget {
+  const OptionGroupsView({super.key, required this.groups});
+  final List<OptionGroupForm> groups;
+
+  @override
+  Widget build(BuildContext context) {
+    if (groups.isEmpty) return const SizedBox.shrink();
+    String how(OptionGroupForm g) => switch (g.pick) {
+      OptionPick.one => 'One of them',
+      OptionPick.any => 'Any number, or none',
+      OptionPick.most => 'Up to ${g.most}',
+    };
+    return TkSection(
+      title: 'Choices',
+      inset: 56,
+      children: [
+        for (final g in groups)
+          TkListRow(
+            title: g.name.text.trim(),
+            titleLines: 2,
+            sub: [
+              how(g),
+              for (final c in g.choices)
+                (nairaKobo(c.price.text) ?? 0) > 0 ? '${c.name.text.trim()} +${naira(nairaKobo(c.price.text)!)}' : c.name.text.trim(),
+            ].join(' · '),
+            subLines: 6,
+            icon: 'b-list',
+            chevron: false,
           ),
       ],
     );
