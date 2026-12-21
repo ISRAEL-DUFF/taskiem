@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/voice"
 )
@@ -213,5 +215,26 @@ func TestTaskiemVoiceNoteKeepsTheRules(t *testing.T) {
 	}
 	if n := len(fake.Calls()); n != 1 {
 		t.Errorf("the speech service heard %d notes; want only the first", n)
+	}
+}
+
+// Review of VF2: a chat voice note's count is given back even when what
+// failed was its request's time running out.
+func TestChatVoiceGivenBackAfterTimeout(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@voicegive.test")
+	tenant, user := tenantID(t, owner), userID(t, owner)
+	var heard uuid.UUID
+	if err := w.env.DB.Admin.QueryRow(ctx, `INSERT INTO voice_answers_heard (tenant_id, user_id, command_id, seconds) VALUES ($1, $2, NULL, 40) RETURNING id`,
+		tenant, user).Scan(&heard); err != nil {
+		t.Fatal(err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	w.srv.ChatVoiceGiveBack(gone, tenant, heard)
+	var n int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_answers_heard WHERE id = $1`, heard).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("still counted: %d %v", n, err)
 	}
 }

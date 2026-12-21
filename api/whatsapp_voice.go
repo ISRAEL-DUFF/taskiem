@@ -300,7 +300,10 @@ func (s *Server) chatVoiceGiveBack(ctx context.Context, c *chat, heard uuid.UUID
 	if heard == uuid.Nil || s.Store == nil {
 		return
 	}
-	if err := db.InTenantTx(context.WithoutCancel(ctx), s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+	// Given back even when what failed was the request's own time running
+	// out: never with the cancelled context.
+	ctx = context.WithoutCancel(ctx)
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `DELETE FROM voice_answers_heard WHERE tenant_id = $1 AND id = $2`, c.tenant.ID, heard)
 		return err
 	}); err != nil {
