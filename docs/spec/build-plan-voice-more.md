@@ -77,7 +77,7 @@ Everything after builds on this (option B, §1a).
 
 **Done when:** no reading the chat asked about ends as "What did you mean?"; every one is a tap in To sort or goes on in the chat.
 
-## 5. Phase VC1: airtime, data, electricity and TV by voice (server first)
+## 5. Phase VC1: airtime, data, electricity and TV by voice (server first) — built 21 December 2026
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
@@ -89,6 +89,14 @@ Everything after builds on this (option B, §1a).
 | **Phone and web** | `vc-bill-screens` | The command's page shows the purchase card (what, for whom masked, the biller, the amount) and **Pay** opening the device's confirm, as a payment's does. | Widget and e2e tests; pictures in light and dark. |
 
 **Done when:** every bill said by voice ends at Pay with the PIN, and no tap skips it.
+
+**Built (21 December 2026):**
+- `vc-bill-pay`: the chat's own words for airtime, data, electricity and TV (`readAirtime`, `readBillWords`) are money out to voice (`voicePay`, `bills.buy`): read, prepared by the chat, ending *Ready to pay* with the purchase (`made_kind: payment`) and the question "Buy ₦500 MTN airtime for MTN ••4567?"; no Yes is said for the person. A purchase read again lets the one before go (cancelled), so one is ready at a time. "recharge 1k airtime 0803…" (the number said last, no "for") is read, by voice and typed alike. Tests: `TestVoiceBillsReadyToPay`, `TestVoiceNeverBuysABill`.
+- `vc-bill-private`: the number is masked (••4567) in the line and the question; the words are sealed as every command's are.
+- `vc-bill-ask`: a company or a plan the chat must ask for is asked with a tap each (new question kind `pick`, migration `01536_voice_ask_pick`), each tap the words said with that choice; electricity's company, then its meter type, are two taps to *Ready to pay*. Asked by the chat itself (`voiceAsk`), so in every language.
+- `vc-bill-saved`: saved people and places are read as typed ("recharge @adeyemi"), by the same words.
+- `vc-bill-screens`: nothing new needed: *Ready to pay* already shows **Pay** on the phone and the web, opening the payment's page, which buys a purchase (the web's "Buy MTN airtime …", the phone's payment confirm) with the PIN.
+
 
 ## 6. Phase VC2: sending money by voice
 

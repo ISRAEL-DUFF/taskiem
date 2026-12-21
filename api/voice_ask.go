@@ -131,6 +131,10 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		if who != "" && much != "" {
 			return voiceQuestion{ask: "confirm", text: "Pay " + who + " " + much + "?"}
 		}
+		// A purchase (VC1): what it buys, as its line says it.
+		if what, ok := strings.CutPrefix(strings.SplitN(e.line, " · ", 2)[0], "Ready to buy "); ok {
+			return voiceQuestion{ask: "confirm", text: "Buy " + strings.TrimSuffix(strings.TrimSpace(what), ".") + "?"}
+		}
 		return voiceQuestion{ask: "confirm", text: "Pay this?"}
 	case "waiting":
 		q := voiceQuestion{ask: "confirm", choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
@@ -434,6 +438,14 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	j.words = understanding.SpokenNumbers(j.words)
 	if ask == "confirm" && strings.EqualFold(answer, "yes") {
 		return j.words, true, nil
+	}
+	if ask == "pick" {
+		// A tap is the words said with the choice (a bill's company or
+		// plan); words given are added to what was said.
+		if value != "" {
+			return value, false, nil
+		}
+		return voiceFiller.ReplaceAllString(j.words, "") + " " + answer, false, nil
 	}
 	if ask == "which" {
 		// One of the two readings, never other words in their place: a

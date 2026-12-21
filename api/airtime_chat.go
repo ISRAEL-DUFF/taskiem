@@ -25,6 +25,7 @@ import (
 var (
 	airtimeWords = regexp.MustCompile(`(?i)\b(airtime|recharge|credit|data|top\s*-?\s*up)\b`)
 	airtimeTo    = regexp.MustCompile(`(?i)\b(?:to|for|on)\s+(@[a-z0-9][a-z0-9_-]{0,31}|\+?\d[\d\s-]{9,15}\d)`)
+	airtimeLast  = regexp.MustCompile(`\s(\+?\d[\d\s-]{9,15}\d)\s*[.!]?\s*$`)
 	airtimeData  = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*(gb|mb)\b`)
 	airtimeNet   = regexp.MustCompile(`(?i)\b(mtn|airtel|glo|9mobile|etisalat)\b`)
 )
@@ -51,6 +52,11 @@ func readAirtime(text string) (airtimeAsk, bool) {
 		return airtimeAsk{}, false
 	}
 	to := airtimeTo.FindStringSubmatch(t)
+	if to == nil {
+		// "recharge 1k airtime 08031234567": the number said last, with
+		// no "to" or "for" (as said aloud).
+		to = airtimeLast.FindStringSubmatch(t)
+	}
 	if to == nil {
 		return airtimeAsk{}, false
 	}

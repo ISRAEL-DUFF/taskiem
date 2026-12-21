@@ -129,8 +129,10 @@ var (
 	// asks, never says it recorded.
 	voiceReports = map[string]bool{"sales.sell": true, "money.cash": true, "money.spent": true, "owe.add": true, "owe.paid": true,
 		"stock.add": true, "stock.adjust": true, "school.pay": true}
-	// Money out: filled in, then the PIN (D3).
-	voicePay = map[string]bool{"pay.person": true, "pay.account": true, "pay.payroll": true, "buying.pay": true}
+	// Money out: filled in, then the PIN (D3). bills.buy is airtime, data,
+	// electricity and TV (VC1), read by the chat's own words
+	// (airtime_chat.go, bills_chat.go), not an action of the menus.
+	voicePay = map[string]bool{"pay.person": true, "pay.account": true, "pay.payroll": true, "buying.pay": true, "bills.buy": true}
 )
 
 // voiceChannel is a voice command's own conversation: what Taskiem says
@@ -146,6 +148,31 @@ type voiceChannel struct {
 	seeSet        bool
 	// reminder is a school reminder's read-back, for a held command.
 	reminder *VoiceReminder
+	// asked is a question the chat asked with its choices, for the
+	// command to ask with taps (a bill's company or plan, VC1).
+	asked *voiceQuestion
+}
+
+// voiceAsk keeps a question the chat asked of a voice reading, with its
+// taps; false when c is not a voice reading.
+func voiceAsk(c *chat, q voiceQuestion) bool {
+	v, ok := c.ch.(*voiceChannel)
+	if !ok {
+		return false
+	}
+	v.mu.Lock()
+	v.asked = &q
+	v.mu.Unlock()
+	return true
+}
+
+// takeAsked is the question the chat asked with taps, once.
+func (v *voiceChannel) takeAsked() *voiceQuestion {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	q := v.asked
+	v.asked = nil
+	return q
 }
 
 var _ chatChannel = (*voiceChannel)(nil)
@@ -2277,6 +2304,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if q, ok := s.voiceNewCustomer(ctx, j, c); ok && end.state == "unsorted" {
 		end.q = q
 	}
+	// The chat asked with choices (a bill's company or plan): asked with
+	// taps, each the words said that way (VC1).
+	if q := ch.takeAsked(); q != nil && end.state != "ready_to_pay" && end.madeID == nil {
+		end.state, end.line, end.reason, end.q = "unsorted", "", q.text, *q
+	}
 	s.voiceFinish(ctx, j, end)
 }
 
@@ -2319,6 +2351,15 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	// The school's words, as the school reads them (chat_school_words.go).
 	if kind, id, amount, rd, ok := s.voiceSchoolKind(ctx, c, j.words, j.forwarded); ok {
 		return kind, id, amount, rd
+	}
+	// Airtime, data, electricity and TV (VC1): money out, as a payment is:
+	// prepared by the chat, never a Yes said for the person; paid only with
+	// the PIN on the person's device.
+	if a, ok := readAirtime(j.words); ok {
+		return "pay", "bills.buy", a.AmountKobo, voiceReading{}
+	}
+	if _, ok := readBillWords(j.words); ok {
+		return "pay", "bills.buy", 0, voiceReading{}
 	}
 	actions := s.chatActionsFor(ctx, c)
 	plain := understanding.Read(j.words, understanding.Options{})

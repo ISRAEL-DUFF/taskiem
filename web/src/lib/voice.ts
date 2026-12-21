@@ -32,7 +32,7 @@ export interface VoiceCommand {
   links?: VoiceLink[];
   /** What Taskiem asks, when it waits (§25.3): what the question wants,
    * its sentence, and the likely answers as taps. */
-  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which";
+  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick";
   question?: string;
   choices?: { label: string; value: string }[];
   /** The notes an answer came from ("what did Ada say about paying?"). */
