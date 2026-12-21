@@ -272,13 +272,14 @@ func (x *XenibaseCatalogue) Items(ctx context.Context, tenant uuid.UUID, from So
 	if err != nil {
 		return nil, err
 	}
-	// A size or colour's choices are its product's (its row keeps none):
-	// read from the product's row, so its line is priced with them.
+	// A size or colour's choices are its product's, whatever its own row
+	// holds (the shop asks the product's of every size, SizeItems): read
+	// from the product's row, so its line is priced with them.
 	if m.Options != "" {
 		var parents []any
 		seen := map[string]bool{}
 		for _, it := range items {
-			if it.VariantOf != "" && len(it.Options) == 0 && !seen[it.VariantOf] {
+			if it.VariantOf != "" && !seen[it.VariantOf] {
 				seen[it.VariantOf] = true
 				parents = append(parents, it.VariantOf)
 			}
@@ -297,7 +298,7 @@ func (x *XenibaseCatalogue) Items(ctx context.Context, tenant uuid.UUID, from So
 				}
 			}
 			for i := range items {
-				if items[i].VariantOf != "" && len(items[i].Options) == 0 {
+				if items[i].VariantOf != "" {
 					items[i].Options = opts[items[i].VariantOf]
 				}
 			}

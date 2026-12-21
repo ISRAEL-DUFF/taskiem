@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,6 +60,7 @@ var (
 	errCategoryColumnLimit = errors.New("stock: no room for a category column")
 	errNoOptionsColumn     = errors.New("stock: add an options column to give products choices")
 	errOptionsColumnLimit  = errors.New("stock: no room for an options column")
+	errOptionsColumnType   = errors.New("stock: the options column is not json or text")
 )
 
 // stockOptions makes the catalogue hold products' choices, once, as
@@ -74,9 +76,15 @@ func (s *Server) stockOptions(ctx context.Context, tenant uuid.UUID, actor strin
 	t := sh.table
 	m := sh.cols()
 	for _, c := range t.Columns {
-		if c.Name == optionsColumn.Name && (c.Type == "json" || c.Type == "text") {
-			m.Options = c.Name
+		if c.Name != optionsColumn.Name {
+			continue
 		}
+		// A column of that name that holds something else (a number, a
+		// yes or no): never a second one beside it.
+		if c.Type != "json" && c.Type != "text" {
+			return sh, errOptionsColumnType
+		}
+		m.Options = c.Name
 	}
 	if m.Options == "" {
 		if datatables.Writable(t) != nil {
@@ -90,7 +98,13 @@ func (s *Server) stockOptions(ctx context.Context, tenant uuid.UUID, actor strin
 			return sh, errOptionsColumnLimit
 		}
 		if err := s.addOwnColumn(ctx, tenant, actor, audit, &t, optionsColumn); err != nil {
-			return sh, err
+			// Two first saves at once: the other one added it. Read again
+			// and take it; anything else is the error it was.
+			again, aerr := s.stockShopOf(ctx, tenant)
+			if aerr != nil || !hasColumn(again.table, optionsColumn.Name, "json", "text") {
+				return sh, err
+			}
+			t = again.table
 		}
 		m.Options = optionsColumn.Name
 	}
@@ -104,6 +118,17 @@ func (s *Server) stockOptions(ctx context.Context, tenant uuid.UUID, actor strin
 		return sh, err
 	}
 	return s.stockShopOf(ctx, tenant)
+}
+
+// hasColumn reports whether a table has a column of that name, of one of
+// those types.
+func hasColumn(t datatables.Table, name string, types ...string) bool {
+	for _, c := range t.Columns {
+		if c.Name == name && slices.Contains(types, c.Type) {
+			return true
+		}
+	}
+	return false
 }
 
 // stockCategories makes the catalogue hold categories, once: a text column
@@ -135,7 +160,12 @@ func (s *Server) stockCategories(ctx context.Context, tenant uuid.UUID, actor st
 			return sh, errCategoryColumnLimit
 		}
 		if err := s.addOwnColumn(ctx, tenant, actor, audit, &t, categoryColumn); err != nil {
-			return sh, err
+			// Two first categories at once: the other one added it.
+			again, aerr := s.stockShopOf(ctx, tenant)
+			if aerr != nil || !hasColumn(again.table, categoryColumn.Name, "text") {
+				return sh, err
+			}
+			t = again.table
 		}
 		m.Category = categoryColumn.Name
 	}
@@ -1134,8 +1164,14 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 	}
 	var optionsCell []any
 	if in.Options != nil {
-		if before.Material {
+		switch {
+		case before.Material:
 			s.fail(w, r, fmt.Errorf("%w: something not sold has no choices", errBadRequest))
+			return
+		case before.VariantOf != "":
+			// A size or colour takes its product's choices (the shop asks
+			// them of every size): set them on the product.
+			s.fail(w, r, fmt.Errorf("%w: a size or colour has its product's choices: change them on the product", errBadRequest))
 			return
 		}
 		cell, err := storefront.OptionsCell(*in.Options)
@@ -1144,16 +1180,7 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		optionsCell = cell
-		switch {
-		case len(cell) > 0:
-			audit := func(tx pgx.Tx, action, target string, detail map[string]any) error {
-				return auditTx(r, tx, action, target, detail)
-			}
-			if sh, err = s.stockOptions(r.Context(), p.TenantID, p.Actor(), audit, sh); err != nil {
-				s.stockFail(w, r, err)
-				return
-			}
-		case sh.cols().Options == "":
+		if len(cell) == 0 && sh.cols().Options == "" {
 			in.Options = nil // none to clear
 		}
 	}
@@ -1232,16 +1259,6 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 			}
 			return put(m.Category, "category", *in.Category)
 		},
-		func() error {
-			if in.Options == nil {
-				return nil
-			}
-			v, err := optionsValue(sh.table, m.Options, optionsCell)
-			if err != nil {
-				return err
-			}
-			return put(m.Options, "choices", v)
-		},
 	} {
 		if perr = f(); perr != nil {
 			break
@@ -1260,6 +1277,27 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 	if perr != nil {
 		s.fail(w, r, perr)
 		return
+	}
+	// Its choices, once everything else is known to be right: the column
+	// is added only then (the first time), never for a change refused.
+	if in.Options != nil {
+		if len(optionsCell) > 0 {
+			audit := func(tx pgx.Tx, action, target string, detail map[string]any) error {
+				return auditTx(r, tx, action, target, detail)
+			}
+			var err error
+			if sh, err = s.stockOptions(r.Context(), p.TenantID, p.Actor(), audit, sh); err != nil {
+				s.stockFail(w, r, err)
+				return
+			}
+		}
+		col := sh.cols().Options
+		v, err := optionsValue(sh.table, col, optionsCell)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		set[col] = v
 	}
 	// What its own stock item gets (pd): a product in sizes and colours
 	// keeps no stock of its own, so its unit, cost, levels and supplier go
@@ -1518,6 +1556,9 @@ func (s *Server) stockFail(w http.ResponseWriter, r *http.Request, err error) {
 			"code": "no_category_column"})
 	case errors.Is(err, errOptionsColumnLimit):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "Your products table has as many columns as your plan allows: remove one you do not use on the Tables page, then add the choices again.",
+			"code": "no_options_column"})
+	case errors.Is(err, errOptionsColumnType):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "Your products table has a column called options that holds something else: rename it on the Tables page, then add the choices again.",
 			"code": "no_options_column"})
 	case errors.Is(err, errNoOptionsColumn):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "Add an options column to give products choices: on the Tables page, open your products table and add a JSON column called options.", "code": "no_options_column"})

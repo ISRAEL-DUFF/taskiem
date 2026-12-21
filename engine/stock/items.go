@@ -492,6 +492,19 @@ func Items(rows []map[string]any, m storefront.Columns, stock []StockItem, links
 			out = append(out, FromStockItem(x))
 		}
 	}
+	// A size or colour's choices are its product's, as the shop asks them
+	// of every size (storefront.SizeItems).
+	opts := map[string][]storefront.ItemOption{}
+	for _, it := range out {
+		if it.VariantOf == "" && len(it.Options) > 0 {
+			opts[it.ID] = it.Options
+		}
+	}
+	for i := range out {
+		if out[i].VariantOf != "" {
+			out[i].Options = opts[out[i].VariantOf]
+		}
+	}
 	sort.SliceStable(out, func(a, b int) bool { return strings.ToLower(out[a].Name) < strings.ToLower(out[b].Name) })
 	return out
 }
