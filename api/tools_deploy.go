@@ -21,7 +21,7 @@ func (s *Server) storeToolCare(ctx context.Context, tx pgx.Tx, tenant, wf uuid.U
 	if d.Tool == nil {
 		return nil
 	}
-	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
+	reg, err := s.tenantLookup(ctx, tx, tenant, "")
 	if err != nil {
 		return err
 	}

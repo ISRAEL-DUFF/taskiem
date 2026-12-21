@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/israel-duff/taskiem/engine/connector"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -170,7 +169,7 @@ func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	if len(d.Roles) > 0 {
 		return errCustomerRoles, nil
 	}
-	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
+	reg, err := s.tenantLookup(ctx, tx, tenant, "")
 	if err != nil {
 		return nil, err
 	}

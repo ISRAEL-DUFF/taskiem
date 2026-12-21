@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/embed"
 	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -47,6 +48,15 @@ func (s *Server) check(ctx context.Context, tenant uuid.UUID, doc []byte) []prob
 	if err != nil {
 		return []problem{{Path: "/", Message: "the tenant's connectors could not be loaded: " + err.Error()}}
 	}
+	// With what the owner said of the business's connectors (moneyguard.go).
+	// Not read, a step is held to the stricter answer.
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		sc, err := runtime.MoneyScope(ctx, tx, tenant, "")
+		if err == nil {
+			reg = moneyout.In(reg, sc)
+		}
+		return err
+	})
 	out := append(s.checkWith(ctx, tenant, doc, reg), s.keptProblems(ctx, tenant, doc)...)
 	out = append(out, s.subflowProblems(ctx, tenant, doc)...)
 	return append(out, s.aiStepProblems(ctx, tenant, doc, s.callables(ctx, tenant))...)
@@ -84,7 +94,7 @@ func (s *Server) checkVersion(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UU
 	if err != nil {
 		return []problem{{Path: "/", Message: "the version's templates could not be loaded: " + err.Error()}}
 	}
-	reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
+	reg, err := s.tenantLookup(ctx, tx, tenant, "")
 	if err != nil {
 		return []problem{{Path: "/", Message: "the tenant's connectors could not be loaded: " + err.Error()}}
 	}

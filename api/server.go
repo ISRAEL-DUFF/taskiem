@@ -649,6 +649,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowRead)).Get("/tenant-connectors", s.listTenantConnectors)
 			r.With(s.need(PermConnectorManage), s.tenantWide, s.tenantCode).Post("/tenant-connectors", s.uploadTenantConnector)
 			r.With(s.need(PermConnectorManage), s.tenantWide).Post("/tenant-connectors/{id}/{version}/disable", s.disableTenantConnector)
+			// An owner's word that a connector Taskiem did not ship moves no
+			// money, with a passkey (connector_nomoney.go).
+			r.With(s.need(PermWorkflowRead)).Get("/connectors/{id}/no-money", s.getNoMoney)
+			r.With(s.need(PermConnectorManage), s.tenantWide).Put("/connectors/{id}/no-money", s.putNoMoney)
 			// The public connector catalogue (docs/connector-submissions.md).
 			r.With(s.need(PermWorkflowRead)).Get("/catalogue", s.listCatalogue)
 			r.With(s.need(PermWorkflowRead)).Get("/catalogue/connectors/{id}/{version}", s.getCatalogueVersion)
