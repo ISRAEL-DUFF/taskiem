@@ -52,10 +52,14 @@ func TestVoiceV2(t *testing.T) {
 	}
 
 	// Numbers said in words: read as figures, the words kept as said. A
-	// bare figure, said or typed, is asked about before it is recorded.
+	// figure said with no "naira" or "k" is the amount when it is the one
+	// figure said (VF9); with another figure beside it, it waits.
 	v := say(1, "spent four thousand five hundred on diesel")
-	if v["state"] != "waiting" || !strings.Contains(v["line"].(string), "4,500") || v["words"] != "spent four thousand five hundred on diesel" {
+	if v["state"] != "recorded" || !strings.Contains(v["line"].(string), "4,500") || v["words"] != "spent four thousand five hundred on diesel" {
 		t.Fatalf("numbers in words: %v", v)
+	}
+	if two := say(11, "spent four thousand five hundred on diesel for 3 generators"); two["state"] != "waiting" {
+		t.Fatalf("two figures: %v", two)
 	}
 	if v["part"].(float64) != 1 || v["parts"].(float64) != 1 || v["part_of"] != nil {
 		t.Errorf("one thing: %v", v)
@@ -117,7 +121,7 @@ func TestVoiceV2(t *testing.T) {
 	if v := owner.voiceEnded(t, first); v["state"] != "recorded" {
 		t.Errorf("the sale after undoing the other: %v", v)
 	}
-	if set := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); set["commands"].(float64) != 2 {
+	if set := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); set["commands"].(float64) != 3 { // the two above, and this one
 		t.Errorf("counted once: %v", set)
 	}
 	// Deleting the recording from a part deletes the one recording.
@@ -271,7 +275,7 @@ func TestVoiceStaff(t *testing.T) {
 		return id.String()
 	}
 	spent := say(owner, 1, "spent 12k on diesel")
-	waiting := say(owner, 2, "spent four thousand five hundred on diesel")
+	waiting := say(owner, 2, "spent four thousand five hundred on diesel for 3 generators")
 
 	aud := w.member(t, owner, "aud@voicev3.test", "auditor")
 	got := aud.voiceEnded(t, uuid.MustParse(spent))

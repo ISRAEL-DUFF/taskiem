@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -2290,15 +2291,23 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 				}
 			}
 			half := engineReading{Action: said[0].ID, Values: values, Missing: miss, Unsure: unsure, forwarded: j.forwarded}
-			if len(miss) > 0 || !j.answered {
+			bare := false
+			if voiceAtOnce[said[0].ID] && !j.forwarded {
+				half, bare = voiceBareAmount(plain, said[0], half)
+			}
+			// Whole once its one figure is the amount, or answered whole:
+			// what it says is read as said.
+			if whole := bare && len(half.Missing) == 0; !whole && (len(miss) > 0 || !j.answered) {
 				return "", "", 0, voiceReading{er: half, a: said[0], ok: true}
 			}
-			// Answered whole: what it says is read as said.
 			er, a, ok = half, said[0], true
 		}
 		if !ok {
 			return "", "", 0, voiceReading{er: er}
 		}
+	}
+	if voiceAtOnce[a.ID] && len(er.Unsure) > 0 && !er.forwarded {
+		er, _ = voiceBareAmount(plain, a, er)
 	}
 	rd := voiceReading{er: er, a: a, ok: true}
 	var amount int64
@@ -2324,6 +2333,41 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 		return "pay", a.ID, amount, rd
 	}
 	return "waiting", a.ID, amount, rd
+}
+
+// voiceBareAmount takes a figure said with no "naira" or "k" as the
+// action's amount ("spent four thousand five hundred on diesel", VF9):
+// when the words hold that one figure and no other, its money field
+// missing or in doubt is that figure, no longer asked. Two figures ("sold
+// 3 rice for 4500") still wait. true when it took the figure.
+func voiceBareAmount(plain *understanding.Analysis, a chatAction, er engineReading) (engineReading, bool) {
+	figures := plain.All(understanding.KindAmount)
+	if len(figures) != 1 || figures[0].Kobo < 100 {
+		return er, false
+	}
+	took := false
+	for _, f := range a.Fields {
+		if f.Kind != "money" {
+			continue
+		}
+		k, read := parseKobo(er.Values[f.Key])
+		switch {
+		case slices.Contains(er.Missing, f.Key) && er.Values[f.Key] == "":
+		case slices.Contains(er.Unsure, f.Key) && read && k == figures[0].Kobo:
+		default:
+			continue
+		}
+		if er.Values == nil {
+			er.Values = map[string]string{}
+		} else if !took {
+			er.Values = maps.Clone(er.Values)
+		}
+		er.Values[f.Key] = nairaWords(figures[0].Kobo)
+		er.Missing = slices.DeleteFunc(slices.Clone(er.Missing), func(x string) bool { return x == f.Key })
+		er.Unsure = slices.DeleteFunc(slices.Clone(er.Unsure), func(x string) bool { return x == f.Key })
+		took = true
+	}
+	return er, took
 }
 
 // voiceBigFigure is the amount over which a voice record waits for a tap
