@@ -384,9 +384,22 @@ var dummyHash = hashPassword(newToken())
 
 // --- authentication middleware ---
 
+// ssoSessionOut is the 403 for a single sign-on session asking for
+// something of the person's own.
+func ssoSessionOut(w http.ResponseWriter) {
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": "you signed in with your organisation's single sign-on, which opens that business only: sign in yourself for your own side", "sso_session": true})
+}
+
+// errSSOAgent: a single sign-on session named a field agent's session.
+var errSSOAgent = errors.New("a single sign-on session does not act as a field agent")
+
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.resolve(r)
+		if errors.Is(err, errSSOAgent) {
+			ssoSessionOut(w)
+			return
+		}
 		if errors.Is(err, errAgentSession) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "agent_session_ended": true})
 			return
@@ -408,7 +421,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			// business's identity provider: it opens nothing of their own
 			// side (their wallet, chats, phone, PIN, devices, how they sign
 			// in), which is not the business's to enter (personal.go).
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you signed in with your organisation's single sign-on, which opens that business only: sign in yourself for your own side", "sso_session": true})
+			ssoSessionOut(w)
 			return
 		}
 		// An account unused for 180 days, reached by a code to its number:
@@ -547,7 +560,13 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 		}
 	}
 	if h := r.Header.Get(agentSessionHeader); h != "" {
-		// A field agent acting in a business (agents.go).
+		// A field agent acting in a business (agents.go). A session made
+		// by one business's single sign-on opens that business only: its
+		// identity provider's word is not carried into a business that
+		// invited the agent and never trusted that provider.
+		if p.AuthMethod == "sso" {
+			return nil, errSSOAgent
+		}
 		return s.agentPrincipal(ctx, &p, h)
 	}
 	return &p, nil

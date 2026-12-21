@@ -101,7 +101,7 @@ var ssoAllowed = map[string]bool{
 
 // ssoRefused reports whether a single sign-on session is kept from a
 // route: every route about the person, whatever its address, but those in
-// ssoAllowed. The rule is the address, not a list of the routes to shut:
+// ssoAllowed, and a field agent's own routes. The rule is the address, not a list of the routes to shut:
 // a list missed the PIN's second address, the person's phones and turning
 // code sign-in off.
 func ssoRefused(method, path string) bool {
@@ -109,7 +109,15 @@ func ssoRefused(method, path string) bool {
 	if ssoAllowed[method+" "+path] {
 		return false
 	}
-	return strings.HasPrefix(path, "/v1/me/") || strings.HasPrefix(path, "/v1/auth/") || personalAllowed(method, path)
+	return strings.HasPrefix(path, "/v1/me/") || strings.HasPrefix(path, "/v1/auth/") || ssoRefusedAgent(path) || personalAllowed(method, path)
+}
+
+// ssoRefusedAgent: a field agent's own work (/v1/agent, agents.go) is the
+// person's, and reaches into businesses that invited them. The business
+// whose identity provider signed the session in is not one of them, so
+// its word opens none of it.
+func ssoRefusedAgent(path string) bool {
+	return path == "/v1/agent" || strings.HasPrefix(path, "/v1/agent/")
 }
 
 // deviceCookie names a browser, so a second proof made there holds for it

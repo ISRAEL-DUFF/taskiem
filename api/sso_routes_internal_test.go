@@ -10,7 +10,8 @@ import (
 )
 
 // TestSSOPersonRoutesAreListed walks the router. Every route about the
-// person (/v1/me and /v1/auth) is one of three things, and a route added
+// person (/v1/me, /v1/auth, and a field agent's own work under /v1/agent)
+// is one of three things, and a route added
 // later fails here until someone says which:
 //
 //   - a door before signing in, which no session reaches (beforeSignIn);
@@ -64,7 +65,7 @@ func TestSSOPersonRoutesAreListed(t *testing.T) {
 	err := chi.Walk((&Server{AllowSignup: true, Ingest: http.NotFoundHandler(), Static: http.NotFoundHandler()}).Handler().(chi.Routes),
 		func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 			route = strings.TrimSuffix(route, "/")
-			if route != "/v1/me" && !strings.HasPrefix(route, "/v1/me/") && !strings.HasPrefix(route, "/v1/auth/") {
+			if route != "/v1/me" && !strings.HasPrefix(route, "/v1/me/") && !strings.HasPrefix(route, "/v1/auth/") && route != "/v1/agent" && !strings.HasPrefix(route, "/v1/agent/") {
 				return nil
 			}
 			name := method + " " + route
@@ -107,12 +108,13 @@ func TestSSOPersonRoutesAreListed(t *testing.T) {
 	// phones and code sign-in are shut with no list naming them.
 	for _, r := range [][2]string{{"DELETE", "/v1/me/whatsapp/pin"}, {"PUT", "/v1/me/chat-signin"}, {"GET", "/v1/me/devices"}, {"DELETE", "/v1/me/devices/x"},
 		{"GET", "/v1/me/passkeys"}, {"GET", "/v1/me/whatsapp"}, {"DELETE", "/v1/me/telegram"}, {"GET", "/v1/me/slack"}, {"GET", "/v1/me/a-route-added-later"},
-		{"POST", "/v1/auth/second-proof/password"}, {"GET", "/v1/people/x"}, {"POST", "/v1/discover/search"}} {
+		{"POST", "/v1/auth/second-proof/password"}, {"GET", "/v1/people/x"}, {"POST", "/v1/discover/search"},
+		{"GET", "/v1/agent/me"}, {"GET", "/v1/agent/sessions"}, {"POST", "/v1/agent/sessions/x/end"}, {"GET", "/v1/agent/a-route-added-later"}} {
 		if !ssoRefused(r[0], r[1]) {
 			t.Errorf("%s %s is open to a single sign-on session", r[0], r[1])
 		}
 	}
-	for _, r := range [][2]string{{"GET", "/v1/workflows"}, {"GET", "/v1/members"}, {"GET", "/v1/me/"}} {
+	for _, r := range [][2]string{{"GET", "/v1/workflows"}, {"GET", "/v1/members"}, {"GET", "/v1/me/"}, {"GET", "/v1/agent-visits"}, {"POST", "/v1/agent-visits"}} {
 		if ssoRefused(r[0], r[1]) {
 			t.Errorf("%s %s is shut to a single sign-on session", r[0], r[1])
 		}
