@@ -266,8 +266,9 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   await expect(check.getByTestId("pay-name")).toHaveText("ADEYEMI STORES");
   await expect(check.getByTestId("bill-address")).toHaveText("12 Allen Avenue, Ikeja");
   await expect(check.getByTestId("bill-what")).toHaveText("₦10,000 Ikeja Electric prepaid");
-  // The provider's fee comes on top; iswallet does not say it yet.
-  await expect(check.getByTestId("pay-fee")).toHaveText("Plus the provider's fee, taken with it");
+  // No provider's fee spoken of: iswallet charges none today and will say
+  // one before it does.
+  await expect(check.getByTestId("pay-fee")).toHaveText("No fee");
   await shot(page, "6-electricity-to-confirm");
   await sheet.getByTestId("pay-confirm").click();
 

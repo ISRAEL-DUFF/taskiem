@@ -57,6 +57,10 @@ String lateWords(Debtor d, DateTime now) {
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/// The owing screens' clock: what is due today, tomorrow or late is read
+/// from it (tests set a day, as tkHoursNow).
+DateTime Function() owingNow = DateTime.now;
+
 /// A due date as said: "today", "tomorrow", the weekday within the week,
 /// else "20 Dec".
 String dueDay(String on, DateTime now) {
@@ -96,7 +100,7 @@ Color owesColor(BuildContext context, Debtor d) {
 
 /// A customer as one row: their face, name, what they owe.
 Widget debtorRow(BuildContext context, Debtor d, {VoidCallback? onTap, bool amount = false, String? title, DateTime? now}) {
-  final at = now ?? DateTime.now();
+  final at = now ?? owingNow();
   return TkListRow(
     face: TkFace(initialsOf(d.name), size: 40),
     title: title ?? d.name,
@@ -250,7 +254,7 @@ class _CustomerPickFieldState extends State<CustomerPickField> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = DateTime.now();
+    final now = owingNow();
     final p = _picked;
     if (p != null) return PickedCustomer(name: p.name, line: owesLine(p, now), lineColor: owesColor(context, p), onChange: _again);
     if (_newName != null) return PickedCustomer(name: _newName!, line: 'New customer', onChange: _again);
@@ -300,30 +304,19 @@ String? accountChannel(String typed) {
 
 /// Opens Someone paid; [who] already picked from a card or a sheet.
 /// [name] and [amount]: what Taskiem took from the words, to start with.
-Future<void> openSomeonePaid(
-  BuildContext context,
-  Auth auth, {
-  Debtor? who,
-  bool inChat = false,
-  String name = '',
-  String amount = '',
-  DateTime Function()? now,
-}) => showTkSheet<void>(
+Future<void> openSomeonePaid(BuildContext context, Auth auth, {Debtor? who, bool inChat = false, String name = '', String amount = ''}) => showTkSheet<void>(
   context,
   (_) => TkAppLook(
-    child: SomeonePaidSheet(auth: auth, who: who, inChat: inChat, name: name, amount: amount, now: now),
+    child: SomeonePaidSheet(auth: auth, who: who, inChat: inChat, name: name, amount: amount),
   ),
 );
 
 class SomeonePaidSheet extends StatefulWidget {
-  const SomeonePaidSheet({super.key, required this.auth, this.who, this.inChat = false, this.name = '', this.amount = '', this.now});
+  const SomeonePaidSheet({super.key, required this.auth, this.who, this.inChat = false, this.name = '', this.amount = ''});
   final Auth auth;
   final Debtor? who;
   final String name;
   final String amount;
-
-  /// The clock its due dates are said by ("due tomorrow"); tests set one.
-  final DateTime Function()? now;
 
   /// Opened from the Taskiem chat: the payment's card stays there.
   final bool inChat;
@@ -475,7 +468,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = widget.now?.call() ?? DateTime.now();
+    final now = owingNow();
     final who = _who;
     final kobo = _kobo;
     final p = _plan != null && who != null && _plan!.customerId == who.customerId && _plan!.amountKobo == kobo ? _plan : null;
@@ -787,7 +780,7 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = widget.now?.call() ?? DateTime.now();
+    final now = widget.now?.call() ?? owingNow();
     final l = _list;
     final total = l?.totalKobo ?? widget.card.totalKobo;
     final list = l?.debtors ?? const <Debtor>[];
@@ -1014,7 +1007,7 @@ class _WhoOwesPageState extends State<WhoOwesPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = widget.now?.call() ?? DateTime.now();
+    final now = widget.now?.call() ?? owingNow();
     final l = _list;
     final all = l?.debtors ?? const <Debtor>[];
     final late = all.where((d) => d.daysLate > 0).length;
@@ -1135,7 +1128,7 @@ Future<void> mergeTwo(BuildContext context, Auth auth, Debtor a, Debtor b) async
     context,
     title: 'Keep which name?',
     note: 'The other’s debts, payments and credit move to the one you keep. You can undo it.',
-    choices: [(a.customerId, a.name, owesLine(a, DateTime.now())), (b.customerId, b.name, owesLine(b, DateTime.now()))],
+    choices: [(a.customerId, a.name, owesLine(a, owingNow())), (b.customerId, b.name, owesLine(b, owingNow()))],
   );
   if (keep == null || !context.mounted) return;
   final into = keep == a.customerId ? a : b;
@@ -1251,7 +1244,7 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
     final v = await pickOneOf(
       context,
       title: 'Merge ${d.name} with',
-      choices: [for (final x in others) (x.customerId, x.name, owesLine(x, DateTime.now()))],
+      choices: [for (final x in others) (x.customerId, x.name, owesLine(x, owingNow()))],
       searchHint: others.length > 8 ? 'Search customers' : null,
     );
     final other = others.where((x) => x.customerId == v).firstOrNull;
@@ -1266,7 +1259,7 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final d = widget.debtor;
-    final now = DateTime.now();
+    final now = owingNow();
     final debts = _debts;
     final contact = d.phone ?? d.email ?? '';
     final owner = (widget.auth.me?.roles as List?)?.contains('owner') ?? false;

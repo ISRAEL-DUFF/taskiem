@@ -46,12 +46,13 @@ import (
 
 // Biller is one biller the fake sells, as iswallet lists it.
 type Biller struct {
-	Code string `json:"biller_code"`
-	Name string `json:"name"`
+	// The listing's fields are capitalised (iswallet, 21 December 2026).
+	Code string `json:"Code"`
+	Name string `json:"Name"`
 	// Category is iswallet's: airtime, data, electricity, cable_tv.
-	Category           string `json:"category"`
-	RequiresValidation bool   `json:"requires_validation"`
-	CustomerRefLabel   string `json:"customer_ref_label,omitempty"`
+	Category           string `json:"Category"`
+	RequiresValidation bool   `json:"RequiresValidation"`
+	CustomerRefLabel   string `json:"CustomerRefLabel,omitempty"`
 	// FeeKobo is the aggregator's fee taken on top of a payment's amount
 	// (electricity and TV); iswallet does not publish it yet (see
 	// PublishFees).
@@ -62,10 +63,20 @@ type Biller struct {
 // Plan is one of a biller's plans: a data plan, a bouquet, or a meter's
 // prepaid or postpaid side (Amount 0: any amount).
 type Plan struct {
-	Code         string `json:"plan_code"`
-	Name         string `json:"name"`
-	Amount       int64  `json:"amount"`
-	ValidityDays int    `json:"validity_days,omitempty"`
+	Code         string `json:"PlanCode"`
+	Name         string `json:"Name"`
+	Amount       int64  `json:"-"`
+	ValidityDays int    `json:"-"`
+}
+
+// MarshalJSON lists a plan as iswallet does: Amount in kobo, or null for a
+// plan bought at any amount.
+func (p Plan) MarshalJSON() ([]byte, error) {
+	var amount any
+	if p.Amount > 0 {
+		amount = p.Amount
+	}
+	return json.Marshal(map[string]any{"PlanCode": p.Code, "Name": p.Name, "Amount": amount})
 }
 
 // Customer is a meter or smartcard a biller knows.
@@ -515,6 +526,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && path == "/v1/bills/billers":
 		cat := r.URL.Query().Get("category")
+		if cat != "" && !slices.Contains([]string{"airtime", "data", "electricity", "cable_tv", "internet", "betting"}, cat) {
+			refuse(http.StatusBadRequest, "UNKNOWN_CATEGORY", "category must be one of airtime, data, electricity, cable_tv, internet, betting")
+			return
+		}
 		list := []map[string]any{}
 		for _, b := range s.billers {
 			if (cat == "" || b.Category == cat) && !s.down[b.Code] {
@@ -531,7 +546,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && len(seg) == 5 && seg[1] == "bills" && seg[2] == "billers" && seg[4] == "plans":
 		b, ok := s.biller(seg[3])
 		if !ok {
-			refuse(http.StatusNotFound, "BILLER_NOT_FOUND", "no such biller")
+			refuse(http.StatusBadRequest, "UNKNOWN_BILLER", "no such biller")
 			return
 		}
 		list := b.Plans

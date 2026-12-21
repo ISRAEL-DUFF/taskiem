@@ -20846,8 +20846,9 @@ class PaymentBill {
   final String customerField;
   /// The name the biller found on it
   final Object? customerName;
-  /// The provider takes its fee on top of the amount (electricity and TV); the
-  /// payment's fee_quote_kobo is it when known
+  /// The provider takes a fee on top of the amount (electricity and TV), only
+  /// once it gives one; fee_quote_kobo is it. False while no fee is known (none
+  /// is charged today)
   final bool? feeOnTop;
   final bool hasToken;
   final Object? meterType;
@@ -21726,8 +21727,8 @@ class BillBiller {
   final String? customerRefLabel;
   /// The provider's fee on top of the amount, once the provider says it
   final int? feeKobo;
-  /// The provider takes a fee on top of the amount (electricity and TV), known
-  /// or not
+  /// The provider takes a fee on top of the amount (electricity and TV), only
+  /// once it says its fee (fee_kobo); false while none is known
   final bool? feeOnTop;
   /// Bought by product (a data plan, a bouquet) at its price
   final bool fixedPrice;

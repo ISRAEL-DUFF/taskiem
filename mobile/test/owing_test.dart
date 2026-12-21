@@ -83,6 +83,9 @@ void phone(WidgetTester t, [double tall = 1000]) {
 /// Thursday 17 December 2026.
 final _now = DateTime(2026, 12, 17, 22, 5);
 
+/// Every owing screen on the test's day, never the real one.
+void _fixClock() => owingNow = () => _now;
+
 Map<String, dynamic> _debtor(String id, String name, int kobo, {int open = 1, int late = 0, bool soon = false, String? due}) => {
   'customer_id': id,
   'name': name,
@@ -201,6 +204,8 @@ const _paid = {
 
 void main() {
   setUpAll(loadFonts);
+  setUp(_fixClock);
+  tearDown(() => owingNow = DateTime.now);
 
   test('says what a customer owes as drawn', () {
     final s = Debtor.fromJson(_debtors[0]);
@@ -457,7 +462,7 @@ void main() {
             title: 'Taskiem',
             children: [
               GestureDetector(
-                onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000', inChat: true, now: () => _now),
+                onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000', inChat: true),
                 child: const Text('Open'),
               ),
             ],

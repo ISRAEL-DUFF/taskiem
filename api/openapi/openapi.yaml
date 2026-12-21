@@ -67768,7 +67768,7 @@ components:
           type: boolean
         fee_on_top:
           type: boolean
-          description: The provider takes its fee on top of the amount (electricity and TV); the payment's fee_quote_kobo is it when known
+          description: The provider takes a fee on top of the amount (electricity and TV), only once it gives one; fee_quote_kobo is it. False while no fee is known (none is charged today)
         requires_validation:
           type: boolean
           description: The biller checks the customer before it is paid
@@ -67818,7 +67818,7 @@ components:
           description: The provider's fee on top of the amount, once the provider says it
         fee_on_top:
           type: boolean
-          description: The provider takes a fee on top of the amount (electricity and TV), known or not
+          description: The provider takes a fee on top of the amount (electricity and TV), only once it says its fee (fee_kobo); false while none is known
         prefixes:
           type: array
           items:

@@ -240,7 +240,7 @@ func TestBillsNotReadableLeftOut(t *testing.T) {
 	}
 	line := buf.String()
 	if strings.Count(line, "\n") != 1 || !strings.Contains(line, "level=WARN") || !strings.Contains(line, "left_out=1") ||
-		!strings.Contains(line, "fields=\"[biller_code category customer_ref_label name requires_validation]\"") || strings.Contains(line, "Nameless") {
+		!strings.Contains(line, "fields=\"[Category Code CustomerRefLabel Name RequiresValidation]\"") || strings.Contains(line, "Nameless") {
 		t.Errorf("the log line: %q", line)
 	}
 	buf.Reset()
@@ -280,6 +280,17 @@ func TestBillRefusalOfWords(t *testing.T) {
 	} {
 		if got := billRefusalOf(refused(c.status, c.code, c.msg)); got != c.want {
 			t.Errorf("%d %s %q: got %q, want %q", c.status, c.code, c.msg, got, c.want)
+		}
+	}
+}
+
+// How long a plan lasts, read from its name (iswallet's listing has no
+// field for it): for data plans grouped by day, week and month.
+func TestDaysInName(t *testing.T) {
+	for name, want := range map[string]int{"500MB, 1 day": 1, "2GB, 30 days": 30, "1.5GB 30Days": 30, "MTN 1GB 24hrs": 1, "2 weeks bundle": 14,
+		"1GB Weekly": 7, "Monthly 10GB": 30, "3 Months 50GB": 90, "DStv Padi": 0, "IKEDC PREPAID": 0, "10GB": 0} {
+		if got := daysInName(name); got != want {
+			t.Errorf("%q: %d, want %d", name, got, want)
 		}
 	}
 }

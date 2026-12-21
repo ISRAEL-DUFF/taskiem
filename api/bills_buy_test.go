@@ -481,8 +481,10 @@ func TestBuyTVAndTheOutcomes(t *testing.T) {
 	if len(l) != 3 {
 		t.Fatalf("TV billers: %v", l)
 	}
+	// No fee published for it: none spoken of (iswallet charges none
+	// today); fee_on_top only once the provider gives one.
 	if st := l[2].(map[string]any); st["id"] != "startimes" || st["category"] != "tv" || st["customer_field"] != "smartcard_number" || st["fixed_price"] != true ||
-		st["fee_on_top"] != true || st["customer_ref_label"] != "Smartcard number" {
+		st["fee_on_top"] != false || st["customer_ref_label"] != "Smartcard number" {
 		t.Fatalf("StarTimes: %v", st)
 	}
 	for _, b := range owner.must(200, "GET", "/v1/bills/billers?category=airtime", nil)["billers"].([]any) {
@@ -578,7 +580,8 @@ func TestBuyTVAndTheOutcomes(t *testing.T) {
 	w.sv.Next(iswallettest.Successful)
 	padi := owner.must(201, "POST", "/v1/bills/purchases", map[string]any{"category": "tv", "biller_id": "dstv", "product_code": "dstv-padi",
 		"payee": "home"})["payment"].(map[string]any)["id"].(string)
-	if x := w.payment(t, owner, padi); billOf(x)["fee_on_top"] != true || x["fee_quote_kobo"] != nil {
+	// No fee known: none spoken of.
+	if x := w.payment(t, owner, padi); billOf(x)["fee_on_top"] != false || x["fee_quote_kobo"] != nil {
 		t.Fatalf("the fee said: %v", x)
 	}
 	w.buy(t, owner, w.key, padi)
