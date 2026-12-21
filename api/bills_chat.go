@@ -270,10 +270,10 @@ func (s *Server) billPreparedWords(c *chat, x payment) string {
 	}
 	if x.Bill != nil && x.Bill.FeeOnTop {
 		// Electricity and TV: the provider's fee comes on top.
+		// Said only when known: no fee is spoken of until the provider
+		// gives one (iswallet charges none today).
 		if x.FeeQuoteKobo != nil && *x.FeeQuoteKobo > 0 {
 			lines = append(lines, c.t("wa.bill.fee_of", "amount", invoicing.Naira(*x.FeeQuoteKobo)))
-		} else if x.FeeQuoteKobo == nil {
-			lines = append(lines, c.t("wa.bill.fee_on_top"))
 		}
 	}
 	if x.BalanceKobo != nil {
