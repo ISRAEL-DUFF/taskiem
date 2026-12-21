@@ -113,9 +113,14 @@ func (w *Worker) moneyGuard(ctx context.Context, tx pgx.Tx, p *plan, def *wd.Def
 	if p.step == nil && p.conn == nil {
 		return "", nil
 	}
-	sc, err := MoneyScope(ctx, tx, p.c.tenant, p.env)
-	if err != nil {
-		return "", err
+	// What the business said and set is read only for the steps the rule
+	// asks it of: a connector Taskiem did not ship, a container.
+	var sc moneyout.Scope
+	if p.stepType == "container" || p.conn != nil && !connector.BuiltIn(p.conn.Manifest.ID) {
+		var err error
+		if sc, err = MoneyScope(ctx, tx, p.c.tenant, p.env); err != nil {
+			return "", err
+		}
 	}
 	st := p.step
 	if st == nil {
