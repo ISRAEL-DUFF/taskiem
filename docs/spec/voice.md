@@ -2393,3 +2393,9 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - **A recording Taskiem refuses for good** (too long, its length not readable) stays on the phone with the server's words, in Waiting to send, until the person lets it go; it is said at once, never deleted without a word.
 - **On the web**, a recording under way when the session ends is kept and sent once signed in again, and where it was said is where it started.
 - **On the phone**, nothing is recorded while the business is not known; recordings are sent in the order said, an answer by voice is kept on a 401 with Try again, a phone that cannot keep recordings says so on each, and score readings are never sent as voice commands.
+
+**VF4, the web's microphone (21 December 2026).**
+- **Answer by voice** goes to the command it was started on, and a failed send offers Try again.
+- **A recording Taskiem does not take** says why in its words while it waits; the network back sends at once.
+- **Leaving** agreed to turns the close-tab warning off for a moment only; a recording under way is warned about.
+- **No microphone** while a code, a password or a passkey is asked; the microphone is let go when recording cannot start; the 200 waiting are each person's own.

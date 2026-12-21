@@ -118,20 +118,28 @@ class TypeRecorder {
       return;
     }
     this.stream = stream;
-    const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
-    r.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
-    };
-    r.onstop = () => {
+    let r: MediaRecorder;
+    try {
+      const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+      r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      r.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      r.onstop = () => {
+        this.let();
+        if (!this.keep || chunks.length === 0) return this.done(null);
+        const mime = (r.mimeType || "audio/webm").split(";")[0] ?? "audio/webm";
+        const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
+        this.done(new File(chunks, `typed.${ext}`, { type: mime }));
+      };
+      r.start();
+    } catch (e) {
+      // The recorder could not start: the microphone is let go, never left
+      // on with nothing recording (VF4).
       this.let();
-      if (!this.keep || chunks.length === 0) return this.done(null);
-      const mime = (r.mimeType || "audio/webm").split(";")[0] ?? "audio/webm";
-      const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
-      this.done(new File(chunks, `typed.${ext}`, { type: mime }));
-    };
-    r.start();
+      throw e;
+    }
     this.rec = r;
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;

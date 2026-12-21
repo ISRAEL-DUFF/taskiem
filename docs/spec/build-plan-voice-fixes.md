@@ -93,7 +93,7 @@ Each of these spends the speech service's money past what the plan allows.
 - `vf-phone-nostore`: with no store on the phone, each recording says "Not saved on this phone: keep Taskiem open until it is sent". Simpler than drafted: no one-at-a-time cap, which would stop a trader in a rush.
 - `vf-phone-bg-reading`: the background sender and the queue share `voiceOurs`, which leaves score readings to their own outbox. Test in `voice_test.dart`.
 
-## 6. Phase VF4: the web's microphone
+## 6. Phase VF4: the web's microphone — built 21 December 2026
 
 | Task | Item | Where | Fix | Test |
 | --- | --- | --- | --- | --- |
@@ -106,6 +106,15 @@ Each of these spends the speech service's money past what the plan allows.
 | **Only your own waiting recordings count to 200** | `vf-web-cap` | `voiceQueue.ts:193` vs `voice.tsx:329` | `add()` counts `waitingFor(here.user_id)`. | Another person's 200 kept on the same browser: yours is still taken. |
 
 **Done when:** each test passes in vitest or Playwright (axe in both themes on any page touched).
+
+**Built (21 December 2026):**
+- `vf-web-where`: with VF3 (`onStart` takes where, who and when).
+- `vf-web-answer`: Answer by voice goes to the command it was started on; another command opened meanwhile finishes it there (the microphone never stays open with no Done); a failed send keeps it with Try again and Let it go.
+- `vf-web-retry`: a waiting recording keeps the server's words for a refusal (a 4xx; a 5xx or the network is still "Sending…"), shown as "Not sent yet: …" whatever else is on the line; the browser coming back online wakes the wait (`VoiceQueue.wake`). Simpler than drafted: Voice off is not stopped apart, it says so and is tried each minute until it is on again. Tests: `voiceQueue.test.ts`.
+- `vf-web-leave`: agreeing to leave turns the close-tab warning off for ten seconds only; a recording under way is warned about too.
+- `vf-web-mic-open`: typing by voice lets the microphone go when the recorder cannot start.
+- `vf-web-stepup`: no microphone on the step-up sheet (a code) or on Prove it's you (a password, a passkey).
+- `vf-web-cap`: the 200 counts this person's own. Test: `voiceQueue.test.ts`.
 
 ## 7. Phase VF5: typing by voice and spoken marks
 

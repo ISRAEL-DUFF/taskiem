@@ -45,6 +45,9 @@ interface Voice {
   /** Recordings not yet with Taskiem, and sent ones still being read. */
   waiting: number;
   reading: number;
+  /** Why Taskiem did not take the waiting ones yet, in its words ("" for
+   * none, or the network). */
+  why: string;
   /** Recordings read since the page opened (the list asks again). */
   heard: number;
   lines: VoiceLine[];
@@ -138,6 +141,18 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const queue = theQueue();
   // Once the person agreed to leave, the browser does not ask again.
   const leaving = useRef(false);
+  // Leaving agreed to (signing out, switching): the tab's close is not
+  // asked about. Only for a moment (VF4): a switch that does not happen
+  // (refused, a proof not given) or one done in the page leaves the
+  // warning on as before.
+  const leftNow = useCallback(() => {
+    leaving.current = true;
+    setTimeout(() => {
+      leaving.current = false;
+    }, 10_000);
+  }, []);
+  // A recording under way, for the tab's close (set below, with the note).
+  const recording = useRef(false);
 
   const countToSort = useCallback(() => {
     if (!inBusiness) return;
@@ -218,7 +233,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             danger: true,
           });
           if (yes) {
-            leaving.current = true;
+            leftNow();
             queue.forget(user);
           }
           return yes;
@@ -234,23 +249,31 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           ok: "Switch anyway",
           danger: !kept,
         });
-        if (yes) leaving.current = true;
+        if (yes) leftNow();
         return yes;
       }),
     [queue, user, confirm],
   );
 
-  // A recording this browser could not keep is lost if the tab closes:
-  // the browser asks first.
+  // A recording this browser could not keep is lost if the tab closes, as
+  // is one still being said: the browser asks first.
   useEffect(() => {
     const ask = (e: BeforeUnloadEvent) => {
       const waiting = queue.waiting;
-      if (leaving.current || waiting.length === 0 || queue.allKept(waiting)) return;
+      if (leaving.current) return;
+      if (!recording.current && (waiting.length === 0 || queue.allKept(waiting))) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
+  }, [queue]);
+
+  // The network back: what waits goes now, not after the wait (VF4).
+  useEffect(() => {
+    const back = () => queue.wake();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
   }, [queue]);
 
   // A line that is not a problem goes after a while; a problem stays
@@ -285,6 +308,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       keepOnUnmount: true,
     },
   );
+
+  recording.current = note.secs !== undefined;
 
   const undoLine = (l: VoiceLine) => {
     const u = l.undo;
@@ -327,6 +352,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     toSort,
     waiting,
     reading: queue.reading,
+    why: queue.why,
     heard,
     lines,
     closeLine: (id) => setLines((ls) => ls.filter((l) => l.id !== id)),
@@ -531,12 +557,20 @@ export function VoiceBar() {
           </span>
         </div>
       ))}
-      {lines.length === 0 && (
+      {v.waiting > 0 && v.why ? (
+        // Refused, not the network: the server's words, whatever else is
+        // shown (VF4).
         <div className="voice-line-row" data-testid="voice-line">
-          <span className="voice-line hint">
-            {v.waiting > 0 ? (v.waiting === 1 ? "Sending what you said…" : `Sending ${v.waiting} voice commands…`) : "Reading what you said…"}
-          </span>
+          <span className="voice-line danger">{`Not sent yet: ${v.why}`}</span>
         </div>
+      ) : (
+        lines.length === 0 && (
+          <div className="voice-line-row" data-testid="voice-line">
+            <span className="voice-line hint">
+              {v.waiting > 0 ? (v.waiting === 1 ? "Sending what you said…" : `Sending ${v.waiting} voice commands…`) : "Reading what you said…"}
+            </span>
+          </div>
+        )
       )}
     </div>
   );
