@@ -42,6 +42,11 @@ type publicConfig struct {
 	// the form host (TASKIEM_PUBLIC_DOMAINS, comma-separated). They can
 	// never be added as an embed site.
 	Domains []string
+	// OwnSites are Taskiem's own websites, by exact host
+	// (TASKIEM_OWN_SITES, comma-separated: taskiem.ng,www.taskiem.ng). The
+	// platform's own business may add them as an embed site although they
+	// carry Taskiem's protected name; they still need their proof.
+	OwnSites []string
 	// PoolSize caps its connections (TASKIEM_PUBLIC_DATABASE_POOL, 5), so
 	// a flood of page views cannot exhaust Postgres for everything else.
 	PoolSize int32
@@ -92,6 +97,11 @@ func publicConfigFromEnv() (publicConfig, error) {
 	for _, d := range strings.Split(os.Getenv("TASKIEM_PUBLIC_DOMAINS"), ",") {
 		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
 			c.Domains = append(c.Domains, d)
+		}
+	}
+	for _, d := range strings.Split(os.Getenv("TASKIEM_OWN_SITES"), ",") {
+		if d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), "."); d != "" {
+			c.OwnSites = append(c.OwnSites, d)
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("TASKIEM_PUBLIC_KEY")); v != "" {
