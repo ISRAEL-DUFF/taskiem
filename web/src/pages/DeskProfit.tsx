@@ -122,7 +122,7 @@ export function DeskProfitPage() {
           )}
         </>
       )}
-      <Commission canSet={money} onSet={view.reload} />
+      {money && <Commission onSet={view.reload} />}
       <Sources money={money} onChange={view.reload} />
     </>
   );
@@ -133,7 +133,7 @@ interface CommissionView {
   people: { id: string; name: string }[];
 }
 
-function Commission({ canSet, onSet }: { canSet: boolean; onSet: () => void }) {
+function Commission({ onSet }: { onSet: () => void }) {
   const view = useLoad(() => get<CommissionView>("/v1/desk/commission"), []);
   const [changing, setChanging] = useState(false);
   const data = view.data;
@@ -151,7 +151,7 @@ function Commission({ canSet, onSet }: { canSet: boolean; onSet: () => void }) {
           ))}
         </Items>
       )}
-      {data && canSet && (
+      {data && (
         <p>
           <button type="button" onClick={() => setChanging(true)}>
             Change what they earn

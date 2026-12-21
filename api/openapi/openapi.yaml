@@ -28378,12 +28378,12 @@ paths:
       tags:
       - E-commerce
       summary: The commission rules
-      description: What sales people earn for each order delivered and paid, and the people a rule can be for.
+      description: What sales people earn for each order delivered and paid, and the people a rule can be for. Needs invoice.read as well.
       security:
       - sessionCookie: []
       - sessionToken: []
       - apiKey: []
-      x-taskiem-permission: desk.manage
+      x-taskiem-permission: desk.manage,invoice.read
       responses:
         '200':
           description: The rules

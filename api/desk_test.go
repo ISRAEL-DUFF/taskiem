@@ -1408,6 +1408,7 @@ func TestDeskProfit(t *testing.T) {
 	}
 	same("without costs", cv["profit"].(map[string]any)["total"].(map[string]any), 4, 3, 2, 650000, 0, 0, 0, 0, 0)
 	chidi.must(403, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{}})
+	chidi.must(403, "GET", "/v1/desk/commission", nil)
 	chidi.must(403, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 100})
 	if len(chidi.must(200, "GET", "/v1/desk/sources", nil)["spend"].([]any)) != 0 {
 		t.Fatal("spending shown to one who may not see money")

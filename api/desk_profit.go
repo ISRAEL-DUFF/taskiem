@@ -29,7 +29,7 @@ func (s *Server) deskProfitRoutes(r chi.Router) {
 	work, manage := s.need(PermDesk), s.need(PermDeskManage)
 	r.With(manage).Get("/desk/profit", s.getDeskProfit)
 	r.With(work).Get("/desk/profit/mine", s.getDeskProfitMine)
-	r.With(manage).Get("/desk/commission", s.getDeskCommission)
+	r.With(manage, s.need(PermInvoiceRead)).Get("/desk/commission", s.getDeskCommission)
 	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Put("/desk/commission", s.putDeskCommission)
 	r.With(manage).Get("/desk/sources", s.listDeskSources)
 	r.With(manage, s.tenantWide).Post("/desk/sources", s.setDeskSource)
@@ -174,7 +174,8 @@ func (s *Server) getDeskProfitMine(w http.ResponseWriter, r *http.Request) {
 }
 
 // getDeskCommission is GET /v1/desk/commission: the rules, and the people
-// a rule can be for.
+// a rule can be for. What sales people earn is the business's money: it
+// needs invoice.read, as setting it does.
 func (s *Server) getDeskCommission(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	rules, people := []desk.Rule{}, []desk.Person{}
