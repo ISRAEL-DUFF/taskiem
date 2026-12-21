@@ -217,7 +217,7 @@ void main() {
     final ys = [for (final n in ['Bayo', 'Emeka', 'Kemi']) t.getTopLeft(find.text(n)).dy];
     expect(ys[0] < ys[1] && ys[1] < ys[2], isTrue);
     expect(find.text('₦1,500'), findsOneWidget);
-    expect(find.text('★ 4.8'), findsOneWidget);
+    expect(find.text('Rated 4.8'), findsOneWidget);
     expect(find.text('Give to the next free rider'), findsOneWidget);
     await t.tap(find.text('Bayo'));
     await t.pump();

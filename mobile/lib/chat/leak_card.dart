@@ -380,7 +380,7 @@ class _LeakChatCardState extends State<LeakChatCard> {
 
 Widget _kicker(BuildContext context, String words) {
   final t = TkTheme.tokens(context);
-  return Text(words.toUpperCase(), semanticsLabel: words, style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted));
+  return Text(words, semanticsLabel: words, style: tkText(size: 13, weight: 600, color: t.muted));
 }
 
 /// Recovered: how much came back (the leak's amount to start), and a note.

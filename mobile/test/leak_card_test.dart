@@ -135,7 +135,7 @@ void main() {
     api.routes['POST /v1/money/leaks/l1/reopen'] = (_) => _leak({'status': 'open', 'reopened_at': '2026-12-10T09:31:00Z', 'reopened_by': 'u1'});
     await t.pumpWidget(_app(api.auth(), _open));
     await settle(t);
-    expect(find.text('LEAK · FEE ABOVE THE AGREED RATE'), findsOneWidget);
+    expect(find.text('Leak · Fee above the agreed rate'), findsOneWidget);
     expect(find.text('₦150 more in fees than agreed'), findsOneWidget);
     expect(find.text('A fee of ₦450 on ₦30,000 through paystack/main, where the agreed rate makes ₦300.'), findsOneWidget);
     for (final b in ['Recovered', 'Written off', 'Not a leak', 'Assign to']) {

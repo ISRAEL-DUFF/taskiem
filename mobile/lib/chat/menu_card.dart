@@ -399,12 +399,14 @@ class _MenuCardState extends State<MenuCard> {
             alignment: Alignment.center,
             child: TkIcon(icon, size: 23, stroke: 1.9, color: dark ? t.brandDark : t.text),
           )
+        // Calm (as Today's shortcuts): a soft grey round, the icon in the
+        // text's colour, never a coloured square.
         : Container(
             width: size,
             height: size,
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.3)),
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(size * 0.3)),
             alignment: Alignment.center,
-            child: TkIcon(icon, size: size * 0.48, stroke: 2.2, color: const Color(0xFFFFFFFF)),
+            child: TkIcon(icon, size: size * 0.5, stroke: 1.9, color: dark ? t.brandDark : t.text),
           );
     final tileWords = widget.shortcuts ? tkText(size: 13, weight: 500, color: t.text, lineHeight: 1.2) : tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2);
     Widget head(String title, String? line, Widget lead) => Padding(

@@ -664,6 +664,19 @@ order named.
 A saved thing in a form is picked from the list of them (`pickOneOf`
 with a search), not a row of chips.
 
+**Shared fixes from the review of every screen (21 December 2026).** A
+switch that is on is the accent, pine in the light and lime in the dark
+(no longer pale lime on white). A main button that cannot be pressed yet
+is soft grey with grey words, not the accent faded to olive. A sheet's
+second button (Cancel, Not now) is green words in both themes, never a
+filled pill in the dark only. The small label over a chat card is in
+sentence case, 13 grey (Expense · check it, Order · AK-7QX4KD, Needs
+you), never capitals, on the phone only (the web chat keeps its own); a
+pay card's label is Payment and a booking offer's Booking. A rider's
+rating is said in words (Rated 4.8), never the ★ character. The Taskiem
+chat's topics are grey icons on soft rounds, as Today's shortcuts, not
+coloured squares.
+
 **Forward to (9 December 2026).** The people and groups to send to
 (`chat/chat_pick.dart`, both Forward to and Share with) were a sheet of
 the web's checkboxes. As WhatsApp's now: a page, the search fixed under

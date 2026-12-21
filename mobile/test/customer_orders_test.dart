@@ -148,7 +148,7 @@ void main() {
 
   testWidgets('the order read from their message: each answer sent on the version shown', (t) async {
     final sent = await open(t, [_draft()]);
-    expect(find.text('ORDER FROM THEIR MESSAGE'), findsOneWidget);
+    expect(find.text('Order from their message'), findsOneWidget);
     expect(find.text('4 items · ₦11,000'), findsOneWidget);
     expect(find.text('They wrote “jollof x2”'), findsOneWidget);
     expect(find.text('Not in your products yet: pick the item, add it, or say you don’t sell it.'), findsOneWidget);
@@ -298,7 +298,7 @@ void main() {
 
   testWidgets('nothing being worked on: the last confirmed, and Start an order', (t) async {
     final sent = await open(t, [_draft(status: 'confirmed', more: {'reference': 'OR-1', 'order_status': 'paid'})]);
-    expect(find.text('ORDER OR-1'), findsOneWidget);
+    expect(find.text('Order OR-1'), findsOneWidget);
     expect(find.text('Paid'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Start an order'));
     await settle(t);

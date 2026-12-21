@@ -393,7 +393,7 @@ class _RefCardState extends State<RefCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(kind.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+                      Text(kind, style: tkText(size: 13, weight: 600, color: t.muted)),
                       const SizedBox(height: 2),
                       Text(c.name, style: tkText(size: 16, weight: 700, color: t.text)),
                       if (sub.isNotEmpty) ...[const SizedBox(height: 2), Text(sub, style: tkText(size: 13, color: t.muted))],

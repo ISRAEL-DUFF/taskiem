@@ -113,7 +113,7 @@ void main() {
     expect(find.text('Do you deliver to Yaba?'), findsOneWidget);
     expect(find.text('transfer-receipt.pdf'), findsOneWidget);
     expect(find.text('File'), findsNothing, reason: 'the file says what it is');
-    expect(find.text('PRODUCT'), findsOneWidget);
+    expect(find.text('Product'), findsOneWidget);
     expect(find.text('Ankara shirt'), findsOneWidget);
     expect(find.text('₦15,000'), findsOneWidget);
     expect(find.text('Offer'), findsOneWidget);
@@ -352,7 +352,7 @@ void main() {
     expect(sent, hasLength(2));
     expect(sent[1]['client_id'], sent[0]['client_id'], reason: 'it may have arrived: the same id');
     expect(find.text('₦12,500 due'), findsOneWidget);
-    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.text('Invoice'), findsOneWidget);
     await drain(t);
     d.dispose();
   });

@@ -93,10 +93,10 @@ LinkMessage doorFileMessage({required String id, required bool mine, required Ch
 /// A card's kicker: what it is.
 String cardKind(CustomerCard c) => switch (c.type) {
   'order' => c.title.startsWith('Booking') ? 'Booking' : 'Order',
-  'pay' => 'Pay',
+  'pay' => 'Payment',
   'invoice' => 'Invoice',
   'delivery' => 'Delivery',
-  'booking' => 'Book',
+  'booking' => 'Booking',
   'product' => 'Product',
   'rate' => 'Asked to rate',
   'claim' => 'Invoice',
@@ -225,11 +225,11 @@ class DoorCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  kicker.toUpperCase(),
+                  kicker,
                   semanticsLabel: kicker,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+                  style: tkText(size: 13, weight: 600, color: t.muted),
                 ),
               ),
               if (o != null) ...[const SizedBox(width: 8), CardPill(o.name, orderTone(o, c.status))]
@@ -853,7 +853,7 @@ class ClaimDoorCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(kicker.toUpperCase(), semanticsLabel: kicker, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted)),
+                child: Text(kicker, semanticsLabel: kicker, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.muted)),
               ),
               const SizedBox(width: 8),
               CardPill(pill.word, pill.tone),
