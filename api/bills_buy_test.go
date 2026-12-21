@@ -198,16 +198,16 @@ func TestBuyAirtimeAndDataInWords(t *testing.T) {
 		t.Fatalf("Glo: %q", got)
 	}
 	// Data: the plan said, at its price.
-	got, id = w.say(t, owner, "buy 1GB data for @adeyemi")
+	got, id = w.say(t, owner, "buy 1GB MTN data for @adeyemi")
 	if x := w.payment(t, owner, id); !strings.Contains(got, "MTN data, 1GB, 7 days") || x["amount_kobo"] != float64(100_000) || billOf(x)["product_code"] != "mtn-1gb" {
 		t.Fatalf("data: %q %v", got, x)
 	}
 	// No plan said: asked, with the plans.
-	if got, id := w.say(t, owner, "buy data for @adeyemi"); id != "" || !strings.Contains(got, "Which MTN plan?") || !strings.Contains(got, "2GB, 30 days ₦2,000") {
+	if got, id := w.say(t, owner, "buy MTN data for @adeyemi"); id != "" || !strings.Contains(got, "Which MTN plan?") || !strings.Contains(got, "2GB, 30 days ₦2,000") {
 		t.Fatalf("which plan: %q", got)
 	}
 	// No amount said: asked.
-	if got, _ := w.say(t, owner, "recharge airtime for @adeyemi"); !strings.Contains(got, "How much airtime?") {
+	if got, _ := w.say(t, owner, "recharge MTN airtime for @adeyemi"); !strings.Contains(got, "How much airtime?") {
 		t.Fatalf("how much: %q", got)
 	}
 	// A number typed: its network from its prefix.

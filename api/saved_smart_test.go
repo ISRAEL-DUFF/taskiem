@@ -76,9 +76,10 @@ func TestSmartos(t *testing.T) {
 		t.Fatalf("place: %q", p)
 	}
 
-	// Airtime to the group, the one it is for first (the founder's "Recharge
-	// @israel 100 airtime MTN"): its phone, never asked which part.
-	if got := taskiemSays(t, owner, "Recharge @adeyemi 100 airtime MTN"); strings.Contains(got, "Which") || !strings.Contains(got, "MTN") || !strings.Contains(got, "4567") {
+	// Airtime to the group: its phone, never asked which part (the
+	// founder's "Recharge @israel 100 airtime MTN" goes through the model,
+	// evals/understanding/chat/real.jsonl).
+	if got := taskiemSays(t, owner, "recharge 100 MTN to @adeyemi"); strings.Contains(got, "Which") || !strings.Contains(got, "MTN") || !strings.Contains(got, "4567") {
 		t.Fatalf("airtime to the group: %q", got)
 	}
 	taskiemSays(t, owner, "cancel")
@@ -97,8 +98,10 @@ func TestSmartos(t *testing.T) {
 	if got := taskiemSays(t, owner, "yes"); !strings.Contains(got, "Grouped under @adeyemi") || !strings.Contains(got, "@adeyemi-access (Access)") {
 		t.Fatalf("grouped in words: %q", got)
 	}
-	if p := picked("need=account"); p != "adeyemi-gtb" {
-		t.Fatalf("the main one still: %q", p)
+	// Two accounts, none said: none picked, asked (the main one is never
+	// taken in silence).
+	if p := picked("need=account"); p != "" {
+		t.Fatalf("two accounts, none said: %q", p)
 	}
 	if p := picked("need=account&words=" + "@adeyemi%20access"); p != "adeyemi-access" {
 		t.Fatalf("said: %q", p)
@@ -112,8 +115,9 @@ func TestSmartos(t *testing.T) {
 	if got := taskiemSays(t, owner, "make @adeyemi-access main"); !strings.Contains(got, "Done") {
 		t.Fatalf("main: %q", got)
 	}
-	if p := picked("need=account"); p != "adeyemi-access" {
-		t.Fatalf("new main: %q", p)
+	// Made main: still asked between two (main decides nothing now).
+	if p := picked("need=account"); p != "" {
+		t.Fatalf("made main, still asked: %q", p)
 	}
 
 	// Removed in words, one by one: the last left is offered the name.

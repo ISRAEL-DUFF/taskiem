@@ -219,7 +219,13 @@ func understoodAtOnce(command string) bool {
 			return true
 		}
 	}
-	return false
+	// Airtime, data and a payment in their commands' own shapes: each is
+	// prepared as a card the person confirms (Yes, a PIN or a passkey), so
+	// never asked twice ("I think you mean: recharge 100 MTN to @israel").
+	if _, ok := readAirtime(command); ok {
+		return true
+	}
+	return payToWords.MatchString(command) || payNameWords.MatchString(command)
 }
 
 // understoodRefused reports a command the model may not give: an answer
