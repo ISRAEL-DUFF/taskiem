@@ -357,7 +357,7 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		for _, l := range o.Basket {
-			out.Lines = append(out.Lines, personOrderLine{Name: l.LineName(), Quantity: l.Quantity, PriceKobo: l.PriceKobo, LineKobo: l.LineKobo})
+			out.Lines = append(out.Lines, personOrderLine{Name: l.LineWords(), Quantity: l.Quantity, PriceKobo: l.PriceKobo, LineKobo: l.LineKobo})
 		}
 		out.Fulfilment, out.Zone, out.DeliveryKobo, out.PaidKobo = o.Fulfilment, o.Zone, o.DeliveryKobo, o.PaidKobo
 		out.ServiceName, out.StartsAt, out.EndsAt = o.ServiceName, o.StartsAt, o.EndsAt

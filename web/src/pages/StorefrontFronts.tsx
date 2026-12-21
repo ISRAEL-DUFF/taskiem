@@ -1,3 +1,4 @@
+import { FoodHoursCard, LineNotesCard } from "./FoodHours";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { del, get, patch, post } from "../api";
@@ -18,6 +19,7 @@ import {
   frontSub,
   frontURL,
   orderToTurnOn,
+  type FoodSettings,
   type Front,
   type FrontsView,
 } from "../lib/fronts";
@@ -332,6 +334,14 @@ export function StorefrontFront() {
           )}
           {f.kind === ONE_PRODUCT && (
             <OneProductSettingsCard key={JSON.stringify(f.settings)} front={f} onSaved={view.reload} />
+          )}
+          {/* Drawn again when its saved hours change, not when Notes on items
+              is saved: hours typed and not yet saved stay. */}
+          {f.kind === "food" && (
+            <FoodHoursCard key={JSON.stringify((f.settings as FoodSettings | null)?.hours ?? null)} front={f} onSaved={view.reload} />
+          )}
+          {(f.kind === "food" || f.kind === "shop") && (
+            <LineNotesCard key={`notes-${JSON.stringify(f.settings)}`} front={f} onSaved={view.reload} />
           )}
           {f.kind === ONE_PRODUCT ? null : home ? (
             <section className="card" aria-labelledby="front-items">

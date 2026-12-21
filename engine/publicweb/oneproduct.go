@@ -108,7 +108,7 @@ func (s *Server) serveOneProduct(w http.ResponseWriter, r *http.Request, site Si
 	if !found {
 		return false
 	}
-	fd := formView(p, act, site, false, base)
+	fd := formView(p, act, site, false, base, s.now())
 	s.withPickups(r.Context(), &fd, site)
 	fd.Home = "/"
 	fd.Look = s.lookFor(r.Context(), site.Tenant, fd.Business)
