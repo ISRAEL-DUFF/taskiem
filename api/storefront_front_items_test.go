@@ -55,6 +55,47 @@ func TestFrontItemsInPlace(t *testing.T) {
 	}
 	owner.must(404, "PATCH", base+"/999", map[string]any{"price_naira": 1})
 
+	// Its choices (shopping plan P7): a size, and extras that take up to
+	// two or none, each choice's price in kobo; read back as the shop
+	// reads them. A group with no choices, or a choice twice, is refused.
+	if takes["options"] != true {
+		t.Fatalf("a Food list takes options: %v", takes)
+	}
+	owner.must(200, "PATCH", base+"/"+row, map[string]any{"options": []any{
+		map[string]any{"name": "Size", "choices": []any{map[string]any{"name": "Regular"}, map[string]any{"name": "Large", "price_kobo": 50000}}},
+		map[string]any{"name": "Extras", "any": true, "most": 2, "choices": []any{map[string]any{"name": "Plantain", "price_kobo": 30000},
+			map[string]any{"name": "Egg", "price_kobo": 20000}, map[string]any{"name": "Chicken", "price_kobo": 100000}}},
+	}})
+	it = owner.must(200, "GET", base, nil)["items"].([]any)[0].(map[string]any)
+	opts, _ := it["options"].([]any)
+	if len(opts) != 2 || opts[1].(map[string]any)["any"] != true || opts[1].(map[string]any)["most"] != float64(2) ||
+		opts[0].(map[string]any)["choices"].([]any)[1].(map[string]any)["price_kobo"] != float64(50000) {
+		t.Fatalf("options: %v", it)
+	}
+	owner.must(400, "PATCH", base+"/"+row, map[string]any{"options": []any{map[string]any{"name": "Extras", "choices": []any{}}}})
+	owner.must(400, "PATCH", base+"/"+row, map[string]any{"options": []any{map[string]any{"name": "Size", "choices": []any{map[string]any{"name": "Large"}, map[string]any{"name": "large"}}}}})
+	owner.must(200, "PATCH", base+"/"+row, map[string]any{"options": []any{}})
+	if it = owner.must(200, "GET", base, nil)["items"].([]any)[0].(map[string]any); it["options"] != nil {
+		t.Fatalf("options cleared: %v", it)
+	}
+	// Two groups of one name, and a most below one, are refused (P7 review).
+	owner.must(400, "PATCH", base+"/"+row, map[string]any{"options": []any{
+		map[string]any{"name": "Size", "choices": []any{map[string]any{"name": "S"}}},
+		map[string]any{"name": "size", "choices": []any{map[string]any{"name": "M"}}}}})
+	owner.must(400, "PATCH", base+"/"+row, map[string]any{"options": []any{
+		map[string]any{"name": "Extras", "any": true, "most": -1, "choices": []any{map[string]any{"name": "Egg"}, map[string]any{"name": "Plantain"}}}}})
+
+	// Notes on items turned off, read back with the front (P7 review: a
+	// Food front's settings were saved but read as none).
+	owner.must(200, "PATCH", "/v1/storefront/fronts/"+snacks["id"].(string), map[string]any{"settings": map[string]any{"notes": false}})
+	for _, f := range owner.must(200, "GET", "/v1/storefront/fronts", nil)["fronts"].([]any) {
+		if f := f.(map[string]any); f["id"] == snacks["id"] {
+			if st, _ := f["settings"].(map[string]any); st["notes"] != false {
+				t.Fatalf("notes off, read back: %v", f["settings"])
+			}
+		}
+	}
+
 	// A photo: stored, put in the table, shown with the item.
 	if s, _ := owner.rawPost(t, base+"/"+row+"/photo", "image/jpeg", []byte("<html>not a photo</html>")); s != 400 {
 		t.Fatalf("not an image: %d", s)

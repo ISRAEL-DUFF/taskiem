@@ -1956,7 +1956,7 @@ paths:
       tags:
       - Storefront
       summary: Change a front
-      description: Its name, line, address, place or switch, and a One product front's settings (its promise line, up to six feature chips each an icon of the fixed set and a few words, and whether the stock line shows). On a published page the page is published again with its checks, so a front is turned on only when the page may show it. The home page keeps its address and stays on.
+      description: Its name, line, address, place or switch, and a One product front's settings (its promise line, up to six feature chips each an icon of the fixed set and a few words, and whether the stock line shows) or a Food front's own opening hours. On a published page the page is published again with its checks, so a front is turned on only when the page may show it. The home page keeps its address and stays on.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1990,7 +1990,11 @@ paths:
                 position:
                   type: integer
                 settings:
-                  $ref: '#/components/schemas/OneProductSettings'
+                  description: A One product front's settings, a Food front's own opening hours and Notes on items, or a Shop front's Notes on items (anyOf, since the same notes setting fits a Food and a Shop front alike)
+                  anyOf:
+                  - $ref: '#/components/schemas/OneProductSettings'
+                  - $ref: '#/components/schemas/FoodSettings'
+                  - $ref: '#/components/schemas/ShopSettings'
       responses:
         '200':
           description: The front
@@ -66535,6 +66539,41 @@ components:
             type: string
             maxLength: 80
           description: The areas a service travels to, where the list maps a travels to column
+        options:
+          type: array
+          maxItems: 5
+          description: Its groups of choices, where the list maps an options column (shopping plan P7); empty for none
+          items:
+            $ref: '#/components/schemas/ItemOption'
+    ItemOption:
+      type: object
+      required: [name, choices]
+      additionalProperties: false
+      description: A group of an item's choices, one of them, or with any up to most (none for all), or none
+      properties:
+        name:
+          type: string
+          maxLength: 40
+        any:
+          type: boolean
+        most:
+          type: integer
+          minimum: 0
+        choices:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                maxLength: 40
+              price_kobo:
+                type: integer
+                minimum: 0
+                description: What the choice adds to the item's price
     FrontItems:
       type: object
       required: [table_id, items, takes]
@@ -66563,6 +66602,10 @@ components:
                 type: object
                 additionalProperties:
                   type: string
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ItemOption'
         takes:
           type: object
           additionalProperties:
@@ -74427,9 +74470,11 @@ components:
           type: integer
           description: How many items its list shows
         settings:
-          description: A One product front's settings; null for another kind
-          oneOf:
+          description: A One product front's settings, a Food front's own opening hours and Notes on items, or a Shop front's Notes on items; null for another kind (anyOf, since empty settings fit a Food and a Shop front alike)
+          anyOf:
           - $ref: '#/components/schemas/OneProductSettings'
+          - $ref: '#/components/schemas/FoodSettings'
+          - $ref: '#/components/schemas/ShopSettings'
           - type: 'null'
         sells:
           type: object
@@ -74454,6 +74499,25 @@ components:
           items:
             type: string
           description: A new One product front's packages that cost more per item than the product
+    FoodSettings:
+      type: object
+      additionalProperties: false
+      description: A Food front's settings (shopping plan F10)
+      properties:
+        hours:
+          description: Its own opening hours; outside them its page is closed and orders sent then are made when it opens. Unset for the business's hours
+          $ref: '#/components/schemas/StorefrontHours'
+        notes:
+          type: boolean
+          description: Whether a line takes the buyer's note ("no pepper"); on unless false (shopping plan P7)
+    ShopSettings:
+      type: object
+      additionalProperties: false
+      description: A Shop front's settings, the home page's included (shopping plan P7)
+      properties:
+        notes:
+          type: boolean
+          description: Whether a line takes the buyer's note; off unless true
     OneProductSettings:
       type: object
       additionalProperties: false
@@ -74529,8 +74593,28 @@ components:
           type: integer
         price_kobo:
           type: integer
+          description: The item's price with the choices it took
         line_kobo:
           type: integer
+        note:
+          type: string
+          maxLength: 80
+          description: The buyer's few words on the line ("no pepper"), where its front takes one (shopping plan P7)
+        options:
+          type: array
+          description: The choices the line took, one per group of one, any number per group of any (shopping plan P7)
+          items:
+            type: object
+            required: [name, choice]
+            properties:
+              name:
+                type: string
+                description: The group
+              choice:
+                type: string
+              price_kobo:
+                type: integer
+                description: What the choice adds
     InvoiceCustomer:
       type: object
       required: [name]

@@ -294,6 +294,7 @@ export function FormCard({
             <PaymentOptions kind={kind} form={form} set={set} />
           )}
           {kind === "order" && <OrderOptions form={form} set={set} />}
+          {kind === "hire" && <OrderOptions form={form} set={set} hire />}
           {kind === "booking" && (
             <p className="hint sf-links">
               Bookings need your services table and booking hours, set under{" "}
@@ -406,14 +407,18 @@ function PaymentOptions({
 function OrderOptions({
   form,
   set,
+  hire = false,
 }: {
   form: ActionForm;
   set: (p: Partial<ActionForm>) => void;
+  /** A hire's: how the items get to the customer, with no paying at the
+   * door and no line above the button. */
+  hire?: boolean;
 }) {
   return (
     <>
       <fieldset className="sf-choices">
-        <legend>How customers get their order</legend>
+        <legend>{hire ? "How customers get what they hire" : "How customers get their order"}</legend>
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -458,7 +463,7 @@ function OrderOptions({
         </Field>
       )}
       {form.delivery && <DeliveryAreas form={form} set={set} />}
-      {form.delivery && (
+      {form.delivery && !hire && (
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -469,12 +474,14 @@ function OrderOptions({
           number the rider gets for the order, or in cash
         </label>
       )}
+      {!hire && (
       <Field
         label="Line above the button"
         hint={`A warning customers read before they order, such as “Do not order if you are not ready to receive it in 2 to 4 days.” A form selling one product shows “Please order only when you are ready to receive it.” until you write your own; type - for none. ${form.notice.length}/160`}
       >
         <input value={form.notice} maxLength={160} onChange={(e) => set({ notice: e.target.value })} />
       </Field>
+      )}
     </>
   );
 }

@@ -169,7 +169,7 @@ func (s *Server) pageOrderStarted(ctx context.Context, tenant uuid.UUID, ord sto
 func pageOrderItems(lines []storefront.Line) string {
 	parts := make([]string, 0, len(lines))
 	for _, l := range lines {
-		name := l.LineName()
+		name := l.LineWords()
 		if l.Unit != "" {
 			unit := l.Unit
 			if l.Quantity != 1 {
