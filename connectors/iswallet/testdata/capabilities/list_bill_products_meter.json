@@ -18,13 +18,14 @@
         "body": {
           "plans": [
             {
-              "plan_code": "UB157",
-              "name": "Ikeja Electric Prepaid",
-              "amount": 0
+              "PlanCode": "UB157",
+              "Name": "Ikeja Electric Prepaid",
+              "Amount": null
             },
             {
-              "plan_code": "UB158",
-              "name": "Ikeja Electric Postpaid"
+              "PlanCode": "UB158",
+              "Name": "Ikeja Electric Postpaid",
+              "Amount": null
             }
           ]
         }
@@ -35,8 +36,7 @@
     "products": [
       {
         "code": "UB157",
-        "name": "Ikeja Electric Prepaid",
-        "amount_kobo": 0
+        "name": "Ikeja Electric Prepaid"
       },
       {
         "code": "UB158",

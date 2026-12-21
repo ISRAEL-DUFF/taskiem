@@ -195,6 +195,11 @@ type Server struct {
 	// PublicHosts are the public host's own domains (the preview domain):
 	// never an embed site. The first is where storefronts are previewed.
 	PublicHosts []string
+	// OwnSites are Taskiem's own websites by exact host
+	// (TASKIEM_OWN_SITES: taskiem.ng, www.taskiem.ng): they may be added
+	// as an embed site although they carry Taskiem's protected name, still
+	// with their proof (embedsites.NormaliseOrigin).
+	OwnSites []string
 	// DomainTarget is where businesses point their own domains
 	// (TASKIEM_PUBLIC_CNAME, TASKIEM_PUBLIC_ADDRESSES; storefront_domains.go).
 	DomainTarget storefront.DomainTarget
