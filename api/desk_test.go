@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -831,6 +832,12 @@ func TestDeskOutcomes(t *testing.T) {
 	}
 	if got := refs(ada, "?only=held"); len(got) != 1 || got[0] != b3 {
 		t.Fatalf("the held list: %v", got)
+	}
+	// Held is not to call: it stays out of To call and To call back.
+	for _, q := range []string{"?waiting=false", "?waiting=true"} {
+		if got := refs(ada, q); slices.Contains(got, b3) {
+			t.Fatalf("a held order in %s: %v", q, got)
+		}
 	}
 	bisi.must(404, "GET", "/v1/desk/orders/"+b3, nil)
 	// Released: it goes to a sales person at the next sweep.

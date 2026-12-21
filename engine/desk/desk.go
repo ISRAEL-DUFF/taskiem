@@ -284,7 +284,9 @@ type Filter struct {
 	// State is new, confirmed or cancelled; "" is every state.
 	State string
 	// Waiting, with State new: true is the orders put aside to call back,
-	// false those to call now; nil is both.
+	// false those to call now; nil is both. Either leaves out an order held
+	// from a blocked number until a manager lets it through: nobody calls
+	// it, and it shows under Only "held".
 	Waiting *bool
 	// Only narrows to "held" (blocked and not released) or "failed"
 	// (a delivery that could not be made, to try again or close).
@@ -301,7 +303,7 @@ func ListTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter) ([]Entry
 		f.Limit = 100
 	}
 	rows, err := tx.Query(ctx, entrySQL+` WHERE d.tenant_id = $1 AND ($2::uuid IS NULL OR d.holder = $2) AND ($3 = '' OR d.state = $3)
-		  AND ($5::boolean IS NULL OR (d.state = 'new' AND (d.call_at IS NOT NULL) = $5))
+		  AND ($5::boolean IS NULL OR (d.state = 'new' AND (d.call_at IS NOT NULL) = $5 AND NOT (d.hold = 'blocked' AND d.released_at IS NULL)))
 		  AND ($6 = '' OR ($6 = 'held' AND d.hold = 'blocked' AND d.released_at IS NULL AND d.state = 'new')
 		       OR ($6 = 'failed' AND d.delivery IN ('failed', 'retry')))
 		ORDER BY (d.hold <> '' AND d.released_at IS NULL), d.created_at DESC, d.order_id LIMIT $4`, tenant, f.Holder, f.State, f.Limit, f.Waiting, f.Only)
