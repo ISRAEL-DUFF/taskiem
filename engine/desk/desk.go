@@ -497,6 +497,12 @@ const (
 	maxLaterDays = 10
 )
 
+// MaxAge is the longest an order waits on the desk from when it came: its
+// workflow waits 15 days for the answer (ecommerce-order's answer step),
+// so the desk lapses it first. Not now keeps it no later than MaxAge less
+// LapseAfter, so one brought back still has its days to be answered.
+const MaxAge = 14 * 24 * time.Hour
+
 // Later is what putting an order aside came to.
 type Later struct {
 	Entry Entry
@@ -553,6 +559,10 @@ func LaterTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string,
 		at := Morning(*day, loc)
 		if !at.After(Morning(now, loc)) || at.After(now.AddDate(0, 0, maxLaterDays)) {
 			return Later{}, fmt.Errorf("%w: the day is from tomorrow, and within %d days", ErrInvalid, maxLaterDays)
+		}
+		if last := e.CreatedAt.Add(MaxAge - LapseAfter); at.After(last) {
+			return Later{}, fmt.Errorf("%w: the order came on %s and waits on the desk %d days at most; the last day to call is %s", ErrInvalid,
+				e.CreatedAt.In(loc).Format("2 January"), int(MaxAge.Hours()/24), last.In(loc).Format("Monday 2 January"))
 		}
 		if _, err := tx.Exec(ctx, `UPDATE desk_orders SET call_at = $3, call_why = $4, opened_at = COALESCE(opened_at, now()) WHERE tenant_id = $1 AND order_id = $2 AND state = 'new'`,
 			tenant, e.OrderID, at, why); err != nil {
@@ -708,11 +718,13 @@ const ReasonUnanswered = "unanswered"
 // made or last brought back, before it lapses.
 const LapseAfter = 72 * time.Hour
 
-// LapseIdleTx cancels each order nobody has answered since `before`, as
-// unanswered; the caller tells each one's workflow.
-func LapseIdleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.Time) ([]Entry, error) {
-	rows, err := tx.Query(ctx, `UPDATE desk_orders SET state = 'cancelled', reason = $3, answered_at = now() WHERE tenant_id = $1 AND state = 'new' AND call_at IS NULL AND waiting_since < $2
-		RETURNING order_id, reference`, tenant, before, ReasonUnanswered)
+// LapseIdleTx cancels each order nobody has answered since `before`, and
+// each still unanswered that came before `made` (MaxAge ago), put aside or
+// not, as unanswered; the caller tells each one's workflow.
+func LapseIdleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before, made time.Time) ([]Entry, error) {
+	rows, err := tx.Query(ctx, `UPDATE desk_orders SET state = 'cancelled', reason = $3, answered_at = now(), call_at = NULL
+		WHERE tenant_id = $1 AND state = 'new' AND ((call_at IS NULL AND waiting_since < $2) OR created_at < $4)
+		RETURNING order_id, reference`, tenant, before, ReasonUnanswered, made)
 	if err != nil {
 		return nil, err
 	}

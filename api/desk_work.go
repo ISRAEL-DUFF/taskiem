@@ -410,7 +410,7 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 		if unsignalled, err = desk.UnsignalledTx(ctx, tx, tenant); err != nil {
 			return err
 		}
-		if lapsed, err = desk.LapseIdleTx(ctx, tx, tenant, now.Add(-desk.LapseAfter)); err != nil {
+		if lapsed, err = desk.LapseIdleTx(ctx, tx, tenant, now.Add(-desk.LapseAfter), now.Add(-desk.MaxAge)); err != nil {
 			return err
 		}
 		if again, err = desk.RetryDueTx(ctx, tx, tenant, now); err != nil {

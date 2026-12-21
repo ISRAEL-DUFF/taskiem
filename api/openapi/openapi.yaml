@@ -27371,7 +27371,7 @@ paths:
                   description: Why, for cancelled - changed_mind, price, mistake, wrong_number, already_bought or fake.
                 day:
                   type: string
-                  description: For not_now, the day the buyer wants it (YYYY-MM-DD), from tomorrow and within ten days. The order comes back to its holder that morning.
+                  description: For not_now, the day the buyer wants it (YYYY-MM-DD), from tomorrow and within ten days, and no later than eleven days after the order came (400 otherwise; an order still unanswered fourteen days after it came lapses). The order comes back to its holder that morning.
       responses:
         '200':
           description: The order as answered

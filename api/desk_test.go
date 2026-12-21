@@ -221,7 +221,8 @@ func TestDeskAtWork(t *testing.T) {
 	stamp := func() {
 		t.Helper()
 		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET given_at = CASE WHEN given_at < '2031-12-01' THEN $2 ELSE given_at END,
-			waiting_since = CASE WHEN waiting_since < '2031-12-01' THEN $2 ELSE waiting_since END WHERE tenant_id = $1`, w.biz, now); err != nil {
+			waiting_since = CASE WHEN waiting_since < '2031-12-01' THEN $2 ELSE waiting_since END,
+			created_at = CASE WHEN created_at < '2031-12-01' THEN $2 ELSE created_at END WHERE tenant_id = $1`, w.biz, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -491,6 +492,32 @@ func TestDeskAtWork(t *testing.T) {
 	var unanswered int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_orders WHERE tenant_id = $1 AND reason = 'unanswered'`, w.biz).Scan(&unanswered); err != nil || unanswered < 4 {
 		t.Fatalf("lapsed as unanswered: %d %v", unanswered, err)
+	}
+
+	// The order's workflow waits fifteen days for its answer: Not now keeps
+	// an order no later than eleven days after it came, and one fourteen
+	// days old lapses, put aside or not.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET created_at = $3 WHERE tenant_id = $1 AND reference = $2`, w.biz, mine[0], now.Add(-5*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	day := func(n int) string { return now.In(lagosTZ(t)).AddDate(0, 0, n).Format("2006-01-02") }
+	if e := chika.must(400, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": day(8)}); !strings.Contains(fmt.Sprint(e["error"]), "waits on the desk 14 days at most") {
+		t.Fatalf("Not now past the order's last day: %v", e)
+	}
+	chika.must(200, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": day(5)})
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET created_at = $3 WHERE tenant_id = $1 AND reference = $2`, w.biz, mine[0], now.Add(-desk.MaxAge-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	// The sweep without the stamp, which would make the order new again.
+	if err := w.srv.DeskTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Drain(t)
+	if e := ada.must(200, "GET", "/v1/desk/orders/"+mine[0], nil)["order"].(map[string]any); e["state"] != "cancelled" || e["reason"] != "unanswered" {
+		t.Fatalf("fourteen days old: %v", e)
+	}
+	if s := status(mine[0]); s != "declined" {
+		t.Fatalf("fourteen days old, the order: %s", s)
 	}
 }
 

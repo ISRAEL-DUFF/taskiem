@@ -31,11 +31,11 @@ On the **Desk** page, an owner chooses **Use the order desk** beside an order fo
 | --- | --- |
 | **Confirmed** | The order is accepted, exactly as your own Accept does: the customer is told, payment is asked for where the form takes it, and an order for delivery is offered to your riders. |
 | **Not reached** | The order is kept and brought back to them after an hour, then after three hours, then the next morning. After the first, the buyer gets one message saying you tried to call. The fourth time the order lapses as *never reached* and is declined. |
-| **Not now** | The buyer wants it on a later day (tomorrow to ten days on). The order is kept and brought back that morning. |
+| **Not now** | The buyer wants it on a later day (tomorrow to ten days on, and no later than eleven days after the order came). The order is kept and brought back that morning. |
 | **Cancelled** | With a reason: changed their mind, the price, ordered by mistake, wrong number, bought elsewhere already, or a fake order. The order is declined, and the customer is told. |
 
 4. An order its holder has not opened in thirty minutes, between 8 in the morning and 8 at night, **passes to the next person**, and your desk managers are told. It passes once round your people, then stays for a manager to give by hand.
-5. An order nobody answers in three days (from when it was made, or last brought back) lapses and is declined.
+5. An order nobody answers in three days (from when it was made, or last brought back) lapses and is declined. Whatever else, an order still unanswered fourteen days after it came lapses.
 6. An order that arrives when nobody can take it waits on the desk, and is given as soon as someone can (a sales person is added, or clocks in).
 
 If the form starts a workflow you made yourself, you are asked before it is replaced.
