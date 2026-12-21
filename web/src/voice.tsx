@@ -153,6 +153,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   }, []);
   // A recording under way, for the tab's close (set below, with the note).
   const recording = useRef(false);
+  // Throws away a recording under way (set below, with the note).
+  const discardRef = useRef<() => void>(() => undefined);
 
   const countToSort = useCallback(() => {
     if (!inBusiness) return;
@@ -224,7 +226,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     () =>
       addLeaveCheck(async (why) => {
         if (why === "sign-out") {
-          const n = queue.waitingFor(user).length;
+          // A recording still being said counts: it is thrown away, never
+          // kept on this computer for the next sign-in.
+          const live = recording.current;
+          const n = queue.waitingFor(user).length + (live ? 1 : 0);
           if (n === 0) return true;
           const yes = await confirm({
             title: `${recordings(n)} not been sent. Sign out anyway?`,
@@ -234,6 +239,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           });
           if (yes) {
             leftNow();
+            discardRef.current();
             queue.forget(user);
           }
           return yes;
@@ -310,6 +316,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   );
 
   recording.current = note.secs !== undefined;
+  discardRef.current = note.discard;
 
   const undoLine = (l: VoiceLine) => {
     const u = l.undo;

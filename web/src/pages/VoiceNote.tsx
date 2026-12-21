@@ -89,9 +89,15 @@ export function useVoiceNote(
   }, []);
   const keepOnLeave = useRef(keepOnUnmount);
   keepOnLeave.current = keepOnUnmount;
+  // Thrown away on purpose (signing out): not kept when the page goes.
+  const dropped = useRef(false);
+  const discard = useCallback(() => {
+    dropped.current = true;
+    stop(false);
+  }, [stop]);
   const started = useRef(onStart);
   started.current = onStart;
-  useEffect(() => () => stop(keepOnLeave.current), [stop]);
+  useEffect(() => () => stop(keepOnLeave.current && !dropped.current), [stop]);
   useEffect(() => {
     if (secs === undefined) return;
     if (secs >= maxSecs) {
@@ -152,6 +158,7 @@ export function useVoiceNote(
         );
       };
       keep.current = false;
+      dropped.current = false;
       r.start();
       rec.current = r;
       startedAt.current = Date.now();
@@ -217,7 +224,7 @@ export function useVoiceNote(
     if (rec.current) stop(true);
     else void start();
   };
-  return { can, secs, holding, start, stop, press, click, toggle };
+  return { can, secs, holding, start, stop, discard, press, click, toggle };
 }
 
 /** Calls quiet() once speech was heard and then nothing for a moment;

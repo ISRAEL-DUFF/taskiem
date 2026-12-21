@@ -382,6 +382,30 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
   await expect(navMic).toBeVisible();
   failUploads = false;
   await expect.poll(() => sent.length, { timeout: 20_000 }).toBe(3);
+
+  // Signing out while still saying something: it counts, and once signed
+  // out it is not kept on this computer for the next sign-in.
+  await navMic.click();
+  await expect(bar).toContainText("Listening 0:01", { timeout: 5_000 });
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const still = page.getByRole("dialog", { name: "1 recording has not been sent. Sign out anyway?" });
+  await expect(still).toBeVisible();
+  await still.getByRole("button", { name: "Sign out" }).click();
+  await expect(navMic).toBeHidden();
+  await page.waitForTimeout(500);
+  const kept = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const req = indexedDB.open("taskiem-voice", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("waiting", { keyPath: "id" });
+        req.onsuccess = () => {
+          const n = req.result.transaction("waiting").objectStore("waiting").count();
+          n.onsuccess = () => done(n.result);
+        };
+      }),
+  );
+  expect(kept).toBe(0);
+  expect(sent.length).toBe(3);
 });
 
 // Voice V2 (docs/spec/voice.md §27): several things said in one recording,
