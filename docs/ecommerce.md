@@ -99,6 +99,8 @@ It shows them in total and **by product, by sales person, by area, by rider, by 
 
 **Where buyers come from.** Add a source for each advert or marketer ("Facebook December", "Tunde"). Each gets a word and a link to each of your forms that carries it (`?src=facebook-dec`); an order made through the link is counted under the source. Enter what you spent on a source for a day, or for a whole month (a period then counts the month's amount by the share of its days in it). Nothing is read from an advertising account.
 
+**From visit to delivered.** Profit shows, for each order form on the desk and for each source, how many times the form was opened, how many orders came, and how many of those are confirmed and delivered now, with the share at each step ("of visits, ordered"). A visit is counted on Taskiem's server each time a person's phone or computer opens the form's page from its link: no cookie, no pixel, no script, and nothing about the visitor is kept, only the total for the form, the link's word and the day. Someone who opens the form twice counts twice. Robots and the apps that fetch a link to show its preview (WhatsApp, Facebook, X, Slack, Telegram) are not counted. Orders from other tools never opened a form and are left out. Visits are counted from the day this came to your account; before then the section says so. A desk manager sees it.
+
 Cost, profit, commission rules and spending are for people who may see your business's money, and so is removing a source, which takes its spending with it. A desk manager who may not sees the counts and the sales, and can add sources.
 
 **The morning briefing.** With E-commerce on, the morning's summary comes at 7am (Lagos) instead of 8am, with a few lines at its top, each left out when it has nothing to say:
@@ -161,7 +163,7 @@ A sales person who signs in to the app has the desk and nothing else: their orde
 
 ## Where a buyer came from
 
-Add `?src=` and a short word to an order form's link, a different word for each place you share it: `…/a/order?src=ig-ad1`, `…/a/order?src=whatsapp-status`. The word is kept on the order and shown on the desk. It is your own word on your own link: no pixel, no cookie, nothing sent to an advertising company. Lower-case letters, digits, `-` and `_`, forty at most; anything else is ignored.
+Add `?src=` and a short word to an order form's link, a different word for each place you share it: `…/a/order?src=ig-ad1`, `…/a/order?src=whatsapp-status`. The word is kept on the order and shown on the desk. It is your own word on your own link: no pixel, no cookie, nothing sent to an advertising company. Visits to the form are counted under the word as totals only (Profit's **From visit to delivered**). Lower-case letters, digits, `-` and `_`, forty at most; anything else is ignored.
 
 ## In workflows
 

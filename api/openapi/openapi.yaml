@@ -28475,7 +28475,7 @@ paths:
       tags:
       - E-commerce
       summary: What the desk made
-      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). The desk's times (times - first call and time to confirm in working hours, 08.00 to 20.00 Lagos, of the orders that came; a rider's delivery time by the clock, of the deliveries made), the average order, what codes took off, and for a product how often its orders took the form's extra. Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
+      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). The desk's times (times - first call and time to confirm in working hours, 08.00 to 20.00 Lagos, of the orders that came; a rider's delivery time by the clock, of the deliveries made), the average order, what codes took off, and for a product how often its orders took the form's extra. And funnel, from a visit to delivered (counts only, no money) for each order form on the desk and each source word, the visits the public host counted to the form by their Lagos day, the orders that came by their day (orders from other tools left out) and what is confirmed and delivered of them now. Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -28495,11 +28495,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [profit, costs]
+                required: [profit, costs, funnel]
                 properties:
                   costs:
                     type: boolean
                     description: Whether costs and what was made are included.
+                  funnel:
+                    $ref: '#/components/schemas/DeskFunnel'
                   profit:
                     type: object
                     required: [from, to, total, products, people, states, agents, sources, codes, no_cost, cancel_reasons, fail_reasons]
@@ -61624,6 +61626,79 @@ components:
         share:
           type: number
           description: Of all the reasons in the list, from 0 to 1.
+    DeskFunnel:
+      type: object
+      description: From a visit to delivered (docs/spec/ecommerce.md 10.5). Visits are page views of an order form counted by the public host as totals (no cookie, nothing of the visitor kept), robots and link previews left out.
+      required: [from, to, began, total, forms, sources]
+      properties:
+        from:
+          type: string
+          format: date-time
+          description: The period's start, or the start of the day visits began to be counted when that is later.
+        to:
+          type: string
+          format: date-time
+        began:
+          type: string
+          format: date
+          description: The Lagos day visits began to be counted.
+        total:
+          $ref: '#/components/schemas/DeskFunnelStep'
+        forms:
+          type: array
+          description: The order forms on the desk, and any other an order of the period came from, the most visited first. key is the form's id.
+          items:
+            $ref: '#/components/schemas/DeskFunnelStep'
+        sources:
+          type: array
+          description: By the link's source word, the most visited first. An empty key is none; "~" is other links (the words past the 50 a form keeps in a day).
+          items:
+            $ref: '#/components/schemas/DeskFunnelStep'
+    DeskFunnelStep:
+      type: object
+      required: [key, visits, orders, answered, confirmed, delivered, rates]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+          description: A source's name, where the business gave it one.
+        front:
+          type: string
+          description: A form's page; absent for the shop's own form.
+        label:
+          type: string
+          description: A form's name.
+        marketer:
+          type: boolean
+        visits:
+          type: integer
+        orders:
+          type: integer
+          description: Orders that came in the period through a form (not from other tools).
+        answered:
+          type: integer
+          description: Of the orders, those no longer waiting to be called.
+        confirmed:
+          type: integer
+        delivered:
+          type: integer
+        over:
+          type: boolean
+          description: More orders came than visits were counted; rates.ordered is then left out.
+        rates:
+          type: object
+          description: Shares from 0 to 1, each left out when what it is a share of is nothing.
+          properties:
+            ordered:
+              type: number
+              description: Orders of the visits.
+            confirmation:
+              type: number
+              description: Confirmed of the orders answered.
+            success:
+              type: number
+              description: Delivered of the orders.
     DeskProfitRow:
       type: object
       required: [key, name, orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]

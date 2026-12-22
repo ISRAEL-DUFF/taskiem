@@ -324,6 +324,32 @@ The days left and the losses are units, which a desk manager sees; the value of 
 
 The server works them out in `engine/riderstock/days.go` (`LastsTx`, `LostTx`), the alert in `engine/dispatch/lowstock.go`, and repeat buyers in the same reading of the orders as §10.1 (`engine/desk/profit.go`). The Stock page reads `GET /v1/stock/days-left` and sets the number with `PUT /v1/stock/days-left`.
 
+### 10.5 From a visit to delivered
+
+Phase 4 of the figures (decision 2 of the plan): for each order form and each link's source word, the way from a visit to an order delivered. The owner chose to count visits on Taskiem's server, with no cookie and no pixel or script.
+
+| Step | What it is | Counts by |
+| --- | --- | --- |
+| Visits | The times the public host served the form's page to a person (below) | The Lagos day it was served |
+| Orders | Orders that came through the form (§10's Orders), not those from other tools | The day the order came |
+| Confirmed, Delivered | Of those orders, as they stand today (§10.1, as the rates count them) | As the orders |
+| Of visits, ordered | Orders ÷ visits | |
+| Confirmation rate, success rate | §10.1's, of those orders | |
+
+**What is a visit.** A `GET` of an order form's page by a browser: `/a/<form>` and `/<front>/a/<form>`, under `/embed/` too, and a One product page (whose order form is drawn on it), on its first step: no `step`, or the bag (`step=bag`) reached from anywhere but the form's own pages, as from the shop's page. Not a visit: a submit (`POST`), `HEAD`, a later step (`step=details`, the bag changed from the form), the free-dates lookups a form's script makes, static files, a form closed, paused or not open yet, a browser's prefetch or preview (`Sec-Purpose`, `Purpose`, `X-Purpose` or `X-Moz` saying prefetch, preview or prerender), and a robot: no browser line at all, or one with `bot`, `crawl`, `spider`, `slurp`, `preview` and the like in it, and the apps that fetch a shared link to draw its preview (WhatsApp, `facebookexternalhit`, Twitterbot, Slackbot, TelegramBot, Discord, Skype, Pinterest) or tools (`curl`, `python-`, `Go-http-client`) (`publicweb.IsBot`, tested).
+
+**Page views, called visits.** A person who opens the form twice counts twice. Counting people once would mean telling them apart; phones on one Nigerian network often share an address and the same browser line, so a count by address would miss many people, and a cookie is what the owner ruled out.
+
+**What is kept.** Only totals: the business, the form, the source word (none; or `~`, "other links", for the words past the 50 a form keeps in a day) and the day, and how many (`form_visits`). No address, no browser line, no visitor id, no cookie, no time of day: nothing that tells one visitor from another is written anywhere. The source word is the link's `?src=`, cleaned as an order keeps it (`storefront.CleanSource`); a word that is not one counts as none. A One product page now sends its link's word back with its form, so its orders keep it as the other forms' do.
+
+**How it is written.** The public host adds to a count in memory and writes the counts every 10 seconds (`TASKIEM_PUBLIC_VISIT_FLUSH`) and once more as it stops, in one round trip, through `taskiem_public_form_visits`, which the public role alone may run: it counts only an enabled order form of a published shop of an active business, a day within about today, and a bounded number. A failed write keeps the counts for the next one (to 10,000 counts held; past that a new word counts as none and a new form is not counted), and never reaches the page. Visits held by a server that is killed outright are lost.
+
+**The period.** The chosen 7, 30 or 90 days, starting no earlier than the day visits began to be counted (the day this came to the platform, `taskiem_form_visits_began`), so orders are never set against days when nobody counted. Until then, and while that day is inside the period, the page says from which day visits are counted.
+
+**More orders than visits.** A form can have orders with no visit counted: a view a robot rule skipped, a page opened before midnight and sent after, an old link. Then "of visits, ordered" is not shown ("—", with a word why), never over 100%.
+
+**Where it shows.** Profit, **From visit to delivered**: in all, each form on the desk (and any other form an order of the period came from), and each source. Counts only, no money: a desk manager sees it; a sales person does not (`desk.manage`). The server works it out in `engine/desk/funnel.go` (`FunnelTx`) and sends it with `GET /v1/desk/profit` (`funnel`).
+
 ## 11. Where the buyer came from
 
 - **A link with a word.** A form's address may carry `?src=<word>` ("facebook-dec", "tunde"). The word is kept on the order, and on a form left half-filled. The business names its sources and makes a link for each on the form's page, with a code and a QR.
