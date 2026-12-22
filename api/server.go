@@ -1111,11 +1111,8 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 func (s *Server) realIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.TrustProxy {
-			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-				hops := strings.Split(xff, ",")
-				if ip := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); ip != nil {
-					r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
-				}
+			if ip := formguard.ForwardedFor(r.Header); ip != "" {
+				r.RemoteAddr = net.JoinHostPort(ip, "0")
 			}
 		}
 		next.ServeHTTP(w, r)

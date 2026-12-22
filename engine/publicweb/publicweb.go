@@ -623,14 +623,11 @@ func (s *Server) clientKey(r *http.Request) string {
 }
 
 // ClientIP is the request's client address: the last X-Forwarded-For
-// entry when the server trusts its proxy, the peer address otherwise.
+// hop, over every line of the header (formguard.ForwardedFor), when the server trusts its proxy, the peer address otherwise.
 func (s *Server) ClientIP(r *http.Request) string {
 	if s.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			hops := strings.Split(xff, ",")
-			if ip := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); ip != nil {
-				return ip.String()
-			}
+		if ip := formguard.ForwardedFor(r.Header); ip != "" {
+			return ip
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

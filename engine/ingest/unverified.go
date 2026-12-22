@@ -3,7 +3,6 @@ package ingest
 import (
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -77,15 +76,13 @@ func (g *unverifiedGate) evict() {
 }
 
 // caller is the request's client address as limits key it: the last
-// X-Forwarded-For entry when the handler trusts its proxy, the peer
+// X-Forwarded-For hop (over every line of the header) when the handler
+// trusts its proxy, the peer
 // address otherwise; an IPv6 address cut to its /64.
 func (h *Handler) caller(r *http.Request) string {
 	if h.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			hops := strings.Split(xff, ",")
-			if ip := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); ip != nil {
-				return formguard.ClientKey(ip.String())
-			}
+		if ip := formguard.ForwardedFor(r.Header); ip != "" {
+			return formguard.ClientKey(ip)
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
