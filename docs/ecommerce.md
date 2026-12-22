@@ -101,7 +101,14 @@ It shows them in total and **by product, by sales person, by area, by rider, by 
 
 Cost, profit, commission rules and spending are for people who may see your business's money, and so is removing a source, which takes its spending with it. A desk manager who may not sees the counts and the sales, and can add sources.
 
-**In the morning's summary** the desk has a line: the orders that came, were confirmed and were delivered yesterday, and what they made.
+**The morning briefing.** With E-commerce on, the morning's summary comes at 7am (Lagos) instead of 8am, with a few lines at its top, each left out when it has nothing to say:
+
+> *Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
+> *Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
+> *Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
+> *Riders:* ₦310k cash out · Musa holding ₦84k for 4 days
+
+On Mondays the same lines are for last week, Monday to Sunday, each figure with its change on the week before ("48 orders (+12%)"), with two more: your best and lowest sales person (by how many of their orders were delivered, among those given at least 10 orders) and your best and worst source (by what each made for every ₦1 spent on its adverts). Owners get all of it; a desk manager who may not see your money gets it without sales, made, adverts and cash; a sales person gets only their own line: the orders given to them, confirmed, delivered and what they earned. Someone who turns the daily summary off under Settings > Notifications gets neither.
 
 ## More on an order form
 

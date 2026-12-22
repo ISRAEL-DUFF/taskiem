@@ -207,7 +207,7 @@ An order form may ask for a part of the total when ordering, as a booking's depo
 
 ## 10. What it made
 
-A page of the area, **Profit**, for a period, and a line in the morning's summary. For each order delivered in the period:
+A page of the area, **Profit**, for a period, and the morning briefing (§10.3). For each order delivered in the period:
 
 | Figure | From |
 | --- | --- |
@@ -268,6 +268,43 @@ More figures from what is already recorded. None asks anything new of anyone.
 A time with nothing to measure is not shown (never 0m). Times read "25m", "1h 20m", "1d 3h". The money among them (average order, what the extra and a code came to, the cash) is of what buyers paid, as Sales is, so a desk manager sees it without `invoice.read`; a sales person sees none of it, and their own figures (`/desk/profit/mine`) do not change.
 
 The server works them out in the same reading of the orders as §10.1 (`engine/desk/profit.go`, `engine/desk/hours.go`), and the cash in `engine/dispatch/cash.go` (`CashTx`), so the morning's summary can use the same functions.
+
+### 10.3 The morning briefing and the weekly report
+
+A business with the area on gets its morning's summary (the daily money summary, [money reports](../money-reports.md)) at **07:00 Lagos** rather than 08:00, with the briefing at its top in place of the desk's one line it had (§27). One message, not two. Every figure is one this section already has; nothing new is asked of anyone.
+
+> *Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
+> *Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
+> *Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
+> *Riders:* ₦310k cash out · Musa holding ₦84k for 4 days
+
+| Line | What it is | Counts by |
+| --- | --- | --- |
+| Yesterday | Orders, Confirmed and Delivered as §10 counts them (each by its own day), the confirmation rate (§10.1, of the orders that came yesterday), sales and made | The Lagos day before (`desk.ProfitTx` for one day) |
+| Adverts | What was spent, the cost per delivered order (§10.1), and the source something was spent on that made least, when it made below nothing ("Instagram lost ₦12k") | Yesterday |
+| Desk | The orders waiting to be called now (on the desk, not put aside, not held from a blocked number), and the sales person whose first call (§10.2) was slowest, if they had **at least 3** first calls: fewer mean too little | Now; yesterday's orders |
+| Riders | The cash riders hold now (`dispatch.CashTx`), and the rider past the business's late limit who has held theirs longest, with all they hold and for how many whole days | Now |
+| Stock | "Hair Growth Oil runs out in 3 days": how long each product's stock lasts at the pace it sells. Phase 3 of the metrics; not built, and the line says nothing until it is (`stockLine`) | — |
+
+A line with nothing to say is left out, and a figure with nothing to show is left out of its line (made and sales with nothing delivered; the rate with nothing answered; the cost per order with nothing delivered). Amounts are short (`storefront.CompactNaira`): ₦3,500 in full under ₦10,000, then ₦95k, ₦412k, ₦1.18M, ₦1.2B, to three figures.
+
+**On Mondays, the weekly report instead.** Monday's message carries last week's report in the briefing's place (not as well): the same lines for Monday to Sunday, each count and amount with its change on the week before, "48 orders (+12%)", rounded to a whole percent; when the week before had none of it the change reads "(was 0)" (or "(was ₦0)"), and when neither week had any, nothing. The cost per delivered order changes only against a week that had one. The figures of now (still to call, cash with riders) have no change. Two more lines:
+
+- **Sales people:** the best and the lowest by success rate (delivered of the orders given to them, §10.1), among those given at least **10** orders in the week; a tie goes to more delivered, then by name. Shown with two such people or more.
+- **Sources:** the best and the worst by what each made for every ₦1 of adverts (§10.1), among the sources something was spent on in the week. Shown with two or more.
+
+**Who gets what.** Read when the message is sent, from what the person may do then:
+
+| Person | Gets |
+| --- | --- |
+| Owner, or anyone with `desk.manage` and `invoice.read` | Every line |
+| A desk manager without `invoice.read` | The lines without money: Yesterday's counts and rate, Desk, and on Mondays Sales people. No sales, made, adverts or cash |
+| A sales person (`desk.work` without `desk.manage`) | Only their own: *Yesterday, yours:* the orders given to them, confirmed, delivered and their commission (*Last week, yours:* on Mondays, with changes) |
+| One who gets the money summary and does not work the desk (an accountant with `invoice.read`) | The Yesterday line, as the desk's one line was |
+
+Desk managers and sales people get the message whether or not they get the money summary; a person who turned **Daily money summary (chat)** off under Settings > Notifications gets neither. One who gets no money summary, and everyone on a day the money was quiet (no movement, no invoice paid, no leak, no bill due), gets the briefing alone with the desk's link, and nothing when the briefing has nothing for them. Outside WhatsApp's 24-hour window the briefing's first line rides in the daily summary template's summary, or goes as the alert template with the desk's link for one without the money.
+
+**Once.** The morning's summary is taken once per business and day (`money_digests`) as before; the weekly report is Monday's summary, so it needs no record of its own. The Digester (`engine/moneydigest`) looks every five minutes: from 07:00 a business with the area on (`taskiem_area_rows('ecommerce')`), from 08:00 the rest. It queues one outbox row (kind `money_daily`) per person, which is worded when sent, in the person's language (five, `brief.*`).
 
 ## 11. Where the buyer came from
 
@@ -511,7 +548,7 @@ Profit. Where this differs from §10 and §11 it is said.
 - **Commission** (`desk_commission`, `GET`/`PUT /v1/desk/commission`): an amount, or hundredths of a percent of what the buyer paid, for everyone or one person; a person's own rule wins. Earned only on an order delivered and paid. Adding it to payroll is not built.
 - **Sources** (`desk_sources`, `desk_source_spend`, `/v1/desk/sources`): a name and a word (made from the name), a marketer or not; the links are each published form's address with `?src=<word>`, to copy. No code and no QR yet. Spending is entered for a day or a whole month; a month's amount counts by the share of its days in the period. Removing a source removes its spending, so it needs `invoice.read` as entering spending does; orders keep their word.
 - **Who sees what.** The page is `desk.manage`. Without `invoice.read` the costs and what was made are zero and `costs` is false; the commission rules (reading or setting them) and entering or removing spending need `invoice.read` too. `GET /v1/desk/profit/mine` (`desk.work`) is a sales person's own orders, confirmed, delivered and commission, shown on their desk on the web. An agent's own figures are their statement (E4).
-- **The morning line** is in the daily money summary sent to chat (`money.daily.desk`, `money.daily.desk_made`, five languages), for a business with the area on and a day with anything on the desk.
+- **The morning line** is in the daily money summary sent to chat (`money.daily.desk`, `money.daily.desk_made`, five languages), for a business with the area on and a day with anything on the desk. Since replaced by the morning briefing (§10.3).
 - **Screens.** The web's Profit page. Nothing in the phone app yet.
 - One migration (`01650_desk_profit`). A page reads at most 20,000 orders; a business past that is told to choose a shorter period.
 
