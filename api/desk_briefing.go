@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
+	"github.com/israel-duff/taskiem/engine/riderstock"
 )
 
 // The morning briefing and the weekly report (docs/spec/ecommerce.md
@@ -71,6 +72,14 @@ func (s *Server) deskBriefingTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			b.Late = &desk.HeldCash{Name: r.Name, Kobo: held, Days: int(now.Sub(c.Oldest) / (24 * time.Hour))}
 		}
 	}
+	// What runs out soonest, under the business's number (ecommerce §10.4).
+	lasts, err := riderstock.LastsTx(ctx, tx, tenant, now, lagosTZ)
+	if err != nil {
+		return b, false, err
+	}
+	for _, x := range lasts.RunningOut() {
+		b.RunningOut = append(b.RunningOut, desk.RunningOut{Name: x.Item, Days: *x.Days, Count: x.Count})
+	}
 	return b, true, nil
 }
 
@@ -78,7 +87,8 @@ func (s *Server) deskBriefingTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 // may see them now: the whole of it for those who manage the desk (its
 // money only with invoice.read), their own line for a sales person, and
 // the day's line for one who gets the money summary (money) and does not
-// work the desk. None with the area off, for one who turned the daily
+// work the desk; and what runs out soonest for one who manages stock
+// (storefront.manage, ecommerce §10.4). None with the area off, for one who turned the daily
 // summary off, or with nothing to say.
 func (s *Server) deskBriefingLines(ctx context.Context, tx pgx.Tx, l lang.Tag, tenant, user uuid.UUID, day, now time.Time, money bool) ([]string, error) {
 	p, err := s.principalOf(ctx, tenant, user)
@@ -88,7 +98,7 @@ func (s *Server) deskBriefingLines(ctx context.Context, tx pgx.Tx, l lang.Tag, t
 	if err != nil {
 		return nil, err
 	}
-	a := desk.Audience{Manage: p.Can(access.DeskManage), Work: p.Can(access.DeskWork), Money: p.Can(PermInvoiceRead), Me: user}
+	a := desk.Audience{Manage: p.Can(access.DeskManage), Work: p.Can(access.DeskWork), Money: p.Can(PermInvoiceRead), Stock: p.Can(PermStorefrontManage), Me: user}
 	if a.Manage || a.Work {
 		off, err := moneydigest.TurnedOff(ctx, tx, user)
 		if err != nil {

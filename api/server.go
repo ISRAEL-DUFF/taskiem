@@ -795,6 +795,9 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermTableRead)).Get("/stock", s.getStock)
 			r.With(s.need(PermTableRead)).Get("/stock/stock-items", s.getStockItems)
 			r.With(s.need(PermTableRead)).Get("/stock/movements", s.listStockMovements)
+			// How long stock lasts, and when the owner is told (stock_days.go, ecommerce §10.4).
+			r.With(s.need(PermTableRead)).Get("/stock/days-left", s.getStockDaysLeft)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/stock/days-left", s.putStockLowDays)
 			r.With(s.need(PermWorkflowRead)).Get("/stock/old-columns", s.getStockOldColumns)
 			r.With(s.need(PermStorefrontManage), s.need(PermTableEdit), s.tenantWide).Post("/stock/setup", s.setupStock)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/items", s.addStockItem)
