@@ -63,8 +63,8 @@ export interface AgentTransfer {
 export interface AgentMoney {
   statement: AgentStatement;
   transfers: AgentTransfer[];
-  /** What was lost against them in the period; null with nothing. */
-  lost?: RiderLost | null;
+  /** What was lost against them in the period; absent with nothing. */
+  lost?: RiderLost;
 }
 
 export interface StockSending {

@@ -500,7 +500,11 @@ func (s *Server) agentStatement(w http.ResponseWriter, r *http.Request) {
 	if transfers == nil {
 		transfers = []dispatch.Transfer{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"statement": st, "transfers": transfers, "lost": lost})
+	out := map[string]any{"statement": st, "transfers": transfers}
+	if lost != nil {
+		out["lost"] = lost
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // patchAgent is PATCH /v1/desk/agents/{rider}: {"keeps_fee"} says whether

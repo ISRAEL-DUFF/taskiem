@@ -28259,7 +28259,7 @@ paths:
                 properties:
                   lost:
                     type: object
-                    description: What was lost against them (ecommerce §10.4) - on the way to them, or missing at counts of what they hold. In the period; absent (null) when nothing was.
+                    description: What was lost against them (ecommerce §10.4) - on the way to them, or missing at counts of what they hold. In the period; absent when nothing was.
                     required: [on_way, at_counts, units]
                     properties:
                       on_way:
@@ -28275,7 +28275,6 @@ paths:
                       no_cost:
                         type: integer
                         description: How many of the units had no cost price, and count nothing in value_kobo.
-                    nullable: true
                   statement:
                     type: object
                     required: [rider_id, rider, from, to, keeps_fee, delivered, failed, collected_kobo, kept_kobo, fees_due_kobo, sent_back_kobo, netted_kobo, owed_kobo, owed_orders, owed_since, stock_units, stock_value_kobo]
