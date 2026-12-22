@@ -605,11 +605,8 @@ func sellerItemOn(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, id str
 	}
 	for _, p := range got {
 		shared = true
-		for _, it := range p.Items {
-			if it.ItemID == id {
-				return it, true, nil
-			}
-		}
+		// By the item a line names (links.Flat): a product sold in sizes
+		// is ordered as one of its sizes, never as itself.
 		if it, ok := links.Flat(p.Items)[id]; ok {
 			return it, true, nil
 		}

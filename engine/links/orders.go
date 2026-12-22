@@ -260,9 +260,9 @@ func repriceTogether(lines []OrderLine, list map[string]PriceItem) bool {
 // the list is what the seller offers this buyer), so the order waits for
 // a person at the seller.
 //
-// catalogue is the price of an item the seller has on sale
-// (SellerItem.offered), and is read only when no list is shared (list is
-// nil): then the catalogue is what the seller's storefront shows anyone.
+// catalogue is the price the seller offers the item at as itself with no
+// list shared (offeredTx), and is read only then (list is nil): it is
+// what the seller's storefront shows the buyer.
 func priceLine(l *OrderLine, list map[string]PriceItem, catalogue *int64, qty map[string]int64) bool {
 	if it, ok := list[l.ItemID]; ok && it.PriceKobo > 0 {
 		// The quantity's price: a quantity break once reached (phase 7),
@@ -1886,24 +1886,45 @@ func stockAuditTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, action, ref 
 
 // --- the seller's own items ---
 
-// SellerItem is one of the seller's catalogue items, as matching reads it.
+// SellerItem is one of the seller's catalogue items, as matching reads
+// it: which item a line is, under what name and in what unit. Its price
+// is not read from here (offeredTx).
 type SellerItem struct {
-	ID        string
-	Name      string
-	Unit      string
-	PriceKobo *int64
-	// Available: the seller has it on sale. One taken off sale is on no
-	// storefront, so the catalogue prices no order for it.
-	Available bool
+	ID   string
+	Name string
+	Unit string
 }
 
-// offered is the catalogue's price for an item while the seller has it
-// on sale, else nil.
-func (it SellerItem) offered() *int64 {
-	if !it.Available {
-		return nil
+// offeredTx is what the seller in scope offers a linked buyer it shares
+// no price list with, by the item an order line names: its price, or nil
+// for an item it does not offer as itself. It is the offer the buyer is
+// shown (ShopPricesTx: storefrontItemsTx, by Flat), so an order is
+// priced by the catalogue only for what the buyer could have picked
+// there, at the price shown. A product sold in sizes is offered as its
+// sizes, never as itself; a service, an item with options to pick, an
+// event, and an item hidden, off sale or with no price are not offered
+// at all. A line for any of those is priced by no one here and waits
+// for a person.
+//
+// With a list shared (list is not nil) the list is all the seller
+// offers that buyer, and nothing is read.
+func offeredTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, list map[string]PriceItem) (func(item string) *int64, error) {
+	none := func(string) *int64 { return nil }
+	if list != nil {
+		return none, nil
 	}
-	return it.PriceKobo
+	items, err := storefrontItemsTx(ctx, tx, seller)
+	if err != nil {
+		return none, err
+	}
+	shop := Flat(items)
+	return func(item string) *int64 {
+		it, ok := shop[item]
+		if !ok || !it.Available || it.PriceKobo <= 0 {
+			return nil
+		}
+		return &it.PriceKobo
+	}, nil
 }
 
 // nameKey is an item's name as a link remembers it: lowered, its spaces
@@ -1928,9 +1949,11 @@ func sellerOf(ctx context.Context, tx pgx.Tx, order uuid.UUID) (uuid.UUID, error
 // link, else its item of the same name, for the seller to confirm. A
 // line matched to the seller's item (here, or linked by the buyer) is
 // priced by the seller's side: the list shared with the buyer, or with
-// no list shared the catalogue's price of an item on sale; never the
-// buyer's proposal. An item the seller does not offer this buyer (off
-// the shared list, or off sale) is priced by no one here: the order
+// no list shared the price the buyer is offered the item at as itself
+// (offeredTx); never the buyer's proposal. An item the seller does not
+// offer this buyer as itself (off the shared list; or off sale, a
+// product sold in sizes, a service, an item with options, an event) is
+// priced by no one here: the order
 // waits for a person, and the buyer is told no price for it. It reports
 // whether anything changed.
 func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem) (Order, bool, error) {
@@ -1943,6 +1966,10 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 		return o, false, err
 	}
 	list, err := linkPrices(ctx, tx, seller, o.LinkID)
+	if err != nil {
+		return o, false, err
+	}
+	offered, err := offeredTx(ctx, tx, seller, list)
 	if err != nil {
 		return o, false, err
 	}
@@ -1996,7 +2023,7 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 				l, changed = o.Lines[i], true
 			}
 			if l.ItemID != "" {
-				if l.PricedBy == "" && priceLine(&o.Lines[i], list, it.offered(), qty) {
+				if l.PricedBy == "" && priceLine(&o.Lines[i], list, offered(it.ID), qty) {
 					changed = true
 				}
 				continue
@@ -2018,13 +2045,13 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 			// against (phase 7).
 			tmp := o.Lines[i]
 			tmp.PriceKobo, tmp.PricedBy = 0, ""
-			priceLine(&tmp, list, it.offered(), qty)
+			priceLine(&tmp, list, offered(it.ID), qty)
 			o.Lines[i].ListKobo = tmp.PriceKobo
 			changed = true
 			continue
 		}
 		o.Lines[i].PriceKobo, o.Lines[i].PricedBy = 0, ""
-		priceLine(&o.Lines[i], list, it.offered(), qty)
+		priceLine(&o.Lines[i], list, offered(it.ID), qty)
 		changed = true
 	}
 	if repriceTogether(o.Lines, list) {
@@ -2044,7 +2071,7 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 // (over the buyer's credit limit) is accepted by itself only while they
 // stand: a price that moved, or an item no longer offered, is for a
 // person at the seller. A line the seller priced itself stands.
-func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem) (bool, error) {
+func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string) (bool, error) {
 	o, err := GetOrderTx(ctx, tx, ref, true)
 	if err != nil {
 		return false, err
@@ -2057,9 +2084,9 @@ func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerIte
 	if err != nil {
 		return false, err
 	}
-	catalogue := map[string]*int64{}
-	for _, it := range items {
-		catalogue[it.ID] = it.offered()
+	offered, err := offeredTx(ctx, tx, seller, list)
+	if err != nil {
+		return false, err
 	}
 	qty := together(o.Lines, list)
 	for _, l := range o.Lines {
@@ -2068,7 +2095,7 @@ func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerIte
 		case PricedByList, PricedByCatalogue:
 			now := l
 			now.PriceKobo, now.PricedBy = 0, ""
-			priceLine(&now, list, catalogue[l.ItemID], qty)
+			priceLine(&now, list, offered(l.ItemID), qty)
 			// The same price from the same place: a line the list priced
 			// does not stand on the catalogue's price once the list no
 			// longer offers it, though the number is the same.
@@ -2112,7 +2139,11 @@ func SetLineItemTx(ctx context.Context, tx pgx.Tx, ref string, line int, it Sell
 	l.ItemID, l.Matched = it.ID, "linked"
 	asSellersItem(l, it.Name, it.Unit)
 	l.PriceKobo, l.PricedBy = 0, ""
-	priceLine(l, list, it.offered(), together(o.Lines, list))
+	offered, err := offeredTx(ctx, tx, seller, list)
+	if err != nil {
+		return o, err
+	}
+	priceLine(l, list, offered(it.ID), together(o.Lines, list))
 	repriceTogether(o.Lines, list)
 	name := it.Name
 	if r := []rune(name); len(r) > 120 {

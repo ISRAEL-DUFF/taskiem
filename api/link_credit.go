@@ -167,10 +167,9 @@ var errPricesMoved = errors.New("the seller's prices for the order have moved")
 // changed. At a price the seller's side no longer gives it is not
 // accepted by itself; it waits for a person.
 func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o links.Order) error {
-	items := s.sellerItems(ctx, seller)
 	_, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepAccept, links.StepIn{}, links.Actor{Type: "system", ID: "link-orders"}, "system:link-orders",
 		func(tx pgx.Tx, o links.Order) error {
-			stand, err := links.PricesStandTx(ctx, tx, o.ID.String(), items)
+			stand, err := links.PricesStandTx(ctx, tx, o.ID.String())
 			if err != nil {
 				return err
 			}

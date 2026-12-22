@@ -139,6 +139,9 @@ narrowed by their role.
   links already active were put on the list once by migration 00421.
 - An order with no list shared is priced at the seller's catalogue, which is
   the storefront's price the buyer saw; the seller accepts it or changes it.
+  Only what the buyer is offered as itself is priced so: not a product sold
+  in sizes (its sizes are), a service, an item with options or an event.
+  A line for one of those waits for a person.
 - Their photos come through `GET /v1/link-chats/{link}/photo?item=&w=`,
   fetched with the seller's connection from the address the seller's own
   storefront wrote (the app's image proxy reads only its own storage).

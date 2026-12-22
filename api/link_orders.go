@@ -887,7 +887,7 @@ func (s *Server) sellerItems(ctx context.Context, tenant uuid.UUID) []links.Sell
 	}
 	out := make([]links.SellerItem, len(items))
 	for i, it := range items {
-		out[i] = links.SellerItem{ID: it.ID, Name: it.Name, Unit: it.Unit, PriceKobo: it.PriceKobo, Available: it.Available}
+		out[i] = links.SellerItem{ID: it.ID, Name: it.Name, Unit: it.Unit}
 	}
 	return out
 }
@@ -1448,8 +1448,7 @@ func (s *Server) setTradeLineItem(w http.ResponseWriter, r *http.Request) {
 	var out tradeOrderOut
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if out.Order, err = links.SetLineItemTx(r.Context(), tx, chi.URLParam(r, "id"), line, links.SellerItem{ID: it.ID, Name: it.Name, Unit: it.Unit,
-			PriceKobo: it.PriceKobo, Available: it.Available}, p.Actor()); err != nil {
+		if out.Order, err = links.SetLineItemTx(r.Context(), tx, chi.URLParam(r, "id"), line, links.SellerItem{ID: it.ID, Name: it.Name, Unit: it.Unit}, p.Actor()); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "trade_order.item", out.Order.Reference, map[string]any{"order_id": out.Order.ID, "line": line, "item_id": it.ID})
