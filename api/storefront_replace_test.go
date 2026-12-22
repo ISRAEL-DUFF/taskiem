@@ -57,8 +57,10 @@ func TestPublishReplacesTheFormsWorkflow(t *testing.T) {
 		w.biz).Scan(&runs, &n); err != nil || n != 1 || runs != mine {
 		t.Fatalf("the form starts %d workflow(s), %s: %v", n, runs, err)
 	}
+	// Out of the environment the form runs in (this world's harness also
+	// deploys to dev, where no form starts it).
 	var deployed, audited int
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM deployments WHERE workflow_id = $1`, old).Scan(&deployed); err != nil || deployed != 0 {
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM deployments WHERE workflow_id = $1 AND environment = 'prod'`, old).Scan(&deployed); err != nil || deployed != 0 {
 		t.Errorf("the replaced workflow is still deployed: %d %v", deployed, err)
 	}
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'workflow.undeploy' AND detail->>'via' = 'replace'
