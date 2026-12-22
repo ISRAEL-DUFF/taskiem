@@ -38,8 +38,9 @@ func ClientKey(ip string) string { return string(normaliseIP(ip)) }
 // request come from: the last hop of X-Forwarded-For, read over every
 // line of the header in the order they came. A proxy either appends to
 // the line it was given or adds a line of its own after it; both put its
-// hop last, and whatever the client sent comes before. "" when there is
-// no header or its last hop is not an address, for the caller to use the
+// hop last, and whatever the client sent comes before. The hop may carry
+// a port or square brackets (hopAddr). "" when there is no header or its
+// last hop is not an address, for the caller to use the
 // peer address. Only a server told to trust its proxy calls it: without
 // one, the whole header is the client's.
 func ForwardedFor(h http.Header) string {
@@ -48,11 +49,29 @@ func ForwardedFor(h http.Header) string {
 		return ""
 	}
 	hops := strings.Split(strings.Join(lines, ","), ",")
-	a, err := netip.ParseAddr(strings.TrimSpace(hops[len(hops)-1]))
-	if err != nil {
+	a, ok := hopAddr(strings.TrimSpace(hops[len(hops)-1]))
+	if !ok {
 		return ""
 	}
 	return a.WithZone("").Unmap().String()
+}
+
+// hopAddr reads one hop: an address, an address with its port
+// ("203.0.113.7:51234", "[2001:db8::7]:51234"), or an address in square
+// brackets, as some proxies write them.
+func hopAddr(hop string) (netip.Addr, bool) {
+	if a, err := netip.ParseAddr(hop); err == nil {
+		return a, true
+	}
+	if ap, err := netip.ParseAddrPort(hop); err == nil {
+		return ap.Addr(), true
+	}
+	if strings.HasPrefix(hop, "[") && strings.HasSuffix(hop, "]") {
+		if a, err := netip.ParseAddr(hop[1 : len(hop)-1]); err == nil {
+			return a, true
+		}
+	}
+	return netip.Addr{}, false
 }
 
 // normaliseIP returns the bytes to hash for ip: 4 for IPv4 (including an

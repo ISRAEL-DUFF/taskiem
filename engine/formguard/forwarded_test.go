@@ -27,3 +27,23 @@ func TestForwardedForIsTheLastHopOverEveryLine(t *testing.T) {
 		}
 	}
 }
+
+// Some proxies write the hop with its port, or an IPv6 hop in square
+// brackets. It is still the address the proxy saw: an unread hop would
+// leave every client behind that proxy under the proxy's own address.
+func TestForwardedForReadsAHopWithAPortOrBrackets(t *testing.T) {
+	for _, c := range []struct{ header, want string }{
+		{"198.51.100.1, 203.0.113.7:51234", "203.0.113.7"},
+		{"198.51.100.1, [2001:db8::7]:51234", "2001:db8::7"},
+		{"[2001:db8::7]", "2001:db8::7"},
+		{"[::ffff:203.0.113.7]:443", "203.0.113.7"},
+		{"203.0.113.7:", ""},
+		{"[2001:db8::7", ""},
+	} {
+		h := http.Header{}
+		h.Set("X-Forwarded-For", c.header)
+		if got := ForwardedFor(h); got != c.want {
+			t.Errorf("ForwardedFor(%q) = %q, want %q", c.header, got, c.want)
+		}
+	}
+}
