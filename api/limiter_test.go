@@ -82,3 +82,24 @@ func TestAttemptWithNoStoreIsRefused(t *testing.T) {
 		t.Fatal("an attempt was let through uncounted")
 	}
 }
+
+// With every in-memory bucket in use, a guess limit does not fall back on
+// a bucket its kind shares: one key spending its tries would refuse every
+// other new key here. Each key is held by the count every server shares,
+// and only by that.
+func TestAttemptWithTheLimitersFullKeepsEachKeyItsOwnTries(t *testing.T) {
+	s := &Server{Store: &runtime.Store{Pool: dbtest.New(t).App}, Logger: slog.New(slog.DiscardHandler)}
+	s.FillLimiters()
+	ctx := t.Context()
+	for i := range 3 {
+		if !s.attempt(ctx, "guess:one", time.Hour, 3) {
+			t.Fatalf("the first key's try %d was refused", i+1)
+		}
+	}
+	if s.attempt(ctx, "guess:one", time.Hour, 3) {
+		t.Fatal("the first key took a fourth try of three")
+	}
+	if !s.attempt(ctx, "guess:another", time.Hour, 3) {
+		t.Error("another key was refused its first try because the first key had spent its own")
+	}
+}

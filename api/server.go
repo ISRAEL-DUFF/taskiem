@@ -1379,9 +1379,14 @@ func (s *Server) loginAttempt(ctx context.Context, key string) bool {
 // database gave here, so it is never emptier than the shared one: when it
 // is empty the shared one is too, and a flood at one server is refused
 // without a statement.
+//
+// That holds only for a bucket that is the key's alone. With every
+// in-memory bucket in use the key has none here (ownLimiter), and the
+// database's count alone decides: the bucket new keys of a kind share
+// would let one key's spent tries refuse every other key.
 func (s *Server) attempt(ctx context.Context, key string, every time.Duration, burst int) bool {
-	own := s.limiter(key, every, burst)
-	if own.Tokens() < 1 {
+	own, counted := s.ownLimiter(key, every, burst)
+	if counted && own.Tokens() < 1 {
 		return false
 	}
 	if s.Store == nil || s.Store.Pool == nil {
@@ -1394,7 +1399,7 @@ func (s *Server) attempt(ctx context.Context, key string, every time.Duration, b
 		}
 		return false
 	}
-	if ok {
+	if ok && counted {
 		own.Allow()
 	}
 	return ok
@@ -1478,6 +1483,8 @@ func limitKind(key string) string {
 // long enough to have refilled is dropped (a new one is the same), and
 // once maxLimiters are in use, new keys of a kind share one bucket, so a
 // flood of keys can neither exhaust memory nor refill anyone's bucket.
+// A limit on guesses (attempt) never uses the shared bucket: it is held
+// by the database's count then.
 type limiterSet struct {
 	mu     sync.Mutex
 	m      map[string]*limiterEntry
