@@ -249,6 +249,9 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 		}
 		// 7. Enough left.
 		short, err := shortOf(ctx, tx, seller, o.ID, lines)
+		if errors.Is(err, errNoCount) {
+			return refuse(WaitsStock, "what you have left could not be counted for %s", o.Reference)
+		}
 		if err != nil {
 			return none, err
 		}
@@ -360,77 +363,109 @@ func lockStockTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID) error {
 }
 
 // shortOf names an item the seller counts that lines ask for more of
-// than is left ("" when there is enough of each): what is left by the
-// seller's own count, less what orders accepted a moment ago still have
-// to take (their stock not yet lowered).
+// than is left ("" when there is enough of each). Each line is weighed
+// against the stock item that counts its product (product_stock), by
+// what one sale uses of it: two products counted by one stock item draw
+// on the one count. What is left is the stock item's own count, less
+// what orders accepted a moment ago still have to take (their stock not
+// yet lowered). A product no stock item counts is not weighed. A seller
+// whose business is not active has no count to answer with: errNoCount.
 func shortOf(ctx context.Context, tx pgx.Tx, seller, order uuid.UUID, lines []OrderLine) (string, error) {
-	want, names := map[string]int64{}, map[string]string{}
+	qty := map[string]int64{}
 	var ids []string
 	for _, l := range lines {
 		if l.ItemID == "" || l.Quantity < 1 {
 			continue
 		}
-		if _, ok := want[l.ItemID]; !ok {
+		if _, ok := qty[l.ItemID]; !ok {
 			ids = append(ids, l.ItemID)
 		}
-		want[l.ItemID] += l.Quantity
-		names[l.ItemID] = l.Item
+		qty[l.ItemID] += l.Quantity
 	}
 	if len(ids) == 0 {
 		return "", nil
 	}
+	var status string
+	if err := tx.QueryRow(ctx, `SELECT status FROM tenants WHERE id = $1`, seller).Scan(&status); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if status != "active" {
+		return "", errNoCount
+	}
 	if err := lockStockTx(ctx, tx, seller); err != nil {
 		return "", err
 	}
-	rows, err := tx.Query(ctx, `SELECT product_id, sales_left FROM taskiem_product_left($1, $2)`, seller, ids)
+	// What this order takes of each stock item, and what is there.
+	type counted struct {
+		name       string
+		want, left int64
+	}
+	items := map[uuid.UUID]*counted{}
+	var stockItems []uuid.UUID
+	rows, err := tx.Query(ctx, `SELECT p.product_id, p.stock_item_id, p.uses, i.count, i.name FROM product_stock p
+		JOIN stock_items i ON i.tenant_id = p.tenant_id AND i.id = p.stock_item_id
+		WHERE p.tenant_id = $1 AND p.product_id = ANY ($2) ORDER BY p.product_id`, seller, ids)
 	if err != nil {
 		return "", err
 	}
-	left := map[string]int64{}
 	for rows.Next() {
-		var id string
-		var n int64
-		if err := rows.Scan(&id, &n); err != nil {
+		var product, name string
+		var id uuid.UUID
+		var uses, count int64
+		if err := rows.Scan(&product, &id, &uses, &count, &name); err != nil {
 			rows.Close()
 			return "", err
 		}
-		left[id] = n
+		c := items[id]
+		if c == nil {
+			c = &counted{name: name, left: max(count, 0)}
+			items[id] = c
+			stockItems = append(stockItems, id)
+		}
+		c.want += qty[product] * uses
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	if len(left) == 0 {
+	if len(items) == 0 {
 		return "", nil // it counts none of them
 	}
-	rows, err = tx.Query(ctx, `SELECT l->>'item_id', COALESCE((l->>'quantity')::bigint, 0) FROM link_orders_due d
-		JOIN link_orders o ON o.order_id = d.object_id, jsonb_array_elements(o.lines) l
-		WHERE d.tenant_id = $1 AND d.kind = 'stock' AND d.object_id <> $2 AND l->>'item_id' = ANY ($3)`, seller, order, ids)
+	rows, err = tx.Query(ctx, `SELECT p.stock_item_id, COALESCE(sum(GREATEST(COALESCE((l->>'quantity')::bigint, 0), 0) * p.uses), 0)::bigint
+		FROM link_orders_due d
+		JOIN link_orders o ON o.order_id = d.object_id
+		CROSS JOIN LATERAL jsonb_array_elements(o.lines) l
+		JOIN product_stock p ON p.tenant_id = d.tenant_id AND p.product_id = l->>'item_id'
+		WHERE d.tenant_id = $1 AND d.kind = 'stock' AND d.object_id <> $2 AND p.stock_item_id = ANY ($3)
+		GROUP BY p.stock_item_id`, seller, order, stockItems)
 	if err != nil {
 		return "", err
 	}
 	for rows.Next() {
-		var id string
+		var id uuid.UUID
 		var n int64
 		if err := rows.Scan(&id, &n); err != nil {
 			rows.Close()
 			return "", err
 		}
-		if _, counted := left[id]; counted {
-			left[id] -= n
+		if c := items[id]; c != nil {
+			c.left -= n
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	for _, id := range ids {
-		if n, counted := left[id]; counted && want[id] > n {
-			return names[id], nil
+	for _, id := range stockItems {
+		if c := items[id]; c.want > c.left {
+			return c.name, nil
 		}
 	}
 	return "", nil
 }
+
+// errNoCount is a seller whose stock cannot be counted now.
+var errNoCount = errors.New("links: the seller's stock cannot be counted now")
 
 // WithdrawChangeTx withdraws the change Taskiem made itself on an order
 // of the seller in scope, once it no longer stands: the order is new

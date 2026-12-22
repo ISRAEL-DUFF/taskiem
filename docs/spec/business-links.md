@@ -174,7 +174,7 @@ An order is accepted with no person at the seller in four ways: by Taskiem when 
 4. **Nothing has lapsed.** An offer, a change or a deal stands 48 hours (`deal_until`).
 5. **Credit.** The buyer's balance with this order is within the limit set for the link, counted under the lock, so an order accepted a moment ago is counted.
 6. **Who lets it be accepted.** For Taskiem itself, and for the buyer taking a change Taskiem made, the link accepts by itself now (`auto_accept`). For a run, the seller published the workflow: that stands in for the link's switch, and loosens nothing else. A run is not a person.
-7. **Stock.** Where the seller counts an item, the order asks for no more than is left, counting orders accepted a moment ago whose stock is not yet lowered.
+7. **Stock.** Where the seller counts an item, the order asks for no more than is left, counting orders accepted a moment ago whose stock is not yet lowered. Each line is weighed against the stock item that counts its product, by what one sale uses of it, so two products counted by one stock item draw on the one count. A count that cannot be answered (the seller's business is not active) is not a pass: the order waits.
 
 Taskiem itself accepts only at the price the buyer proposed. When every check holds and the price differs, the order goes back to the buyer as the seller's change, "Our prices", for the buyer to take.
 
