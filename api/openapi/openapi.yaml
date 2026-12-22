@@ -14518,7 +14518,7 @@ paths:
       tags:
       - Links
       summary: Say how a supplier's item is treated
-      description: 'From now on: orders drafted after it are filled from it, nothing drafted or received before changes. The item is on their price list, or seller_item names it; item_id (one of your items: a product or a material) says: added to its stock item.'
+      description: 'From now on: orders drafted after it are filled from it, nothing drafted or received before changes. The item is on what the supplier shares with you (its price list, or its storefront): any other seller_item_id is refused with 400, in the same words whether or not the supplier keeps such an item. Only while the supplier shares nothing may seller_item name the item; item_id (one of your items: a product or a material) says: added to its stock item.'
       security:
       - sessionCookie: []
         csrfHeader: []

@@ -532,10 +532,17 @@ func (s *Server) putItemLink(w http.ResponseWriter, r *http.Request) {
 			}
 			in.Treatment, in.StockItemID, in.Uses = l.Treatment, l.StockItemID, l.Uses
 		}
+		// The supplier's item is one on what it shares with this business
+		// (its price list, or its storefront). An id that is not there is
+		// refused whatever name comes with it, in the same words whether
+		// or not the supplier keeps such an item. Only while the supplier
+		// shares nothing may the business name the item itself.
 		name := in.SellerItem
-		if theirs, err := sellerItemOn(r.Context(), tx, p.TenantID, link, in.SellerItemID); err == nil {
+		theirs, shared, err := sellerItemOn(r.Context(), tx, p.TenantID, link, in.SellerItemID)
+		switch {
+		case err == nil:
 			name = theirs.Name
-		} else if strings.TrimSpace(name) == "" {
+		case shared || strings.TrimSpace(name) == "":
 			return err
 		}
 		if err := stock.SetItemLinkTx(r.Context(), tx, p.TenantID, link, in.SellerItemID, name, in.LineChoice, p.Actor()); err != nil {
@@ -588,21 +595,26 @@ func (s *Server) ownItem(ctx context.Context, tenant uuid.UUID, id string) (stoc
 	return stock.Item{}, errNoItem
 }
 
-// sellerItemOn is an item on the price list a linked supplier shares with
-// the business in scope.
-func sellerItemOn(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, id string) (links.PriceItem, error) {
+// sellerItemOn is an item, or one of its sizes, on what a linked supplier
+// shares with the business in scope: its price list, or its storefront.
+// shared reports whether the supplier shares anything with it.
+func sellerItemOn(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, id string) (it links.PriceItem, shared bool, err error) {
 	got, err := links.SupplierPricesTx(ctx, tx, tenant, link)
 	if err != nil {
-		return links.PriceItem{}, err
+		return links.PriceItem{}, false, err
 	}
 	for _, p := range got {
+		shared = true
 		for _, it := range p.Items {
 			if it.ItemID == id {
-				return it, nil
+				return it, true, nil
 			}
 		}
+		if it, ok := links.Flat(p.Items)[id]; ok {
+			return it, true, nil
+		}
 	}
-	return links.PriceItem{}, fmt.Errorf("%w: that is not on their price list", links.ErrInvalid)
+	return links.PriceItem{}, shared, fmt.Errorf("%w: that is not on their price list", links.ErrInvalid)
 }
 
 // orderLineIn is a line ordered from a supplier's price list: its item,
