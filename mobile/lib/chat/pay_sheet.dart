@@ -38,6 +38,7 @@ import 'chats.dart' show ChatAvatar;
 import 'deal.dart' show dealKobo;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/page.dart' show TkPageScreen;
+import 'pay_diary.dart' show bankNameCase;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
@@ -1582,7 +1583,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
           const SizedBox(height: 4),
           FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
           const SizedBox(height: 6),
-          Text('to $name · ${p.bankName}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
+          // The bank's capitals said as a name ("Chidi Okeke"), as Payroll's.
+          Text('to ${bankNameCase(name)} · ${p.bankName}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
           if (note.isNotEmpty) Text(note, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
         ],
       ),

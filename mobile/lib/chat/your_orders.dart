@@ -510,11 +510,9 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                       style: tkText(
                         size: 13.5,
                         weight: 500,
-                        color: switch (calmOrderTone(o.state, pay: o.pay && !earlier)) {
-                          CardTone.danger => look.redInk,
-                          CardTone.warn => look.orangeInk,
-                          _ => t.muted,
-                        },
+                        // Grey words, as the Orders list's: Pay says what to do;
+                        // red only for what did not go ahead (the review, 22 December 2026).
+                        color: calmOrderTone(o.state, pay: o.pay && !earlier) == CardTone.danger ? look.redInk : t.muted,
                       ),
                     ),
                   ],

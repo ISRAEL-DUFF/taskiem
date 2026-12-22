@@ -731,7 +731,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('What you buy from them'));
     await settle(t);
     await t.pumpAndSettle();
-    expect(find.text('What you buy from Dangote Depot'), findsOneWidget);
+    expect(find.text('From Dangote Depot'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Diesel: Just record it · Staff welfare')), findsOneWidget);
     await looks(t, 'supplier-items');
     await t.tap(find.text('Diesel'));

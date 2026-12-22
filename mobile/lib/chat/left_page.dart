@@ -239,7 +239,7 @@ class _LeftPageState extends State<LeftPage> {
                   subLines: 3,
                   semanticsLabel: '${choiceWords(r)}, ${leftStatus(r, held).$1}',
                   sub: [
-                    r.contact,
+                    maskedContact(r.contact),
                     whenWords(r.at.toLocal(), now),
                     if (r.followedUpAt != null) 'Followed up ${channelWords(r.channel)}',
                     if (r.outcome != null && r.followedUpAt == null) _outcomeWords[r.outcome] ?? '',
@@ -256,3 +256,7 @@ class _LeftPageState extends State<LeftPage> {
     );
   }
 }
+
+/// A hidden contact as the app writes one: "•••1234", "•••@example.com",
+/// not "... 1234", which reads as cut (the review, 22 December 2026).
+String maskedContact(String c) => c.replaceFirstMapped(RegExp(r'^(?:\.\.\.|…)\s*'), (_) => '•••');

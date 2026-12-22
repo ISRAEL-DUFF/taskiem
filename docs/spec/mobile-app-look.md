@@ -2593,3 +2593,12 @@ Fingerprint's and Withdrawal account's sentences under ⋯; "I deliver for
 other businesses" a switch; a payer rule's title its account alone. Linked
 businesses and the deliveries pages are kept as they were (the founder's
 choice).
+
+The review, 22 December 2026 (invoices, money coming in, ordering as a
+customer): Invoices' + a plain head icon; Payments' long names in two
+lines; What you buy titled alone, the supplier under it; a payment's page
+says the bank's capitals as a name; a money row's title and line whole in
+as many lines as they need (Money's Recent, the Wallet, Transactions); the
+week's money card has one filled button, Get the statement in words; an
+order's page states in grey (red for what did not go ahead); a hidden
+contact on Left without ordering reads "•••1234".
