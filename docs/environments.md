@@ -46,7 +46,7 @@ The connectors that act on Taskiem's own records for the business take no connec
 | `riders@1` | `list_riders`, `get_rider` | `add_rider`, `retire_rider`, `offer`, `release`, `record_proof`, `prepare_payouts`, `finish_payouts` |
 | `payments@1` | `payout_account` | `prepare`, `check`, `finish` |
 | `bills@1` | | `check`, `finish_bill_payment` |
-| `schools@1` | the reads | `invoice_term`, `issue_account`, `send_reminders`, `tell_plan_decision`, `send_receipt`, `send_account_number` |
+| `schools@1` | the reads | `invoice_term`, `issue_account`, `send_reminders`, `tell_plan_decision`, `send_receipt`, `send_account_number`, `daily_close` (the first run for a day stores its close) |
 | `notify@1` | `tell` (the business's own people) | `message`, `text` (someone outside the business) |
 | `form@1` | `respond` (the person who filled in the run's own form), `file_url` | |
 | `email@1` | `file_url` | |

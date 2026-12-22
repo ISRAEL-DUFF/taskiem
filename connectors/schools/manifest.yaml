@@ -572,8 +572,14 @@ actions:
       - { field: output.classes.*.text, category: name }
   daily_close:
     title: The daily close
-    description: "A school day's close (yesterday, Lagos time, when day is empty; a day not over yet is refused): students' money that landed that day, into account numbers and at the desk; what was matched to fees by itself and by a person, and what is still unmatched; money the look-back found before any webhook; cash postings and discounts waiting for a second person; families' claims not yet found; and what does not reconcile (a payment with no money log entry, a receipt still valid for a payment undone or gone back, a payment with no receipt), each with the page to fix it on. A day is closed once per school and never recomputed: running the step again answers the stored close. text is the close in words, ready to send the proprietor, with link (the web app's address) before each page; it names no student."
-    class: read
+    description: "A school day's close (yesterday, Lagos time, when day is empty; a day not over yet is refused): students' money that landed that day, into account numbers and at the desk; what was matched to fees by itself and by a person, and what is still unmatched; money the look-back found before any webhook; cash postings and discounts waiting for a second person; families' claims not yet found; and what does not reconcile (a payment with no money log entry, a receipt still valid for a payment undone or gone back, a payment with no receipt), each with the page to fix it on. A day is closed once per school and never recomputed: running the step again answers the stored close. text is the close in words, ready to send the proprietor, with link (the web app's address) before each page; it names no student. The first run for a day stores its close, so the step is a write: a run outside prod is refused it."
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
     input:
       type: object
       properties:

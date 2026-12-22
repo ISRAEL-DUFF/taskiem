@@ -229,3 +229,25 @@ func TestActions(t *testing.T) {
 		t.Errorf("unbound: %v", err)
 	}
 }
+
+// daily_close stores the day's close the first time it is asked, and a
+// close is never recomputed. It is a write, so a run outside prod is
+// refused before anything is stored.
+func TestDailyCloseIsStoredInProdOnly(t *testing.T) {
+	c := conn.New(&ops{})
+	if got := c.Manifest.Actions["daily_close"].Class; !got.IsWrite() {
+		t.Errorf("daily_close is classed %s", got)
+	}
+	input := map[string]any{"link": "https://app.test"}
+	for _, env := range []string{"dev", "staging", ""} {
+		ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: env})
+		r, err := c.Actions["daily_close"].Execute(ctx, connector.Request{Input: input})
+		if !errors.Is(err, effects.ErrFatal) || r.Output != nil {
+			t.Errorf("a run in %q closed the school's day: %.80v %v", env, r.Output, err)
+		}
+	}
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
+	if _, err := c.Actions["daily_close"].Execute(ctx, connector.Request{Input: input}); err != nil {
+		t.Errorf("daily_close in prod: %v", err)
+	}
+}
