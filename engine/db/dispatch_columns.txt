@@ -1970,3 +1970,4 @@ price_list_shares.list_id
 price_list_items.list_id
 price_list_items.item_id
 price_list_items.sizes
+price_list_items.available
