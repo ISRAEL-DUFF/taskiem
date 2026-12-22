@@ -294,6 +294,21 @@ String cardLine(Map<String, dynamic> k) => [
   if (k['average'] is num) '${avg(k['average'])} average',
 ].join(' · ');
 
+/// A student's family in one short line for their row (21 December 2026):
+/// "₦45,000 left · told 2 Dec", "Sent 3 Dec by WhatsApp"; the whole story
+/// is on the families page.
+String studentFamilyLine(Map<String, dynamic> n, String Function(int) naira) {
+  if (n['nobody'] == true) return 'No guardian reached: no phone on file';
+  if (str(n['state']) == 'held') {
+    final b = n['balance_kobo'];
+    final owed = b is num && b > 0 ? '${naira(b.toInt())} left to pay' : (str(n['reason']) == 'no_invoice' ? 'Not invoiced yet' : 'Not cleared');
+    return '$owed · told ${dayShort(str(n['told_at']))}';
+  }
+  final how = channelWords(mapOf(n['channels']));
+  if (str(n['state']) == 'released') return 'Sent ${dayShort(str(n['released_at']))} once cleared${how.isEmpty ? '' : ', $how'}';
+  return 'Sent ${dayShort(str(n['told_at']))}${how.isEmpty ? '' : ', $how'}';
+}
+
 /// What a student's family was told (the web's studentFamilyWords): a
 /// title, what happened, and what comes next for a held result.
 ({String title, String sub, String more}) studentFamilyWords(Map<String, dynamic> n, String first, String Function(int) naira) {

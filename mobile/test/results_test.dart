@@ -150,10 +150,10 @@ void main() {
     await looks(t, 'results-student-held');
     expect(find.text('ABS: missed the exam'), findsOneWidget);
     expect(find.textContaining('Mathematics is left out of this term’s average'), findsOneWidget);
-    expect(find.text('Keep working hard. (the template, when the class is approved)'), findsOneWidget);
-    expect(find.text('Current'), findsOneWidget);
-    expect(find.text('Replaced'), findsOneWidget);
-    expect(find.textContaining('Anyone who checks this code is told it was replaced on 3 Dec'), findsOneWidget);
+    expect(find.text('Keep working hard · from the template'), findsOneWidget);
+    expect(find.textContaining('Current · made'), findsOneWidget);
+    expect(find.text('Replaced on 3 Dec · checks say so'), findsOneWidget, reason: 'one short line');
+    expect(find.textContaining('₦45,000 left to pay · told 2 Dec'), findsOneWidget);
     expect(find.text('Report card'), findsWidgets, reason: 'a current card');
     expect(find.text('Held: fees not cleared'), findsOneWidget);
     expect(find.text('Change a score'), findsNothing);
