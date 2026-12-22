@@ -299,7 +299,7 @@ function PublishReviews() {
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Publishing to review</h2>
-      <p className="hint">Publishing needs a second person. You cannot approve a version you wrote or asked to publish.</p>
+      <p className="hint">Publishing needs a second person. You cannot approve a version you wrote or asked to publish, or one that runs a workflow you wrote as a step.</p>
       <ErrorBox error={act.error} />
       <table>
         <tbody>

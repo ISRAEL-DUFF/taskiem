@@ -232,7 +232,7 @@ Owners turn these on under **Secrets & settings → Four-eyes** (`PUT /v1/govern
 
 | Setting | Effect |
 | --- | --- |
-| Publishing needs a second publisher, in every environment (`four_eyes_publish`) | Publish returns `202 pending_approval` and opens a publish request. Another member with `workflow.publish`, who neither asked nor wrote the version, publishes or rejects it (Approvals → Publishing to review). Promoting needs a second person too ([environments](environments.md)) |
+| Publishing needs a second publisher, in every environment (`four_eyes_publish`) | Publish returns `202 pending_approval` and opens a publish request. Another member with `workflow.publish`, who neither asked nor wrote the version, publishes or rejects it (Approvals → Publishing to review). The authors of a version are whoever wrote it, the members behind its Git commits, and the same for each version of the business's own workflows it runs as a step: someone who wrote a step's workflow is no second person for the version that runs it. Promoting needs a second person too ([environments](environments.md)) |
 | Or only in these environments (`four_eyes_publish_environments`) | The same, for the environments ticked: a publish that would deploy to one of them waits as a whole, and promoting into one needs a second person. The usual set-up ticks `prod` and lets prod take versions only by promotion from `staging`: publishing to dev and staging then goes through at once, and prod needs its second person when a version is promoted to it |
 | A new policy version needs a second person | A saved policy version is `pending` until someone other than its author approves it; the previous version stays active meanwhile |
 

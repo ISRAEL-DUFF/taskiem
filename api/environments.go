@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -368,17 +369,22 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var def []byte
-		var author *string
-		if err := tx.QueryRow(ctx, `SELECT definition, taskiem_actor_human(created_by) FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).Scan(&def, &author); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT definition FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, v).Scan(&def); err != nil {
 			return err
 		}
 		if g.approvalNeeded(req.To) {
 			if p.UserID == uuid.Nil {
 				return fmt.Errorf("%w: with four-eyes publishing, a person promotes", errForbidden)
 			}
-			// Authors and deployers count as the people behind any API key.
-			if me := p.UserID.String(); (author != nil && *author == me) || (deployedBy != nil && *deployedBy == me) {
-				return fmt.Errorf("%w: promotion needs a second person: not the version's author, nor whoever deployed it to %s", errForbidden, req.From)
+			// Authors and deployers count as the people behind any API
+			// key. The authors are the version's and those of every
+			// workflow it runs as a step (versionAuthors).
+			authors, err := versionAuthors(ctx, tx, wf, v)
+			if err != nil {
+				return err
+			}
+			if me := p.UserID.String(); slices.Contains(authors, me) || (deployedBy != nil && *deployedBy == me) {
+				return fmt.Errorf("%w: promotion needs a second person: not an author of the version or of a workflow it runs as a step, nor whoever deployed it to %s", errForbidden, req.From)
 			}
 		}
 		if probs = s.checkVersion(ctx, tx, p.TenantID, wf, v, def); len(probs) > 0 {
