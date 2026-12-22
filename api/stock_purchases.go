@@ -58,6 +58,16 @@ func (s *Server) purchaseFail(w http.ResponseWriter, r *http.Request, err error)
 		err = pgx.ErrNoRows
 	case errors.Is(err, stock.ErrNoSupplier), errors.Is(err, stock.ErrNoPurchase):
 		err = pgx.ErrNoRows
+	case errors.Is(err, stock.ErrPricesMoved):
+		// The supplier's prices moved since the order was drafted: what
+		// it comes to now, to send again with (total_kobo) or after seeing.
+		out := map[string]any{"error": strings.TrimPrefix(err.Error(), stock.ErrPurchase.Error()+": "), "code": "prices_moved"}
+		var moved *stock.PricesMovedError
+		if errors.As(err, &moved) {
+			out["total_kobo"] = moved.TotalKobo
+		}
+		writeJSON(w, http.StatusConflict, out)
+		return
 	case errors.Is(err, stock.ErrPurchase):
 		err = fmt.Errorf("%w: %s", errBadRequest, msg)
 	case errors.Is(err, stock.ErrKeyUsed):
@@ -428,7 +438,8 @@ func (s *Server) draftPurchase(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		x, err = stock.DraftTx(r.Context(), tx, p.TenantID, stock.DraftIn{Supplier: in.SupplierID, Lines: lines, Note: in.Note, Actor: p.Actor(), Key: "api-" + key})
+		x, err = stock.DraftTx(r.Context(), tx, p.TenantID, stock.DraftIn{Supplier: in.SupplierID, Lines: lines, Note: in.Note, Actor: p.Actor(), Key: "api-" + key,
+			Shown: s.shownPrices()})
 		return err
 	}); err != nil {
 		if errors.Is(err, errNoItem) {
@@ -531,8 +542,28 @@ func (s *Server) purchaseStep(w http.ResponseWriter, r *http.Request, action str
 	return true
 }
 
+// shownPrices reads a linked supplier's prices as the business is shown
+// them, for a draft's lines (stock.DraftIn.Shown).
+func (s *Server) shownPrices() func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []stock.PurchaseLine) ([]int64, error) {
+	if s.Purchases == nil {
+		return nil
+	}
+	return s.Purchases.Shown
+}
+
 // sendPurchase is POST /v1/stock/purchases/{id}/send: approved and sent.
+// It may carry {total_kobo}, what the sender saw the order come to at a
+// linked supplier's prices: sent only when it comes to that now.
 func (s *Server) sendPurchase(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TotalKobo *int64 `json:"total_kobo"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &in); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	// Sent now, not before (a send again answers the same): a diary line.
 	var drafted bool
 	var x stock.Purchase
@@ -542,7 +573,7 @@ func (s *Server) sendPurchase(w http.ResponseWriter, r *http.Request) {
 			return was, err
 		}
 		drafted = was.Status == stock.Drafted
-		x, err = s.Purchases.SendTx(ctx, tx, tenant, id, actor)
+		x, err = s.Purchases.SendSeenTx(ctx, tx, tenant, id, actor, in.TotalKobo)
 		return x, err
 	})
 	if ok && drafted && x.Status != stock.Drafted {

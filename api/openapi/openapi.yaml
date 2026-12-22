@@ -22195,7 +22195,7 @@ paths:
       tags:
       - Stock
       summary: Approve and send a purchase order
-      description: 'Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business''s limit it is sent by a second person, signed in themselves (409 otherwise), who is not the person behind the draft (their own, their API key''s, a workflow run they started), and never an API key, a workflow or another caller that is no person.'
+      description: 'Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business''s limit it is sent by a second person, signed in themselves (409 otherwise), who is not the person behind the draft (their own, their API key''s, a workflow run they started), and never an API key, a workflow or another caller that is no person. To a linked supplier, a line that names no price is drafted at the supplier''s price shown then (shown_kobo). Where that price has moved since, the send is refused, 409 with code prices_moved and total_kobo, what the order comes to now; a person sends again to agree to it, or sends total_kobo, and a workflow''s send waits for a person.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -22210,6 +22210,18 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                total_kobo:
+                  type: integer
+                  minimum: 0
+                  description: What the sender saw the order come to, each line at its own price and a line with none at the linked supplier's price shown; it is sent only when it comes to that now
       responses:
         '200':
           description: The order
@@ -64434,7 +64446,7 @@ components:
           description: The price of one
         shown_kobo:
           type: integer
-          description: On an order to a linked supplier, the supplier's price of one we were shown when we sent the order, for a line we named no price for; the supplier accepts the line at that price, or puts its own to us as a change. Absent when we named a price or were shown none
+          description: On an order to a linked supplier, the supplier's price of one shown to the person who drafted the line, or who last sent the order having seen what it came to, for a line we named no price for; the supplier accepts the line at that price, or puts its own to us as a change. Absent when we named a price or were shown none
         received:
           type: integer
         delivered:

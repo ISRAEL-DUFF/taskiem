@@ -811,7 +811,9 @@ func (s *Server) linkPlaceOrder(ctx context.Context, p *Principal, c linkconn.Ca
 		out["status"] = "sent"
 		return wfAudit(ctx, tx, p, "purchase.send", y.Reference, map[string]any{"purchase_id": y.ID})
 	})
-	if errors.Is(err, stock.ErrSecondApproval) {
+	if errors.Is(err, stock.ErrSecondApproval) || errors.Is(err, stock.ErrPricesMoved) {
+		// Left drafted for a person: above the limit, or the supplier's
+		// prices moved since it was drafted.
 		out["status"], out["reason"] = "drafted", plainRefusal(err)
 		return out, nil
 	}

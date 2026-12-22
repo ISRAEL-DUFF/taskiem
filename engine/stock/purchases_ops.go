@@ -89,7 +89,7 @@ func (p *Purchases) DraftPurchase(ctx context.Context, tenant uuid.UUID, a Draft
 			}
 			lines = append(lines, line)
 		}
-		x, err := DraftTx(ctx, tx, tenant, DraftIn{Supplier: who.ID, Lines: lines, Note: a.Note, Actor: a.Actor, Key: a.Key})
+		x, err := DraftTx(ctx, tx, tenant, DraftIn{Supplier: who.ID, Lines: lines, Note: a.Note, Actor: a.Actor, Key: a.Key, Shown: p.Shown})
 		out = []Purchase{x}
 		return err
 	})

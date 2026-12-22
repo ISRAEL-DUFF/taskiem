@@ -24156,10 +24156,11 @@ class PurchaseLine {
   final int received;
   /// The linked supplier's own item
   final String? sellerItemId;
-  /// On an order to a linked supplier, the supplier's price of one we were
-  /// shown when we sent the order, for a line we named no price for; the
-  /// supplier accepts the line at that price, or puts its own to us as a
-  /// change. Absent when we named a price or were shown none
+  /// On an order to a linked supplier, the supplier's price of one shown to the
+  /// person who drafted the line, or who last sent the order having seen what
+  /// it came to, for a line we named no price for; the supplier accepts the
+  /// line at that price, or puts its own to us as a change. Absent when we
+  /// named a price or were shown none
   final int? shownKobo;
   /// For a stock line, the stock item it goes into
   final String? stockItemId;

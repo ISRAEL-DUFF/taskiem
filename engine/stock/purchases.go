@@ -924,6 +924,11 @@ type DraftIn struct {
 	Actor string
 	// Key drafts it once: the same key is the same order.
 	Key string
+	// Shown reads the linked supplier's prices the business is shown now
+	// (Purchases.Shown): what each line that names no price is drafted at
+	// (PurchaseLine.ShownKobo). nil keeps none, and such an order's send
+	// puts its total to a person first.
+	Shown func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]int64, error)
 }
 
 // DraftTx drafts an order to a current supplier.
@@ -966,6 +971,27 @@ func DraftTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in DraftIn) (Purc
 	}
 	if err := PutNewLinesTx(ctx, tx, tenant, id, in.Supplier, in.Lines, in.Actor); err != nil {
 		return Purchase{}, err
+	}
+	// To a linked supplier, a line that names no price is drafted at the
+	// supplier's price the drafter is shown for it now, kept on the line.
+	if in.Shown != nil {
+		link, err := activeLinkTx(ctx, tx, tenant, in.Supplier)
+		if err != nil {
+			return Purchase{}, err
+		}
+		if link != nil {
+			lines, err := LinesTx(ctx, tx, id)
+			if err != nil {
+				return Purchase{}, err
+			}
+			shown, err := in.Shown(ctx, tx, tenant, *link, lines)
+			if err != nil {
+				return Purchase{}, err
+			}
+			if err := keepShownTx(ctx, tx, tenant, lines, shown); err != nil {
+				return Purchase{}, err
+			}
+		}
 	}
 	if err := stockAudit(ctx, tx, tenant, "purchase.drafted", ref, map[string]any{"purchase_id": id, "supplier": supplier, "total_kobo": total, "by": in.Actor}); err != nil {
 		return Purchase{}, err
@@ -1062,7 +1088,7 @@ func (p *Purchases) DraftLowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		by[s.ID] = append(by[s.ID], PurchaseLine{Item: it.Name, Unit: it.Unit, Quantity: it.Suggest(), CostKobo: cost, Treatment: AddToStock, StockItemID: &sid, Uses: 1})
 	}
 	for _, sid := range order {
-		x, err := DraftTx(ctx, tx, tenant, DraftIn{Supplier: sid, Lines: by[sid], Actor: actor, Key: key + ":" + sid.String()})
+		x, err := DraftTx(ctx, tx, tenant, DraftIn{Supplier: sid, Lines: by[sid], Actor: actor, Key: key + ":" + sid.String(), Shown: p.Shown})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1089,7 +1115,23 @@ var ErrNoShownPrice = fmt.Errorf("%w: not every line has a price", ErrSecondAppr
 // then keeps (keepShownTx). A line with neither has no known price: the
 // order may come to anything, so with a limit set it is sent as an order
 // above the limit is. What it was weighed at is kept (approved_kobo).
+//
+// The price shown is the price shown to a person: the one kept on the
+// line as it was drafted. Where the supplier's price for a line has
+// moved since (or none was kept), the order is not sent on a price no
+// one saw: the send is refused with what the order now comes to
+// (*PricesMovedError), and that total is put to the person refused, whose
+// next send, while it still comes to that, sends it. A workflow, a
+// schedule and any other caller that is no person is refused each time:
+// such an order waits for a person.
 func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, approver string) (Purchase, error) {
+	return p.SendSeenTx(ctx, tx, tenant, id, approver, nil)
+}
+
+// SendSeenTx is SendTx carrying the total the sender saw (seen, in kobo,
+// at the supplier's prices for the lines that name none): the order is
+// sent only when it comes to that now.
+func (p *Purchases) SendSeenTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, approver string, seen *int64) (Purchase, error) {
 	x, err := PurchaseTx(ctx, tx, tenant, id, true)
 	if err != nil {
 		return x, err
@@ -1118,7 +1160,11 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 			return x, err
 		}
 		weight = 0
+		moved := false
 		for i, l := range x.Lines {
+			// Moved: the supplier's price for a line that names none is not
+			// the one kept when the line was drafted.
+			moved = moved || (l.CostKobo == 0 && shown[i] != l.ShownKobo)
 			switch {
 			case l.CostKobo > 0:
 				weight += l.Quantity * l.CostKobo
@@ -1127,6 +1173,9 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 			case unpriced == "":
 				unpriced = l.Item
 			}
+		}
+		if err := p.seenTx(ctx, tx, tenant, x, approver, seen, moved, weight, unpriced); err != nil {
+			return x, err
 		}
 	}
 	// The limit this order is weighed at: the business's, or what it was
@@ -1188,6 +1237,79 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 		}
 	}
 	return PurchaseTx(ctx, tx, tenant, id, false)
+}
+
+// ErrPricesMoved: a linked supplier's prices for an order moved between
+// its drafting and its sending.
+var ErrPricesMoved = fmt.Errorf("%w: the supplier's prices changed", ErrPurchase)
+
+// PricesMovedError refuses a send of an order whose shown prices moved
+// since it was drafted: what it comes to now, for a person to see and
+// send again.
+type PricesMovedError struct {
+	Reference, Supplier string
+	// TotalKobo is what the order comes to now: each line at its own
+	// price, a line with none at the supplier's price shown now.
+	TotalKobo int64
+	// Unpriced names a line the supplier shows no price for now, "" when
+	// every line has one.
+	Unpriced string
+	// Person: the sender is a person, and was put this total.
+	Person bool
+}
+
+func (e *PricesMovedError) Error() string {
+	msg := fmt.Sprintf("%s: %s's prices changed since %s was drafted: it now comes to %s", ErrPurchase.Error(), e.Supplier, e.Reference, storefront.FormatNaira(e.TotalKobo))
+	if e.Unpriced != "" {
+		msg += ", with no price shown for " + e.Unpriced
+	}
+	if e.Person {
+		return msg + ". Send it again to agree to that"
+	}
+	return msg + ", so a person sends it"
+}
+
+func (e *PricesMovedError) Unwrap() error { return ErrPricesMoved }
+
+// seenTx holds a send of an order to a linked supplier to prices a
+// person saw (SendTx). seen is the total the sender says it saw.
+func (p *Purchases) seenTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, approver string, seen *int64, moved bool, weight int64, unpriced string) error {
+	if x.Offer {
+		return nil // an offer is at the buyer's own prices
+	}
+	person := SignedIn(approver)
+	refuse := &PricesMovedError{Reference: x.Reference, Supplier: x.Supplier, TotalKobo: weight, Unpriced: unpriced, Person: person}
+	switch {
+	case seen != nil && *seen == weight:
+		return nil
+	case seen == nil && !moved:
+		return nil
+	case seen == nil && person:
+		// Put to this person by an earlier refusal, and still the total.
+		var to string
+		var total int64
+		err := tx.QueryRow(ctx, `SELECT shown_to, total_kobo FROM purchase_totals_shown WHERE tenant_id = $1 AND purchase_order_id = $2`, tenant, x.ID).Scan(&to, &total)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && to == approver && total == weight {
+			return nil
+		}
+	}
+	if person && p != nil && p.Pool != nil {
+		// Kept though the send is refused: in a transaction of its own.
+		if err := p.inTx(ctx, tenant, func(own pgx.Tx) error {
+			_, err := own.Exec(ctx, `INSERT INTO purchase_totals_shown (tenant_id, purchase_order_id, shown_to, total_kobo) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (tenant_id, purchase_order_id) DO UPDATE SET shown_to = EXCLUDED.shown_to, total_kobo = EXCLUDED.total_kobo, shown_at = now()`,
+				tenant, x.ID, approver, weight)
+			return err
+		}); err != nil {
+			return err
+		}
+	} else {
+		refuse.Person = false
+	}
+	return refuse
 }
 
 // SignedIn reports whether an actor is a person signed in themselves (the
@@ -1262,16 +1384,22 @@ func (p *Purchases) shownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UU
 }
 
 // keepShownTx keeps, on each line of an order to a linked supplier that
-// names no price, the supplier's price the business is shown for it as
-// the order is sent (PurchaseLine.ShownKobo): what the order asks for.
-// The supplier's side accepts the line at that price or puts its own to
-// the business as a change.
+// names no price, the supplier's price the business is shown for it
+// (PurchaseLine.ShownKobo): as the line is drafted, and again as the
+// order is sent, once a person has seen what it comes to (SendTx). It is
+// what the order asks for: the supplier's side accepts the line at that
+// price or puts its own to the business as a change. A line shown none
+// keeps none.
 func keepShownTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []PurchaseLine, shown []int64) error {
 	for i, l := range lines {
-		if l.CostKobo != 0 || i >= len(shown) || shown[i] < 1 {
+		if l.CostKobo != 0 || i >= len(shown) {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, shown[i]); err != nil {
+		var kept *int64
+		if shown[i] > 0 {
+			kept = &shown[i]
+		}
+		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, kept); err != nil {
 			return err
 		}
 	}
