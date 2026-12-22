@@ -12064,6 +12064,10 @@
     "brief.link": {
       "text": "Teburinka: {link}",
       "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "an tabbatar da {n} ({rate}%, {change})",
+      "reviewed": false
     }
   }
 }

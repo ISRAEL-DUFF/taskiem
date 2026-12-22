@@ -1508,7 +1508,11 @@ func TestDeskProfit(t *testing.T) {
 		}
 		return lines
 	}
-	counts := "4 orders" + was + " · 3 confirmed (75%)" + was + " · 2 delivered" + was
+	rateWas := ""
+	if was != "" {
+		rateWas = ", was 0"
+	}
+	counts := "4 orders" + was + " · 3 confirmed (75%" + rateWas + ") · 2 delivered" + was
 	owner := brief(ada, true, day)
 	if len(owner) < 2 || !strings.HasPrefix(owner[0], label+counts+" · ₦6,500 sales"+wasMoney+" · ") || !strings.HasPrefix(owner[1], "*Adverts:* ₦1,500 spent") {
 		t.Fatalf("the owner's briefing: %q", owner)

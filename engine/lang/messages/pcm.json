@@ -12326,6 +12326,10 @@
       "text": "Your desk: {link}",
       "reviewed": false,
       "same": true
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} don confirm ({rate}%, {change})",
+      "reviewed": false
     }
   }
 }

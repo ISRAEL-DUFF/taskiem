@@ -209,7 +209,7 @@ func TestWeeklyReport(t *testing.T) {
 	b.Before.Total.Came = Came{}
 	got := b.Lines(lang.EN, owner)
 	want := []string{
-		"*Last week:* 56 orders (+12%) · 40 confirmed (71%) (+0%) · 30 delivered (was 0) · ₦1.5M sales (was ₦0) · ₦400k made (was ₦0)",
+		"*Last week:* 56 orders (+12%) · 40 confirmed (71%, +0%) · 30 delivered (was 0) · ₦1.5M sales (was ₦0) · ₦400k made (was ₦0)",
 		"*Adverts:* ₦100k spent (was ₦0) · ₦3,333 per delivered order · Instagram lost ₦12k",
 		"*Sales people:* best Bisi, 72% of 25 orders delivered · lowest Tunde, 30% of 20 delivered",
 		"*Sources:* best Facebook, ₦3.71 made for each ₦1 of adverts · worst Instagram, -₦1.20 for each ₦1",

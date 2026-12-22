@@ -12065,6 +12065,10 @@
     "brief.link": {
       "text": "Tábìlì rẹ: {link}",
       "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} ti fìdí múlẹ̀ ({rate}%, {change})",
+      "reviewed": false
     }
   }
 }

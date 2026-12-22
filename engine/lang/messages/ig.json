@@ -12064,6 +12064,10 @@
     "brief.link": {
       "text": "Tebụl gị: {link}",
       "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "e kwadoro {n} ({rate}%, {change})",
+      "reviewed": false
     }
   }
 }

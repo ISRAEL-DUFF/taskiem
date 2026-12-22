@@ -13928,6 +13928,11 @@
       "text": "Your desk: {link}",
       "reviewed": true,
       "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the link at the end, for those who do not get the money summary"
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} confirmed ({rate}%, {change})",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: orders answered Confirmed, the share confirmed of those answered, and the change on the week before, like +10% or was 0"
     }
   }
 }

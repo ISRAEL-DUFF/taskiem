@@ -184,11 +184,14 @@ func (b Briefing) periodLine(w words, money bool) string {
 		orders = w.t("brief.orders_one")
 	}
 	parts := []string{with(orders, w.change(b.Weekly, int64(t.Orders), int64(was.Orders), count))}
-	confirmed := w.t("brief.confirmed", "n", strconv.Itoa(t.Confirmed))
-	if t.Rates.Confirmation != nil {
-		confirmed = w.t("brief.confirmed_rate", "n", strconv.Itoa(t.Confirmed), "rate", strconv.Itoa(percent(*t.Rates.Confirmation)))
+	chg := w.change(b.Weekly, int64(t.Confirmed), int64(was.Confirmed), count)
+	confirmed := with(w.t("brief.confirmed", "n", strconv.Itoa(t.Confirmed)), chg)
+	if r := t.Rates.Confirmation; r != nil && chg != "" {
+		confirmed = w.t("brief.confirmed_rate_change", "n", strconv.Itoa(t.Confirmed), "rate", strconv.Itoa(percent(*r)), "change", chg)
+	} else if r != nil {
+		confirmed = w.t("brief.confirmed_rate", "n", strconv.Itoa(t.Confirmed), "rate", strconv.Itoa(percent(*r)))
 	}
-	parts = append(parts, with(confirmed, w.change(b.Weekly, int64(t.Confirmed), int64(was.Confirmed), count)))
+	parts = append(parts, confirmed)
 	parts = append(parts, with(w.t("brief.delivered", "n", strconv.Itoa(t.Delivered)), w.change(b.Weekly, int64(t.Delivered), int64(was.Delivered), count)))
 	if money && (t.Delivered > 0 || was.Delivered > 0) {
 		parts = append(parts, with(w.t("brief.sales", "amount", storefront.CompactNaira(t.SalesKobo)), w.change(b.Weekly, t.SalesKobo, was.SalesKobo, storefront.CompactNaira)))
@@ -444,7 +447,7 @@ func ToCallTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (int, error) {
 
 // BriefingKeys are the messages the briefing uses, which every language
 // has (a test checks).
-var BriefingKeys = []string{"brief.yesterday", "brief.last_week", "brief.orders", "brief.orders_one", "brief.confirmed", "brief.confirmed_rate",
+var BriefingKeys = []string{"brief.yesterday", "brief.last_week", "brief.orders", "brief.orders_one", "brief.confirmed", "brief.confirmed_rate", "brief.confirmed_rate_change",
 	"brief.delivered", "brief.sales", "brief.made", "brief.was", "brief.adverts", "brief.spent", "brief.per_delivered", "brief.source_lost",
 	"brief.desk", "brief.to_call", "brief.slowest", "brief.riders", "brief.cash_out", "brief.cash_late", "brief.days", "brief.days_one",
 	"brief.people", "brief.person_best", "brief.person_worst", "brief.sources", "brief.source_best", "brief.source_worst",
