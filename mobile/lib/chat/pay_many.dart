@@ -22,7 +22,9 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../kit/forms.dart' show errorWords, nairaText;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
+import '../kit/tap_area.dart' show TapArea;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
@@ -663,64 +665,88 @@ class _PayManySheetState extends State<PayManySheet> {
     unawaited(_list.refresh());
   }
 
+  // As drawn (21 December 2026): a person a row, as the app's lists: their
+  // face, name and account, the amount at the end, and what it is for (and
+  // the bank, when it is to choose) in small green words under the name;
+  // Remove a grey ✕. Never a form of boxes repeated for each person.
   Widget _rowCard(PayRow r) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    return TkFormGroup(
+    final what = r.purpose.isEmpty ? 'Say what for' : _capital(purposeSaid(r.purpose).isEmpty ? r.purpose : purposeSaid(r.purpose));
+    Widget pick(String words, String said, VoidCallback onTap) => Semantics(
+      button: true,
+      label: said,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text('$words ›', style: tkText(size: 13.5, weight: 600, color: look.accent)),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    r.who,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: tkText(size: 16, weight: 600, lineHeight: 1.3, color: t.text),
-                  ),
-                  if (r.sub.isNotEmpty)
-                    Text(
-                      r.sub,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: look.line))),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: TkFace(tkInitials(r.who.replaceAll('@', '')), size: 40)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.who, maxLines: 3, style: tkText(size: 16, lineHeight: 1.3, color: t.text)),
+                    if (r.sub.isNotEmpty) Text(r.sub, maxLines: 4, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                    Wrap(
+                      spacing: 14,
+                      children: [
+                        pick(what, 'What ${r.who} is paid for', () => unawaited(_pickFor(r))),
+                        if (r.number.isNotEmpty) pick(r.bank.isEmpty ? 'Choose the bank' : r.bank, 'Bank for ${r.who}', () => unawaited(_pickBank(r))),
+                      ],
                     ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            TkSmallButton(label: 'Remove', semantics: 'Remove ${r.who}', onPressed: _busy ? null : () => _remove(r)),
-          ],
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 108,
+                child: Semantics(
+                  label: 'How much for ${r.who}',
+                  child: TkTextBox(controller: r.amount, money: true, prefix: '₦', size: 15, height: 44),
+                ),
+              ),
+              TapArea(
+                child: Semantics(
+                  button: true,
+                  label: 'Remove ${r.who}',
+                  onTap: _busy ? null : () => _remove(r),
+                  excludeSemantics: true,
+                  child: TkPress(
+                    onTap: _busy ? null : () => _remove(r),
+                    child: SizedBox(width: 36, height: 44, child: Center(child: TkIcon('b-x', size: 18, color: look.icon))),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         if (r.held != null)
-          TkCallout(
-            leading: TkSquare('b-alert', color: look.orange),
-            title: 'Held out',
-            sub: r.held,
-            subLines: 4,
-            color: look.orange,
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TkCallout(
+              leading: TkSquare('b-alert', color: look.orange),
+              title: 'Held out',
+              sub: r.held,
+              subLines: 4,
+              color: look.orange,
+            ),
           ),
-        if (r.number.isNotEmpty)
-          TkKitField(
-            label: 'Bank',
-            field: false,
-            child: TkPickBox(label: 'Bank for ${r.who}', shown: r.bank.isEmpty ? 'Choose the bank' : r.bank, onTap: () => unawaited(_pickBank(r))),
-          ),
-        TkKitField(
-          label: 'How much?',
-          child: TkTextBox(controller: r.amount, money: true, prefix: '₦', size: 15, height: 46),
-        ),
-        TkKitField(
-          label: 'What for?',
-          field: false,
-          child: TkPickBox(
-            label: 'What ${r.who} is paid for',
-            shown: r.purpose.isEmpty ? 'Choose' : _capital(purposeSaid(r.purpose).isEmpty ? r.purpose : purposeSaid(r.purpose)),
-            onTap: () => unawaited(_pickFor(r)),
-          ),
-        ),
       ],
     );
   }
@@ -849,7 +875,7 @@ class _PayManySheetState extends State<PayManySheet> {
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'What is it for? (for all)',
+                label: 'What it is for, for everyone',
                 field: false,
                 child: TkChips<String>(
                   label: 'What it is for, for all',
