@@ -249,6 +249,21 @@ func (s *Server) voiceKeepsStock(ctx context.Context, tenant uuid.UUID) bool {
 	return err == nil
 }
 
+// voiceRunnable reports whether an automation of the business is called
+// that (or has it in its name): "run <name>" is then running it.
+func (s *Server) voiceRunnable(ctx context.Context, c *chat, name string) bool {
+	key := matchKey(name)
+	if key == "" {
+		return false
+	}
+	found := false
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflows w JOIN deployments d ON d.workflow_id = w.id
+			WHERE position($1 in trim(regexp_replace(lower(w.name), '[^a-z0-9]+', ' ', 'g'))) > 0)`, key).Scan(&found)
+	})
+	return found
+}
+
 // voiceReplied reports whether this reading presses the person's tap on
 // the chat's question.
 func voiceReplied(ctx context.Context) bool {
@@ -2241,7 +2256,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// Salaries are paid through payroll's runs, not as one payment (VC2):
 	// asked as payroll.
-	if kind == "" && voicePayroll.MatchString(j.words) {
+	if kind == "" && voicePaysStaff(j.words) {
 		asked = "payroll"
 	}
 	c, err := say(asked)
@@ -2382,6 +2397,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		default:
 			end.state, end.reason = "unsorted", "Not made: check it and fill it in"
 		}
+	case voiceConfirming(c) && kind == "held" && action == "auto.run":
+		end.state, end.line, end.reason = "held", last(), "Not run yet: Run, or Don't run"
 	case voiceConfirming(c) && kind == "held":
 		end.state, end.line, end.reason = "held", last(), "Not sent yet: Send, or Don't send"
 	case voiceConfirming(c):
@@ -2519,6 +2536,13 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	// the PIN on the person's device.
 	if a, ok := readAirtime(j.words); ok {
 		return "pay", "bills.buy", a.AmountKobo, voiceReading{}
+	}
+	// Automations (VC5, automation_words.go): what ran, answered; "run
+	// <name>" held for Run (VD4), never started by the words alone.
+	if t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!.")); ranTodayRe.MatchString(t) || didRunRe.MatchString(t) {
+		return "read", "auto.status", 0, voiceReading{}
+	} else if m := runAutoRe.FindStringSubmatch(t); m != nil && !voicePaysStaff(t) && s.voiceRunnable(ctx, c, m[1]) {
+		return "held", "auto.run", 0, voiceReading{}
 	}
 	// Invoices in words (VC3, invoice_words.go): sending or reminding is
 	// held for Send; voiding waits for a tap; paid the invoice is recorded

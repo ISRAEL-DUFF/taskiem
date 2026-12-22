@@ -744,3 +744,9 @@ export function withVoiceLines(
   }
   return out;
 }
+
+/** The words of a held command's two buttons (VC5): a run of an
+ * automation waits for Run, a message for Send. */
+export function heldWords(c: Pick<VoiceCommand, "action">): { go: string; stop: string } {
+  return c.action === "auto.run" ? { go: "Run", stop: "Don't run" } : { go: "Send", stop: "Don't send" };
+}

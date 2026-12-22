@@ -3632,6 +3632,21 @@
       "text": "Wannan maɓallin ba shi da inganci.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* ya yi aiki na ƙarshe a {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* bai taɓa yin aiki ba tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Babu aikin kai-tsaye mai suna {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "An soke.",
       "reviewed": false

@@ -3752,6 +3752,21 @@
       "text": "That button no valid.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* run last for {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* never run yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "No automation dey wey dem call {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "E don cancel.",
       "reviewed": false

@@ -3631,6 +3631,21 @@
       "text": "Bọtịnụ ahụ adịghị mma.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* rụrụ ọrụ ikpeazụ n'oge {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* arụbeghị ọrụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Ọ dịghị akpaaka akpọrọ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "Akagbuola ya.",
       "reviewed": false

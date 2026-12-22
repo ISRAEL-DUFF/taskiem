@@ -1399,6 +1399,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 				return err
 			}
 		}
+		// What automations ran (VC5, automation_words.go).
+		if done, err := s.waAutomationWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if on.On(areas.Money) {
 			// A linked supplier's bills (bills.go): "bill INV-0042" before the
 			// invoice words, which need a name and an amount.

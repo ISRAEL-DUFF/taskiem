@@ -3632,6 +3632,21 @@
       "text": "Bọ́tìnnì yẹn kò wúlò.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* ṣiṣẹ́ kẹ́yìn ní {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* kò tíì ṣiṣẹ́ rí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Kò sí iṣẹ́-aládàáṣe tí a ń pè ní {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "A ti fagilé e.",
       "reviewed": false

@@ -734,6 +734,31 @@ void main() {
     q.dispose();
   });
 
+  testWidgets('a held run of an automation: Run, or Don\'t run (VC5)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    const id = '22222222-2222-4222-8222-222222222223';
+    final c = VoiceCommand({...s.cmd(id), 'state': 'held', 'action': 'auto.run', 'words': 'run Salary reminders', 'line': 'Start Salary reminders (version 1) in prod?'});
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: VoiceCommandPage(auth: q.auth, command: c),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Run to check'), findsOneWidget);
+    expect(find.text('Runs when you tap Run'), findsOneWidget);
+    expect(find.text('Send'), findsNothing, reason: 'a run is never called Send');
+    expect(find.text("Don't run"), findsOneWidget);
+    await t.tap(find.text('Run'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.posts, ['$id send']);
+    await t.pump(const Duration(seconds: 10));
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('Settings › Voice: on, at once, keeping, the big figure, the month', (t) async {
     final s = _Server();
     final a = _auth(s);

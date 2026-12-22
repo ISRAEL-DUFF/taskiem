@@ -4129,6 +4129,21 @@
       "reviewed": true,
       "context": "A tapped button's token did not parse"
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* last ran at {time}: {status}.",
+      "reviewed": true,
+      "context": "an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* has not run yet.",
+      "reviewed": true,
+      "context": "an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "No automation is called {name}.",
+      "reviewed": true,
+      "context": "no automation by that name"
+    },
     "wa.cancelled": {
       "text": "Cancelled.",
       "reviewed": true,

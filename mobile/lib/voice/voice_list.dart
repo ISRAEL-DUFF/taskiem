@@ -266,8 +266,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
       if (c.canSort) ...[
         if (c.answerable)
           for (final ch in c.choices) (ch.label, () => unawaited(_tap(c, 'answer', {'value': ch.value}))),
-        if (c.state == 'held') ('Send', () => unawaited(_tap(c, 'send'))),
-        if (c.state == 'held') ("Don't send", () => unawaited(_tap(c, 'dont-send'))),
+        if (c.state == 'held') (c.heldWords.$1, () => unawaited(_tap(c, 'send'))),
+        if (c.state == 'held') (c.heldWords.$2, () => unawaited(_tap(c, 'dont-send'))),
         if (c.state == 'ready_to_pay' && madeId != null && open != null) ('Pay', () => open('/payments/$madeId')),
         if (c.answerable) ('Just keep it', () => unawaited(_tap(c, 'keep'))),
       ],
@@ -328,7 +328,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final rows = _tab == VoiceTab.phone ? phone : (_list ?? const <VoiceCommand>[]);
     final held = [
       for (final c in rows)
-        if (c.state == 'held' && c.canSort) c,
+        // Messages only: a held run waits for its own Run (VC5).
+        if (c.state == 'held' && c.canSort && c.action != 'auto.run') c,
     ];
     final sendOrPay = rows.any((c) => const {'held', 'ready_to_pay'}.contains(c.state));
     return TkPageScreen(
@@ -538,7 +539,7 @@ Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap, int times = 
       ? switch (c.state) {
           'waiting' => 'Confirm',
           'unsorted' => 'Answer',
-          'held' => 'Send',
+          'held' => c.heldWords.$1,
           'ready_to_pay' => 'Pay',
           _ => null,
         }
