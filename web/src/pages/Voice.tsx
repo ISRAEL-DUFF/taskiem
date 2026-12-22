@@ -47,6 +47,7 @@ import {
   type VoiceMonth,
   type VoiceSettings,
   type VoiceToday,
+  heldWords,
 } from "../lib/voice";
 import {
   EmptyState,
@@ -167,7 +168,8 @@ export function VoiceCommands() {
     }, false);
   };
   const sortWords = voiceSortWords(list.data?.to_sort_by);
-  const held = rows.filter((c) => c.state === "held" && c.can_sort !== false);
+  // Messages only: a held run waits for its own Run (VC5).
+  const held = rows.filter((c) => c.state === "held" && c.can_sort !== false && c.action !== "auto.run");
   const [sendAll, setSendAll] = useState(false);
   return (
     <>
@@ -572,7 +574,9 @@ export function VoiceCommandPage() {
         ? "Nothing is recorded until you answer. No rush: I keep it and its recording until then."
         : "I’ll finish it when you answer. No rush: I keep it and its recording until then."
       : c.state === "held"
-        ? c.made_id
+        ? c.action === "auto.run"
+          ? "Nothing runs until you tap Run. Don't run lets it go."
+          : c.made_id
           ? "It is made; nothing is sent until you send it. Don't send keeps it, unsent."
           : "Nothing is made or sent until you send it. Don't send makes nothing."
         : c.state === "ready_to_pay"
@@ -846,7 +850,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => doIt("send")}
               >
-                Send
+                {heldWords(c).go}
               </button>
             )}
             {c.state === "ready_to_pay" && made && (
@@ -896,7 +900,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => doIt("dont-send")}
               >
-                Don't send
+                {heldWords(c).stop}
               </button>
             )}
             {asking && (

@@ -44,6 +44,7 @@ String voiceTitle(VoiceCommand c) {
   return switch (c.state) {
     'unsorted' => c.reason == 'Nothing was heard' ? 'I didn’t catch that one' : 'I have a question',
     'note' => 'Note',
+    'held' when c.action == 'auto.run' => 'Run to check',
     'held' => 'Message to check',
     'ready_to_pay' => 'Ready to pay',
     'waiting' => 'Waiting for your tap',
@@ -627,7 +628,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final (String, VoidCallback)? cta = !sorts
         ? null
         : switch (c.state) {
-            'held' => ('Send', () => unawaited(_post('send'))),
+            'held' => (c.heldWords.$1, () => unawaited(_post('send'))),
             'needs_photo' when deliveryId.isNotEmpty => ('Take the photo', () => unawaited(_openDelivery(deliveryId, photo: true))),
             'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
             _ when c.continued == 'web' && widget.onOpenPath != null => ('Open the chat', () => widget.onOpenPath!(voiceTaskiemChatPath)),
@@ -638,7 +639,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       if (sorts) ...[
         if (c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
         if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
-        if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
+        if (c.state == 'held') TkTextButton(label: c.heldWords.$2, danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
         if (c.state == 'answered') TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
         if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
         if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
@@ -746,7 +747,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             )
           else if (c.line.isNotEmpty && !(c.state == 'answered' && c.answer != null) && _parts.length < 2)
             TkSection(
-              title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
+              title: c.state == 'held' ? (c.action == 'auto.run' ? 'Runs when you tap Run' : made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
               inset: 56,
               children: [
                 TkListRow(
