@@ -246,6 +246,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
       if (res is Map) {
         final now = VoiceCommand(res.cast<String, dynamic>());
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+        // Continue in chat (VC0): the Taskiem chat opens.
+        if (now.continued == 'web') widget.onOpenPath?.call(voiceTaskiemChatPath);
       }
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);

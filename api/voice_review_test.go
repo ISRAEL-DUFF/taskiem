@@ -885,7 +885,7 @@ func TestVoiceSomeoneNew(t *testing.T) {
 	for _, c := range v["choices"].([]any) {
 		labels = append(labels, c.(map[string]any)["label"].(string))
 	}
-	if len(labels) != 2 || labels[0] != "Ada" || labels[1] != "Someone new" {
+	if len(labels) != 3 || labels[0] != "Ada" || labels[1] != "Someone new" || labels[2] != "Continue in chat" {
 		t.Fatalf("choices: %v", labels)
 	}
 	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "new"})

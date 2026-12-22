@@ -33,6 +33,9 @@ class VoiceCommand {
 
   /// What became of it, in words ("Sale recorded: 2 × rice, ₦5,000").
   String get line => j['line'] as String? ?? '';
+  /// Where what was said went on (Continue in chat, VC0): web (the Taskiem
+  /// chat), whatsapp, telegram; '' when it did not.
+  String get continued => j['continued'] as String? ?? '';
 
   /// Why it waits, when it does ("No amount heard").
   String get reason => j['reason'] as String? ?? '';

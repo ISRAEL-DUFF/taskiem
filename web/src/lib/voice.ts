@@ -32,6 +32,8 @@ export interface VoiceCommand {
   links?: VoiceLink[];
   /** What Taskiem asks, when it waits (§25.3): what the question wants,
    * its sentence, and the likely answers as taps. */
+  /** What was said went on in the person's chat with Taskiem (VC0). */
+  continued?: "web" | "whatsapp" | "telegram";
   ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick";
   question?: string;
   choices?: { label: string; value: string }[];

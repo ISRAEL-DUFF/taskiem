@@ -68754,6 +68754,10 @@ components:
       description: A voice command (docs/spec/voice.md §6, §20).
       required: [id, said_at, state, words, line, reason, where, seconds, by, can_undo, can_sort, has_recording, twice, twice_seen]
       properties:
+        continued:
+          type: string
+          enum: [web, whatsapp, telegram]
+          description: What was said went on in the person's chat with Taskiem (Continue in chat, docs/spec/build-plan-voice-more.md VC0) - web is the Taskiem chat in the app and on the web.
         id:
           type: string
           format: uuid
@@ -68834,8 +68838,8 @@ components:
                 type: string
         ask:
           type: string
-          enum: [amount, customer, confirm, again, words, delivery, cash, which, pick]
-          description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref. which: read two ways as likely ("paid Tunde 5,000"), a tap each whose value is the words said that way, read again as if said so. pick: a question the chat asked with its choices (a bill''s company or plan), each tap''s value the words said with that choice.'
+          enum: [amount, customer, confirm, again, words, delivery, cash, which, pick, chat]
+          description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref. which: read two ways as likely ("paid Tunde 5,000"), a tap each whose value is the words said that way, read again as if said so. pick: a question the chat asked with its choices (a bill chat: the chat''s own question asked back, its buttons or menu as taps (value r:<button> or t:<number>), a typed answer its reply. Any question that waits may have a choice Continue in chat (value continue): what was said goes on in the person''s chat with Taskiem (continued).''s company or plan), each tap''s value the words said with that choice.'
         question:
           type: string
           description: The question, in a sentence ("How much were the 3 Indomie?").

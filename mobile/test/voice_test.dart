@@ -26,6 +26,7 @@ import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
 import 'package:taskiem/voice/voice_player.dart' show VoiceRecording, voiceSweepTemp;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
+import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/store.dart' show LocalStore;
 import 'package:taskiem/voice/voice_background.dart';
 import 'package:taskiem/api/api.g.dart' show Me;
@@ -338,6 +339,11 @@ class _Server {
         return _json({'error': 'Someone else sorted it.'}, 409);
       }
       if (parts[5] == 'answer') answers.add(req.headers['content-type']!.startsWith('multipart/') ? 'by voice' : jsonDecode(req.body));
+      if (parts[5] == 'answer' && !req.headers['content-type']!.startsWith('multipart/') && (jsonDecode(req.body) as Map)['value'] == 'continue') {
+        // Continue in chat (VC0): what was said went on in the Taskiem chat.
+        states[parts[4]] = 'answered';
+        return _json({...cmd(parts[4]), 'continued': 'web', 'line': 'Continued in your Taskiem chat'});
+      }
       states[parts[4]] = switch (parts[5]) {
         'nothing' => 'nothing',
         'keep' => 'note',
@@ -1238,6 +1244,45 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('See today’s money'));
     expect(opened, ['/money']);
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('Continue in chat opens the Taskiem chat, and the command says where it went on (VC0)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final opened = <String>[];
+    final asked = VoiceCommand({
+      ...s.cmd('b1b1b1b1-0000-4000-8000-0000000000c0'),
+      'state': 'unsorted',
+      'words': 'invoice Bisi 5,000 for cake',
+      'reason': "What is Bisi's phone number or email? The invoice goes there.",
+      'ask': 'chat',
+      'question': "What is Bisi's phone number or email? The invoice goes there.",
+      'choices': [
+        {'label': 'Continue in chat', 'value': 'continue'},
+      ],
+    });
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: VoiceCommandPage(auth: q.auth, command: asked, onOpenPath: opened.add, now: () => DateTime.utc(2026, 11, 2, 12)),
+      ),
+    );
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text("What is Bisi's phone number or email? The invoice goes there."), findsOneWidget);
+    await t.ensureVisible(find.text('Continue in chat'));
+    await t.tap(find.text('Continue in chat'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(s.answers.last, {'value': 'continue'});
+    expect(opened, [voiceTaskiemChatPath]);
+    // Opened again: where it went on, and the way back to it.
+    expect(find.text('Open the chat'), findsOneWidget);
+    await t.tap(find.text('Open the chat'));
+    expect(opened, [voiceTaskiemChatPath, voiceTaskiemChatPath]);
+    expect(routeOf(voiceTaskiemChatPath).screen, RouteScreen.taskiem);
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });

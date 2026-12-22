@@ -63,7 +63,7 @@ The VF plan's rules (§2 there) hold here: a failing test first; every surface (
 | VD5 | Invoices by voice with items ("invoice Bisi 2 cakes at 5,000 and delivery 1,500"): the lines read from the words, or one line with the total? | Lines from the words, each a product when it matches one. |
 | VD6 | A sale said before stock is kept: record the sale as money in (no stock), or ask to start keeping stock? | Record it as money in, and say once "Keep stock too? Start with add …". |
 
-## 4. Phase VC0: one tap in To sort, the rest continued in the chat (server, phone, web)
+## 4. Phase VC0: one tap in To sort, the rest continued in the chat (server, phone, web) — built 22 December 2026
 
 Everything after builds on this (option B, §1a).
 
@@ -76,6 +76,15 @@ Everything after builds on this (option B, §1a).
 | **Phone and web** | `vc-continue-screens` | The button, the state *Continued in chat* in the voice list (a grey line, as Answered), and opening the chat at the question (the app's Taskiem chat, the web's). Drawn for the founder first. | Widget and e2e tests; pictures in light and dark. |
 
 **Done when:** no reading the chat asked about ends as "What did you mean?"; every one is a tap in To sort or goes on in the chat.
+
+**Built (22 December 2026):**
+- `vc-ask-one`: a reading the chat asked about is asked in the chat's own words (ask `chat`); the chat's buttons, list rows or numbered menu are its taps (`voiceTapsOf`), each pressed again after the words on the reading again (a button by its id, a menu by its number); words answered are typed as the reply ("invoice Bisi 5,000 for cake", answered "0803…": the invoice held for Send). Test: `TestVoiceAsksWhatTheChatAsks`.
+- `vc-continue`: every question that waits has **Continue in chat** (value `continue`); tapped by who said it, the words are said in their Taskiem chat as if typed (the WhatsApp or Telegram chat when it came from there), its question waiting there; the command is *answered*, "Continued in your Taskiem chat", `continued: web` (or the chat). The phone and the web open the Taskiem chat at once, and the command's page has **Open the chat**. Someone else's command cannot be continued in their chat. Tests: `TestVoiceAsksWhatTheChatAsks`, `e2e/voice.spec.ts` ("Continue in chat opens the Taskiem chat"), `voice_test.dart` (Continue in chat).
+- `vc-continue-one`: **simpler than drafted:** while the person's chat waits on another question, Continue is refused ("your chat with Taskiem is waiting on another question: answer or cancel it there first"), rather than asking in the chat; nothing is lost.
+- `vc-not-note`: words that start with what to do (build, run, pay, send, buy, recharge, invoice, count, add, record, remind, book, cancel, refund, give, order, sell, spent, create, set up) are never kept as a note: the chat reads them and says why when it does not do them ("Building with AI is not set up…"; "No workflow … matches 'salary reminders'").
+- `vc-chain`: one answer is the chat's reply; a second question goes on in the chat (option B).
+- `vc-continue-screens`: **not drawn first:** Continue in chat is one more of a question's taps, as the others look (the phone's `TkAnswers`, the web's answer buttons), and Open the chat the command page's button where Pay and Send are; WhatsApp's is one more button on the question. Migration `01536_voice_ask_pick_chat` (ask `chat`).
+
 
 ## 5. Phase VC1: airtime, data, electricity and TV by voice (server first) — built 21 December 2026
 

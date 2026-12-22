@@ -151,6 +151,10 @@ type voiceChannel struct {
 	// asked is a question the chat asked with its choices, for the
 	// command to ask with taps (a bill's company or plan, VC1).
 	asked *voiceQuestion
+	// taps are the last message's buttons, list rows or numbered menu, as
+	// a question's taps (VC0 vc-ask-one): each pressed again on the
+	// reading again.
+	taps *voiceQuestion
 }
 
 // voiceAsk keeps a question the chat asked of a voice reading, with its
@@ -184,9 +188,70 @@ func (v *voiceChannel) Send(_ context.Context, _ string, m whatsapp.Message) (st
 	}
 	v.mu.Lock()
 	v.said = append(v.said, text)
+	v.taps = voiceTapsOf(m)
 	v.mu.Unlock()
 	return uuid.NewString(), nil
 }
+
+// voiceMenuLine is a numbered menu's line, as the chat writes one where
+// it has no cards ("2. Ada Obi: owes ₦5,000").
+var voiceMenuLine = regexp.MustCompile(`(?m)^\s*(\d{1,2})\.\s+(\S.*?)\s*$`)
+
+// voiceTapsOf are a message's choices as a question's taps: its buttons,
+// its list's rows (pressed again by their ids), or a numbered menu in
+// its words (answered with the number); nil when it has none.
+func voiceTapsOf(m whatsapp.Message) *voiceQuestion {
+	q := &voiceQuestion{ask: "chat", text: strings.TrimSpace(m.Text)}
+	for _, b := range m.Buttons {
+		q.choices = append(q.choices, VoiceChoice{Label: b.Title, Value: "r:" + b.ID})
+	}
+	if m.List != nil {
+		for _, sec := range m.List.Sections {
+			for _, r := range sec.Rows {
+				q.choices = append(q.choices, VoiceChoice{Label: r.Title, Value: "r:" + r.ID})
+			}
+		}
+	}
+	if len(q.choices) == 0 {
+		lines := voiceMenuLine.FindAllStringSubmatch(m.Text, -1)
+		if len(lines) >= 2 {
+			for _, l := range lines {
+				q.choices = append(q.choices, VoiceChoice{Label: l[2], Value: "t:" + l[1]})
+			}
+			// The question is the words before the menu.
+			if i := strings.Index(m.Text, lines[0][0]); i > 0 {
+				q.text = strings.TrimSpace(m.Text[:i])
+			}
+		}
+	}
+	if len(q.choices) == 0 || len(q.choices) > 10 {
+		return nil
+	}
+	return q
+}
+
+// takeTaps are the last message's taps, once.
+func (v *voiceChannel) takeTaps() *voiceQuestion {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	q := v.taps
+	v.taps = nil
+	return q
+}
+
+// voiceActionLead are words that start with what to do (VC0
+// vc-not-note): never kept as a note; read by the chat, and asked about
+// or continued in the chat when it does not do them.
+var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
+
+// voiceContinue is the tap that goes on with what was said in the
+// person's chat with Taskiem (VC0, option B).
+const voiceContinue = "continue"
+
+// voiceReplyKey carries, on a reading again, the tap pressed on the
+// chat's question: pressed after the words are said, as the person
+// would have.
+type voiceReplyKey struct{}
 
 func (v *voiceChannel) take() []string {
 	v.mu.Lock()
@@ -232,17 +297,21 @@ func (s *Server) voiceRoutes(r chi.Router) {
 
 // VoiceCommand is a voice command as the app shows it.
 type VoiceCommand struct {
-	ID      uuid.UUID `json:"id"`
-	SaidAt  time.Time `json:"said_at"`
-	State   string    `json:"state"`
-	Words   string    `json:"words"`
-	Line    string    `json:"line"`
-	Reason  string    `json:"reason"`
-	Where   string    `json:"where"`
-	Action  string    `json:"action,omitempty"`
-	Seconds int       `json:"seconds"`
-	By      voiceBy   `json:"by"`
-	CanUndo bool      `json:"can_undo"`
+	// Continued: what was said went on in the person's chat with Taskiem
+	// (VC0): web (the Taskiem chat in the app and on the web), whatsapp or
+	// telegram; "" when not.
+	Continued string    `json:"continued,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	SaidAt    time.Time `json:"said_at"`
+	State     string    `json:"state"`
+	Words     string    `json:"words"`
+	Line      string    `json:"line"`
+	Reason    string    `json:"reason"`
+	Where     string    `json:"where"`
+	Action    string    `json:"action,omitempty"`
+	Seconds   int       `json:"seconds"`
+	By        voiceBy   `json:"by"`
+	CanUndo   bool      `json:"can_undo"`
 	// CanSort: the person may answer, send, keep or undo it: their own, or
 	// anyone's for those who manage the business (D11); those who may only
 	// check the records see it and play it, nothing more.
@@ -692,6 +761,7 @@ func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *
 			return err
 		}
 		v.Line, v.Reason, v.Question, v.Choices = said.Line, said.Reason, said.Question, said.Choices
+		v.Continued = said.Continued
 		v.Reminder = said.Reminder
 		v.Delivery = said.Delivery
 		v.Wrong = voiceWrongOpen(*v)
@@ -740,6 +810,10 @@ type voiceSaid struct {
 	Reminder *VoiceReminder `json:"reminder,omitempty"`
 	// Delivery: a rider's delivery it moved or waits on (voice_riders.go).
 	Delivery *VoiceDelivery `json:"delivery,omitempty"`
+	// Continued: what was said went on in the person's chat with Taskiem
+	// (VC0, option B): "web" (the Taskiem chat in the app and on the web),
+	// or the chat it came from ("whatsapp", "telegram").
+	Continued string `json:"continued,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -777,7 +851,7 @@ func (s *Server) voiceSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, said voiceSaid) error {
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
-	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil {
+	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -2108,7 +2182,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// Said to be kept ("note…"), or no action read and nothing asked: a
 	// note, or talk not meant for Taskiem (§25.2); never not understood.
-	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) {
+	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceActionLead.MatchString(j.words) {
 		if said {
 			end.action = ""
 		}
@@ -2139,6 +2213,18 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		asked = rd.a.Shortcut
 	}
 	c, err := say(asked)
+	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
+		// The tap on the chat's question (VC0): its button pressed again,
+		// or its menu's number typed.
+		if id, ok := strings.CutPrefix(reply, "r:"); ok {
+			in := whatsapp.Inbound{Type: "interactive", Reply: id, Forwarded: j.forwarded}
+			pc := &chat{ch: ch, addr: addr, in: in, holdSend: hold, ownApp: j.ownApp}
+			pc.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
+			c, err = pc, s.converse(ctx, pc, j.user)
+		} else if n, ok := strings.CutPrefix(reply, "t:"); ok {
+			c, err = say(n)
+		}
+	}
 	if ctx.Value(voiceNewKey{}) != nil {
 		// Answered Someone new: the chat's own Someone new, then made with
 		// no phone, as its skip.
@@ -2308,6 +2394,28 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// taps, each the words said that way (VC1).
 	if q := ch.takeAsked(); q != nil && end.state != "ready_to_pay" && end.madeID == nil {
 		end.state, end.line, end.reason, end.q = "unsorted", "", q.text, *q
+	}
+	// The chat asked something back (VC0, option B): its own choices as
+	// taps where it gave some, and always Continue in chat, where the
+	// rest is answered as typed.
+	if end.state == "unsorted" && end.madeID == nil && j.words != "" {
+		if taps := ch.takeTaps(); taps != nil && c != nil && c.state != stateIdle && end.q.ask == "words" && len(end.q.choices) == 0 {
+			end.q = *taps
+			if end.q.text == "" {
+				end.q.text = end.reason
+			}
+		}
+		if c != nil && c.state != stateIdle && end.q.ask == "words" && len(end.q.choices) == 0 {
+			// The chat's own question: an answer is its reply, and the
+			// question is in its words.
+			end.q.ask = "chat"
+			if q := strings.TrimSpace(end.reason); q != "" {
+				end.q.text = q
+			}
+		}
+		if end.q.ask != "again" {
+			end.q.choices = append(end.q.choices, VoiceChoice{Label: "Continue in chat", Value: voiceContinue})
+		}
 	}
 	s.voiceFinish(ctx, j, end)
 }

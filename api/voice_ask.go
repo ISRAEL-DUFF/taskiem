@@ -36,6 +36,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // VoiceChoice is one of a question's taps: its words, and the answer it
@@ -630,6 +631,27 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Words = words
 	}
+	if in.Value == voiceContinue && j.words != "" {
+		// Option B (VC0): what was said goes on in the person's chat with
+		// Taskiem.
+		s.voiceContinueChat(w, r, j)
+		return
+	}
+	if ask == "chat" && j.words != "" {
+		// The chat's question (VC0): a tap is its button or menu number,
+		// words its reply, pressed or typed after the words are said again.
+		reply := in.Value
+		if reply == "" {
+			reply = "t:" + strings.TrimSpace(in.Words)
+		}
+		if !strings.HasPrefix(reply, "r:") && !strings.HasPrefix(reply, "t:") || len(reply) < 3 {
+			s.fail(w, r, fmt.Errorf("%w: tap one of the choices, or type your answer", errBadRequest))
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), voiceReplyKey{}, reply))
+		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		return
+	}
 	if ask == "customer" && in.Value == voiceSomeoneNew && j.words != "" {
 		// Someone new: the words read again as said, the new customer
 		// made from them.
@@ -678,4 +700,71 @@ func (s *Server) voiceAnswerAudio(w http.ResponseWriter, r *http.Request) (voice
 		return voiceHeldAudio{}, 0, err
 	}
 	return voiceHeldAudio{data: data, mime: mime}, seconds, nil
+}
+
+// voiceContinueChat goes on with what was said in the person's chat with
+// Taskiem (VC0, option B): the words said there as if typed, its
+// questions then answered there; the chat it came from (WhatsApp,
+// Telegram), else the Taskiem chat in the app and on the web. Only who
+// said it, in their own chat; never while that chat waits on another
+// question, nor for one that made something (undo or keep it first).
+func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voiceJob) {
+	p := principalFrom(r.Context())
+	if p.UserID != j.user {
+		s.fail(w, r, fmt.Errorf("%w: only who said it can go on with it, in their own chat", errForbidden))
+		return
+	}
+	if j.madeID != nil {
+		s.fail(w, r, fmt.Errorf("%w: this made something already: undo it, or keep it", errConflict))
+		return
+	}
+	ctx := r.Context()
+	ch, addr, _, fromChat := s.voiceFromChat(ctx, j.tenant, j.id)
+	where := "web"
+	if fromChat {
+		where = ch.Name()
+	} else {
+		ch, addr = &webChannel{s: s, tenant: j.tenant}, webAddr(j.user)
+	}
+	line := "Continued in your Taskiem chat"
+	if fromChat {
+		line = "Continued in this chat"
+	}
+	err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := s.voiceSortable(r, tx, j.id, "unsorted", "waiting"); err != nil {
+			return err
+		}
+		var busy bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_sessions WHERE tenant_id = $1 AND number = $2 AND user_id = $3 AND expires_at > now() AND state <> $4)`,
+			j.tenant, addr, j.user, stateIdle).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return fmt.Errorf("%w: your chat with Taskiem is waiting on another question: answer or cancel it there first", errConflict)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'answered', ask = NULL, sorted_by = $3, sorted_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			j.tenant, j.id, p.UserID); err != nil {
+			return err
+		}
+		return s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: line, Continued: where})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	in := whatsapp.Inbound{Type: "text", Text: understanding.SpokenNumbers(j.words)}
+	if fromChat {
+		err = s.converse(context.WithoutCancel(ctx), &chat{ch: ch, addr: addr, in: in}, j.user)
+	} else {
+		_, err = s.taskiemRun(context.WithoutCancel(ctx), p, in, nil)
+	}
+	if err != nil {
+		s.Logger.Warn("voice: going on in the chat", "err", err)
+	}
+	v, err := s.voiceLoad(ctx, j.tenant, j.id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }

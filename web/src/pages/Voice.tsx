@@ -446,6 +446,9 @@ export function VoiceCommandPage() {
         setNow(res);
         voice?.refresh();
         toast(res.line || voiceStateWords(res));
+        // Continue in chat (option B): what was said went on in the
+        // Taskiem chat, its question waiting there.
+        if (res.continued === "web") navigate("/chat");
       }, false)
       .then((ok) => {
         // Refused (someone else sorted it first): read again, so what can
@@ -638,6 +641,11 @@ export function VoiceCommandPage() {
               ? "Nothing I could hear"
               : "Nothing"}
         </p>
+        {c.continued === "web" && (
+          <p data-testid="voice-continued">
+            <Link to="/chat">Open the chat</Link>
+          </p>
+        )}
         {waits && c.question && (
           <h2 className="voice-question" data-testid="voice-question">
             {c.question}
