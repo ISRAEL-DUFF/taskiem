@@ -547,6 +547,9 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		}
 
 		f.Src = storefront.CleanSource(r.URL.Query().Get("src"))
+		if visitStep(r, f.Action) {
+			s.countVisit(r, site, act, f.Src)
+		}
 		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.One == nil {
 			for i := range f.Items {
 				if f.Items[i].ID == item && f.Items[i].Orderable {

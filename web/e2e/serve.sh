@@ -48,6 +48,8 @@ TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add ops@taskiem.t
 for m in mod1 mod2; do
   TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add "$m@taskiem.test" --name "$m" | grep -o 'http://.*/ops/enrol#.*' >"$root/bin/e2e-ops-$m-enrol.txt"
 done
+# Visits to order forms are written every second, so desk.spec.ts sees one on Profit.
+export TASKIEM_PUBLIC_VISIT_FLUSH=1s
 export TASKIEM_LISTEN=127.0.0.1:18080 TASKIEM_METRICS_LISTEN=127.0.0.1:19090 TASKIEM_WEB_DIR="$root/web/dist" TASKIEM_SECURE_COOKIES=false
 # Passkeys need a host name: the passkey test browses http://localhost:18080.
 export TASKIEM_PUBLIC_URL=http://localhost:18080 TASKIEM_REQUIRE_ADMIN_PASSKEYS=false

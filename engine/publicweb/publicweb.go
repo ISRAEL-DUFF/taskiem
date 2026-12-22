@@ -265,6 +265,8 @@ type Server struct {
 	OrdersLinks  OrdersLinks
 	OrdersCodes  *formguard.Limiter
 	OrdersChecks *formguard.Limiter
+	// Visits counts visits to order forms (visits.go); nil counts none.
+	Visits *Visits
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]

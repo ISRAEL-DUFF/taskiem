@@ -13,6 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/israel-duff/taskiem/engine/publicweb"
+
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
 )
 
@@ -37,6 +39,21 @@ func TestLoadPublicConfig(t *testing.T) {
 	if c, err := loadPublicConfig(); err != nil || c.Public.DSN != "postgres://app@db/taskiem" {
 		t.Fatalf("%v %+v", err, c.Public)
 	}
+
+	if c, err := loadPublicConfig(); err != nil || c.Public.VisitFlush != publicweb.VisitFlushEvery {
+		t.Fatalf("visit flush %v %v", c.Public.VisitFlush, err)
+	}
+	t.Setenv("TASKIEM_PUBLIC_VISIT_FLUSH", "2s")
+	if c, err := loadPublicConfig(); err != nil || c.Public.VisitFlush != 2*time.Second {
+		t.Fatalf("visit flush %v %v", c.Public.VisitFlush, err)
+	}
+	for _, v := range []string{"0s", "10m", "soon"} {
+		t.Setenv("TASKIEM_PUBLIC_VISIT_FLUSH", v)
+		if _, err := loadPublicConfig(); err == nil {
+			t.Errorf("visit flush %q accepted", v)
+		}
+	}
+	t.Setenv("TASKIEM_PUBLIC_VISIT_FLUSH", "")
 
 	for _, v := range []string{"0", "101", "lots"} {
 		t.Setenv("TASKIEM_PUBLIC_DATABASE_POOL", v)
@@ -255,5 +272,27 @@ func TestFollowupsNeedNoEnv(t *testing.T) {
 	}
 	if c, err := e.forms.FollowupChat.Ready(context.Background(), uuid.New()); c != "" || err != nil {
 		t.Fatalf("WhatsApp for a business with no own number: %q %v", c, err)
+	}
+}
+
+// The visits counted are written beside the public host, and what is left
+// once it stops serving.
+func TestWithVisitsWritesOnStop(t *testing.T) {
+	var got int
+	v := publicweb.NewVisits(func(_ context.Context, c []publicweb.VisitCount) error {
+		for _, x := range c {
+			got += x.N
+		}
+		return nil
+	}, nil)
+	task := withVisits(func(ctx context.Context) error {
+		v.Add(publicweb.VisitKey{Storefront: uuid.New(), Day: time.Now()})
+		<-ctx.Done()
+		return nil
+	}, v, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := task(ctx); err != nil || got != 1 {
+		t.Fatalf("written %d (%v), want 1", got, err)
 	}
 }
