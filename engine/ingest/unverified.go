@@ -44,6 +44,16 @@ const (
 	strangerBurst = 50
 )
 
+// A webhook that asks for no proof (auth: none) takes calls from anyone,
+// so a call there verifies nothing. Each address may make openRate such
+// calls a second at one business, with a burst of openBurst (Handler.open);
+// past that it gets 429 there. Together they spend at most half the
+// business's ceiling (gateEntry.open).
+const (
+	openRate  = 10
+	openBurst = 50
+)
+
 // unverifiedGate holds those buckets by address and place. It is bounded
 // and per process, as the tenant gate is.
 type unverifiedGate struct {
@@ -71,10 +81,23 @@ func (g *unverifiedGate) blocked(key string) bool {
 	return l != nil && l.Tokens() < 1
 }
 
+// take spends one token of the key's, and reports whether it had one.
+func (g *unverifiedGate) take(key string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.bucket(key).Allow()
+}
+
 // miss spends one failure.
 func (g *unverifiedGate) miss(key string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.bucket(key).Allow()
+}
+
+// bucket is the key's bucket, made full if it is new. The caller holds
+// the lock.
+func (g *unverifiedGate) bucket(key string) *rate.Limiter {
 	if g.by == nil {
 		g.by = map[string]*rate.Limiter{}
 	}
@@ -86,7 +109,7 @@ func (g *unverifiedGate) miss(key string) {
 		l = rate.NewLimiter(g.limits())
 		g.by[key] = l
 	}
-	l.Allow()
+	return l
 }
 
 // evict makes room: buckets that have refilled first, then any.

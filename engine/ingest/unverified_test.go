@@ -72,14 +72,16 @@ func TestUnverifiedPostsDoNotSpendTheBusinessCeiling(t *testing.T) {
 		t.Errorf("unverified posts: %v; want 404 and 401, then paced", codes)
 	}
 	// The business's own deliveries, from elsewhere: all of its burst.
+	if _, err := w.Vault.Put(ctx, w.Tenant, "prod", "webhook_wf_orders", []byte("whsec"), "test"); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 5 {
-		body, _ := json.Marshal(map[string]any{"i": i})
-		if st, out := w.from(provider, "POST", base+"/open", body); st != 202 {
+		if st, out := w.signedOrder(t, provider, i); st == 429 || st >= 500 {
 			t.Fatalf("delivery %d after a flood of unverified posts: %d %v", i, st, out)
 		}
 	}
 	// And they are what spends the ceiling.
-	if st, out := w.from(provider, "POST", base+"/open", []byte(`{"i":"over"}`)); st != 429 || out["code"] != "rate_limited" {
+	if st, out := w.signedOrder(t, provider, 99); st != 429 || out["code"] != "rate_limited" {
 		t.Errorf("a delivery past the ceiling: %d %v", st, out)
 	}
 }

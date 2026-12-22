@@ -108,11 +108,14 @@ type Handler struct {
 	// strangers paces an address alone, wherever it says the business
 	// is: what it spends by naming businesses that do not exist.
 	strangers unverifiedGate
-	once      sync.Once
-	router    http.Handler
-	tenants   tenantGate
-	exprs     *expr.Engine // connector manifest expressions: body, headers, query
-	wdExprs   *expr.Engine // WD expressions: trigger
+	// open paces each address's calls to a business's webhooks that ask
+	// for no proof.
+	open    unverifiedGate
+	once    sync.Once
+	router  http.Handler
+	tenants tenantGate
+	exprs   *expr.Engine // connector manifest expressions: body, headers, query
+	wdExprs *expr.Engine // WD expressions: trigger
 }
 
 const (
@@ -126,6 +129,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.Logger = slog.Default()
 		}
 		h.strangers.rate, h.strangers.burst = strangerRate, strangerBurst
+		h.open.rate, h.open.burst = openRate, openBurst
 		h.exprs = expr.MustNewTriggerEngine("body", "headers", "query", "item")
 		h.wdExprs = expr.MustNew()
 		rt := chi.NewRouter()
@@ -259,8 +263,9 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 	return d, true
 }
 
-// admitVerified charges a delivery the handler has verified (or that
-// reached a real webhook that asks for no proof) to the tenant: its
+// admitVerified charges a delivery the handler has verified to the
+// tenant (a call to a webhook that asks for no proof goes through
+// admitOpen first): its
 // suspension (423), its ceiling (429) and its soft rate. False means the
 // delivery has been answered.
 func (h *Handler) admitVerified(w http.ResponseWriter, r *http.Request, d *delivery) bool {
@@ -276,6 +281,31 @@ func (h *Handler) admitVerified(w http.ResponseWriter, r *http.Request, d *deliv
 	}
 	d.throttled = !d.gate.soft.Allow()
 	return true
+}
+
+// admitOpen charges a call to a webhook that asks for no proof. Anyone
+// may make one, so it is not a delivery the business is known to want:
+// each address is paced at the business's open webhooks (Handler.open),
+// and together such calls spend at most half the ceiling (gateEntry.open)
+// before they spend the ceiling itself. False means the call has been
+// answered.
+func (h *Handler) admitOpen(w http.ResponseWriter, r *http.Request, d *delivery) bool {
+	if d.gate.suspended {
+		h.suspended(w, r, d.tenant)
+		return false
+	}
+	if !h.open.take(d.from) {
+		w.Header().Set("Retry-After", "1")
+		replyErr(w, http.StatusTooManyRequests, "ingest rate exceeded")
+		return false
+	}
+	if !d.gate.open.Allow() {
+		h.Store.LimitHit(r.Context(), d.tenant, "ingest_ceiling")
+		w.Header().Set("Retry-After", "1")
+		reply(w, http.StatusTooManyRequests, map[string]string{"error": "ingest rate exceeded", "code": "rate_limited"})
+		return false
+	}
+	return h.admitVerified(w, r, d)
 }
 
 // suspended refuses a delivery to a suspended tenant with 423 Locked, so
@@ -321,8 +351,12 @@ type tenantGate struct {
 }
 
 type gateEntry struct {
-	hard    *rate.Limiter // the ceiling; nil: no such tenant
-	soft    *rate.Limiter // the soft ingest rate
+	hard *rate.Limiter // the ceiling; nil: no such tenant
+	soft *rate.Limiter // the soft ingest rate
+	// open is the part of the ceiling that calls to webhooks asking for
+	// no proof may spend: half of it, so that anyone's calls there leave
+	// the other half to deliveries that verify.
+	open    *rate.Limiter
 	maxBody int
 	// suspended: the tenant takes no deliveries until resumed (423).
 	suspended bool
@@ -343,13 +377,21 @@ func (e *gateEntry) apply(l runtime.Limits, hardRate rate.Limit, hardBurst int) 
 		hardRate, hardBurst = rateOf(l.IngestCeiling, l.IngestCeilingBurst)
 	}
 	softRate, softBurst := rateOf(l.IngestRate, l.IngestBurst)
+	// Calls to webhooks that ask for no proof have half the ceiling.
+	openRate, openBurst := hardRate, (hardBurst+1)/2
+	if openRate != rate.Inf {
+		openRate /= 2
+	}
 	if e.hard == nil {
 		e.hard, e.soft = rate.NewLimiter(hardRate, hardBurst), rate.NewLimiter(softRate, softBurst)
+		e.open = rate.NewLimiter(openRate, openBurst)
 	} else {
 		e.hard.SetLimit(hardRate)
 		e.hard.SetBurst(hardBurst)
 		e.soft.SetLimit(softRate)
 		e.soft.SetBurst(softBurst)
+		e.open.SetLimit(openRate)
+		e.open.SetBurst(openBurst)
 	}
 	e.maxBody = l.MaxPayloadBytes
 	if e.maxBody <= 0 || e.maxBody > runtime.MaxPayload {
@@ -456,7 +498,7 @@ func (h *Handler) gateFrom(ctx context.Context, tenant uuid.UUID, from string) (
 	e.checked, e.seen = now, now
 	e.suspended = status == "suspended"
 	if !exists {
-		e.hard, e.soft = nil, nil
+		e.hard, e.soft, e.open = nil, nil, nil
 	} else {
 		e.apply(lim, h.Rate, h.Burst)
 	}
@@ -635,7 +677,11 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 		h.refuse(w, d.from, http.StatusUnauthorized, "signature or token invalid")
 		return
 	}
-	if !h.admitVerified(w, r, &d) {
+	admit := h.admitVerified
+	if t.auth == "none" {
+		admit = h.admitOpen
+	}
+	if !admit(w, r, &d) {
 		return
 	}
 	p := parseWebhookCall(r, body)

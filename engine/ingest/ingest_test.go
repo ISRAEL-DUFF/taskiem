@@ -197,9 +197,11 @@ func TestWebhookVerifiesDedupsAndRecords(t *testing.T) {
 	}
 }
 
+// A webhook that asks for no proof has half the ceiling: two at once of
+// a ceiling of four.
 func TestWebhookCeiling(t *testing.T) {
 	w := newWorld(t)
-	w.h.Rate, w.h.Burst = 0.001, 2
+	w.h.Rate, w.h.Burst = 0.001, 4
 	w.publish(t, `{"schema":"wd/v1","id":"wf_open","version":1,"name":"open","trigger":{"type":"webhook","config":{"path":"/open","auth":"none"}},
 	  "steps":[{"id":"a","type":"transform","config":{"output":1}}]}`)
 	codes := []int{}

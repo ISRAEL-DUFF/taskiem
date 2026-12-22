@@ -38,13 +38,14 @@
   <li>An unknown tenant gets <code>404</code>, the same answer as a known tenant with no webhook at the path, or a suspended one, gives a caller that proves nothing.</li>
   <li>A body over the tenant's cap gets <code>413</code>.</li>
 </ol>
-<p>Once the handler has verified the delivery (a good signature or token, or a real webhook with <code>auth: none</code>), <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) admitVerified("><code>admitVerified</code></x-ref> charges it to the tenant:</p>
+<p>Once the handler has verified the delivery (a good signature or token), <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) admitVerified("><code>admitVerified</code></x-ref> charges it to the tenant:</p>
 <ol>
   <li>A suspended tenant gets <code>423</code>, so a provider that retries delivers again after the tenant is resumed.</li>
   <li>Above the tenant's hard ceiling the caller gets <code>429</code> with <code>Retry-After: 1</code>, and nothing is recorded.</li>
   <li>Above the softer ingest rate the delivery is taken, but the runs it starts are <em>queued</em> and admitted later in order.</li>
 </ol>
 <p>So a stranger's unsigned posts cannot spend the rate a business's own deliveries need; they are counted against the stranger's address instead.</p>
+<p>A webhook with <code>auth: none</code> takes calls from anyone, so a call there goes through <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) admitOpen("><code>admitOpen</code></x-ref> first: each address is paced at the tenant's open webhooks (ten a second after fifty), and such calls together spend at most half the ceiling before they spend the ceiling itself. The other half is left to deliveries that verify.</p>
 <p>Signals to waiting runs are never throttled: a payment confirmation for a run that is already under way is always let through.</p>
 <h3>Duplicates</h3>
 <p>A provider that does not hear back sends again. Each trigger has a dedup key: the manifest's expression for connector events (Paystack uses the event and the transfer's reference), or the SHA-256 of the body for a plain webhook. A second delivery with the same key starts nothing and answers <code>"duplicate": true</code>. The key is held in <code>trigger_receipts</code> in the same transaction as the run (<x-ref path="engine/runtime/store.go" symbol="INSERT INTO trigger_receipts">store.go</x-ref>), so a crash cannot record one without the other.</p>
