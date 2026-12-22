@@ -1,38 +1,79 @@
 {
- "number": 7,
- "slug": "use-it-on-forms",
- "title": "Use it on forms",
- "headline": "Use it *on forms*",
- "sub": "The Saved button fills a customer, an address or an account in one tap.",
- "mood": "sparse",
- "films": [
-  "saved-forms-fill",
-  "saved-forms-account"
- ],
- "recap": {
-  "en": "Forms fill from what she saved.",
-  "pcm": "Forms dey fill from wetin she save."
- },
- "bridge": {
-  "en": "Saved does not mean open to everyone.",
-  "pcm": "To save no mean say everybody fit see am."
- },
- "next": {
-  "number": 8,
-  "title": "Keep it safe",
-  "headline": "Keep it *safe*"
- },
- "flow": [
-  {
-   "id": "E7-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she bills a customer without typing his details",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Sits at the flour-dusted table with an open order book, glances at her phone and nods as if something filled in by itself",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "over-the-shoulder, then close-up"
+  "number": 7,
+  "slug": "use-it-on-forms",
+  "title": "Use it on forms",
+  "headline": "Use it *on forms*",
+  "sub": "The Saved button fills a customer, an address or an account in one tap.",
+  "mood": "sparse",
+  "films": [
+    "saved-forms-fill",
+    "saved-forms-account"
+  ],
+  "recap": {
+    "en": "Forms fill from what she saved.",
+    "pcm": "Forms dey fill from wetin she save."
+  },
+  "bridge": {
+    "en": "Saved does not mean open to everyone.",
+    "pcm": "To save no mean say everybody fit see am."
+  },
+  "next": {
+    "number": 8,
+    "title": "Keep it safe",
+    "headline": "Keep it *safe*"
+  },
+  "flow": [
+    {
+      "id": "E7-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she bills a customer without typing his details",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Sits at the flour-dusted table with an open order book, glances at her phone and nods as if something filled in by itself",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "over-the-shoulder, then close-up"
+    }
+  ],
+  "narration": {
+    "saved-forms-fill": {
+      "en": [
+        "Bisi bills Tolu. No retyping.",
+        "Open Wallet, then tap Money.",
+        "Under Go to, tap Invoices.",
+        "Tap New invoice.",
+        "Beside Customer, tap Saved.",
+        "Her saved people open. Pick Tolu Bankole.",
+        "His name, phone and email fill in."
+      ],
+      "pcm": [
+        "Bisi dey bill Tolu. No retype.",
+        "Open Wallet, then tap Money.",
+        "Under Go to, tap Invoices.",
+        "Tap New invoice.",
+        "Beside Customer, tap Saved.",
+        "Her saved people open. Pick Tolu Bankole.",
+        "Him name, phone and email don fill."
+      ]
+    },
+    "saved-forms-account": {
+      "en": [
+        "Bisi picks her payout account.",
+        "On Chats, tap More, then Settings.",
+        "Scroll to Your bank account, and tap it.",
+        "Beside Bank, tap Saved, and pick Mum.",
+        "The number needs your passkey. Without it, only the bank fills.",
+        "Tap Saved again, and pick Mum. This time, confirm.",
+        "With your passkey, the number fills in too."
+      ],
+      "pcm": [
+        "Bisi pick payout account.",
+        "For Chats, tap More, then Settings.",
+        "Scroll go Your bank account, and tap am.",
+        "Beside Bank, tap Saved, and pick Mum.",
+        "The number need passkey. Without am, na only bank go fill.",
+        "Tap Saved again, and pick Mum. This time, confirm.",
+        "With passkey, the number go fill too."
+      ]
+    }
   }
- ],
- "narration": {}
 }

@@ -1,39 +1,120 @@
 {
- "number": 9,
- "slug": "one-name-many-parts",
- "title": "One name, many parts",
- "headline": "One name, *many parts*",
- "sub": "Group Ade's two accounts, phone and address under @ade; Taskiem asks which one you mean.",
- "mood": "sparse",
- "films": [
-  "saved-group-offer",
-  "saved-smarto-sheet",
-  "saved-which-account"
- ],
- "recap": {
-  "en": "Some people have more than one account.",
-  "pcm": "Some people get more than one account."
- },
- "bridge": {
-  "en": "And you can make your own kinds.",
-  "pcm": "And you fit make your own kinds."
- },
- "next": {
-  "number": 10,
-  "title": "Your own kinds",
-  "headline": "Your own *kinds*"
- },
- "flow": [
-  {
-   "id": "E9-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she has two accounts for one friend",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Looks at two handwritten notes side by side, taps her chin, then pins both to a corkboard with a satisfied nod",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "medium close-up, locked-off"
+  "number": 9,
+  "slug": "one-name-many-parts",
+  "title": "One name, many parts",
+  "headline": "One name, *many parts*",
+  "sub": "Group Ade's two accounts, phone and address under @ade; Taskiem asks which one you mean.",
+  "mood": "sparse",
+  "films": [
+    "saved-group-offer",
+    "saved-smarto-sheet",
+    "saved-which-account"
+  ],
+  "recap": {
+    "en": "Some people have more than one account.",
+    "pcm": "Some people get more than one account."
+  },
+  "bridge": {
+    "en": "And you can make your own kinds.",
+    "pcm": "And you fit make your own kinds."
+  },
+  "next": {
+    "number": 10,
+    "title": "Your own kinds",
+    "headline": "Your own *kinds*"
+  },
+  "flow": [
+    {
+      "id": "E9-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she has two accounts for one friend",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Looks at two handwritten notes side by side, taps her chin, then pins both to a corkboard with a satisfied nod",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "medium close-up, locked-off"
+    }
+  ],
+  "narration": {
+    "saved-group-offer": {
+      "en": [
+        "Bisi saves mum's OPay. Mum exists.",
+        "Open Saved things, from More, then Settings.",
+        "GTBank is saved as at-mum.",
+        "Tap Save something.",
+        "Same name, mum, with a new title.",
+        "Choose OPay, then type the account number.",
+        "Tap Save account.",
+        "Name taken: Taskiem offers to group them.",
+        "Each keeps its name. Tap Group them.",
+        "Now at-mum is one name that holds both accounts."
+      ],
+      "pcm": [
+        "Bisi save mama OPay. Mum dey.",
+        "Open Saved things, from More, then Settings.",
+        "GTBank dey as at-mum.",
+        "Tap Save something.",
+        "Same name, mum, new title.",
+        "Choose OPay, then type the account number.",
+        "Tap Save account.",
+        "Name don dey: Taskiem offer to group dem.",
+        "Each keep name. Tap Group them.",
+        "Now at-mum na one name wey hold both accounts."
+      ]
+    },
+    "saved-smarto-sheet": {
+      "en": [
+        "Three of Ade's things, under one name.",
+        "Open Saved things, from More, then Settings.",
+        "At-ade is a group of three.",
+        "Tap it.",
+        "Each part has a label.",
+        "Tap Opay, then Make main.",
+        "Opay now carries the Main mark.",
+        "Tap the phone, then Rename label.",
+        "Type its new label, Mobile, and tap Save.",
+        "To take a part out, tap it, then Remove from at-ade.",
+        "Take GTB out too. One part is left.",
+        "Taskiem offers the name back to the part left. Tap Yes.",
+        "At-ade-opay is at-ade again, on its own."
+      ],
+      "pcm": [
+        "Three things of Ade, under one name.",
+        "Open Saved things, from More, then Settings.",
+        "At-ade na group of three.",
+        "Tap am.",
+        "Each part get label.",
+        "Tap Opay, then Make main.",
+        "Opay now get the Main mark.",
+        "Tap the phone, then Rename label.",
+        "Type the new label, Mobile, and tap Save.",
+        "To take part out, tap am, then Remove from at-ade.",
+        "Take GTB out too. One part remain.",
+        "Taskiem offer the name back to the part wey remain. Tap Yes.",
+        "At-ade-opay na at-ade again, on its own."
+      ]
+    },
+    "saved-which-account": {
+      "en": [
+        "Bisi pays Ade for lunch.",
+        "On Chats, open the Taskiem chat.",
+        "Write the payment with at-ade, and tap Send.",
+        "Ade has two accounts, so Taskiem asks which.",
+        "Answer with the number: one is his GTBank account.",
+        "The card says which account it took. Tap Change.",
+        "The account taken is ticked. Tap OPay for this one.",
+        "The card follows: now to his OPay account."
+      ],
+      "pcm": [
+        "Bisi dey pay Ade for lunch.",
+        "For Chats, open the Taskiem chat.",
+        "Write the payment with at-ade, and tap Send.",
+        "Ade get two accounts, so Taskiem ask which.",
+        "Answer with the number: one na him GTBank account.",
+        "The card talk which account e take. Tap Change.",
+        "The account wey e take get tick. Tap OPay for this one.",
+        "The card follow: now to him OPay account."
+      ]
+    }
   }
- ],
- "narration": {}
 }

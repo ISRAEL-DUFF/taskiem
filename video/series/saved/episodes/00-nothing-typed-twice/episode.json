@@ -1,45 +1,168 @@
 {
- "number": 0,
- "slug": "nothing-typed-twice",
- "title": "Nothing typed twice",
- "headline": "Nothing typed *twice*",
- "sub": "One week of Bisi's life, and every detail she saves once and calls by name.",
- "mood": "build",
- "films": [],
- "recap": {
-  "en": "Bisi has a week of small jobs.",
-  "pcm": "Bisi get one week full of small jobs."
- },
- "bridge": {
-  "en": "It starts with the things she keeps typing.",
-  "pcm": "E start with the things wey she dey type again and again."
- },
- "next": {
-  "number": 1,
-  "title": "Why saved things",
-  "headline": "Why *saved things*"
- },
- "flow": [
-  {
-   "id": "E0-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "cold open: a flour-dusted morning and a repeated chore",
-   "seconds": 4,
-   "goes": "before the title card",
-   "action": "Wipes her hands on her apron, opens a notebook full of crossed-out account numbers, sighs and smiles, then picks up her phone without showing the screen",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "slow push-in, medium shot"
+  "number": 0,
+  "slug": "nothing-typed-twice",
+  "title": "Nothing typed twice",
+  "headline": "Nothing typed *twice*",
+  "sub": "One week of Bisi's life, and every detail she saves once and calls by name.",
+  "mood": "build",
+  "films": [],
+  "recap": {
+    "en": "Bisi has a week of small jobs.",
+    "pcm": "Bisi get one week full of small jobs."
   },
-  {
-   "id": "E0-C2",
-   "who": "Bisi Oladipo",
-   "purpose": "close: everything is one name away",
-   "seconds": 4,
-   "goes": "after the footage",
-   "action": "Slides the phone into her apron pocket, picks up a tray of warm loaves and walks to the counter, relaxed and pleased",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "medium shot, locked-off"
-  }
- ],
- "narration": {}
+  "bridge": {
+    "en": "It starts with the things she keeps typing.",
+    "pcm": "E start with the things wey she dey type again and again."
+  },
+  "next": {
+    "number": 1,
+    "title": "Why saved things",
+    "headline": "Why *saved things*"
+  },
+  "flow": [
+    {
+      "id": "E0-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "cold open: a flour-dusted morning and a repeated chore",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Wipes her hands on her apron, opens a notebook full of crossed-out account numbers, sighs and smiles, then picks up her phone without showing the screen",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "slow push-in, medium shot"
+    },
+    {
+      "id": "E0-C2",
+      "who": "Bisi Oladipo",
+      "purpose": "close: everything is one name away",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Slides the phone into her apron pocket, picks up a tray of warm loaves and walks to the counter, relaxed and pleased",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "medium shot, locked-off"
+    }
+  ],
+  "narration": {},
+  "reel": [
+    {
+      "film": "saved-the-idea",
+      "from": 3.2,
+      "to": 11.0,
+      "tag": "Episode 1 · Why saved things",
+      "caption": "Type @ and your saved things appear.",
+      "narration": {
+        "en": "Save a detail once, then call it by name. Type the at sign, and everything you saved appears.",
+        "pcm": "Save detail one time, then call am by name. Type the at sign, and everything wey you save go show."
+      }
+    },
+    {
+      "film": "saved-save-in-words",
+      "from": 5.4,
+      "to": 14.4,
+      "tag": "Episode 2 · Save it in words",
+      "caption": "Tell Taskiem what to keep, in words.",
+      "narration": {
+        "en": "Or just tell Taskiem. Write save, a name, then the bank and number, and it shows what it understood.",
+        "pcm": "Or just tell Taskiem. Write save, one name, then the bank and number, and e go show wetin e understand."
+      }
+    },
+    {
+      "film": "saved-save-from-app",
+      "from": 13.6,
+      "to": 22.7,
+      "tag": "Episode 3 · Save it from the app",
+      "caption": "Or save it from the app.",
+      "narration": {
+        "en": "Prefer the app? Tap Save something, choose a kind, give it a name, and fill it in.",
+        "pcm": "You prefer app? Tap Save something, choose kind, give am name, and fill am."
+      }
+    },
+    {
+      "film": "saved-save-as-message",
+      "from": 5.4,
+      "to": 14.4,
+      "tag": "Episode 4 · Save without typing",
+      "caption": "Save from a message, no typing.",
+      "narration": {
+        "en": "Someone sent their account in a chat? Hold the message, tap Save as, and it is read for you.",
+        "pcm": "Person send account for chat? Hold the message, tap Save as, and dem go read am for you."
+      }
+    },
+    {
+      "film": "saved-call-it-up",
+      "from": 5.6,
+      "to": 13.9,
+      "tag": "Episode 5 · Call it up",
+      "caption": "Call it up by name.",
+      "narration": {
+        "en": "Then call it by name, any time. Type the at sign, and the name of what you saved.",
+        "pcm": "Then call am by name, any time. Type the at sign, and the name of wetin you save."
+      }
+    },
+    {
+      "film": "saved-pay-by-name",
+      "from": 11.4,
+      "to": 20.6,
+      "tag": "Episode 6 · Use it to pay and buy",
+      "caption": "Pay by name, and confirm.",
+      "narration": {
+        "en": "Pay by name too. Taskiem prepares the payment, you check it, and you confirm.",
+        "pcm": "Pay by name too. Taskiem go prepare the payment, you check am, and you confirm."
+      }
+    },
+    {
+      "film": "saved-forms-fill",
+      "from": 8.8,
+      "to": 16.0,
+      "tag": "Episode 7 · Use it on forms",
+      "caption": "Fill a form with Saved.",
+      "narration": {
+        "en": "On a form, tap Saved, and pick. The details fill in for you.",
+        "pcm": "For form, tap Saved, and pick. The details go fill for you."
+      }
+    },
+    {
+      "film": "saved-reveal-number",
+      "from": 10.8,
+      "to": 19.0,
+      "tag": "Episode 8 · Keep it safe",
+      "caption": "Whole numbers need your passkey.",
+      "narration": {
+        "en": "Account numbers show masked, and are kept encrypted. Seeing one in full asks for your passkey.",
+        "pcm": "Account numbers show hide, and dem dey kept encrypted. To see one full, e go ask your passkey."
+      }
+    },
+    {
+      "film": "saved-which-account",
+      "from": 11.5,
+      "to": 19.2,
+      "tag": "Episode 9 · One name, many parts",
+      "caption": "One name can hold many parts.",
+      "narration": {
+        "en": "One name can hold several accounts. If you do not say which, Taskiem asks.",
+        "pcm": "One name fit hold plenty accounts. If you no talk which one, Taskiem go ask."
+      }
+    },
+    {
+      "film": "saved-make-a-kind",
+      "from": 8.8,
+      "to": 17.8,
+      "tag": "Episode 10 · Your own kinds",
+      "caption": "Make your own kinds.",
+      "narration": {
+        "en": "Need something else? Make your own kind, with the fields you want, like a car.",
+        "pcm": "You need another thing? Make your own kind, with the fields wey you want, like car."
+      }
+    },
+    {
+      "film": "saved-share-card",
+      "from": 8.9,
+      "to": 17.0,
+      "tag": "Episode 11 · For the business",
+      "caption": "Share a card with a customer.",
+      "narration": {
+        "en": "And the business shares them too. Share an account as a card, and your customer can save it.",
+        "pcm": "And the business fit share dem too. Share account as card, and your customer fit save am."
+      }
+    }
+  ]
 }

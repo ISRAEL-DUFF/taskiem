@@ -1,38 +1,79 @@
 {
- "number": 2,
- "slug": "save-it-in-words",
- "title": "Save it in words",
- "headline": "Save it *in words*",
- "sub": "Type save, a name and the details. Taskiem reads them and asks before it keeps them.",
- "mood": "sparse",
- "films": [
-  "saved-save-in-words",
-  "saved-save-more-words"
- ],
- "recap": {
-  "en": "Bisi saves her mum's account in the chat.",
-  "pcm": "Bisi save her mama account for chat."
- },
- "bridge": {
-  "en": "Now the same thing, from the app.",
-  "pcm": "Now the same thing, from the app."
- },
- "next": {
-  "number": 3,
-  "title": "Save it from the app",
-  "headline": "Save it *from the app*"
- },
- "flow": [
-  {
-   "id": "E2-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she types her first save",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Leans on the counter, thumbs her phone, reads the message she typed, nods and presses send without showing the screen",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "medium close-up, locked-off"
+  "number": 2,
+  "slug": "save-it-in-words",
+  "title": "Save it in words",
+  "headline": "Save it *in words*",
+  "sub": "Type save, a name and the details. Taskiem reads them and asks before it keeps them.",
+  "mood": "sparse",
+  "films": [
+    "saved-save-in-words",
+    "saved-save-more-words"
+  ],
+  "recap": {
+    "en": "Bisi saves her mum's account in the chat.",
+    "pcm": "Bisi save her mama account for chat."
+  },
+  "bridge": {
+    "en": "Now the same thing, from the app.",
+    "pcm": "Now the same thing, from the app."
+  },
+  "next": {
+    "number": 3,
+    "title": "Save it from the app",
+    "headline": "Save it *from the app*"
+  },
+  "flow": [
+    {
+      "id": "E2-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she types her first save",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Leans on the counter, thumbs her phone, reads the message she typed, nods and presses send without showing the screen",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "medium close-up, locked-off"
+    }
+  ],
+  "narration": {
+    "saved-save-in-words": {
+      "en": [
+        "Bisi tells Taskiem her mum's account.",
+        "Open Taskiem, your own chat.",
+        "Type save, a name, a colon, then the bank and the number.",
+        "Taskiem shows what it understood, and where it goes.",
+        "Tap Save.",
+        "Saved as at-mum. The name is enough."
+      ],
+      "pcm": [
+        "Bisi tell Taskiem her mama account.",
+        "Open Taskiem, your own chat.",
+        "Type save, one name, colon, then the bank and the number.",
+        "Taskiem show wetin e understand, and where e go.",
+        "Tap Save.",
+        "E don save as at-mum. Name don do."
+      ]
+    },
+    "saved-save-more-words": {
+      "en": [
+        "Bisi saves the bakery's things by typing.",
+        "Open Taskiem here too.",
+        "Type save, a name, then the address, the way you would say it.",
+        "Taskiem reads a place, and asks where to keep it.",
+        "Keep it to myself puts it in her own list.",
+        "Typed an account number with no bank? Taskiem asks which bank it is.",
+        "Say it again with the bank, and Taskiem checks the name with the bank.",
+        "Tap Save. It is kept for the whole bakery."
+      ],
+      "pcm": [
+        "Bisi dey save bakery things by typing.",
+        "Open Taskiem here too.",
+        "Type save, one name, then the address, the way you go talk am.",
+        "Taskiem read place, and e ask where to keep am.",
+        "Keep it to myself put am for her own list.",
+        "You type account number without bank? Taskiem go ask which bank e be.",
+        "Talk am again with the bank, and Taskiem go check the name with the bank.",
+        "Tap Save. E don keep for the whole bakery."
+      ]
+    }
   }
- ],
- "narration": {}
 }

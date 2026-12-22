@@ -1,49 +1,120 @@
 {
- "number": 4,
- "slug": "save-without-typing",
- "title": "Save without typing",
- "headline": "Save *without typing*",
- "sub": "Hold a message and Save as, read an account from a photo, and the offers Taskiem makes.",
- "mood": "sparse",
- "films": [
-  "saved-save-as-message",
-  "saved-save-from-photo",
-  "saved-save-offers"
- ],
- "recap": {
-  "en": "Sometimes the details are already on her screen.",
-  "pcm": "Sometimes the details don dey her screen already."
- },
- "bridge": {
-  "en": "Now to use what she saved.",
-  "pcm": "Now to use wetin she save."
- },
- "next": {
-  "number": 5,
-  "title": "Call it up",
-  "headline": "Call it *up*"
- },
- "flow": [
-  {
-   "id": "E4-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "a customer sends account details she wants to keep",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Reads a message on her phone, holds it down with her thumb, and raises an eyebrow in recognition",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "close-up, shallow focus on her face"
+  "number": 4,
+  "slug": "save-without-typing",
+  "title": "Save without typing",
+  "headline": "Save *without typing*",
+  "sub": "Hold a message and Save as, read an account from a photo, and the offers Taskiem makes.",
+  "mood": "sparse",
+  "films": [
+    "saved-save-as-message",
+    "saved-save-from-photo",
+    "saved-save-offers"
+  ],
+  "recap": {
+    "en": "Sometimes the details are already on her screen.",
+    "pcm": "Sometimes the details don dey her screen already."
   },
-  {
-   "id": "E4-C2",
-   "who": "Tolu Bankole",
-   "purpose": "Tolu hands over a photo of his bank details",
-   "seconds": 4,
-   "goes": "bridge, after the footage",
-   "action": "Holds out his phone towards Bisi at the counter, pointing at a photo, with a cheerful shrug",
-   "setting": "the counter at Bisi's Bakes: a glass cabinet of cakes, a paper bag with a bow",
-   "camera": "over-the-shoulder, medium"
+  "bridge": {
+    "en": "Now to use what she saved.",
+    "pcm": "Now to use wetin she save."
+  },
+  "next": {
+    "number": 5,
+    "title": "Call it up",
+    "headline": "Call it *up*"
+  },
+  "flow": [
+    {
+      "id": "E4-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "a customer sends account details she wants to keep",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Reads a message on her phone, holds it down with her thumb, and raises an eyebrow in recognition",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "close-up, shallow focus on her face"
+    },
+    {
+      "id": "E4-C2",
+      "who": "Tolu Bankole",
+      "purpose": "Tolu hands over a photo of his bank details",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Holds out his phone towards Bisi at the counter, pointing at a photo, with a cheerful shrug",
+      "setting": "the counter at Bisi's Bakes: a glass cabinet of cakes, a paper bag with a bow",
+      "camera": "over-the-shoulder, medium"
+    }
+  ],
+  "narration": {
+    "saved-save-as-message": {
+      "en": [
+        "Dapo sent his account. Bisi saves it.",
+        "Open Dapo's chat.",
+        "Hold the message with the account details.",
+        "Tap More, then Save as.",
+        "Taskiem reads the bank, number and name. Pick a name for it.",
+        "Tap Save account. Now at-dapo is kept.",
+        "Any chat can save: type at, and a new name.",
+        "Tap Save at-ngozi, and say what it is.",
+        "Give her a title and a phone number, then tap Save. Next time, the name alone is enough."
+      ],
+      "pcm": [
+        "Dapo send account. Bisi dey save am.",
+        "Open Dapo chat.",
+        "Hold the message wey get the account.",
+        "Tap More, then Save as.",
+        "Taskiem read the bank, number and name. Pick name for am.",
+        "Tap Save account. Now at-dapo don keep.",
+        "Any chat fit save: type at, and new name.",
+        "Tap Save at-ngozi, and talk wetin e be.",
+        "Give her title and phone number, then tap Save. Next time, the name alone don do."
+      ]
+    },
+    "saved-save-from-photo": {
+      "en": [
+        "Dapo sent photos. Bisi saves them.",
+        "Open Dapo's chat.",
+        "Hold the first photo, then tap More.",
+        "Tap Save the account. The phone reads it.",
+        "Details fill in. Name it.",
+        "Tap Save account.",
+        "The second photo is handwriting. Hold it, then tap More.",
+        "The phone found no number, so Taskiem offers to read it for you.",
+        "Name it and save, as before. Check the number against the photo."
+      ],
+      "pcm": [
+        "Dapo send photos. Bisi dey save dem.",
+        "Open Dapo chat.",
+        "Hold the first photo, then tap More.",
+        "Tap Save the account. Phone go read am.",
+        "Details don fill. Name am.",
+        "Tap Save account.",
+        "The second photo na handwriting. Hold am, then tap More.",
+        "The phone no see number, so Taskiem offer to read am for you.",
+        "Name am and save, as before. Check the number with the photo."
+      ]
+    },
+    "saved-save-offers": {
+      "en": [
+        "Bisi paid a new account. Keep it?",
+        "Under the payment line, Taskiem asks a question.",
+        "Tap Add it.",
+        "It went to at-ade-access, for next time.",
+        "At the bakery, a new customer has ordered. Open Orders.",
+        "Open the new order.",
+        "Taskiem offers to save the customer.",
+        "Tap it. Name, phone and address are kept as at-ngozi-eze."
+      ],
+      "pcm": [
+        "Bisi pay new account. Keep am?",
+        "Under the payment line, Taskiem ask question.",
+        "Tap Add it.",
+        "E go at-ade-access, for next time.",
+        "For the bakery, new customer don order. Open Orders.",
+        "Open the new order.",
+        "Taskiem offer to save the customer.",
+        "Tap am. Name, phone and address keep as at-ngozi-eze."
+      ]
+    }
   }
- ],
- "narration": {}
 }

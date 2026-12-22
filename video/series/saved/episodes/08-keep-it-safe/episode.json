@@ -1,48 +1,85 @@
 {
- "number": 8,
- "slug": "keep-it-safe",
- "title": "Keep it safe",
- "headline": "Keep it *safe*",
- "sub": "Account numbers are kept encrypted; seeing one in full needs your passkey; your own things are only yours.",
- "mood": "sparse",
- "films": [
-  "saved-reveal-number",
-  "saved-who-sees"
- ],
- "recap": {
-  "en": "Saved things have rules about who sees them.",
-  "pcm": "Saved things get rules about who fit see them."
- },
- "bridge": {
-  "en": "Next, one name for many parts.",
-  "pcm": "Next, one name for many parts."
- },
- "next": {
-  "number": 9,
-  "title": "One name, many parts",
-  "headline": "One name, *many parts*"
- },
- "flow": [
-  {
-   "id": "E8-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she checks one number carefully",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Looks over her shoulder at the quiet back room, then holds her phone close to her chest and checks it with a careful look",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "close-up on her face, shallow focus"
+  "number": 8,
+  "slug": "keep-it-safe",
+  "title": "Keep it safe",
+  "headline": "Keep it *safe*",
+  "sub": "Account numbers are kept encrypted; seeing one in full needs your passkey; your own things are only yours.",
+  "mood": "sparse",
+  "films": [
+    "saved-reveal-number",
+    "saved-who-sees"
+  ],
+  "recap": {
+    "en": "Saved things have rules about who sees them.",
+    "pcm": "Saved things get rules about who fit see them."
   },
-  {
-   "id": "E8-C2",
-   "who": "Dami Eze",
-   "purpose": "Dami sees the shared list but cannot change it",
-   "seconds": 4,
-   "goes": "bridge, after the footage",
-   "action": "Reads her own phone at the counter, shrugs with a good-natured smile and goes back to wrapping bread",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "medium shot, locked-off"
+  "bridge": {
+    "en": "Next, one name for many parts.",
+    "pcm": "Next, one name for many parts."
+  },
+  "next": {
+    "number": 9,
+    "title": "One name, many parts",
+    "headline": "One name, *many parts*"
+  },
+  "flow": [
+    {
+      "id": "E8-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she checks one number carefully",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Looks over her shoulder at the quiet back room, then holds her phone close to her chest and checks it with a careful look",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "close-up on her face, shallow focus"
+    },
+    {
+      "id": "E8-C2",
+      "who": "Dami Eze",
+      "purpose": "Dami sees the shared list but cannot change it",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Reads her own phone at the counter, shrugs with a good-natured smile and goes back to wrapping bread",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "medium shot, locked-off"
+    }
+  ],
+  "narration": {
+    "saved-reveal-number": {
+      "en": [
+        "Last four digits only. Kept encrypted.",
+        "On Chats, tap More, then Settings, then Saved things.",
+        "To see it whole: Show the number.",
+        "Your passkey, every time.",
+        "Only then does the whole number show.",
+        "Leave the page and come back, and it is hidden again."
+      ],
+      "pcm": [
+        "Last four digits only. Dey kept encrypted.",
+        "For Chats, tap More, then Settings, then Saved things.",
+        "To see am whole: Show the number.",
+        "Your passkey, every time.",
+        "Na only then the whole number go show.",
+        "Leave the page and come back, e don hide again."
+      ]
+    },
+    "saved-who-sees": {
+      "en": [
+        "Bisi's own things stay private.",
+        "Under You, Settings, then Saved things, only you see these. No business you work in sees this list.",
+        "The bakery has its own list. Everyone in the team sees it, but their own list stays private.",
+        "Numbers are masked. The owner can change.",
+        "Dami works at the bakery. She sees the same list, with numbers masked, and can use them.",
+        "Dami has no Save something. Owners and admins do."
+      ],
+      "pcm": [
+        "Bisi own things dey private.",
+        "Under You, Settings, then Saved things, na only you dey see these. No business wey you work for dey see this list.",
+        "The bakery get its own list. Everybody for the team dey see am, but their own list still private.",
+        "Numbers hide. Owner fit change.",
+        "Dami dey work for the bakery. She dey see the same list, with numbers hide, and she fit use dem.",
+        "Dami no get Save something. Owners and admins get."
+      ]
+    }
   }
- ],
- "narration": {}
 }

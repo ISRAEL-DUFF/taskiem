@@ -1,36 +1,104 @@
 {
- "number": 12,
- "slug": "the-rules-in-a-minute",
- "title": "The rules in a minute",
- "headline": "The rules *in a minute*",
- "sub": "Yours or the business's, checked, protected, and never money on the words alone.",
- "mood": "sparse",
- "films": [],
- "recap": {
-  "en": "The week is done and the details are saved.",
-  "pcm": "The week don finish and the details don save."
- },
- "flow": [
-  {
-   "id": "E12-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "the close of the week",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Turns the bakery sign to Closed, leans on the door frame, and lets out a satisfied breath as the evening light comes in",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "slow pull-back, medium shot"
+  "number": 12,
+  "slug": "the-rules-in-a-minute",
+  "title": "The rules in a minute",
+  "headline": "The rules *in a minute*",
+  "sub": "Yours or the business's, checked, protected, and never money on the words alone.",
+  "mood": "sparse",
+  "films": [],
+  "recap": {
+    "en": "The week is done and the details are saved.",
+    "pcm": "The week don finish and the details don save."
   },
-  {
-   "id": "E12-C2",
-   "who": "Mama Bisi",
-   "purpose": "her mother's call-back",
-   "seconds": 4,
-   "goes": "after the footage",
-   "action": "Smiles at her phone on her front step, then puts it down and picks up a wooden spoon",
-   "setting": "Mama Bisi's front step in Surulere: a green gate, potted plants, golden evening light",
-   "camera": "medium close-up, locked-off"
-  }
- ],
- "narration": {}
+  "flow": [
+    {
+      "id": "E12-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "the close of the week",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Turns the bakery sign to Closed, leans on the door frame, and lets out a satisfied breath as the evening light comes in",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "slow pull-back, medium shot"
+    },
+    {
+      "id": "E12-C2",
+      "who": "Mama Bisi",
+      "purpose": "her mother's call-back",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Smiles at her phone on her front step, then puts it down and picks up a wooden spoon",
+      "setting": "Mama Bisi's front step in Surulere: a green gate, potted plants, golden evening light",
+      "camera": "medium close-up, locked-off"
+    }
+  ],
+  "narration": {},
+  "reel": [
+    {
+      "film": "saved-the-idea",
+      "from": 9.6,
+      "to": 15.6,
+      "tag": "Episode 1 · Why saved things",
+      "caption": "Save once. Say the name.",
+      "narration": {
+        "en": "Save a thing once, under a short name. Then say the name.",
+        "pcm": "Save thing one time, under short name. Then talk the name."
+      }
+    },
+    {
+      "film": "saved-who-sees",
+      "from": 15.2,
+      "to": 24.6,
+      "tag": "Episode 8 · Keep it safe",
+      "caption": "Yours, or the business's.",
+      "narration": {
+        "en": "Every saved thing has one owner: you, or the business. Yours stay private to you.",
+        "pcm": "Every saved thing get one owner: you, or the business. Yours na private to you."
+      }
+    },
+    {
+      "film": "saved-business-list",
+      "from": 13.2,
+      "to": 22.6,
+      "tag": "Episode 11 · For the business",
+      "caption": "Checked with the bank.",
+      "narration": {
+        "en": "A business's accounts are checked with the bank, so the name is right.",
+        "pcm": "Business accounts dem dey check with the bank, so the name go correct."
+      }
+    },
+    {
+      "film": "saved-reveal-number",
+      "from": 10.8,
+      "to": 19.0,
+      "tag": "Episode 8 · Keep it safe",
+      "caption": "Numbers need a passkey.",
+      "narration": {
+        "en": "Account numbers are kept encrypted, and seen in full only with your passkey.",
+        "pcm": "Account numbers dey kept encrypted, and dem dey show full only with your passkey."
+      }
+    },
+    {
+      "film": "saved-pay-by-name",
+      "from": 17.0,
+      "to": 27.8,
+      "tag": "Episode 6 · Use it to pay and buy",
+      "caption": "Nothing moves on words alone.",
+      "narration": {
+        "en": "Nothing moves on words alone. A payment is prepared first, then confirmed with your PIN.",
+        "pcm": "Nothing dey move on words alone. Payment dey prepare first, then you confirm with your PIN."
+      }
+    },
+    {
+      "film": "saved-which-account",
+      "from": 11.5,
+      "to": 19.2,
+      "tag": "Episode 9 · One name, many parts",
+      "caption": "Two fit? Taskiem asks.",
+      "narration": {
+        "en": "When two parts fit, Taskiem asks which one you mean.",
+        "pcm": "When two parts fit, Taskiem go ask which one you mean."
+      }
+    }
+  ]
 }

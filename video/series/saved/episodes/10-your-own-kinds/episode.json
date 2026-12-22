@@ -1,38 +1,95 @@
 {
- "number": 10,
- "slug": "your-own-kinds",
- "title": "Your own kinds",
- "headline": "Your own *kinds*",
- "sub": "Make a kind such as a car or a generator, mark what is sensitive, and get a reminder when a date is due.",
- "mood": "sparse",
- "films": [
-  "saved-make-a-kind",
-  "saved-car-and-reminder"
- ],
- "recap": {
-  "en": "When a kind is missing, she makes one.",
-  "pcm": "When kind no dey, she go make her own."
- },
- "bridge": {
-  "en": "Now the bakery's own saved things.",
-  "pcm": "Now the bakery own saved things."
- },
- "next": {
-  "number": 11,
-  "title": "For the business",
-  "headline": "For the *business*"
- },
- "flow": [
-  {
-   "id": "E10-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she has a van and a generator to keep track of",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Stands beside a small delivery van, runs a finger down a clipboard of dates, and taps her phone with a decided look",
-   "setting": "behind Bisi's Bakes: a small white delivery van, a covered generator, a back door",
-   "camera": "medium shot, handheld"
+  "number": 10,
+  "slug": "your-own-kinds",
+  "title": "Your own kinds",
+  "headline": "Your own *kinds*",
+  "sub": "Make a kind such as a car or a generator, mark what is sensitive, and get a reminder when a date is due.",
+  "mood": "sparse",
+  "films": [
+    "saved-make-a-kind",
+    "saved-car-and-reminder"
+  ],
+  "recap": {
+    "en": "When a kind is missing, she makes one.",
+    "pcm": "When kind no dey, she go make her own."
+  },
+  "bridge": {
+    "en": "Now the bakery's own saved things.",
+    "pcm": "Now the bakery own saved things."
+  },
+  "next": {
+    "number": 11,
+    "title": "For the business",
+    "headline": "For the *business*"
+  },
+  "flow": [
+    {
+      "id": "E10-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she has a van and a generator to keep track of",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Stands beside a small delivery van, runs a finger down a clipboard of dates, and taps her phone with a decided look",
+      "setting": "behind Bisi's Bakes: a small white delivery van, a covered generator, a back door",
+      "camera": "medium shot, handheld"
+    }
+  ],
+  "narration": {
+    "saved-make-a-kind": {
+      "en": [
+        "Bisi's car fits no kind yet.",
+        "Open Saved things, from More, then Settings.",
+        "Under Your own kinds, Make a kind.",
+        "Taskiem offers starters. Tap Car to start from it.",
+        "Car's fields are already there.",
+        "Plate number is Required: no car without it.",
+        "Chassis number is Sensitive: sealed, and shown only with your passkey.",
+        "Never share keeps it off shared cards.",
+        "Add a field.",
+        "Label it Insurer. Words is already chosen.",
+        "Tap Make it.",
+        "Car is made. Save something now offers A car."
+      ],
+      "pcm": [
+        "Bisi car no fit any kind yet.",
+        "Open Saved things, from More, then Settings.",
+        "Under Your own kinds, Make a kind.",
+        "Taskiem offer starters. Tap Car to start from am.",
+        "Car fields don dey already.",
+        "Plate number na Required: no car without am.",
+        "Chassis number na Sensitive: sealed, and dem go show am only with your passkey.",
+        "Never share no let am enter shared cards.",
+        "Add a field.",
+        "Label am Insurer. Words don already choose.",
+        "Tap Make it.",
+        "Car don make. Save something now offer A car."
+      ]
+    },
+    "saved-car-and-reminder": {
+      "en": [
+        "Bisi keeps her car's papers and dates.",
+        "Open Saved things, from More, then Settings.",
+        "Tap Save something, then A car.",
+        "Name it car, call it My car, and fill in its fields, including the insurance date.",
+        "Save. The number stays sealed.",
+        "To read the sealed number, tap the car, then Show hidden.",
+        "Only her passkey opens it: the number, in full.",
+        "Back to Chats. Open the Taskiem chat.",
+        "Ask for a reminder: remind me when at-car insurance is due, and Taskiem sets it for that date.",
+        "Say my reminders, any time, to see them."
+      ],
+      "pcm": [
+        "Bisi dey keep car papers and dates.",
+        "Open Saved things, from More, then Settings.",
+        "Tap Save something, then A car.",
+        "Name am car, call am My car, and fill the fields, including the insurance date.",
+        "Save. Number dey sealed.",
+        "To read the sealed number, tap the car, then Show hidden.",
+        "Na only passkey fit open am: the number, in full.",
+        "Back to Chats. Open the Taskiem chat.",
+        "Ask for reminder: remind me when at-car insurance is due, and Taskiem go set am for that date.",
+        "Talk my reminders, any time, to see dem."
+      ]
+    }
   }
- ],
- "narration": {}
 }

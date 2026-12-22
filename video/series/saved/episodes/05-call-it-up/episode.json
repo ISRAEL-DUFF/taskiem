@@ -1,38 +1,77 @@
 {
- "number": 5,
- "slug": "call-it-up",
- "title": "Call it up",
- "headline": "Call it *up*",
- "sub": "Say @mum or ask a question: Taskiem shows what you saved, yours first, then the business's.",
- "mood": "sparse",
- "films": [
-  "saved-call-it-up",
-  "saved-which-one"
- ],
- "recap": {
-  "en": "Saved things come back by their names.",
-  "pcm": "Saved things dey come back with their names."
- },
- "bridge": {
-  "en": "Now to pay and buy with a name.",
-  "pcm": "Now to pay and buy with name."
- },
- "next": {
-  "number": 6,
-  "title": "Use it to pay and buy",
-  "headline": "Use it *to pay and buy*"
- },
- "flow": [
-  {
-   "id": "E5-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she needs a number she saved",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Stops mid-delivery on the pavement outside the bakery, shifts a cake box to one hip, thumbs her phone, reads, and smiles",
-   "setting": "the pavement outside Bisi's Bakes in Yaba: a painted shopfront, a bicycle, morning traffic blurred behind",
-   "camera": "medium shot, handheld"
+  "number": 5,
+  "slug": "call-it-up",
+  "title": "Call it up",
+  "headline": "Call it *up*",
+  "sub": "Say @mum or ask a question: Taskiem shows what you saved, yours first, then the business's.",
+  "mood": "sparse",
+  "films": [
+    "saved-call-it-up",
+    "saved-which-one"
+  ],
+  "recap": {
+    "en": "Saved things come back by their names.",
+    "pcm": "Saved things dey come back with their names."
+  },
+  "bridge": {
+    "en": "Now to pay and buy with a name.",
+    "pcm": "Now to pay and buy with name."
+  },
+  "next": {
+    "number": 6,
+    "title": "Use it to pay and buy",
+    "headline": "Use it *to pay and buy*"
+  },
+  "flow": [
+    {
+      "id": "E5-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she needs a number she saved",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Stops mid-delivery on the pavement outside the bakery, shifts a cake box to one hip, thumbs her phone, reads, and smiles",
+      "setting": "the pavement outside Bisi's Bakes in Yaba: a painted shopfront, a bicycle, morning traffic blurred behind",
+      "camera": "medium shot, handheld"
+    }
+  ],
+  "narration": {
+    "saved-call-it-up": {
+      "en": [
+        "Bisi keeps details once, then asks by name.",
+        "Open Taskiem, your own chat.",
+        "Type the at sign and the name of what you saved: at-mum.",
+        "Taskiem shows it, number masked.",
+        "A saved note comes back in full: the gate code.",
+        "Ask in words: where is at-warehouse? Taskiem gives you its address.",
+        "Say the name, never the details."
+      ],
+      "pcm": [
+        "Bisi keep details once, then ask by name.",
+        "Open Taskiem, your own chat.",
+        "Type the at sign and the name of wetin you save: at-mum.",
+        "Taskiem show am, number hide.",
+        "Saved note come back full: the gate code.",
+        "Ask with words: where is at-warehouse? Taskiem go give you the address.",
+        "Talk the name, no talk the details."
+      ]
+    },
+    "saved-which-one": {
+      "en": [
+        "Two warehouses: hers, and the bakery's.",
+        "Open Taskiem, and type your order, ending with at-warehouse.",
+        "The list names both, marked Yours and The business's.",
+        "Tap Send. Taskiem asks which one you mean.",
+        "Reply with the number: two is the bakery's stockroom.",
+        "Taskiem sets the delivery to the stockroom's street and landmark."
+      ],
+      "pcm": [
+        "Two warehouses: hers, and bakery own.",
+        "Open Taskiem, and type your order, end am with at-warehouse.",
+        "The list show both, with Yours and The business's.",
+        "Tap Send. Taskiem go ask which one you mean.",
+        "Reply with the number: two na the bakery stockroom.",
+        "Taskiem set the delivery to the stockroom street and landmark."
+      ]
+    }
   }
- ],
- "narration": {}
 }

@@ -1,47 +1,66 @@
 {
- "number": 1,
- "slug": "why-saved-things",
- "title": "Why saved things",
- "headline": "Why *saved things*",
- "sub": "The same account, address and code, typed again and again. Save once, say the name.",
- "mood": "sparse",
- "films": [
-  "saved-the-idea"
- ],
- "recap": {
-  "en": "Bisi has a week of small jobs.",
-  "pcm": "Bisi get one week full of small jobs."
- },
- "bridge": {
-  "en": "Everything she types twice can be saved once.",
-  "pcm": "Anything wey she type two times fit save one time."
- },
- "next": {
-  "number": 2,
-  "title": "Save it in words",
-  "headline": "Save it *in words*"
- },
- "flow": [
-  {
-   "id": "E1-C1",
-   "who": "Bisi Oladipo",
-   "purpose": "she copies the same account number again",
-   "seconds": 4,
-   "goes": "before the footage",
-   "action": "Reads an account number from a crumpled note, types it into her phone, frowns, and checks it against the note one digit at a time",
-   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
-   "camera": "over-the-shoulder, then close-up on her hands (no screen shown)"
+  "number": 1,
+  "slug": "why-saved-things",
+  "title": "Why saved things",
+  "headline": "Why *saved things*",
+  "sub": "The same account, address and code, typed again and again. Save once, say the name.",
+  "mood": "sparse",
+  "films": [
+    "saved-the-idea"
+  ],
+  "recap": {
+    "en": "Bisi has a week of small jobs.",
+    "pcm": "Bisi get one week full of small jobs."
   },
-  {
-   "id": "E1-C2",
-   "who": "Mama Bisi",
-   "purpose": "her mother is paid the same way every month",
-   "seconds": 4,
-   "goes": "bridge, after the footage",
-   "action": "Waves from her front door, a plate of puff-puff in one hand, and points at her own phone with a laugh",
-   "setting": "Mama Bisi's front step in Surulere: a green gate, potted plants, afternoon light",
-   "camera": "medium shot, handheld"
+  "bridge": {
+    "en": "Everything she types twice can be saved once.",
+    "pcm": "Anything wey she type two times fit save one time."
+  },
+  "next": {
+    "number": 2,
+    "title": "Save it in words",
+    "headline": "Save it *in words*"
+  },
+  "flow": [
+    {
+      "id": "E1-C1",
+      "who": "Bisi Oladipo",
+      "purpose": "she copies the same account number again",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Reads an account number from a crumpled note, types it into her phone, frowns, and checks it against the note one digit at a time",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "over-the-shoulder, then close-up on her hands (no screen shown)"
+    },
+    {
+      "id": "E1-C2",
+      "who": "Mama Bisi",
+      "purpose": "her mother is paid the same way every month",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Waves from her front door, a plate of puff-puff in one hand, and points at her own phone with a laugh",
+      "setting": "Mama Bisi's front step in Surulere: a green gate, potted plants, afternoon light",
+      "camera": "medium shot, handheld"
+    }
+  ],
+  "narration": {
+    "saved-the-idea": {
+      "en": [
+        "Bisi keeps her mum's account by name.",
+        "Open Taskiem, your own chat.",
+        "Type the at sign, and your saved things appear.",
+        "A few letters narrow the list to mum.",
+        "Send it, and Taskiem tells you what at-mum is.",
+        "Save once, then say the name."
+      ],
+      "pcm": [
+        "Bisi keep her mama account by name.",
+        "Open Taskiem, your own chat.",
+        "Type the at sign, your saved things go show.",
+        "Small letters go reduce the list to mum.",
+        "Send am, and Taskiem go tell you wetin at-mum be.",
+        "Save once, then talk the name."
+      ]
+    }
   }
- ],
- "narration": {}
 }

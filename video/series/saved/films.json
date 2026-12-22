@@ -1,81 +1,81 @@
 {
- "_note": "Phone clock for each film when composing (default 13:00, light). No film is trimmed. Times are placeholders until the films are composed; change a film's time to match any clock the app prints.",
+ "_note": "Phone clock for each film when composing (light). 14:00 is after every time the app prints in these films (the latest is 13:46). No film is trimmed.",
  "saved-the-idea": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-save-in-words": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-save-more-words": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-save-from-app": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-six-kinds": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-save-as-message": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-save-from-photo": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-save-offers": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-call-it-up": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-which-one": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-pay-by-name": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-airtime-and-bills": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-invoice-and-deliver": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-forms-fill": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-forms-account": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-reveal-number": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-who-sees": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-group-offer": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-smarto-sheet": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-which-account": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-make-a-kind": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-car-and-reminder": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-business-list": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-import-csv": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-share-card": {
-  "time": "13:00"
+  "time": "14:00"
  },
  "saved-runs": {
-  "time": "13:00"
+  "time": "14:00"
  }
 }
