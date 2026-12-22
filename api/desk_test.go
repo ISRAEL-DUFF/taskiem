@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -1318,7 +1319,8 @@ func TestDeskProfit(t *testing.T) {
 	paid := w.submit(t, "on_delivery")
 	answer(paid, "confirmed")
 	deliver(paid, dispatch.Cash)
-	answer(w.submit(t, "on_delivery"), "confirmed")
+	out := w.submit(t, "on_delivery")
+	answer(out, "confirmed")
 	answer(w.submit(t, "on_delivery"), "cancelled")
 	// From nowhere: delivered, and nothing paid for it.
 	w.source = ""
@@ -1385,6 +1387,57 @@ func TestDeskProfit(t *testing.T) {
 	}
 	same("no source", byKey(p["sources"], ""), 1, 1, 1, 0, 200000, 100000, 0, 0, -300000)
 
+	// How the desk is doing (§10.1), of the orders that came: four, all
+	// answered, three confirmed, two delivered; the one still out is
+	// refused at the door.
+	deliver(out, dispatch.FailedFor+"refused")
+	w.env.Drain(t)
+	p = ada.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)
+	cameKeys := []string{"answered", "confirmed", "delivered", "sent_out", "refused", "failed"}
+	came := func(what string, m map[string]any, want ...float64) {
+		t.Helper()
+		if got := figures(m["came"].(map[string]any), cameKeys...); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s came: %v, want %v (%v)", what, got, want, m["came"])
+		}
+	}
+	rates := func(what string, m map[string]any, want map[string]float64) {
+		t.Helper()
+		got := map[string]float64{}
+		for k, v := range m["rates"].(map[string]any) {
+			got[k] = math.Round(v.(float64)*1000) / 1000
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s rates: %v, want %v", what, got, want)
+		}
+	}
+	total := p["total"].(map[string]any)
+	came("in all", total, 4, 3, 2, 3, 1, 1)
+	rates("in all", total, map[string]float64{"confirmation": 0.75, "delivery": 0.667, "success": 0.5, "refusal": 0.333})
+	musaRow := byKey(p["agents"], rider)
+	came("Musa", musaRow, 0, 3, 2, 3, 1, 1)
+	rates("Musa", musaRow, map[string]float64{"delivery": 0.667, "refusal": 0.333})
+	if fr := musaRow["fail_reasons"].([]any); len(fr) != 1 || fr[0].(map[string]any)["reason"] != "refused" || fr[0].(map[string]any)["share"] != float64(1) {
+		t.Fatalf("why Musa's failed: %v", musaRow["fail_reasons"])
+	}
+	if fr := byKey(p["states"], "Lekki")["fail_reasons"].([]any); len(fr) != 1 || fr[0].(map[string]any)["count"] != float64(1) {
+		t.Fatalf("why Lekki's failed: %v", fr)
+	}
+	if cr := p["cancel_reasons"].([]any); len(cr) != 1 || cr[0].(map[string]any)["reason"] != "changed_mind" || cr[0].(map[string]any)["share"] != float64(1) {
+		t.Fatalf("why cancelled: %v", p["cancel_reasons"])
+	}
+	if fr := p["fail_reasons"].([]any); len(fr) != 1 || fr[0].(map[string]any)["reason"] != "refused" {
+		t.Fatalf("why failed: %v", p["fail_reasons"])
+	}
+	// The source's adverts: ₦1,500 for 3 orders that came and 1 delivered,
+	// which sold ₦6,500 and made ₦1,675.
+	ads, _ := byKey(p["sources"], "facebook-dec")["ads"].(map[string]any)
+	if got := figures(ads, "per_order_kobo", "per_delivered_kobo", "sales_per_naira_kobo", "made_per_naira_kobo"); !reflect.DeepEqual(got, []float64{50000, 150000, 433, 112}) {
+		t.Fatalf("the source's adverts: %v", ads)
+	}
+	if _, ok := byKey(p["sources"], "")["ads"]; ok {
+		t.Fatal("advert figures for a source nothing was spent on")
+	}
+
 	// A rule of Bisi's own: ₦500 an order delivered and paid, so once.
 	ada.must(200, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{
 		{"user_id": nil, "kind": "percent", "value": 500}, {"user_id": bisiID, "kind": "amount", "value": 50000}}})
@@ -1414,6 +1467,15 @@ func TestDeskProfit(t *testing.T) {
 		t.Fatalf("costs for one who may not see money: %v", cv["costs"])
 	}
 	same("without costs", cv["profit"].(map[string]any)["total"].(map[string]any), 4, 3, 2, 650000, 0, 0, 0, 0, 0)
+	// The rates and reasons are theirs; what adverts brought is money.
+	cp := cv["profit"].(map[string]any)
+	came("without costs", cp["total"].(map[string]any), 4, 3, 2, 3, 1, 1)
+	if _, ok := byKey(cp["sources"], "facebook-dec")["ads"]; ok {
+		t.Fatal("advert figures for one who may not see money")
+	}
+	if _, ok := cp["total"].(map[string]any)["ads"]; ok || len(cp["cancel_reasons"].([]any)) != 1 {
+		t.Fatalf("without costs: %v", cp)
+	}
 	chidi.must(403, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{}})
 	chidi.must(403, "GET", "/v1/desk/commission", nil)
 	chidi.must(403, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 100})

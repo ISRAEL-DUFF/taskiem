@@ -1283,6 +1283,8 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .agent-statement .profit-made dt, .agent-statement .profit-made dd { color: var(--text); font-weight: 700; }
 .profit-side { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .profit-side.lost { color: var(--danger); }
+.stats.profit-rates { margin: 8px 0 16px; }
+.profit-rates-about { margin: 12px 0 0; }
 .profit-link { overflow-wrap: anywhere; }
 .profit-rule { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; display: grid; gap: 8px; min-width: 0; }
 .profit-rule legend { font-weight: 600; padding: 0 4px; }

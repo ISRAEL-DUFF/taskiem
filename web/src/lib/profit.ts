@@ -2,7 +2,41 @@
 // The server keeps the figures.
 
 import { nairaShort } from "./agents";
+import { FAIL_WORDS, REASON_WORDS } from "./desk";
 import { dateLabel } from "./invoices";
+
+/** Of the orders that came in the period, as they stand now; for a rider's row, the orders they took. */
+export interface ProfitCame {
+  answered: number;
+  confirmed: number;
+  delivered: number;
+  sent_out: number;
+  refused: number;
+  failed: number;
+}
+
+/** Shares from 0 to 1; one is absent when what it is a share of is nothing. */
+export interface ProfitRates {
+  confirmation?: number;
+  delivery?: number;
+  success?: number;
+  refusal?: number;
+}
+
+/** What adverts brought for what they cost; only where something was spent, for one who may see money. */
+export interface ProfitAds {
+  per_order_kobo?: number;
+  per_delivered_kobo?: number;
+  sales_per_naira_kobo: number;
+  made_per_naira_kobo: number;
+}
+
+/** A reason and its share of all the reasons given. */
+export interface ReasonShare {
+  reason: string;
+  count: number;
+  share: number;
+}
 
 export interface ProfitFigures {
   orders: number;
@@ -15,11 +49,18 @@ export interface ProfitFigures {
   adverts_kobo: number;
   commission_kobo: number;
   made_kobo: number;
+  came?: ProfitCame;
+  rates?: ProfitRates;
+  ads?: ProfitAds;
 }
 
 export interface ProfitRow extends ProfitFigures {
   key: string;
   name: string;
+  /** A source that is a person paid by what they bring. */
+  marketer?: boolean;
+  /** A rider's or an area's: why deliveries failed. */
+  fail_reasons?: ReasonShare[];
 }
 
 export interface Profit {
@@ -32,6 +73,8 @@ export interface Profit {
   agents: ProfitRow[];
   sources: ProfitRow[];
   no_cost: number;
+  cancel_reasons?: ReasonShare[];
+  fail_reasons?: ReasonShare[];
 }
 
 export interface ProfitView {
@@ -98,9 +141,87 @@ export function nothingIn(f: ProfitFigures): boolean {
   return f.orders === 0 && f.confirmed === 0 && f.delivered === 0 && f.adverts_kobo === 0 && f.sales_kobo === 0 && f.commission_kobo === 0;
 }
 
-/** The share of the orders that came which were delivered, as "41%"; "" with none. */
-export function deliveredShare(f: ProfitFigures): string {
-  return f.orders > 0 ? `${Math.round((f.delivered * 100) / f.orders)}%` : "";
+/** A share as a whole percent: "72%"; "—" when there is none. Never 100% unless it is all, nor 0% unless it is none. */
+export function pct(r: number | undefined): string {
+  if (r === undefined || !Number.isFinite(r)) return "—";
+  let n = Math.round(r * 100);
+  if (n === 100 && r < 1) n = 99;
+  if (n === 0 && r > 0) return "under 1%";
+  return `${n}%`;
+}
+
+/** The rates for the top of the page, each a name, a share and what it is of. */
+export function rateTiles(f: ProfitFigures): { name: string; value: string; of: string }[] {
+  const c = f.came;
+  const r = f.rates ?? {};
+  if (!c) return [];
+  const of = (n: number, d: number, what: string) => (d > 0 ? `${n} of ${d} ${what}` : `None ${what} yet`);
+  return [
+    { name: "Confirmed", value: pct(r.confirmation), of: of(c.confirmed, c.answered, "answered") },
+    { name: "Delivered", value: pct(r.delivery), of: of(c.delivered, c.confirmed, "confirmed") },
+    { name: "Delivered of all", value: pct(r.success), of: of(c.delivered, f.orders, "that came") },
+    { name: "Refused", value: pct(r.refusal), of: of(c.refused, c.sent_out, "sent out") },
+  ];
+}
+
+/** A row's rates in a line, leaving out those it has none of: "72% confirmed · 85% delivered · 8% refused". */
+export function rateWords(f: ProfitFigures, dim?: ProfitDim): string {
+  const r = f.rates ?? {};
+  const parts: string[] = [];
+  if (dim !== "agents" && r.confirmation !== undefined) parts.push(`${pct(r.confirmation)} confirmed`);
+  if (r.delivery !== undefined) parts.push(`${pct(r.delivery)} delivered`);
+  if (r.refusal !== undefined) parts.push(`${pct(r.refusal)} refused`);
+  return parts.join(" · ");
+}
+
+/** A rider's rates with their counts, for the Agents page: "Delivered 9 of 11 (82%) · Refused 1 of 11 (9%)"; "" with nothing taken. */
+export function riderRateWords(f: ProfitFigures): string {
+  const c = f.came;
+  if (!c || c.sent_out === 0) return "";
+  const parts: string[] = [];
+  if (c.confirmed > 0) parts.push(`Delivered ${c.delivered} of ${c.confirmed} (${pct(f.rates?.delivery)})`);
+  parts.push(`Refused ${c.refused} of ${c.sent_out} (${pct(f.rates?.refusal)})`);
+  return parts.join(" · ");
+}
+
+/** Why an order was cancelled, or a delivery failed, in words. */
+export const cancelWords = (reason: string) => (reason ? (REASON_WORDS[reason] ?? reason) : "No reason given");
+export const failWords = (reason: string) => FAIL_WORDS[reason] ?? (reason || "No reason given");
+
+/** A list of reasons as rows: the words, the share, how many. */
+export function reasonRows(list: ReasonShare[] | undefined, words: (r: string) => string, one: string, more = `${one}s`): { reason: string; name: string; share: string; count: string }[] {
+  return (list ?? []).map((x) => ({ reason: x.reason, name: words(x.reason), share: pct(x.share), count: many(x.count, one, more) }));
+}
+
+/** A rider's or an area's reason given most for failed deliveries: "Most often: Nobody was at the address (3 of 5)". */
+export function topFailWords(r: ProfitRow): string {
+  const list = r.fail_reasons ?? [];
+  const top = list[0];
+  if (!top) return "";
+  const all = list.reduce((n, x) => n + x.count, 0);
+  return `Most often not delivered: ${failWords(top.reason).toLowerCase()} (${top.count} of ${all})`;
+}
+
+/** What a source's adverts brought, in lines: what each order cost, and what each naira brought. */
+export function adLines(f: ProfitFigures): string[] {
+  const a = f.ads;
+  if (!a) return [];
+  // What an order cost, to the naira: the kobo of it says nothing.
+  const whole = (kobo: number) => nairaShort(Math.round(kobo / 100) * 100);
+  const cost: string[] = [];
+  if (a.per_order_kobo !== undefined) cost.push(`${whole(a.per_order_kobo)} an order`);
+  if (a.per_delivered_kobo !== undefined) cost.push(`${whole(a.per_delivered_kobo)} a delivered order`);
+  const lines = cost.length > 0 ? [`Adverts: ${cost.join(" · ")}`] : [];
+  const made = a.made_per_naira_kobo < 0 ? `${nairaShort(-a.made_per_naira_kobo)} lost` : `${nairaShort(a.made_per_naira_kobo)} made`;
+  lines.push(`Each ₦1 of adverts: ${nairaShort(a.sales_per_naira_kobo)} of sales, ${made}`);
+  return lines;
+}
+
+/** The desk's line for a manager: "Last 7 days: 72% of the orders answered were confirmed (36 of 50)"; "" with none answered. */
+export function confirmLine(f: ProfitFigures, days: number): string {
+  const c = f.came;
+  if (!c || c.answered === 0) return "";
+  return `Last ${days} days: ${pct(f.rates?.confirmation)} of the orders answered were confirmed (${c.confirmed} of ${c.answered})`;
 }
 
 /** A row's name where it has none of its own. */

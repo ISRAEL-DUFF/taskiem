@@ -184,7 +184,12 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(page.getByTestId("profit-rule")).toContainText("5% of what the buyer paid");
   // With orders (the test server takes none in, so the figures are stood in).
   const figures = (over: object) => ({ orders: 0, confirmed: 0, delivered: 0, sales_kobo: 0, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, ...over });
-  const madeBy = figures({ orders: 4, confirmed: 3, delivered: 2, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, commission_kobo: 32500, made_kobo: 17500 });
+  const went = {
+    came: { answered: 4, confirmed: 3, delivered: 2, sent_out: 3, refused: 1, failed: 1 },
+    rates: { confirmation: 0.75, delivery: 2 / 3, success: 0.5, refusal: 1 / 3 },
+  };
+  const madeBy = figures({ orders: 4, confirmed: 3, delivered: 2, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, commission_kobo: 32500, made_kobo: 17500, ...went });
+  const refusedOnly = [{ reason: "refused", count: 1, share: 1 }];
   await page.route("**/v1/desk/profit?days=*", (route) =>
     route.fulfill({
       json: {
@@ -196,18 +201,41 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
           products: [{ key: "1", name: "Smart Ear Cleaner", ...madeBy, units: 4, sales_kobo: 500000, delivery_kobo: 0, commission_kobo: 0, made_kobo: 100000 }],
           people: [{ key: "u", name: "Bisi", ...madeBy }],
           states: [{ key: "Lekki", name: "Lekki", ...madeBy }],
-          agents: [{ key: "r", name: "Musa Bello", ...madeBy, orders: 0, confirmed: 0 }],
+          agents: [{ key: "r", name: "Musa Bello", ...madeBy, orders: 0, confirmed: 0, came: { ...went.came, answered: 0 }, rates: { delivery: 2 / 3, refusal: 1 / 3 }, fail_reasons: refusedOnly }],
           sources: [
-            { key: "facebook-dec", name: "Facebook Dec", ...figures({ orders: 3, confirmed: 2, delivered: 1, sales_kobo: 650000, goods_kobo: 200000, delivery_kobo: 100000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: 167500 }) },
+            {
+              key: "facebook-dec",
+              name: "Facebook Dec",
+              marketer: true,
+              ...figures({ orders: 3, confirmed: 2, delivered: 1, sales_kobo: 650000, goods_kobo: 200000, delivery_kobo: 100000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: 167500 }),
+              ads: { per_order_kobo: 50000, per_delivered_kobo: 150000, sales_per_naira_kobo: 433, made_per_naira_kobo: 112 },
+            },
             { key: "", name: "", ...figures({ orders: 1, confirmed: 1, delivered: 1, goods_kobo: 200000, delivery_kobo: 100000, made_kobo: -300000 }) },
           ],
           no_cost: 1,
+          cancel_reasons: [{ reason: "changed_mind", count: 1, share: 1 }],
+          fail_reasons: refusedOnly,
         },
       },
     }),
   );
   await page.getByLabel("Period").selectOption("30");
-  await expect(page.getByTestId("profit-counts")).toHaveText("4 orders · 3 confirmed · 2 delivered (50% of the orders that came)");
+  await expect(page.getByTestId("profit-counts")).toHaveText("4 orders · 3 confirmed · 2 delivered");
+  // How the orders went, each rate with what it is of; and why.
+  const tiles = page.getByTestId("profit-rates");
+  await expect(tiles).toContainText("Confirmed75%3 of 4 answered");
+  await expect(tiles).toContainText("Delivered67%2 of 3 confirmed");
+  await expect(tiles).toContainText("Delivered of all50%2 of 4 that came");
+  await expect(tiles).toContainText("Refused33%1 of 3 sent out");
+  await expect(page.getByTestId("profit-cancelled")).toContainText("Changed their mind");
+  await expect(page.getByTestId("profit-cancelled")).toContainText("100%");
+  await expect(page.getByTestId("profit-failed")).toContainText("The buyer refused the goods");
+  await expect(page.getByTestId("profit-people").getByTestId("profit-row-rates")).toHaveText("75% confirmed · 67% delivered · 33% refused");
+  await expect(page.getByTestId("profit-agents")).toContainText("67% delivered · 33% refused");
+  await expect(page.getByTestId("profit-agents")).toContainText("Most often not delivered: the buyer refused the goods (1 of 1)");
+  await expect(page.getByTestId("profit-sources").first()).toContainText("A marketer");
+  await expect(page.getByTestId("profit-ads").first()).toHaveText("Adverts: ₦500 an order · ₦1,500 a delivered order");
+  await expect(page.getByTestId("profit-ads").nth(1)).toHaveText("Each ₦1 of adverts: ₦4.33 of sales, ₦1.12 made");
   await expect(page.getByTestId("profit-total")).toContainText("Lost");
   await expect(page.getByTestId("profit-total")).toContainText("₦1,325");
   await expect(page.getByTestId("profit-products")).toContainText("4 sold · Sales ₦5,000 · Goods ₦4,000");
@@ -232,7 +260,33 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
     `INSERT INTO stock_movements (id, tenant_id, stock_item_id, item, reason, delta, count_before, count_after, change, actor, key) ` +
       `VALUES (gen_random_uuid(), '${tenant}', '${stockItem}', 'Smart Ear Cleaner', 'received', 30, 0, 30, 30, 'e2e', 'e2e-first')`,
   );
+  // How the rider's deliveries went (stood in, as on Profit).
+  const riderId = ((await rider.json()) as { rider: { id: string } }).rider.id;
+  await page.route("**/v1/desk/profit?days=30", (route) =>
+    route.fulfill({
+      json: {
+        costs: true,
+        profit: {
+          ...{ from: new Date().toISOString(), to: new Date().toISOString(), products: [], people: [], states: [], sources: [], no_cost: 0, cancel_reasons: [], fail_reasons: [] },
+          total: figures({}),
+          agents: [
+            {
+              key: riderId,
+              name: "Musa Bello",
+              ...figures({ delivered: 9 }),
+              came: { answered: 0, confirmed: 11, delivered: 9, sent_out: 11, refused: 1, failed: 3 },
+              rates: { delivery: 9 / 11, refusal: 1 / 11 },
+              fail_reasons: [{ reason: "not_home", count: 2, share: 2 / 3 }, { reason: "refused", count: 1, share: 1 / 3 }],
+            },
+          ],
+        },
+      },
+    }),
+  );
   await page.reload();
+  await expect(page.getByTestId("agent-rates")).toHaveText("Last 30 days: Delivered 9 of 11 (82%) · Refused 1 of 11 (9%)");
+  await expect(page.getByTestId("agent-fails")).toHaveText("Most often not delivered: nobody was at the address (2 of 3)");
+  await page.unroute("**/v1/desk/profit?days=30");
   await page.getByRole("button", { name: "Send stock" }).click();
   const send = page.getByRole("dialog", { name: "Send stock to a rider" });
   await expect(send.getByText("30 packs on your shelf")).toBeVisible();
@@ -307,6 +361,22 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await page.unroute("**/v1/desk/agents/*/statement?days=*");
   await page.unroute("**/v1/desk/agents/*/remit");
   await money.getByRole("button", { name: "Close" }).click();
+
+  // A manager's line on the desk: the last week's confirmation rate (stood in).
+  await page.route("**/v1/desk/profit?days=7", (route) =>
+    route.fulfill({
+      json: {
+        costs: true,
+        profit: {
+          ...{ from: new Date().toISOString(), to: new Date().toISOString(), products: [], people: [], states: [], agents: [], sources: [], no_cost: 0, cancel_reasons: [], fail_reasons: [] },
+          total: figures({ orders: 54, came: { answered: 50, confirmed: 36, delivered: 20, sent_out: 25, refused: 2, failed: 4 }, rates: { confirmation: 0.72 } }),
+        },
+      },
+    }),
+  );
+  await page.goto("/desk");
+  await expect(page.getByTestId("desk-rate")).toHaveText("Last 7 days: 72% of the orders answered were confirmed (36 of 50)");
+  await page.unroute("**/v1/desk/profit?days=7");
 
   // The blocked list: a number added (kept as a hash, shown without it), and taken off.
   await page.goto("/desk");

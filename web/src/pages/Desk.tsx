@@ -4,7 +4,7 @@ import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
 import { del } from "../api";
-import { mineWords, type MyFigures } from "../lib/profit";
+import { confirmLine, mineWords, type MyFigures, type ProfitView } from "../lib/profit";
 import { moreWords } from "../lib/deskMore";
 import { DeskCodes, DeskInbound, FormMoreSheet, useSourceNames } from "./DeskMore";
 import { Telegram, WhatsApp } from "./Account";
@@ -485,6 +485,7 @@ export function DeskPage() {
     <>
       <PageHeader title="Desk" description="Orders to confirm with the buyer before anything is sent. Call, then say Confirmed or Cancelled." />
       {!can("desk.manage") && <DeskMine />}
+      {can("desk.manage") && <DeskRate />}
       <DeskScreen />
       {can("storefront.manage") && can("desk.manage") && <DeskForms />}
       {can("desk.manage") && <DeskCodes />}
@@ -500,6 +501,18 @@ function DeskMine() {
   return (
     <p className="sub desk-mine" data-testid="desk-mine">
       Your last 30 days: {mineWords(mine.data.mine)}
+    </p>
+  );
+}
+
+/** A manager's line: how many of the last week's orders, once answered, were confirmed. */
+function DeskRate() {
+  const view = useLoad(() => get<ProfitView>("/v1/desk/profit?days=7").catch(() => null), []);
+  const line = view.data ? confirmLine(view.data.profit.total, 7) : "";
+  if (!line) return null;
+  return (
+    <p className="sub desk-mine" data-testid="desk-rate">
+      {line}
     </p>
   );
 }

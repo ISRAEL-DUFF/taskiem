@@ -105,16 +105,19 @@ func (s *Server) profitPeriod(r *http.Request) (from, to time.Time, err error) {
 	return time.Date(y, m, d, 0, 0, 0, 0, lagosTZ).AddDate(0, 0, -(days - 1)), to, nil
 }
 
-// withoutCosts leaves a row its counts and what the buyers paid: cost and
-// profit are for those who may see the business's money.
+// withoutCosts leaves a row its counts, rates and what the buyers paid:
+// cost and profit, and what adverts brought for what they cost, are for
+// those who may see the business's money.
 func withoutCosts(f *desk.Figures) {
 	f.GoodsKobo, f.DeliveryKobo, f.AdvertsKobo, f.CommissionKobo, f.MadeKobo = 0, 0, 0, 0, 0
+	f.Ads = nil
 }
 
 // getDeskProfit is GET /v1/desk/profit?days=: what the desk made in the
 // last 7, 30 or 90 days, in total and by product, sales person, state,
-// agent and source. Without invoice.read the costs and what was made are
-// left out (costs false).
+// agent and source, with the rates and why orders were cancelled and
+// deliveries failed. Without invoice.read the costs, what was made and the
+// advert figures are left out (costs false).
 func (s *Server) getDeskProfit(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	from, to, err := s.profitPeriod(r)

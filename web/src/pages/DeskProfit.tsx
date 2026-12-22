@@ -4,21 +4,30 @@ import { useAuth } from "../auth";
 import { nairaShort, typedKobo } from "../lib/agents";
 import {
   PROFIT_DIMS,
+  adLines,
+  cancelWords,
   countWords,
-  deliveredShare,
+  failWords,
   madeWords,
   moneyLines,
   moneyWords,
   nothingIn,
+  rateTiles,
+  rateWords,
+  reasonRows,
   rowName,
   ruleTyped,
   ruleValue,
   ruleWords,
   sourceLink,
   spendWords,
+  topFailWords,
   type CommissionRule,
   type DeskSource,
+  type ProfitDim,
+  type ProfitRow,
   type ProfitView,
+  type ReasonShare,
   type SourcesView,
 } from "../lib/profit";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -70,8 +79,21 @@ export function DeskProfitPage() {
             <h2 id="profit-total-h">In all</h2>
             <p className="sub" data-testid="profit-counts">
               {countWords(p.total)}
-              {deliveredShare(p.total) ? ` (${deliveredShare(p.total)} of the orders that came)` : ""}
             </p>
+            {p.total.orders > 0 && rateTiles(p.total).length > 0 && (
+              <>
+                <p className="sub profit-rates-about">Of the orders that came in these days, as they stand today:</p>
+                <div className="stats profit-rates" role="group" aria-label="How the orders went" data-testid="profit-rates">
+                  {rateTiles(p.total).map((t) => (
+                    <div key={t.name} className="stat">
+                      <span className="stat-label">{t.name}</span>
+                      <span className="stat-value">{t.value}</span>
+                      <span className="stat-hint">{t.of}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             <dl className="agent-statement" data-testid="profit-total">
               {moneyLines(p.total, data.costs).map(([name, value]) => (
                 <div key={name}>
@@ -98,6 +120,8 @@ export function DeskProfitPage() {
               </p>
             )}
           </section>
+          <Reasons id="cancelled" title="Why orders were cancelled" list={p.cancel_reasons} words={cancelWords} one="order" />
+          <Reasons id="failed" title="Why deliveries failed" list={p.fail_reasons} words={failWords} one="delivery" more="deliveries" />
           {p.total.orders === 0 && p.total.confirmed === 0 && p.total.delivered === 0 ? (
             <EmptyState icon="reports">No order reached your desk in this period, only what was spent on adverts.</EmptyState>
           ) : (
@@ -113,12 +137,7 @@ export function DeskProfitPage() {
                         title={rowName(dim, r)}
                         testid={`profit-${dim}`}
                         side={data.costs && dim !== "products" ? <span className={r.made_kobo < 0 ? "profit-side lost" : "profit-side"}>{madeWords(r.made_kobo)}</span> : undefined}
-                        sub={
-                          <>
-                            <span className="sub">{countWords(r, dim)}</span>
-                            <span className="sub">{moneyWords(r, data.costs, dim)}</span>
-                          </>
-                        }
+                        sub={<RowLines dim={dim} r={r} costs={data.costs} />}
                       />
                     ))}
                   </Items>
@@ -131,6 +150,58 @@ export function DeskProfitPage() {
       {money && <Commission onSet={view.reload} />}
       <Sources money={money} onChange={view.reload} />
     </>
+  );
+}
+
+/** A row's lines: its counts, its rates, why its deliveries failed, its money, and what its adverts brought. */
+function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: boolean }) {
+  const rates = rateWords(r, dim);
+  const fails = dim === "agents" || dim === "states" ? topFailWords(r) : "";
+  const money = moneyWords(r, costs, dim);
+  return (
+    <>
+      <span className="sub">
+        {countWords(r, dim)}
+        {r.marketer ? " · A marketer" : ""}
+      </span>
+      {rates && (
+        <span className="sub profit-row-rates" data-testid="profit-row-rates">
+          {rates}
+        </span>
+      )}
+      {fails && <span className="sub">{fails}</span>}
+      {money && <span className="sub">{money}</span>}
+      {dim === "sources" &&
+        adLines(r).map((line) => (
+          <span key={line} className="sub" data-testid="profit-ads">
+            {line}
+          </span>
+        ))}
+    </>
+  );
+}
+
+/** Reasons ranked, each with its share of them all; nothing when none was given. */
+function Reasons({ id, title, list, words, one, more }: { id: string; title: string; list?: ReasonShare[]; words: (r: string) => string; one: string; more?: string }) {
+  const rows = reasonRows(list, words, one, more);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby={`profit-${id}-h`} className="desk-forms">
+      <h2 id={`profit-${id}-h`}>{title}</h2>
+      <p className="sub">Of the orders that came in these days.</p>
+      <Items label={title}>
+        {rows.map((x) => (
+          <Row
+            key={x.reason || "none"}
+            icon={id === "failed" ? "package" : "close"}
+            title={x.name}
+            testid={`profit-${id}`}
+            side={<span className="profit-side">{x.share}</span>}
+            sub={<span className="sub">{x.count}</span>}
+          />
+        ))}
+      </Items>
+    </section>
   );
 }
 

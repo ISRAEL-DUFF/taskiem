@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,6 +22,20 @@ import (
 // delivered what the buyer paid less the goods at cost, the delivery fee,
 // what was spent on adverts and the sales people's commission; in total
 // and by product, sales person, state, agent and source.
+//
+// And how the desk is doing (§10.1): rates, and why orders were cancelled
+// and deliveries failed. Each figure counts by one date:
+//
+//   - Orders: the day the order came (created).
+//   - Confirmed: the day it was answered Confirmed.
+//   - Delivered and all the money: the day it was delivered; Adverts by
+//     the days the spending was entered for.
+//   - Came (and so every rate) and both lists of reasons: the orders that
+//     came in the period, as they stand now. A rate's two counts are of
+//     the same orders, so it is never above 100%.
+//   - The advert figures: the spending of the period against the orders
+//     that came in it (per order) and against those delivered in it (per
+//     delivered order, sales and made for each naira).
 
 // Figures is one row of the page: the counts that explain the money, then
 // the money.
@@ -39,10 +55,271 @@ type Figures struct {
 	AdvertsKobo    int64 `json:"adverts_kobo"`
 	CommissionKobo int64 `json:"commission_kobo"`
 	MadeKobo       int64 `json:"made_kobo"`
+	// Came is what became of the orders that came in the period, by now;
+	// Rates are made of it. Ads are the advert figures, where something
+	// was spent (nil otherwise, and for one who may not see money).
+	Came  Came     `json:"came"`
+	Rates Rates    `json:"rates"`
+	Ads   *Adverts `json:"ads,omitempty"`
 }
 
-func (f *Figures) made() {
+// Came is what became of the orders that came in the period, counted now.
+// For a rider's row, the orders they took: Confirmed is those confirmed
+// they took, Delivered those they delivered.
+type Came struct {
+	// Answered are no longer waiting on the desk: confirmed or cancelled.
+	Answered  int `json:"answered"`
+	Confirmed int `json:"confirmed"`
+	// Delivered were confirmed and delivered.
+	Delivered int `json:"delivered"`
+	// SentOut were handed to a rider (taken, and not given back);
+	// Refused of those were refused at the door, or closed after a
+	// delivery failed.
+	SentOut int `json:"sent_out"`
+	Refused int `json:"refused"`
+	// Failed is how many deliveries of them failed (an order may fail
+	// twice).
+	Failed int `json:"failed"`
+}
+
+// Rates are shares from 0 to 1, each absent when what it is a share of is
+// nothing.
+type Rates struct {
+	// Confirmation is confirmed of the orders answered.
+	Confirmation *float64 `json:"confirmation,omitempty"`
+	// Delivery is delivered of the orders confirmed.
+	Delivery *float64 `json:"delivery,omitempty"`
+	// Success is delivered of every order that came.
+	Success *float64 `json:"success,omitempty"`
+	// Refusal is refused or closed of the orders sent out.
+	Refusal *float64 `json:"refusal,omitempty"`
+}
+
+// Adverts are a row's figures against what was spent on adverts, in kobo.
+// A figure whose count is nothing is absent.
+type Adverts struct {
+	// PerOrderKobo is what was spent for each order that came.
+	PerOrderKobo *int64 `json:"per_order_kobo,omitempty"`
+	// PerDeliveredKobo is what was spent for each order delivered.
+	PerDeliveredKobo *int64 `json:"per_delivered_kobo,omitempty"`
+	// SalesPerNairaKobo is the sales of the orders delivered for each
+	// naira spent; MadePerNairaKobo what was made (below nothing for a
+	// loss).
+	SalesPerNairaKobo int64 `json:"sales_per_naira_kobo"`
+	MadePerNairaKobo  int64 `json:"made_per_naira_kobo"`
+}
+
+// Share is one reason and how many it was of all the reasons given.
+type Share struct {
+	Reason string  `json:"reason"`
+	Count  int     `json:"count"`
+	Share  float64 `json:"share"`
+}
+
+// finish works out what is made of the counts and the money: what was
+// made, the rates, and the advert figures.
+func (f *Figures) finish() {
 	f.MadeKobo = f.SalesKobo - f.GoodsKobo - f.DeliveryKobo - f.AdvertsKobo - f.CommissionKobo
+	c := f.Came
+	f.Rates = Rates{
+		Confirmation: rate(c.Confirmed, c.Answered),
+		Delivery:     rate(c.Delivered, c.Confirmed),
+		Success:      rate(c.Delivered, f.Orders),
+		Refusal:      rate(c.Refused, c.SentOut),
+	}
+	f.Ads = adverts(*f)
+}
+
+// rate is n of d, nil when d is nothing.
+func rate(n, d int) *float64 {
+	if d <= 0 {
+		return nil
+	}
+	r := float64(n) / float64(d)
+	return &r
+}
+
+// adverts are f's figures against its spending; nil with none spent.
+func adverts(f Figures) *Adverts {
+	if f.AdvertsKobo <= 0 {
+		return nil
+	}
+	a := &Adverts{
+		SalesPerNairaKobo: divRound(f.SalesKobo*100, f.AdvertsKobo),
+		MadePerNairaKobo:  divRound(f.MadeKobo*100, f.AdvertsKobo),
+	}
+	if f.Orders > 0 {
+		v := divRound(f.AdvertsKobo, int64(f.Orders))
+		a.PerOrderKobo = &v
+	}
+	if f.Delivered > 0 {
+		v := divRound(f.AdvertsKobo, int64(f.Delivered))
+		a.PerDeliveredKobo = &v
+	}
+	return a
+}
+
+// divRound is a ÷ b to the nearest whole, a half away from nothing.
+func divRound(a, b int64) int64 {
+	return int64(math.Round(float64(a) / float64(b)))
+}
+
+// tally counts reasons.
+type tally map[string]int
+
+// shares are the reasons by how often each was given, the most first,
+// then in the order known lists them.
+func (t tally) shares(known []string) []Share {
+	all := 0
+	for _, n := range t {
+		all += n
+	}
+	out := []Share{}
+	for r, n := range t {
+		if n > 0 {
+			out = append(out, Share{Reason: r, Count: n, Share: float64(n) / float64(all)})
+		}
+	}
+	at := func(r string) int {
+		for i, k := range known {
+			if k == r {
+				return i
+			}
+		}
+		return len(known)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if at(a.Reason) != at(b.Reason) {
+			return at(a.Reason) < at(b.Reason)
+		}
+		return a.Reason < b.Reason
+	})
+	return out
+}
+
+// CancelReasons are every reason an order is cancelled with: the desk's
+// own after a person's.
+var CancelReasons = append(append([]string{}, Reasons...), ReasonNeverReached, ReasonUnanswered, ReasonDuplicate)
+
+// FailReasons are why a delivery could not be made, as the rider says
+// (dispatch.FailReasons, which this package cannot import).
+var FailReasons = []string{"unreachable", "not_home", "no_money", "refused", "another_day", "wrong_address"}
+
+// attempt is a rider's delivery of an order: one they took and did not
+// give back.
+type attempt struct {
+	Rider  string `json:"rider"`
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+
+// outcome is what became of an order that came in the period, by now.
+type outcome struct {
+	state, reason string
+	// delivered: a delivery of it was made. closed: it was closed on the
+	// desk after a delivery failed.
+	delivered, closed bool
+	tries             []attempt
+}
+
+// sentOut: a rider took it.
+func (o outcome) sentOut() bool { return len(o.tries) > 0 }
+
+// refused: refused at the door by a rider, or closed after a failed
+// delivery.
+func (o outcome) refused() bool {
+	if !o.sentOut() {
+		return false
+	}
+	if o.closed {
+		return true
+	}
+	for _, a := range o.tries {
+		if a.Status == "failed" && a.Reason == "refused" {
+			return true
+		}
+	}
+	return false
+}
+
+// came adds an order that came in the period to f.
+func (c *Came) came(o outcome) {
+	if o.state != StateNew {
+		c.Answered++
+	}
+	if o.state == StateConfirmed {
+		c.Confirmed++
+		if o.delivered {
+			c.Delivered++
+		}
+	}
+	if o.sentOut() {
+		c.SentOut++
+	}
+	if o.refused() {
+		c.Refused++
+	}
+	for _, a := range o.tries {
+		if a.Status == "failed" {
+			c.Failed++
+		}
+	}
+}
+
+// took adds to a rider's figures an order that came in the period, which
+// they took: confirmed and delivered by them, refused at the door by
+// them, or closed after their delivery failed last.
+func (c *Came) took(o outcome, rider string) {
+	var mine []attempt
+	last := ""
+	for _, a := range o.tries {
+		if a.Status == "failed" {
+			last = a.Rider
+		}
+		if a.Rider == rider {
+			mine = append(mine, a)
+		}
+	}
+	if len(mine) == 0 {
+		return
+	}
+	c.SentOut++
+	delivered, refused := false, o.closed && last == rider
+	for _, a := range mine {
+		switch {
+		case a.Status == "delivered":
+			delivered = true
+		case a.Status == "failed":
+			c.Failed++
+			if a.Reason == "refused" {
+				refused = true
+			}
+		}
+	}
+	if refused {
+		c.Refused++
+	}
+	if o.state == StateConfirmed {
+		c.Confirmed++
+		if delivered {
+			c.Delivered++
+		}
+	}
+}
+
+// riders are the riders who took an order, each once.
+func (o outcome) riders() []string {
+	var out []string
+	for _, a := range o.tries {
+		if !slices.Contains(out, a.Rider) {
+			out = append(out, a.Rider)
+		}
+	}
+	return out
 }
 
 // Row is the figures of one product, person, state, agent or source. Key
@@ -51,7 +328,13 @@ func (f *Figures) made() {
 type Row struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
+	// Marketer: a source that is a person paid by what they bring.
+	Marketer bool `json:"marketer,omitempty"`
 	Figures
+	// FailReasons are why the deliveries of a rider's or a state's orders
+	// that came in the period failed.
+	FailReasons []Share `json:"fail_reasons,omitempty"`
+	fails       tally
 }
 
 // Profit is the page.
@@ -67,6 +350,10 @@ type Profit struct {
 	// NoCost is how many delivered orders took goods whose cost price
 	// stock did not know: their goods count as nothing, so Made is high.
 	NoCost int `json:"no_cost"`
+	// Why the orders that came in the period were cancelled, and why their
+	// deliveries failed, the most given first.
+	CancelReasons []Share `json:"cancel_reasons"`
+	FailReasons   []Share `json:"fail_reasons"`
 }
 
 // Rule is what a sales person earns for an order delivered and paid.
@@ -361,7 +648,8 @@ type profitLine struct {
 // ProfitTx is what the desk made from a time to another. loc is the
 // business's time zone, for the days spending was entered for.
 func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, loc *time.Location) (Profit, error) {
-	out := Profit{From: from, To: to, Products: []Row{}, People: []Row{}, States: []Row{}, Agents: []Row{}, Sources: []Row{}}
+	out := Profit{From: from, To: to, Products: []Row{}, People: []Row{}, States: []Row{}, Agents: []Row{}, Sources: []Row{},
+		CancelReasons: []Share{}, FailReasons: []Share{}}
 	rules, err := CommissionTx(ctx, tx, tenant)
 	if err != nil {
 		return out, err
@@ -392,6 +680,8 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		id                  uuid.UUID
 		holder, answeredBy  *uuid.UUID
 		state, zone, source string
+		reason, delivery    string
+		tries               []byte
 		created             time.Time
 		answered, delivered *time.Time
 		total, fee          int64
@@ -399,11 +689,17 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		rider               *uuid.UUID
 		basket              []byte
 	}
+	// An order's tries are the deliveries riders took and did not give
+	// back, the first first.
 	rows, err := tx.Query(ctx, `SELECT d.order_id, d.holder, d.answered_by, d.state, COALESCE(o.zone, ''), COALESCE(o.source, ''), d.created_at, d.answered_at,
-			dl.delivered_at, o.total_kobo, COALESCE(dl.fee_kobo, 0), (o.paid_at IS NOT NULL OR dl.paid_how IS NOT NULL), dl.rider_id, o.basket
+			dl.delivered_at, o.total_kobo, COALESCE(dl.fee_kobo, 0), (o.paid_at IS NOT NULL OR dl.paid_how IS NOT NULL), dl.rider_id, o.basket,
+			d.reason, d.delivery, tr.tries
 		FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id AND o.tenant_id = d.tenant_id
 		LEFT JOIN LATERAL (SELECT x.delivered_at, x.fee_kobo, x.paid_how, x.rider_id FROM deliveries x
 			WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status = 'delivered' ORDER BY x.delivered_at DESC LIMIT 1) dl ON true
+		LEFT JOIN LATERAL (SELECT json_agg(json_build_object('rider', x.rider_id, 'status', x.status, 'reason', x.failed_reason) ORDER BY x.offered_at, x.id) AS tries
+			FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id
+			  AND x.status IN ('accepted', 'picked_up', 'arrived', 'delivered', 'failed')) tr ON true
 		WHERE d.tenant_id = $1 AND ((d.created_at >= $2 AND d.created_at < $3) OR (d.answered_at >= $2 AND d.answered_at < $3)
 			OR (dl.delivered_at >= $2 AND dl.delivered_at < $3))
 		ORDER BY d.created_at LIMIT $4`, tenant, from, to, profitMax+1)
@@ -412,7 +708,8 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (order, error) {
 		var o order
-		return o, r.Scan(&o.id, &o.holder, &o.answeredBy, &o.state, &o.zone, &o.source, &o.created, &o.answered, &o.delivered, &o.total, &o.fee, &o.paid, &o.rider, &o.basket)
+		return o, r.Scan(&o.id, &o.holder, &o.answeredBy, &o.state, &o.zone, &o.source, &o.created, &o.answered, &o.delivered, &o.total, &o.fee, &o.paid, &o.rider, &o.basket,
+			&o.reason, &o.delivery, &o.tries)
 	})
 	if err != nil {
 		return out, err
@@ -483,6 +780,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		}
 		return u.String()
 	}
+	cancelled, failed := tally{}, tally{}
 	for _, o := range orders {
 		var lines []profitLine
 		_ = json.Unmarshal(o.basket, &lines)
@@ -493,6 +791,33 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			row("source", o.source, o.source).Orders++
 			for _, id := range productsOf(lines) {
 				row("product", id.ID, id.Name).Orders++
+			}
+			// What became of it, by now: under the person who holds it, as
+			// Orders is, so a person's rates are of their own orders.
+			x := outcome{state: o.state, reason: o.reason, delivered: o.delivered != nil, closed: o.delivery == "closed"}
+			if len(o.tries) > 0 {
+				_ = json.Unmarshal(o.tries, &x.tries)
+			}
+			out.Total.Came.came(x)
+			row("person", person(o.holder), "").Came.came(x)
+			zone := row("state", o.zone, o.zone)
+			zone.Came.came(x)
+			row("source", o.source, o.source).Came.came(x)
+			for _, id := range productsOf(lines) {
+				row("product", id.ID, id.Name).Came.came(x)
+			}
+			for _, r := range x.riders() {
+				row("agent", r, "").Came.took(x, r)
+			}
+			if x.state == StateCancelled {
+				cancelled[x.reason]++
+			}
+			for _, a := range x.tries {
+				if a.Status == "failed" {
+					failed[a.Reason]++
+					zone.count(a.Reason)
+					row("agent", a.Rider, "").count(a.Reason)
+				}
 			}
 		}
 		if o.state == StateConfirmed && in(o.answered) {
@@ -559,16 +884,20 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		}
 		for _, s := range names {
 			if r := dims["source"][s.Word]; r != nil {
-				r.Name = s.Name
+				r.Name, r.Marketer = s.Name, s.Marketer
 			}
 		}
 	}
 
-	out.Total.made()
+	out.Total.finish()
+	out.CancelReasons, out.FailReasons = cancelled.shares(CancelReasons), failed.shares(FailReasons)
 	list := func(dim string) []Row {
 		rows := make([]Row, 0, len(dims[dim]))
 		for _, r := range dims[dim] {
-			r.made()
+			r.finish()
+			if len(r.fails) > 0 {
+				r.FailReasons = r.fails.shares(FailReasons)
+			}
 			rows = append(rows, *r)
 		}
 		sort.Slice(rows, func(i, j int) bool {
@@ -585,6 +914,14 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	out.Products, out.People, out.States, out.Agents, out.Sources = list("product"), list("person"), list("state"), list("agent"), list("source")
 	return out, nil
+}
+
+// count adds a failed delivery's reason to a row.
+func (r *Row) count(reason string) {
+	if r.fails == nil {
+		r.fails = tally{}
+	}
+	r.fails[reason]++
 }
 
 // productsOf is a basket's lines by product, a product on two lines once.

@@ -28260,7 +28260,7 @@ paths:
       tags:
       - E-commerce
       summary: What the desk made
-      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Without invoice.read the costs and what was made are zero and costs is false.
+      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -28287,7 +28287,7 @@ paths:
                     description: Whether costs and what was made are included.
                   profit:
                     type: object
-                    required: [from, to, total, products, people, states, agents, sources, no_cost]
+                    required: [from, to, total, products, people, states, agents, sources, no_cost, cancel_reasons, fail_reasons]
                     properties:
                       from:
                         type: string
@@ -28314,7 +28314,7 @@ paths:
                           $ref: '#/components/schemas/DeskProfitRow'
                       agents:
                         type: array
-                        description: By the rider who delivered. Orders and confirmed are not counted here.
+                        description: By the rider who delivered. Orders and confirmed are not counted here; came counts the orders that came in the period which the rider took.
                         items:
                           $ref: '#/components/schemas/DeskProfitRow'
                       sources:
@@ -28325,6 +28325,16 @@ paths:
                       no_cost:
                         type: integer
                         description: Delivered orders that took goods whose cost price stock does not know; their goods count as nothing.
+                      cancel_reasons:
+                        type: array
+                        description: Why the orders that came in the period were cancelled, the most given first. A person's reasons, and the desk's own (never_reached, unanswered, duplicate).
+                        items:
+                          $ref: '#/components/schemas/DeskReasonShare'
+                      fail_reasons:
+                        type: array
+                        description: Why deliveries of the orders that came in the period failed, as riders said, the most given first.
+                        items:
+                          $ref: '#/components/schemas/DeskReasonShare'
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/profit/mine:
@@ -61181,7 +61191,7 @@ components:
   schemas:
     DeskProfitFigures:
       type: object
-      required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo]
+      required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]
       properties:
         orders:
           type: integer
@@ -61220,9 +61230,86 @@ components:
           type: integer
           format: int64
           description: Sales less the rest.
+        came:
+          $ref: '#/components/schemas/DeskCame'
+        rates:
+          $ref: '#/components/schemas/DeskRates'
+        ads:
+          $ref: '#/components/schemas/DeskAdverts'
+    DeskCame:
+      type: object
+      description: Of the orders that came in the period, counted as they stand now. For a rider's row, the orders the rider took.
+      required: [answered, confirmed, delivered, sent_out, refused, failed]
+      properties:
+        answered:
+          type: integer
+          description: No longer waiting on the desk (confirmed or cancelled).
+        confirmed:
+          type: integer
+          description: Confirmed (for a rider, confirmed and taken by them).
+        delivered:
+          type: integer
+          description: Confirmed and delivered (for a rider, delivered by them).
+        sent_out:
+          type: integer
+          description: Taken by a rider and not given back.
+        refused:
+          type: integer
+          description: Of those sent out, refused at the door, or closed after a failed delivery (for a rider, their failure was the last).
+        failed:
+          type: integer
+          description: Deliveries of them that failed; an order may fail more than once.
+    DeskRates:
+      type: object
+      description: Shares from 0 to 1, of the counts in came. A rate whose count to divide by is nothing is left out.
+      properties:
+        confirmation:
+          type: number
+          description: Confirmed of answered.
+        delivery:
+          type: number
+          description: Delivered of confirmed.
+        success:
+          type: number
+          description: Delivered of every order that came.
+        refusal:
+          type: number
+          description: Refused of sent out.
+    DeskAdverts:
+      type: object
+      description: A row with something spent on it, for one with invoice.read. A figure whose count is nothing is left out.
+      required: [sales_per_naira_kobo, made_per_naira_kobo]
+      properties:
+        per_order_kobo:
+          type: integer
+          format: int64
+          description: Spent for each order that came in the period.
+        per_delivered_kobo:
+          type: integer
+          format: int64
+          description: Spent for each order delivered in the period.
+        sales_per_naira_kobo:
+          type: integer
+          format: int64
+          description: Sales of the orders delivered for each naira spent.
+        made_per_naira_kobo:
+          type: integer
+          format: int64
+          description: What was made for each naira spent; below nothing for a loss.
+    DeskReasonShare:
+      type: object
+      required: [reason, count, share]
+      properties:
+        reason:
+          type: string
+        count:
+          type: integer
+        share:
+          type: number
+          description: Of all the reasons in the list, from 0 to 1.
     DeskProfitRow:
       type: object
-      required: [key, name, orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo]
+      required: [key, name, orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]
       properties:
         key:
           type: string
@@ -61265,6 +61352,20 @@ components:
           type: integer
           format: int64
           description: Sales less the rest.
+        came:
+          $ref: '#/components/schemas/DeskCame'
+        rates:
+          $ref: '#/components/schemas/DeskRates'
+        ads:
+          $ref: '#/components/schemas/DeskAdverts'
+        marketer:
+          type: boolean
+          description: A source that is a person paid by what they bring.
+        fail_reasons:
+          type: array
+          description: A rider's or a state's row - why deliveries of the orders that came in the period failed.
+          items:
+            $ref: '#/components/schemas/DeskReasonShare'
     DaySales:
       type: object
       required: [day, label, kobo]
