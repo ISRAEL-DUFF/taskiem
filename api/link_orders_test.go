@@ -491,7 +491,7 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 		o["lines"].([]any)[0].(map[string]any)["priced_by"] != "catalogue" || o["lines"].([]any)[0].(map[string]any)["proposed_kobo"] != float64(4000000) {
 		t.Fatalf("changed by itself: %v", o)
 	}
-	if told := w.lastTo(t, sellerOn, before); len(told) != 1 || !strings.Contains(told[0].Text, "*Ada's Kitchen* ordered 5 bags Rice, ₦225,000. It proposed other prices, so it is sent back at yours for them to accept, as you set for them.") ||
+	if told := w.lastTo(t, sellerOn, before); len(told) != 1 || !strings.Contains(told[0].Text, "*Ada's Kitchen* ordered 5 bags rice, ₦225,000. It proposed other prices, so it is sent back at yours for them to accept, as you set for them.") ||
 		len(told[0].Buttons) != 0 {
 		t.Errorf("the seller told: %+v", told)
 	}

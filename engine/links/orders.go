@@ -170,13 +170,34 @@ func linkPrices(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) (map[str
 	if err != nil || !ok {
 		return nil, err
 	}
+	// A size's minimum is its product's, its sizes counted together
+	// (together): priceLine holds each line to it.
+	products := map[string]int{}
+	for _, it := range items {
+		products[it.ItemID] = it.MinQuantity
+	}
 	out := map[string]PriceItem{}
 	for id, it := range Flat(items) {
 		if it.PriceKobo > 0 {
+			if it.VariantOf != "" {
+				it.MinQuantity = products[it.VariantOf]
+			}
 			out[id] = it
 		}
 	}
 	return out, nil
+}
+
+// asSellersItem gives a line that is one of the seller's own items the
+// seller's name and unit for it: what the seller reads on the order, its
+// invoice and its delivery, whatever the buyer calls the item and counts
+// it in. The buyer's own order keeps the buyer's words.
+func asSellersItem(l *OrderLine, name, unit string) bool {
+	if strings.TrimSpace(name) == "" || l.Item == name && l.Unit == unit {
+		return false
+	}
+	l.Item, l.Unit = name, unit
+	return true
 }
 
 // together is how many of each listed product an order's lines take, its
@@ -226,6 +247,12 @@ func repriceTogether(lines []OrderLine, list map[string]PriceItem) bool {
 // link's list first, else the catalogue's price; neither leaves it as it
 // was. It reports whether the line's price changed. qty is the order's
 // quantity of each product, its sizes together (together).
+//
+// The list prices a line only on the list's own terms, whichever way the
+// order came: the item available now, and at least its minimum. A line
+// of a listed item outside them is priced by no one here (not by the
+// catalogue either: the list is what the seller offers this buyer), so
+// the order waits for a person at the seller.
 func priceLine(l *OrderLine, list map[string]PriceItem, catalogue *int64, qty map[string]int64) bool {
 	if it, ok := list[l.ItemID]; ok && it.PriceKobo > 0 {
 		// The quantity's price: a quantity break once reached (phase 7),
@@ -233,6 +260,9 @@ func priceLine(l *OrderLine, list map[string]PriceItem, catalogue *int64, qty ma
 		n := l.Quantity
 		if qty[ProductOf(it)] > n {
 			n = qty[ProductOf(it)]
+		}
+		if !it.Available || l.Quantity < 1 || n < int64(it.MinQuantity) {
+			return false
 		}
 		p := PriceAt(it, n)
 		changed := l.PriceKobo != p || l.PricedBy != PricedByList
@@ -895,6 +925,12 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	}
 	qty := together(lines, list)
 	for i := range lines {
+		// The seller's item it is said to be, on the list: the seller reads
+		// its own name and unit for it, never the buyer's (one not on the
+		// list is named from the catalogue, MatchItemsTx).
+		if it, ok := list[lines[i].ItemID]; ok {
+			asSellersItem(&lines[i], it.Name, it.Unit)
+		}
 		if p.Offer {
 			// An offer (phase 7): the buyer's own prices stand, against the
 			// seller's for the same quantity.
@@ -908,6 +944,9 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 			}
 			continue
 		}
+		// Priced by the list, on the list's terms (priceLine); a line
+		// outside them has no price until the seller's side gives one, so
+		// the order is not accepted by itself (SellerPriced).
 		if lines[i].ItemID != "" {
 			lines[i].PriceKobo, lines[i].PricedBy = 0, ""
 			priceLine(&lines[i], list, nil, qty)
@@ -1912,12 +1951,31 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 	qty := together(o.Lines, list)
 	for i, l := range o.Lines {
 		if l.ItemID != "" {
-			// Linked by the buyer, or matched before: priced by the seller's
-			// side when it is not yet.
-			if l.PricedBy == "" && priceLine(&o.Lines[i], list, byID[l.ItemID].PriceKobo, qty) {
-				changed = true
+			// Linked by the buyer, or matched before: the seller's own item,
+			// under its name and in its unit, and priced by the seller's side
+			// when it is not yet. One that is no item of the seller's (not in
+			// its catalogue, nor on the list) is no longer said to be: it is
+			// matched by its name below, or by a person.
+			it, known := byID[l.ItemID]
+			_, listed := list[l.ItemID]
+			switch {
+			case known:
+				if asSellersItem(&o.Lines[i], it.Name, it.Unit) {
+					changed = true
+				}
+			case !listed:
+				o.Lines[i].ItemID, o.Lines[i].Matched = "", ""
+				if l.PricedBy != PricedByOffer {
+					o.Lines[i].PriceKobo, o.Lines[i].PricedBy = l.ProposedKobo, ""
+				}
+				l, changed = o.Lines[i], true
 			}
-			continue
+			if l.ItemID != "" {
+				if l.PricedBy == "" && priceLine(&o.Lines[i], list, it.PriceKobo, qty) {
+					changed = true
+				}
+				continue
+			}
 		}
 		it, how := SellerItem{}, ""
 		if id, ok := linked[nameKey(l.Item)]; ok && byID[id].ID != "" {
@@ -1929,6 +1987,7 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 			continue
 		}
 		o.Lines[i].ItemID, o.Lines[i].Matched = it.ID, how
+		asSellersItem(&o.Lines[i], it.Name, it.Unit)
 		if l.PricedBy == PricedByOffer {
 			// An offer keeps the buyer's price: the seller's is what it is
 			// against (phase 7).
@@ -1951,6 +2010,47 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 	}
 	o.TotalKobo = linesTotal(o.Lines)
 	return o, true, putLines(ctx, tx, o.ID, o.Lines)
+}
+
+// PricesStandTx reports whether a new order's prices are still the
+// seller's own, in the seller's scope: every line its list or its
+// catalogue priced is priced the same by them now. An order that waited
+// (over the buyer's credit limit) is accepted by itself only while they
+// stand: a price that moved, or an item no longer offered, is for a
+// person at the seller. A line the seller priced itself stands.
+func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem) (bool, error) {
+	o, err := GetOrderTx(ctx, tx, ref, true)
+	if err != nil {
+		return false, err
+	}
+	seller, err := sellerOf(ctx, tx, o.ID)
+	if err != nil {
+		return false, err
+	}
+	list, err := linkPrices(ctx, tx, seller, o.LinkID)
+	if err != nil {
+		return false, err
+	}
+	catalogue := map[string]*int64{}
+	for _, it := range items {
+		catalogue[it.ID] = it.PriceKobo
+	}
+	qty := together(o.Lines, list)
+	for _, l := range o.Lines {
+		switch l.PricedBy {
+		case PricedBySeller:
+		case PricedByList, PricedByCatalogue:
+			now := l
+			now.PriceKobo, now.PricedBy = 0, ""
+			priceLine(&now, list, catalogue[l.ItemID], qty)
+			if now.PricedBy == "" || now.PriceKobo != l.PriceKobo {
+				return false, nil
+			}
+		default:
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // SetLineItemTx says which of the seller's own items a line of a new
@@ -1976,7 +2076,11 @@ func SetLineItemTx(ctx context.Context, tx pgx.Tx, ref string, line int, it Sell
 		return o, err
 	}
 	l := &o.Lines[line]
+	// Remembered under the name the buyer wrote; the line itself then
+	// reads as the seller's item, in its unit.
+	key := nameKey(l.Item)
 	l.ItemID, l.Matched = it.ID, "linked"
+	asSellersItem(l, it.Name, it.Unit)
 	l.PriceKobo, l.PricedBy = 0, ""
 	priceLine(l, list, it.PriceKobo, together(o.Lines, list))
 	repriceTogether(o.Lines, list)
@@ -1987,7 +2091,7 @@ func SetLineItemTx(ctx context.Context, tx pgx.Tx, ref string, line int, it Sell
 	if _, err := tx.Exec(ctx, `INSERT INTO trade_item_links (tenant_id, link_id, name_key, item_id, item, updated_by)
 		SELECT tenant_id, link_id, $2, $3, $4, $5 FROM link_orders WHERE order_id = $1
 		ON CONFLICT (tenant_id, link_id, name_key) DO UPDATE SET item_id = EXCLUDED.item_id, item = EXCLUDED.item, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-		o.ID, nameKey(l.Item), it.ID, name, by); err != nil {
+		o.ID, key, it.ID, name, by); err != nil {
 		return o, err
 	}
 	o.TotalKobo = linesTotal(o.Lines)
