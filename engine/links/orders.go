@@ -124,6 +124,12 @@ type OrderLine struct {
 	// itself.
 	ProposedKobo int64  `json:"proposed_kobo,omitempty"`
 	PricedBy     string `json:"priced_by,omitempty"`
+	// ShownKobo is the price the buyer was shown for a line it named no
+	// price for (ProposedKobo 0): the seller's price for it in the buyer's
+	// own copy of the seller's prices when it sent the order. It is what
+	// such a line asks for, kept as the order arrives and never changed
+	// after; 0 when the buyer was shown none.
+	ShownKobo int64 `json:"shown_kobo,omitempty"`
 	// ListKobo is the seller's own price for the line when an offer was
 	// made (chat tools phase 7): what the offer is against ("was").
 	ListKobo int64 `json:"list_kobo,omitempty"`
@@ -175,8 +181,13 @@ func linkPrices(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) (map[str
 	if err != nil || !ok {
 		return nil, err
 	}
-	// A size's minimum is its product's, its sizes counted together
-	// (together): priceLine holds each line to it.
+	return priced(items), nil
+}
+
+// priced is a list's items by the item an order names (a product, or a
+// size of one), each with a price. A size's minimum is its product's,
+// its sizes counted together (together): priceLine holds each line to it.
+func priced(items []PriceItem) map[string]PriceItem {
 	products := map[string]int{}
 	for _, it := range items {
 		products[it.ItemID] = it.MinQuantity
@@ -188,6 +199,41 @@ func linkPrices(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) (map[str
 				it.MinQuantity = products[it.VariantOf]
 			}
 			out[id] = it
+		}
+	}
+	return out
+}
+
+// ShownPricesTx is the price of one of each line of a purchase order that the
+// linked supplier shows the business in scope now: the price in the
+// business's own copy of the supplier's prices (its shared list at the
+// link's prices, else its storefront; MirrorPricesTx), on the list's own
+// terms as the supplier's side prices an order when it arrives
+// (priceLine): the item available, at least its minimum, its quantity
+// price counting a product's sizes together. 0 is a line shown no price:
+// one that is no item of the supplier's, or outside those terms.
+//
+// It is what an order that names no price asks for (stock.Purchases.Shown).
+func ShownPricesTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, lines []stock.PurchaseLine) ([]int64, error) {
+	out := make([]int64, len(lines))
+	rows, err := tx.Query(ctx, `SELECT item_id, name, unit, category, description, price_kobo, min_quantity, available, breaks, sizes, photo
+		FROM supplier_prices WHERE tenant_id = $1 AND link_id = $2`, buyer, link)
+	if err != nil {
+		return nil, err
+	}
+	items, err := pgx.CollectRows(rows, scanSupplierPrice)
+	if err != nil {
+		return nil, err
+	}
+	list := priced(items)
+	want := make([]OrderLine, len(lines))
+	for i, l := range lines {
+		want[i] = OrderLine{ItemID: l.SellerItemID, Quantity: l.Quantity}
+	}
+	qty := together(want, list)
+	for i := range want {
+		if want[i].ItemID != "" && priceLine(&want[i], list, nil, qty) {
+			out[i] = want[i].PriceKobo
 		}
 	}
 	return out, nil
@@ -930,6 +976,12 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	lines := make([]OrderLine, len(p.Lines))
 	for i, l := range p.Lines {
 		lines[i] = OrderLine{Item: l.Item, Unit: l.Unit, Quantity: l.Quantity, PriceKobo: l.CostKobo, ProposedKobo: l.CostKobo}
+		// A line that names no price asks for the price the buyer was
+		// shown when it sent the order (stock.Purchases.SendTx), read here
+		// from the buyer's own order: nothing the seller does after moves it.
+		if l.CostKobo == 0 && !p.Offer {
+			lines[i].ShownKobo = l.ShownKobo
+		}
 		if l.SellerItemID != "" {
 			lines[i].ItemID, lines[i].Matched = l.SellerItemID, "linked"
 		}
@@ -1102,19 +1154,28 @@ func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by 
 // ProposedByBuyer reports whether every line the seller's side priced
 // (its list, its catalogue, the seller itself) is at the price the buyer
 // proposed. A line at the buyer's own price (its proposal, its offer) is
-// what the buyer proposed. So is a line the buyer named no price for,
-// at the seller's list or catalogue price: that is the price the buyer is
-// shown, and an order with no price asks for it.
+// what the buyer proposed. A line the buyer named no price for asks for
+// the price it was shown when it sent the order (ShownKobo), and only
+// that: the seller's price for it now, where it differs (the list or an
+// item's price changed since, a price for this link alone, another item
+// said for the line), is the seller's, and so is any price for a line
+// the buyer was shown none for.
 func ProposedByBuyer(lines []OrderLine) bool {
 	for _, l := range lines {
-		if l.ProposedKobo == 0 && (l.PricedBy == PricedByList || l.PricedBy == PricedByCatalogue) {
-			continue
-		}
-		if l.PricedBy != "" && l.PricedBy != PricedByOffer && l.PriceKobo != l.ProposedKobo {
+		if l.PricedBy != "" && l.PricedBy != PricedByOffer && l.PriceKobo != asked(l) {
 			return false
 		}
 	}
 	return true
+}
+
+// asked is the price of one a line asks for: the buyer's own, else the
+// one it was shown; 0 is none.
+func asked(l OrderLine) int64 {
+	if l.ProposedKobo != 0 {
+		return l.ProposedKobo
+	}
+	return l.ShownKobo
 }
 
 // putChange writes the seller's change on an order: lines, by the
@@ -1124,7 +1185,7 @@ func putChange(ctx context.Context, tx pgx.Tx, o Order, lines []OrderLine, in St
 	change := make([]OrderLine, len(o.Lines))
 	for i, l := range o.Lines {
 		change[i] = OrderLine{Item: l.Item, Unit: l.Unit, Quantity: lines[i].Quantity, PriceKobo: lines[i].PriceKobo, ItemID: l.ItemID, Matched: l.Matched,
-			ProposedKobo: l.ProposedKobo, PricedBy: PricedBySeller}
+			ProposedKobo: l.ProposedKobo, ShownKobo: l.ShownKobo, PricedBy: PricedBySeller}
 	}
 	// The seller's counter (phase 7): its prices against its own list.
 	for i := range change {

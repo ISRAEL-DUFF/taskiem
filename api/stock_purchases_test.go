@@ -12,6 +12,7 @@ import (
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -28,7 +29,7 @@ func withPurchases(w *world) *stock.Purchases {
 		w.srv.Messages = &sender.Queue{Vault: w.env.Vault, HashKey: hash}
 	}
 	w.srv.Purchases = &stock.Purchases{Pool: w.env.DB.App, Vault: w.env.Vault, Book: w.srv.Reach, Chat: []string{"whatsapp"}, Messages: w.srv.Messages,
-		PageBase: "https://forms.test", Stock: w.srv.Stock}
+		PageBase: "https://forms.test", Stock: w.srv.Stock, Shown: links.ShownPricesTx}
 	return w.srv.Purchases
 }
 

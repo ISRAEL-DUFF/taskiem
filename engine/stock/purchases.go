@@ -100,6 +100,10 @@ type Purchases struct {
 	PageBase string
 	// Stock reads the items for drafting.
 	Stock *Stock
+	// Shown is the price of one of each line that a linked supplier shows
+	// the business now (its copy of the supplier's prices; links.ShownPricesTx),
+	// 0 for a line it shows none for. nil shows none for any line.
+	Shown func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]int64, error)
 	Now   func() time.Time
 }
 
@@ -1055,6 +1059,11 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 			return x, fmt.Errorf("%w: your link with %s has ended and Taskiem has no number for them; add one to send %s", ErrPurchase, x.Supplier, x.Reference)
 		}
 	}
+	if link != nil {
+		if err := p.keepShownTx(ctx, tx, tenant, *link, x.Lines); err != nil {
+			return x, err
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'sent', approved_by = $3, sent_at = now(), link_id = $4, updated_at = now()
 		WHERE tenant_id = $1 AND id = $2`, tenant, id, approver, link); err != nil {
 		return x, err
@@ -1069,6 +1078,32 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 		}
 	}
 	return PurchaseTx(ctx, tx, tenant, id, false)
+}
+
+// keepShownTx keeps, on each line of an order to a linked supplier that
+// names no price, the supplier's price the business is shown for it as
+// the order is sent (PurchaseLine.ShownKobo): what the order asks for.
+// The supplier's side accepts the line at that price or puts its own to
+// the business as a change. lines take the prices too.
+func (p *Purchases) keepShownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) error {
+	if p == nil || p.Shown == nil {
+		return nil
+	}
+	shown, err := p.Shown(ctx, tx, tenant, link, lines)
+	if err != nil {
+		return err
+	}
+	for i := range lines {
+		l := &lines[i]
+		if l.CostKobo != 0 || i >= len(shown) || shown[i] < 1 {
+			continue
+		}
+		l.ShownKobo = shown[i]
+		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, l.ShownKobo); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // queueTx sends an order to its supplier: the chat outbox when they tapped

@@ -1009,7 +1009,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// Suppliers and purchase orders (stock K3): reached as riders are,
 	// their orders sent in chat with Confirm and Change.
 	if e.reach != nil {
-		e.purchases = &stock.Purchases{Pool: pool, Vault: vault, Book: e.reach, Chat: n.Chat, Stock: e.stock}
+		e.purchases = &stock.Purchases{Pool: pool, Vault: vault, Book: e.reach, Chat: n.Chat, Stock: e.stock, Shown: links.ShownPricesTx}
 		if e.messages != nil {
 			e.purchases.Messages = e.messages
 		}

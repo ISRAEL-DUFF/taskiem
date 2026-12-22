@@ -43,6 +43,10 @@ export interface TradeLine {
   matched?: "linked" | "name";
   /** The price the buyer proposed; never the order's price. */
   proposed_kobo?: number;
+  /** The price of ours the buyer was shown for a line it named no price
+   * for, when it sent the order: accepted at another, the accept is put
+   * to the buyer as our change. */
+  shown_kobo?: number;
   /** Whose price it is: the list shared with the buyer, our catalogue, or
    * ourselves (a change, an order we drafted); none is the buyer's
    * proposal, which we accept knowingly, and never by itself. */

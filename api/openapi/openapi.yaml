@@ -64412,6 +64412,9 @@ components:
         cost_kobo:
           type: integer
           description: The price of one
+        shown_kobo:
+          type: integer
+          description: On an order to a linked supplier, the supplier's price of one we were shown when we sent the order, for a line we named no price for; the supplier accepts the line at that price, or puts its own to us as a change. Absent when we named a price or were shown none
         received:
           type: integer
         delivered:
@@ -68906,6 +68909,10 @@ components:
           type: integer
           minimum: 0
           description: The price the buyer proposed; never the order's price
+        shown_kobo:
+          type: integer
+          minimum: 0
+          description: The price of ours the buyer was shown for a line it named no price for, when it sent the order; accepted at any other price, the accept is put to the buyer as our change
         priced_by:
           type: string
           enum: [list, catalogue, seller, offer]

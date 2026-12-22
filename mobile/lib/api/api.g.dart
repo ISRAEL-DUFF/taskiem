@@ -24123,7 +24123,7 @@ class DealStepLinesItem {
 /// One line of a purchase order, as the business sees it (what a business buys
 /// §5): its treatment, stock item and label are never sent to the supplier
 class PurchaseLine {
-  const PurchaseLine({required this.costKobo, this.delivered, required this.id, required this.item, required this.itemId, this.label, this.labelId, required this.position, required this.quantity, required this.received, this.sellerItemId, this.stockItemId, required this.treatment, this.unconfirmed, this.unit, required this.uses});
+  const PurchaseLine({required this.costKobo, this.delivered, required this.id, required this.item, required this.itemId, this.label, this.labelId, required this.position, required this.quantity, required this.received, this.sellerItemId, this.shownKobo, this.stockItemId, required this.treatment, this.unconfirmed, this.unit, required this.uses});
 
   /// The price of one
   final int costKobo;
@@ -24145,6 +24145,11 @@ class PurchaseLine {
   final int received;
   /// The linked supplier's own item
   final String? sellerItemId;
+  /// On an order to a linked supplier, the supplier's price of one we were
+  /// shown when we sent the order, for a line we named no price for; the
+  /// supplier accepts the line at that price, or puts its own to us as a
+  /// change. Absent when we named a price or were shown none
+  final int? shownKobo;
   /// For a stock line, the stock item it goes into
   final String? stockItemId;
   /// What happens when it arrives: nothing beyond the receipt (record); its
@@ -24171,6 +24176,7 @@ class PurchaseLine {
         quantity: (j['quantity'] as num).toInt(),
         received: (j['received'] as num).toInt(),
         sellerItemId: j['seller_item_id'] == null ? null : j['seller_item_id'] as String,
+        shownKobo: j['shown_kobo'] == null ? null : (j['shown_kobo'] as num).toInt(),
         stockItemId: j['stock_item_id'] == null ? null : j['stock_item_id'] as String,
         treatment: j['treatment'] as String,
         unconfirmed: j['unconfirmed'] == null ? null : j['unconfirmed'] as bool,
@@ -24190,6 +24196,7 @@ class PurchaseLine {
         'quantity': quantity,
         'received': received,
         'seller_item_id': ?sellerItemId,
+        'shown_kobo': ?shownKobo,
         'stock_item_id': ?stockItemId,
         'treatment': treatment,
         'unconfirmed': ?unconfirmed,
