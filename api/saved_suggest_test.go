@@ -111,9 +111,12 @@ func TestSavedSuggestions(t *testing.T) {
 		strings.Join(partNames(g), " ") != "adeyemi-gtb/GTB ade-opay/Access" {
 		t.Fatalf("grouped: %v %v", g, partNames(g))
 	}
-	// Every old name still pays: @adeyemi its main account, @ade-opay its
-	// own (phase 4 review, bug 1).
-	if pay := owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "@adeyemi", "amount_kobo": 100000, "purpose": "other"})["payment"].(map[string]any); pay["account"] != "••6789" {
+	// Every old name still pays: @adeyemi asks which of its two accounts,
+	// and pays the one named; @ade-opay its own (phase 4 review, bug 1).
+	if e := owner.must(409, "POST", "/v1/payments", map[string]any{"payee": "@adeyemi", "amount_kobo": 100000, "purpose": "other"}); e["code"] != "which_account" {
+		t.Fatalf("two accounts, none said: %v", e)
+	}
+	if pay := owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "@adeyemi", "payee_words": "@adeyemi gtb", "amount_kobo": 100000, "purpose": "other"})["payment"].(map[string]any); pay["account"] != "••6789" {
 		t.Fatalf("paid by the old name: %v", pay)
 	}
 	if pay := owner.must(201, "POST", "/v1/payments", map[string]any{"payee": "@ade-opay", "amount_kobo": 100000, "purpose": "other"})["payment"].(map[string]any); pay["account"] != "••2222" {

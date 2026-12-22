@@ -499,17 +499,15 @@ func personAsPlace(x savedRow) savedRow {
 	return x
 }
 
-// askSmartPart asks which part, as a numbered list: "1. GTB ••6789
-// (main)", answered "2", "opay" or "5485".
+// askSmartPart asks which part, as a numbered list: "1. GTB ••6789",
+// answered "2", "opay" or "5485".
 func (s *Server) askSmartPart(ctx context.Context, c *chat, f savedFound, which errSmartWhich, pick chatSavedPick) error {
 	sp := &chatSmartPick{Pick: pick, Mine: f.mine, Name: which.name}
 	lines := make([]string, 0, len(which.rows))
 	for i, p := range which.rows {
-		line := strconv.Itoa(i+1) + ". " + p.view.Label + ": " + p.chatHint()
-		if p.view.Main {
-			line += " " + c.t("wa.smart.main")
-		}
-		lines = append(lines, line)
+		// No "(main)": two that fit are always asked about, so none is
+		// the one taken by default.
+		lines = append(lines, strconv.Itoa(i+1)+". "+p.view.Label+": "+p.chatHint())
 		str := func(k string) string { v, _ := p.details[k].(string); return v }
 		d := str("last4")
 		if d == "" {
@@ -609,24 +607,12 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 // smartPicked counts a part chosen that is not the main one of its kind;
 // the second time, making it the main one is offered, once, after the
 // command (smartMainOffer).
-func (s *Server) smartPicked(ctx context.Context, c *chat, o savedOwner, smart, part savedRow) error {
-	return s.savedTx(ctx, o, func(tx pgx.Tx) error {
-		var picks int
-		var label string
-		err := tx.QueryRow(ctx, `UPDATE saved_parts SET picks = picks + 1 WHERE smart_id = $1 AND part_id = $2 AND NOT main AND NOT offered
-			RETURNING picks, label`, smart.ID, part.ID).Scan(&picks, &label)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && picks < 2 {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE saved_parts SET offered = true WHERE smart_id = $1 AND part_id = $2`, smart.ID, part.ID); err != nil {
-			return err
-		}
-		c.mainOffer = &smartMainOffer{Smart: smart.ID, Part: part.ID, Name: smart.Name, Label: label, Mine: o.mine(), Kind: part.Kind}
-		return nil
-	})
+func (s *Server) smartPicked(context.Context, *chat, savedOwner, savedRow, savedRow) error {
+	// No longer offered: a part made main is never taken in silence (two
+	// that fit are always asked about, the founder, 21 December 2026), so
+	// making one main would change nothing a person notices. An offer
+	// already sent still answers (waSmartMainReply).
+	return nil
 }
 
 // smartMainOffer is making a part the main one of its kind, offered once
