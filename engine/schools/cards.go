@@ -17,9 +17,11 @@ import (
 	_ "image/png"
 	"math/big"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -37,7 +39,7 @@ import (
 // replaces the one before, which keeps its code: checking that code says
 // it was replaced.
 //
-// Each card has a code of eight letters and digits (no 0, O, 1 or I),
+// Each card has a code of twelve letters and digits (no 0, O, 1 or I),
 // printed on it with a QR of the check page. The code is kept sealed under
 // the student; what the public check shows (the student, class, term and
 // average) is sealed under a key made from the code, so only someone
@@ -386,9 +388,19 @@ func (s *Schools) cardsOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c cl
 
 const codeLetters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
-// newCode is a card's code: eight of codeLetters.
+// CodeLength is a new card's code: twelve of codeLetters, 60 bits, so
+// trying codes finds nothing however many are tried. OldCodeLength is
+// what cards published before had (40 bits): such a code still finds its
+// card, but its check opens only with the student's name as well
+// (NameOnCard), which a family has and someone trying codes does not.
+const (
+	CodeLength    = 12
+	OldCodeLength = 8
+)
+
+// newCode is a card's code: CodeLength of codeLetters.
 func newCode() string {
-	b := make([]byte, 8)
+	b := make([]byte, CodeLength)
 	for i := range b {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(codeLetters))))
 		b[i] = codeLetters[n.Int64()]
@@ -396,8 +408,9 @@ func newCode() string {
 	return string(b)
 }
 
-// CardCode reads a code as typed ("7kq4-29xm", "7KQ4 29XM"): its eight
-// letters and digits, upper case; ok is false when it can't be one.
+// CardCode reads a code as typed ("7kq4-29xm-3hpa", "7KQ4 29XM 3HPA"):
+// its twelve letters and digits (eight on an older card), upper case; ok
+// is false when it can't be one.
 func CardCode(typed string) (string, bool) {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(typed) {
@@ -410,15 +423,40 @@ func CardCode(typed string) (string, bool) {
 		}
 	}
 	c := b.String()
-	return c, len(c) == 8
+	return c, len(c) == CodeLength || len(c) == OldCodeLength
 }
 
-// ShowCode is a code as printed: "7KQ4 29XM".
+// ShowCode is a code as printed, in fours: "7KQ4 29XM 3HPA".
 func ShowCode(code string) string {
-	if len(code) != 8 {
+	if len(code) != CodeLength && len(code) != OldCodeLength {
 		return code
 	}
-	return code[:4] + " " + code[4:]
+	parts := make([]string, 0, 3)
+	for i := 0; i < len(code); i += 4 {
+		parts = append(parts, code[i:i+4])
+	}
+	return strings.Join(parts, " ")
+}
+
+// NameOnCard reports whether what someone typed names the student a card
+// is for: one of the student's names (the surname, say), or two or three
+// of them, in any letter case. Every word typed must be one of the
+// student's names, and more than three words is not a name, so a list of
+// likely names is not a try at each.
+func NameOnCard(student, typed string) bool {
+	words := func(s string) []string {
+		return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) })
+	}
+	names, got := words(student), words(typed)
+	if len(got) == 0 || len(got) > 3 {
+		return false
+	}
+	for _, g := range got {
+		if len([]rune(g)) < 2 || !slices.Contains(names, g) {
+			return false
+		}
+	}
+	return true
 }
 
 // CardKey is the key a card's code is hashed with (CardCodeHash), made

@@ -234,6 +234,11 @@ type Server struct {
 	// CardChecks limits report-card checks per client address; nil uses
 	// CardChecksPerIP.
 	CardChecks *formguard.Limiter
+	// CardMisses counts report-card checks that found nothing, across
+	// every form host; nil counts none.
+	CardMisses CardMisses
+	// cardWait waits out a slowed check (tests record it instead).
+	cardWait func(ctx context.Context, d time.Duration)
 	// Families reads a school family's page and takes what its forms
 	// send (family.go); nil: /s/<token> is a form status link only.
 	Families Families

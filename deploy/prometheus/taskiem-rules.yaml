@@ -737,6 +737,18 @@ groups:
     for: 0m
     labels:
       severity: ticket
+  - alert: TaskiemReportCardGuessing
+    annotations:
+      description: 'The form host is slowing report-card checks because too many found
+        nothing in the last hour (over 2,000 overall, or over 200 wrong names for
+        one school''s older codes): someone may be guessing at codes. Every check
+        waits two seconds while it lasts.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemreportcardguessing
+      summary: Report card checks are being slowed
+    expr: sum(increase(taskiem_report_card_checks_slowed_total[15m])) > 0
+    for: 0m
+    labels:
+      severity: ticket
   - alert: TaskiemPeopleStorageLarge
     annotations:
       description: 'People chats and groups are kept until the people delete them

@@ -273,11 +273,15 @@ As built in R6:
   new cards only for the students whose own result it changed (the
   class's averages beside each subject are not a reason); the card before
   keeps its code, and checking it says it was replaced and when.
-- The code is eight letters and digits without 0, O, 1 or I (32^8 codes),
+- The code is twelve letters and digits without 0, O, 1 or I (32^12
+  codes; cards published before 22 December 2026 have eight, and their
+  check asks for the student's surname as well, [report cards](../schools.md#report-cards)),
   kept sealed under the student, so erasing the student erases it. What
   the check shows is sealed under a key made from the code itself: the
   database alone can't tell whose card a code is. The check is limited to
-  thirty tries at once from one address, then one each six seconds.
+  thirty tries at once from one address, then one each six seconds, and
+  checks that find nothing are counted in the database, overall and for
+  each school, and slow every check past a ceiling.
 - The school's name, colour and logo come from its look; the address, the
   head teacher's name and title and a signature (PNG or JPEG, up to 300
   KB) from the set-up's Report cards section. A school with no logo gets

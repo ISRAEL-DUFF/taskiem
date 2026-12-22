@@ -1949,3 +1949,8 @@ user_signed_in.user_id
 member_mfa.member_until
 storefront_claims.addr_hash
 storefront_claims.phone_hash
+report_card_misses.hour
+report_card_misses.misses
+report_card_misses.tenant_id
+report_card_misses_all.hour
+report_card_misses_all.misses

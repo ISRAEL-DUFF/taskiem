@@ -173,6 +173,12 @@ var Alerts = []Alert{
 		Description: "The form host turned away submissions because a form went over its limit for every address together (500 an hour after a burst of 100): someone may be flooding it. The form now asks for a phone code first for an hour, and its business's owners are alerted.",
 		Expr:        `sum(increase(taskiem_form_limit_trips_total[15m])) > 0`,
 	},
+	{
+		Name: "TaskiemReportCardGuessing", Severity: "ticket", For: "0m",
+		Summary:     "Report card checks are being slowed",
+		Description: "The form host is slowing report-card checks because too many found nothing in the last hour (over 2,000 overall, or over 200 wrong names for one school's older codes): someone may be guessing at codes. Every check waits two seconds while it lasts.",
+		Expr:        `sum(increase(taskiem_report_card_checks_slowed_total[15m])) > 0`,
+	},
 	// Every pod measures the same tables (taskiem_people_storage_bytes is a
 	// gauge of the database, not of the pod): one figure a table, however
 	// many pods are scraped.

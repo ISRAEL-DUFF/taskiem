@@ -95,6 +95,7 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemLeaseExpiries` | ticket | Over 10 leases expired in 15 min | [runbook](#runbook-taskiemleaseexpiries) |
 | `TaskiemRetentionPurgeBehind` | ticket | A run past retention has waited over 6 h to be purged | [runbook](#runbook-taskiemretentionpurgebehind) |
 | `TaskiemFormUnderAttack` | ticket | A form went over its own submission limit | [runbook](#runbook-taskiemformunderattack) |
+| `TaskiemReportCardGuessing` | ticket | Report card checks are slowed: too many found nothing in an hour | [runbook](#runbook-taskiemreportcardguessing) |
 | `TaskiemPeopleStorageLarge` | ticket | People chats and groups take over 150 GiB, or grew over 8 GiB in a day | [runbook](#runbook-taskiempeoplestoragelarge) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
@@ -389,6 +390,15 @@ A form host turned away submissions because one form went over its own limit, ev
 1. Which form: the public host logs `form host: a form's hourly submission limit tripped` with the tenant and the form's endpoint; `SELECT tenant_id, id, public_id, guarded_since, guarded_until FROM form_endpoints WHERE guarded_until > now()` lists every form guarded now.
 2. A campaign the business expected (a launch, a school's admission day): nothing to do; the guard lapses an hour after the last trip.
 3. A flood: the per-address limit and the phone code hold it; if it keeps on, or the form is abusive, suspend the form from the [operator console](operator-console.md).
+
+
+### Runbook: TaskiemReportCardGuessing
+
+A form host is slowing report-card checks (`taskiem_report_card_checks_slowed_total`; [report cards](schools.md#report-cards)). Checks that find nothing are counted by the hour in the database, overall (`report_card_misses_all`) and for each school (`report_card_misses`, a wrong name given with an older eight-character code). Past 2,000 an hour overall, or 200 for one school, every check waits two seconds, for that school's cards or for all, until the count of the last hour falls back.
+
+1. How many, and whose: `SELECT hour, misses FROM report_card_misses_all ORDER BY hour DESC LIMIT 6` and `SELECT tenant_id, hour, misses FROM report_card_misses WHERE hour > now() - interval '3 hours' ORDER BY misses DESC LIMIT 10`. The form host logs `report card checks are slowed` with the school when it is one school's.
+2. A school that has just sent out a term's cards with a misprinted code or a wrong address on its QR: tell the school; the count falls by itself.
+3. Guessing: a new code is one of 32^12 and an older one needs the student's name as well, so nothing is found by trying. Each address is also limited by the form host. If it goes on, block the addresses at the load balancer.
 
 ### Runbook: TaskiemPeopleStorageLarge
 
