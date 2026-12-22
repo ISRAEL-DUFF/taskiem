@@ -1293,18 +1293,17 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .funnel-h { font-size: 14px; margin: 0 0 8px; }
 .funnel-note { margin: 8px 0 0; }
 .funnel-by { margin: 0 0 12px; }
-.funnel-steps { display: grid; gap: 6px; margin: 0; }
-.funnel-step { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
+.funnel-steps { display: grid; gap: 6px; margin: 0; max-width: 640px; }
+.funnel-step { display: grid; grid-template-columns: 76px minmax(0, 1fr) 104px; align-items: center; gap: 8px; min-width: 0; }
 .funnel-step dt { font-size: 13px; color: var(--muted); }
 .funnel-step dd { margin: 0; }
-.funnel-bar { height: 8px; border-radius: 999px; background: var(--code-bg); overflow: hidden; }
+.funnel-bar { height: 8px; border-radius: 999px; background: var(--border-strong); overflow: hidden; }
 .funnel-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-.funnel-figure { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; min-width: 64px; }
+.funnel-figure { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .funnel-share { font-weight: 400; color: var(--muted); }
 .funnel-over { display: block; margin-top: 4px; }
 @media (max-width: 480px) {
-  .funnel-step { grid-template-columns: 68px minmax(0, 1fr) auto; gap: 6px; }
-  .funnel-figure { min-width: 56px; }
+  .funnel-step { grid-template-columns: 68px minmax(0, 1fr) 96px; gap: 6px; }
 }
 .profit-rule { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; display: grid; gap: 8px; min-width: 0; }
 .profit-rule legend { font-weight: 600; padding: 0 4px; }

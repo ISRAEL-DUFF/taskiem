@@ -452,14 +452,15 @@ export function repeatWords(f: ProfitFigures): string {
 }
 
 /** The steps of a funnel, each a name, a count, its share and what of, and how wide its bar is (of the widest, 0 to 100). */
-export function funnelSteps(s: FunnelStep): { name: string; count: number; share: string; of: string; width: number }[] {
+export function funnelSteps(s: FunnelStep): { name: string; count: number; figure: string; share: string; of: string; width: number }[] {
   const top = Math.max(s.visits, s.orders, 1);
   const width = (n: number) => (n > 0 ? Math.max(2, Math.round((n / top) * 100)) : 0);
+  const step = (name: string, count: number, share: string, of: string) => ({ name, count, figure: count.toLocaleString("en-NG"), share, of, width: width(count) });
   return [
-    { name: "Visits", count: s.visits, share: "", of: "", width: width(s.visits) },
-    { name: "Ordered", count: s.orders, share: s.over ? "—" : pct(s.rates.ordered), of: "of visits", width: width(s.orders) },
-    { name: "Confirmed", count: s.confirmed, share: pct(s.rates.confirmation), of: "of those answered", width: width(s.confirmed) },
-    { name: "Delivered", count: s.delivered, share: pct(s.rates.success), of: "of orders", width: width(s.delivered) },
+    step("Visits", s.visits, "", ""),
+    step("Ordered", s.orders, s.over ? "—" : pct(s.rates.ordered), "of visits"),
+    step("Confirmed", s.confirmed, pct(s.rates.confirmation), "of those answered"),
+    step("Delivered", s.delivered, pct(s.rates.success), "of orders"),
   ];
 }
 
@@ -467,7 +468,7 @@ export function funnelSteps(s: FunnelStep): { name: string; count: number; share
 export function funnelWords(s: FunnelStep): string {
   return funnelSteps(s)
     .map((x, i) => {
-      const n = i === 0 ? many(x.count, "visit") : `${x.count} ${x.name.toLowerCase()}`;
+      const n = i === 0 ? `${x.figure} ${x.count === 1 ? "visit" : "visits"}` : `${x.figure} ${x.name.toLowerCase()}`;
       return x.share && x.share !== "—" ? `${n} (${x.share} ${x.of})` : n;
     })
     .join(", ");
@@ -501,4 +502,9 @@ export function countedFromWords(f: Funnel, periodFrom: string): string {
     return `Visits are counted from ${day}, the day this was turned on, so these figures start that day.`;
   }
   return "";
+}
+
+/** A row's share at its side: "12% ordered"; "—" with none to give. */
+export function orderedSide(s: FunnelStep): string {
+  return s.over || s.rates.ordered === undefined ? "—" : `${pct(s.rates.ordered)} ordered`;
 }

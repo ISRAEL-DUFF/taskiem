@@ -414,6 +414,7 @@ describe("the desk's figures say it plainly", () => {
       p.funnelWords(step),
       p.overWords({ ...step, over: true }),
       p.funnelFormName(step),
+      p.orderedSide(step),
       p.funnelSourceName({ ...step, key: "~" }),
       p.countedFromWords({ from: "2026-12-20T00:00:00+01:00", to: "2026-12-22T00:00:00+01:00", began: "2026-12-20", total: { ...step, visits: 0, orders: 0 }, forms: [], sources: [] }, "2026-12-16"),
     ];

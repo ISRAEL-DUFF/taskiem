@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLines, countedFromWords, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { adLines, countedFromWords, orderedSide, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -208,11 +208,13 @@ describe("from visit to delivered", () => {
 
   it("draws four steps against the visits", () => {
     expect(funnelSteps(s)).toEqual([
-      { name: "Visits", count: 120, share: "", of: "", width: 100 },
-      { name: "Ordered", count: 14, share: "12%", of: "of visits", width: 12 },
-      { name: "Confirmed", count: 9, share: "75%", of: "of those answered", width: 8 },
-      { name: "Delivered", count: 6, share: "43%", of: "of orders", width: 5 },
+      { name: "Visits", count: 120, figure: "120", share: "", of: "", width: 100 },
+      { name: "Ordered", count: 14, figure: "14", share: "12%", of: "of visits", width: 12 },
+      { name: "Confirmed", count: 9, figure: "9", share: "75%", of: "of those answered", width: 8 },
+      { name: "Delivered", count: 6, figure: "6", share: "43%", of: "of orders", width: 5 },
     ]);
+    expect(orderedSide(s)).toBe("12% ordered");
+    expect(funnelWords(step({ visits: 3356, orders: 412, rates: { ordered: 412 / 3356 } }))).toBe("3,356 visits, 412 ordered (12% of visits), 0 confirmed, 0 delivered");
     expect(funnelWords(s)).toBe("120 visits, 14 ordered (12% of visits), 9 confirmed (75% of those answered), 6 delivered (43% of orders)");
   });
 
@@ -225,6 +227,8 @@ describe("from visit to delivered", () => {
     expect(overWords(over)).toBe("More orders than visits counted, so there is no share of visits.");
     expect(overWords(step({ orders: 1, over: true }))).toBe("Orders came with no visit counted, so there is no share of visits.");
     expect(overWords(s)).toBe("");
+    expect(orderedSide(over)).toBe("—");
+    expect(orderedSide(step({}))).toBe("—");
   });
 
   it("an empty step has no bars and no shares, never 0%", () => {

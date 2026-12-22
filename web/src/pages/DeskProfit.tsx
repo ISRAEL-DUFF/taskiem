@@ -14,7 +14,6 @@ import {
   moneyLines,
   moneyWords,
   nothingIn,
-  pct,
   rateTiles,
   rateWords,
   reasonRows,
@@ -34,6 +33,7 @@ import {
   funnelSourceName,
   funnelSteps,
   funnelWords,
+  orderedSide,
   overWords,
   type CommissionRule,
   type DeskSource,
@@ -219,7 +219,7 @@ function VisitFunnel({ funnel, periodFrom }: { funnel: Funnel; periodFrom: strin
                   letter={by === "sources" ? title.charAt(0).toUpperCase() : undefined}
                   title={title}
                   testid={by === "forms" ? "funnel-form" : "funnel-source"}
-                  side={<span className="profit-side">{s.over ? "—" : pct(s.rates.ordered)}</span>}
+                  side={<span className="profit-side">{orderedSide(s)}</span>}
                   sub={
                     <>
                       {by === "forms" && s.label && <span className="sub">{s.label}</span>}
@@ -252,7 +252,7 @@ function FunnelBars({ step, label, testid }: { step: FunnelStep; label?: string;
               <span style={{ width: `${x.width}%` }} />
             </dd>
             <dd className="funnel-figure">
-              {x.count}
+              {x.figure}
               {x.share && <span className="funnel-share"> · {x.share}</span>}
             </dd>
           </div>
