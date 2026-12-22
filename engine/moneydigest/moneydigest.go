@@ -8,6 +8,11 @@
 //     the Money page. A day with no movement, no invoice paid and no leak
 //     opened sends nothing, unless bills from linked suppliers are due
 //     (business links §10): then the summary goes, with the bills due.
+//     A business with E-commerce on gets it at 07:00 instead, with the
+//     morning briefing at its top (docs/spec/ecommerce.md §10.3; on a
+//     Monday the weekly report): its owners, desk managers and sales
+//     people each get the lines theirs to see, so the summary goes to
+//     them too, even on a day the money was quiet.
 //   - on the 1st of the month from 09:00 Lagos (or on the 2nd or 3rd, when
 //     the scheduler was down), last month's summary by email, with a link
 //     to the Money page's exports. Only when email is set up.
@@ -63,8 +68,11 @@ const (
 
 // When summaries go out, Lagos time.
 const (
-	DailyHour   = 8
-	MonthlyHour = 9
+	DailyHour = 8
+	// BriefingHour is when a business with E-commerce on gets it, with
+	// the morning briefing.
+	BriefingHour = 7
+	MonthlyHour  = 9
 	// MonthlyDays is how many days into the month last month's email may
 	// still go out, when the scheduler was down on the 1st.
 	MonthlyDays = 3
@@ -147,7 +155,7 @@ func (d *Digester) Tick(ctx context.Context) (Report, error) {
 	now := d.now().In(moneyreport.Lagos)
 	today, _ := moneyreport.Day(now)
 	var day, month *time.Time
-	if now.Hour() >= DailyHour && len(d.Channels) > 0 {
+	if now.Hour() >= BriefingHour && len(d.Channels) > 0 {
 		y := today.AddDate(0, 0, -1)
 		day = &y
 	}
@@ -167,6 +175,17 @@ func (d *Digester) Tick(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	// And those that sell with the order desk, which have a briefing to
+	// send though no money moved through Taskiem.
+	ecom, err := Ecommerce(ctx, d.Pool)
+	if err != nil {
+		return r, err
+	}
+	for t := range ecom {
+		if !slices.Contains(tenants, t) {
+			tenants = append(tenants, t)
+		}
+	}
 	// Only businesses that use Money (docs/spec/business-areas.md).
 	if tenants, err = areas.Only(ctx, d.Pool, tenants, areas.Money); err != nil {
 		return r, err
@@ -174,8 +193,9 @@ func (d *Digester) Tick(ctx context.Context) (Report, error) {
 	// One business's failure is logged and tried again at the next look;
 	// it never holds up the others.
 	for _, t := range tenants {
-		if day != nil {
-			if sent, err := d.daily(ctx, t, *day); err != nil && ctx.Err() == nil {
+		// Before 08:00 only those with the briefing.
+		if day != nil && (ecom[t] || now.Hour() >= DailyHour) {
+			if sent, err := d.daily(ctx, t, *day, ecom[t]); err != nil && ctx.Err() == nil {
 				d.log().Warn("money digests: daily", "tenant", t, "err", err)
 			} else if sent {
 				r.Daily++
@@ -193,6 +213,20 @@ func (d *Digester) Tick(ctx context.Context) (Report, error) {
 		}
 	}
 	return r, nil
+}
+
+// Ecommerce are the businesses with the E-commerce area on.
+func Ecommerce(ctx context.Context, pool *pgxpool.Pool) (map[uuid.UUID]bool, error) {
+	rows, err := pool.Query(ctx, `SELECT tenant_id FROM taskiem_area_rows($1) WHERE enabled`, string(areas.Ecommerce))
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	out := make(map[uuid.UUID]bool, len(list))
+	for _, t := range list {
+		out[t] = true
+	}
+	return out, err
 }
 
 // BillsDue reports whether the business has bills from linked suppliers
@@ -255,6 +289,56 @@ func readers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, err
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
+// holding are the tenant's active members who hold one of perms: a
+// built-in role holding it, or a role of the business's own whose
+// permissions say so.
+func holding(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, perms ...string) ([]uuid.UUID, error) {
+	var roles []string
+	for _, p := range perms {
+		roles = append(roles, access.Holding(p)...)
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ms.user_id FROM memberships ms JOIN users u ON u.id = ms.user_id
+		WHERE ms.tenant_id = $1 AND u.status = 'active'
+		  AND CASE WHEN ms.role = ANY ($2) THEN ms.role = ANY ($3)
+		      ELSE EXISTS (SELECT 1 FROM roles r WHERE r.tenant_id = ms.tenant_id AND r.name = ms.role AND r.permissions && $4::text[]) END
+		ORDER BY ms.user_id`, tenant, access.BuiltinNames(), roles, perms)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// TurnedOff says the person turned the daily summary off on chat
+// (Settings > Notifications, the money group): then the briefing does not
+// go to them either.
+func TurnedOff(ctx context.Context, tx pgx.Tx, user uuid.UUID) (bool, error) {
+	var off bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notification_settings WHERE user_id = $1 AND kind = $2 AND NOT chat)`, user, notices.GroupMoney).Scan(&off)
+	return off, err
+}
+
+// BriefingRecipients are who get a business's morning briefing
+// (E-commerce on): its active members who manage or work the order desk,
+// but those who turned the daily summary off. What each sees of it is
+// decided when it is sent.
+func BriefingRecipients(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
+	us, err := holding(ctx, tx, tenant, access.DeskManage, access.DeskWork)
+	if err != nil {
+		return nil, err
+	}
+	out := us[:0]
+	for _, u := range us {
+		off, err := TurnedOff(ctx, tx, u)
+		if err != nil {
+			return nil, err
+		}
+		if !off {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
 // Readers are the tenant's active members who may read invoices: those
 // who see leaks on Money (the Taskiem chat's leak cards).
 func Readers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
@@ -285,8 +369,9 @@ func Gets(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, kind string) (
 	return slices.Contains(us, user), err
 }
 
-// daily queues yesterday's summary to each recipient with a linked chat.
-func (d *Digester) daily(ctx context.Context, tenant uuid.UUID, day time.Time) (bool, error) {
+// daily queues yesterday's summary to each recipient with a linked chat;
+// with the briefing (ecom), to those who get it too, quiet day or not.
+func (d *Digester) daily(ctx context.Context, tenant uuid.UUID, day time.Time, ecom bool) (bool, error) {
 	sent := false
 	err := db.InTenantTx(ctx, d.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		name, err := activeName(ctx, tx, tenant)
@@ -300,7 +385,7 @@ func (d *Digester) daily(ctx context.Context, tenant uuid.UUID, day time.Time) (
 		if err != nil {
 			return err
 		}
-		if Quiet(s) {
+		if Quiet(s) && !ecom {
 			// Bills due are worth a summary on a quiet day: a business
 			// that only buys through links has nothing else to say.
 			due, err := BillsDue(ctx, tx, tenant)
@@ -315,6 +400,17 @@ func (d *Digester) daily(ctx context.Context, tenant uuid.UUID, day time.Time) (
 		us, err := Recipients(ctx, tx, tenant, Daily)
 		if err != nil {
 			return err
+		}
+		if ecom {
+			more, err := BriefingRecipients(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			for _, u := range more {
+				if !slices.Contains(us, u) {
+					us = append(us, u)
+				}
+			}
 		}
 		// Each person once, on the first channel they linked: WhatsApp
 		// before Telegram.
