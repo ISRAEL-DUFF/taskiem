@@ -816,8 +816,27 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 			return t, nil, err
 		}
 	case Cant:
-		if already("declined") {
+		if already("declined", "released") {
 			return t, nil, nil
+		}
+		if x.Status == "accepted" && !inner && x.LinkOrderID == nil && !opt.own() {
+			// A rider who took it and can't after all, before the pickup:
+			// released by them, the business told, on to the next rider.
+			if err := d.riderReleaseTx(ctx, tx, tenant, x, ord); err != nil {
+				return t, nil, err
+			}
+			// Not Cant: the business is told here, and next's "did not
+			// take" is for an offer.
+			t.Moved, moved = true, "released"
+			if x.OfferedBy == "rotation" || strings.HasPrefix(x.OfferedBy, "workflow:") {
+				if _, _, err := d.offerTx(ctx, tx, tenant, ord.Reference, OfferIn{By: "rotation"}, nil); err != nil && !errors.Is(err, ErrNotReady) {
+					return t, nil, err
+				}
+			}
+			break
+		}
+		if x.Status == "picked_up" || x.Status == "arrived" {
+			return t, nil, fmt.Errorf("%w: %s is with you already: take it back to the business, or call them", ErrMove, ord.Reference)
 		}
 		if x.Status != "offered" {
 			return t, nil, fmt.Errorf("%w: the offer for %s has passed", ErrMove, ord.Reference)
@@ -1114,6 +1133,42 @@ func (d *Dispatch) next(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Deli
 		return nil
 	}
 	return err
+}
+
+// AlertRiderReleased is raised when a rider gives back a delivery they
+// had taken, before the pickup.
+const AlertRiderReleased = "dispatch.rider_released"
+
+// riderReleaseTx gives back a delivery its rider accepted and can't do
+// after all (not picked up): released, the order ready to offer again,
+// the rider told it goes to another, and the business alerted. The caller
+// offers it on when it was offered by rotation.
+func (d *Dispatch) riderReleaseTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Delivery, ord storefront.Order) error {
+	if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'released', released_at = now() WHERE id = $1`, x.ID); err != nil {
+		return err
+	}
+	back := "accepted"
+	if ord.PaidAt != nil {
+		back = "paid"
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, updated_at = now() WHERE id = $1 AND status IN ('dispatched', 'on_the_way', 'arrived')`,
+		ord.ID, back); err != nil {
+		return err
+	}
+	if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, StageCant, ""); err != nil {
+		return err
+	}
+	r, err := d.Riders.GetTx(ctx, tx, tenant, x.RiderID)
+	if err != nil {
+		return err
+	}
+	if _, err := alerts.Notify(ctx, tx, tenant, alerts.Alert{Kind: AlertRiderReleased, Dedup: x.ID.String(),
+		Title: r.Name + " can't deliver " + ord.Reference + " after all",
+		Body:  "They gave it back before picking it up. It is ready to offer again: order " + ord.Reference + " to <rider's name>, or from the order's page.",
+		Link:  "/storefront/orders/" + ord.Reference, Detail: map[string]any{"reference": ord.Reference}}); err != nil {
+		return err
+	}
+	return audit(ctx, tx, tenant, "dispatch.released", ord.Reference, map[string]any{"by": "rider:" + x.RiderID.String(), "rider": x.RiderID})
 }
 
 // Release takes an order back from its rider (or withdraws its offer):

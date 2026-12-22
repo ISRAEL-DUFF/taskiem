@@ -118,20 +118,28 @@ class TypeRecorder {
       return;
     }
     this.stream = stream;
-    const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
-    r.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
-    };
-    r.onstop = () => {
+    let r: MediaRecorder;
+    try {
+      const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+      r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      r.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      r.onstop = () => {
+        this.let();
+        if (!this.keep || chunks.length === 0) return this.done(null);
+        const mime = (r.mimeType || "audio/webm").split(";")[0] ?? "audio/webm";
+        const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
+        this.done(new File(chunks, `typed.${ext}`, { type: mime }));
+      };
+      r.start();
+    } catch (e) {
+      // The recorder could not start: the microphone is let go, never left
+      // on with nothing recording (VF4).
       this.let();
-      if (!this.keep || chunks.length === 0) return this.done(null);
-      const mime = (r.mimeType || "audio/webm").split(";")[0] ?? "audio/webm";
-      const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm";
-      this.done(new File(chunks, `typed.${ext}`, { type: mime }));
-    };
-    r.start();
+      throw e;
+    }
     this.rec = r;
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
@@ -270,6 +278,10 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
     box.current?.setCustomValidity(over > 0 ? overWords(over) : "");
   }, [over]);
   const busy = mode.at !== "idle";
+  // Another box on the page listening or writing: this one's microphone
+  // hides until it is done, one at a time, as on the phone (§32, VF5).
+  const anyBusy = useVoiceTypeBusy();
+  const othersBusy = anyBusy && !busy;
   // Told to the page, whose Save (or Next) waits.
   const overTold = useRef(onOver);
   overTold.current = onOver;
@@ -373,7 +385,9 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
   );
 
   const stopHere = useRef<() => void>(() => undefined);
-  stopHere.current = () => rec.current?.stop(false);
+  // Another box's microphone started: this one's words, said so far, go
+  // into this box, never thrown away (VF5 vf-type-two).
+  stopHere.current = () => rec.current?.stop(true);
 
   const start = async () => {
     setProblem("");
@@ -448,7 +462,7 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
             props.onChange?.(e);
           }}
         />
-        {shown && !busy && (
+        {shown && !busy && !othersBusy && (
           <button
             type="button"
             className="vt-mic"

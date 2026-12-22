@@ -37,6 +37,9 @@ const (
 	webmSimpleBlock   = 0xA3
 	webmBlockGroup    = 0xA0
 	webmBlock         = 0xA1
+	webmTracks        = 0x1654AE6B
+	webmTrackEntry    = 0xAE
+	webmCodecID       = 0x86
 )
 
 // WebMDuration reads a WebM file's length: the Segment's Info Duration
@@ -50,7 +53,12 @@ func WebMDuration(data []byte) (time.Duration, bool) {
 	scale := uint64(1_000_000) // nanoseconds a tick, Matroska's default
 	var infoTicks float64
 	var cluster, last uint64
+	clusters := 0
 	found := false
+	// What the blocks' Opus packets play (review of VF2): times can say
+	// little while each block carries far more.
+	var played uint64
+	prev := int64(-1)
 	for off := 0; off < len(data); {
 		id, n := webmID(data[off:])
 		if n == 0 {
@@ -62,7 +70,7 @@ func WebMDuration(data []byte) (time.Duration, bool) {
 		}
 		at := off + n + m
 		switch id {
-		case webmSegment, webmCluster, webmInfo, webmBlockGroup:
+		case webmSegment, webmCluster, webmInfo, webmBlockGroup, webmTracks, webmTrackEntry:
 			// Read inside: their children follow at once.
 			off = at
 			continue
@@ -90,17 +98,43 @@ func WebMDuration(data []byte) (time.Duration, bool) {
 				infoTicks = 0
 			}
 		case webmTimecode:
-			cluster = webmUint(body)
+			// Clusters' times only go forward: one that starts before a block
+			// already read would hide the clusters before it from the length
+			// (VF2 vf-length), so the length is not known and the file is
+			// not taken.
+			t := webmUint(body)
+			if clusters > 0 && (t <= cluster || t < last) {
+				return 0, false
+			}
+			cluster = t
+			clusters++
+		case webmCodecID:
+			// A browser records Opus; another codec's packets cannot be
+			// counted here.
+			if string(body) != "A_OPUS" {
+				return 0, false
+			}
 		case webmSimpleBlock, webmBlock:
 			// The track's number, then the block's time from its cluster's
-			// (a signed 16-bit count of ticks).
+			// (a signed 16-bit count of ticks); blocks never go back.
 			if _, k, _ := webmVint(body); k > 0 && len(body) >= k+2 {
 				rel := int64(int16(binary.BigEndian.Uint16(body[k : k+2]))) //nolint:gosec // the two bytes as signed, as Matroska writes them
 				t := int64(cluster) + rel                                   //nolint:gosec // a tick count, far under int64's range for any real file
+				if t < prev {
+					return 0, false
+				}
+				prev = t
 				if t > 0 {
 					last = max(last, uint64(t))
 				}
 				found = true
+				if id == webmSimpleBlock {
+					n, ok := webmBlockPlayed(body)
+					if !ok {
+						return 0, false
+					}
+					played += n
+				}
 			}
 		}
 		off = at + int(size) //nolint:gosec // as above
@@ -113,7 +147,7 @@ func WebMDuration(data []byte) (time.Duration, bool) {
 	if ns > float64(24*time.Hour) {
 		return 24 * time.Hour, true // absurd for a voice note: certainly too long
 	}
-	return time.Duration(ns), true
+	return max(time.Duration(ns), samplesTime(played, 48000)), true
 }
 
 // webmID reads an element id (its bytes as a number, marker kept).

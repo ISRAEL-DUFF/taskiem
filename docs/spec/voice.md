@@ -1160,9 +1160,8 @@ The phases (§22) take it in this order, each drawn first:
     with what was said, and its taps with *Just keep it*. On the web the
     list rows are the sentences; the taps are on the question's page.
   - Settings › Voice: **Remind me in the evening**.
-- **Not built yet:** *Which* (two actions as likely: "Did Tunde pay you,
-  or did you pay Tunde?") and *Someone new* for a customer; questions on
-  WhatsApp (B4).
+- **Not built yet:** questions on WhatsApp (B4). *Which* and *Someone
+  new* were built in VF9 (§37).
 
 **B3, as built (6 December 2026).**
 
@@ -1368,9 +1367,8 @@ buddy's words: what it hears better, and more of what is said is done.
   page lists *N things in this voice note*, this one marked, the others
   opening.
 - **Not done yet, or simpler than drawn:**
-  - A figure said with no "naira" or "k" ("spent four thousand five
-    hundred on diesel") is read as the engine reads a bare typed one: it
-    waits for a tap, as now.
+  - A figure said with no "naira" or "k" waited for a tap: since VF9
+    (§37) the one figure said is the amount.
   - Change the words on one thing reads that one again, not the whole
     recording (kept in V3, below).
   - Yoruba, Hausa and Igbo numbers wait for native speakers (§15).
@@ -1758,8 +1756,8 @@ names as never sent.
 - The class opened by the head's words says "You said “…”" over it.
 
 **Not built yet.**
-- Spoken corrections inside a reading ("no, Bola eight", "clear Tunde").
-  For now a row is changed by tapping it on the check.
+- Spoken corrections inside a reading ("no, Bola eight", "clear Tunde"):
+  built in VF9 (§37).
 - Yoruba, Hausa and Igbo words for the school answers are English drafts,
   marked unreviewed. Pidgin is a real draft.
 - The browser tests stand in for the speech service. Readings are tested
@@ -2045,8 +2043,9 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - **The Names page** shows the rider words.
 
 **Different from the drawings.**
-- *Can't deliver* shows only on an offered delivery. The server's Can't
-  answers an offer, and a held delivery is released by the business.
+- *Can't deliver* shows only on an offered delivery. Since VF9 (§37) a
+  rider's Can't said or typed also gives back one accepted and not
+  picked up; otherwise a held delivery is released by the business.
 - The business's order has no Play, as above.
 - On the web, the Deliveries list rows do not show the cash or "said by
   voice", because the list does not carry them. The phone reads them.
@@ -2091,8 +2090,9 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - The list's cash comes from `delivery.cash_kobo`.
 
 **Not built yet.**
-- A rider releasing a held delivery themselves.
-- Telegram voice notes from riders are wired but not tested.
+- A rider releasing a held delivery themselves: built in VF9 (§37),
+  before the pickup.
+- Telegram voice notes from riders: tested in VF9 (§37).
 - The Yoruba, Hausa and Igbo rider words and replies are English drafts,
   marked unreviewed. Pidgin is a real draft.
 
@@ -2371,3 +2371,67 @@ phone and web parts are built against the same shapes.
 - **A class's marks said by voice** (V4 review 3): a new keeping time
   moves `audio_until` of each reading part still kept, from when it was
   heard.
+
+## 37. Fixes from the December review, as built
+
+The review of the whole voice system (20 December 2026) and its plan are in [the voice fixes build plan](build-plan-voice-fixes.md). Built so far:
+
+**VF1, records go to the right thing (21 December 2026).**
+- **A rider's word on a delivery's page** acts on that delivery only. When it is no longer open with them (delivered, taken back, cancelled), nothing moves and they are told "TK-… is no longer open with you: nothing was changed", never another delivery at that step.
+- **A name read with the scores that is not in the class** is a doubt, with the classmate it sounds like offered, never that classmate: only filler words ("okay", "next") are let go before a name. Submit waits until it is settled.
+- **The bursar's words** find a student among all of the school's, not the first 1,000; two of a name are asked about.
+- **A reading that made a record and then failed or asked more** keeps the record with it: Undo is offered, and reading it again (Change the words, an answer) lets the record go first, or refuses when it cannot be undone. A sale is never made twice.
+
+**VF2, the limits hold (21 December 2026).**
+- **Deleting a note** no longer gives its minutes back or its place in the day's count: what it used is kept (`voice_deleted_use`).
+- **A recording's length** is what a decoder plays: an M4A's sample tables, every link of a chained Ogg; a WebM whose clusters go back in time is refused. Every container is measured, and one that cannot be is refused.
+- **A voice note to Taskiem** (WhatsApp, Telegram, the app's and the web's Taskiem chat) counts in the person's day and the business's month, and is refused over either, said in words; Settings › Voice off still turns off voice commands only, the note then read as typed.
+- **A record made from a note** is not counted as a voice note.
+
+**VF3, nothing said is lost (21 December 2026).**
+- **The server** keeps a recording before it makes its command: a command never stands without its recording, and an upload that fails leaves the phone holding it.
+- **A recording Taskiem refuses for good** (too long, its length not readable) stays on the phone with the server's words, in Waiting to send, until the person lets it go; it is said at once, never deleted without a word.
+- **On the web**, a recording under way when the session ends is kept and sent once signed in again, and where it was said is where it started.
+- **On the phone**, nothing is recorded while the business is not known; recordings are sent in the order said, an answer by voice is kept on a 401 with Try again, a phone that cannot keep recordings says so on each, and score readings are never sent as voice commands.
+
+**VF4, the web's microphone (21 December 2026).**
+- **Answer by voice** goes to the command it was started on, and a failed send offers Try again.
+- **A recording Taskiem does not take** says why in its words while it waits; the network back sends at once.
+- **Leaving** agreed to turns the close-tab warning off for a moment only; a recording under way is warned about.
+- **No microphone** while a code, a password or a passkey is asked; the microphone is let go when recording cannot start; the 200 waiting are each person's own.
+
+**VF5, typing by voice and spoken marks (21 December 2026).**
+- **A full stop said before "new line"** is kept ("Thanks, Ada. New line." is "Thanks, Ada." and a new line).
+- **A new line or new paragraph** said at the start or the end of the words goes in, on the web and the phone.
+- **One box at a time**: another box's microphone hides while one listens, and if one starts, the first box's words go into it, never lost.
+
+**VF6, the phone (21 December 2026).**
+- **Talk** closes only its own sheet; a page opened over it ends the recording, keeping it.
+- **The voice list** shows what each became as soon as it is read.
+- **No recording stays** in the phone's temporary folder: swept on opening the app and on sign-out.
+- **Switching business** with recordings waiting asks first; they stay with their business.
+
+**VF7, reading and keeping (21 December 2026).**
+- **Each thing in one recording** has its own time to be read, so a long one is read to its end.
+- **Saving Settings › Voice** moves no recording's keeping time unless the keeping time changed; a recording of several things is kept from the last of them sorted.
+
+**VF8, riders on WhatsApp (21 December 2026).**
+- **Which one? and the cash question** come with a button for each answer on WhatsApp ("TK-…", "₦6,500, all of it", "₦5,000, short"); a tap answers them as the app's taps do. On Telegram they are asked in words, as before.
+
+**VF9, gaps built (21 December 2026).**
+- **Which did you mean?** "paid Tunde 5,000" (no one said before "paid") asks "Did Tunde pay you, or did you pay Tunde?", a tap each, nothing done until one is tapped (`ask: which`). "You paid Tunde" records money out; an answer in words must say which way it went.
+- **Someone new.** A debt for a name not in the book asks "Who is Adaeze? They're not in your customers yet.", the closest names and *Someone new*, which makes them as said, with no phone.
+- **Amounts with no "naira" or "k".** The one figure said is the amount when it is ₦50 or more and not a count ("spent four thousand five hundred on diesel" is recorded; "… for 3 generators" waits); two figures still wait.
+- **Change the words on one thing** reads that one again: as built in V3, as the founder chose.
+- **Spoken corrections in a score reading:** "no, Bola eight", "I mean Bola eight", "clear Tunde".
+- **A rider gives back one they took**, before the pickup, by Can't (tapped, typed or said): released, the business alerted, offered on by rotation. After the pickup, refused with what to do. Not for a dispatch company's or linked rider's delivery.
+- **Telegram riders' voice notes** are tested end to end.
+
+**Review of VF1 to VF9 (21 December 2026).**
+- A rider's typed Can't with more than one delivery asks which, a button each.
+- Score readings: "Bola seven, no, eight" scores Bola again; "Clear Tunde, Bola" said last in a part carries Bola on.
+- Every part of one recording stays claimed while the first are read.
+- A chat voice note's count is given back after a timeout.
+- A recording's length is what it plays (Opus packets, AAC samples, fragments included); a WebM or Ogg whose times go back, or of another codec, is refused.
+- A record undone where it is kept no longer blocks reading its command again.
+- Signing out on the web while recording keeps nothing.
