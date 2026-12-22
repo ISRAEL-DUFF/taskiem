@@ -52,6 +52,12 @@ func (s *Server) deployTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, 
 		tenant, wf, env, v, by, from); err != nil {
 		return err
 	}
+	// Every version an environment has run is kept, for four-eyes
+	// (changeFloor).
+	if _, err := tx.Exec(ctx, `INSERT INTO deployment_versions (tenant_id, workflow_id, environment, version) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+		tenant, wf, env, v); err != nil {
+		return err
+	}
 	if err := s.formsDeployable(ctx, tx, tenant, d); err != nil {
 		return err
 	}
@@ -381,20 +387,26 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 				return fmt.Errorf("%w: with four-eyes publishing, a person promotes", errForbidden)
 			}
 			// Authors and deployers count as the people behind any API
-			// key. The authors are the version's and those of every
-			// workflow it runs as a step (versionAuthors).
-			authors, err := versionAuthors(ctx, tx, wf, v)
+			// key. The authors are those of every version this brings
+			// to the environment (changeFloor), and of every workflow
+			// one of them runs as a step (versionAuthors).
+			floor, err := changeFloor(ctx, tx, wf, req.To, v)
+			if err != nil {
+				return err
+			}
+			authors, err := versionAuthors(ctx, tx, wf, floor, v)
 			if err != nil {
 				return err
 			}
 			if me := p.UserID.String(); slices.Contains(authors, me) || (deployedBy != nil && *deployedBy == me) {
-				return fmt.Errorf("%w: promotion needs a second person: not an author of the version or of a workflow it runs as a step, nor whoever deployed it to %s", errForbidden, req.From)
+				return fmt.Errorf("%w: promotion needs a second person: not an author of the version, of a version since the one %s runs, or of a workflow it runs as a step, nor whoever deployed it to %s", errForbidden, req.To, req.From)
 			}
-			// Taskiem cannot tell who made the version, or a workflow it
-			// runs as a step: no one person is shown not to be an author,
+			// Taskiem cannot tell who made one of those versions, or a
+			// workflow it runs as a step: no one person is shown not to be
+			// an author,
 			// so two different people promote it, as two different people
 			// approve its runs (runtime.Vote). The first is kept.
-			unknown, err := versionMakerUnknown(ctx, tx, wf, v)
+			unknown, err := versionMakerUnknown(ctx, tx, wf, floor, v)
 			if err != nil {
 				return err
 			}

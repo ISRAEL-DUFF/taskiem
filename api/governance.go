@@ -851,22 +851,48 @@ type publishDecision struct {
 	published bool
 }
 
-// versionAuthors are the people behind a version, for four-eyes: whoever
-// wrote it and the members behind its Git commits, and the same for each
-// version of the business's own workflows that its template steps keep
+// changeFloor is the version env already has, for four-eyes: deploying
+// version v of wf there brings every version above the floor, up to and
+// including v, and a second person is second to all of them. A later
+// small edit by someone else does not make an earlier change theirs.
+//
+// The floor is the version env runs now, when that is below v. An
+// environment that runs nothing has no floor: every version up to v is
+// new to it. Going back (env runs a higher version) to a version env
+// has run before brings that version alone; to one it has never run, it
+// brings everything since the highest version below v it has run
+// (deployment_versions).
+func changeFloor(ctx context.Context, tx pgx.Tx, wf uuid.UUID, env string, v int) (int, error) {
+	cur, err := deployedVersion(ctx, tx, wf, env)
+	if err != nil || cur == 0 {
+		return 0, err
+	}
+	if cur < v {
+		return cur, nil
+	}
+	var floor int
+	err = tx.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM deployment_versions WHERE workflow_id = $1 AND environment = $2 AND version = $3) THEN $3 - 1
+		ELSE COALESCE((SELECT max(version) FROM deployment_versions WHERE workflow_id = $1 AND environment = $2 AND version < $3), 0) END`, wf, env, v).Scan(&floor)
+	return floor, err
+}
+
+// versionAuthors are the people behind the versions of wf above floor, up
+// to and including v (changeFloor), for four-eyes: whoever wrote each and
+// the members behind its Git commits, and the same for each version of
+// the business's own workflows that its template steps keep
 // (workflow_template_pins), at any depth. What a version runs as a step
 // is part of what it does, so whoever wrote that step's workflow is no
 // second person for it. An author is the person behind any API key.
-func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, v int) ([]string, error) {
+func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, floor, v int) ([]string, error) {
 	rows, err := tx.Query(ctx, `WITH parts AS (
-		  SELECT v.created_by, v.makers FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version = $2
+		  SELECT v.created_by, v.makers FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version > $2 AND v.version <= $3
 		  UNION ALL
 		  SELECT c.created_by, c.makers FROM workflow_template_pins p
 		    JOIN workflow_versions c ON c.workflow_id = CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AND c.version = p.source_version
-		   WHERE p.workflow_id = $1 AND p.version = $2)
+		   WHERE p.workflow_id = $1 AND p.version > $2 AND p.version <= $3)
 		SELECT taskiem_actor_human(created_by)::text FROM parts WHERE taskiem_actor_human(created_by) IS NOT NULL
 		UNION
-		SELECT m::text FROM parts, unnest(makers) AS m`, wf, v)
+		SELECT m::text FROM parts, unnest(makers) AS m`, wf, floor, v)
 	if err != nil {
 		return nil, err
 	}
@@ -874,21 +900,44 @@ func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, v int) ([]stri
 }
 
 // versionMakerUnknown reports whether Taskiem cannot tell everyone who
-// made a version: it, or a version of the business's workflows it keeps
-// as a step, came from Git with a maker who is no member
-// (maker_unknown), or it keeps one of the business's workflows as a copy
-// with no version (a pin written before pins named versions), whose
-// authors are not recorded. Naming no author is not having none: one
-// person alone is then no second person (promote). A publish request
-// already takes two different people, whoever asked and whoever approves.
-func versionMakerUnknown(ctx context.Context, tx pgx.Tx, wf uuid.UUID, v int) (bool, error) {
+// made the versions of wf above floor, up to and including v: one of
+// them, or a version of the business's workflows it keeps as a step,
+// came from Git with a maker who is no member (maker_unknown), or keeps
+// one of the business's workflows as a copy with no version (a pin
+// written before pins named versions), whose authors are not recorded.
+// Naming no author is not having none: one person alone is then no
+// second person (promote). A publish request already takes two different
+// people, whoever asked and whoever approves.
+func versionMakerUnknown(ctx context.Context, tx pgx.Tx, wf uuid.UUID, floor, v int) (bool, error) {
 	var unknown bool
-	err := tx.QueryRow(ctx, `SELECT (SELECT v.maker_unknown FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version = $2)
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version > $2 AND v.version <= $3 AND v.maker_unknown)
 		OR EXISTS (SELECT 1 FROM workflow_template_pins p
 		    LEFT JOIN workflow_versions c ON c.workflow_id = CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AND c.version = p.source_version
-		   WHERE p.workflow_id = $1 AND p.version = $2 AND p.template_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-		     AND (p.source_version IS NULL OR COALESCE(c.maker_unknown, true)))`, wf, v).Scan(&unknown)
+		   WHERE p.workflow_id = $1 AND p.version > $2 AND p.version <= $3 AND p.template_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+		     AND (p.source_version IS NULL OR COALESCE(c.maker_unknown, true)))`, wf, floor, v).Scan(&unknown)
 	return unknown, err
+}
+
+// publishFloor is changeFloor for a publish, which deploys to every
+// ungated environment at once: the lowest floor among those that need a
+// second person.
+func publishFloor(ctx context.Context, tx pgx.Tx, g governance, wf uuid.UUID, v int) (int, error) {
+	targets, err := deployTargets(ctx, tx, "")
+	if err != nil {
+		return 0, err
+	}
+	floor := v - 1
+	for _, env := range targets {
+		if !g.approvalNeeded(env) {
+			continue
+		}
+		f, err := changeFloor(ctx, tx, wf, env, v)
+		if err != nil {
+			return 0, err
+		}
+		floor = min(floor, f)
+	}
+	return floor, nil
 }
 
 // decidePublishTx decides the pending request to publish version v of wf
@@ -916,12 +965,21 @@ func (s *Server) decidePublishTx(r *http.Request, tx pgx.Tx, tenant, wf uuid.UUI
 			return d, err
 		}
 	}
-	authors, err := versionAuthors(ctx, tx, wf, v)
+	// Every version since the one running comes with this one.
+	g, err := governanceTx(ctx, tx)
+	if err != nil {
+		return d, err
+	}
+	floor, err := publishFloor(ctx, tx, g, wf, v)
+	if err != nil {
+		return d, err
+	}
+	authors, err := versionAuthors(ctx, tx, wf, floor, v)
 	if err != nil {
 		return d, err
 	}
 	if requester == approver || slices.Contains(authors, approver.String()) {
-		return d, fmt.Errorf("%w: publishing needs a second person: not whoever asked, nor an author of the version or of a workflow it runs as a step", errForbidden)
+		return d, fmt.Errorf("%w: publishing needs a second person: not whoever asked, nor an author of the version, of a version since the one running, or of a workflow it runs as a step", errForbidden)
 	}
 	next := "rejected"
 	if approve {
