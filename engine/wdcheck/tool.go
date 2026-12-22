@@ -84,6 +84,19 @@ func ToolCare(doc []byte, reg connector.Lookup, find expansion.Templates, childr
 // StepsCare is the care of a definition's steps alone, tool or not: what
 // a workflow another runs brings to it (Children).
 func StepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, children Children) (string, error) {
+	return stepsCare(doc, reg, find, children, false)
+}
+
+// StepsCareForCustomers is StepsCare as a customers' tool reads a workflow
+// it runs. That workflow is started on a stranger's word and must only
+// read, so a step is not taken at its own word that it reads
+// (saysItReads): it counts as a write, and the care is at least yes.
+// children must read the workflows it runs in turn the same way.
+func StepsCareForCustomers(doc []byte, reg connector.Lookup, find expansion.Templates, children Children) (string, error) {
+	return stepsCare(doc, reg, find, children, true)
+}
+
+func stepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, children Children, customers bool) (string, error) {
 	def, err := expandedDef(doc, find)
 	if err != nil {
 		return "", err
@@ -91,7 +104,11 @@ func StepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, child
 	level := CareAnswers
 	children = known(children)
 	def.Walk(func(st *wd.Step) {
-		switch c := stepCare(st, reg, children); {
+		c := stepCare(st, reg, children)
+		if customers && c == CareAnswers && saysItReads(st) {
+			c = CareYes
+		}
+		switch {
 		case c == CareStepUp:
 			level = CareStepUp
 		case c == CareYes && level == CareAnswers:
@@ -99,6 +116,28 @@ func StepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, child
 		}
 	})
 	return level, nil
+}
+
+// saysItReads reports whether a step that counts as a read does so on
+// its own word alone, with nothing of Taskiem's to hold it to that:
+//
+//   - an action of a connector Taskiem did not make (a business's own
+//     x_, a publisher's p_). Its manifest gives each action its class,
+//     and an action is code, with no request Taskiem can read a method
+//     from, so one marked read may write. The money rules distrust such
+//     a connector the same way (engine/moneyout);
+//   - a container step, whose class is the step's own.
+//
+// An http step is read by its method (GET or HEAD), which the schema
+// does not let it overrule, so it is taken as it is.
+func saysItReads(st *wd.Step) bool {
+	switch st.Type {
+	case "connector":
+		return !connector.BuiltIn(st.Connector)
+	case "container":
+		return true
+	}
+	return false
 }
 
 // known is children, or a reader that can read none.

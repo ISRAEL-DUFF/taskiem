@@ -50,6 +50,21 @@ func (s *Server) storeToolCare(ctx context.Context, tx pgx.Tx, tenant, wf uuid.U
 // The worker holds a child's paying steps to an approval whatever a
 // tool's care says (engine/runtime/moneyguard.go).
 func (s *Server) childrenCare(ctx context.Context, tx pgx.Tx, reg connector.Lookup, parent uuid.UUID, env string) wdcheck.Children {
+	return s.childrenCareFor(ctx, tx, reg, parent, env, false)
+}
+
+// customersChildrenCare is childrenCare for a customers' tool: each
+// workflow it runs, at any depth, is read with no step taken at its own
+// word that it reads (wdcheck.StepsCareForCustomers).
+func (s *Server) customersChildrenCare(ctx context.Context, tx pgx.Tx, reg connector.Lookup, parent uuid.UUID, env string) wdcheck.Children {
+	return s.childrenCareFor(ctx, tx, reg, parent, env, true)
+}
+
+func (s *Server) childrenCareFor(ctx context.Context, tx pgx.Tx, reg connector.Lookup, parent uuid.UUID, env string, customers bool) wdcheck.Children {
+	care := wdcheck.StepsCare
+	if customers {
+		care = wdcheck.StepsCareForCustomers
+	}
 	var read func(seen []uuid.UUID) wdcheck.Children
 	read = func(seen []uuid.UUID) wdcheck.Children {
 		return func(workflow string, version int) string {
@@ -68,7 +83,7 @@ func (s *Server) childrenCare(ctx context.Context, tx pgx.Tx, reg connector.Look
 			if err != nil {
 				return ""
 			}
-			level, err := wdcheck.StepsCare(def, reg, find, read(append(slices.Clone(seen), wf)))
+			level, err := care(def, reg, find, read(append(slices.Clone(seen), wf)))
 			if err != nil {
 				return ""
 			}

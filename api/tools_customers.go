@@ -195,7 +195,7 @@ func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		return nil, false, err
 	}
 	// A customers' tool runs in prod, and so do the workflows it runs.
-	children := s.childrenCare(ctx, tx, reg, t.Workflow, "prod")
+	children := s.customersChildrenCare(ctx, tx, reg, t.Workflow, "prod")
 	care, err := wdcheck.ToolCare(def, reg, find, children)
 	if err != nil {
 		return nil, false, err
@@ -244,7 +244,7 @@ func (s *Server) customersChild(ctx context.Context, tx pgx.Tx, tenant, workflow
 	if err != nil {
 		return false, err
 	}
-	return s.childrenCare(ctx, tx, reg, uuid.Nil, env)(workflow.String(), version) == wdcheck.CareAnswers, nil
+	return s.customersChildrenCare(ctx, tx, reg, uuid.Nil, env)(workflow.String(), version) == wdcheck.CareAnswers, nil
 }
 
 // customerStart is a customer's run, to be started.

@@ -155,3 +155,34 @@ func TestCustomersToolRunDoesNotStartAChildThatWritesSinceItStarted(t *testing.T
 		t.Errorf("the step failed with: %s", why)
 	}
 }
+
+// A workflow a customers' tool runs must only read, and is not taken at
+// its own word for it: a container step that says its class is read is
+// the step's own say-so, so the tool is refused when it is saved. One of
+// the business's own tools may run the same workflow.
+func TestCustomersToolDoesNotRunAChildThatOnlySaysItReads(t *testing.T) {
+	w := newDoorShopWorld(t)
+	owner := w.owner
+	child := json.RawMessage(`{"schema":"wd/v1","id":"wf_child","version":1,"name":"Look it up","trigger":{"type":"subflow"},
+		"inputs":{"schema":{"type":"object","required":["ref"],"additionalProperties":false,"properties":{"ref":{"type":"string"}}}},
+		"outputs":[{"name":"ref","type":"string","title":"Ref","description":"The order","value":"=steps.out.output.ref"}],
+		"steps":[{"id":"look","type":"container","input":{"ref":"=trigger.body.ref"},"config":{"image":"registry.example.test/look@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","command":["/bin/look"],"class":"read"}},
+			{"id":"out","type":"transform","needs":["look"],"config":{"output":{"ref":"=trigger.body.ref"}}}]}`)
+	made := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Look it up", "definition": child})
+	cid := made["id"].(string)
+	owner.must(200, "POST", "/v1/workflows/"+cid+"/versions/1/publish", nil)
+	tool := func(audience string) json.RawMessage {
+		return json.RawMessage(`{"schema":"wd/v1","id":"wf_find","version":1,"name":"Find it","trigger":{"type":"manual"},
+		"inputs":{"schema":{"type":"object","required":["ref"],"properties":{"ref":{"type":"string","title":"Order number","maxLength":20}}}},
+		"outputs":[{"name":"ref","type":"string","title":"Ref","description":"The order","value":"=steps.sub.output.outputs.ref","public":true}],
+		"tool":{"name":"Find it","command":"find-it","about":"Where your order is","for":"` + audience + `","answer":{"type":"text","text":"='Found ' + outputs.ref"}},
+		"steps":[{"id":"sub","type":"subflow","config":{"workflow":"` + cid + `"},"input":{"ref":"=trigger.body.ref"}}]}`)
+	}
+	reads := "a tool for customers runs only a workflow that reads"
+	if probs := toJSON(owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Find", "definition": tool("customers")})["problems"]); !strings.Contains(probs, reads) {
+		t.Errorf("a customers' tool that runs a workflow with a container step: %s (the child's own problems: %v)", probs, made["problems"])
+	}
+	if probs := toJSON(owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Find for us", "definition": tool("members")})["problems"]); strings.Contains(probs, reads) {
+		t.Errorf("one of the business's own tools: %s", probs)
+	}
+}
