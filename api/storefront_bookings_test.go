@@ -103,6 +103,10 @@ func TestStorefrontBookings(t *testing.T) {
 	}
 	now := time.Now().In(storefront.Lagos)
 	day := time.Date(now.Year(), now.Month(), now.Day()+3, 0, 0, 0, 0, storefront.Lagos)
+	if day.Format(time.DateOnly) == "2026-12-25" {
+		// The day off set above: the next day (the test ran on 22 December).
+		day = day.AddDate(0, 0, 1)
+	}
 	first, second := book(day.Add(10*time.Hour)), book(day.Add(11*time.Hour))
 	if err := w.srv.Orders.Drain(ctx); err != nil {
 		t.Fatal(err)
