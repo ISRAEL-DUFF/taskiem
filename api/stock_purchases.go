@@ -544,7 +544,7 @@ func (s *Server) purchaseStep(w http.ResponseWriter, r *http.Request, action str
 
 // shownPrices reads a linked supplier's prices as the business is shown
 // them, for a draft's lines (stock.DraftIn.Shown).
-func (s *Server) shownPrices() func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []stock.PurchaseLine) ([]int64, error) {
+func (s *Server) shownPrices() func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []stock.PurchaseLine) ([]stock.Shown, error) {
 	if s.Purchases == nil {
 		return nil
 	}

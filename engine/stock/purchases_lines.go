@@ -72,7 +72,19 @@ type PurchaseLine struct {
 	// at with no step of ours (docs/spec/business-links.md §7.1). 0 when
 	// we named a price, or were shown none.
 	ShownKobo int64 `json:"shown_kobo,omitempty"`
-	Received  int64 `json:"received"`
+	// ShownItemID is the linked supplier's own item the line is for (the
+	// one we said it is, or the one whose price we were shown for a line
+	// written by hand), and ShownUnit the unit the supplier counts it in:
+	// the supplier accepts the line as that item in that unit, or puts
+	// another to us as a change. "" on a line by hand shown no price.
+	ShownItemID string `json:"shown_item_id,omitempty"`
+	ShownUnit   string `json:"shown_unit,omitempty"`
+	// SellerItem and SellerUnit, on a line of the supplier's change: the
+	// supplier's own item and unit the line would be, when that is not the
+	// item or the unit we ordered (SellerItemID is then that item).
+	SellerItem string `json:"seller_item,omitempty"`
+	SellerUnit string `json:"seller_unit,omitempty"`
+	Received   int64  `json:"received"`
 	// Delivered is what a linked supplier says it delivered, mirrored
 	// from its order (docs/spec/business-links.md §7); nil otherwise.
 	Delivered *int64 `json:"delivered,omitempty"`
@@ -196,7 +208,7 @@ func checkChoiceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *LineChoi
 // item_links by the linked supplier's item, else supplier_items by the
 // name.
 var lineCols = `l.id, l.purchase_order_id, l.position, l.name, l.unit, l.quantity, l.cost_kobo, l.received, l.delivered, l.treatment, l.stock_item_id, l.uses,
-	l.label_id, l.seller_item_id, l.to_confirm, COALESCE(l.shown_kobo, 0),
+	l.label_id, l.seller_item_id, l.to_confirm, COALESCE(l.shown_kobo, 0), COALESCE(l.shown_item_id, ''), COALESCE(l.shown_unit, ''),
 	COALESCE((SELECT COALESCE(k.name, b.name) FROM spend_labels b LEFT JOIN spend_labels k ON k.tenant_id = b.tenant_id AND k.id = b.merged_into
 	  WHERE b.tenant_id = l.tenant_id AND b.id = l.label_id), ''),
 	CASE WHEN l.seller_item_id IS NOT NULL AND COALESCE(o.link_id, s.link_id) IS NOT NULL
@@ -211,7 +223,7 @@ func scanLine(r pgx.CollectableRow) (PurchaseLine, error) {
 	var seller *string
 	var known bool
 	if err := r.Scan(&l.ID, &l.order, &l.Position, &l.Item, &l.Unit, &l.Quantity, &l.CostKobo, &l.Received, &l.Delivered, &l.Treatment, &l.StockItemID, &l.Uses,
-		&l.LabelID, &seller, &l.toConfirm, &l.ShownKobo, &l.Label, &known); err != nil {
+		&l.LabelID, &seller, &l.toConfirm, &l.ShownKobo, &l.ShownItemID, &l.ShownUnit, &l.Label, &known); err != nil {
 		return l, err
 	}
 	if seller != nil {

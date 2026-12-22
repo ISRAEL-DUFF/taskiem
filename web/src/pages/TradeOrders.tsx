@@ -1306,11 +1306,22 @@ export function PurchasePage() {
                 <tbody>
                   {p.change.map((l) => (
                     <tr key={l.item_id}>
-                      <td data-label="Item">{l.item}</td>
+                      <td data-label="Item">
+                        {l.item}
+                        {l.seller_item && (
+                          <>
+                            <br />
+                            <span className="hint">
+                              Not what you ordered: {l.seller_item}
+                              {l.seller_unit ? ` (${l.seller_unit})` : ""}
+                            </span>
+                          </>
+                        )}
+                      </td>
                       <td data-label="Quantity">
                         {l.quantity === 0
                           ? "None"
-                          : quantity(l.quantity, l.unit)}
+                          : quantity(l.quantity, l.seller_unit ?? l.unit)}
                       </td>
                       <td className="sf-price" data-label="Price each">
                         {naira(l.cost_kobo)}

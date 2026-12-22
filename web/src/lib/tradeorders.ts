@@ -47,6 +47,11 @@ export interface TradeLine {
    * for, when it sent the order: accepted at another, the accept is put
    * to the buyer as our change. */
   shown_kobo?: number;
+  /** Our item the buyer ordered the line as, or was shown its price for,
+   * and its unit then: accepted as another, the accept is put to the
+   * buyer as our change. */
+  asked_item_id?: string;
+  asked_unit?: string;
   /** Whose price it is: the list shared with the buyer, our catalogue, or
    * ourselves (a change, an order we drafted); none is the buyer's
    * proposal, which we accept knowingly, and never by itself. */

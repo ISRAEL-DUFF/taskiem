@@ -100,10 +100,11 @@ type Purchases struct {
 	PageBase string
 	// Stock reads the items for drafting.
 	Stock *Stock
-	// Shown is the price of one of each line that a linked supplier shows
-	// the business now (its copy of the supplier's prices; links.ShownPricesTx),
-	// 0 for a line it shows none for. nil shows none for any line.
-	Shown func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]int64, error)
+	// Shown is what a linked supplier shows the business now for each
+	// line (its copy of the supplier's prices; links.ShownPricesTx): the
+	// price of one, 0 for a line it shows none for, and the supplier's
+	// item and unit it is for. nil shows none for any line.
+	Shown func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]Shown, error)
 	Now   func() time.Time
 }
 
@@ -928,7 +929,7 @@ type DraftIn struct {
 	// (Purchases.Shown): what each line that names no price is drafted at
 	// (PurchaseLine.ShownKobo). nil keeps none, and such an order's send
 	// puts its total to a person first.
-	Shown func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]int64, error)
+	Shown func(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]Shown, error)
 }
 
 // DraftTx drafts an order to a current supplier.
@@ -1154,7 +1155,7 @@ func (p *Purchases) SendSeenTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 		return x, err
 	}
 	weight, unpriced := x.TotalKobo, ""
-	var shown []int64
+	var shown []Shown
 	if link != nil {
 		if shown, err = p.shownTx(ctx, tx, tenant, *link, x.Lines); err != nil {
 			return x, err
@@ -1164,12 +1165,12 @@ func (p *Purchases) SendSeenTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 		for i, l := range x.Lines {
 			// Moved: the supplier's price for a line that names none is not
 			// the one kept when the line was drafted.
-			moved = moved || (l.CostKobo == 0 && shown[i] != l.ShownKobo)
+			moved = moved || (l.CostKobo == 0 && (shown[i].Kobo != l.ShownKobo || shown[i].ItemID != l.ShownItemID || shown[i].Unit != l.ShownUnit))
 			switch {
 			case l.CostKobo > 0:
 				weight += l.Quantity * l.CostKobo
-			case shown[i] > 0:
-				weight += l.Quantity * shown[i]
+			case shown[i].Kobo > 0:
+				weight += l.Quantity * shown[i].Kobo
 			case unpriced == "":
 				unpriced = l.Item
 			}
@@ -1237,6 +1238,18 @@ func (p *Purchases) SendSeenTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.U
 		}
 	}
 	return PurchaseTx(ctx, tx, tenant, id, false)
+}
+
+// Shown is what a linked supplier shows the business for a line of an
+// order to it: the price of one (0: none), and the supplier's own item
+// that price is for, with the unit the supplier counts it in. ItemID is
+// also given, with no price, for a line the business said is one of the
+// supplier's items; it is "" for a line written by hand that is shown
+// no price.
+type Shown struct {
+	Kobo   int64
+	ItemID string
+	Unit   string
 }
 
 // ErrPricesMoved: a linked supplier's prices for an order moved between
@@ -1370,8 +1383,8 @@ func SecondPersonTx(ctx context.Context, tx pgx.Tx, approver, draftedBy string) 
 // shownTx is the linked supplier's price of one of each line that the
 // business is shown now (Shown), 0 for a line it is shown none for; with
 // no way to read them, none for any.
-func (p *Purchases) shownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]int64, error) {
-	out := make([]int64, len(lines))
+func (p *Purchases) shownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]Shown, error) {
+	out := make([]Shown, len(lines))
 	if p == nil || p.Shown == nil {
 		return out, nil
 	}
@@ -1390,16 +1403,23 @@ func (p *Purchases) shownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UU
 // what the order asks for: the supplier's side accepts the line at that
 // price or puts its own to the business as a change. A line shown none
 // keeps none.
-func keepShownTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []PurchaseLine, shown []int64) error {
+//
+// With it goes the supplier's item the line is for, and the unit the
+// supplier counts it in (ShownItemID, ShownUnit): on every line the
+// business said is one of the supplier's items, and on a line written by
+// hand that is shown a price. The supplier's side accepts the line as
+// that item in that unit, or puts another to the business as a change.
+func keepShownTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []PurchaseLine, shown []Shown) error {
 	for i, l := range lines {
-		if l.CostKobo != 0 || i >= len(shown) {
+		if i >= len(shown) {
 			continue
 		}
 		var kept *int64
-		if shown[i] > 0 {
-			kept = &shown[i]
+		if shown[i].Kobo > 0 && l.CostKobo == 0 {
+			kept = &shown[i].Kobo
 		}
-		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, kept); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3, shown_item_id = NULLIF($4, ''), shown_unit = NULLIF($5, '') WHERE tenant_id = $1 AND id = $2`,
+			tenant, l.ID, kept, shown[i].ItemID, cut(shown[i].Unit, 80)); err != nil {
 			return err
 		}
 	}

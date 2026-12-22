@@ -318,6 +318,8 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 	if o.Status != OrderChanged || len(o.Change) != len(prices) || !sameChange(o, p, seen) {
 		return nil, fmt.Errorf("%w: their answer on %s changed; look again", ErrState, p.Reference)
 	}
+	// The buyer's price is for the line as the seller's answer has it: the
+	// item and the unit of that answer are what the counter asks for.
 	var next []OrderLine
 	for i, l := range o.Change {
 		if l.Quantity == 0 {
@@ -328,7 +330,7 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 			list = o.Lines[i].ListKobo
 		}
 		next = append(next, OrderLine{Item: l.Item, Unit: l.Unit, Quantity: l.Quantity, PriceKobo: prices[i], ItemID: l.ItemID, Matched: l.Matched,
-			ProposedKobo: prices[i], PricedBy: PricedByOffer, ListKobo: list})
+			ProposedKobo: prices[i], PricedBy: PricedByOffer, ListKobo: list, AskedItemID: l.ItemID, AskedUnit: l.Unit})
 	}
 	if err := putLines(ctx, tx, o.ID, next); err != nil {
 		return nil, err

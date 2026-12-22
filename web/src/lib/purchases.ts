@@ -59,6 +59,15 @@ export interface PurchaseLine {
    * the one kept); none when not labelled. */
   label?: string;
   seller_item_id?: string;
+  /** The supplier's price of one shown for a line with no price of ours,
+   * and the supplier's item and unit it is for. */
+  shown_kobo?: number;
+  shown_item_id?: string;
+  shown_unit?: string;
+  /** On a line of the supplier's change: the supplier's own item and
+   * unit the line would be, when not the item or unit we ordered. */
+  seller_item?: string;
+  seller_unit?: string;
   /** Taskiem's suggestion, not yet confirmed. */
   unconfirmed?: boolean;
 }

@@ -24134,7 +24134,7 @@ class DealStepLinesItem {
 /// One line of a purchase order, as the business sees it (what a business buys
 /// §5): its treatment, stock item and label are never sent to the supplier
 class PurchaseLine {
-  const PurchaseLine({required this.costKobo, this.delivered, required this.id, required this.item, required this.itemId, this.label, this.labelId, required this.position, required this.quantity, required this.received, this.sellerItemId, this.shownKobo, this.stockItemId, required this.treatment, this.unconfirmed, this.unit, required this.uses});
+  const PurchaseLine({required this.costKobo, this.delivered, required this.id, required this.item, required this.itemId, this.label, this.labelId, required this.position, required this.quantity, required this.received, this.sellerItem, this.sellerItemId, this.sellerUnit, this.shownItemId, this.shownKobo, this.shownUnit, this.stockItemId, required this.treatment, this.unconfirmed, this.unit, required this.uses});
 
   /// The price of one
   final int costKobo;
@@ -24154,14 +24154,28 @@ class PurchaseLine {
   final int position;
   final int quantity;
   final int received;
+  /// On a line of the supplier's change, the supplier's own item the line would
+  /// be, when it is not the item (or not in the unit) we ordered;
+  /// seller_item_id is then that item
+  final String? sellerItem;
   /// The linked supplier's own item
   final String? sellerItemId;
+  /// On a line of the supplier's change, the unit of seller_item
+  final String? sellerUnit;
+  /// On an order to a linked supplier, the supplier's own item the line is for
+  /// (the one we said it is, or the one whose price a line written by hand was
+  /// shown); the supplier accepts the line as that item, or puts another to us
+  /// as a change. Absent on a line by hand shown no price
+  final String? shownItemId;
   /// On an order to a linked supplier, the supplier's price of one shown to the
   /// person who drafted the line, or who last sent the order having seen what
   /// it came to, for a line we named no price for; the supplier accepts the
   /// line at that price, or puts its own to us as a change. Absent when we
   /// named a price or were shown none
   final int? shownKobo;
+  /// The unit the supplier counts that item in. A line written by hand in
+  /// another unit is shown no price
+  final String? shownUnit;
   /// For a stock line, the stock item it goes into
   final String? stockItemId;
   /// What happens when it arrives: nothing beyond the receipt (record); its
@@ -24187,8 +24201,12 @@ class PurchaseLine {
         position: (j['position'] as num).toInt(),
         quantity: (j['quantity'] as num).toInt(),
         received: (j['received'] as num).toInt(),
+        sellerItem: j['seller_item'] == null ? null : j['seller_item'] as String,
         sellerItemId: j['seller_item_id'] == null ? null : j['seller_item_id'] as String,
+        sellerUnit: j['seller_unit'] == null ? null : j['seller_unit'] as String,
+        shownItemId: j['shown_item_id'] == null ? null : j['shown_item_id'] as String,
         shownKobo: j['shown_kobo'] == null ? null : (j['shown_kobo'] as num).toInt(),
+        shownUnit: j['shown_unit'] == null ? null : j['shown_unit'] as String,
         stockItemId: j['stock_item_id'] == null ? null : j['stock_item_id'] as String,
         treatment: j['treatment'] as String,
         unconfirmed: j['unconfirmed'] == null ? null : j['unconfirmed'] as bool,
@@ -24207,8 +24225,12 @@ class PurchaseLine {
         'position': position,
         'quantity': quantity,
         'received': received,
+        'seller_item': ?sellerItem,
         'seller_item_id': ?sellerItemId,
+        'seller_unit': ?sellerUnit,
+        'shown_item_id': ?shownItemId,
         'shown_kobo': ?shownKobo,
+        'shown_unit': ?shownUnit,
         'stock_item_id': ?stockItemId,
         'treatment': treatment,
         'unconfirmed': ?unconfirmed,

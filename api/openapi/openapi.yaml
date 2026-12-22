@@ -64447,6 +64447,18 @@ components:
         shown_kobo:
           type: integer
           description: On an order to a linked supplier, the supplier's price of one shown to the person who drafted the line, or who last sent the order having seen what it came to, for a line we named no price for; the supplier accepts the line at that price, or puts its own to us as a change. Absent when we named a price or were shown none
+        shown_item_id:
+          type: string
+          description: On an order to a linked supplier, the supplier's own item the line is for (the one we said it is, or the one whose price a line written by hand was shown); the supplier accepts the line as that item, or puts another to us as a change. Absent on a line by hand shown no price
+        shown_unit:
+          type: string
+          description: The unit the supplier counts that item in. A line written by hand in another unit is shown no price
+        seller_item:
+          type: string
+          description: On a line of the supplier's change, the supplier's own item the line would be, when it is not the item (or not in the unit) we ordered; seller_item_id is then that item
+        seller_unit:
+          type: string
+          description: On a line of the supplier's change, the unit of seller_item
         received:
           type: integer
         delivered:
@@ -68945,6 +68957,12 @@ components:
           type: integer
           minimum: 0
           description: The price of ours the buyer was shown for a line it named no price for, when it sent the order; accepted at any other price, the accept is put to the buyer as our change
+        asked_item_id:
+          type: string
+          description: Our own item the buyer ordered the line as, or was shown its price for; accepted as another item, the accept is put to the buyer as our change, whatever the price. Absent on a line written by hand that was shown no price
+        asked_unit:
+          type: string
+          description: The unit we counted that item in when the buyer ordered; accepted in another unit, the accept is put to the buyer as our change
         priced_by:
           type: string
           enum: [list, catalogue, seller, offer]

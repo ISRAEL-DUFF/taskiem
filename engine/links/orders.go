@@ -132,6 +132,16 @@ type OrderLine struct {
 	// such a line asks for, kept as the order arrives and never changed
 	// after; 0 when the buyer was shown none.
 	ShownKobo int64 `json:"shown_kobo,omitempty"`
+	// AskedItemID is the seller's own item the buyer ordered, or was shown
+	// the line's price for, and AskedUnit the unit the seller counted it in
+	// then, as the buyer's copy of the seller's prices had them
+	// (purchase_lines.shown_item_id, shown_unit): kept as the order
+	// arrives and never changed after. A line that is another item, or in
+	// another unit, when the order is accepted is the seller's change,
+	// whatever its price (ProposedByBuyer). "" on a line written by hand
+	// that was shown no price: the seller says which of its items it is.
+	AskedItemID string `json:"asked_item_id,omitempty"`
+	AskedUnit   string `json:"asked_unit,omitempty"`
 	// ListKobo is the seller's own price for the line when an offer was
 	// made (chat tools phase 7): what the offer is against ("was").
 	ListKobo int64 `json:"list_kobo,omitempty"`
@@ -221,8 +231,14 @@ func priced(items []PriceItem) map[string]PriceItem {
 // line shown no price: no item of the supplier's, or outside those terms.
 //
 // It is what an order that names no price asks for (stock.Purchases.Shown).
-func ShownPricesTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, lines []stock.PurchaseLine) ([]int64, error) {
-	out := make([]int64, len(lines))
+//
+// With the price goes the item it is for and the unit the supplier
+// counts it in. A line written by hand whose own unit is not that unit
+// is shown no price: "3 cartons" is not priced at the price of a sachet.
+// A line said to be one of the supplier's items is the buyer's own word
+// for it, in the buyer's own unit, and is shown the item's price.
+func ShownPricesTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, lines []stock.PurchaseLine) ([]stock.Shown, error) {
+	out := make([]stock.Shown, len(lines))
 	rows, err := tx.Query(ctx, `SELECT item_id, name, unit, category, description, price_kobo, min_quantity, available, breaks, sizes, photo
 		FROM supplier_prices WHERE tenant_id = $1 AND link_id = $2`, buyer, link)
 	if err != nil {
@@ -246,16 +262,37 @@ func ShownPricesTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, lines 
 	for i, l := range lines {
 		want[i] = OrderLine{ItemID: l.SellerItemID, Quantity: l.Quantity}
 		if want[i].ItemID == "" {
-			want[i].ItemID = byName[nameKey(l.Item)]
+			if id := byName[nameKey(l.Item)]; id != "" && sameUnit(l.Unit, list[id].Unit) {
+				want[i].ItemID = id
+			}
 		}
 	}
 	qty := together(want, list)
 	for i := range want {
-		if want[i].ItemID != "" && priceLine(&want[i], list, nil, qty) {
-			out[i] = want[i].PriceKobo
+		if want[i].ItemID == "" {
+			continue
+		}
+		it, listed := list[want[i].ItemID]
+		if priceLine(&want[i], list, nil, qty) {
+			out[i] = stock.Shown{Kobo: want[i].PriceKobo, ItemID: want[i].ItemID, Unit: it.Unit}
+		} else if lines[i].SellerItemID != "" {
+			// The item the buyer said it is, shown no price: still that item.
+			out[i].ItemID = want[i].ItemID
+			if listed {
+				out[i].Unit = it.Unit
+			}
 		}
 	}
 	return out, nil
+}
+
+// sameUnit reports whether two units are the same word: letters' case,
+// spaces around and a plural s aside.
+func sameUnit(a, b string) bool {
+	norm := func(s string) string {
+		return strings.TrimSuffix(strings.ToLower(strings.Join(strings.Fields(s), " ")), "s")
+	}
+	return norm(a) == norm(b)
 }
 
 // asSellersItem gives a line that is one of the seller's own items the
@@ -761,6 +798,12 @@ type changeLine struct {
 	Unit     string `json:"unit,omitempty"`
 	Quantity int64  `json:"quantity"`
 	CostKobo int64  `json:"cost_kobo"`
+	// The seller's own item and unit the line would be, when that is not
+	// the item or the unit the buyer asked for: the buyer sees it before
+	// it takes the change.
+	SellerItemID string `json:"seller_item_id,omitempty"`
+	SellerItem   string `json:"seller_item,omitempty"`
+	SellerUnit   string `json:"seller_unit,omitempty"`
 }
 
 type purchase struct {
@@ -1052,6 +1095,12 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 		if l.SellerItemID != "" {
 			lines[i].ItemID, lines[i].Matched = l.SellerItemID, "linked"
 		}
+		// The seller's item the line was ordered as, or shown a price for,
+		// and its unit then: what the line asks for, with its price.
+		lines[i].AskedItemID, lines[i].AskedUnit = l.SellerItemID, ""
+		if l.ShownItemID != "" && (l.SellerItemID == "" || l.SellerItemID == l.ShownItemID) {
+			lines[i].AskedItemID, lines[i].AskedUnit = l.ShownItemID, l.ShownUnit
+		}
 	}
 	detail, _ := json.Marshal(map[string]any{"reference": p.Reference})
 	seller, err := EnterTx(ctx, tx, *p.Link, "link.order.sent", detail, Actor{Type: "system", ID: "link-orders"})
@@ -1235,13 +1284,32 @@ func (o Order) aboveApproved() bool {
 // item's price changed since, a price for this link alone, another item
 // said for the line), is the seller's, and so is any price for a line
 // the buyer was shown none for.
+//
+// The price is for an item: a line the buyer ordered as one of the
+// seller's items, or was shown a price for, asks for that item in the
+// unit the seller counted it in then (AskedItemID, AskedUnit). The line
+// as another item, or in another unit, is the seller's, whatever its
+// price and whoever priced it.
 func ProposedByBuyer(lines []OrderLine) bool {
 	for _, l := range lines {
 		if l.PricedBy != "" && l.PricedBy != PricedByOffer && l.PriceKobo != asked(l) {
 			return false
 		}
+		if !asAsked(l) {
+			return false
+		}
 	}
 	return true
+}
+
+// asAsked reports whether a line is still the seller's item the buyer
+// asked for, in the unit it was counted in then; a line that asked for
+// none is.
+func asAsked(l OrderLine) bool {
+	if l.AskedItemID == "" {
+		return true
+	}
+	return l.ItemID == l.AskedItemID && (l.AskedUnit == "" || sameUnit(l.Unit, l.AskedUnit))
 }
 
 // asked is the price of one a line asks for: the buyer's own, else the
@@ -1304,7 +1372,7 @@ func putChange(ctx context.Context, tx pgx.Tx, o Order, lines []OrderLine, in St
 	change := make([]OrderLine, len(o.Lines))
 	for i, l := range o.Lines {
 		change[i] = OrderLine{Item: l.Item, Unit: l.Unit, Quantity: lines[i].Quantity, PriceKobo: lines[i].PriceKobo, ItemID: l.ItemID, Matched: l.Matched,
-			ProposedKobo: l.ProposedKobo, ShownKobo: l.ShownKobo, PricedBy: PricedBySeller}
+			ProposedKobo: l.ProposedKobo, ShownKobo: l.ShownKobo, AskedItemID: l.AskedItemID, AskedUnit: l.AskedUnit, PricedBy: PricedBySeller}
 	}
 	// The seller's counter (phase 7): its prices against its own list.
 	for i := range change {
@@ -1583,6 +1651,9 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		pl := make([]changeLine, len(p.Lines))
 		for i, l := range p.Lines {
 			pl[i] = changeLine{ItemID: l.ItemID, Item: l.Item, Unit: l.Unit, Quantity: o.Change[i].Quantity, CostKobo: o.Change[i].PriceKobo}
+			if c := o.Change[i]; !asAsked(c) {
+				pl[i].SellerItemID, pl[i].SellerItem, pl[i].SellerUnit = c.ItemID, c.Item, c.Unit
+			}
 		}
 		change, _ = json.Marshal(pl)
 	}
@@ -1722,6 +1793,15 @@ func changeWords(cur, next []OrderLine, note string) string {
 			break
 		}
 		was := cur[i]
+		if !asAsked(l) && l.Quantity > 0 {
+			// Another item than the one asked for, or in another unit.
+			as := l.Item
+			if l.Unit != "" {
+				as += " (" + l.Unit + ")"
+			}
+			parts = append(parts, fmt.Sprintf("%d %s at %s, in place of what you ordered", l.Quantity, as, naira(l.PriceKobo)))
+			continue
+		}
 		switch {
 		case l.Quantity == 0:
 			parts = append(parts, "no "+was.Item)
@@ -1926,6 +2006,15 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	if p.Status != "sent" && p.Status != "confirmed" {
 		return nil, fmt.Errorf("%w: %s is %s", ErrState, p.Reference, p.Status)
 	}
+	// A line the change makes another of the seller's items (or the item
+	// in another unit): the buyer's line is that item from here on, and
+	// how the buyer treats it is asked again, never taken from the item it
+	// ordered.
+	type swap struct {
+		line uuid.UUID
+		item string
+	}
+	var swapped []swap
 	var lines []purchaseLine
 	var total int64
 	for i, l := range p.Lines {
@@ -1933,6 +2022,9 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 			continue
 		}
 		l.Quantity, l.CostKobo = p.Change[i].Quantity, p.Change[i].CostKobo
+		if p.Change[i].SellerItem != "" {
+			swapped = append(swapped, swap{l.ID, p.Change[i].SellerItemID})
+		}
 		lines = append(lines, l)
 		total += l.Quantity * l.CostKobo
 	}
@@ -1950,6 +2042,12 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	}
 	if err := stock.SaveLinesTx(ctx, tx, id, lines); err != nil {
 		return nil, err
+	}
+	for _, s := range swapped {
+		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET seller_item_id = NULLIF($2, ''), treatment = 'record', stock_item_id = NULL, uses = 1, to_confirm = true
+			WHERE id = $1 AND received = 0`, s.line, s.item); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2, status = 'confirmed', confirmed_at = now(), confirmed_how = 'supplier',
 		seller_status = 'accepted', change = NULL, change_version = NULL, updated_at = now() WHERE id = $1`, id, total); err != nil {
