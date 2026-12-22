@@ -255,6 +255,11 @@ type Server struct {
 	// linked supplier's bill (bills.go); nil asks the connection.
 	BillBanks func(ctx context.Context, tenant uuid.UUID, connection string) ([]map[string]any, error)
 	PublicURL string
+	// PlatformHosts are the names the platform itself is reached by
+	// besides PublicURL's and HooksURL's (TASKIEM_PLATFORM_HOSTS): an API
+	// name, an old name kept working. None is ever a custom domain, so a
+	// request for one never waits on a host lookup.
+	PlatformHosts []string
 	// HooksURL is where providers reach /hooks (TASKIEM_HOOKS_URL); the
 	// addresses on the Connections page are built from it, or from
 	// PublicURL + /hooks when it is empty.
@@ -407,6 +412,9 @@ type Server struct {
 	// hostLookup finds the app a custom domain serves (tests); nil asks
 	// the database.
 	hostLookup func(ctx context.Context, host string) (uuid.UUID, error)
+	// hostList lists the verified custom domains with their apps, up to
+	// max, and whether that is all of them (tests); nil asks the database.
+	hostList   func(ctx context.Context, max int) (hosts map[string]uuid.UUID, whole bool, err error)
 	defs       lru.Cache[string, *wd.Definition] // "workflow/version"; versions are immutable, bounded (S34)
 	stockLow   lru.Cache[uuid.UUID, lowSeen]     // businesses' low items, for the evening and morning messages (stock_sales.go)
 	previews   *lru.Cache[string, *madePreview]  // link previews by whose and URL (link_preview.go)

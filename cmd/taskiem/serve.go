@@ -116,6 +116,9 @@ type config struct {
 	// PublicURL is where people reach the web app; passkeys are bound to it.
 	PublicURL, PasskeyRPID string
 	RequireAdminPasskeys   bool
+	// PlatformHosts are other names the platform itself is reached by
+	// (TASKIEM_PLATFORM_HOSTS, comma-separated): never custom domains.
+	PlatformHosts []string
 	// HooksURL is where providers reach /hooks, for the subscriptions
 	// Taskiem registers with them (TASKIEM_HOOKS_URL; default PublicURL +
 	// "/hooks", where an all-in-one install serves them).
@@ -502,6 +505,7 @@ func loadConfig() (config, error) {
 		PublicURL:          strings.TrimRight(os.Getenv("TASKIEM_PUBLIC_URL"), "/"),
 		PasskeyRPID:        os.Getenv("TASKIEM_PASSKEY_RP_ID"),
 		HooksURL:           strings.TrimRight(os.Getenv("TASKIEM_HOOKS_URL"), "/"),
+		PlatformHosts:      splitList(os.Getenv("TASKIEM_PLATFORM_HOSTS")),
 		AnchorKey:          os.Getenv("TASKIEM_ANCHOR_KEY"),
 		AnchorDir:          os.Getenv("TASKIEM_ANCHOR_DIR"),
 		AnchorPublicKeys:   os.Getenv("TASKIEM_ANCHOR_PUBLIC_KEYS"),
@@ -1338,6 +1342,7 @@ func serve(ctx context.Context, args []string) error {
 		srv.AppLinks = cfg.AppLinks
 		srv.PublicURL = cfg.PublicURL
 		srv.HooksURL = cfg.HooksURL
+		srv.PlatformHosts = cfg.PlatformHosts
 		if srv.OAuthClients, err = oauthClients(e.registry, log); err != nil {
 			return err
 		}

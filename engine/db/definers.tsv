@@ -124,6 +124,7 @@ taskiem_email_inbox_claim(integer)	@ISRAEL-DUFF (messaging)	The api role's side 
 taskiem_email_inbox_done(uuid)	@ISRAEL-DUFF (messaging)	part of: Inbound email (decision 0038, no-technical-steps N10) (00192)
 taskiem_embed_app_origins(uuid)	@ISRAEL-DUFF (partners)	part of: Embedding C2 (spec 13.4; docs/embedding.md) (00055)
 taskiem_embed_host_app(text)	@ISRAEL-DUFF (partners)	The embed app a Host serves (00055)
+taskiem_embed_hosts(integer)	@ISRAEL-DUFF (partners)	Every verified custom domain with the embed app it serves, up to a limit, as taskiem_embed_host_app answers for one: the API keeps them as a set, so made-up Host names cannot keep a verified domain waiting (01661)
 taskiem_embed_site_tenants(timestamp with time zone)	@ISRAEL-DUFF (partners)	Tenants with a verified site due to be checked again (00178)
 taskiem_ensure_run_event_partitions(timestamp with time zone,integer)	@ISRAEL-DUFF (engine)	Creates monthly run_events partitions from p_from's month for p_months months (00004)
 taskiem_form_codes_claim(integer)	@ISRAEL-DUFF (forms)	Codes to send (00182)
