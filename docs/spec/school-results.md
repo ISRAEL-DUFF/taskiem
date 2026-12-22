@@ -369,7 +369,7 @@ for templates and the AI builder, as `students` and `term_fees` do.
 Under `/v1/schools/results/` (tag Schools, permissions as §11):
 
 - `GET` / `PUT setup`; `GET` / `POST subjects`; `GET` / `PUT classes/{class}/subjects` (with teachers).
-- `GET terms/{term}/classes/{class}` (the class result: state, subjects in or waiting, students with their worked-out results; `?format=csv`). In this file and the CSV score sheet, a name that starts like a formula (`=`, `+`, `-`, `@`) is written as text with a leading apostrophe, as every export is (`engine/csvsafe`); a score sheet brought back in is read with the apostrophe taken away.
+- `GET terms/{term}/classes/{class}` (the class result: state, subjects in or waiting, students with their worked-out results; `?format=csv`). In this file and the CSV score sheet, a name that starts like a formula (`=`, `+`, `-`, `@`) is written as text with a leading apostrophe, as every export is (`engine/csvsafe`); a grade's label is written the same way; a score sheet brought back in is read with the apostrophe taken away. Only the apostrophe the guard wrote is taken: a cell that really starts with an apostrophe before one of those characters (an admission number `'-12/2026`) is written with one more, so what is read back is exactly what was written out.
 - `GET terms/{term}/classes/{class}/template?subject=&format=xlsx|csv`.
 - `POST terms/{term}/classes/{class}/sheets` (multipart file; `{subject}` for a subject sheet): the plan; with `confirm: <the plan's hash>` to save; 422 `sheet_unreadable` with `problems` (row, column, why).
 - `PUT terms/{term}/students/{student}` (comments, attendance, ratings); `PUT terms/{term}/students/{student}/scores` (one subject's scores, before publishing).

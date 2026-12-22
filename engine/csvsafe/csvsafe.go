@@ -13,19 +13,30 @@ import "strings"
 // reading what follows.
 const Start = "=+-@\t\r"
 
-// Text guards one text cell.
+// Text guards one text cell: one that starts like a formula, and one
+// that starts with apostrophes before a formula character. The second
+// would run nothing, but it reads as a cell this guard wrote, and
+// Unguard would take an apostrophe from it that was the cell's own.
+// Guarding it too makes Unguard give back exactly what Text was given.
 func Text(v string) string {
-	if v != "" && strings.ContainsRune(Start, rune(v[0])) {
+	if guarded(v) {
 		return "'" + v
 	}
 	return v
 }
 
 // Unguard undoes Text on a cell read back in, so an export imports back
-// unchanged.
+// unchanged: Unguard(Text(v)) is v for every v.
 func Unguard(v string) string {
-	if len(v) > 1 && v[0] == '\'' && strings.ContainsRune(Start, rune(v[1])) {
+	if v != "" && v[0] == '\'' && guarded(v) {
 		return v[1:]
 	}
 	return v
+}
+
+// guarded reports whether v, past any apostrophes it starts with, starts
+// like a formula.
+func guarded(v string) bool {
+	v = strings.TrimLeft(v, "'")
+	return v != "" && strings.ContainsRune(Start, rune(v[0]))
 }

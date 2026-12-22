@@ -670,7 +670,8 @@ func (s *Schools) ClassResultsCSV(ctx context.Context, tx pgx.Tx, tenant, termID
 					}
 				}
 			}
-			line = append(line, tot, grade)
+			// A grade's label is the school's own word for it.
+			line = append(line, tot, csvsafe.Text(grade))
 		}
 		avg := ""
 		if st.Average != nil {
