@@ -7,11 +7,21 @@
 {{end}}</dl></div>
 {{with .Note}}<p class="hint">{{.}}</p>{{end}}
 <p class="hint center"><a href="/rc">Check another card</a></p>
+{{else if .AskName}}<p class="hint">This card has an older code. Type the student's surname, as the card spells it, to see its check.</p>
+{{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="{{.NameAction}}" class="fields">
+<div class="field"><label>Code</label><p>{{.Code}}</p></div>
+<div class="field"><label for="rc-name">Student's surname</label>
+<input id="rc-name" type="text" name="name" maxlength="60" autocomplete="off" spellcheck="false" required></div>
+<button class="btn btn-primary btn-block" type="submit">Check</button>
+</form>
+<p class="hint center"><a href="/rc">Check another card</a></p>
+<p class="hint center">Too many tries from one place are slowed down.</p>
 {{else}}<p class="hint">Type the code at the foot of the card.</p>
 {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
 <form method="get" action="/rc" class="fields">
 <div class="field"><label for="rc-code">Code</label>
-<input id="rc-code" type="text" name="code" value="{{.Code}}" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="7KQ4 29XM" required></div>
+<input id="rc-code" type="text" name="code" value="{{.Code}}" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="7KQ4 29XM 3HPA" required></div>
 <button class="btn btn-primary btn-block" type="submit">Check</button>
 </form>
 <p class="hint center">Too many tries from one place are slowed down.</p>

@@ -84,8 +84,8 @@ func TestHireRecordedAndReturned(t *testing.T) {
 		t.Fatalf("the hire's summary: %q %v", summary, err)
 	}
 	var expires *time.Time
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT expires_at FROM storefront_claims WHERE reference = $1`, ref).Scan(&expires); err != nil || expires != nil || o.ExpiresAt != nil {
-		t.Fatalf("the claim lives as long as the hire: %v %v %v", expires, o.ExpiresAt, err)
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT expires_at FROM storefront_claims WHERE reference = $1`, ref).Scan(&expires); err != nil || expires == nil || o.ExpiresAt != nil {
+		t.Fatalf("the claim of a hire not yet answered has an end: %v %v %v", expires, o.ExpiresAt, err)
 	}
 
 	// Returned is for hires.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"golang.org/x/time/rate"
 
 	"github.com/israel-duff/taskiem/engine/httpsec"
 )
@@ -169,28 +170,96 @@ type hostEntry struct {
 // within the TTL.
 const hostCacheTTL = 30 * time.Second
 
+// Anyone can send any Host, so what looking hosts up may cost is bounded,
+// as the hook receiver bounds unknown tenants (engine/ingest):
+//   - hosts the server has no answer for share hostLookupRate lookups a
+//     second; past that such a request is told to try again (503), and a
+//     host already known not to be a custom domain keeps that answer;
+//   - a verified custom domain is checked again from a budget of its own,
+//     which made-up hosts cannot spend, and keeps its last answer for
+//     hostStale while even that is spent, so it is never served as the
+//     platform's own host;
+//   - at most hostCacheMax hosts are remembered: when full, answers that
+//     have aged go first, then hosts that are no custom domain, and a
+//     verified domain only when nothing else is left.
+const (
+	hostCacheMax    = 10000
+	hostLookupRate  = 50
+	hostLookupBurst = 100
+	hostStale       = 10 * time.Minute
+)
+
+// errHostBusy: too many unknown hosts are being looked up; retry shortly.
+var errHostBusy = errors.New("custom domains: too many host lookups")
+
 type hostCache struct {
-	mu sync.Mutex
-	m  map[string]hostEntry
+	mu      sync.Mutex
+	m       map[string]hostEntry
+	lookups *rate.Limiter // hosts with no answer yet, or known not to be custom domains
+	refresh *rate.Limiter // verified custom domains, checked again
 }
 
-func (c *hostCache) get(host string) (uuid.UUID, bool) {
+// answer is what the cache says of a host: its app when the answer can be
+// used, or ok false and whether the database may be asked.
+func (c *hostCache) answer(host string) (app uuid.UUID, ok, ask bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e, ok := c.m[host]
-	if !ok || time.Since(e.at) > hostCacheTTL {
-		return uuid.Nil, false
+	if c.lookups == nil {
+		c.lookups = rate.NewLimiter(hostLookupRate, hostLookupBurst)
+		c.refresh = rate.NewLimiter(hostLookupRate, hostLookupBurst)
 	}
-	return e.app, true
+	e, known := c.m[host]
+	age := time.Since(e.at)
+	if known && age <= hostCacheTTL {
+		return e.app, true, false
+	}
+	budget := c.lookups
+	if known && e.app != uuid.Nil {
+		budget = c.refresh
+	}
+	if budget.Allow() {
+		return uuid.Nil, false, true
+	}
+	if known && age <= hostStale {
+		return e.app, true, false
+	}
+	return uuid.Nil, false, false
 }
 
 func (c *hostCache) put(host string, app uuid.UUID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.m == nil || len(c.m) > 10000 {
+	if c.m == nil {
 		c.m = map[string]hostEntry{}
 	}
+	if _, ok := c.m[host]; !ok && len(c.m) >= hostCacheMax {
+		c.evict()
+	}
 	c.m[host] = hostEntry{app: app, at: time.Now()}
+}
+
+// evict makes room: aged answers first, then hosts that are no custom
+// domain, then any.
+func (c *hostCache) evict() {
+	for h, e := range c.m {
+		if time.Since(e.at) > hostStale {
+			delete(c.m, h)
+		}
+	}
+	for h, e := range c.m {
+		if len(c.m) < hostCacheMax*9/10 {
+			return
+		}
+		if e.app == uuid.Nil {
+			delete(c.m, h)
+		}
+	}
+	for h := range c.m {
+		if len(c.m) < hostCacheMax {
+			return
+		}
+		delete(c.m, h)
+	}
 }
 
 func (c *hostCache) forget(host string) {
@@ -215,19 +284,35 @@ func (s *Server) platformHost(host string) bool {
 
 // hostApp is the app a verified custom domain serves, if host is one.
 func (s *Server) hostApp(ctx context.Context, host string) (uuid.UUID, error) {
-	if app, ok := s.hosts.get(host); ok {
+	app, ok, ask := s.hosts.answer(host)
+	if ok {
 		return app, nil
+	}
+	if !ask {
+		return uuid.Nil, errHostBusy
+	}
+	id, err := s.lookupHostApp(ctx, host)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	s.hosts.put(host, id)
+	return id, nil
+}
+
+// lookupHostApp asks the database which app a host is a verified custom
+// domain of; uuid.Nil for none.
+func (s *Server) lookupHostApp(ctx context.Context, host string) (uuid.UUID, error) {
+	if s.hostLookup != nil {
+		return s.hostLookup(ctx, host)
 	}
 	var app *uuid.UUID
 	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_embed_host_app($1)`, host).Scan(&app); err != nil {
 		return uuid.Nil, err
 	}
-	id := uuid.Nil
-	if app != nil {
-		id = *app
+	if app == nil {
+		return uuid.Nil, nil
 	}
-	s.hosts.put(host, id)
-	return id, nil
+	return *app, nil
 }
 
 // customDomains routes requests for an embed app's verified custom domain.
@@ -242,11 +327,18 @@ func (s *Server) customDomains(next http.Handler) http.Handler {
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		if s.platformHost(host) {
+		// Health checks are served alike on every host, so they never
+		// wait on a lookup (a probe may name the service, not the site).
+		if s.platformHost(host) || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			next.ServeHTTP(w, r)
 			return
 		}
 		app, err := s.hostApp(r.Context(), host)
+		if errors.Is(err, errHostBusy) {
+			w.Header().Set("Retry-After", "1")
+			writeErr(w, http.StatusServiceUnavailable, "try again")
+			return
+		}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.Logger.Error("custom domain lookup", "host", host, "err", err)
 			writeErr(w, http.StatusServiceUnavailable, "try again")

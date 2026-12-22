@@ -80,6 +80,11 @@ type ActionOptions struct {
 	Instalments    int  `json:"instalments,omitempty"`
 	InstalmentDays int  `json:"instalment_days,omitempty"`
 	WaitingList    bool `json:"waiting_list,omitempty"`
+	// HoldHours is how long a booking, a hire or a space request holds
+	// what it asks for while it waits for the owner's answer: 1 to 720
+	// hours, 48 when unset (HoldHours). Unanswered by then, it lapses
+	// and what it held is free again.
+	HoldHours int `json:"hold_hours,omitempty"`
 	// QuoteDays is how long a quote stands for the customer to accept
 	// (fronts F7): 1 to 60, 7 by default.
 	QuoteDays int `json:"quote_days,omitempty"`
@@ -402,7 +407,8 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		if c := a.Options.CancelRefund; c != "" && c != "full" && c != "keep_deposit" {
 			return Action{}, fmt.Errorf("%w: cancel_refund is full or keep_deposit", ErrInvalid)
 		}
-		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, CancelRefund: a.Options.CancelRefund}
+		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, CancelRefund: a.Options.CancelRefund,
+			HoldHours: a.Options.HoldHours}
 	case "hire":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)
@@ -416,14 +422,14 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		// A hire takes its deposit once accepted, and the rest later.
 		a.Payment = "after_accept"
 		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, LateFeeKobo: a.Options.LateFeeKobo,
-			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote}
+			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote, HoldHours: a.Options.HoldHours}
 	case "space":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)
 		}
 		// A space takes its deposit once accepted, and the rest later.
 		a.Payment = "after_accept"
-		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent}
+		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, HoldHours: a.Options.HoldHours}
 	case "quote":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)
@@ -464,6 +470,9 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		a.Options = opts
 	default:
 		a.Options = ActionOptions{}
+	}
+	if a.Options.HoldHours < 0 || a.Options.HoldHours > 720 {
+		return Action{}, fmt.Errorf("%w: an unanswered request is held 1 to 720 hours", ErrInvalid)
 	}
 	if c := a.Options.Connection; c != "" && !formConnection.MatchString(c) {
 		return Action{}, fmt.Errorf("%w: the payments connection is a name, or connector/name", ErrInvalid)

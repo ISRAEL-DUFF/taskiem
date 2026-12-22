@@ -332,6 +332,8 @@ A domain is claimed per partner; any number of partners may claim one, but only 
 
 **Keep the TXT record.** The scheduler checks every verified domain's `_taskiem-verify` record again every six hours (`embed.DomainChecker`). A check that finds the record gone, or without the value, counts as a failure; a lookup that times out or cannot reach a resolver counts for nothing. After **four failures in a row spanning at least 24 hours** the domain is **unverified**: it stops serving the app (each replica within 30 seconds), the app's webhook receives `domain.unverified` (whatever events the app subscribes to, when it has a webhook URL), and the partner's audit chain records `embed_app.domain_unverified` by the system actor `domain-checker`. A passing check clears the failures. The app's `domains` show `checked_at`, `check_failures`, `last_check_error` and `unverified_at`; restore an unverified domain by putting the record back and verifying again.
 
+**Hosts nobody verified.** Anyone can send any `Host`, so each API process bounds what looking hosts up costs. Hosts it has no answer for share 50 lookups a second (after 100 at once); past that such a request gets `503` with `Retry-After`. A verified domain is checked again from a budget of its own, and keeps its last answer for up to ten minutes while that too is spent, so a flood of made-up hosts neither turns a partner's domain away nor shows the platform's pages on it. At most 10,000 hosts are remembered, verified domains last to go. `/healthz` and `/readyz` are answered on any host without a lookup.
+
 **Ingress and certificates (operators).** The application never issues certificates. Each verified host needs one at the ingress. With the Helm chart:
 
 ```yaml

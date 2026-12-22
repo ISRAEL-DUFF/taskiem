@@ -75,21 +75,27 @@ var ErrSlotTaken = errors.New("publicweb: the slot is taken")
 
 // Book holds a booking's slot and records its sealed submission at once.
 // As Submit, ref is the first reference made for idem and ok is false
-// when the booking form is not open; ErrSlotTaken and ErrReferenceTaken
-// refuse it.
+// when the booking form is not open; ErrSlotTaken, ErrHeld and
+// ErrReferenceTaken refuse it.
 // The action is as Submit's.
-type Book func(ctx context.Context, storefront uuid.UUID, action *uuid.UUID, reference string, idem, statusHash, payload []byte, slot storefront.Booked) (ref string, ok bool, err error)
+type Book func(ctx context.Context, storefront uuid.UUID, action *uuid.UUID, reference string, idem, statusHash, payload []byte, slot storefront.Booked, who Holder) (ref string, ok bool, err error)
 
-// DBBook books with taskiem_public_book_action, or taskiem_public_book.
+// DBBook books with taskiem_public_book_action, or taskiem_public_book,
+// and counts the slot against who took it (taskiem_public_claim_held), in
+// one transaction.
 func DBBook(pool *pgxpool.Pool) Book {
-	return func(ctx context.Context, id uuid.UUID, action *uuid.UUID, reference string, idem, statusHash, payload []byte, b storefront.Booked) (string, bool, error) {
+	return func(ctx context.Context, id uuid.UUID, action *uuid.UUID, reference string, idem, statusHash, payload []byte, b storefront.Booked, who Holder) (string, bool, error) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return "", false, err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
 		var ref *string
-		var err error
 		if action != nil {
-			err = pool.QueryRow(ctx, `SELECT taskiem_public_book_action($1, $2, $3, $4, $5, $6, $7, $8, $9)`, *action, reference, idem, statusHash, payload,
+			err = tx.QueryRow(ctx, `SELECT taskiem_public_book_action($1, $2, $3, $4, $5, $6, $7, $8, $9)`, *action, reference, idem, statusHash, payload,
 				b.ServiceID, b.Start, b.Until, b.Capacity).Scan(&ref)
 		} else {
-			err = pool.QueryRow(ctx, `SELECT taskiem_public_book($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, reference, idem, statusHash, payload,
+			err = tx.QueryRow(ctx, `SELECT taskiem_public_book($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, reference, idem, statusHash, payload,
 				b.ServiceID, b.Start, b.Until, b.Capacity).Scan(&ref)
 		}
 		var pe *pgconn.PgError
@@ -107,7 +113,10 @@ func DBBook(pool *pgxpool.Pool) Book {
 		if ref == nil {
 			return "", false, nil
 		}
-		return *ref, true, nil
+		if err := claimHeld(ctx, tx, *ref, who); err != nil {
+			return "", false, err
+		}
+		return *ref, true, tx.Commit(ctx)
 	}
 }
 

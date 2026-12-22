@@ -31,13 +31,19 @@
     <tr><td><code>/{tenant}/_listen/{listen}/{token}</code></td><td><x-ref path="engine/ingest/listen.go" symbol="func (h *Handler) listen("><code>listen</code></x-ref></td><td>A one-time URL token</td><td>Captures one sample call for the designer, sealed. Starts nothing</td></tr>
   </tbody>
 </table></div>
-<p>Every tenant route first passes <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) receive("><code>receive</code></x-ref>, which decides whether the delivery is taken at all:</p>
+<p>Every tenant route first passes <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) receive("><code>receive</code></x-ref>, which does what can be done before the delivery is verified, and spends none of the tenant's rates:</p>
 <ol>
-  <li>An unknown tenant gets <code>404</code>. A suspended one gets <code>423</code>, so a provider that retries delivers again after the tenant is resumed.</li>
-  <li>Above the tenant's hard ceiling the caller gets <code>429</code> with <code>Retry-After: 1</code>, and nothing is recorded.</li>
-  <li>Above the softer ingest rate the delivery is taken, but the runs it starts are <em>queued</em> and admitted later in order.</li>
+  <li>An address that has sent too many requests that did not verify at this tenant's address gets <code>429</code> before anything is read (<x-ref path="engine/ingest/unverified.go" symbol="type unverifiedGate struct"><code>unverifiedGate</code></x-ref>: ten a second after a hundred, per address and tenant).</li>
+  <li>An unknown tenant gets <code>404</code>, the same answer as a known tenant with no webhook at the path, or a suspended one, gives a caller that proves nothing.</li>
   <li>A body over the tenant's cap gets <code>413</code>.</li>
 </ol>
+<p>Once the handler has verified the delivery (a good signature or token, or a real webhook with <code>auth: none</code>), <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) admitVerified("><code>admitVerified</code></x-ref> charges it to the tenant:</p>
+<ol>
+  <li>A suspended tenant gets <code>423</code>, so a provider that retries delivers again after the tenant is resumed.</li>
+  <li>Above the tenant's hard ceiling the caller gets <code>429</code> with <code>Retry-After: 1</code>, and nothing is recorded.</li>
+  <li>Above the softer ingest rate the delivery is taken, but the runs it starts are <em>queued</em> and admitted later in order.</li>
+</ol>
+<p>So a stranger's unsigned posts cannot spend the rate a business's own deliveries need; they are counted against the stranger's address instead.</p>
 <p>Signals to waiting runs are never throttled: a payment confirmation for a run that is already under way is always let through.</p>
 <h3>Duplicates</h3>
 <p>A provider that does not hear back sends again. Each trigger has a dedup key: the manifest's expression for connector events (Paystack uses the event and the transfer's reference), or the SHA-256 of the body for a plain webhook. A second delivery with the same key starts nothing and answers <code>"duplicate": true</code>. The key is held in <code>trigger_receipts</code> in the same transaction as the run (<x-ref path="engine/runtime/store.go" symbol="INSERT INTO trigger_receipts">store.go</x-ref>), so a crash cannot record one without the other.</p>
@@ -61,7 +67,7 @@
 <div class="callout"><span class="callout-label">Resolved</span>
   <p>The callback's <code>realmId</code> used to be saved unchecked. Someone who edited the redirect could register another company's id and receive that company's Intuit change notifications. <x-ref path="api/oauth_quickbooks_test.go" symbol="// A realmId changed on the way back names a company the token is not">The QuickBooks test</x-ref> now shows such a link refused.</p>
 </div>
-<p>Two smaller points on this path. The per-app rate limit is spent before the signature is checked, so a flood of unsigned requests can cause the provider's real deliveries to get <code>429</code>. The platform-client path counts only after verifying. And one target tenant that is suspended or over its ceiling fails the whole delivery, so the provider retries it for everyone. The others then see duplicates, which are dropped.</p>
+<p>Two smaller points on this path. The per-app rate limit is spent only once the signature verifies, as on the platform-client path, and unsigned posts are counted against their address, so a flood of them does not cost the provider's real deliveries. And one target tenant that is suspended or over its ceiling fails the whole delivery, so the provider retries it for everyone. The others then see duplicates, which are dropped.</p>
 
 <h2 id="triggers-channels--polling-cron">Polling and cron</h2>
 <p>Some providers send no webhooks, and Paystack's can go missing, so a trigger can also poll. Every minute <x-ref path="engine/ingest/poll.go" symbol="func (p *Poller) Tick("><code>Poller.Tick</code></x-ref> calls the manifest's list action for each trigger whose interval is due, looking back 10 minutes past the last poll. Each record is signed with the connection's own secret and replayed through the hooks handler in-process, so the ceiling, dedup and signals all apply exactly as for a webhook. A record already delivered by webhook is a duplicate and does nothing. The first poll only marks where to start: nothing earlier is replayed.</p>

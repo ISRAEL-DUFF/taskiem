@@ -1119,7 +1119,7 @@ func modeURLs(m *connector.Manifest) []string {
 
 func (e *engine) hooks() *ingest.Handler {
 	return &ingest.Handler{Store: e.store, Secrets: e.vault, Connections: e.vault, Registry: e.registry, Logger: e.log, MoneyLog: e.moneyLog(),
-		Egress: &egress.Guard{Logger: e.log}, Apps: platformApps(e.registry),
+		Egress: &egress.Guard{Logger: e.log}, Apps: platformApps(e.registry), TrustProxy: e.cfg.TrustProxy,
 		Platform: map[string]ingest.Platform{"iswallet": {WebhookSecrets: e.cfg.ISWallet.WebhookSecrets}},
 		// company.disconnected ends a Payrolla connection made in one step
 		// (P4b-1); employee events tell the right people (P4b-2).

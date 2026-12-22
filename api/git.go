@@ -466,18 +466,61 @@ func (s *Server) GitHooks() http.Handler {
 	return r
 }
 
+// A push webhook's limits: its body (GitHub sends at most 25 MB and a
+// push's is a few kB), and the pushes that do not verify one address may
+// send (twenty, then one every two seconds) and one business's address
+// may be sent by everyone together (three hundred, then five a second).
+const (
+	gitHookMaxBody     = 5 << 20
+	gitHookEvery       = 2 * time.Second
+	gitHookBurst       = 20
+	gitHookTenantEvery = 200 * time.Millisecond
+	gitHookTenantBurst = 300
+)
+
 func (s *Server) gitHook(w http.ResponseWriter, r *http.Request) {
 	// An unknown tenant or environment gets the same answer as a bad
 	// signature, so the endpoint does not say which connections exist.
 	deny := func() { writeErr(w, http.StatusUnauthorized, "signature does not match") }
+	// Pushes that do not verify are counted against their address and
+	// against the business they name. Either count used up, the push is
+	// refused before its body is read or anything is looked up. A push
+	// that verifies spends neither, so the Git host's own are not slowed
+	// by someone else's.
+	paced := func() {
+		w.Header().Set("Retry-After", "5")
+		writeErr(w, http.StatusTooManyRequests, "too many pushes that did not verify; try again shortly")
+	}
+	byAddr := s.limiter("git-hook:"+limitIP(r), gitHookEvery, gitHookBurst)
+	if byAddr.Tokens() < 1 {
+		paced()
+		return
+	}
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
 	if err != nil {
+		byAddr.Allow()
 		deny()
 		return
 	}
 	env := chi.URLParam(r, "env")
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	byTenant := s.limiter("git-hook-tenant:"+tenant.String(), gitHookTenantEvery, gitHookTenantBurst)
+	if byTenant.Tokens() < 1 {
+		paced()
+		return
+	}
+	unverified := func() { byAddr.Allow(); byTenant.Allow(); deny() }
+	if r.ContentLength > gitHookMaxBody {
+		byAddr.Allow()
+		writeErr(w, http.StatusRequestEntityTooLarge, "the push is too large")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, gitHookMaxBody))
 	if err != nil {
+		byAddr.Allow()
+		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "the push is too large")
+			return
+		}
 		writeErr(w, http.StatusBadRequest, "cannot read body")
 		return
 	}
@@ -488,13 +531,13 @@ func (s *Server) gitHook(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		deny()
+		unverified()
 		return
 	}
 	secret, err := s.Vault.Get(secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindGit, Purpose: secrets.PurposeIngestVerify}), tenant, gitVaultEnv, gitHookName(env))
 	// An empty secret verifies nothing, whichever provider checks it.
 	if errors.Is(err, secrets.ErrNotFound) || (err == nil && secret == "") {
-		deny()
+		unverified()
 		return
 	}
 	if err != nil {
@@ -513,7 +556,7 @@ func (s *Server) gitHook(w http.ResponseWriter, r *http.Request) {
 	}
 	push, err := verifier.VerifyPush(r.Header, body, secret)
 	if errors.Is(err, gitprovider.ErrSignature) {
-		deny()
+		unverified()
 		return
 	}
 	if err != nil {

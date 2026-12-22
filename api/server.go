@@ -404,11 +404,14 @@ type Server struct {
 	chanSettings lru.Cache[uuid.UUID, tenantChannel] // tenants' language settings (languages.go); bounded (S34)
 	limiters     limiterSet                          // sign-in and other unauthenticated attempts
 	hosts        hostCache                           // custom domains: Host to embed app
-	defs         lru.Cache[string, *wd.Definition]   // "workflow/version"; versions are immutable, bounded (S34)
-	stockLow     lru.Cache[uuid.UUID, lowSeen]       // businesses' low items, for the evening and morning messages (stock_sales.go)
-	previews     *lru.Cache[string, *madePreview]    // link previews by whose and URL (link_preview.go)
-	previewsMu   sync.Mutex
-	holds        previewHolds // the composer's previews, waiting to be sent (link_preview.go)
+	// hostLookup finds the app a custom domain serves (tests); nil asks
+	// the database.
+	hostLookup func(ctx context.Context, host string) (uuid.UUID, error)
+	defs       lru.Cache[string, *wd.Definition] // "workflow/version"; versions are immutable, bounded (S34)
+	stockLow   lru.Cache[uuid.UUID, lowSeen]     // businesses' low items, for the evening and morning messages (stock_sales.go)
+	previews   *lru.Cache[string, *madePreview]  // link previews by whose and URL (link_preview.go)
+	previewsMu sync.Mutex
+	holds      previewHolds // the composer's previews, waiting to be sent (link_preview.go)
 	// previewClock stands in for the clock of held previews (tests).
 	previewClock func() time.Time
 	// previewAnyPort lets a link preview reach any port (tests' local pages).
@@ -1190,7 +1193,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 		defer func() {
 			if v := recover(); v != nil {
 				ref := errorRef()
-				s.Logger.Error("panic in handler", "path", loggedPath(r.URL.Path), "panic", v, "reference", ref)
+				s.Logger.Error("panic in handler", "route", loggedRoute(r), "panic", v, "reference", ref)
 				writeInternal(w, ref)
 			}
 		}()
@@ -1276,7 +1279,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "capability"})
 	default:
 		ref := errorRef()
-		s.Logger.Error("request failed", "path", loggedPath(r.URL.Path), "err", err, "reference", ref)
+		s.Logger.Error("request failed", "route", loggedRoute(r), "err", err, "reference", ref)
 		writeInternal(w, ref)
 	}
 }

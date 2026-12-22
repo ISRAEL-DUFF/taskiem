@@ -80,12 +80,13 @@ func TestSuspendedTenantDoesNoNewWork(t *testing.T) {
 	if st, out := w.post(t, "/open", []byte(`{"i":2}`)); st != 423 || out["code"] != "suspended" {
 		t.Fatalf("webhook at a fresh edge: %d %v", st, out)
 	}
-	if st, _ := w.post(t, "/connectors/paystack@1/transfer_event", []byte(`{}`)); st != 423 {
-		t.Errorf("connector event while suspended: %d", st)
+	// A post that does not verify learns nothing of the suspension.
+	if st, _ := w.post(t, "/connectors/paystack@1/transfer_event", []byte(`{}`)); st != 401 {
+		t.Errorf("unsigned connector event while suspended: %d", st)
 	}
 	w.srv = old
 	var hits int64
-	if err := w.DB.Admin.QueryRow(ctx, `SELECT COALESCE(sum(hits), 0) FROM ingest_refusals WHERE tenant_id = $1 AND reason = 'suspended'`, w.Tenant).Scan(&hits); err != nil || hits != 3 {
+	if err := w.DB.Admin.QueryRow(ctx, `SELECT COALESCE(sum(hits), 0) FROM ingest_refusals WHERE tenant_id = $1 AND reason = 'suspended'`, w.Tenant).Scan(&hits); err != nil || hits != 2 {
 		t.Errorf("refusals recorded: %d %v", hits, err)
 	}
 	// The engine refuses starts from any path.

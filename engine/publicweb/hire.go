@@ -2,16 +2,22 @@ package publicweb
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/formguard"
+	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -31,16 +37,73 @@ const (
 // ErrNotFree refuses a hire beyond what is free for its days.
 var ErrNotFree = errors.New("publicweb: not that many are free for those days")
 
+// ErrHeld refuses a claim from a phone number or an address that already
+// holds as much as it may without paying or being confirmed.
+var ErrHeld = errors.New("publicweb: too much is held unpaid already")
+
+// What one phone number may hold at a storefront that is neither paid
+// for nor confirmed: HeldClaims requests at once, and, of tickets or
+// places, HeldOrders orders' worth. One address may hold three times
+// each, since many people can share one (taskiem_public_claim_held).
+const (
+	HeldClaims = 3
+	HeldOrders = 2
+)
+
+// Holder says who takes a claim, for those limits: keyed hashes of the
+// phone number and the client address, and the limits themselves. The
+// zero Holder is not counted.
+type Holder struct {
+	Phone, Addr []byte
+	MaxClaims   int
+	MaxQty      int // of one list's items; 0 for no limit
+}
+
+// holder is who sends a form that takes a claim.
+func (s *Server) holder(r *http.Request, phone string, act storefront.PublicAction) Holder {
+	if p, ok := pii.Canonical("phone", phone).(string); ok {
+		phone = p
+	}
+	m := hmac.New(sha256.New, s.ipHashKey())
+	m.Write([]byte("held claim phone\x00" + phone))
+	ip := formguard.HashIP(s.ipHashKey(), s.ClientIP(r), s.now())
+	h := Holder{Phone: m.Sum(nil)[:16], Addr: ip[:], MaxClaims: HeldClaims}
+	if act.Kind == "tickets" || act.Kind == "class" {
+		h.MaxQty = HeldOrders * maxPerOrder(act)
+	}
+	return h
+}
+
+// claimHeld marks a claim just taken, in its transaction, with who took
+// it; ErrHeld when they hold too much already.
+func claimHeld(ctx context.Context, tx pgx.Tx, reference string, who Holder) error {
+	if who.Phone == nil || who.Addr == nil {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `SELECT taskiem_public_claim_held($1, $2, $3, $4, $5)`, reference, who.Phone, who.Addr, who.MaxClaims, who.MaxQty)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23P01" && pe.ConstraintName == "storefront_claims_held" {
+		return ErrHeld
+	}
+	return err
+}
+
 // Claim takes a hire's claim and records its sealed submission at once:
 // ref is the first reference made for idem, ok false when the action is
-// not open; ErrNotFree and ErrReferenceTaken refuse it.
-type Claim func(ctx context.Context, action uuid.UUID, reference string, idem, statusHash, payload []byte, h storefront.Hired) (ref string, ok bool, err error)
+// not open; ErrNotFree, ErrHeld and ErrReferenceTaken refuse it.
+type Claim func(ctx context.Context, action uuid.UUID, reference string, idem, statusHash, payload []byte, h storefront.Hired, who Holder) (ref string, ok bool, err error)
 
-// DBClaim claims with taskiem_public_claim.
+// DBClaim claims with taskiem_public_claim, and counts the claim against
+// who took it with taskiem_public_claim_held, in one transaction.
 func DBClaim(pool *pgxpool.Pool) Claim {
-	return func(ctx context.Context, action uuid.UUID, reference string, idem, statusHash, payload []byte, h storefront.Hired) (string, bool, error) {
+	return func(ctx context.Context, action uuid.UUID, reference string, idem, statusHash, payload []byte, h storefront.Hired, who Holder) (string, bool, error) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return "", false, err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
 		var ref *string
-		err := pool.QueryRow(ctx, `SELECT taskiem_public_claim($1, $2, $3, $4, $5, $6, $7, $8, $9)`, action, reference, idem, statusHash, payload,
+		err = tx.QueryRow(ctx, `SELECT taskiem_public_claim($1, $2, $3, $4, $5, $6, $7, $8, $9)`, action, reference, idem, statusHash, payload,
 			h.ItemID, h.Qty, h.From, h.Until).Scan(&ref)
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) {
@@ -57,7 +120,10 @@ func DBClaim(pool *pgxpool.Pool) Claim {
 		if ref == nil {
 			return "", false, nil
 		}
-		return *ref, true, nil
+		if err := claimHeld(ctx, tx, *ref, who); err != nil {
+			return "", false, err
+		}
+		return *ref, true, tx.Commit(ctx)
 	}
 }
 
@@ -185,7 +251,7 @@ func checkHire(v url.Values, items []storefront.Item, act storefront.PublicActio
 
 // recordHire seals a hire and takes its claim, with a new reference if
 // the one drawn is taken.
-func (s *Server) recordHire(ctx context.Context, sf uuid.UUID, slug string, act storefront.PublicAction, idem [32]byte, sub storefront.Submission) (string, bool, error) {
+func (s *Server) recordHire(ctx context.Context, sf uuid.UUID, slug string, act storefront.PublicAction, idem [32]byte, sub storefront.Submission, who Holder) (string, bool, error) {
 	if s.Claim == nil || act.ID == nil {
 		return "", false, nil
 	}
@@ -196,7 +262,7 @@ func (s *Server) recordHire(ctx context.Context, sf uuid.UUID, slug string, act 
 		if err != nil {
 			return "", false, err
 		}
-		got, ok, err := s.Claim(ctx, *act.ID, ref, idem[:], hash, payload, *sub.Hire)
+		got, ok, err := s.Claim(ctx, *act.ID, ref, idem[:], hash, payload, *sub.Hire, who)
 		if errors.Is(err, ErrReferenceTaken) {
 			continue
 		}

@@ -586,9 +586,18 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	// A name on a full class's waiting list holds no place, so it is
 	// sent as a plain submission.
 	if (act.Kind == "hire" || act.Kind == "space" || act.Kind == "tickets" || act.Kind == "class") && !sub.Waitlist {
-		record = s.recordHire
+		who := s.holder(r, sub.Customer.Phone, act)
+		record = func(ctx context.Context, sf uuid.UUID, slug string, act storefront.PublicAction, idem [32]byte, sub storefront.Submission) (string, bool, error) {
+			return s.recordHire(ctx, sf, slug, act, idem, sub, who)
+		}
 	}
 	ref, ok, err := record(r.Context(), site.ID, p.Model.Slug, act, idem, sub)
+	if errors.Is(err, ErrHeld) {
+		w.Header().Set("Retry-After", "600")
+		f.Error = msgHeld
+		s.showForm(w, r, http.StatusTooManyRequests, f, v.Get(tokenField))
+		return
+	}
 	if errors.Is(err, ErrNotFree) {
 		f.Error = "Not that many are free for those days. Choose other days, or fewer."
 		switch act.Kind {

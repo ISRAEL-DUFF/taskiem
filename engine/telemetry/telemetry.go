@@ -136,6 +136,12 @@ var (
 	FormLimitTrips = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "taskiem_form_limit_trips_total", Help: "Form submissions refused because their form went over its own hourly limit (every address together): a form under attack.",
 	})
+	// CardChecksSlowed counts report-card checks a form host slowed
+	// because too many checks found nothing in the last hour
+	// (TaskiemReportCardGuessing).
+	CardChecksSlowed = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "taskiem_report_card_checks_slowed_total", Help: "Report-card checks slowed because the checks that found nothing in the last hour, overall or for one school, passed their ceiling: someone may be guessing at codes.",
+	})
 	Signups = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "taskiem_signups_total", Help: "Self-serve signups by way in (signup: the web form, agent, whatsapp, telegram, slack) and outcome (created, rate_limited, blocked_domain, invalid, exists, honeypot, declined, cancelled, country).",
 	}, []string{"source", "outcome"})

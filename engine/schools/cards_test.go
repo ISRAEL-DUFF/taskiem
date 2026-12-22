@@ -21,12 +21,18 @@ func TestCardCodes(t *testing.T) {
 			t.Fatalf("%q: %q %v", c, got, ok)
 		}
 	}
-	for typed, want := range map[string]string{"7kq4-29xm": "7KQ429XM", " 7KQ4 29XM ": "7KQ429XM"} {
+	if c := newCode(); len(c) != 12 {
+		t.Fatalf("a new code is %d characters: %q", len(c), c)
+	}
+	if got := ShowCode("7KQ429XM3HPA"); got != "7KQ4 29XM 3HPA" {
+		t.Errorf("a code as printed: %q", got)
+	}
+	for typed, want := range map[string]string{"7kq4-29xm": "7KQ429XM", " 7KQ4 29XM ": "7KQ429XM", "7kq4-29xm-3hpa": "7KQ429XM3HPA"} {
 		if got, ok := CardCode(typed); !ok || got != want {
 			t.Errorf("%q: %q %v", typed, got, ok)
 		}
 	}
-	for _, bad := range []string{"7KQ429X", "7KQ429XMM", "7KQ4O9XM", "7KQ4I9XM", "7KQ4109X", "7KQ4/29X"} {
+	for _, bad := range []string{"7KQ429X", "7KQ429XMM", "7KQ429XM3HPAA", "7KQ4O9XM", "7KQ4I9XM", "7KQ4109X", "7KQ4/29X"} {
 		if _, ok := CardCode(bad); ok {
 			t.Errorf("%q read as a code", bad)
 		}

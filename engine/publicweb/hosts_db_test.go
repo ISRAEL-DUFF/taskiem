@@ -162,6 +162,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Hire (F5): a claim on a list's item for dates, and what is taken between two times.
 		"taskiem_public_claim(uuid,text,bytea,bytea,bytea,text,integer,timestamp with time zone,timestamp with time zone)": true,
 		"taskiem_public_taken(uuid,timestamp with time zone,timestamp with time zone)":                                     true,
+		// Who holds a claim just taken, and no more than they may hold unpaid (01650): keyed hashes in, nothing out.
+		"taskiem_public_claim_held(text,bytea,bytea,integer,integer)": true,
 		// Hosted forms (S7): a form, a one-time link, a form step's request, a submission and its files, codes and status links.
 		"taskiem_public_form(text)": true, "taskiem_public_form_link(bytea)": true, "taskiem_public_form_request(bytea)": true,
 		"taskiem_public_form_submit(uuid,uuid,uuid,bytea,text,bytea,bytea,bytea)": true, "taskiem_public_form_upload(uuid,text,bytea)": true,
@@ -187,8 +189,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// The customer's own account number on their invoice's page (W3): the number and bank only.
 		"taskiem_public_invoice_own_account(bytea)": true,
 		// A school receipt's verification page (B5): Valid or Voided, the school, the amount and the date, by the receipt's token.
-		"taskiem_public_school_receipt(bytea)":          true,
-		"taskiem_public_report_card(bytea)":             true,
+		"taskiem_public_school_receipt(bytea)": true,
+		"taskiem_public_report_card(bytea)":    true,
+		// Report-card checks that found nothing, counted by the hour overall and for a school (01651): counts only.
+		"taskiem_public_report_card_miss(uuid)": true, "taskiem_public_report_card_pressure(uuid)": true,
 		"taskiem_public_school_family_card(bytea,uuid)": true,
 		// A school family's page (B6): the link, the family's students, invoices, receipts and requests, and what its forms send to the inbox.
 		"taskiem_public_school_family(bytea)": true, "taskiem_public_school_family_students(bytea)": true, "taskiem_public_school_family_invoices(bytea)": true,

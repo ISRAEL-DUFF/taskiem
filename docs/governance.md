@@ -208,7 +208,7 @@ A tenant is suspended by its partner (a sub-tenant: `POST /v1/partner/sub-tenant
 
 - **Sign-in, sessions, API keys and end-user tokens** stop working (its sessions and end-user tokens are also revoked).
 - **Schedules** are not claimed, so they do not fire.
-- **Webhook and connector deliveries** are answered `423 Locked` (`"code": "suspended"`), before verification and before anything is stored, and counted per day and kind (`ingest_refusals`; `refused_while_suspended` in `GET /v1/limits`). Providers that retry deliver them again after the resume. An edge replica notices the suspension within a minute; until then the engine refuses the start, with the same answer.
+- **Webhook and connector deliveries** are answered `423 Locked` (`"code": "suspended"`) once they verify and before anything is stored, and counted per day and kind (`ingest_refusals`; `refused_while_suspended` in `GET /v1/limits`). Providers that retry deliver them again after the resume. An edge replica notices the suspension within a minute; until then the engine refuses the start, with the same answer. A request that does not verify is answered as it would be for any business (404 or 401) and learns nothing of the suspension.
 - **Runs**: the engine refuses to start any (`runtime.ErrTenantSuspended`, 423 from the API), whatever the path: webhooks, schedules, WhatsApp, USSD, resumes. Runs it queued (behind its rate or a workflow's concurrency) are not admitted. Runs already running carry on to their end; waits and timers keep their place.
 - **Repair jobs** wait.
 

@@ -192,7 +192,7 @@ func TestSchoolResultsApproval(t *testing.T) {
 	}
 	bayoCards := head.must(200, "GET", base+"/students/"+bayo, nil)["cards"].([]any)
 	first := bayoCards[0].(map[string]any)
-	if len(bayoCards) != 1 || first["current"] != true || first["reason"] != "published" || len(first["code"].(string)) != 9 || first["position"] != float64(2) || first["of"] != float64(2) {
+	if len(bayoCards) != 1 || first["current"] != true || first["reason"] != "published" || len(first["code"].(string)) != 14 || first["position"] != float64(2) || first["of"] != float64(2) {
 		t.Fatalf("Bayo's card: %v", bayoCards)
 	}
 	if st, h, body := head.rawGet(t, base+"/students/"+bayo+"/report-card"); st != 200 || !strings.HasPrefix(body, "%PDF-") || !strings.Contains(h.Get("Content-Disposition"), "Bayo%20Ade") {
