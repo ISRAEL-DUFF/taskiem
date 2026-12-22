@@ -127,6 +127,7 @@ func (s *Server) deskRoutes(r chi.Router) {
 	r.With(manage).Get("/desk/agents/{rider}/statement", s.agentStatement)
 	r.With(manage, s.tenantWide).Post("/desk/agents/{rider}/statement/send", s.sendAgentStatement)
 	r.With(manage, s.tenantWide).Post("/desk/agents/{rider}/remit", s.remitAgent)
+	r.With(manage, s.tenantWide).Put("/desk/agents/late-cash", s.putAgentsLateCash)
 	s.deskProfitRoutes(r)
 	s.deskInboundRoutes(r)
 	r.With(manage).Get("/desk/people", s.listDeskPeople)

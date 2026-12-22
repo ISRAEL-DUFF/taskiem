@@ -27677,7 +27677,7 @@ paths:
       tags:
       - E-commerce
       summary: Riders and the stock each holds
-      description: A delivery agent is a rider who holds some of the business's stock. Each rider with what they hold and have on the way to them, of each stock item, and what was lost against them; the sendings on the way (with all=true, the last hundred of every kind); and the stock items with their count and how many are on the business's own shelf (the count, less what riders hold and what is on the way).
+      description: A delivery agent is a rider who holds some of the business's stock. Each rider with what they hold and have on the way to them, of each stock item, and what was lost against them; the sendings on the way (with all=true, the last hundred of every kind); the stock items with their count and how many are on the business's own shelf (the count, less what riders hold and what is on the way); and the cash with riders now, by how long each has held it, with what came back today (cash).
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -27695,8 +27695,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [agents, sendings, items]
+                required: [agents, sendings, items, cash]
                 properties:
+                  cash:
+                    $ref: '#/components/schemas/DeskRiderCash'
                   agents:
                     type: array
                     items:
@@ -27974,6 +27976,52 @@ paths:
                   lost:
                     type: integer
                     description: How many were missing.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/late-cash:
+    put:
+      operationId: setDeskAgentsLateCash
+      tags:
+      - E-commerce
+      summary: Set how long a rider may hold cash before the owner is told
+      description: The owner is told, in the app and in their chat, when a rider's oldest cash collected at the door has been with them longer than this many days; once each time it passes. 2 until it is set. Audited (desk.late_cash_days).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [late_days]
+                properties:
+                  late_days:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/agents/{rider}:
@@ -28260,7 +28308,7 @@ paths:
       tags:
       - E-commerce
       summary: What the desk made
-      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
+      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). The desk's times (times - first call and time to confirm in working hours, 08.00 to 20.00 Lagos, of the orders that came; a rider's delivery time by the clock, of the deliveries made), the average order, what codes took off, and for a product how often its orders took the form's extra. Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -28287,7 +28335,7 @@ paths:
                     description: Whether costs and what was made are included.
                   profit:
                     type: object
-                    required: [from, to, total, products, people, states, agents, sources, no_cost, cancel_reasons, fail_reasons]
+                    required: [from, to, total, products, people, states, agents, sources, codes, no_cost, cancel_reasons, fail_reasons]
                     properties:
                       from:
                         type: string
@@ -28320,6 +28368,11 @@ paths:
                       sources:
                         type: array
                         description: By the word the buyer came with. An empty key is orders with none.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      codes:
+                        type: array
+                        description: By the discount code the orders used; orders with none are not here. discount_kobo is what the code took off the orders that came in the period.
                         items:
                           $ref: '#/components/schemas/DeskProfitRow'
                       no_cost:
@@ -61236,6 +61289,92 @@ components:
           $ref: '#/components/schemas/DeskRates'
         ads:
           $ref: '#/components/schemas/DeskAdverts'
+        times:
+          $ref: '#/components/schemas/DeskTimes'
+        average_kobo:
+          type: integer
+          format: int64
+          description: Sales of the orders delivered over how many were delivered. Left out with none delivered.
+        discount_kobo:
+          type: integer
+          format: int64
+          description: What discount codes took off the orders that came in the period.
+        extra:
+          $ref: '#/components/schemas/DeskExtra'
+    DeskTimes:
+      type: object
+      description: Medians. first_call is from an order coming to its holder first opening or answering it, and confirm to its being confirmed, counted in the desk's working hours (08:00 to 20:00 Lagos, every day), of the orders that came in the period. delivery is from a rider accepting a delivery to delivering it, by the clock, of the deliveries made in the period. One with nothing to measure is left out.
+      properties:
+        first_call:
+          $ref: '#/components/schemas/DeskMedian'
+        confirm:
+          $ref: '#/components/schemas/DeskMedian'
+        delivery:
+          $ref: '#/components/schemas/DeskMedian'
+    DeskMedian:
+      type: object
+      required: [minutes, of]
+      properties:
+        minutes:
+          type: integer
+          description: The middle time, in whole minutes.
+        of:
+          type: integer
+          description: How many times it is the middle of.
+    DeskExtra:
+      type: object
+      description: A product's row - of the orders that came in the period for it, how many took the form's extra (took of of), and what the extras came to on them. Left out where none took it.
+      required: [took, of, share, added_kobo]
+      properties:
+        took:
+          type: integer
+        of:
+          type: integer
+        share:
+          type: number
+        added_kobo:
+          type: integer
+          format: int64
+    DeskRiderCash:
+      type: object
+      description: The cash riders collected at the door and have not sent back, by how long they have held it.
+      required: [riders, in_today_kobo, late_days]
+      properties:
+        riders:
+          type: array
+          description: The riders who hold some, the oldest cash first.
+          items:
+            type: object
+            required: [rider_id, under_day_kobo, days_kobo, over_days_kobo, oldest, late]
+            properties:
+              rider_id:
+                type: string
+                format: uuid
+              under_day_kobo:
+                type: integer
+                format: int64
+                description: Taken in the last day.
+              days_kobo:
+                type: integer
+                format: int64
+                description: Taken a day to three days ago.
+              over_days_kobo:
+                type: integer
+                format: int64
+                description: Taken over three days ago.
+              oldest:
+                type: string
+                format: date-time
+              late:
+                type: boolean
+                description: The oldest has been with them longer than late_days.
+        in_today_kobo:
+          type: integer
+          format: int64
+          description: What riders sent back today (Lagos) - cash handed in and transfers counted, not what was set against their pay.
+        late_days:
+          type: integer
+          description: How many days a rider may hold cash before the owner is told.
     DeskCame:
       type: object
       description: Of the orders that came in the period, counted as they stand now. For a rider's row, the orders the rider took.
@@ -61366,6 +61505,18 @@ components:
           description: A rider's or a state's row - why deliveries of the orders that came in the period failed.
           items:
             $ref: '#/components/schemas/DeskReasonShare'
+        times:
+          $ref: '#/components/schemas/DeskTimes'
+        average_kobo:
+          type: integer
+          format: int64
+          description: Sales of the orders delivered over how many were delivered. Left out with none delivered.
+        discount_kobo:
+          type: integer
+          format: int64
+          description: What discount codes took off the orders that came in the period.
+        extra:
+          $ref: '#/components/schemas/DeskExtra'
     DaySales:
       type: object
       required: [day, label, kobo]

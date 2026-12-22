@@ -78,13 +78,21 @@ type agentItem struct {
 func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if s.Riders == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"agents": []agentRow{}, "sendings": []riderstock.Sending{}, "items": []agentItem{}})
+		writeJSON(w, http.StatusOK, map[string]any{"agents": []agentRow{}, "sendings": []riderstock.Sending{}, "items": []agentItem{},
+			"cash": dispatch.RiderCash{Riders: []dispatch.CashAges{}, LateDays: dispatch.DefaultLateDays}})
 		return
 	}
 	agents := []agentRow{}
 	items := []agentItem{}
 	var sendings []riderstock.Sending
+	var cash dispatch.RiderCash
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		// The cash with riders by its age, and what came back today, in
+		// the business's day (ecommerce §10.2).
+		if cash, err = dispatch.CashTx(r.Context(), tx, p.TenantID, s.deskNow(), lagosTZ); err != nil {
+			return err
+		}
 		list, err := s.Riders.ListTx(r.Context(), tx, p.TenantID, riders.Filter{})
 		if err != nil {
 			return err
@@ -152,7 +160,35 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []agentItem{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agents": agents, "sendings": sendings, "items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"agents": agents, "sendings": sendings, "items": items, "cash": cash})
+}
+
+// putAgentsLateCash is PUT /v1/desk/agents/late-cash {"days"}: how many
+// days a rider may hold cash collected at the door before the owner is
+// told (1 to 30; 2 until it is set).
+func (s *Server) putAgentsLateCash(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		Days *int `json:"days"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.Days == nil {
+		s.fail(w, r, fmt.Errorf("%w: say days", errBadRequest))
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := dispatch.SetLateDaysTx(r.Context(), tx, p.TenantID, *in.Days, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.late_cash_days", "", map[string]any{"days": *in.Days})
+	}); err != nil {
+		s.fail(w, r, agentErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"late_days": *in.Days})
 }
 
 // sendAgentStock is POST /v1/desk/agents/sendings: stock sent from the

@@ -1503,6 +1503,99 @@ func TestDeskProfit(t *testing.T) {
 	if fb := byKey(p["sources"], "facebook-dec"); fb["adverts_kobo"] != float64(0) || fb["orders"] != float64(3) || fb["name"] != "facebook-dec" {
 		t.Fatalf("after the source went: %v", fb)
 	}
+
+	// The desk's times, the average order, the extra and the codes
+	// (§10.2), with the orders' times set two days back, in Lagos: first
+	// call and time to confirm in working hours, a rider's delivery time
+	// by the clock.
+	lagos := lagosTZ(t)
+	y, mo, d := time.Now().In(lagos).AddDate(0, 0, -2).Date()
+	at := func(day, h, m int) *time.Time { x := time.Date(y, mo, d+day, h, m, 0, 0, lagos); return &x }
+	var cancelled string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT reference FROM desk_orders WHERE tenant_id = $1 AND state = 'cancelled'`, w.biz).Scan(&cancelled); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []struct {
+		ref                    string
+		came, opened, answered *time.Time
+		accepted, deliveredAt  *time.Time
+		code                   string
+	}{
+		// Opened in 10 minutes, confirmed in 40; with Musa 90 minutes.
+		{paid, at(0, 9, 0), at(0, 9, 10), at(0, 9, 40), at(0, 10, 0), at(0, 11, 30), "SAVE10"},
+		// Came at 19:50, never opened, confirmed at 08:30 the next day: 40
+		// minutes of the working day.
+		{out, at(0, 19, 50), nil, at(1, 8, 30), nil, nil, "SAVE10"},
+		// Opened in an hour, cancelled: no time to confirm.
+		{cancelled, at(0, 10, 0), at(0, 11, 0), at(0, 11, 30), nil, nil, ""},
+		// Opened in 5 minutes, confirmed in 65; with Musa 20 minutes.
+		{free, at(0, 12, 0), at(0, 12, 5), at(0, 13, 5), at(0, 13, 0), at(0, 13, 20), ""},
+	} {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET created_at = $3, opened_at = $4, answered_at = $5 WHERE tenant_id = $1 AND reference = $2`,
+			w.biz, o.ref, o.came, o.opened, o.answered); err != nil {
+			t.Fatal(err)
+		}
+		if o.accepted != nil {
+			if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE deliveries x SET accepted_at = $3, delivered_at = $4 FROM storefront_orders o
+				WHERE o.id = x.order_id AND o.tenant_id = $1 AND o.reference = $2 AND x.status = 'delivered'`, w.biz, o.ref, o.accepted, o.deliveredAt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if o.code != "" {
+			if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET discount_code = $3, discount_kobo = 65000 WHERE tenant_id = $1 AND reference = $2`, w.biz, o.ref, o.code); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// The paid order took the form's extra: a case for ₦1,000.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET basket = basket || '[{"id": "2", "name": "Case", "quantity": 1, "price_kobo": 100000, "line_kobo": 100000, "extra": true}]'::jsonb
+		WHERE tenant_id = $1 AND reference = $2`, w.biz, paid); err != nil {
+		t.Fatal(err)
+	}
+	median := func(what string, m any, minutes, of float64) {
+		t.Helper()
+		got, _ := m.(map[string]any)
+		if got["minutes"] != minutes || got["of"] != of {
+			t.Fatalf("%s: %v, want %v minutes of %v", what, m, minutes, of)
+		}
+	}
+	p = ada.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)
+	total = p["total"].(map[string]any)
+	times := total["times"].(map[string]any)
+	// First calls 10, 40, 60 and 5 minutes; confirmed in 40, 40 and 65.
+	median("first call", times["first_call"], 25, 4)
+	median("time to confirm", times["confirm"], 40, 3)
+	median("delivery", times["delivery"], 55, 2)
+	bisiTimes := byKey(p["people"], bisiID)["times"].(map[string]any)
+	median("Bisi's first call", bisiTimes["first_call"], 25, 4)
+	median("Bisi's time to confirm", bisiTimes["confirm"], 40, 3)
+	median("Musa's delivery time", byKey(p["agents"], rider)["times"].(map[string]any)["delivery"], 55, 2)
+	// Sales ₦6,500 over two delivered.
+	if total["average_kobo"] != float64(325000) || total["discount_kobo"] != float64(130000) {
+		t.Fatalf("average and discounts: %v %v", total["average_kobo"], total["discount_kobo"])
+	}
+	// One of the four orders for the product took the extra.
+	if x, _ := byKey(p["products"], "1")["extra"].(map[string]any); x["took"] != float64(1) || x["of"] != float64(4) || x["share"] != 0.25 || x["added_kobo"] != float64(100000) {
+		t.Fatalf("the extra: %v", x)
+	}
+	// SAVE10: two orders, ₦1,300 off, one of the two confirmed delivered.
+	code := byKey(p["codes"], "SAVE10")
+	if code["orders"] != float64(2) || code["discount_kobo"] != float64(130000) || code["rates"].(map[string]any)["delivery"] != 0.5 {
+		t.Fatalf("the code: %v", code)
+	}
+	if len(p["codes"].([]any)) != 1 {
+		t.Fatalf("codes: %v", p["codes"])
+	}
+	// A manager who may not see money sees the times and the codes too.
+	cp = chidi.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)
+	median("first call without costs", cp["total"].(map[string]any)["times"].(map[string]any)["first_call"], 25, 4)
+	if len(cp["codes"].([]any)) != 1 {
+		t.Fatalf("codes without costs: %v", cp["codes"])
+	}
+	// A sales person's own figures stay as they were.
+	if mine := bisi.must(200, "GET", "/v1/desk/profit/mine?days=7", nil)["mine"].(map[string]any); len(mine) != 4 {
+		t.Fatalf("Bisi's own: %v", mine)
+	}
 }
 
 // TestDeskCodes (e-commerce E6): a business's discount codes; an order
@@ -1940,5 +2033,98 @@ func TestOrdersFromOutside(t *testing.T) {
 	ada.must(204, "DELETE", "/v1/desk/inbound/"+hook["id"].(string), nil)
 	if st, _ := send(path, body, "X-WC-Webhook-Signature", wooSign(body, secret)); st != 404 {
 		t.Fatalf("a removed webhook: %d", st)
+	}
+}
+
+// TestAgentsCash (ecommerce §10.2): the cash with each rider by how long
+// they have held it, what came back today, the owner told in the app and
+// in chat once when a rider's oldest cash passes the limit, and the limit
+// set only by one who manages the desk.
+func TestAgentsCash(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	verifyPhone(t, w.world, ada, "phone", "business")
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	w.bindWA(t, ada, "+2348039990001")
+	const musa = "+2348031110001"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+	deliver := func() string {
+		t.Helper()
+		ref := w.order(t, "on_delivery")
+		offered := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{})
+		id := uuid.MustParse(offered["delivery"].(map[string]any)["id"].(string))
+		for _, a := range []string{dispatch.Accept, dispatch.PickedUp, dispatch.Cash} {
+			if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, a); err != nil {
+				t.Fatalf("%s: %v", a, err)
+			}
+		}
+		return ref
+	}
+	cash := func() map[string]any {
+		t.Helper()
+		return ada.must(200, "GET", "/v1/desk/agents", nil)["cash"].(map[string]any)
+	}
+	if c := cash(); c["late_days"] != float64(2) || len(c["riders"].([]any)) != 0 || c["in_today_kobo"] != float64(0) {
+		t.Fatalf("no cash yet: %v", c)
+	}
+	// Two orders' cash: one taken now, one 50 hours ago.
+	deliver()
+	old := deliver()
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE rider_remittances m SET created_at = now() - interval '50 hours' FROM deliveries x JOIN storefront_orders o ON o.id = x.order_id
+		WHERE m.delivery_id = x.id AND o.reference = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	c := cash()
+	r := c["riders"].([]any)[0].(map[string]any)
+	if r["rider_id"] != rider || r["under_day_kobo"] != float64(650000) || r["days_kobo"] != float64(650000) || r["over_days_kobo"] != float64(0) || r["late"] != true {
+		t.Fatalf("Musa's cash: %v", r)
+	}
+
+	// The sweep tells Ada once, in the app and in her chat.
+	for range 2 {
+		if err := w.srv.Dispatch.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var alertsN, chats int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = 'dispatch.late_cash'`, w.biz).Scan(&alertsN); err != nil || alertsN != 1 {
+		t.Fatalf("told %d times: %v", alertsN, err)
+	}
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM whatsapp_outbox WHERE tenant_id = $1 AND kind = 'alert'`, w.biz).Scan(&chats); err != nil || chats != 1 {
+		t.Fatalf("%d chat messages: %v", chats, err)
+	}
+	found := false
+	for _, n := range notifications(t, ada) {
+		if n["title"] == "Musa Bello has held ₦13,000 of your cash for 2 days" && n["link"] == "/desk/agents" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no notice for Ada: %v", notifications(t, ada))
+	}
+
+	// Cash handed in today counts in what came back today.
+	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 300000, "how": "cash"}, "Idempotency-Key", "cash-1")
+	if c := cash(); c["in_today_kobo"] != float64(300000) {
+		t.Fatalf("in today: %v", c)
+	}
+
+	// The limit: a desk manager's to set; a sales person may not.
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+	bisi.must(403, "PUT", "/v1/desk/agents/late-cash", map[string]any{"days": 3})
+	bisi.must(403, "GET", "/v1/desk/agents", nil)
+	ada.must(400, "PUT", "/v1/desk/agents/late-cash", map[string]any{})
+	ada.must(400, "PUT", "/v1/desk/agents/late-cash", map[string]any{"days": 0})
+	ada.must(400, "PUT", "/v1/desk/agents/late-cash", map[string]any{"days": 31})
+	ada.must(201, "PUT", "/v1/roles/desk_lead", map[string]any{"permissions": []string{"desk.work", "desk.manage"}})
+	chidi := addMember(t, w.world, ada, "chidi", "desk_lead")
+	if got := chidi.must(200, "PUT", "/v1/desk/agents/late-cash", map[string]any{"days": 3}); got["late_days"] != float64(3) {
+		t.Fatalf("set: %v", got)
+	}
+	if c := cash(); c["late_days"] != float64(3) || c["riders"].([]any)[0].(map[string]any)["late"] != false {
+		t.Fatalf("a limit of 3 days: %v", c)
 	}
 }

@@ -139,7 +139,7 @@ func (s *Server) getDeskProfit(w http.ResponseWriter, r *http.Request) {
 	costs := p.Can(PermInvoiceRead)
 	if !costs {
 		withoutCosts(&out.Total)
-		for _, rows := range [][]desk.Row{out.Products, out.People, out.States, out.Agents, out.Sources} {
+		for _, rows := range [][]desk.Row{out.Products, out.People, out.States, out.Agents, out.Sources, out.Codes} {
 			for i := range rows {
 				withoutCosts(&rows[i].Figures)
 			}
