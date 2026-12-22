@@ -121,6 +121,16 @@ func TestOrderDesk(t *testing.T) {
 	if entry["reference"] != ref || entry["state"] != "new" || entry["source"] != "ig-ad1" || entry["total_kobo"] != float64(650000) {
 		t.Fatalf("entry: %v", entry)
 	}
+	if _, ok := entry["source_name"]; ok {
+		t.Fatalf("a word with no name is sent as the word alone: %v", entry)
+	}
+	// Once the business names the word, the sales person holding the order
+	// reads the name too, though they may not list the sources.
+	ada.must(200, "POST", "/v1/desk/sources", map[string]any{"name": "Instagram ad 1", "word": "ig-ad1"})
+	holder.must(403, "GET", "/v1/desk/sources", nil)
+	if e := mine(holder)[0].(map[string]any); e["source"] != "ig-ad1" || e["source_name"] != "Instagram ad 1" {
+		t.Fatalf("the source's name to the sales person: %v", e)
+	}
 	for _, k := range []string{"buyer", "customer", "phone", "name"} {
 		if _, ok := entry[k]; ok {
 			t.Fatalf("the list carries %q: %v", k, entry)
@@ -765,6 +775,37 @@ func TestDeskOutcomes(t *testing.T) {
 	tick()
 	if s := status(ref); s != "cancelled" {
 		t.Fatalf("a closed order the sweep left open: %s", s)
+	}
+
+	// Paid in full when ordered, then closed: the money is due back
+	// (ecommerce decision 9), by the sales person's close and by the sweep
+	// when the decision after a close did not happen.
+	paidClosed := func() string {
+		t.Helper()
+		r := w.submit(t, "none")
+		w.env.Drain(t)
+		bisi.must(200, "POST", "/v1/desk/orders/"+r+"/answer", map[string]any{"answer": "confirmed"})
+		w.env.Drain(t)
+		if _, err := w.srv.Dispatch.Press(ctx, w.biz, out(r), dispatch.FailedFor+"not_home"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'paid', paid_at = now(), paid_kobo = total_kobo WHERE tenant_id = $1 AND reference = $2`, w.biz, r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	ref = paidClosed()
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "close"})
+	if s := status(ref); s != "refund_due" {
+		t.Fatalf("a paid order closed: %s, not refund due", s)
+	}
+	ref = paidClosed()
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET delivery = 'closed' WHERE tenant_id = $1 AND reference = $2`, w.biz, ref); err != nil {
+		t.Fatal(err)
+	}
+	tick()
+	if s := status(ref); s != "refund_due" {
+		t.Fatalf("a paid order closed, left by the sweep: %s", s)
 	}
 
 	// Cash taken at the door is never Could not deliver.

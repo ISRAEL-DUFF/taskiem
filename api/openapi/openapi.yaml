@@ -64706,6 +64706,9 @@ components:
         source:
           type: string
           description: The source word of the link the buyer came by (?src=).
+        source_name:
+          type: string
+          description: The name the business gave that source word (Profit's sources), when it gave one; absent otherwise.
         status:
           type: string
           description: The order's own status.

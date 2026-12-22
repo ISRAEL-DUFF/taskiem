@@ -15,6 +15,8 @@ describe("the order desk's words", () => {
   it("says where it goes and where the buyer came from", () => {
     expect(whereWords({ fulfilment: "delivery", zone: "Lekki", source: "ig-ad1" })).toBe("Delivery to Lekki · From ig-ad1");
     expect(whereWords({ fulfilment: "delivery" })).toBe("Delivery");
+    // The server sends the name: a sales person, who cannot list the sources, sees it too.
+    expect(whereWords({ fulfilment: "delivery", zone: "Lekki", source: "ig-ad1", source_name: "Instagram ad 1" })).toBe("Delivery to Lekki · From Instagram ad 1");
     expect(whereWords({ fulfilment: "pickup" })).toBe("Pickup");
     expect(whereWords({})).toBe("");
     const names = sourceNames([{ word: "ig-ad1", name: "Instagram advert, December" }, { word: "tolu", name: " " }]);

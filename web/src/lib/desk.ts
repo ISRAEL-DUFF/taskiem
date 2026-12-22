@@ -36,6 +36,8 @@ export interface DeskOrder {
   zone?: string;
   payment: string;
   source?: string;
+  /** The name the business gave the source word, sent by the server so a sales person sees it too. */
+  source_name?: string;
   status: string;
   ordered_at: string;
 }
@@ -184,11 +186,11 @@ export function sourceNames(list: { word: string; name: string }[] | undefined):
 export const sourceName = (word: string, names: SourceNames = {}) => names[word] || word;
 
 /** Where the order goes and where the buyer came from, in a line. */
-export function whereWords(o: Pick<DeskOrder, "fulfilment" | "zone" | "source">, names: SourceNames = {}): string {
+export function whereWords(o: Pick<DeskOrder, "fulfilment" | "zone" | "source" | "source_name">, names: SourceNames = {}): string {
   const parts: string[] = [];
   if (o.fulfilment === "delivery") parts.push(o.zone ? `Delivery to ${o.zone}` : "Delivery");
   else if (o.fulfilment === "pickup") parts.push("Pickup");
-  if (o.source) parts.push(`From ${sourceName(o.source, names)}`);
+  if (o.source) parts.push(`From ${o.source_name || sourceName(o.source, names)}`);
   return parts.join(" · ");
 }
 

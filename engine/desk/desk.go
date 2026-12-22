@@ -92,12 +92,15 @@ type Entry struct {
 	HoldCount int    `json:"hold_count,omitempty"`
 	Released  bool   `json:"released,omitempty"`
 	// The order, as the desk shows it without the buyer's details.
-	Summary    string    `json:"summary"`
-	TotalKobo  int64     `json:"total_kobo"`
-	Fulfilment string    `json:"fulfilment,omitempty"`
-	Zone       string    `json:"zone,omitempty"`
-	Payment    string    `json:"payment"`
-	Source     string    `json:"source,omitempty"`
+	Summary    string `json:"summary"`
+	TotalKobo  int64  `json:"total_kobo"`
+	Fulfilment string `json:"fulfilment,omitempty"`
+	Zone       string `json:"zone,omitempty"`
+	Payment    string `json:"payment"`
+	Source     string `json:"source,omitempty"`
+	// SourceName is the name the business gave the source word (desk
+	// sources), so a sales person sees "Facebook December", not its word.
+	SourceName string    `json:"source_name,omitempty"`
 	Status     string    `json:"status"`
 	OrderedAt  time.Time `json:"ordered_at"`
 }
@@ -440,8 +443,9 @@ func mayWorkTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) (bool, er
 
 const entrySQL = `SELECT d.order_id, d.reference, d.state, d.reason, d.holder, COALESCE(NULLIF(u.name, ''), u.email, ''), d.given_at, d.answered_at, d.created_at,
 		d.attempts, d.call_at, d.call_why, d.delivery, d.delivery_reason, d.delivery_tries, d.retry_at, d.hold, d.hold_ref, d.hold_count, d.released_at IS NOT NULL,
-		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), o.status, o.created_at
-	FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id LEFT JOIN users u ON u.id = d.holder`
+		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), COALESCE(s.name, ''), o.status, o.created_at
+	FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id LEFT JOIN users u ON u.id = d.holder
+	LEFT JOIN desk_sources s ON s.tenant_id = d.tenant_id AND s.word = o.source`
 
 func getTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string) (Entry, error) {
 	e, err := scan(tx.QueryRow(ctx, entrySQL+` WHERE d.tenant_id = $1 AND d.reference = $2`, tenant, reference))
@@ -455,7 +459,7 @@ func scan(r pgx.Row) (Entry, error) {
 	var e Entry
 	var basket []byte
 	if err := r.Scan(&e.OrderID, &e.Reference, &e.State, &e.Reason, &e.Holder, &e.HolderName, &e.GivenAt, &e.AnsweredAt, &e.CreatedAt,
-		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.Status, &e.OrderedAt); err != nil {
+		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.SourceName, &e.Status, &e.OrderedAt); err != nil {
 		return Entry{}, err
 	}
 	e.Summary = summary(basket)
@@ -1219,11 +1223,11 @@ func CloseStaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.
 }
 
 // ClosedOpenTx are the orders closed on the desk whose order is still
-// open, in a status a cancel moves: the cancel that follows the close
-// failed. The caller cancels each again.
+// open, in a status a cancel (or, paid in full, a decline) moves: the
+// decision that follows the close failed. The caller decides each again.
 func ClosedOpenTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, error) {
 	rows, err := tx.Query(ctx, entrySQL+` WHERE d.tenant_id = $1 AND d.delivery = 'closed'
-		AND o.status IN ('received', 'accepted', 'awaiting_payment', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed') ORDER BY d.created_at LIMIT 50`, tenant)
+		AND o.status IN ('received', 'accepted', 'awaiting_payment', 'paid', 'dispatched', 'on_the_way', 'arrived', 'proposed', 'changed') ORDER BY d.created_at LIMIT 50`, tenant)
 	if err != nil {
 		return nil, err
 	}

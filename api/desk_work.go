@@ -620,15 +620,31 @@ func (s *Server) deskCancelClosed(ctx context.Context, tenant uuid.UUID, e desk.
 		return
 	}
 	note := "Could not deliver: " + deskFailWords[e.DeliveryReason]
-	if _, err := s.Orders.Decide(ctx, tenant, e.Reference, "cancel", note, by); err != nil && !errors.Is(err, storefront.ErrDecision) {
+	get := func() (ord storefront.Order, err error) {
+		err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+			ord, err = s.Orders.GetOrder(ctx, tx, tenant, e.Reference)
+			return err
+		})
+		return ord, err
+	}
+	ord, err := get()
+	if err != nil {
 		s.Logger.Warn("desk: cancelling a closed order", "tenant", tenant, "reference", e.Reference, "err", err)
 		return
 	}
-	var ord storefront.Order
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
-		ord, err = s.Orders.GetOrder(ctx, tx, tenant, e.Reference)
-		return err
-	}); err != nil || ord.RunID == nil {
+	// Paid in full when ordered: a cancel does not move a paid order, a
+	// decline does, to refund due, so the business sends the money back
+	// (ecommerce decision 9). Anything else is cancelled; part paid (a
+	// commitment fee) the cancel itself makes refund due.
+	decision := "cancel"
+	if ord.Status == "paid" {
+		decision = "decline"
+	}
+	if _, err := s.Orders.Decide(ctx, tenant, e.Reference, decision, note, by); err != nil && !errors.Is(err, storefront.ErrDecision) {
+		s.Logger.Warn("desk: cancelling a closed order", "tenant", tenant, "reference", e.Reference, "err", err)
+		return
+	}
+	if ord, err = get(); err != nil || ord.RunID == nil {
 		return
 	}
 	for _, step := range []string{"done", "done_paid"} {

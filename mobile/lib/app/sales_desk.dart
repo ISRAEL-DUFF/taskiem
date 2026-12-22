@@ -26,7 +26,7 @@ import 'links.dart' show callPhone;
 /// says it (web/src/lib/desk.ts whereWords).
 String deskWhere(Map<String, dynamic> o) => [
   if (o['fulfilment'] == 'delivery') (str(o['zone']).isEmpty ? 'Delivery' : 'Delivery to ${str(o['zone'])}') else if (o['fulfilment'] == 'pickup') 'Pickup',
-  if (str(o['source']).isNotEmpty) 'From ${str(o['source'])}',
+  if (str(o['source']).isNotEmpty) 'From ${str(o['source_name']).isNotEmpty ? str(o['source_name']) : str(o['source'])}',
 ].join(' · ');
 
 /// Why an order was put aside (web/src/lib/desk.ts asideWords).
