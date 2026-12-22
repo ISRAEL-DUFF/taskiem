@@ -1120,6 +1120,32 @@ func (s *Server) matchTradeItems(ctx context.Context, seller, order uuid.UUID) *
 	return &o
 }
 
+// An order's invoice is made by Taskiem itself, under the order's key.
+const (
+	orderInvoiceKey = "link-order:"
+	orderInvoiceBy  = "system:link-orders"
+)
+
+// ordersOwnInvoice reports whether an invoice is the one Taskiem raised
+// for an order: made by Taskiem itself, to the order's buyer as the
+// linked customer, charging the order's lines, each quantity at its
+// price.
+func ordersOwnInvoice(ctx context.Context, tx pgx.Tx, x invoicing.Invoice, o links.Order, lines []invoicing.Line) (bool, error) {
+	var customer string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(customer_key, '') FROM customer_invoices WHERE id = $1`, x.ID).Scan(&customer); err != nil {
+		return false, err
+	}
+	if x.CreatedBy != orderInvoiceBy || customer != links.KeyPrefix+o.Buyer.String() || len(x.Lines) != len(lines) {
+		return false, nil
+	}
+	for i, l := range lines {
+		if x.Lines[i].Quantity != l.Quantity || x.Lines[i].UnitKobo != l.UnitKobo || x.Lines[i].Description != strings.TrimSpace(l.Description) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // raiseOrderInvoice raises the invoice for a linked order, in the seller's
 // scope, to the buyer as a linked customer (so it mirrors as a bill), and
 // sends it; one raised and not yet sent is sent again under the same key.
@@ -1174,20 +1200,35 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 		if len([]rune(name)) > 120 {
 			name = string([]rune(name)[:120])
 		}
-		x, err := s.Invoices.CreateOnce(ctx, tx, seller, "link-order:"+o.ID.String(), invoicing.Draft{
+		// The order's invoice is the one made here, for this order: an
+		// invoice found under the order's key that Taskiem did not make for
+		// this buyer at these lines (one a person made under that key
+		// before request keys were kept apart) is not it, and the right one
+		// is raised beside it. The buyer's bill is the accepted order.
+		draft := invoicing.Draft{
 			Customer: invoicing.Customer{Name: name, Key: links.KeyPrefix + o.Buyer.String()},
 			Lines:    lines, Note: "For order " + o.Reference + ".",
-		}, "system:link-orders")
-		if err != nil {
-			return err
 		}
-		invoice = &x.ID
-		return links.NoteInvoiceTx(ctx, tx, o.ID, x.ID)
+		var x invoicing.Invoice
+		for _, key := range []string{orderInvoiceKey + o.ID.String(), orderInvoiceKey + o.ID.String() + ":own"} {
+			if x, err = s.Invoices.CreateOnce(ctx, tx, seller, key, draft, orderInvoiceBy); err != nil {
+				return err
+			}
+			own, err := ordersOwnInvoice(ctx, tx, x, o, lines)
+			if err != nil {
+				return err
+			}
+			if own {
+				invoice = &x.ID
+				return links.NoteInvoiceTx(ctx, tx, o.ID, x.ID)
+			}
+		}
+		return fmt.Errorf("links: the invoice under order %s's key is not the order's", o.Reference)
 	})
 	if err != nil || invoice == nil {
 		return err
 	}
-	if _, err := s.Invoices.Send(ctx, seller, invoice.String(), "system:link-orders", "link-order:"+id.String()); err != nil && !errors.Is(err, invoicing.ErrState) {
+	if _, err := s.Invoices.Send(ctx, seller, invoice.String(), orderInvoiceBy, orderInvoiceKey+id.String()); err != nil && !errors.Is(err, invoicing.ErrState) {
 		return err
 	}
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {

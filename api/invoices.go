@@ -230,7 +230,9 @@ func (s *Server) createInvoice(w http.ResponseWriter, r *http.Request) {
 	var x invoicing.Invoice
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		x, err = s.Invoices.CreateOnce(r.Context(), tx, p.TenantID, r.Header.Get("Idempotency-Key"), d, p.Actor())
+		// The request's key is the caller's own: never one of the keys
+		// Taskiem makes invoices under itself (an order's, a term's).
+		x, err = s.Invoices.CreateOnceForCaller(r.Context(), tx, p.TenantID, r.Header.Get("Idempotency-Key"), d, p.Actor())
 		return invoiceErr(err)
 	}); err != nil {
 		s.fail(w, r, err)

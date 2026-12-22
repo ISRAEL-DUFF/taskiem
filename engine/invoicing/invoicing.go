@@ -730,6 +730,48 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	return s.Get(ctx, tx, tenant, id.String())
 }
 
+// Keys Taskiem itself makes invoices under (created_key): an order from
+// a linked business ("link-order:<order>", api/link_orders.go), a school
+// term's invoice for a student ("term:…", engine/schools), a debt read
+// back in chat ("chat:<nonce>"), a workflow step's own key. A caller's
+// request key is never one of them: it is kept apart, under clientKey.
+const clientKeyPrefix = "client:"
+
+// systemKeyPrefixes are the spellings of Taskiem's own keys that a
+// caller's key made before request keys were kept apart is never read as.
+var systemKeyPrefixes = []string{"link-order:", "term:", "chat:", clientKeyPrefix}
+
+// CreateOnceForCaller is CreateOnce under a key the caller chose (a
+// request's Idempotency-Key): the same key again returns the invoice the
+// first call made. The key is kept apart from the keys Taskiem makes
+// invoices under itself, whatever it spells, so no caller makes "the
+// order's invoice", or a term's, by naming its key.
+//
+// An invoice a caller made under the bare key before keys were kept
+// apart is still found by it, unless the key is spelt as one of
+// Taskiem's own or Taskiem made the invoice.
+func (s *Invoices) CreateOnceForCaller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, key string, d Draft, by string) (Invoice, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return s.CreateOnce(ctx, tx, tenant, "", d, by)
+	}
+	older := true
+	for _, p := range systemKeyPrefixes {
+		older = older && !strings.HasPrefix(key, p)
+	}
+	if older {
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND created_key = $2 AND created_by NOT LIKE 'system:%'`, tenant, key).Scan(&id)
+		if err == nil {
+			return s.Get(ctx, tx, tenant, id.String())
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return Invoice{}, err
+		}
+	}
+	return s.CreateOnce(ctx, tx, tenant, clientKeyPrefix+key, d, by)
+}
+
 // Update changes a draft. A sent invoice cannot be changed (void it and
 // send another); the database refuses it too.
 func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNumber string, d Draft, by string) (Invoice, error) {
