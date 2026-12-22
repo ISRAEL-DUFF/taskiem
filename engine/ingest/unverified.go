@@ -27,11 +27,40 @@ const (
 	unverifiedMax   = 20000 // buckets remembered at once
 )
 
+// The place is the caller's to choose: an address that names a business
+// that does not exist, a new one each time, would never empty a bucket
+// kept by place, and each such request costs a lookup from the one
+// budget every business not yet seen by this edge needs for its first
+// delivery (gateLookup). So those failures, and the answers that say the
+// lookups are spent, also count against the address alone
+// (Handler.strangers): strangerRate a second with a burst of
+// strangerBurst, half the shared burst. Past that nothing is looked up
+// for the address, until it has tokens again. A business the edge already
+// knows costs no shared lookup, so the address's requests to it go on as
+// before: a provider that still delivers to businesses that have gone is
+// not shut out of the ones that remain.
+const (
+	strangerRate  = 10
+	strangerBurst = 50
+)
+
 // unverifiedGate holds those buckets by address and place. It is bounded
 // and per process, as the tenant gate is.
 type unverifiedGate struct {
 	mu sync.Mutex
 	by map[string]*rate.Limiter
+	// rate and burst of each bucket; zero is unverifiedRate and
+	// unverifiedBurst.
+	rate  rate.Limit
+	burst int
+}
+
+// limits is the rate and burst of the gate's buckets.
+func (g *unverifiedGate) limits() (rate.Limit, int) {
+	if g.burst == 0 {
+		return unverifiedRate, unverifiedBurst
+	}
+	return g.rate, g.burst
 }
 
 // blocked reports whether the key has no failure left to spend.
@@ -54,7 +83,7 @@ func (g *unverifiedGate) miss(key string) {
 		if len(g.by) >= unverifiedMax {
 			g.evict()
 		}
-		l = rate.NewLimiter(unverifiedRate, unverifiedBurst)
+		l = rate.NewLimiter(g.limits())
 		g.by[key] = l
 	}
 	l.Allow()
@@ -63,8 +92,9 @@ func (g *unverifiedGate) miss(key string) {
 // evict makes room: buckets that have refilled first, then any.
 func (g *unverifiedGate) evict() {
 	now := time.Now()
+	_, burst := g.limits()
 	for k, l := range g.by {
-		if l.TokensAt(now) >= unverifiedBurst {
+		if l.TokensAt(now) >= float64(burst) {
 			delete(g.by, k)
 		}
 	}

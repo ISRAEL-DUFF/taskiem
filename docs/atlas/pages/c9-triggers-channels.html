@@ -34,6 +34,7 @@
 <p>Every tenant route first passes <x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) receive("><code>receive</code></x-ref>, which does what can be done before the delivery is verified, and spends none of the tenant's rates:</p>
 <ol>
   <li>An address that has sent too many requests that did not verify at this tenant's address gets <code>429</code> before anything is read (<x-ref path="engine/ingest/unverified.go" symbol="type unverifiedGate struct"><code>unverifiedGate</code></x-ref>: ten a second after a hundred, per address and tenant).</li>
+  <li>An address that names tenants that do not exist is also counted alone, whatever tenant it names, and past ten a second after fifty nothing is looked up for it (<x-ref path="engine/ingest/hooks.go" symbol="func (h *Handler) gateFrom("><code>gateFrom</code></x-ref>): the lookup of a tenant this process has not seen comes from one budget all callers share.</li>
   <li>An unknown tenant gets <code>404</code>, the same answer as a known tenant with no webhook at the path, or a suspended one, gives a caller that proves nothing.</li>
   <li>A body over the tenant's cap gets <code>413</code>.</li>
 </ol>

@@ -105,11 +105,14 @@ type Handler struct {
 
 	apps       appGate
 	unverified unverifiedGate
-	once       sync.Once
-	router     http.Handler
-	tenants    tenantGate
-	exprs      *expr.Engine // connector manifest expressions: body, headers, query
-	wdExprs    *expr.Engine // WD expressions: trigger
+	// strangers paces an address alone, wherever it says the business
+	// is: what it spends by naming businesses that do not exist.
+	strangers unverifiedGate
+	once      sync.Once
+	router    http.Handler
+	tenants   tenantGate
+	exprs     *expr.Engine // connector manifest expressions: body, headers, query
+	wdExprs   *expr.Engine // WD expressions: trigger
 }
 
 const (
@@ -122,6 +125,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if h.Logger == nil {
 			h.Logger = slog.Default()
 		}
+		h.strangers.rate, h.strangers.burst = strangerRate, strangerBurst
 		h.exprs = expr.MustNewTriggerEngine("body", "headers", "query", "item")
 		h.wdExprs = expr.MustNew()
 		rt := chi.NewRouter()
@@ -208,7 +212,8 @@ type delivery struct {
 // the delivery is the tenant's own.
 func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, ok bool) {
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
-	d.from = h.caller(r) + "|"
+	addr := h.caller(r)
+	d.from = addr + "|"
 	if err == nil {
 		d.from += tenant.String()
 	}
@@ -216,12 +221,13 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 		return
 	}
 	if err != nil {
+		h.strangers.miss(addr)
 		h.notFound(w, d.from)
 		return
 	}
-	g, err := h.gate(r.Context(), tenant)
+	g, err := h.gateFrom(r.Context(), tenant, addr)
 	switch {
-	case errors.Is(err, errBusy):
+	case errors.Is(err, errBusy), errors.Is(err, errPaced):
 		w.Header().Set("Retry-After", "1")
 		replyErr(w, http.StatusTooManyRequests, "ingest rate exceeded")
 		return
@@ -229,6 +235,9 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 		h.unavailable(w, r, err)
 		return
 	case g.hard == nil:
+		// No such business: a failure of the address's, wherever it
+		// says the business is.
+		h.strangers.miss(addr)
 		h.notFound(w, d.from)
 		return
 	}
@@ -359,9 +368,22 @@ const (
 // errBusy: too many unknown tenants are being looked up; retry shortly.
 var errBusy = errors.New("ingest: too many tenant lookups")
 
+// errPaced: the caller's address has named too many businesses that do
+// not exist, so nothing is looked up for it for now.
+var errPaced = errors.New("ingest: the address is paced")
+
 // gate returns the tenant's limiters (a copy; hard is nil if there is no
 // such tenant). Its limits are re-read every gateTTL.
 func (h *Handler) gate(ctx context.Context, tenant uuid.UUID) (gateEntry, error) {
+	return h.gateFrom(ctx, tenant, "")
+}
+
+// gateFrom is gate for a request from an address (unverified.go's
+// caller; "" for a delivery from inside). A tenant this edge does not
+// know costs a lookup from a budget every caller shares, so an address
+// that has spent its own failures (strangers) is refused with errPaced
+// before that lookup, and a lookup it could not have counts against it.
+func (h *Handler) gateFrom(ctx context.Context, tenant uuid.UUID, from string) (gateEntry, error) {
 	g := &h.tenants
 	now := time.Now()
 	g.mu.Lock()
@@ -391,10 +413,17 @@ func (h *Handler) gate(ctx context.Context, tenant uuid.UUID) (gateEntry, error)
 			return out, nil
 		}
 	} else {
+		if from != "" && h.strangers.blocked(from) {
+			g.mu.Unlock()
+			return gateEntry{}, errPaced
+		}
 		allowed = g.lookups.Allow()
 	}
 	g.mu.Unlock()
 	if !allowed {
+		if !known && from != "" {
+			h.strangers.miss(from)
+		}
 		return gateEntry{}, errBusy
 	}
 	var status string
