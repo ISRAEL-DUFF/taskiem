@@ -193,3 +193,29 @@ func TestReadingCorrectionsReviewed(t *testing.T) {
 		t.Fatalf("Bola carried to the next part: %+v %q", r, b.Tail)
 	}
 }
+
+// Review of VF9: a clear before another name takes the longest name that
+// fits, never leaving its surname on the next.
+func TestReadingClearTakesTheWholeName(t *testing.T) {
+	st := func(name string) enrolledStudent { return enrolledStudent{ID: uuid.New(), Name: name} }
+	tunde, bola := st("Tunde Bakare"), st("Bola Ade")
+	class := []enrolledStudent{tunde, bola}
+	b := newReadingBody()
+	b.hear(1, "Tunde Bakare nine. Clear Tunde Bakare Bola eight", class)
+	if _, ok := b.Rows[tunde.ID.String()]; ok {
+		t.Fatalf("Tunde not cleared: %+v", b.Rows)
+	}
+	if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 8 || len(b.Doubts) != 0 {
+		t.Fatalf("Bola's eight: %+v, doubts %+v", r, b.Doubts)
+	}
+	// Said last in a part, the next part its score.
+	b = newReadingBody()
+	b.hear(1, "Tunde Bakare nine. Clear Tunde Bakare, Bola", class)
+	b.hear(2, "seven", class)
+	if _, ok := b.Rows[tunde.ID.String()]; ok {
+		t.Fatalf("Tunde not cleared at the end of a part: %+v", b.Rows)
+	}
+	if r := b.Rows[bola.ID.String()]; r.Value == nil || *r.Value != 7 || len(b.Doubts) != 0 {
+		t.Fatalf("Bola carried on: %+v, doubts %+v", r, b.Doubts)
+	}
+}

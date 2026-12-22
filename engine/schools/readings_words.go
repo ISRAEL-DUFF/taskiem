@@ -533,7 +533,9 @@ func readingParted(pairs []heardScore, students []enrolledStudent) []heardScore 
 		scored := p
 		scored.Clear, scored.Scored = false, false
 		words := strings.Fields(p.Name)
-		for k := 1; k < len(words); k++ {
+		// The longest name first ("clear Tunde Bakare Bola eight": Tunde
+		// Bakare out, Bola eight), never a surname left on the next name.
+		for k := len(words) - 1; k >= 1; k-- {
 			first, rest := strings.Join(words[:k], " "), strings.Join(words[k:], " ")
 			if _, ok, _ := matchStudent(first, students); !ok {
 				continue
@@ -584,7 +586,8 @@ func (b *readingBody) clearOpen(words string, students []enrolledStudent) string
 		return ""
 	}
 	f := strings.Fields(words)
-	for k := 1; k < len(f); k++ {
+	// The longest name first, as readingParted.
+	for k := len(f) - 1; k >= 1; k-- {
 		if id, ok, _ := matchStudent(strings.Join(f[:k], " "), students); ok {
 			delete(b.Rows, id.String())
 			if b.Tail == "" {
