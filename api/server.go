@@ -1325,14 +1325,57 @@ func clientIP(r *http.Request) string {
 // holds whole (formguard.ClientKey, as the public host's limits).
 func limitIP(r *http.Request) string { return formguard.ClientKey(clientIP(r)) }
 
-// loginLimiter paces sign-in attempts by key: "login:" and an address, or
-// "login-email:" and an email.
-func (s *Server) loginLimiter(key string) *rate.Limiter {
+// loginAttempt paces sign-in attempts by key: "login:" and an address, or
+// "login-email:" and an email. It is counted for every server (attempt).
+func (s *Server) loginAttempt(ctx context.Context, key string) bool {
 	burst := s.LoginBurst
 	if burst <= 0 {
 		burst = 10
 	}
-	return s.limiter(key, 6*time.Second, burst)
+	return s.attempt(ctx, key, 6*time.Second, burst)
+}
+
+// attempt takes one attempt from key's bucket, one every interval up to
+// burst, counted in the database for every server (migration 01620,
+// db.TakeAttempt). It is for limits that someone gains by multiplying:
+// guesses at a password, a code or a link, messages that cost money or
+// reach someone else's phone or mailbox, calls on a bank or wallet, and
+// looking people up. A limit that only smooths load stays in this
+// server's memory (limiter), where it costs no statement.
+//
+// It refuses when the count cannot be read: a guess is never let through
+// uncounted.
+//
+// This server's own bucket is looked at first. It takes only what the
+// database gave here, so it is never emptier than the shared one: when it
+// is empty the shared one is too, and a flood at one server is refused
+// without a statement.
+func (s *Server) attempt(ctx context.Context, key string, every time.Duration, burst int) bool {
+	own := s.limiter(key, every, burst)
+	if own.Tokens() < 1 {
+		return false
+	}
+	if s.Store == nil || s.Store.Pool == nil {
+		return false
+	}
+	ok, err := db.TakeAttempt(ctx, s.Store.Pool, key, every, burst)
+	if err != nil {
+		if s.Logger != nil {
+			s.Logger.Error("attempt limit: the count could not be read, so the attempt is refused", "kind", limitKind(key), "error", err)
+		}
+		return false
+	}
+	if ok {
+		own.Allow()
+	}
+	return ok
+}
+
+// limitKind is a limit key's kind: the key up to its first ':'. What
+// follows may be an address, an email or a number, which logs do not take.
+func limitKind(key string) string {
+	kind, _, _ := strings.Cut(key, ":")
+	return kind
 }
 
 // limiterSet holds token buckets by key while they matter: a bucket idle
@@ -1355,6 +1398,9 @@ type limiterEntry struct {
 const maxLimiters = 100_000
 
 // limiter is a token bucket per key: one token every interval, up to burst.
+// It is this server's own, so with several servers each gives the
+// allowance, and a restart gives it afresh: use it only to smooth load,
+// and attempt for a limit that must hold across servers.
 func (s *Server) limiter(key string, every time.Duration, burst int) *rate.Limiter {
 	l, _ := s.limiterFor(key, every, burst, true)
 	return l
@@ -1392,7 +1438,7 @@ func (s *Server) limiterFor(key string, every time.Duration, burst int, share bo
 		if !share {
 			return nil, false
 		}
-		kind, _, _ := strings.Cut(key, ":")
+		kind := limitKind(key)
 		l, ok := ls.shared[kind]
 		if !ok {
 			l = rate.NewLimiter(rate.Every(every), burst)

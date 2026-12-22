@@ -601,7 +601,7 @@ func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Guesses at the pending secret are limited as guesses at an enrolled
 	// one are (verifyTOTP): five, then one every three minutes.
-	if !s.limiter("totp-confirm:"+p.UserID.String(), totpWindow/totpMaxFailures, totpMaxFailures).Allow() {
+	if !s.attempt(r.Context(), "totp-confirm:"+p.UserID.String(), totpWindow/totpMaxFailures, totpMaxFailures) {
 		writeErr(w, http.StatusTooManyRequests, "too many wrong codes; wait a few minutes, or start again")
 		return
 	}

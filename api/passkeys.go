@@ -179,7 +179,7 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.passkeysOn(w) || !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("login:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "login:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -807,7 +807,7 @@ func (s *Server) proveFactor(w http.ResponseWriter, r *http.Request, proof facto
 		if !f.EmailVerified && s.mailOn() {
 			return need("confirm your email first, with the link we sent you (or ask for a new one), then try again", "verify_email")
 		}
-		if !s.loginLimiter("reauth:" + p.UserID.String()).Allow() {
+		if !s.loginAttempt(r.Context(), "reauth:"+p.UserID.String()) {
 			writeErr(w, http.StatusTooManyRequests, "too many attempts")
 			return false
 		}

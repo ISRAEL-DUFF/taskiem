@@ -83,7 +83,7 @@ func (s *Server) chatLinkEmail(ctx context.Context, sc *signupChat, text string)
 	if err := s.signupDrop(ctx, sc.addr); err != nil {
 		return err
 	}
-	if !s.limiter("chat-link:"+sc.addr, time.Hour, 3).Allow() || !s.limiter("chat-link-email:"+email, time.Hour, 3).Allow() {
+	if !s.attempt(ctx, "chat-link:"+sc.addr, time.Hour, 3) || !s.attempt(ctx, "chat-link-email:"+email, time.Hour, 3) {
 		return s.suSay(ctx, sc, sc.t("door.too_many"))
 	}
 	var user uuid.UUID
@@ -165,7 +165,7 @@ func (s *Server) chatLinkReq(w http.ResponseWriter, r *http.Request, into any, t
 		s.fail(w, r, err)
 		return nil, false
 	}
-	if !s.limiter("chat-link-open:"+p.UserID.String(), time.Minute, 10).Allow() {
+	if !s.attempt(r.Context(), "chat-link-open:"+p.UserID.String(), time.Minute, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return nil, false
 	}
@@ -532,7 +532,7 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 	if !s.proveForEmail(w, r, req.factorProof) {
 		return
 	}
-	if !s.limiter("email-add:"+p.UserID.String(), 20*time.Minute, 3).Allow() {
+	if !s.attempt(r.Context(), "email-add:"+p.UserID.String(), 20*time.Minute, 3) {
 		writeErr(w, http.StatusTooManyRequests, "a link was sent a moment ago: check your inbox, or try again in a while")
 		return
 	}
@@ -583,7 +583,7 @@ func (s *Server) proveForEmail(w http.ResponseWriter, r *http.Request, proof fac
 	case f.Passkey || f.TOTP:
 		return s.proveFactor(w, r, proof, "email.add")
 	case f.Password:
-		if !s.loginLimiter("reauth:" + p.UserID.String()).Allow() {
+		if !s.loginAttempt(r.Context(), "reauth:"+p.UserID.String()) {
 			writeErr(w, http.StatusTooManyRequests, "too many attempts")
 			return false
 		}
@@ -620,7 +620,7 @@ func (s *Server) confirmEmailChange(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, verifyLinkBadMsg)
 		return
 	}
-	if !s.limiter("email-confirm:"+limitIP(r), time.Minute, 20).Allow() {
+	if !s.attempt(r.Context(), "email-confirm:"+limitIP(r), time.Minute, 20) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -698,7 +698,7 @@ func (s *Server) waEmail(ctx context.Context, c *chat, arg string) error {
 	if !ok {
 		return c.say(ctx, s, c.t("door.email_bad"))
 	}
-	if !s.limiter("email-add:"+c.p.UserID.String(), 20*time.Minute, 3).Allow() {
+	if !s.attempt(ctx, "email-add:"+c.p.UserID.String(), 20*time.Minute, 3) {
 		return c.say(ctx, s, c.t("wa.too_fast"))
 	}
 	var link string
@@ -773,7 +773,7 @@ func (s *Server) waPay(ctx context.Context, c *chat, email string) error {
 			return c.say(ctx, s, c.t("door.pay_email"))
 		}
 	}
-	if !s.limiter("chat-pay:"+c.tenant.ID.String(), 10*time.Minute, 5).Allow() {
+	if !s.attempt(ctx, "chat-pay:"+c.tenant.ID.String(), 10*time.Minute, 5) {
 		return c.say(ctx, s, c.t("wa.too_fast"))
 	}
 	out, err := s.Billing.Checkout(ctx, c.tenant.ID, billing.CheckoutRequest{Email: email}, c.p.ActorType()+":"+c.p.Actor())

@@ -185,7 +185,7 @@ func (s *Server) phoneStart(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.limiter("phone-start:"+limitIP(r), time.Hour, 20).Allow() {
+	if !s.attempt(r.Context(), "phone-start:"+limitIP(r), time.Hour, 20) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -252,7 +252,7 @@ func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("phone-verify:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "phone-verify:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -274,7 +274,7 @@ func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.loginLimiter("phone-verify-number:" + number).Allow() {
+	if !s.loginAttempt(r.Context(), "phone-verify-number:"+number) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -361,7 +361,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.limiter("phone-create:"+limitIP(r), time.Hour, 10).Allow() {
+	if !s.attempt(r.Context(), "phone-create:"+limitIP(r), time.Hour, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many accounts made from here; try again later")
 		return
 	}
@@ -556,7 +556,7 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "a phone belongs to a person, not an API key")
 		return
 	}
-	if !s.limiter("phone-change:"+p.UserID.String(), time.Hour, 10).Allow() {
+	if !s.attempt(r.Context(), "phone-change:"+p.UserID.String(), time.Hour, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -620,7 +620,7 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "a phone belongs to a person, not an API key")
 		return
 	}
-	if !s.loginLimiter("phone-change-verify:" + p.UserID.String()).Allow() {
+	if !s.loginAttempt(r.Context(), "phone-change-verify:"+p.UserID.String()) {
 		writeErr(w, http.StatusTooManyRequests, "too many tries; wait a little")
 		return
 	}

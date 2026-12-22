@@ -484,8 +484,8 @@ func (s *Server) openYouWallet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Every try from here reaches iswallet: a few an hour and a day.
-	if !s.limiter("you-open-hour:"+p.UserID.String(), time.Hour/youOpenPerHour, youOpenPerHour).Allow() ||
-		!s.limiter("you-open-day:"+p.UserID.String(), 24*time.Hour/youOpenPerDay, youOpenPerDay).Allow() {
+	if !s.attempt(r.Context(), "you-open-hour:"+p.UserID.String(), time.Hour/youOpenPerHour, youOpenPerHour) ||
+		!s.attempt(r.Context(), "you-open-day:"+p.UserID.String(), 24*time.Hour/youOpenPerDay, youOpenPerDay) {
 		s.payFail(w, r, refusePay(http.StatusTooManyRequests, "slow_down", "Too many tries to open your wallet: try again in an hour, or tomorrow."))
 		return
 	}

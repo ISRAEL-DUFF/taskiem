@@ -55,7 +55,7 @@ func (s *Server) chatSigninStart(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.limiter("chat-signin:"+clientIP(r), time.Hour, 10).Allow() {
+	if !s.attempt(r.Context(), "chat-signin:"+clientIP(r), time.Hour, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -70,7 +70,7 @@ func (s *Server) chatSigninStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.limiter("chat-signin-number:"+number, time.Hour, 5).Allow() {
+	if !s.attempt(r.Context(), "chat-signin-number:"+number, time.Hour, 5) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -188,7 +188,7 @@ func (s *Server) chatSigninVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("chat-verify:" + clientIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "chat-verify:"+clientIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -211,7 +211,7 @@ func (s *Server) chatSigninVerify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.loginLimiter("chat-verify-number:" + number).Allow() {
+	if !s.loginAttempt(r.Context(), "chat-verify-number:"+number) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -242,7 +242,7 @@ func (s *Server) chatSigninLinkPeek(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("chat-link:" + clientIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "chat-link:"+clientIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -273,7 +273,7 @@ func (s *Server) chatSigninLink(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("chat-link:" + clientIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "chat-link:"+clientIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -609,7 +609,7 @@ func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
 	} else if err != nil {
 		return err
 	}
-	if !s.limiter("wa-signin:"+c.p.UserID.String(), 10*time.Minute, 3).Allow() {
+	if !s.attempt(ctx, "wa-signin:"+c.p.UserID.String(), 10*time.Minute, 3) {
 		return c.say(ctx, s, c.t("wa.too_fast"))
 	}
 	token := newToken()
@@ -679,7 +679,7 @@ func (s *Server) waPasswordLink(ctx context.Context, c *chat) error {
 	if !verified && s.mailOn() {
 		return c.say(ctx, s, c.t("wa.password.unconfirmed"))
 	}
-	if !s.limiter("wa-password:"+c.p.UserID.String(), 10*time.Minute, 3).Allow() {
+	if !s.attempt(ctx, "wa-password:"+c.p.UserID.String(), 10*time.Minute, 3) {
 		return c.say(ctx, s, c.t("wa.too_fast"))
 	}
 	token, selector, secretHash := newResetToken()

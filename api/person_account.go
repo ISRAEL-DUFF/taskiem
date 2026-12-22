@@ -316,7 +316,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		}
 		how = "passkey"
 	case req.Password != "":
-		if !s.loginLimiter("reauth:" + person.String()).Allow() {
+		if !s.loginAttempt(r.Context(), "reauth:"+person.String()) {
 			writeErr(w, http.StatusTooManyRequests, "too many attempts")
 			return
 		}

@@ -100,7 +100,7 @@ func (s *Server) inviteToSubTenant(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
 	// Each invitation emails the address: five, then one every ten minutes.
-	if s.mailOn() && !s.limiter("invite-email:"+strings.ToLower(req.Email), 10*time.Minute, 5).Allow() {
+	if s.mailOn() && !s.attempt(r.Context(), "invite-email:"+strings.ToLower(req.Email), 10*time.Minute, 5) {
 		writeErr(w, http.StatusTooManyRequests, "too many invitations to this address lately; try again in a few minutes")
 		return
 	}

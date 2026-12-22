@@ -112,7 +112,7 @@ func (s *Server) appSignupCode(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.limiter("app-signup:"+clientIP(r), time.Hour, 10).Allow() {
+	if !s.attempt(r.Context(), "app-signup:"+clientIP(r), time.Hour, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -169,7 +169,7 @@ func (s *Server) appSignupVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("app-signup-verify:" + clientIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "app-signup-verify:"+clientIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many tries; wait a little")
 		return
 	}
@@ -186,7 +186,7 @@ func (s *Server) appSignupVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Guesses at one number from many addresses are counted too.
-	if !s.loginLimiter("app-signup-verify-number:" + number).Allow() {
+	if !s.loginAttempt(r.Context(), "app-signup-verify-number:"+number) {
 		writeErr(w, http.StatusTooManyRequests, "too many tries; wait a little")
 		return
 	}

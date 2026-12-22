@@ -110,7 +110,7 @@ func (s *Server) secondProofEmailVerify(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if !s.loginLimiter("second-proof:" + p.UserID.String()).Allow() {
+	if !s.loginAttempt(r.Context(), "second-proof:"+p.UserID.String()) {
 		writeErr(w, http.StatusTooManyRequests, "too many tries; wait a little")
 		return
 	}
@@ -155,7 +155,7 @@ func (s *Server) secondProofPassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.loginLimiter("second-proof-password:"+p.UserID.String()).Allow() || !s.loginLimiter("login:"+limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "second-proof-password:"+p.UserID.String()) || !s.loginAttempt(r.Context(), "login:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -243,7 +243,7 @@ func (s *Server) secondProofPasskey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.loginLimiter("login:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "login:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}

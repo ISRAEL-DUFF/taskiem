@@ -259,7 +259,7 @@ func (s *Server) sendMoneyAccountant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: Taskiem cannot send email yet", errConflict))
 		return
 	}
-	if !s.limiter("money-accountant:"+p.UserID.String(), 20*time.Second, 3).Allow() {
+	if !s.attempt(r.Context(), "money-accountant:"+p.UserID.String(), 20*time.Second, 3) {
 		writeErr(w, http.StatusTooManyRequests, "Wait a moment before sending again.")
 		return
 	}

@@ -799,7 +799,7 @@ func (s *Server) cantTask(w http.ResponseWriter, r *http.Request) {
 // remindTask is POST /v1/staff/tasks/{id}/remind: the person is told again.
 func (s *Server) remindTask(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !s.limiter("task-remind:"+chi.URLParam(r, "id"), 10*time.Minute, 1).Allow() {
+	if !s.attempt(r.Context(), "task-remind:"+chi.URLParam(r, "id"), 10*time.Minute, 1) {
 		s.fail(w, r, fmt.Errorf("%w: they were reminded a moment ago", errConflict))
 		return
 	}
@@ -1151,7 +1151,7 @@ func (s *Server) waTaskPress(ctx context.Context, c *chat, text string) error {
 		if t.State != "open" {
 			return c.say(ctx, s, "That task is "+taskStateWords(t.State)+".")
 		}
-		if !s.limiter("task-remind:"+t.ID.String(), 10*time.Minute, 1).Allow() {
+		if !s.attempt(ctx, "task-remind:"+t.ID.String(), 10*time.Minute, 1) {
 			return c.say(ctx, s, "They were reminded a moment ago.")
 		}
 		s.tellNewTask(ctx, c.tenant.ID, t, true)

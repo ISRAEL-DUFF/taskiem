@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/israel-duff/taskiem/engine/db/dbtest"
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 func TestLimitersAreBounded(t *testing.T) {
@@ -43,7 +46,7 @@ func TestLimitersAreBounded(t *testing.T) {
 // as the public host's limits do (formguard.ClientKey), so rotating
 // addresses within it does not refill the sign-in bucket.
 func TestLoginLimitSeesAnIPv6Slash64(t *testing.T) {
-	s := &Server{LoginBurst: 2, Logger: slog.New(slog.DiscardHandler)}
+	s := &Server{Store: &runtime.Store{Pool: dbtest.New(t).App}, LoginBurst: 2, Logger: slog.New(slog.DiscardHandler)}
 	try := func(addr string) int {
 		r := httptest.NewRequest(http.MethodPost, "/v1/auth/login", strings.NewReader("not json"))
 		r.Header.Set("Content-Type", "application/json")
@@ -69,5 +72,13 @@ func TestLoginLimitSeesAnIPv6Slash64(t *testing.T) {
 	}
 	if limitIP(httptest.NewRequest(http.MethodGet, "/", nil)) == "" {
 		t.Fatal("no key")
+	}
+}
+
+// A server with no database counts nothing, so it lets no attempt through.
+func TestAttemptWithNoStoreIsRefused(t *testing.T) {
+	s := &Server{Logger: slog.New(slog.DiscardHandler)}
+	if s.attempt(t.Context(), "k:a", time.Second, 5) {
+		t.Fatal("an attempt was let through uncounted")
 	}
 }

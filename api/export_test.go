@@ -137,3 +137,8 @@ func (s *Server) VoiceCloseNames(ctx context.Context, tenant, user uuid.UUID, na
 func (s *Server) SetPin(ctx context.Context, user uuid.UUID, pin string) error {
 	return s.setPin(ctx, user, pin, 0)
 }
+
+// Attempt is the shared attempt limit (attempts.go).
+func (s *Server) Attempt(ctx context.Context, key string, every time.Duration, burst int) bool {
+	return s.attempt(ctx, key, every, burst)
+}

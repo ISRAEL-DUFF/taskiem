@@ -190,7 +190,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, status, msg)
 	}
 	ip := clientIP(r)
-	if !s.loginLimiter("login:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "login:"+limitIP(r)) {
 		refuse("rate_limited", http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -372,7 +372,7 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, verifyLinkBadMsg)
 		return
 	}
-	if !s.limiter("verify-token:"+hex.EncodeToString(selector), 6*time.Second, 10).Allow() || !s.limiter("verify-user:"+p.UserID.String(), 6*time.Second, 10).Allow() {
+	if !s.attempt(r.Context(), "verify-token:"+hex.EncodeToString(selector), 6*time.Second, 10) || !s.attempt(r.Context(), "verify-user:"+p.UserID.String(), 6*time.Second, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -449,7 +449,7 @@ func (s *Server) resendVerification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Three links, then one every twenty minutes.
-	if !s.limiter("verify-resend:"+p.UserID.String(), 20*time.Minute, 3).Allow() {
+	if !s.attempt(r.Context(), "verify-resend:"+p.UserID.String(), 20*time.Minute, 3) {
 		writeErr(w, http.StatusTooManyRequests, "a link was sent a moment ago: check your inbox and spam folder, or try again in a while")
 		return
 	}

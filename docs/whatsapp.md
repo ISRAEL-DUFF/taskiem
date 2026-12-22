@@ -418,7 +418,7 @@ What a member says to Taskiem and what Taskiem says to them, on WhatsApp, Telegr
 | Retried sends | The outbox holds only references (kind, person, run, step, level, alert): no text, decision token or number; rows are tenant data under forced row-level security |
 | Audit | `whatsapp.code_sent`, `whatsapp.bind`, `whatsapp.unbind`, `whatsapp.pin.set`, `whatsapp.pin.remove` (in every organisation the person belongs to, with the number masked), `whatsapp.pin.fail`, `whatsapp.pin.locked`, `approval.decide` with `channel: whatsapp` and `via: button`, `handoff` or `flow_pin`, `run.start` with `channel: whatsapp` (or by `whatsapp_public:<masked number>`), `table.row.add` with `channel: whatsapp` (the table and the row's id, no values), `whatsapp.number.connect`, `whatsapp.number.disconnect`, `whatsapp.outbox.retry`; the approval's history records the channel and the step-up used |
 
-Limits are per `edge` replica (in memory), like the sign-in limiter.
+These limits are per `edge` replica (in memory). Sign-in limits, and the limits on codes and links sent, are counted in the database for every server ([governance](governance.md#limits-every-server-shares)).
 
 ## Not yet
 
