@@ -483,10 +483,12 @@ func (s *Server) gitHook(w http.ResponseWriter, r *http.Request) {
 	// signature, so the endpoint does not say which connections exist.
 	deny := func() { writeErr(w, http.StatusUnauthorized, "signature does not match") }
 	// Pushes that do not verify are counted against their address and
-	// against the business they name. Either count used up, the push is
-	// refused before its body is read or anything is looked up. A push
-	// that verifies spends neither, so the Git host's own are not slowed
-	// by someone else's.
+	// against the business they name. An address's count used up, its
+	// push is refused before its body is read or anything is looked up.
+	// The business's count used up, a push is still read and verified,
+	// and only what does not verify is refused, as paced: refusing every
+	// push there would let strangers at many addresses keep the Git host's
+	// own out. A push that verifies spends neither count.
 	paced := func() {
 		w.Header().Set("Retry-After", "5")
 		writeErr(w, http.StatusTooManyRequests, "too many pushes that did not verify; try again shortly")
@@ -504,11 +506,16 @@ func (s *Server) gitHook(w http.ResponseWriter, r *http.Request) {
 	}
 	env := chi.URLParam(r, "env")
 	byTenant := s.limiter("git-hook-tenant:"+tenant.String(), gitHookTenantEvery, gitHookTenantBurst)
-	if byTenant.Tokens() < 1 {
-		paced()
-		return
+	spent := byTenant.Tokens() < 1
+	unverified := func() {
+		byAddr.Allow()
+		if spent {
+			paced()
+			return
+		}
+		byTenant.Allow()
+		deny()
 	}
-	unverified := func() { byAddr.Allow(); byTenant.Allow(); deny() }
 	if r.ContentLength > gitHookMaxBody {
 		byAddr.Allow()
 		writeErr(w, http.StatusRequestEntityTooLarge, "the push is too large")

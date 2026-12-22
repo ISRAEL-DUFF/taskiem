@@ -165,6 +165,8 @@ These limits are shared:
 
 If the count cannot be read, the attempt is refused: a guess is never let through uncounted. A message that would have been sent is not sent.
 
+The status page's operator token is refused before it is compared once an address is past its tries. For that to hold at every server, the try is taken from the shared count before the token is looked at, and given back when the token is right (migration 01660), so only wrong tries are kept.
+
 The table keeps a digest of each key, never the address, email or number itself, and a row is removed once its bucket is full again.
 
 Limits that only smooth load stay in each server's memory, so each server gives its own allowance: chat messages per number, searches, page views, typing marks, uploads, calls to AI models (the plan's AI budget is the real bound), webhook intake, and the public host's per-address limits (codes sent from public forms are counted in the database as well). With several servers these are looser by the number of servers, which costs nothing but load.

@@ -3,6 +3,7 @@ package formguard
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"net/http"
 	"net/netip"
 	"strings"
 	"time"
@@ -32,6 +33,27 @@ func HashIP(key []byte, ip string, day time.Time) [16]byte {
 // as HashIP does: IPv4 as it is, IPv6 cut to its /64. It is for keys
 // kept in memory or hashed again by the caller, never stored as is.
 func ClientKey(ip string) string { return string(normaliseIP(ip)) }
+
+// ForwardedFor is the address the proxy in front of the server saw the
+// request come from: the last hop of X-Forwarded-For, read over every
+// line of the header in the order they came. A proxy either appends to
+// the line it was given or adds a line of its own after it; both put its
+// hop last, and whatever the client sent comes before. "" when there is
+// no header or its last hop is not an address, for the caller to use the
+// peer address. Only a server told to trust its proxy calls it: without
+// one, the whole header is the client's.
+func ForwardedFor(h http.Header) string {
+	lines := h.Values("X-Forwarded-For")
+	if len(lines) == 0 {
+		return ""
+	}
+	hops := strings.Split(strings.Join(lines, ","), ",")
+	a, err := netip.ParseAddr(strings.TrimSpace(hops[len(hops)-1]))
+	if err != nil {
+		return ""
+	}
+	return a.WithZone("").Unmap().String()
+}
 
 // normaliseIP returns the bytes to hash for ip: 4 for IPv4 (including an
 // IPv4-mapped IPv6 address), 16 for an IPv6 /64, or a marked string.

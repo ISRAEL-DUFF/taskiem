@@ -151,15 +151,32 @@ func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) 
 // accepted since it was first checked, it takes the buyer past the limit.
 var errOverCredit = errors.New("the order takes the buyer past the credit limit")
 
+// errPricesMoved is an order not accepted by itself: the seller's list
+// or catalogue no longer gives the prices it was written at.
+var errPricesMoved = errors.New("the seller's prices for the order have moved")
+
 // acceptWithinCredit accepts an order by itself, as the system, when it
 // is within the buyer's credit limit: checked again in the accepting
 // transaction under the link's credit lock (links.CreditCheckTx), so the
 // balance counts every order accepted until now, and two orders arriving
 // together cannot both pass. Over the limit, or when the check fails,
 // nothing is accepted; over, the order is flagged and both sides told.
+//
+// Its prices are checked in the same transaction (links.PricesStandTx):
+// an order may have waited, over the limit, while the seller's list
+// changed. At a price the seller's side no longer gives it is not
+// accepted by itself; it waits for a person.
 func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o links.Order) error {
+	items := s.sellerItems(ctx, seller)
 	_, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepAccept, links.StepIn{}, links.Actor{Type: "system", ID: "link-orders"}, "system:link-orders",
 		func(tx pgx.Tx, o links.Order) error {
+			stand, err := links.PricesStandTx(ctx, tx, o.ID.String(), items)
+			if err != nil {
+				return err
+			}
+			if !stand {
+				return errPricesMoved
+			}
 			_, cr, err := links.CreditCheckTx(ctx, tx, seller, o.ID.String())
 			if err != nil {
 				return err

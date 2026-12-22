@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -73,5 +74,48 @@ func TestGitHookPacesWhatDoesNotVerify(t *testing.T) {
 	}
 	if c := post(host, h, bytes.NewReader(make([]byte, 6<<20)), -1); c != http.StatusRequestEntityTooLarge {
 		t.Fatalf("a body that runs over the limit: %d", c)
+	}
+}
+
+// Pushes that do not verify are counted against the business they name
+// too. That count used up, a push is still read and verified: only what
+// does not verify is refused, so strangers at many addresses, each within
+// its own allowance, do not keep the Git host's own signed push out.
+func TestGitHookStillTakesASignedPushWhenTheBusinessCountIsSpent(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	gh := gitfake.GitHub(t, "acme/flows", "ghtok")
+	head := gh.Repo.Commit("main", map[string]string{"flows/double.wd.json": flowDoc("wf_double", "Double", "=trigger.body.n * 2")})
+	conn := owner.must(200, "PUT", "/v1/git/prod", map[string]any{"provider": "github", "api_url": gh.URL, "repo": "acme/flows", "branch": "main",
+		"mode": "git_led", "auth": map[string]any{"type": "token", "token": "ghtok"}})
+	secret, hook := conn["webhook_secret"].(string), strings.TrimPrefix(conn["webhook_url"].(string), "/git-hooks")
+	hooks := w.srv.GitHooks()
+	post := func(addr string, hdr http.Header, body []byte) int {
+		r := httptest.NewRequest(http.MethodPost, hook, bytes.NewReader(body))
+		r.RemoteAddr = addr + ":5000"
+		for k, v := range hdr {
+			r.Header[k] = v
+		}
+		rec := httptest.NewRecorder()
+		hooks.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	forgedH, forgedB := gitfake.GitHubPush("main", head, "forged")
+	codes := map[int]int{}
+	for a := range 20 {
+		for range 19 { // each address stays within its own twenty
+			codes[post("203.0.113."+strconv.Itoa(a+1), forgedH, forgedB)]++
+		}
+	}
+	if codes[429] == 0 || codes[401]+codes[429] != 380 {
+		t.Fatalf("setup: forged pushes from twenty addresses: %v; want the business's count spent", codes)
+	}
+	h, b := gitfake.GitHubPush("main", head, secret)
+	if c := post("198.51.100.7", h, b); c != http.StatusAccepted {
+		t.Errorf("the Git host's signed push, from its own address, with the business's count spent: %d", c)
+	}
+	// What does not verify is still refused as paced, from a new address.
+	if c := post("198.51.100.8", forgedH, forgedB); c != http.StatusTooManyRequests {
+		t.Errorf("a forged push with the business's count spent: %d", c)
 	}
 }

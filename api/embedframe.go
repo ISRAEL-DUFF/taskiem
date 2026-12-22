@@ -182,11 +182,24 @@ const hostCacheTTL = 30 * time.Second
 //   - at most hostCacheMax hosts are remembered: when full, answers that
 //     have aged go first, then hosts that are no custom domain, and a
 //     verified domain only when nothing else is left.
+//
+// A verified custom domain the server has not served yet (after a
+// restart) has no answer, and would wait on the budget made-up hosts
+// spend. So the verified domains are also kept as a set, read whole from
+// the database every hostCacheTTL (up to hostSetMax of them): a domain in
+// the set is served from it, whatever made-up hosts cost. When the set is
+// all of them, a host outside it is no custom domain and nothing is
+// looked up for it. When there are more than hostSetMax, or the set
+// could not be read for hostStale, a host outside it is looked up by
+// itself as above. A domain verified or removed at this server drops the
+// set, which is read again at once; other servers see it within the TTL.
 const (
 	hostCacheMax    = 10000
 	hostLookupRate  = 50
 	hostLookupBurst = 100
 	hostStale       = 10 * time.Minute
+	hostSetMax      = 20000
+	hostSetRetry    = 5 * time.Second
 )
 
 // errHostBusy: too many unknown hosts are being looked up; retry shortly.
@@ -197,6 +210,59 @@ type hostCache struct {
 	m       map[string]hostEntry
 	lookups *rate.Limiter // hosts with no answer yet, or known not to be custom domains
 	refresh *rate.Limiter // verified custom domains, checked again
+
+	// The verified domains as a set (nil: not read, or dropped).
+	set      map[string]uuid.UUID
+	setWhole bool      // the set is every verified domain
+	setAt    time.Time // when it was read
+	setTried time.Time // when reading it was last begun
+	setting  bool      // a request is reading it now
+	setGen   int       // raised when a domain changes here: a read begun before is not kept
+}
+
+// inSet is what the set of verified domains says of a host: its app, or
+// no custom domain (uuid.Nil) when the set is all of them; ok false when
+// the set does not say (not read, too old, or not whole and the host is
+// not in it).
+func (c *hostCache) inSet(host string) (app uuid.UUID, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.set == nil || time.Since(c.setAt) > hostStale {
+		return uuid.Nil, false
+	}
+	if app, ok := c.set[host]; ok {
+		return app, true
+	}
+	return uuid.Nil, c.setWhole
+}
+
+// setDue reports whether the caller should read the set now, and marks
+// it as being read: one request at a time, when the set has aged past
+// hostCacheTTL (or is gone), and not within hostSetRetry of the last try.
+func (c *hostCache) setDue() (gen int, due bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.setting || time.Since(c.setTried) < hostSetRetry || (c.set != nil && time.Since(c.setAt) <= hostCacheTTL) {
+		return 0, false
+	}
+	c.setting, c.setTried = true, time.Now()
+	return c.setGen, true
+}
+
+// setRead ends a read of the set begun at gen: kept when it was read and
+// no domain changed here meanwhile.
+func (c *hostCache) setRead(gen int, set map[string]uuid.UUID, whole bool, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.setting = false
+	if err != nil {
+		return
+	}
+	if gen != c.setGen {
+		c.setTried = time.Time{} // a domain changed while it was read: read again
+		return
+	}
+	c.set, c.setWhole, c.setAt = set, whole, time.Now()
 }
 
 // answer is what the cache says of a host: its app when the answer can be
@@ -262,28 +328,96 @@ func (c *hostCache) evict() {
 	}
 }
 
+// forget drops what is remembered of a host whose domain was verified or
+// removed here, and the set of verified domains with it: the next request
+// reads both afresh.
 func (c *hostCache) forget(host string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.m, host)
+	c.set, c.setTried = nil, time.Time{}
+	c.setGen++
 }
 
-// platformHost reports whether host is the platform's own (the public URL's
-// host, an address, or localhost): it is never a custom domain.
+// platformHost reports whether host is the platform's own (the public
+// URL's host, the hooks URL's, one of PlatformHosts, an address, or
+// localhost): it is never a custom domain.
 func (s *Server) platformHost(host string) bool {
 	if host == "" || host == "localhost" || net.ParseIP(host) != nil {
 		return true
 	}
-	if s.PublicURL != "" {
-		if u, err := url.Parse(s.PublicURL); err == nil && strings.EqualFold(u.Hostname(), host) {
+	for _, own := range []string{s.PublicURL, s.HooksURL} {
+		if own == "" {
+			continue
+		}
+		if u, err := url.Parse(own); err == nil && strings.EqualFold(u.Hostname(), host) {
+			return true
+		}
+	}
+	for _, own := range s.PlatformHosts {
+		if strings.EqualFold(strings.TrimSpace(own), host) {
 			return true
 		}
 	}
 	return false
 }
 
+// readHostSet reads the set of verified custom domains when it is due
+// (hostCache.setDue), on the request that found it so. A read that fails
+// leaves the set as it was and is tried again after hostSetRetry.
+func (s *Server) readHostSet(ctx context.Context) {
+	if s.hostList == nil && (s.Store == nil || s.Store.Pool == nil) {
+		return
+	}
+	gen, due := s.hosts.setDue()
+	if !due {
+		return
+	}
+	// Not the request's own time: it may be gone before the set is read.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	set, whole, err := s.listHostApps(ctx)
+	s.hosts.setRead(gen, set, whole, err)
+	if err != nil && s.Logger != nil {
+		s.Logger.Error("custom domains: the verified domains could not be read; hosts are looked up one by one", "err", err)
+	}
+}
+
+// listHostApps asks the database for the verified custom domains and
+// their apps, up to hostSetMax, and whether that is all of them.
+func (s *Server) listHostApps(ctx context.Context) (map[string]uuid.UUID, bool, error) {
+	if s.hostList != nil {
+		return s.hostList(ctx, hostSetMax)
+	}
+	rows, err := s.Store.Pool.Query(ctx, `SELECT domain, app_id FROM taskiem_embed_hosts($1)`, hostSetMax+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	set := map[string]uuid.UUID{}
+	whole := true
+	for rows.Next() {
+		var domain string
+		var app uuid.UUID
+		if err := rows.Scan(&domain, &app); err != nil {
+			return nil, false, err
+		}
+		if len(set) == hostSetMax {
+			whole = false
+			break
+		}
+		set[domain] = app
+	}
+	rows.Close()
+	return set, whole, rows.Err()
+}
+
 // hostApp is the app a verified custom domain serves, if host is one.
 func (s *Server) hostApp(ctx context.Context, host string) (uuid.UUID, error) {
+	s.readHostSet(ctx)
+	if app, ok := s.hosts.inSet(host); ok {
+		return app, nil
+	}
 	app, ok, ask := s.hosts.answer(host)
 	if ok {
 		return app, nil
@@ -315,6 +449,27 @@ func (s *Server) lookupHostApp(ctx context.Context, host string) (uuid.UUID, err
 	return *app, nil
 }
 
+// logHost is a Host as a log line takes it. The header is the caller's
+// own text, of any length: what cannot be part of a host name is logged
+// as "?", and a long one is cut at 80 characters.
+func logHost(host string) string {
+	const most = 80
+	var b strings.Builder
+	n := 0
+	for _, c := range host {
+		if n == most {
+			b.WriteString("…")
+			break
+		}
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
+			c = '?'
+		}
+		b.WriteRune(c)
+		n++
+	}
+	return b.String()
+}
+
 // customDomains routes requests for an embed app's verified custom domain.
 // Such a host serves the embed surface alone: the bundle, the app's frame
 // page and its embed API. Everything else (the console, sign-in, the rest
@@ -340,7 +495,7 @@ func (s *Server) customDomains(next http.Handler) http.Handler {
 			return
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
-			s.Logger.Error("custom domain lookup", "host", host, "err", err)
+			s.Logger.Error("custom domain lookup", "host", logHost(host), "err", err)
 			writeErr(w, http.StatusServiceUnavailable, "try again")
 			return
 		}

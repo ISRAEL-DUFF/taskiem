@@ -18,9 +18,25 @@ import (
 // number is stored. On an error the caller decides; a limit on guesses
 // refuses.
 func TakeAttempt(ctx context.Context, pool *pgxpool.Pool, key string, every time.Duration, burst int) (bool, error) {
-	ms := max(every.Milliseconds(), 1)
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%d", key, ms, burst))
+	sum, ms := attemptBucket(key, every, burst)
 	var ok bool
 	err := pool.QueryRow(ctx, `SELECT taskiem_attempt_take($1, $2, $3)`, sum[:], ms, burst).Scan(&ok)
 	return ok, err
+}
+
+// ReturnAttempt gives back an attempt TakeAttempt took from the same
+// bucket (migration 01660): for a limit that takes its attempt before it
+// compares a secret, and keeps only the wrong tries. Not given back (an
+// error), the attempt stays taken.
+func ReturnAttempt(ctx context.Context, pool *pgxpool.Pool, key string, every time.Duration, burst int) error {
+	sum, ms := attemptBucket(key, every, burst)
+	_, err := pool.Exec(ctx, `SELECT taskiem_attempt_return($1, $2)`, sum[:], ms)
+	return err
+}
+
+// attemptBucket names a key's bucket at a pace: its digest, and the pace
+// in milliseconds.
+func attemptBucket(key string, every time.Duration, burst int) ([sha256.Size]byte, int64) {
+	ms := max(every.Milliseconds(), 1)
+	return sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%d", key, ms, burst)), ms
 }

@@ -255,6 +255,11 @@ type Server struct {
 	// linked supplier's bill (bills.go); nil asks the connection.
 	BillBanks func(ctx context.Context, tenant uuid.UUID, connection string) ([]map[string]any, error)
 	PublicURL string
+	// PlatformHosts are the names the platform itself is reached by
+	// besides PublicURL's and HooksURL's (TASKIEM_PLATFORM_HOSTS): an API
+	// name, an old name kept working. None is ever a custom domain, so a
+	// request for one never waits on a host lookup.
+	PlatformHosts []string
 	// HooksURL is where providers reach /hooks (TASKIEM_HOOKS_URL); the
 	// addresses on the Connections page are built from it, or from
 	// PublicURL + /hooks when it is empty.
@@ -407,6 +412,9 @@ type Server struct {
 	// hostLookup finds the app a custom domain serves (tests); nil asks
 	// the database.
 	hostLookup func(ctx context.Context, host string) (uuid.UUID, error)
+	// hostList lists the verified custom domains with their apps, up to
+	// max, and whether that is all of them (tests); nil asks the database.
+	hostList   func(ctx context.Context, max int) (hosts map[string]uuid.UUID, whole bool, err error)
 	defs       lru.Cache[string, *wd.Definition] // "workflow/version"; versions are immutable, bounded (S34)
 	stockLow   lru.Cache[uuid.UUID, lowSeen]     // businesses' low items, for the evening and morning messages (stock_sales.go)
 	previews   *lru.Cache[string, *madePreview]  // link previews by whose and URL (link_preview.go)
@@ -1111,23 +1119,35 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 func (s *Server) realIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.TrustProxy {
-			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-				hops := strings.Split(xff, ",")
-				if ip := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); ip != nil {
-					r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
-				}
+			if ip := formguard.ForwardedFor(r.Header); ip != "" {
+				r.RemoteAddr = net.JoinHostPort(ip, "0")
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
+// methodLabel is a request's method as metrics and spans name it: one of
+// the standard methods, or "other". The method is whatever the caller
+// sent, and each new label value is a series kept for the life of the
+// process.
+func methodLabel(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+		http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return m
+	}
+	return "other"
+}
+
 // observe records a span and metrics per request, labelled by route
-// pattern (never by raw path, which carries ids).
+// pattern (never by raw path, which carries ids) and by method, a
+// made-up one as "other".
 func observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		ctx, span := telemetry.Tracer().Start(r.Context(), "http "+r.Method)
+		method := methodLabel(r.Method)
+		ctx, span := telemetry.Tracer().Start(r.Context(), "http "+method)
 		defer span.End()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r.WithContext(ctx))
@@ -1135,9 +1155,9 @@ func observe(next http.Handler) http.Handler {
 		if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
 			route = rc.RoutePattern()
 		}
-		span.SetName(r.Method + " " + route)
+		span.SetName(method + " " + route)
 		span.SetAttributes(attribute.Int("http.status_code", ww.Status()))
-		telemetry.HTTPRequests.WithLabelValues(route, r.Method, strconv.Itoa(ww.Status())).Inc()
+		telemetry.HTTPRequests.WithLabelValues(route, method, strconv.Itoa(ww.Status())).Inc()
 		telemetry.HTTPSeconds.WithLabelValues(route).Observe(time.Since(start).Seconds())
 	})
 }
@@ -1359,9 +1379,14 @@ func (s *Server) loginAttempt(ctx context.Context, key string) bool {
 // database gave here, so it is never emptier than the shared one: when it
 // is empty the shared one is too, and a flood at one server is refused
 // without a statement.
+//
+// That holds only for a bucket that is the key's alone. With every
+// in-memory bucket in use the key has none here (ownLimiter), and the
+// database's count alone decides: the bucket new keys of a kind share
+// would let one key's spent tries refuse every other key.
 func (s *Server) attempt(ctx context.Context, key string, every time.Duration, burst int) bool {
-	own := s.limiter(key, every, burst)
-	if own.Tokens() < 1 {
+	own, counted := s.ownLimiter(key, every, burst)
+	if counted && own.Tokens() < 1 {
 		return false
 	}
 	if s.Store == nil || s.Store.Pool == nil {
@@ -1374,10 +1399,54 @@ func (s *Server) attempt(ctx context.Context, key string, every time.Duration, b
 		}
 		return false
 	}
-	if ok {
+	if ok && counted {
 		own.Allow()
 	}
 	return ok
+}
+
+// attemptHeld is attempt for a limit that must refuse before a secret is
+// compared: the attempt is taken first, from the count every server
+// shares, so an address past its tries is refused at each of them and
+// after a restart, with nothing compared. The caller then settles it:
+// kept when the try was wrong, given back when it was right, so a right
+// secret uses up no tries. Refused (false) there is nothing to settle.
+//
+// Many tries at once each take their own attempt before any is compared:
+// a burst is never compared past what the bucket held. An attempt that
+// cannot be given back stays taken.
+func (s *Server) attemptHeld(ctx context.Context, key string, every time.Duration, burst int) (ok bool, settle func(wrong bool)) {
+	own, counted := s.ownLimiter(key, every, burst)
+	if counted && own.Tokens() < 1 {
+		return false, nil
+	}
+	if s.Store == nil || s.Store.Pool == nil {
+		return false, nil
+	}
+	ok, err := db.TakeAttempt(ctx, s.Store.Pool, key, every, burst)
+	if err != nil {
+		if s.Logger != nil {
+			s.Logger.Error("attempt limit: the count could not be read, so the attempt is refused", "kind", limitKind(key), "error", err)
+		}
+		return false, nil
+	}
+	if !ok {
+		return false, nil
+	}
+	return true, func(wrong bool) {
+		if wrong {
+			if counted {
+				own.Allow()
+			}
+			return
+		}
+		// The request may be gone by now; the attempt is still given back.
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := db.ReturnAttempt(back, s.Store.Pool, key, every, burst); err != nil && s.Logger != nil {
+			s.Logger.Warn("attempt limit: an attempt could not be given back, so it stays taken", "kind", limitKind(key), "error", err)
+		}
+	}
 }
 
 // codeSendRoom reports whether one more code may be sent to number from
@@ -1414,6 +1483,8 @@ func limitKind(key string) string {
 // long enough to have refilled is dropped (a new one is the same), and
 // once maxLimiters are in use, new keys of a kind share one bucket, so a
 // flood of keys can neither exhaust memory nor refill anyone's bucket.
+// A limit on guesses (attempt) never uses the shared bucket: it is held
+// by the database's count then.
 type limiterSet struct {
 	mu     sync.Mutex
 	m      map[string]*limiterEntry
