@@ -232,6 +232,8 @@ Once a second person can decide (a partner joins as owner, or someone is given t
 
 Owners turn these on under **Secrets & settings → Four-eyes** (`PUT /v1/governance`); every change is audited with its before and after.
 
+**One owner alone can turn four-eyes off, and lift or move the gate on an environment** (`PUT /v1/governance`, `PUT /v1/environments/{name}`). These settings are not themselves under four-eyes: no second person is asked. Only an owner can change them; an admin cannot. Each such change is written to the audit log with who made it and the setting before and after, so it can be seen afterwards, but it is not stopped. A business that needs a second person for this too has more than one owner read the audit log, or keeps a single owner account that two people must be present to use.
+
 | Setting | Effect |
 | --- | --- |
 | Publishing needs a second publisher, in every environment (`four_eyes_publish`) | Publish returns `202 pending_approval` and opens a publish request. Another member with `workflow.publish`, who neither asked nor wrote the version, publishes or rejects it (Approvals → Publishing to review). The authors of a version are whoever wrote it, the members behind its Git commits, whoever accepted the repair it came from ([AI](ai.md)), and the same for the business's own workflows it runs as a step: someone who wrote a step's workflow is no second person for the version that runs it. For such a workflow every version counts since the one the environment's version kept, up to the one kept now (all of them where the environment kept none): a later small edit by someone else does not make an earlier change theirs. Promoting needs a second person too ([environments](environments.md)) |
