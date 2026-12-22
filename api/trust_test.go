@@ -159,36 +159,69 @@ func TestStorefrontTrust(t *testing.T) {
 		t.Fatalf("appeal approved, the page is %s", got)
 	}
 
-	// Reports: three people reporting suspend the page pending review.
-	for i := range 3 {
-		h := sha256.Sum256([]byte{byte(i)})
+	// Reports wait for a person: however many people report, the page stays
+	// live until an operator decides.
+	report := func(who int, site string) bool {
+		t.Helper()
+		h := sha256.Sum256([]byte{byte(who), byte(who >> 8)})
 		var ok bool
-		if err := pub.QueryRow(ctx, `SELECT taskiem_public_report('storefront', $1, 'scam', 'took my money', NULL, $2)`,
-			sfID, h[:]).Scan(&ok); err != nil || !ok {
-			t.Fatalf("report %d: %v %v", i, ok, err)
+		if err := pub.QueryRow(ctx, `SELECT taskiem_public_report('storefront', $1, 'scam', 'took my money', NULL, $2)`, site, h[:]).Scan(&ok); err != nil {
+			t.Fatalf("report from %d: %v", who, err)
+		}
+		return ok
+	}
+	for i := range 12 {
+		if !report(i, sfID) {
+			t.Fatalf("report %d was not taken", i)
 		}
 	}
 	if err := w.srv.TrustTick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := live(); got != "suspended" {
-		t.Fatalf("reported, the page is %s", got)
+	if got := live(); got != "published" {
+		t.Fatalf("reported by twelve people and seen by nobody, the page is %s", got)
+	}
+	var reviews int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_reviews WHERE storefront_id = $1 AND kind = 'reports'`, sfID).Scan(&reviews); err != nil || reviews != 0 {
+		t.Fatalf("%d reviews made by the count of reports (%v)", reviews, err)
+	}
+	// One address reporting one page again counts once.
+	if report(0, sfID) {
+		t.Fatal("a second report from one address for one page was taken")
 	}
 	reports := op.must(200, "GET", "/v1/ops/reports", nil)["reports"].([]any)
-	if len(reports) != 3 || reports[0].(map[string]any)["reporters_on_site"] != float64(3) {
+	if len(reports) != 12 || reports[0].(map[string]any)["reporters_on_site"] != float64(12) {
 		t.Fatalf("reports: %v", reports)
 	}
-	reported := review("reports")
-	detail := op.must(200, "GET", "/v1/ops/storefront-reviews/"+reported["id"].(string), nil)
-	if len(detail["reports"].([]any)) != 3 || detail["storefront"].(map[string]any)["slug"] != "bisi-bags" {
-		t.Fatalf("review detail: %v", detail)
+	// A page takes so many open reports and no more, so the queue cannot be filled with one page.
+	for i := 100; i < 160; i++ {
+		report(i, sfID)
 	}
-	decide(reported["id"].(string), "approve", "Checked with the customers: a delivery delay.")
+	var open int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM page_reports WHERE site_id = $1 AND status = 'open'`, sfID).Scan(&open); err != nil || open != 30 {
+		t.Fatalf("%d open reports on one page, want 30 (%v)", open, err)
+	}
+	// A person dismisses one report; the page is as it was.
+	first = reports[0].(map[string]any)
+	rid := first["id"].(string)
+	op.must(200, "POST", "/v1/ops/reports/"+rid+"/dismiss", map[string]any{"step_up": op.stepUp(a, "ops.report.dismiss", rid)})
 	if got := live(); got != "published" {
-		t.Fatalf("reports dismissed, the page is %s", got)
+		t.Fatalf("a report dismissed, the page is %s", got)
+	}
+	// A person suspends: the page comes down, its open reports are acted on, and the owner sees why.
+	op.must(200, "POST", "/v1/ops/storefronts/"+tenant+"/suspend", map[string]any{"reason": "Customers paid and got nothing.", "step_up": op.stepUp(a, "ops.storefront.suspend", tenant)})
+	if got := live(); got != "suspended" {
+		t.Fatalf("suspended by a person, the page is %s", got)
+	}
+	if r := owner.must(200, "GET", "/v1/storefront/trust", nil); r["suspended_reason"] != "Customers paid and got nothing." {
+		t.Fatalf("the owner's view: %v", r)
 	}
 	if n := len(op.must(200, "GET", "/v1/ops/reports", nil)["reports"].([]any)); n != 0 {
-		t.Fatalf("%d reports still open", n)
+		t.Fatalf("%d reports still open on a page a person suspended", n)
+	}
+	op.must(200, "POST", "/v1/ops/storefronts/"+tenant+"/restore", map[string]any{"step_up": op.stepUp(a, "ops.storefront.restore", tenant)})
+	if got := live(); got != "published" {
+		t.Fatalf("restored, the page is %s", got)
 	}
 
 	// Payment when ordering needs a verified business; the owner asks.

@@ -204,6 +204,14 @@ Chats between people are built and tested ([people chatting](spec/people-chattin
 | PC6 | [ ] **The moderation policy for chats between people**: what is not allowed (scams, harassment, sexual content to strangers, child safety, spam, ban evasion), which action each calls for (warn, limit, suspend, close) and for how long, how child sexual abuse material and threats to life are escalated and reported to the authorities, how quickly reports and appeals are answered, and who may moderate | Founders, counsel | The actions, reasons, notices, appeals (answered by a different moderator) and retention are built; the [moderators' runbook](runbooks/people-moderators.md) uses interim rules until this is agreed | PC1's terms; stage 5a |
 | PC7 | [ ] **Moderators named and trained**: at least two operators with passkeys who may moderate (a lawful request needs a second operator to approve, and an appeal a different moderator), on the runbooks above, with a rota so reports are answered within a working day | Founders | `taskiem operators add`; the console's People safety and Lawful requests pages | Stage 5a |
 
+## Storefront reports
+
+Visitors' reports on a page or a hosted form wait for a person and never suspend a page by themselves ([decision 0036](decisions/0036-storefronts.md), amended 22 December 2026; [trust and safety](moderation.md#reports)).
+
+| # | Item | Who | Code status | Unblocks |
+| --- | --- | --- | --- | --- |
+| SR1 | [ ] **Someone watches the Reports queue.** Taskiem's operator on call opens **Reports** in the operator console and looks at each report within four hours: dismiss it, mark it acted on, or suspend the page with a reason the owner is told. The rota names who is on call, day and night | Taskiem's operator on call (Ops lead keeps the rota) | Built: reports queue under Reports; nothing suspends a page but an operator | A reported scam page coming down in time (gate G5: none live beyond 24 hours) |
+
 ## Xenibase integration
 
 The Xenibase integration runs as a parallel plan ([Xenibase integration](xenibase-integration.md), [decision 0018](decisions/0018-pgdock-integration-principles.md)). Nothing in Taskiem's own phases waits for it. These items need people outside Taskiem's engineering. The plan says what each one blocks.

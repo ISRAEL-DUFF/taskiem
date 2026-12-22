@@ -1242,7 +1242,7 @@ Chat from a profile is the existing `POST /v1/me/chats {business_id, from: "disc
 - **Signed in only.** §6, §7 and §10 put Discover on You; search, profiles and reports need a person's session. A signed-out Discover is left for later.
 - **A POST for the search,** so the person's place is never in a URL, a history or an access log.
 - **The category is Explore's list** (13 categories, the profile's first, or the listing's own); the area is free text; the place is the business's own pin, optional (nothing else in Taskiem has coordinates). Without pins, near-first orders nothing: area and words still find.
-- **Reported listings hide at three people,** as pages are suspended at three (moderation.md); one person cannot take a business out of Discover.
+- **Reported listings hide at three people** (a page is never suspended by its reports: they wait for a person, moderation.md); one person cannot take a business out of Discover.
 - **Reading the settings writes the listing again** (`GET /v1/settings/discover` calls `RefreshTx`), so what the owner sees is what the public see.
 - **Reporting in Discover sends no messages:** a listing has none; the conversation's report (stage 2) stays for that.
 
