@@ -590,8 +590,10 @@ func lockStockTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID) error {
 // what one sale uses of it: two products counted by one stock item draw
 // on the one count. What is left is the stock item's own count, less
 // what orders accepted a moment ago still have to take (their stock not
-// yet lowered). A product no stock item counts is not weighed. A seller
-// whose business is not active has no count to answer with: errNoCount.
+// yet lowered), and less what an order from the seller's own shop accepted
+// a moment ago is about to take. A product no stock item counts is not
+// weighed. A seller whose business is not active has no count to answer
+// with: errNoCount.
 func shortOf(ctx context.Context, tx pgx.Tx, seller, order uuid.UUID, lines []OrderLine) (string, error) {
 	qty := map[string]int64{}
 	var ids []string
@@ -678,6 +680,38 @@ func shortOf(ctx context.Context, tx pgx.Tx, seller, order uuid.UUID, lines []Or
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
+	// An order from the seller's own shop, its chat or its app, accepted
+	// a moment ago: its stock is lowered once its accept commits
+	// (storefront.Orders.LowerStock), by a movement keyed on the order
+	// and the product (stock.OrderLines). Until that movement is there,
+	// what it is about to take is not left.
+	rows, err = tx.Query(ctx, `SELECT p.stock_item_id, COALESCE(sum(GREATEST(COALESCE((l->>'quantity')::bigint, 0), 0) * p.uses), 0)::bigint
+		FROM storefront_orders s
+		CROSS JOIN LATERAL jsonb_array_elements(s.basket) l
+		JOIN product_stock p ON p.tenant_id = s.tenant_id AND p.product_id = l->>'id'
+		WHERE s.tenant_id = $1 AND s.status IN ('accepted', 'paid') AND s.kind IN ('order', 'chat', 'app')
+		  AND s.created_at > now() - interval '1 day' AND s.decided_at > now() - $3 * interval '1 second'
+		  AND p.stock_item_id = ANY ($2)
+		  AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.tenant_id = s.tenant_id AND m.key = 'order:' || s.id::text || ':' || (l->>'id'))
+		GROUP BY p.stock_item_id`, seller, stockItems, int64(stockToLowerFor/time.Second))
+	if err != nil {
+		return "", err
+	}
+	for rows.Next() {
+		var id uuid.UUID
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			rows.Close()
+			return "", err
+		}
+		if c := items[id]; c != nil {
+			c.left -= n
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
 	for _, id := range stockItems {
 		if c := items[id]; c.want > c.left {
 			return c.name, nil
@@ -685,6 +719,13 @@ func shortOf(ctx context.Context, tx pgx.Tx, seller, order uuid.UUID, lines []Or
 	}
 	return "", nil
 }
+
+// stockToLowerFor is how long after a shop order is accepted its stock
+// is counted as about to go while no movement has lowered it: lowering
+// follows the accept at once, and is tried again when it fails. Past it,
+// an order with no movement took nothing (its product was not counted
+// when it was accepted), and is not held against what is left.
+const stockToLowerFor = 15 * time.Minute
 
 // errNoCount is a seller whose stock cannot be counted now.
 var errNoCount = errors.New("links: the seller's stock cannot be counted now")

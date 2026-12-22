@@ -2,7 +2,13 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
 )
 
 // sharedCrates gives the seller a second product, "Reserve twin", counted
@@ -109,5 +115,67 @@ func TestSuspendedSellersOrderIsNotAcceptedByItself(t *testing.T) {
 	t.Logf("answer: %d %v", st, body)
 	if st < 400 || status == "accepted" {
 		t.Errorf("a suspended seller's order: %d %v; the order is %s", st, body, status)
+	}
+}
+
+// An order from the seller's own shop accepted a moment ago takes its
+// stock once the accept commits. Until it has, what it is about to take
+// is not there for a linked order to be accepted against by itself.
+func TestShopOrderAcceptedAMomentAgoIsCountedBeforeItsStockIsLowered(t *testing.T) {
+	x, reserve := offeredWorld(t, false)
+	ctx := context.Background()
+	seller := tenantOf(t, x.seller)
+	own := x.buyer.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Reserve stock", "quantity": 0, "unit": "unit"},
+		"Idempotency-Key", "own-reserve")["item"].(map[string]any)["id"].(string)
+	x.buyer.must(200, "PUT", "/v1/item-links/"+x.link, map[string]any{"seller_item_id": reserve, "item_id": own})
+	order := func(key string, quantity int) string {
+		po := x.buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": x.sup,
+			"lines": []any{map[string]any{"item_id": own, "quantity": quantity, "cost_kobo": 2000}}}, "Idempotency-Key", key)["purchase"].(map[string]any)["id"].(string)
+		return x.buyer.must(200, "POST", "/v1/stock/purchases/"+po+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+	}
+	// 45 of the 50 crates on a shop order just accepted, its stock not
+	// yet lowered.
+	tenant := uuid.MustParse(seller)
+	if err := db.InTenantTx(ctx, x.w.env.DB.App, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		phone, err := x.w.env.Vault.SealTx(ctx, tx, tenant, "phone", "+2348031234567")
+		if err != nil {
+			return err
+		}
+		subject := phone["subject"].(string)
+		customer, err := x.w.env.Vault.SealUnderTx(ctx, tx, tenant, subject, "customer", map[string]any{"name": "Bola Ade", "phone": "+2348031234567"})
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, payment,
+			basket, total_kobo, decided_at)
+			SELECT gen_random_uuid(), s.tenant_id, s.id, 'order', 'SHOP-45', sha256('SHOP-45'::bytea), 'accepted', $3, $4, 'none',
+			  jsonb_build_array(jsonb_build_object('id', $2::text, 'name', 'Reserve stock', 'quantity', 45, 'price_kobo', 2000, 'line_kobo', 90000)), 90000, now()
+			FROM storefronts s WHERE s.tenant_id = $1`, tenant, reserve, customer, subject)
+		if err == nil && tag.RowsAffected() != 1 {
+			err = errors.New("the seller has no shop")
+		}
+		return err
+	}); err != nil {
+		t.Fatalf("the shop order: %v", err)
+	}
+	six := order("six", 6)
+	drainLinked(t, x.w.world)
+	if o := x.order(t, six); o["status"] != "received" {
+		t.Errorf("6 crates with 45 of the 50 about to go: %v, decided by %v", o["status"], o["decided_by"])
+	}
+	five := order("five", 5)
+	drainLinked(t, x.w.world)
+	if o := x.order(t, five); o["status"] != "accepted" {
+		t.Errorf("5 crates with 45 of the 50 about to go: %v", o["status"])
+	}
+	// Once the shop order's stock is lowered it is counted once, in the
+	// count itself.
+	if _, err := x.w.srv.Orders.LowerStock(ctx, tenant, "SHOP-45"); err != nil {
+		t.Fatal(err)
+	}
+	one := order("one", 1)
+	drainLinked(t, x.w.world)
+	if o := x.order(t, one); o["status"] != "received" {
+		t.Errorf("1 crate with none left: %v", o["status"])
 	}
 }
