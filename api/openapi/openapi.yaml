@@ -28260,7 +28260,7 @@ paths:
       tags:
       - E-commerce
       summary: What the desk made
-      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now: what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
+      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
       security:
       - sessionCookie: []
       - sessionToken: []
