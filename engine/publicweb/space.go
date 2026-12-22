@@ -106,6 +106,9 @@ func checkSpace(v url.Values, items []storefront.Item, act storefront.PublicActi
 		if units > MaxHireDays {
 			return "A booking is at most " + strconv.Itoa(MaxHireDays) + " days."
 		}
+		if units > SpaceHeldDays {
+			return "You can ask for at most " + strconv.Itoa(SpaceHeldDays) + " days at once here. For longer, ask the business."
+		}
 		start = from.Add(time.Duration(open) * time.Hour)
 		until = to.Add(time.Duration(closes) * time.Hour)
 		last = to

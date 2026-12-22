@@ -332,6 +332,14 @@ var (
 	errBookingClosed = errors.New("they do not take bookings online right now")
 )
 
+// bookingsHeld answers a booking from an account that already has as
+// many waiting with the business as it may (storefront.HoldFor).
+func bookingsHeld(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "600")
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "bookings_waiting",
+		"error": "You already have bookings here that are waiting to be paid for or confirmed. Finish one of them, or try again later."})
+}
+
 // bookLinkService is POST /v1/link-chats/{link}/bookings, with an
 // Idempotency-Key: {service_id, start, note, phone} books one of their
 // services at a free time, our business the customer (its name, and the
@@ -379,6 +387,9 @@ func (s *Server) bookLinkService(w http.ResponseWriter, r *http.Request) {
 	}
 	var pe *pgconn.PgError
 	switch {
+	case errors.Is(err, storefront.ErrHeld):
+		bookingsHeld(w)
+		return
 	case errors.As(err, &pe) && pe.Code == "23P01", errors.Is(err, errBookingTaken):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "That time was just taken. Please choose another.", "code": "slot_taken"})
 		return
@@ -548,7 +559,8 @@ func (s *Server) bookLinkOnce(r *http.Request, p *Principal, link uuid.UUID, key
 		if booked == nil {
 			return errBookingClosed
 		}
-		return nil
+		// What our business holds with them unanswered is counted.
+		return storefront.HoldFor(ctx, tx, ref, storefront.BusinessHolder(p.TenantID), storefront.HeldByBusiness)
 	})
 	return got, err == nil && !repeat, name, err
 }

@@ -805,6 +805,9 @@ func (s *Server) doorBook(w http.ResponseWriter, r *http.Request) {
 	}
 	var pe *pgconn.PgError
 	switch {
+	case errors.Is(err, storefront.ErrHeld):
+		bookingsHeld(w)
+		return
 	case errors.As(err, &pe) && pe.Code == "23P01", errors.Is(err, errBookingTaken):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "That time was just taken. Please choose another.", "code": "slot_taken"})
 		return
@@ -903,6 +906,10 @@ func (s *Server) bookInApp(ctx context.Context, person uuid.UUID, chatID, key, p
 			// The same request again: the first booking stands.
 			got.Reference = *booked
 			return nil
+		}
+		// What the person holds with them unpaid and unanswered is counted.
+		if err := storefront.HoldFor(ctx, tx, r, storefront.PersonHolder(person), storefront.HeldByPerson); err != nil {
+			return err
 		}
 		first = true
 		when := start.In(storefront.Lagos)

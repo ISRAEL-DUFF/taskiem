@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/israel-duff/taskiem/engine/formguard"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -50,6 +49,21 @@ const (
 	HeldOrders = 2
 )
 
+// SpaceHeldDays is how many days of one space a phone number may hold
+// that are neither paid for nor confirmed; an address may hold twice
+// that. So one request is for no more.
+const SpaceHeldDays = 30
+
+// HeldShare is how many of a hire item, of which there are capacity, a
+// phone number may hold for the same days that are neither paid for nor
+// confirmed: a quarter, and never fewer than five (or all there is, when
+// that is fewer). An address may hold twice that. One request is for no
+// more, so a single unanswered request cannot hold a whole stock.
+// taskiem_public_claim_held works it out the same way.
+func HeldShare(capacity int) int {
+	return max((capacity+3)/4, min(capacity, 5), 1)
+}
+
 // Holder says who takes a claim, for those limits: keyed hashes of the
 // phone number and the client address, and the limits themselves. The
 // zero Holder is not counted.
@@ -59,15 +73,18 @@ type Holder struct {
 	MaxQty      int // of one list's items; 0 for no limit
 }
 
-// holder is who sends a form that takes a claim.
+// holder is who sends a form that takes a claim. The address's hash does
+// not change by the day, as the one that paces forms does: what an
+// address holds today still counts against it tomorrow.
 func (s *Server) holder(r *http.Request, phone string, act storefront.PublicAction) Holder {
 	if p, ok := pii.Canonical("phone", phone).(string); ok {
 		phone = p
 	}
 	m := hmac.New(sha256.New, s.ipHashKey())
 	m.Write([]byte("held claim phone\x00" + phone))
-	ip := formguard.HashIP(s.ipHashKey(), s.ClientIP(r), s.now())
-	h := Holder{Phone: m.Sum(nil)[:16], Addr: ip[:], MaxClaims: HeldClaims}
+	a := hmac.New(sha256.New, s.ipHashKey())
+	a.Write([]byte("held claim address\x00" + s.clientKey(r)))
+	h := Holder{Phone: m.Sum(nil)[:16], Addr: a.Sum(nil)[:16], MaxClaims: HeldClaims}
 	if act.Kind == "tickets" || act.Kind == "class" {
 		h.MaxQty = HeldOrders * maxPerOrder(act)
 	}
@@ -236,6 +253,9 @@ func checkHire(v url.Values, items []storefront.Item, act storefront.PublicActio
 	}
 	if qty > it.Capacity {
 		return "There are only " + strconv.Itoa(it.Capacity) + " to hire."
+	}
+	if share := HeldShare(it.Capacity); qty > share {
+		return "You can ask for at most " + strconv.Itoa(share) + " of these at once here. For more, ask the business."
 	}
 	rate := *it.PriceKobo
 	total := rate * int64(days) * int64(qty)

@@ -16945,7 +16945,7 @@ paths:
       tags:
       - Links
       summary: Book one of their services
-      description: 'Books the service at a free time through their storefront''s booking, your business the customer (its name, and phone or your storefront''s phone); they see it in their bookings like any other, and a message in the conversation says so to both sides. Paid at the appointment, or as you agree. Needs an Idempotency-Key: the same key answers the first booking (200). A time taken since answers 409 slot_taken; a time not offered 422 pick_time; no phone 422 phone_needed; not taking bookings 409 bookings_closed.'
+      description: 'Books the service at a free time through their storefront''s booking, your business the customer (its name, and phone or your storefront''s phone); they see it in their bookings like any other, and a message in the conversation says so to both sides. Paid at the appointment, or as you agree. Needs an Idempotency-Key: the same key answers the first booking (200). A time taken since answers 409 slot_taken; a time not offered 422 pick_time; no phone 422 phone_needed; not taking bookings 409 bookings_closed. A business may have nine bookings with another that are neither paid for nor confirmed: one more answers 429 bookings_waiting, with Retry-After.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -32798,7 +32798,7 @@ paths:
       tags:
       - You
       summary: Book one of their services
-      description: 'Through the door (`customer.booking`): books the service at a free time through their storefront''s booking, under the person''s name and phone and linked to them; its card goes into the chat. Needs an Idempotency-Key: the same key answers the first booking (200). 409 `slot_taken`, 422 `pick_time`, 409 `bookings_closed`, 409 `phone_needed`.'
+      description: 'Through the door (`customer.booking`): books the service at a free time through their storefront''s booking, under the person''s name and phone and linked to them; its card goes into the chat. Needs an Idempotency-Key: the same key answers the first booking (200). 409 `slot_taken`, 422 `pick_time`, 409 `bookings_closed`, 409 `phone_needed`. A person may have three bookings with a business that are neither paid for nor confirmed: one more answers 429 `bookings_waiting`, with Retry-After.'
       security:
       - sessionCookie: []
         csrfHeader: []

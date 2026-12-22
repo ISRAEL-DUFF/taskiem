@@ -176,6 +176,9 @@ a check (our phone, a note), then Book.
   appointment or as agreed. Service length, capacity and price come from
   their services copy, never from the request. A time taken is 409
   `slot_taken`; the same key again answers with the first booking
-  (`link_bookings`). A message in the conversation tells both sides.
+  (`link_bookings`). A message in the conversation tells both sides. A
+  business may have nine bookings with another that are neither paid for
+  nor confirmed (`storefront.HoldFor`); one more is 429 `bookings_waiting`
+  and holds no time.
 - Taken when their storefront is unpublished or a draft (§7.1) and the booking
   form is on; refused when it is closed, suspended or its orders are paused.

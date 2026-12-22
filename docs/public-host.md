@@ -93,6 +93,7 @@ How the pages behave:
   - A honeypot field.
   - Optional proof-of-work (`pow.js`, under 1.5 KB).
   - Daily-rotating keyed hashes of client addresses, IPv6 by /64, so raw addresses are never stored.
+    Two limits that last longer than a day keep a keyed hash that does not rotate, so they cannot be started again at midnight: who reported a page, and who holds a claim that is neither paid for nor confirmed ([what a request holds](storefronts.md)).
   - Bounded per-address limiters.
 - **`engine/publicnames`:** checks slugs, display names and domains.
   - Reserved platform words.
