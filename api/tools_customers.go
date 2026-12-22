@@ -233,6 +233,20 @@ func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	return nil, fixed, nil
 }
 
+// customersChild reports whether a customers' tool's run may run a
+// version of a workflow as env runs it: its steps, and those of the
+// workflows it runs in turn, only read, as customerVerdict asks when the
+// tool is listed and started. The worker asks it when the subflow step
+// starts the workflow (runtime.Store.CustomersChild), which may be long
+// after.
+func (s *Server) customersChild(ctx context.Context, tx pgx.Tx, tenant, workflow uuid.UUID, version int, env string) (bool, error) {
+	reg, err := s.tenantLookup(ctx, tx, tenant, "")
+	if err != nil {
+		return false, err
+	}
+	return s.childrenCare(ctx, tx, reg, uuid.Nil, env)(workflow.String(), version) == wdcheck.CareAnswers, nil
+}
+
 // customerStart is a customer's run, to be started.
 type customerStart struct {
 	tool    toolRow

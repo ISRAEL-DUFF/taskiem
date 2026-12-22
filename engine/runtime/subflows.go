@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -116,6 +117,26 @@ func (s *Store) startSubflow(ctx context.Context, tx pgx.Tx, run runRow, ev deci
 	case starts != "manual" && starts != "subflow":
 		return failStep("the workflow %s starts on its own (%s): another workflow does not run it", name, starts)
 	}
+	// A customer started this run, or the run it comes from: a tool for
+	// customers runs only a workflow that reads. The tool was checked when
+	// it was listed, started and confirmed (api: customerVerdict), but the
+	// workflow may have been published again while the run waited, so it
+	// is held here, against the version that is about to run.
+	forCustomer, err := customersToolRun(ctx, tx, run.ref.ID)
+	if err != nil {
+		return nil, err
+	}
+	if forCustomer {
+		reads := false
+		if s.CustomersChild != nil {
+			if reads, err = s.CustomersChild(ctx, tx, run.ref.TenantID, wf, version, run.env); err != nil {
+				return nil, err
+			}
+		}
+		if !reads {
+			return failStep("a customer started this run, and the workflow %s now does more than read: a tool for customers runs only a workflow that reads", name)
+		}
+	}
 	depth, err := subflowDepth(ctx, tx, run.ref.ID)
 	if err != nil {
 		return nil, err
@@ -186,6 +207,27 @@ func subflowDepth(ctx context.Context, tx pgx.Tx, run uuid.UUID) (int, error) {
 		cur = *parent
 	}
 	return depth, nil
+}
+
+// customersToolRun reports whether a run is a customers' tool's, or was
+// started, at any depth, by one: the run at the head of its chain was
+// started by a customer on the business's WhatsApp number or in the app,
+// which is how a customers' tool's run is started and nothing else is
+// (api: startForCustomer).
+func customersToolRun(ctx context.Context, tx pgx.Tx, run uuid.UUID) (bool, error) {
+	for cur, hops := run, 0; hops <= wd.MaxSubflowDepth+1; hops++ {
+		var parent *uuid.UUID
+		var by *string
+		if err := tx.QueryRow(ctx, `SELECT parent_run_id, started_by FROM runs WHERE id = $1`, cur).Scan(&parent, &by); err != nil {
+			return false, err
+		}
+		if parent == nil {
+			return by != nil && (strings.HasPrefix(*by, "whatsapp_public:") || strings.HasPrefix(*by, "customer:")), nil
+		}
+		cur = *parent
+	}
+	// Deeper than runs nest: not known, so held as a customer's.
+	return true, nil
 }
 
 // notifyParent tells the subflow step that started a run how it ended:

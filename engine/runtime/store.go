@@ -73,6 +73,11 @@ type Store struct {
 	// Saved reads the business's saved things a run's workflow names, when
 	// it starts (saved.go); nil reads none.
 	Saved SavedResolver
+	// CustomersChild reports whether a customers' tool may run a version
+	// of a workflow as env runs it: one that only reads (subflows.go).
+	// The server gives it, since it reads the steps as the tool's own
+	// check does; nil, a customers' tool's run starts no other workflow.
+	CustomersChild func(ctx context.Context, tx pgx.Tx, tenant, workflow uuid.UUID, version int, env string) (bool, error)
 	// WakeInterval is the least time between two wake-ups this process
 	// sends for one queue (TASKIEM_WAKE_INTERVAL); zero is
 	// DefaultWakeInterval. WakeInTx leaves wake-ups to the task trigger,

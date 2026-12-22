@@ -441,6 +441,9 @@ func (s *Server) Handler() http.Handler {
 	if s.Store != nil && s.Store.Saved == nil {
 		s.Store.Saved = s.savedForRuns // saved things a run reads (saved_runs.go)
 	}
+	if s.Store != nil && s.Store.CustomersChild == nil {
+		s.Store.CustomersChild = s.customersChild // what a customers' tool's run may run (tools_customers.go)
+	}
 	s.chatHooks() // what the channels send is kept in the history (chat_history.go)
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, s.realIP, observe, s.recoverer, s.securityHeaders, s.hsts, s.customDomains)
