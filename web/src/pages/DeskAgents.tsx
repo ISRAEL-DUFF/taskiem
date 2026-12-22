@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch, post, postOnce } from "../api";
 import { agentAway, agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentMoney, type AgentsView, type StockSending } from "../lib/agents";
+import { riderRateWords, topFailWords, type ProfitRow, type ProfitView } from "../lib/profit";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 // E-commerce > Agents (docs/ecommerce.md): the riders who hold some of
@@ -14,6 +15,9 @@ const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now(
 
 export function DeskAgentsPage() {
   const view = useLoad(() => get<AgentsView>("/v1/desk/agents"), [], true);
+  // How each rider's deliveries went in the last 30 days (the Profit page's figures).
+  const went = useLoad(() => get<ProfitView>("/v1/desk/profit?days=30").catch(() => null), []);
+  const riderRow = (id: string) => went.data?.profit.agents.find((r) => r.key === id);
   const [sending, setSending] = useState(false);
   const [arriving, setArriving] = useState<StockSending | null>(null);
   const [changing, setChanging] = useState<{ agent: Agent; holding: AgentHolding; what: "count" | "return" } | null>(null);
@@ -112,6 +116,7 @@ export function DeskAgentsPage() {
                       {owedWords(a.owed_kobo)}
                       {a.keeps_fee ? " · Keeps their fee from the cash" : ""}
                     </span>
+                    <RiderWent row={riderRow(a.id)} />
                   </>
                 }
               >
@@ -157,6 +162,25 @@ export function DeskAgentsPage() {
             view.reload();
           }}
         />
+      )}
+    </>
+  );
+}
+
+/** A rider's last 30 days: delivered and refused of what they took, and why theirs failed most. */
+function RiderWent({ row }: { row?: ProfitRow }) {
+  const rates = row ? riderRateWords(row) : "";
+  if (!row || !rates) return null;
+  const fails = topFailWords(row);
+  return (
+    <>
+      <span className="sub" data-testid="agent-rates">
+        Last 30 days: {rates}
+      </span>
+      {fails && (
+        <span className="sub" data-testid="agent-fails">
+          {fails}
+        </span>
       )}
     </>
   );
