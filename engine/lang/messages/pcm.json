@@ -12330,6 +12330,28 @@
     "brief.confirmed_rate_change": {
       "text": "{n} don confirm ({rate}%, {change})",
       "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Stock:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.runs_out": {
+      "text": "{name} go finish for {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} go finish today",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} don finish",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "and {n} more",
+      "reviewed": false,
+      "same": true
     }
   }
 }

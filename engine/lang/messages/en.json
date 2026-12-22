@@ -13933,6 +13933,31 @@
       "text": "{n} confirmed ({rate}%, {change})",
       "reviewed": true,
       "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: orders answered Confirmed, the share confirmed of those answered, and the change on the week before, like +10% or was 0"
+    },
+    "brief.stock": {
+      "text": "*Stock:* {figures}",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): the stock line: products running out soonest"
+    },
+    "brief.runs_out": {
+      "text": "{name} runs out in {days}",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product whose stock lasts fewer days than the business's number, at the pace it was delivered; {days} is brief.days or brief.days_one"
+    },
+    "brief.runs_out_today": {
+      "text": "{name} runs out today",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product with stock for under a day at the pace it was delivered"
+    },
+    "brief.run_out": {
+      "text": "{name} has run out",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product with none left that was being delivered"
+    },
+    "brief.stock_more": {
+      "text": "and {n} more",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): after two products running out, how many more are"
     }
   }
 }

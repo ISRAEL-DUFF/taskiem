@@ -23,6 +23,7 @@ import (
 //	*Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
 //	*Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
 //	*Riders:* ₦310k cash out · Musa holding ₦84k for 4 days
+//	*Stock:* Hair Growth Oil runs out in 3 days · Shea Butter runs out in 4 days
 //
 // The figures are ProfitTx's for the day (or the week) and the cash with
 // riders now (dispatch.CashTx); the caller reads them and fills Briefing.
@@ -55,7 +56,23 @@ type Briefing struct {
 	// held theirs the longest (nil when none is).
 	CashOutKobo int64
 	Late        *HeldCash
+	// RunningOut are the products whose stock lasts fewer days than the
+	// business's number now, at the pace they were delivered over the last
+	// 14 days (riderstock.LastsTx), the soonest out first.
+	RunningOut []RunningOut
 }
+
+// RunningOut is a product running out: how many whole days its stock
+// lasts, and how many are left (none: it has run out).
+type RunningOut struct {
+	Name  string
+	Days  int
+	Count int64
+}
+
+// StockLineAtMost is how many products the stock line names; the rest are
+// "and N more".
+const StockLineAtMost = 2
 
 // HeldCash is a rider holding cash past the business's limit: all they
 // hold, and for how many whole days they have held the oldest of it.
@@ -69,9 +86,11 @@ type HeldCash struct {
 type Audience struct {
 	// Manage: the whole desk (desk.manage). Money: the business's money
 	// (invoice.read): sales, made, adverts and cash. Work: orders of
-	// their own (desk.work); Me is who they are.
-	Manage, Money, Work bool
-	Me                  uuid.UUID
+	// their own (desk.work); Me is who they are. Stock: the business's
+	// stock (storefront.manage, as the Stock page's settings), what is
+	// running out.
+	Manage, Money, Work, Stock bool
+	Me                         uuid.UUID
 }
 
 // Lines are the briefing for one person in l, those with nothing to say
@@ -96,7 +115,7 @@ func (b Briefing) Lines(l lang.Tag, a Audience) []string {
 	if a.Manage && a.Money {
 		add(b.ridersLine(w))
 	}
-	if a.Manage {
+	if a.Stock {
 		add(b.stockLine(w))
 	}
 	if b.Weekly && a.Manage {
@@ -316,10 +335,31 @@ func (b Briefing) ridersLine(w words) string {
 	return w.line("brief.riders", parts)
 }
 
-// stockLine is where the stock line goes ("Hair Growth Oil runs out in 3
-// days"): how many days of each product are left at the pace it sells is
-// phase 3 of the metrics and not built, so it says nothing yet.
-func (b Briefing) stockLine(words) string { return "" }
+// stockLine: the products running out soonest, "Hair Growth Oil runs out
+// in 3 days", at most StockLineAtMost of them and "and N more". The same
+// on a Monday: days left are of now, with nothing to change on.
+func (b Briefing) stockLine(w words) string {
+	var parts []string
+	for i, x := range b.RunningOut {
+		if i == StockLineAtMost {
+			parts = append(parts, w.t("brief.stock_more", "n", strconv.Itoa(len(b.RunningOut)-i)))
+			break
+		}
+		switch {
+		case x.Count <= 0:
+			parts = append(parts, w.t("brief.run_out", "name", x.Name))
+		case x.Days <= 0:
+			parts = append(parts, w.t("brief.runs_out_today", "name", x.Name))
+		default:
+			days := w.t("brief.days", "n", strconv.Itoa(x.Days))
+			if x.Days == 1 {
+				days = w.t("brief.days_one")
+			}
+			parts = append(parts, w.t("brief.runs_out", "name", x.Name, "days", days))
+		}
+	}
+	return w.line("brief.stock", parts)
+}
 
 // Ranked are the best and the lowest of some rows by a measure, those that
 // do not qualify left out; both nil with fewer than two.
@@ -451,4 +491,5 @@ var BriefingKeys = []string{"brief.yesterday", "brief.last_week", "brief.orders"
 	"brief.delivered", "brief.sales", "brief.made", "brief.was", "brief.adverts", "brief.spent", "brief.per_delivered", "brief.source_lost",
 	"brief.desk", "brief.to_call", "brief.slowest", "brief.riders", "brief.cash_out", "brief.cash_late", "brief.days", "brief.days_one",
 	"brief.people", "brief.person_best", "brief.person_worst", "brief.sources", "brief.source_best", "brief.source_worst",
-	"brief.mine", "brief.mine_week", "brief.given", "brief.given_one", "brief.commission", "brief.link"}
+	"brief.mine", "brief.mine_week", "brief.given", "brief.given_one", "brief.commission", "brief.link",
+	"brief.stock", "brief.runs_out", "brief.runs_out_today", "brief.run_out", "brief.stock_more"}

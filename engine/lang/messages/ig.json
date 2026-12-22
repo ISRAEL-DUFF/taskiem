@@ -12068,6 +12068,26 @@
     "brief.confirmed_rate_change": {
       "text": "e kwadoro {n} ({rate}%, {change})",
       "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Ngwaahịa:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} ga-agwụ n'ime {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} ga-agwụ taa",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} agwụla",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "na {n} ọzọ",
+      "reviewed": false
     }
   }
 }
