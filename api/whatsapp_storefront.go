@@ -15,6 +15,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -1875,7 +1876,28 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 }
 
 func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
-	_, err := s.Orders.Decide(ctx, c.tenant.ID, ref, "complete", "", c.p.Actor())
+	o, ok, err := s.shopGetOrder(ctx, c, ref)
+	if !ok || err != nil {
+		return err
+	}
+	if o.Kind == "trade" {
+		// A linked business's order is delivered by the seller's own step,
+		// under the person's rules, as on the Trade orders page.
+		_, _, err = s.sellerStep(ctx, c.tenant.ID, o.ID.String(), links.StepDelivered, links.StepIn{}, actorOf(c.p), c.p.Actor(), func(tx pgx.Tx, lo links.Order) error {
+			if err := orderStepAllowed(c.p, links.StepDelivered, lo); err != nil {
+				return err
+			}
+			return waAudit(ctx, tx, c.ch.Name(), c.p, "trade_order."+links.StepDelivered, lo.Reference, map[string]any{"order_id": lo.ID})
+		}, nil)
+		switch {
+		case errors.Is(err, errForbidden):
+			return c.say(ctx, s, c.t("wa.shop.denied", "org", c.tenant.Name))
+		case errors.Is(err, links.ErrState), errors.Is(err, links.ErrInvalid):
+			err = storefront.ErrDecision
+		}
+	} else {
+		_, err = s.Orders.Decide(ctx, c.tenant.ID, ref, "complete", "", c.p.Actor())
+	}
 	switch {
 	case errors.Is(err, storefront.ErrNoOrder):
 		return c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))

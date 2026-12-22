@@ -499,7 +499,11 @@ func TestNoOrderIsAcceptedWithoutTheLeaveTo(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, _, err = x.w.srv.Orders.DecideTradeTx(ctx, tx, seller, b, "accept", "", "user:"+person.ID, leave)
+		_, moves, err := links.AcceptTx(ctx, tx, seller, leave, person)
+		if err != nil {
+			return err
+		}
+		_, _, err = x.w.srv.Orders.DecideTradeTx(ctx, tx, seller, b, "accept", "", "user:"+person.ID, moves.Trade())
 		return err
 	}); !errors.Is(err, storefront.ErrDecision) {
 		t.Errorf("accepted with another order's leave: %v", err)

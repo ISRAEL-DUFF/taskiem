@@ -18,7 +18,8 @@ import (
 // An order is accepted by one function, AcceptTx, and by the two buyer's
 // steps that accept what the seller's side put to it (AcceptChangeTx,
 // ConfirmProposedTx). Each needs a Leave: the word that the order may be
-// accepted now, in this transaction. A Leave is made in two places only:
+// accepted now, in this transaction. A Leave to accept is made in two
+// places only:
 //
 //   - PersonTx, for a person at the seller deciding in the app or in
 //     chat. The caller applies the person's rules (who may accept what,
@@ -29,8 +30,19 @@ import (
 //
 // So a new path that accepts cannot skip the checks: without a Leave it
 // does not compile, and a Leave for another order or transaction is
-// refused. The storefront's own decision on a trade order takes the same
-// Leave (storefront.TradeLeave).
+// refused.
+//
+// The order itself is moved by the storefront order's own decision
+// (accept, decline, cancel, complete), which for a linked order takes a
+// storefront.TradeLeave for that decision. Only this package makes one
+// (tradeLeave), and only from the Leave AcceptTx and DecideTx answer once
+// their rules have passed: so no decision moves a linked order beside
+// them. A decision made at the storefront with none brought asks
+// TradeGate, which takes the same steps.
+
+// tradeLeave makes the storefront's leave for a decision on a linked
+// order. The storefront gives its maker once, here.
+var tradeLeave = storefront.TradeLeaves()
 
 // Way is how an order is accepted with no person at the seller.
 type Way string
@@ -56,18 +68,45 @@ type Ask struct {
 	Run uuid.UUID
 }
 
-// Leave is the word that an order may be accepted now. Its zero value
-// accepts nothing.
+// Leave is the word that an order may be accepted now (from PersonTx or
+// UnattendedTx), or that the storefront order's own decision may move it
+// now (from AcceptTx or DecideTx). Its zero value allows nothing.
 type Leave struct {
 	order  uuid.UUID
 	tx     pgx.Tx
 	person bool
+	// accept: the leave to accept (AcceptTx asks it).
+	accept bool
+	// decision: the storefront order's decision the leave carries.
+	decision string
 }
 
 // LeaveFor reports whether the leave is for this order in this
-// transaction (storefront.TradeLeave).
+// transaction.
 func (l Leave) LeaveFor(tx pgx.Tx, order uuid.UUID) bool {
 	return l.order != uuid.Nil && l.order == order && l.tx != nil && l.tx == tx
+}
+
+// Decision is the storefront order's decision the leave carries
+// (DecideAccept and the rest): "" when the step moves nothing there.
+func (l Leave) Decision() string { return l.decision }
+
+// Trade is the leave as the storefront order's own decision takes it
+// (storefront.Orders.DecideTradeTx). A leave that carries no decision
+// gives one that allows nothing.
+func (l Leave) Trade() storefront.TradeLeave {
+	if l.order == uuid.Nil || l.tx == nil || l.decision == "" {
+		return storefront.TradeLeave{}
+	}
+	return tradeLeave(l.tx, l.order, l.decision)
+}
+
+// decides is the leave AcceptTx and DecideTx answer for a decision.
+func decides(tx pgx.Tx, order uuid.UUID, decision string) Leave {
+	if decision == "" {
+		return Leave{}
+	}
+	return Leave{order: order, tx: tx, decision: decision}
 }
 
 // Why an order waits for a person (WaitsError.Why).
@@ -125,7 +164,7 @@ func PersonTx(ctx context.Context, tx pgx.Tx, ref string, by Actor) (Leave, erro
 	if err != nil {
 		return Leave{}, err
 	}
-	return Leave{order: o.ID, tx: tx, person: true}, nil
+	return Leave{order: o.ID, tx: tx, person: true, accept: true}, nil
 }
 
 // UnattendedTx answers whether an order of the seller in scope may be
@@ -274,29 +313,88 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 	if ask.Way == BySystem && !AsProposed(o.Lines) {
 		return refuse(WaitsProposal, "%s is not at the price %s proposed", o.Reference, o.BuyerName)
 	}
-	return Leave{order: o.ID, tx: tx}, nil
+	return Leave{order: o.ID, tx: tx, accept: true}, nil
 }
 
-// TradeGate gives the leave to accept a linked business's order decided
-// through the storefront's own decision with none brought
-// (storefront.Orders.TradeGate): a workflow's storefront step, which is
-// no person, is checked as an order accepted by itself is. Anything else
-// accepts on the Trade orders page.
-func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) (storefront.TradeLeave, error) {
-	id, ok := strings.CutPrefix(actor, "workflow:")
-	run, err := uuid.Parse(id)
-	if !ok || err != nil {
-		return nil, fmt.Errorf("%w: a linked business's order is accepted on the Trade orders page", storefront.ErrDecision)
+// TradeGate is the linked orders' side asked about a decision on a
+// linked business's order made through the storefront's own decision
+// with no leave brought (storefront.Orders.TradeGate). It takes the
+// linked orders' own step for the decision, by its rules for the order's
+// status and for who decides:
+//
+//   - a workflow's storefront step ("workflow:<run>") is no person: its
+//     accept is checked as an order accepted by itself is (UnattendedTx),
+//     and every decision of its is a run's in prod, of the version prod
+//     runs now (runLive). A run that is none decides nothing;
+//   - the rider who delivered the order completes it;
+//   - anyone else decides on the Trade orders page, where the person's
+//     own rules are applied.
+//
+// settled not empty: the step answered the decision itself and the
+// storefront order stays as it is, in that status.
+func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string) (storefront.TradeLeave, string, error) {
+	none := storefront.TradeLeave{}
+	page := fmt.Errorf("%w: a linked business's order is decided on the Trade orders page", storefront.ErrDecision)
+	refused := func(err error) (storefront.TradeLeave, string, error) {
+		var w *WaitsError
+		switch {
+		case errors.As(err, &w):
+			return none, "", fmt.Errorf("%w: %s", storefront.ErrDecision, w.Words)
+		case errors.Is(err, ErrState):
+			return none, "", fmt.Errorf("%w: %s", storefront.ErrDecision, strings.TrimPrefix(err.Error(), ErrState.Error()+": "))
+		case errors.Is(err, ErrInvalid):
+			return none, "", fmt.Errorf("%w: %s", storefront.ErrDecision, strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "))
+		}
+		return none, "", err
 	}
-	leave, err := UnattendedTx(ctx, tx, tenant, order.String(), Ask{Way: ByRun, Run: run})
-	var w *WaitsError
-	if errors.As(err, &w) {
-		return nil, fmt.Errorf("%w: %s", storefront.ErrDecision, w.Words)
+	var by Actor
+	var run uuid.UUID
+	kind, id, _ := strings.Cut(actor, ":")
+	who, err := uuid.Parse(id)
+	switch {
+	case err != nil || who == uuid.Nil:
+		return none, "", page
+	case kind == "workflow":
+		by, run = Actor{Type: "system", ID: actor}, who
+	case kind == "rider" && decision == DecideComplete:
+		var delivered bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries WHERE tenant_id = $1 AND order_id = $2 AND rider_id = $3 AND status = 'delivered')`,
+			tenant, order, who).Scan(&delivered); err != nil {
+			return none, "", err
+		}
+		if !delivered {
+			return none, "", page
+		}
+		by = Actor{Type: "rider", ID: id}
+	default:
+		return none, "", page
 	}
-	if err != nil {
-		return nil, err
+	var o Order
+	var leave Leave
+	switch decision {
+	case DecideAccept:
+		if run == uuid.Nil {
+			return none, "", page
+		}
+		may, err := UnattendedTx(ctx, tx, tenant, order.String(), Ask{Way: ByRun, Run: run})
+		if err != nil {
+			return refused(err)
+		}
+		if o, leave, err = AcceptTx(ctx, tx, tenant, may, by); err != nil {
+			return refused(err)
+		}
+	case DecideDecline, DecideCancel, DecideComplete:
+		step := map[string]string{DecideDecline: StepDecline, DecideCancel: StepCancel, DecideComplete: StepDelivered}[decision]
+		if o, leave, err = DecideTx(ctx, tx, tenant, order.String(), step, StepIn{}, by); err != nil {
+			return refused(err)
+		}
+	default:
+		return none, "", page
 	}
-	return leave, nil
+	if leave.Decision() != decision {
+		return none, o.Status, nil
+	}
+	return leave.Trade(), "", nil
 }
 
 // ChangeBySystem reports whether the change on the order is one Taskiem
@@ -357,6 +455,32 @@ func runLive(ctx context.Context, tx pgx.Tx, seller, run uuid.UUID) (bool, error
 		JOIN deployments d ON d.tenant_id = r.tenant_id AND d.workflow_id = r.workflow_id AND d.environment = r.environment AND d.version = r.version
 		WHERE r.id = $1 AND r.tenant_id = $2 AND r.environment = 'prod' AND r.ended_at IS NULL)`, run, seller).Scan(&ok)
 	return ok, err
+}
+
+// decidesFor applies who may take a seller's step on a linked order as
+// no person: Taskiem itself, the rider who delivered it (TradeGate), or
+// a run that is live in prod (runLive). A person's own rules are the
+// caller's.
+func decidesFor(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, by Actor) error {
+	if by.Type == "" || by.ID == "" {
+		return fmt.Errorf("%w: no one to take the step on %s", ErrState, o.Reference)
+	}
+	id, isRun := strings.CutPrefix(by.ID, "workflow:")
+	if !isRun {
+		return nil
+	}
+	run, err := uuid.Parse(id)
+	if err != nil {
+		return fmt.Errorf("%w: only a run in prod, of the version of a workflow that prod runs now, decides %s", ErrState, o.Reference)
+	}
+	live, err := runLive(ctx, tx, seller, run)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return fmt.Errorf("%w: only a run in prod, of the version of a workflow that prod runs now, decides %s; it waits for a person on the order's page", ErrState, o.Reference)
+	}
+	return nil
 }
 
 // lockStockTx makes the weighing of the seller's stock against orders

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -129,12 +130,16 @@ type Orders struct {
 	// IssueTransfer asks the business's rail for a one-time account number
 	// for an order (N3; invoicing's IssueForOrder): nil offers none.
 	IssueTransfer IssueTransfer
-	// TradeGate gives the leave to accept a linked business's order
-	// (kind trade) decided here with none brought, in the deciding
-	// transaction: a workflow's storefront step, checked as an order
-	// accepted with no person is (links.UnattendedTx). Nil: such an
-	// order is accepted on the Trade orders page only.
-	TradeGate func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) (TradeLeave, error)
+	// TradeGate is the linked orders' side asked about a decision on a
+	// linked business's order (kind trade) made here with no leave
+	// brought, in the deciding transaction. It applies the linked orders'
+	// own rules for the order's status and for who decides (links.TradeGate:
+	// a workflow's storefront step is checked as an order accepted with no
+	// person is; the rider who delivered it completes it), and gives the
+	// leave to. settled not empty: the linked orders' side answered the
+	// decision itself; the order is left as it is, in that status. Nil:
+	// such an order is decided on the Trade orders page only.
+	TradeGate func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string) (leave TradeLeave, settled string, err error)
 	// TradeNotify tells a linked business, the customer of an order of
 	// the kind trade, a message meant for its customer (business links
 	// §7): in its own Taskiem, not by SMS.
@@ -1362,12 +1367,36 @@ func (o *Orders) Decide(ctx context.Context, tenant uuid.UUID, reference, decisi
 	return o.afterAccept(ctx, tenant, *accepted, out)
 }
 
-// TradeLeave is the linked orders' word that a trade order may be
-// accepted now, in this transaction (links.Leave: a person at the seller
-// deciding, or the checks for an order accepted with no person). Only
-// the linked orders' side makes one.
-type TradeLeave interface {
-	LeaveFor(tx pgx.Tx, order uuid.UUID) bool
+// TradeLeave is the linked orders' word that a decision may move a
+// linked business's order now: this decision, on this order, in this
+// transaction. Its zero value allows nothing. Only the linked orders'
+// side makes one (TradeLeaves): a person at the seller deciding by its
+// rules, or the checks for a decision with no person.
+type TradeLeave struct {
+	tx       pgx.Tx
+	order    uuid.UUID
+	decision string
+}
+
+// allows reports whether the leave is for this decision on this order in
+// this transaction.
+func (l TradeLeave) allows(tx pgx.Tx, order uuid.UUID, decision string) bool {
+	return l.order != uuid.Nil && l.order == order && l.tx != nil && l.tx == tx && l.decision != "" && l.decision == decision
+}
+
+var tradeLeavesTaken atomic.Bool
+
+// TradeLeaves answers the one maker of trade leaves, once: the linked
+// orders' side (engine/links) takes it as the program starts, and holds
+// it unexported. Asked a second time it panics, so nothing else in a
+// program that has linked orders can make a leave.
+func TradeLeaves() func(tx pgx.Tx, order uuid.UUID, decision string) TradeLeave {
+	if !tradeLeavesTaken.CompareAndSwap(false, true) {
+		panic("storefront: the maker of trade leaves was taken already; only engine/links makes them")
+	}
+	return func(tx pgx.Tx, order uuid.UUID, decision string) TradeLeave {
+		return TradeLeave{tx: tx, order: order, decision: decision}
+	}
 }
 
 // DecideTx is Decide's decision in the caller's transaction: the order's
@@ -1375,14 +1404,15 @@ type TradeLeave interface {
 // decision accepts it, for the caller to lower its stock once the
 // transaction commits (LowerStock), else nil.
 //
-// A linked business's order (kind trade) is accepted only with a leave:
-// here the one TradeGate gives the actor, in this transaction.
+// A linked business's order (kind trade) is moved only with a leave for
+// the decision: here the one TradeGate gives the actor, in this
+// transaction.
 func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string) (map[string]any, *Order, error) {
-	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, nil)
+	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, TradeLeave{})
 }
 
 // DecideTradeTx is DecideTx for a linked order's step, which brings its
-// own leave to accept (business links §7.1, §16.3).
+// own leave for the decision (business links §7.1, §16.3).
 func (o *Orders) DecideTradeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string, leave TradeLeave) (map[string]any, *Order, error) {
 	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, leave)
 }
@@ -1476,20 +1506,26 @@ func (o *Orders) decideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			if unpriced {
 				return fmt.Errorf("%w: %s has an item with no price; change the order to give it yours", ErrDecision, reference)
 			}
-			// And only with the leave to: the caller's, or the one the
-			// linked orders' side gives this actor now (a workflow run is
-			// no person; it is checked as an order accepted by itself is).
-			if leave == nil {
-				if o.TradeGate == nil {
-					return fmt.Errorf("%w: %s is a linked business's order; accept it on the Trade orders page", ErrDecision, reference)
-				}
-				var err error
-				if leave, err = o.TradeGate(ctx, tx, tenant, ord.ID, actor); err != nil {
-					return err
-				}
+		}
+		if ord.Kind == "trade" && next != ord.Status && !leave.allows(tx, ord.ID, decision) {
+			// A linked business's order is moved only with the leave to:
+			// the caller's, or the one the linked orders' side gives this
+			// actor for this decision now. Its rules decide, for every
+			// decision: accepting, declining, cancelling and completing.
+			if o.TradeGate == nil {
+				return fmt.Errorf("%w: %s is a linked business's order; decide it on the Trade orders page", ErrDecision, reference)
 			}
-			if leave == nil || !leave.LeaveFor(tx, ord.ID) {
-				return fmt.Errorf("%w: %s is a linked business's order; accept it on the Trade orders page", ErrDecision, reference)
+			var settled string
+			var err error
+			if leave, settled, err = o.TradeGate(ctx, tx, tenant, ord.ID, decision, actor); err != nil {
+				return err
+			}
+			if settled != "" {
+				out = map[string]any{"reference": reference, "status": settled, "refund_due": false, "total": FormatNaira(ord.TotalKobo), "short": []string{}}
+				return nil
+			}
+			if !leave.allows(tx, ord.ID, decision) {
+				return fmt.Errorf("%w: %s is a linked business's order; decide it on the Trade orders page", ErrDecision, reference)
 			}
 		}
 		if next != ord.Status {
@@ -1521,12 +1557,6 @@ func (o *Orders) decideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'delivered', delivered_at = now() WHERE tenant_id = $1 AND order_id = $2
 					AND status IN ('accepted', 'picked_up', 'arrived')`, tenant, ord.ID); err != nil {
 					return err
-				}
-				if ord.Kind == "trade" {
-					// A linked order delivered by a rider: delivered now.
-					if _, err := tx.Exec(ctx, `UPDATE link_orders SET delivered_at = COALESCE(delivered_at, now()), updated_at = now() WHERE order_id = $1`, ord.ID); err != nil {
-						return err
-					}
 				}
 				if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'withdrawn', answered_at = now() WHERE tenant_id = $1 AND order_id = $2 AND status = 'offered'`,
 					tenant, ord.ID); err != nil {

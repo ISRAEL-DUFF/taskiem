@@ -300,25 +300,28 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 			}
 			became, amended = a.Became, a.Invoice
 		}
-		var may links.Leave
+		// The step's own rules, then the leave it answers for the order's
+		// own move: nothing else moves a linked order.
+		var moves links.Leave
 		if step == links.StepAccept {
 			if leave == nil {
 				return fmt.Errorf("%w: an order is accepted with a leave to accept it", links.ErrState)
 			}
-			if may, err = leave(tx, cur); err != nil {
+			may, err := leave(tx, cur)
+			if err != nil {
 				return err
 			}
-			o, decide, err = links.AcceptTx(ctx, tx, tenant, may, by)
-		} else {
-			o, decide, err = links.DecideTx(ctx, tx, tenant, cur.ID.String(), step, in, by)
-		}
-		if err != nil {
+			o, moves, err = links.AcceptTx(ctx, tx, tenant, may, by)
+			if err != nil {
+				return err
+			}
+		} else if o, moves, err = links.DecideTx(ctx, tx, tenant, cur.ID.String(), step, in, by); err != nil {
 			return err
 		}
-		if decide == "" {
+		if decide = moves.Decision(); decide == "" {
 			return nil
 		}
-		_, accepted, err := s.Orders.DecideTradeTx(ctx, tx, tenant, o.OrderReference, decide, "", actor, may)
+		_, accepted, err := s.Orders.DecideTradeTx(ctx, tx, tenant, o.OrderReference, decide, "", actor, moves.Trade())
 		if errors.Is(err, storefront.ErrDecision) {
 			return fmt.Errorf("%w: %s", links.ErrState, strings.TrimPrefix(err.Error(), storefront.ErrDecision.Error()+": "))
 		}

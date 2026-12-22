@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -128,5 +129,47 @@ func TestOnlyALiveProdRunOfTheDeployedVersionCounts(t *testing.T) {
 	}
 	if got := tradeStatus(t, x, ref); got != "accepted" {
 		t.Errorf("after a live prod run: %s", got)
+	}
+}
+
+// Every decision on a linked business's order by the storefront's own
+// decision asks the linked orders' side: a run that is none, and an
+// actor that is no run, decline, cancel and complete nothing.
+func TestStorefrontDecisionOnALinkedOrderAsksTheLinkedSide(t *testing.T) {
+	ctx := context.Background()
+	x := newSellersItemWorld(t, 1, true)
+	x.seller.must(200, "PUT", "/v1/links/"+x.sellerLink+"/trade", map[string]any{"auto_accept": true, "credit_limit_kobo": 10000})
+	seller := uuid.MustParse(tenantOf(t, x.seller))
+	a := x.byHand(t, "a", 3) // ₦60 of ₦100
+	drainLinked(t, x.w.world)
+	if got := tradeStatus(t, x, a); got != "accepted" {
+		t.Fatalf("setup: %s", got)
+	}
+	nobody := []string{"workflow:" + uuid.NewString(), "workflow:", "user:" + uuid.NewString(), "system:link-orders", ""}
+	try := func(status string, decisions ...string) {
+		t.Helper()
+		for _, decision := range decisions {
+			for _, actor := range nobody {
+				if _, err := x.w.srv.Orders.Decide(ctx, seller, a, decision, "", actor); !errors.Is(err, storefront.ErrDecision) {
+					t.Errorf("%s of an order that is %s by %q: %v", decision, status, actor, err)
+				}
+				if got := tradeStatus(t, x, a); got != status {
+					t.Fatalf("after %s by %q: %s", decision, actor, got)
+				}
+			}
+		}
+	}
+	try("accepted", "complete", "cancel", "decline")
+	x.seller.must(200, "POST", "/v1/trade-orders/"+a+"/dispatched", map[string]any{})
+	drainLinked(t, x.w.world)
+	try("dispatched", "complete", "cancel", "decline")
+	// The credit it uses is still counted: the next order waits.
+	b := x.byHand(t, "b", 4) // ₦80 more
+	drainLinked(t, x.w.world)
+	if o := x.order(t, b); o["status"] != "received" || o["over_limit_at"] == nil {
+		t.Errorf("the next order: %v, over the limit at %v", o["status"], o["over_limit_at"])
+	}
+	if p := x.purchase(t, a); fmt.Sprint(p["status"]) == "cancelled" || p["delivered_at"] != nil {
+		t.Errorf("the buyer's order: %v, delivered at %v", p["status"], p["delivered_at"])
 	}
 }
