@@ -42,6 +42,19 @@ func TestReportCardMissesAreCountedInTheDatabase(t *testing.T) {
 	if p, err := elsewhere.Pressure(ctx, other); err != nil || p.School != 0 {
 		t.Fatalf("another school's: %+v %v", p, err)
 	}
+	// Asked with no school: the most any one school has, here and in a
+	// process that has just read a school's count.
+	for range 2 {
+		if _, err := m.Miss(ctx, other); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, host := range []CardMisses{DBCardMisses(pool), elsewhere, m} {
+		if p, err := host.Pressure(ctx, uuid.Nil); err != nil || p.School != 2 || p.All != before.All+6 {
+			t.Fatalf("with no school named: %+v %v; want the busiest school's 2", p, err)
+		}
+	}
+	before.All += 2
 	// A made-up school is counted overall only.
 	if p, err := m.Miss(ctx, uuid.New()); err != nil || p.All != before.All+5 || p.School != 0 {
 		t.Fatalf("a school that does not exist: %+v %v", p, err)

@@ -22,6 +22,7 @@ import (
 // length, one with an older, shorter code.
 type cardWorld struct {
 	h      http.Handler
+	srv    *Server
 	tenant uuid.UUID
 	// misses are the misses recorded, by school (uuid.Nil: no school known).
 	misses map[uuid.UUID]int
@@ -50,7 +51,7 @@ func newCardWorld(t *testing.T) *cardWorld {
 		},
 		CardMisses: fakeMisses{w}}
 	srv.cardWait = func(_ context.Context, d time.Duration) { w.slept = append(w.slept, d) }
-	w.h = srv.Handler()
+	w.h, w.srv = srv.Handler(), srv
 	return w
 }
 
@@ -69,6 +70,13 @@ func (f fakeMisses) Pressure(_ context.Context, school uuid.UUID) (CardPressure,
 	p := CardPressure{All: all}
 	if school != uuid.Nil {
 		p.School = f.w.misses[school]
+		return p, nil
+	}
+	// No school named: the most any one school has.
+	for id, n := range f.w.misses {
+		if id != uuid.Nil {
+			p.School = max(p.School, n)
+		}
 	}
 	return p, nil
 }
@@ -156,5 +164,53 @@ func TestManyMissesSlowEveryCheck(t *testing.T) {
 	w.misses[w.tenant] = CardSchoolMissCeiling + 1
 	if res := w.name("4MWT8QPA", "Ike"); res.Code != 200 || len(w.slept) != 1 {
 		t.Fatalf("a check of a school past its ceiling: %d, slept %v", res.Code, w.slept)
+	}
+}
+
+// While a school's cards are being guessed at, a wrong name for an older
+// code waits as long as an older code no card has: how long the answer
+// takes does not say which codes exist.
+func TestAnOlderCodesWaitDoesNotSayWhetherACardHasIt(t *testing.T) {
+	w := newCardWorld(t)
+	w.misses[w.tenant] = CardSchoolMissCeiling + 1
+	waits := func(code string) int {
+		before := len(w.slept)
+		if res := w.name(code, "Wrongname"); res.Code != http.StatusNotFound {
+			t.Fatalf("a wrong name for %s: %d", code, res.Code)
+		}
+		return len(w.slept) - before
+	}
+	has, none := waits("4MWT8QPA"), waits("4MWT8QPB")
+	if has != none {
+		t.Errorf("a wrong name for a code a card has waited %d time(s), for a code no card has %d", has, none)
+	}
+	if has == 0 {
+		t.Error("guessing at a school's older codes is no longer slowed")
+	}
+}
+
+// An older code is answered only with the student's surname. A card whose
+// student was erased has no name left to check, so its older code is
+// answered as a code no card has, whatever name is typed.
+func TestAnOlderCodeOfAnErasedStudentIsAnsweredAsNoCard(t *testing.T) {
+	w := newCardWorld(t)
+	tenant := uuid.New()
+	hash := string(schools.CardCodeHash(nil, "5NXT9RQB"))
+	found := w.srv.ReportCards
+	w.srv.ReportCards = func(ctx context.Context, h []byte) (ReportCardFound, bool, error) {
+		if string(h) == hash {
+			return ReportCardFound{Tenant: tenant, Business: "Hilltop College", Card: uuid.New(), MadeAt: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)}, true, nil
+		}
+		return found(ctx, h)
+	}
+	erased, none := w.name("5NXT9RQB", "Zz"), w.name("4MWT8QPB", "Zz")
+	if erased.Code != http.StatusNotFound || strings.Contains(erased.Body.String(), "Hilltop College") || strings.Contains(erased.Body.String(), "2 Dec 2026") {
+		t.Fatalf("an erased student's older code with a made-up name: %d %s", erased.Code, erased.Body.String())
+	}
+	strip := func(s, code string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(s, schools.ShowCode(code), ""), code, "")
+	}
+	if strip(erased.Body.String(), "5NXT9RQB") != strip(none.Body.String(), "4MWT8QPB") {
+		t.Error("an erased student's older code and a code no card has are answered differently")
 	}
 }

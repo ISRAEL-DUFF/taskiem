@@ -52,7 +52,8 @@ const (
 )
 
 // CardPressure is the misses of the last hour: every school's together,
-// and one school's.
+// and one school's. Read with no school (uuid.Nil), School is the most
+// any one school has.
 type CardPressure struct{ All, School int }
 
 // CardMisses counts checks that found nothing where every form host sees
@@ -88,8 +89,11 @@ func (d *dbCardMisses) keep(school uuid.UUID, p CardPressure) {
 	}
 	now := time.Now()
 	d.read[school] = cardReading{p, now}
-	if school != uuid.Nil {
-		d.read[uuid.Nil] = cardReading{CardPressure{All: p.All}, now}
+	if all, ok := d.read[uuid.Nil]; ok && school != uuid.Nil {
+		// The reading with no school keeps its age, and its School is
+		// the most any one school has: at least this school's.
+		all.p.All, all.p.School = p.All, max(all.p.School, p.School)
+		d.read[uuid.Nil] = all
 	}
 }
 
@@ -124,6 +128,19 @@ func (d *dbCardMisses) Pressure(ctx context.Context, school uuid.UUID) (CardPres
 // a ceiling, overall (school uuid.Nil) or for the school, and tells the
 // operators. A count that cannot be read slows nothing.
 func (s *Server) cardSlow(ctx context.Context, school uuid.UUID) {
+	s.cardSlowFor(ctx, school, false)
+}
+
+// cardSlowOlder makes a check of an older code wait while any one
+// school's misses of the last hour are past its ceiling. It asks nothing
+// of the code, so a code a card has and one no card has wait alike: only
+// a wrong name for an older code counts for a school, so this is what
+// slows guessing at names without the wait saying which codes exist.
+func (s *Server) cardSlowOlder(ctx context.Context) {
+	s.cardSlowFor(ctx, uuid.Nil, true)
+}
+
+func (s *Server) cardSlowFor(ctx context.Context, school uuid.UUID, anySchool bool) {
 	if s.CardMisses == nil {
 		return
 	}
@@ -132,7 +149,12 @@ func (s *Server) cardSlow(ctx context.Context, school uuid.UUID) {
 		s.Logger.Warn("form host: reading report card misses", "err", err)
 		return
 	}
-	if (school == uuid.Nil && p.All <= CardMissCeiling) || (school != uuid.Nil && p.School <= CardSchoolMissCeiling) {
+	switch {
+	case anySchool || school != uuid.Nil:
+		if p.School <= CardSchoolMissCeiling {
+			return
+		}
+	case p.All <= CardMissCeiling:
 		return
 	}
 	telemetry.CardChecksSlowed.Inc()
@@ -300,6 +322,10 @@ func (s *Server) serveReportCard(w http.ResponseWriter, r *http.Request, typed s
 		s.tryLater(w, r, "report card", err)
 		return
 	}
+	if old {
+		// Before anything is known of the code: both answers wait alike.
+		s.cardSlowOlder(r.Context())
+	}
 	if !ok {
 		s.cardMiss(r.Context(), uuid.Nil)
 		if old {
@@ -309,7 +335,16 @@ func (s *Server) serveReportCard(w http.ResponseWriter, r *http.Request, typed s
 		form(http.StatusNotFound, schools.ShowCode(code), msgNoCard)
 		return
 	}
-	s.cardSlow(r.Context(), c.Tenant)
+	if !old {
+		s.cardSlow(r.Context(), c.Tenant)
+	}
+	if old && len(c.View) == 0 {
+		// The student was erased, and the name went with them: an older
+		// code shows nothing without the name, so this one shows nothing.
+		s.cardMiss(r.Context(), c.Tenant)
+		ask(http.StatusNotFound, msgNoCardName)
+		return
+	}
 	lagos, _ := time.LoadLocation("Africa/Lagos")
 	if lagos == nil {
 		lagos = time.UTC
