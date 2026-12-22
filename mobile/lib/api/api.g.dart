@@ -4652,9 +4652,12 @@ class LinkMessageAttachment {
 }
 
 class LinkDocCard {
-  const LinkDocCard({this.amountKobo, this.deal, required this.doc, required this.event, this.id, this.note, required this.reference, this.wasKobo});
+  const LinkDocCard({this.amountKobo, this.changeVersion, this.deal, required this.doc, required this.event, this.id, this.note, required this.reference, this.wasKobo});
 
   final int? amountKobo;
+  /// On our purchase order's change card, the name of the supplier's change the
+  /// card shows; send it with accept-change or counter
+  final String? changeVersion;
   /// A deal as it stood when the card was posted (chat tools phase 7)
   final LinkDocCardDeal? deal;
   /// Our own document it names (delivery, a rider's order for a delivery;
@@ -4673,6 +4676,7 @@ class LinkDocCard {
 
   factory LinkDocCard.fromJson(Map<String, dynamic> j) => LinkDocCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        changeVersion: j['change_version'] == null ? null : j['change_version'] as String,
         deal: j['deal'] == null ? null : LinkDocCardDeal.fromJson(j['deal'] as Map<String, dynamic>),
         doc: j['doc'] as String,
         event: j['event'] as String,
@@ -4684,6 +4688,7 @@ class LinkDocCard {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'change_version': ?changeVersion,
         'deal': ?deal?.toJson(),
         'doc': doc,
         'event': event,
@@ -23905,7 +23910,7 @@ class SetPurchaseLineResponse {
 }
 
 class PurchaseOrder {
-  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, required this.draftedBy, required this.id, this.invoicedAt, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo});
+  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.changeVersion, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, required this.draftedBy, required this.id, this.invoicedAt, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo});
 
   final Object? approvedBy;
   /// We asked the linked supplier to cancel it after it accepted
@@ -23914,6 +23919,10 @@ class PurchaseOrder {
   /// The lines the linked supplier proposes instead, one per line in order
   /// (quantity 0 cannot be supplied)
   final List<PurchaseOrderChangeItem>? change;
+  /// The name of the linked supplier's change as its side made it. Send it back
+  /// with accept-change or counter, so the change taken or answered is the one
+  /// the person saw; a newer change has another. Absent when there is no change
+  final String? changeVersion;
   final Object? confirmedAt;
   final Object? confirmedHow;
   /// The supplier's Change, in their words
@@ -23962,6 +23971,7 @@ class PurchaseOrder {
         cancelAskedAt: j['cancel_asked_at'] == null ? null : DateTime.parse(j['cancel_asked_at'] as String),
         cancelledAt: j['cancelled_at'],
         change: j['change'] == null ? null : (j['change'] as List).map((e) => PurchaseOrderChangeItem.fromJson(e as Map<String, dynamic>)).toList(),
+        changeVersion: j['change_version'] == null ? null : j['change_version'] as String,
         confirmedAt: j['confirmed_at'],
         confirmedHow: j['confirmed_how'],
         counter: j['counter'],
@@ -23999,6 +24009,7 @@ class PurchaseOrder {
         'cancel_asked_at': ?cancelAskedAt?.toUtc().toIso8601String(),
         'cancelled_at': ?cancelledAt,
         'change': ?change?.map((e) => e.toJson()).toList(),
+        'change_version': ?changeVersion,
         'confirmed_at': ?confirmedAt,
         'confirmed_how': ?confirmedHow,
         'counter': ?counter,

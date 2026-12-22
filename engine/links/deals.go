@@ -240,7 +240,11 @@ func AskOwnerTx(ctx context.Context, tx pgx.Tx, order uuid.UUID, by string) (boo
 // CounterTx is the buyer's counter to the seller's change (chat tools
 // phase 7): its own prices for the change's lines (the seller's
 // quantities), back to the seller as an offer, in one transaction.
-func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int64, asTotal bool, note, who string, by Actor) (*Told, error) {
+//
+// seen is the version of the change the person saw, as AcceptChangeTx
+// has it: the counter answers the seller's change as it now is, or
+// nothing.
+func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int64, asTotal bool, note, who string, by Actor, seen string) (*Told, error) {
 	note = strings.TrimSpace(note)
 	if len([]rune(note)) > 500 {
 		return nil, fmt.Errorf("%w: a word for them is up to 500 characters", ErrInvalid)
@@ -251,6 +255,9 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 	}
 	if p.Link == nil || p.SellerStatus != OrderChanged || p.Change == nil || p.Status != "sent" {
 		return nil, fmt.Errorf("%w: %s has no answer of theirs to counter", ErrState, p.Reference)
+	}
+	if seen != "" && seen != p.ChangeVersion {
+		return nil, fmt.Errorf("%w: their answer on %s changed; look again", ErrState, p.Reference)
 	}
 	if len(prices) != len(p.Change) {
 		return nil, fmt.Errorf("%w: one price for each line", ErrInvalid)
@@ -277,7 +284,7 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 	if err := stock.SaveLinesTx(ctx, tx, id, lines); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2, change = NULL, seller_status = 'received', offer = true, updated_at = now()
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2, change = NULL, change_version = NULL, seller_status = 'received', offer = true, updated_at = now()
 		WHERE id = $1`, id, total); err != nil {
 		return nil, err
 	}
@@ -305,10 +312,11 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 		return nil, err
 	}
 	// The prices are one for each line of the answer as the buyer's own
-	// order has it. The seller's answer is read here, and may be another:
-	// then nothing is countered.
-	if o.Status != OrderChanged || o.Change == nil || len(o.Change) != len(prices) {
-		return nil, fmt.Errorf("%w: %s changed its answer; look again", ErrState, o.BuyerName)
+	// order has it. The seller's answer is read here, and may be another
+	// (a line's quantity or price, not only how many lines): then nothing
+	// is countered.
+	if o.Status != OrderChanged || len(o.Change) != len(prices) || !sameChange(o, p, seen) {
+		return nil, fmt.Errorf("%w: their answer on %s changed; look again", ErrState, p.Reference)
 	}
 	var next []OrderLine
 	for i, l := range o.Change {

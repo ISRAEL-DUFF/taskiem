@@ -207,7 +207,7 @@ class _DealActionsState extends State<DealActions> {
       if (out is Map && out['waiting'] == 'owner') return 'Under your lowest price: $_ref waits for the owner\'s OK';
       return _keep > 0 ? 'Agreed ${naira(_amount)}, kept for them $_keep days' : 'Agreed ${naira(_amount)} on $_ref';
     }
-    await _t.send('POST', '/v1/stock/purchases/$_id/accept-change', body: const {});
+    await _t.send('POST', '/v1/stock/purchases/$_id/accept-change', body: {if (widget.card.changeVersion != null) 'change_version': widget.card.changeVersion});
     return 'Agreed ${naira(_amount)} on $_ref';
   });
 
@@ -215,6 +215,7 @@ class _DealActionsState extends State<DealActions> {
     await _t.send('POST', _seller ? '/v1/trade-orders/$_id/change' : '/v1/stock/purchases/$_id/counter', body: {
       'total_kobo': kobo,
       if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+      if (!_seller && widget.card.changeVersion != null) 'change_version': widget.card.changeVersion,
     });
     _countering = false;
     _text.clear();

@@ -84,7 +84,9 @@ export function DealActions({
             : `Agreed ${formatPrice(amount)} on ${card.reference}`,
         );
       } else {
-        await post(`/v1/stock/purchases/${id}/accept-change`);
+        await post(`/v1/stock/purchases/${id}/accept-change`, {
+          change_version: card.change_version,
+        });
         toast(`Agreed ${formatPrice(amount)} on ${card.reference}`);
       }
       onDone();
@@ -97,7 +99,11 @@ export function DealActions({
           seller
             ? `/v1/trade-orders/${id}/change`
             : `/v1/stock/purchases/${id}/counter`,
-          { total_kobo: kobo, note: note.trim() || undefined },
+          {
+            total_kobo: kobo,
+            note: note.trim() || undefined,
+            change_version: seller ? undefined : card.change_version,
+          },
         );
         setCountering(false);
         setText("");

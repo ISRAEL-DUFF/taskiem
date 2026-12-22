@@ -1503,7 +1503,11 @@ function BuyerActions({
             className="primary"
             disabled={act.busy}
             onClick={() =>
-              void go("accept-change", undefined, "Change accepted")
+              void go(
+                "accept-change",
+                { change_version: p.change_version },
+                "Change accepted",
+              )
             }
           >
             Accept the change

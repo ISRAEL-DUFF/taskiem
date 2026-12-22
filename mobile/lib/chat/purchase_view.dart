@@ -179,7 +179,7 @@ class _PurchaseViewState extends State<PurchaseView> {
             : () => _act('not-all-came', 'Told $_supplier what came of $_ref', {'counts': [for (final c in _counts) int.parse(c.text)]})),
       ] else ...[
         if (manage && steps.confirmProposed) cta('Confirm their quote', _busy ? null : _confirmMode),
-        if (manage && steps.acceptChange) cta('Accept the change', _busy ? null : () => _act('accept-change', 'Accepted the change to $_ref')),
+        if (manage && steps.acceptChange) cta('Accept the change', _busy ? null : () => _act('accept-change', 'Accepted the change to $_ref', {if (_p['change_version'] != null) 'change_version': _p['change_version']})),
         if (receive && delivery) ...[
           TkGhostButton(label: 'Not all came', onTap: _busy ? null : () => setState(() => _mode = _Mode.short)),
           cta('All came', _busy ? null : () => _act('all-came', 'All of $_ref came')),

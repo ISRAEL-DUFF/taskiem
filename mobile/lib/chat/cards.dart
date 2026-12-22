@@ -406,7 +406,7 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
         ];
       }
     case 'purchase:change':
-      if (card.wasKobo == null && can('storefront.manage')) return [step('Accept the change', '/v1/stock/purchases/$id/accept-change', 'Change accepted')];
+      if (card.wasKobo == null && can('storefront.manage')) return [step('Accept the change', '/v1/stock/purchases/$id/accept-change', 'Change accepted', body: {if (card.changeVersion != null) 'change_version': card.changeVersion})];
     case 'purchase:delivered':
       if (can('table.edit')) return [step('All came', '/v1/stock/purchases/$id/all-came', 'Received, and your stock is up')];
     case 'invoice:queried':

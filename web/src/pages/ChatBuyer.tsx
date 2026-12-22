@@ -1189,6 +1189,7 @@ export function PurchaseView({
                   void act(
                     "accept-change",
                     `Accepted the change to ${purchase.reference}`,
+                    { change_version: purchase.change_version },
                   )
                 }
               >

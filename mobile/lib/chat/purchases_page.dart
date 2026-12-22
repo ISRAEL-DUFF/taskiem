@@ -662,7 +662,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
         TkSmallButton(label: 'All came', primary: true, onPressed: _busy ? null : () => _go('all-came', 'Received, and your stock is up')),
         TkSmallButton(label: 'Not all came', onPressed: _busy ? null : () => _short(p)),
       ],
-      if (manage && steps.acceptChange) TkSmallButton(label: 'Accept the change', primary: true, onPressed: _busy ? null : () => _go('accept-change', 'Change accepted')),
+      if (manage && steps.acceptChange) TkSmallButton(label: 'Accept the change', primary: true, onPressed: _busy ? null : () => _go('accept-change', 'Change accepted', {if (p['change_version'] != null) 'change_version': p['change_version']})),
     ];
     return TkTopCard(
       semanticsLabel: 'The order',

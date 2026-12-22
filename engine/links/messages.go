@@ -51,6 +51,10 @@ type DocCard struct {
 	// WasKobo is what a deal's prices are against: the lines at the
 	// seller's own prices (chat tools phase 7), when more than Amount.
 	WasKobo *int64 `json:"was_kobo,omitempty"`
+	// ChangeVersion names the seller's change a buyer's "change" card
+	// shows (ChangeVersion): the card's Accept and counter send it, so a
+	// card of an older change takes or answers no newer one.
+	ChangeVersion string `json:"change_version,omitempty"`
 	// Deal is the deal as it stood when the card was posted (phase 7):
 	// its steps, newest last, and when it lapses.
 	Deal *DealCard `json:"deal,omitempty"`

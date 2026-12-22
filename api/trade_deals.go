@@ -78,13 +78,16 @@ func (s *Server) counterPurchase(w http.ResponseWriter, r *http.Request) {
 		Prices    []int64 `json:"prices"`
 		TotalKobo int64   `json:"total_kobo"`
 		Note      string  `json:"note"`
+		// ChangeVersion: the supplier's answer the person saw (the
+		// purchase order's change_version); another since is not countered.
+		ChangeVersion string `json:"change_version"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	p := principalFrom(r.Context())
-	told, err := s.counter(r.Context(), p, id, in.Prices, in.TotalKobo, in.Note, func(tx pgx.Tx, x stock.Purchase) error {
+	told, err := s.counter(r.Context(), p, id, in.Prices, in.TotalKobo, in.Note, in.ChangeVersion, func(tx pgx.Tx, x stock.Purchase) error {
 		return auditTx(r, tx, "purchase.counter", x.Reference, map[string]any{"purchase_id": x.ID})
 	})
 	if err != nil {
@@ -101,7 +104,7 @@ func (s *Server) counterPurchase(w http.ResponseWriter, r *http.Request) {
 }
 
 // counter takes the buyer's counter (the web, the API and chat).
-func (s *Server) counter(ctx context.Context, p *Principal, id uuid.UUID, prices []int64, total int64, note string, audit func(tx pgx.Tx, x stock.Purchase) error) (*links.Told, error) {
+func (s *Server) counter(ctx context.Context, p *Principal, id uuid.UUID, prices []int64, total int64, note, seen string, audit func(tx pgx.Tx, x stock.Purchase) error) (*links.Told, error) {
 	var told *links.Told
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(ctx, tx, p.TenantID, id, true)
@@ -122,7 +125,7 @@ func (s *Server) counter(ctx context.Context, p *Principal, id uuid.UUID, prices
 		if err != nil {
 			return err
 		}
-		told, err = links.CounterTx(ctx, tx, p.TenantID, id, got, asTotal, note, personName(ctx, tx, p), actorOf(p))
+		told, err = links.CounterTx(ctx, tx, p.TenantID, id, got, asTotal, note, personName(ctx, tx, p), actorOf(p), seen)
 		return err
 	})
 	return told, err
@@ -505,7 +508,7 @@ func (s *Server) waDealCounter(ctx context.Context, c *chat, cmd string) (bool, 
 	}
 	w := found[0]
 	if w.purchase != uuid.Nil {
-		told, err := s.counter(ctx, c.p, w.purchase, nil, kobo, "", func(tx pgx.Tx, x stock.Purchase) error {
+		told, err := s.counter(ctx, c.p, w.purchase, nil, kobo, "", "", func(tx pgx.Tx, x stock.Purchase) error {
 			return waAudit(ctx, tx, c.ch.Name(), c.p, "purchase.counter", x.Reference, map[string]any{"purchase_id": x.ID})
 		})
 		if err != nil {

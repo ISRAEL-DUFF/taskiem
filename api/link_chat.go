@@ -1020,9 +1020,14 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 			return nil
 		})
 	}
+	version := ""
+	if t.Event == "change" {
+		version = t.ChangeVersion
+	}
 	return s.postCards(ctx, t.Link,
 		cardSide{tenant: seller, mine: seller == t.FromTenant, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal}},
-		cardSide{tenant: buyer, mine: buyer == t.FromTenant, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal}})
+		cardSide{tenant: buyer, mine: buyer == t.FromTenant, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal,
+			ChangeVersion: version}})
 }
 
 // billCards writes a bill's event into both sides' conversations: the

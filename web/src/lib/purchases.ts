@@ -110,6 +110,9 @@ export interface Purchase {
     | null;
   seller_note?: string;
   change?: PurchaseLine[];
+  /** The supplier's change as shown: sent back with accept-change and
+   * counter, so a newer change is never taken unseen. */
+  change_version?: string;
   /** Sent at our own prices (an offer), and its history (phase 7). */
   offer?: boolean;
   deal_history?: DealStep[] | null;

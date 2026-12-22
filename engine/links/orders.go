@@ -2,6 +2,8 @@ package links
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -373,7 +375,10 @@ type Order struct {
 	OrderStatus string      `json:"order_status"`
 	Fulfilment  string      `json:"fulfilment,omitempty"`
 	Change      []OrderLine `json:"change,omitempty"`
-	SellerNote  string      `json:"seller_note,omitempty"`
+	// ChangeVersion names the change (ChangeVersion): what the buyer says
+	// it saw when it takes or counters it.
+	ChangeVersion string `json:"change_version,omitempty"`
+	SellerNote    string `json:"seller_note,omitempty"`
 	// ChangeBy is who made the change: a person at the seller, or
 	// Taskiem itself ("system:link-orders", the order at our prices).
 	ChangeBy string `json:"-"`
@@ -438,6 +443,9 @@ type Told struct {
 	// acted: the conversation both sides' cards go in (L3).
 	Link       uuid.UUID
 	FromTenant uuid.UUID
+	// ChangeVersion names the seller's change a "change" tells of: the
+	// buttons that take it carry it.
+	ChangeVersion string
 }
 
 const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.buyer_name, o.purchase_reference, o.lines, s.total_kobo, o.note,
@@ -490,6 +498,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 			}
 		}
 	}
+	o.ChangeVersion = ChangeVersion(o.Change)
 	return o, nil
 }
 
@@ -755,15 +764,18 @@ type changeLine struct {
 }
 
 type purchase struct {
-	ID            uuid.UUID
-	Reference     string
-	Link          *uuid.UUID
-	Lines         []purchaseLine
-	Total         int64
-	Note          string
-	Status        string
-	SellerStatus  string
-	Change        []changeLine
+	ID           uuid.UUID
+	Reference    string
+	Link         *uuid.UUID
+	Lines        []purchaseLine
+	Total        int64
+	Note         string
+	Status       string
+	SellerStatus string
+	Change       []changeLine
+	// ChangeVersion names the change as the seller's side made it
+	// (ChangeVersion), mirrored with it.
+	ChangeVersion string
 	DeliveredAt   *time.Time
 	CancelAskedAt *time.Time
 	ShortAt       *time.Time
@@ -795,8 +807,8 @@ func purchaseTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (purchase, error) 
 	var p purchase
 	var change, short []byte
 	err := tx.QueryRow(ctx, `SELECT id, reference, link_id, total_kobo, note, status, COALESCE(seller_status, ''), change, delivered_at, cancel_asked_at,
-		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by, approved_kobo FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
-		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy, &p.Approved)
+		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by, approved_kobo, COALESCE(change_version, '') FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
+		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy, &p.Approved, &p.ChangeVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, fmt.Errorf("%w: no such purchase order", ErrNotFound)
 	}
@@ -1239,6 +1251,50 @@ func asked(l OrderLine) int64 {
 	return l.ShownKobo
 }
 
+// ChangeVersion names a seller's change by its lines: each line's place,
+// the seller's item and unit, the quantity and the price. Two changes of
+// the same lines are the same change; any other is another. It goes to
+// the buyer with the change (MirrorOrderTx), and the buyer's side says
+// which one its person saw when it takes or counters it (sameChange).
+// "" is no change.
+func ChangeVersion(change []OrderLine) string {
+	if len(change) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	for i, l := range change {
+		fmt.Fprintf(h, "%d|%q|%q|%q|%d|%d\n", i, l.ItemID, l.Item, l.Unit, l.Quantity, l.PriceKobo)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12])
+}
+
+// sameChange reports whether the seller's change on its order is the one
+// the buyer's side holds and its person saw: the version the person saw
+// (seen; "" where the client sent none) is the version on the buyer's
+// copy, that is the seller's change now, and each line of the copy is the
+// seller's line, quantity for quantity and price for price. The seller's
+// side is read in the same transaction, so what is weighed and applied
+// on the buyer's side is what is applied on the seller's.
+func sameChange(o Order, p purchase, seen string) bool {
+	if o.Change == nil || len(o.Change) != len(p.Change) {
+		return false
+	}
+	now := ChangeVersion(o.Change)
+	if seen != "" && seen != now {
+		return false
+	}
+	// A copy mirrored before versions were kept has none: its lines decide.
+	if p.ChangeVersion != "" && p.ChangeVersion != now {
+		return false
+	}
+	for i, l := range o.Change {
+		if l.Quantity != p.Change[i].Quantity || l.PriceKobo != p.Change[i].CostKobo {
+			return false
+		}
+	}
+	return true
+}
+
 // putChange writes the seller's change on an order: lines, by the
 // order's own lines' positions, each a quantity and a price. The order
 // is changed, for the buyer to take within OfferFor.
@@ -1519,7 +1575,9 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		total += l.Quantity * l.CostKobo
 	}
 	var change []byte
+	version := ""
 	if now == OrderChanged && len(o.Change) == len(p.Lines) {
+		version = o.ChangeVersion
 		pl := make([]changeLine, len(p.Lines))
 		for i, l := range p.Lines {
 			pl[i] = changeLine{ItemID: l.ItemID, Item: l.Item, Unit: l.Unit, Quantity: o.Change[i].Quantity, CostKobo: o.Change[i].PriceKobo}
@@ -1530,7 +1588,10 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		return nil, err
 	}
 	counter := ""
-	if now == OrderChanged && was != OrderChanged {
+	// A change, and each change after it: the buyer is told of the one
+	// that now stands, never left reading an older one.
+	another := now == OrderChanged && (was != OrderChanged || version != p.ChangeVersion)
+	if another {
 		counter = changeWords(o.Lines, o.Change, o.SellerNote)
 	}
 	status := p.Status
@@ -1551,10 +1612,10 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		short_agreed_at = $10,
 		counter = CASE WHEN $11 <> '' THEN $11 ELSE counter END, counter_at = CASE WHEN $11 <> '' THEN now() ELSE counter_at END,
 		invoiced_at = CASE WHEN $12 THEN COALESCE(invoiced_at, now()) ELSE invoiced_at END,
-		deal_history = $13, deal_until = $14,
+		deal_history = $13, deal_until = $14, change_version = NULLIF($15, ''),
 		updated_at = now() WHERE id = $1`,
 		p.ID, now, o.SellerNote, change, accepted, total, status, now == OrderDelivered, keepAsk, o.ShortAgreedAt, counter, o.InvoiceID != nil,
-		dealJSON(o.DealHistory), o.DealUntil); err != nil {
+		dealJSON(o.DealHistory), o.DealUntil, version); err != nil {
 		return nil, err
 	}
 	// The seller agreed the buyer's count of a short delivery: what the
@@ -1608,6 +1669,8 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 				event = StepCancel
 			}
 		}
+	case another:
+		event = StepChange
 	case p.CancelAskedAt != nil && !keepAsk && live(now):
 		event = StepKeep
 	case o.ShortAgreedAt != nil && p.ShortAgreedAt == nil:
@@ -1616,7 +1679,8 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 	if event == "" {
 		return nil, nil
 	}
-	return &Told{Tenant: buyer, Event: event, Reference: o.Reference, From: name, Order: o.ID, Purchase: p.ID, Link: o.LinkID, FromTenant: seller}, nil
+	return &Told{Tenant: buyer, Event: event, Reference: o.Reference, From: name, Order: o.ID, Purchase: p.ID, Link: o.LinkID, FromTenant: seller,
+		ChangeVersion: version}, nil
 }
 
 // checkChange checks the lines a seller proposes: one per line of the
@@ -1764,7 +1828,7 @@ func CancelOrderTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor
 	switch p.SellerStatus {
 	case "", OrderReceived, OrderChanged, OrderProposed:
 		if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'cancelled', cancelled_at = now(), seller_status = CASE WHEN seller_status IS NULL THEN NULL ELSE 'cancelled' END,
-			change = NULL, updated_at = now() WHERE id = $1`, id); err != nil {
+			change = NULL, change_version = NULL, updated_at = now() WHERE id = $1`, id); err != nil {
 			return "", nil, err
 		}
 		if err := Undue(ctx, tx, buyer, "order", id); err != nil {
@@ -1817,8 +1881,16 @@ func CancelOrderTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET change = NULL, updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
 			return "", nil, err
 		}
-	} else if _, err := tx.Exec(ctx, `UPDATE link_orders SET cancel_asked_at = now(), updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
-		return "", nil, err
+	} else {
+		// Asked of an order the buyer's copy says is accepted and on its
+		// way: the seller's own order says so too, or nothing is asked (it
+		// was delivered, or ended, a moment ago).
+		if !live(o.Status) {
+			return "", nil, fmt.Errorf("%w: %s is %s with %s now; look again", ErrState, p.Reference, o.Status, name)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE link_orders SET cancel_asked_at = now(), updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
+			return "", nil, err
+		}
 	}
 	event := map[string]string{CancelDone: "cancelled_by_buyer", CancelAsked: "cancel_asked"}[how]
 	return how, &Told{Tenant: seller, Event: event, Reference: p.Reference, From: name, Order: o.ID, Purchase: p.ID, Link: *p.Link, FromTenant: buyer}, nil
@@ -1832,13 +1904,22 @@ func CancelOrderTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor
 // table is the seller's catalogue table as read for this accept, for a
 // change Taskiem made at the catalogue's prices (Ask.Table): nil the
 // first time, and the refusal names what to read.
-func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor, table *TablePrices) (*Told, error) {
+//
+// seen is the version of the change the person saw (ChangeVersion), as
+// the client sent it; "" where it sent none, and the version on the
+// buyer's own copy stands for it. Either way the change is taken only
+// when it is the seller's change now, line for line (sameChange): one the
+// seller made since, not yet mirrored, is never taken unseen.
+func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor, table *TablePrices, seen string) (*Told, error) {
 	p, err := purchaseTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
 	if p.Link == nil || p.SellerStatus != OrderChanged || p.Change == nil {
 		return nil, fmt.Errorf("%w: %s has no change to accept", ErrState, p.Reference)
+	}
+	if seen != "" && seen != p.ChangeVersion {
+		return nil, fmt.Errorf("%w: their answer on %s changed; look again", ErrState, p.Reference)
 	}
 	if p.Status != "sent" && p.Status != "confirmed" {
 		return nil, fmt.Errorf("%w: %s is %s", ErrState, p.Reference, p.Status)
@@ -1869,7 +1950,7 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2, status = 'confirmed', confirmed_at = now(), confirmed_how = 'supplier',
-		seller_status = 'accepted', change = NULL, updated_at = now() WHERE id = $1`, id, total); err != nil {
+		seller_status = 'accepted', change = NULL, change_version = NULL, updated_at = now() WHERE id = $1`, id, total); err != nil {
 		return nil, err
 	}
 	if err := stockAuditTx(ctx, tx, buyer, "purchase.change_accepted", p.Reference, id, by); err != nil {
@@ -1895,8 +1976,8 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	if err != nil {
 		return nil, err
 	}
-	if o.Status != OrderChanged || o.Change == nil {
-		return nil, fmt.Errorf("%w: %s changed its answer; look again", ErrState, o.BuyerName)
+	if o.Status != OrderChanged || !sameChange(o, p, seen) {
+		return nil, fmt.Errorf("%w: their answer on %s changed; look again", ErrState, p.Reference)
 	}
 	// No person at the seller is here: the change is taken only while
 	// the seller's side still stands by it (gate.go).
@@ -2724,6 +2805,17 @@ func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.U
 	}
 	if o.Status != OrderProposed {
 		return nil, fmt.Errorf("%w: %s withdrew it", ErrState, o.BuyerName)
+	}
+	// What is confirmed, and weighed against the limit above, is the
+	// buyer's copy of the draft: it is the seller's draft now, line for
+	// line, or nothing is confirmed.
+	if len(o.Lines) != len(p.Lines) {
+		return nil, fmt.Errorf("%w: the order %s drafted changed; look again", ErrState, o.BuyerName)
+	}
+	for i, l := range o.Lines {
+		if l.Quantity != p.Lines[i].Quantity || l.PriceKobo != p.Lines[i].CostKobo {
+			return nil, fmt.Errorf("%w: the order %s drafted changed; look again", ErrState, o.BuyerName)
+		}
 	}
 	// The seller's draft is its standing offer: taken with no person
 	// there while the link is active and the buyer within its credit.

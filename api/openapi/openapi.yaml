@@ -22379,7 +22379,7 @@ paths:
       tags:
       - Stock
       summary: Accept a linked supplier's change
-      description: The order takes the supplier's quantities and prices, and is accepted on both sides. 409 when there is no change to accept, when the supplier's side no longer stands by a change Taskiem made for it, and when the change takes the order above the business's purchase limit and above what it came to when it was sent, and the caller drafted the order or is not a person (a second person takes it).
+      description: The order takes the supplier's quantities and prices, and is accepted on both sides. Send change_version, the change the person saw; with none, the change on the order as it is kept here is taken. 409 when there is no change to accept, when the supplier's change is no longer that one, line for line (it answered again; read the order and look again), when the supplier's side no longer stands by a change Taskiem made for it, and when the change takes the order above the business's purchase limit and above what it came to when it was sent, and the caller drafted the order or is not a person (a second person takes it).
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -22394,6 +22394,17 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                change_version:
+                  type: string
+                  description: The change_version of the purchase order as the person saw it
       responses:
         '200':
           description: The order
@@ -22413,7 +22424,7 @@ paths:
       tags:
       - Stock
       summary: Answer a linked supplier's price with our own
-      description: A deal (chat tools phase 7). The supplier's change (its quantities and prices) is answered with our prices, one per line in order, or a total spread over the lines in proportion; it goes back to the supplier as an offer, which lapses in 48 hours. 409 when there is no change of theirs to answer.
+      description: A deal (chat tools phase 7). The supplier's change (its quantities and prices) is answered with our prices, one per line in order, or a total spread over the lines in proportion; it goes back to the supplier as an offer, which lapses in 48 hours. 409 when there is no change of theirs to answer, and when their change is no longer the one on the order as it is kept here, line for line (they answered again; read the order and look again).
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -22448,6 +22459,9 @@ paths:
                   description: A total for the whole order instead, spread over the lines
                 note:
                   type: string
+                change_version:
+                  type: string
+                  description: The change_version of the purchase order as the person saw it; 409 when the supplier's answer is no longer that one
                   maxLength: 500
       responses:
         '200':
@@ -63299,6 +63313,9 @@ components:
         seller_note:
           type: string
           description: The linked supplier's word on it
+        change_version:
+          type: string
+          description: The name of the linked supplier's change as its side made it. Send it back with accept-change or counter, so the change taken or answered is the one the person saw; a newer change has another. Absent when there is no change
         change:
           type: array
           description: The lines the linked supplier proposes instead, one per line in order (quantity 0 cannot be supplied)
@@ -64188,6 +64205,9 @@ components:
         was_kobo:
           type: integer
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
+        change_version:
+          type: string
+          description: On our purchase order's change card, the name of the supplier's change the card shows; send it with accept-change or counter
         note:
           type: string
         deal:
@@ -68979,6 +68999,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TradeOrderLine'
+        change_version:
+          type: string
+          description: The name of our change by its lines; the buyer says which change it saw when it takes or answers it, and a newer one is never taken in its place. Absent when there is no change
         seller_note:
           type: string
         cancel_asked_at:

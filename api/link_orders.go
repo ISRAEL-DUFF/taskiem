@@ -670,8 +670,21 @@ func (s *Server) acceptPurchaseChange(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// The change the person saw, by its version (the purchase order's
+	// change_version): another since is not taken. A client that sends no
+	// body takes the one on the order as it is kept here, which must still
+	// be the supplier's.
+	var in struct {
+		ChangeVersion string `json:"change_version"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &in); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	p := principalFrom(r.Context())
-	told, err := s.acceptChange(r.Context(), p.TenantID, id, actorOf(p), func(tx pgx.Tx) error {
+	told, err := s.acceptChange(r.Context(), p.TenantID, id, actorOf(p), in.ChangeVersion, func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(r.Context(), tx, p.TenantID, id, true)
 		if err != nil {
 			return err
@@ -693,7 +706,7 @@ func (s *Server) acceptPurchaseChange(w http.ResponseWriter, r *http.Request) {
 // (links.UnattendedTx). A change Taskiem made itself that no longer
 // does is withdrawn: the order waits for a person at the seller, its
 // buyer's order says why, and the refusal is answered.
-func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links.Actor, audit func(tx pgx.Tx) error) (*links.Told, error) {
+func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links.Actor, seen string, audit func(tx pgx.Tx) error) (*links.Told, error) {
 	var told *links.Told
 	err := s.onceFresh(ctx, func(table *links.TablePrices) error {
 		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
@@ -703,7 +716,7 @@ func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links
 				}
 			}
 			var err error
-			told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by, table)
+			told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by, table, seen)
 			return err
 		})
 	})
@@ -1298,7 +1311,13 @@ func orderButtons(l lang.Tag, t links.Told) []whatsapp.Button {
 	case "change":
 		// The seller's price (a counter, phase 7): accepted with a tap, or
 		// answered with "counter 750k".
-		return []whatsapp.Button{{ID: orderPrefix + "accept_change:" + t.Purchase.String(), Title: tr(l, "order.link.button_accept_change")}}
+		// The button takes the change it was sent with, by its version: a
+		// tap on an older message takes no newer change unseen.
+		id := orderPrefix + "accept_change:" + t.Purchase.String()
+		if t.ChangeVersion != "" {
+			id += ":" + t.ChangeVersion
+		}
+		return []whatsapp.Button{{ID: id, Title: tr(l, "order.link.button_accept_change")}}
 	case "delivered":
 		return []whatsapp.Button{{ID: orderPrefix + "all_came:" + t.Purchase.String(), Title: tr(l, "order.link.button_all_came")}}
 	}
@@ -1310,6 +1329,7 @@ func orderButtons(l lang.Tag, t links.Told) []whatsapp.Button {
 // for whichever of the person's businesses holds it.
 func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error {
 	step, idText, _ := strings.Cut(strings.TrimPrefix(reply, orderPrefix), ":")
+	idText, seen, _ := strings.Cut(idText, ":")
 	id, err := uuid.Parse(idText)
 	if err != nil || !slices.Contains([]string{links.StepAccept, links.StepDecline, "all_came", "accept_change"}, step) {
 		return c.say(ctx, s, c.t("order.link.gone"))
@@ -1345,7 +1365,7 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 		var told *links.Told
 		switch step {
 		case "accept_change":
-			told, err = s.acceptChange(ctx, t.ID, id, actorOf(p), func(tx pgx.Tx) error {
+			told, err = s.acceptChange(ctx, t.ID, id, actorOf(p), seen, func(tx pgx.Tx) error {
 				return waAudit(ctx, tx, c.ch.Name(), p, "purchase.accept_change", ref, map[string]any{"purchase_id": id})
 			})
 		case "all_came":

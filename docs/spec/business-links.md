@@ -194,6 +194,14 @@ Taskiem itself accepts only at the price the buyer proposed. When every check ho
 
 **When a link ends or is blocked**, its orders stay as they are (§5.2). Those held over a credit limit come off the hourly credit work, and none is accepted by itself again: a person at the seller decides. The buyer's accept of a change is refused. The buyer is told once, in the conversation, when the link ends, which orders were still open (`links.TellEndedTx`); nothing crosses a blocked link.
 
+### 7.2 Amended 22 December 2026: each side acts on what the other has now
+
+The two sides each keep their own copy of an order, and the copies differ for a moment while a step is on its way. A step one side takes on its copy is refused where the other side's own record is no longer what the copy says.
+
+**The change a buyer takes is the one it saw.** Every change the seller's side makes has a version: a digest of its lines, each line's place, item, unit, quantity and price (`links.ChangeVersion`). It goes to the buyer with the change (`purchase_orders.change_version`, and `change_version` on the purchase order, on the seller's order and on the buyer's change card in the conversation). `accept-change` and `counter` carry the version the person saw; a client that sends none takes the one on the buyer's order as it is kept. The seller's side, read in the same transaction, takes the step only when that version is its change now and each line of the buyer's copy is its line, quantity for quantity and price for price (`links.sameChange`); otherwise it is refused, 409, "their answer changed; look again", and nothing moves on either side. So what is weighed against the buyer's purchase limit is exactly what is applied on both sides. A second change made while the first is still waiting is told to the buyer as a change is, and the chat button of the first takes nothing.
+
+**The same holds for the other steps across the door.** The buyer's Confirm of an order the seller drafted is refused where the seller's draft is not the buyer's copy, line for line. A cancel asked of an accepted order is refused where the seller's order is no longer on its way (delivered, or ended). The seller's accept of a buyer's offer or counter, and its agreement to a short count, read the seller's own order, which the buyer's step wrote in the buyer's own transaction; the buyer's order to a linked supplier is not edited after it is sent, so there is no later copy to differ.
+
 ## 8. L3: the conversation on the web, and disputes
 
 - **The web channel.** The Chat page (§5.5) is a channel on `converse`: a conversation list, the message stream, the composer with mentions, document cards with their buttons, photos, files and voice notes, read marks, search, mute and archive, and the Taskiem conversation. Messages between linked businesses are mirrors written through the definer, so both sides keep the whole history under their own tenancy.

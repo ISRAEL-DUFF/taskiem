@@ -151,8 +151,8 @@ function CardActions({
   const act = useAction();
   const { confirm, node: confirmNode } = useConfirm();
   const id = encodeURIComponent(card.id ?? card.reference);
-  const go = (path: string, done: string) =>
-    void act.run(async () => (await post(path), onDone()), done);
+  const go = (path: string, done: string, body?: object) =>
+    void act.run(async () => (await post(path, body), onDone()), done);
   const who = <span className="sr-only"> {card.reference}</span>;
   let buttons: ReactNode = null;
   switch (`${card.doc}:${card.event}`) {
@@ -303,7 +303,9 @@ function CardActions({
             className="small primary"
             disabled={act.busy}
             onClick={() =>
-              go(`/v1/stock/purchases/${id}/accept-change`, "Change accepted")
+              go(`/v1/stock/purchases/${id}/accept-change`, "Change accepted", {
+                change_version: card.change_version,
+              })
             }
           >
             Accept the change{who}

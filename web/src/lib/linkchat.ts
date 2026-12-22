@@ -20,6 +20,9 @@ export interface DocCard {
   amount_kobo?: number;
   /** A deal: what it comes to at the seller's own prices. */
   was_kobo?: number;
+  /** A purchase order's change card: the change it shows, sent back
+   * with accept-change and counter. */
+  change_version?: string;
   /** A deal as it stood when the card was posted: steps, newest last. */
   deal?: DealCard;
   note?: string;
