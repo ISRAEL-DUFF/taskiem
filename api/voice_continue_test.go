@@ -90,3 +90,15 @@ func TestVoiceAsksWhatTheChatAsks(t *testing.T) {
 		}
 	}
 }
+
+// Review of VC0: an answer presses only a button its question offered.
+func TestVoiceChatAnswerOnlyOffered(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vc0b.test")
+	v := g.say(t, g.owner, "we counted 18 bags of rice")
+	if v["ask"] != "chat" {
+		t.Fatalf("asked: %v", v)
+	}
+	for _, bad := range []string{"r:act:pay.person", "r:yes", "r:anything"} {
+		g.owner.must(400, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": bad})
+	}
+}

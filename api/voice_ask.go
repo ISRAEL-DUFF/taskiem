@@ -605,6 +605,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	var j voiceJob
 	var ask string
+	var offered []VoiceChoice
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting"); err != nil {
@@ -613,6 +614,12 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(r.Context(), `SELECT coalesce(ask, '') FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&ask); err != nil {
 			return err
 		}
+		// The taps the question offered: a tap answers only with one of them.
+		said, err := s.voiceSaidTx(r.Context(), tx, p.TenantID, id)
+		if err != nil {
+			return err
+		}
+		offered = said.Choices
 		if heard == nil {
 			return nil
 		}
@@ -650,7 +657,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Words = words
 	}
-	if in.Value == voiceContinue && j.words != "" {
+	if in.Value == voiceContinue && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceContinue }) {
 		// Option B (VC0): what was said goes on in the person's chat with
 		// Taskiem.
 		s.voiceContinueChat(w, r, j)
@@ -660,6 +667,11 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		// The chat's question (VC0): a tap is its button or menu number,
 		// words its reply, pressed or typed after the words are said again.
 		reply := in.Value
+		if reply != "" && !slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == reply }) {
+			// Only a button the question offered is pressed (review of VC0).
+			s.fail(w, r, fmt.Errorf("%w: tap one of the choices, or type your answer", errBadRequest))
+			return
+		}
 		if reply == "" {
 			reply = "t:" + strings.TrimSpace(in.Words)
 		}
