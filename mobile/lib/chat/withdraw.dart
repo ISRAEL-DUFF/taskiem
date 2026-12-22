@@ -430,14 +430,9 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
           child: TkLines([
-            ('Amount', amount),
             ('Arrives', 'In minutes, once approved'),
-            ('Approved by', two ? 'Two owners' : 'An owner'),
+            ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
           ]),
-        ),
-        Text(
-          two ? 'Over ${naira(r.twoApproversAboveKobo)}, so two owners approve it. It goes as soon as they do.' : 'An owner approves it; it goes as soon as they do.',
-          style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
         ),
         if (_error != null)
           Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),

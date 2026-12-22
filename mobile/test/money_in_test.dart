@@ -374,7 +374,7 @@ void main() {
     expect(s.sent, isNotEmpty);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: InvoiceMatchPage(auth: auth)));
     await settle(t);
-    await t.tap(find.text('Split across the customer’s invoices'));
+    await t.tap(find.text('Split it'));
     await settle(t);
     expect(find.text('₦10,000 not counted towards these invoices.'), findsOneWidget);
     await tapRow(t, 'The rest is not for an invoice (₦10,000)');
@@ -429,7 +429,7 @@ void main() {
     expect(s.sent, isNotEmpty);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: InvoiceMatchPage(auth: auth)));
     await settle(t);
-    await t.tap(find.text('Match to another invoice').last);
+    await t.tap(find.text('Another invoice').last);
     await settle(t);
     await t.ensureVisible(find.textContaining('Split by hand across several…'));
     await t.tap(find.textContaining('Split by hand across several…'));

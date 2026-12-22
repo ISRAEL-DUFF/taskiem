@@ -144,6 +144,18 @@ and agreed, calm still:
   the rest), then Go to, In this period, Spending, By channel, Settings.
   Nothing it showed before is gone.
 
+**The review, Money (22 December 2026).** Kept as agreed above, with
+less around it: one transaction's panel has no "What" (its head says it)
+and no "Heard" line, its account "Into" (money out "Paid from"); a
+transaction row's line is when, what it was and where (`txLine`), its
+reference and what it paid kept for a screen reader and the page;
+Filters a chip beside All / Money in / Money out; a withdrawal's confirm
+says the amount once, two owners' limit in "Approved by". To match: each
+payment once, what it may be for in a soft box ("May be for INV-0001 ·
+same amount · strong", Match and Not this one), then Split it, Another
+invoice and Not for an invoice as green words, never rows repeated under
+every payment, and no sentence under each heading.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on

@@ -102,7 +102,11 @@ class _FiltersSheetState extends State<_FiltersSheet> {
 /// is given (it puts back everything: the words and the area too where the
 /// page has them). Drawn in the app's own look wherever it is.
 class TkFilterBar extends StatelessWidget {
-  const TkFilterBar({super.key, required this.chosen, required this.onOpen, required this.onRemove, this.onClear, this.padding = EdgeInsets.zero, this.allWords = 'all categories'});
+  const TkFilterBar({super.key, required this.chosen, required this.onOpen, required this.onRemove, this.onClear, this.padding = EdgeInsets.zero, this.allWords = 'all categories', this.button = true});
+
+  /// False where the page draws its Filters chip itself, beside its other
+  /// chips (Transactions): the bar is then Clear and the filters on.
+  final bool button;
 
   /// What "Filters" is said as when none is on ("Filters: all categories").
   final String allWords;
@@ -123,9 +127,9 @@ class TkFilterBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            if (button || onClear != null) Row(
               children: [
-                TkSmallButton(label: 'Filters', icon: 'b-filter', badge: n, raised: true, semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on', onPressed: onOpen),
+                if (button) TkSmallButton(label: 'Filters', icon: 'b-filter', badge: n, raised: true, semantics: n == 0 ? 'Filters: $allWords' : 'Filters, $n on', onPressed: onOpen),
                 const Spacer(),
                 if (onClear != null)
                   Semantics(

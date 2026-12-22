@@ -190,7 +190,7 @@ void main() {
 
   testWidgets('To match: a suggestion matched, then said', (t) async {
     final sent = await open(t, (c) => InvoiceMatchPage(auth: c.auth));
-    expect(find.text('Strong'), findsOneWidget);
+    expect(find.textContaining('strong'), findsOneWidget, reason: 'how sure, in the line of its box');
     expect(find.text('Paystack (main)'), findsNothing, reason: 'it is in a line with its word');
     expect(find.textContaining('Paystack (main)'), findsOneWidget);
     await looks(t, 'invoice-match');
@@ -206,7 +206,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/money/suggestions/S1/reject {}');
     expect(find.text('INV-0001 will not be suggested for this payment again.'), findsOneWidget);
-    await t.tap(find.text('Match to another invoice or order'));
+    await t.tap(find.text('Another invoice or order'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Match to this one'));
     await t.pump();
@@ -233,7 +233,7 @@ void main() {
         'credit_kobo': 0,
       },
     );
-    await t.tap(find.text('Match to another invoice or order'));
+    await t.tap(find.text('Another invoice or order'));
     await t.pumpAndSettle();
     await t.ensureVisible(find.textContaining('Split by hand across several…'));
     await t.tap(find.textContaining('Split by hand across several…'));
@@ -269,7 +269,7 @@ void main() {
         ),
       ],
     );
-    await t.tap(find.text('Split across the customer’s invoices'));
+    await t.tap(find.text('Split it'));
     await t.pumpAndSettle();
     expect(find.textContaining('The payment is more than is due on INV-0001.'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^INV-0002 \(')), matching: find.byType(EditableText)), '8000');

@@ -267,6 +267,21 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
   return parts.toSet().join(' · ');
 }
 
+/// A row's one grey line, short enough to show whole on a phone: when,
+/// what it was (or its kind), and where, the account's own name in
+/// brackets left to the transaction's page. Its reference and what it
+/// paid stay in [txSub], which a screen reader hears, and on the page.
+String txLine(Movement m, DateTime now) {
+  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final where = whereWords(m.channel).replaceAll(RegExp(r' \(.*\)$'), '');
+  final parts = <String>[
+    txStamp(m.when, now),
+    if ((m.whatItWas ?? '').isNotEmpty) m.whatItWas!.replaceAll("'", '’') else if (title != kindWords(m.kind)) kindWords(m.kind),
+    where,
+  ].where((s) => s.isNotEmpty);
+  return parts.toSet().join(' · ');
+}
+
 /// The money's status, as a bank says it, and its pill's tone.
 ({String word, CardTone tone}) txMoneyStatus(String status) => switch (status) {
   'failed' => (word: 'Failed', tone: CardTone.danger),
@@ -381,7 +396,7 @@ Widget txRow(BuildContext context, Movement m, {required DateTime now, required 
   return TkMoneyRow(
     key: ValueKey('tx ${m.movement ?? m.id}'),
     title: title,
-    sub: sub,
+    sub: txLine(m, now),
     into: into,
     green: settled,
     amount: amount,
@@ -578,14 +593,24 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
             children: [
               TkSearchBox(controller: _q, hint: 'Name, reference or amount', label: 'Search transactions', margin: const EdgeInsets.only(bottom: 4)),
               // As a bank app's list: all, money in, money out, a press away.
-              TkChips<String>(
-                label: 'Show',
-                padding: const EdgeInsets.only(top: 6, bottom: 6),
-                chips: [for (final (v, w) in txDirections) (v, w)],
-                on: _f.direction,
-                onPick: (v) => _set(_f.copy(direction: v)),
+              // All, Money in, Money out, and Filters beside them.
+              Row(
+                children: [
+                  Expanded(
+                    child: TkChips<String>(
+                      label: 'Show',
+                      padding: const EdgeInsets.only(top: 6, bottom: 6),
+                      chips: [for (final (v, w) in txDirections) (v, w)],
+                      on: _f.direction,
+                      onPick: (v) => _set(_f.copy(direction: v)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TkSmallButton(label: 'Filters', icon: 'b-filter', badge: chips.length, semantics: chips.isEmpty ? 'Filters: all transactions' : 'Filters, ${chips.length} on', onPressed: _filters),
+                ],
               ),
               TkFilterBar(
+                button: false,
                 chosen: chips,
                 allWords: 'all transactions',
                 onOpen: _filters,
@@ -1020,17 +1045,15 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
             children: [
               TkLines([
                 if (ref.isNotEmpty) ('Reference', ref),
-                ('What', kindWords(d.kind)),
                 if (who.isNotEmpty) (out ? 'To' : 'From', [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · ')),
                 ('Fee', (d.feeKobo ?? 0) > 0 ? naira(d.feeKobo!) : 'None'),
-                ('Account', where.isEmpty ? '—' : where),
-                if (match != null && d.status == 'settled' && !widget.auth.isYou) ('Matched', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
+                (out ? 'Paid from' : 'Into', where.isEmpty ? '—' : where),
+                if (match != null && d.status == 'settled' && !widget.auth.isYou) ('Matched to', match.word == 'Matched' ? (d.towards ?? 'Yes') : match.word),
                 if ((d.description ?? '').isNotEmpty && d.description != title) ('Description', d.description!),
                 if ((d.category ?? '').isNotEmpty) ('Label', d.category!),
                 if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
                 if (d.direction == 'in' && (d.currency ?? '').isEmpty && (d.leftKobo ?? 0) > 0) ('Not counted yet', naira(d.leftKobo!)),
                 if ((d.currency ?? '').isNotEmpty) ('Currency', '${d.currency}: not in your naira totals'),
-                ('Heard', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
               ]),
             ],
           ),

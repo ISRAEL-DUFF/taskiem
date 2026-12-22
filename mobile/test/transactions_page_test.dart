@@ -330,7 +330,7 @@ void main() {
     expect(find.text('₦375'), findsOneWidget);
     expect(find.text('Invoice INV-0104'), findsOneWidget);
     expect(find.text('What happened'), findsOneWidget);
-    expect(find.textContaining('Told by the payments account'), findsOneWidget);
+    expect(find.textContaining('Told by the payments account'), findsNothing, reason: 'how Taskiem heard of it is not shown (the review, 22 December 2026)');
     await looks(t, 'transaction');
     await snap(t, 'transaction');
     await t.tap(find.text('Copy reference'));
