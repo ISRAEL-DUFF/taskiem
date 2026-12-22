@@ -104,7 +104,7 @@ func (s *Server) failTables(w http.ResponseWriter, r *http.Request, err error) {
 		case xe.Status == http.StatusConflict:
 			code(http.StatusConflict, "xenibase_conflict", "Xenibase: "+xe.Message)
 		default:
-			s.Logger.Warn("data tables: Xenibase refused a call", "path", r.URL.Path, "call", xe.Call, "status", xe.Status, "code", xe.Code)
+			s.Logger.Warn("data tables: Xenibase refused a call", "route", loggedRoute(r), "call", xe.Call, "status", xe.Status, "code", xe.Code)
 			to := ""
 			if xe.Call != "" {
 				to = " to " + xe.Call
@@ -133,7 +133,7 @@ func (s *Server) failTables(w http.ResponseWriter, r *http.Request, err error) {
 			w.Header().Set("Retry-After", strconv.Itoa(int(ra.Round(time.Second).Seconds())))
 			code(http.StatusServiceUnavailable, "xenibase_unavailable", msg)
 		default:
-			s.Logger.Warn("data tables: the data API refused a call", "path", r.URL.Path, "status", pe.Status, "code", pe.Code, "class", pe.Class)
+			s.Logger.Warn("data tables: the data API refused a call", "route", loggedRoute(r), "status", pe.Status, "code", pe.Code, "class", pe.Class)
 			code(http.StatusBadGateway, "xenibase_error", msg)
 		}
 	case errors.Is(err, egress.ErrDenied):

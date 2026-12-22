@@ -1184,7 +1184,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 		defer func() {
 			if v := recover(); v != nil {
 				ref := errorRef()
-				s.Logger.Error("panic in handler", "path", loggedPath(r.URL.Path), "panic", v, "reference", ref)
+				s.Logger.Error("panic in handler", "route", loggedRoute(r), "panic", v, "reference", ref)
 				writeInternal(w, ref)
 			}
 		}()
@@ -1270,7 +1270,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "capability"})
 	default:
 		ref := errorRef()
-		s.Logger.Error("request failed", "path", loggedPath(r.URL.Path), "err", err, "reference", ref)
+		s.Logger.Error("request failed", "route", loggedRoute(r), "err", err, "reference", ref)
 		writeInternal(w, ref)
 	}
 }

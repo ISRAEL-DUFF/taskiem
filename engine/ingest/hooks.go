@@ -176,7 +176,13 @@ func replyErr(w http.ResponseWriter, status int, msg string) {
 
 // errUnavailable asks the provider to retry: the delivery was not recorded.
 func (h *Handler) unavailable(w http.ResponseWriter, r *http.Request, err error) {
-	h.Logger.Error("ingest failed", "path", r.URL.Path, "err", err)
+	// By route, never by path: a path may hold a token that is the
+	// address's only key (a path secret, a callback, a test address).
+	route := "unmatched"
+	if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
+		route = rc.RoutePattern()
+	}
+	h.Logger.Error("ingest failed", "route", route, "tenant", chi.URLParam(r, "tenant"), "err", err)
 	w.Header().Set("Retry-After", "5")
 	replyErr(w, http.StatusServiceUnavailable, "not recorded; retry")
 }

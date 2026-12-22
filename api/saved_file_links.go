@@ -178,19 +178,15 @@ func (s *Server) linkFailed(w http.ResponseWriter, err error) {
 	writeInternal(w, ref)
 }
 
-// loggedPath is a request's path as logs keep it: a saved file link's
-// token left out.
-func loggedPath(p string) string {
-	if rest, ok := strings.CutPrefix(p, "/v1/saved-files/"); ok && rest != "" {
-		return "/v1/saved-files/•"
+// loggedRoute is a request as logs keep it: its route's pattern
+// ("/v1/connect/{token}"), never its path, whose ids are personal and
+// whose link tokens, codes and keys open what they name. A request no
+// route matched is "unmatched".
+func loggedRoute(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		if p := rc.RoutePattern(); p != "" {
+			return p
+		}
 	}
-	// A payment's receipt link (payments_receipt.go): its token never logged.
-	if rest, ok := strings.CutPrefix(p, "/v1/pay-receipts/"); ok && rest != "" {
-		return "/v1/pay-receipts/•"
-	}
-	// A sale's receipt link (stock_sale_card.go): the same.
-	if rest, ok := strings.CutPrefix(p, "/v1/sale-receipts/"); ok && rest != "" {
-		return "/v1/sale-receipts/•"
-	}
-	return p
+	return "unmatched"
 }

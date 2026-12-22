@@ -67,7 +67,7 @@ func (s *Server) scimFail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, errConflict):
 		se = &scimError{status: http.StatusConflict, detail: strings.TrimPrefix(err.Error(), "conflict: ")}
 	default:
-		s.Logger.Error("scim request failed", "path", r.URL.Path, "err", err)
+		s.Logger.Error("scim request failed", "route", loggedRoute(r), "err", err)
 		se = &scimError{status: http.StatusInternalServerError, detail: "internal error"}
 	}
 	body := map[string]any{"schemas": []string{scimErrSchema}, "status": strconv.Itoa(se.status), "detail": se.detail}
