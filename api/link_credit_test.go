@@ -419,13 +419,21 @@ func TestLinkCreditTwoRunsAcceptingAtOnce(t *testing.T) {
 		c := newCreditWorld(t, false)
 		refs := []string{c.send(t, "p1", 2), c.send(t, "p2", 2)}
 		drainLinked(t, c.w.world)
+		// Two runs of a workflow the seller published: only such a run
+		// accepts.
+		wf := publishFlow(t, c.seller, `{"schema":"wd/v1","id":"wf_accepts","version":1,"name":"accepts","trigger":{"type":"manual"},
+			"steps":[{"id":"wait","type":"approval","config":{"role":"owner"}}]}`)
+		runs := make([]uuid.UUID, len(refs))
+		for i := range runs {
+			runs[i] = uuid.MustParse(c.seller.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{}})["run_id"].(string))
+		}
 		errs := make([]error, len(refs))
 		var wg sync.WaitGroup
 		for i, ref := range refs {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_, errs[i] = c.w.srv.LinkAction(ctx, linkconn.Call{Tenant: uuid.MustParse(c.sellerID), Run: uuid.New(), Step: "accept", Action: "order_step", Key: "k-" + ref,
+				_, errs[i] = c.w.srv.LinkAction(ctx, linkconn.Call{Tenant: uuid.MustParse(c.sellerID), Run: runs[i], Step: "accept", Action: "order_step", Key: "k-" + ref,
 					Environment: "prod", Input: map[string]any{"reference": ref, "step": "accept"}})
 			}()
 		}
@@ -442,6 +450,25 @@ func TestLinkCreditTwoRunsAcceptingAtOnce(t *testing.T) {
 		}
 		if accepted != 1 || refused != 1 {
 			t.Fatalf("round %d: %d accepted, %d refused (%v)", round, accepted, refused, errs)
+		}
+	}
+}
+
+// What is no run of a workflow the seller published does not accept
+// through link@1: a made-up run, or another business's.
+func TestLinkOrderStepAcceptsOnlyForARunOfThePublishedWorkflow(t *testing.T) {
+	ctx := context.Background()
+	c := newCreditWorld(t, false)
+	ref := c.send(t, "p1", 1)
+	drainLinked(t, c.w.world)
+	wf := publishFlow(t, c.buyer, `{"schema":"wd/v1","id":"wf_theirs","version":1,"name":"theirs","trigger":{"type":"manual"},
+		"steps":[{"id":"wait","type":"approval","config":{"role":"owner"}}]}`)
+	theirs := uuid.MustParse(c.buyer.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{}})["run_id"].(string))
+	for name, run := range map[string]uuid.UUID{"a made-up run": uuid.New(), "the buyer's own run": theirs} {
+		_, err := c.w.srv.LinkAction(ctx, linkconn.Call{Tenant: uuid.MustParse(c.sellerID), Run: run, Step: "accept", Action: "order_step", Key: "k-" + run.String(),
+			Environment: "prod", Input: map[string]any{"reference": ref, "step": "accept"}})
+		if err == nil || !strings.Contains(err.Error(), "a workflow you published") || c.trade(t, ref)["status"] != "received" {
+			t.Errorf("%s: %v, status %v", name, err, c.trade(t, ref)["status"])
 		}
 	}
 }

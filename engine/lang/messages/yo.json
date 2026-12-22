@@ -7975,6 +7975,10 @@
       "text": "Ó ń dúró: {business} kò lè ṣàyẹ̀wò àyè gbèsè yín báyìí, nítorí náà àṣẹ yìí kò gbà fúnra rẹ̀. Ẹnìkan níbẹ̀ yóò wò ó.",
       "reviewed": false
     },
+    "order.link.change_withdrawn_note": {
+      "text": "Ó ń dúró: ìdáhùn {business} sí àṣẹ yìí kò dúró mọ́, nítorí náà a kò gbà á. Ẹnìkan níbẹ̀ yóò wò ó.",
+      "reviewed": false
+    },
     "order.link.over_limit_title": {
       "text": "Aṣẹ {reference} n duro: o kọja opin kirẹditi rẹ",
       "reviewed": false

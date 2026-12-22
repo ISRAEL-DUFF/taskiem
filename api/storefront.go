@@ -339,7 +339,12 @@ func (s *Server) SyncStorefront(ctx context.Context, tenant uuid.UUID) error {
 		if err := checked.record(ctx, tx, tenant); err != nil {
 			return err
 		}
-		return storefront.SyncCatalogue(ctx, tx, tenant, checked.items)
+		if err := storefront.SyncCatalogue(ctx, tx, tenant, checked.items); err != nil {
+			return err
+		}
+		// The copy is the table as it was when the read began: a row
+		// written since leaves it behind (storefront.CatalogueBehindTx).
+		return storefront.CatalogueReadAtTx(ctx, tx, tenant, start)
 	})
 	if err == nil {
 		s.storefrontToLinks(ctx, tenant)

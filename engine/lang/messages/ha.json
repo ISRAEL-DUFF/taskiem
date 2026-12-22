@@ -7974,6 +7974,10 @@
       "text": "Ana jira: {business} bai iya duba bashinka yanzu ba, don haka ba a karɓi wannan odar da kanta ba. Wani a can zai duba ta.",
       "reviewed": false
     },
+    "order.link.change_withdrawn_note": {
+      "text": "Ana jira: amsar da {business} ya bayar ga wannan odar ba ta tsaya ba yanzu, don haka ba a karɓe ta ba. Wani a can zai duba ta.",
+      "reviewed": false
+    },
     "order.link.over_limit_title": {
       "text": "Oda {reference} yana jira: ya wuce iyakar bashinka",
       "reviewed": false

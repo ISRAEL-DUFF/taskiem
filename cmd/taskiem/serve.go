@@ -927,6 +927,10 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		return nil, err
 	}
 	if e.orders != nil {
+		// A linked business's order accepted by a workflow's storefront
+		// step is checked as one accepted with no person is, in whichever
+		// process runs the step (business links §7.1).
+		e.orders.TradeGate = links.TradeGate
 		orders.Set(e.orders)
 	}
 	if e.forms, err = formsService(cfg, e, log); err != nil {

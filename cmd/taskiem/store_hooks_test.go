@@ -40,6 +40,9 @@ func TestTheEnginesStoreChecksWhatACustomersToolRuns(t *testing.T) {
 		if e.store.CustomersChild == nil {
 			t.Errorf("role %s: the store cannot say what a customers' tool's run may run, so every such subflow step fails", role)
 		}
+		if e.orders != nil && e.orders.TradeGate == nil {
+			t.Errorf("role %s: a workflow's storefront step cannot be checked before it accepts a linked business's order", role)
+		}
 		if e.store.Saved == nil {
 			t.Errorf("role %s: the store cannot read saved things", role)
 		}

@@ -147,47 +147,20 @@ func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) 
 	return c, &o
 }
 
-// errOverCredit is an order not accepted by itself: with what was
-// accepted since it was first checked, it takes the buyer past the limit.
-var errOverCredit = errors.New("the order takes the buyer past the credit limit")
-
-// errPricesMoved is an order not accepted by itself: the seller's list
-// or catalogue no longer gives the prices it was written at.
-var errPricesMoved = errors.New("the seller's prices for the order have moved")
-
-// acceptWithinCredit accepts an order by itself, as the system, when it
-// is within the buyer's credit limit: checked again in the accepting
-// transaction under the link's credit lock (links.CreditCheckTx), so the
-// balance counts every order accepted until now, and two orders arriving
-// together cannot both pass. Over the limit, or when the check fails,
-// nothing is accepted; over, the order is flagged and both sides told.
-//
-// Its prices are checked in the same transaction (links.PricesStandTx):
-// an order may have waited, over the limit, while the seller's list
-// changed. At a price the seller's side no longer gives it is not
-// accepted by itself; it waits for a person.
+// acceptWithinCredit accepts an order by itself, as the system: every
+// check for an order accepted with no person at the seller is made in
+// the accepting transaction, under the link's credit lock
+// (links.UnattendedTx), so the balance counts every order accepted until
+// now and two orders arriving together cannot both pass. A refusal is a
+// *links.WaitsError and nothing is accepted; over the limit, the order
+// is flagged and both sides told.
 func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o links.Order) error {
 	_, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepAccept, links.StepIn{}, links.Actor{Type: "system", ID: "link-orders"}, "system:link-orders",
-		func(tx pgx.Tx, o links.Order) error {
-			stand, err := links.PricesStandTx(ctx, tx, o.ID.String())
-			if err != nil {
-				return err
-			}
-			if !stand {
-				return errPricesMoved
-			}
-			_, cr, err := links.CreditCheckTx(ctx, tx, seller, o.ID.String())
-			if err != nil {
-				return err
-			}
-			if cr.Over {
-				return errOverCredit
-			}
-			return nil
-		})
-	if errors.Is(err, errOverCredit) {
-		// The refused check's flag rolled back with the step: set on its
-		// own now, and both sides told.
+		nil, unattendedLeave(ctx, seller, links.Ask{Way: links.BySystem}))
+	var w *links.WaitsError
+	if errors.As(err, &w) && w.Why == links.WaitsCredit {
+		// The flag is set on its own now (the refused step undid nothing
+		// else), and both sides told.
 		if _, co := s.creditCheck(ctx, seller, o.ID.String()); co == nil {
 			s.creditUnchecked(ctx, seller, o)
 		}
@@ -257,16 +230,39 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 }
 
 // creditAgain checks an order over the limit again (the worker, hourly):
-// within it now, the flag clears, both sides are told, and an order the
-// seller accepts by itself is accepted.
+// within it now, the flag clears, both sides are told, and the order is
+// accepted, or goes back at the seller's prices, where Taskiem does
+// that by itself (acceptOrOffer). Once the link has ended or is blocked
+// the order is checked no more: it waits for a person at the seller.
 func (s *Server) creditAgain(ctx context.Context, seller, id uuid.UUID) error {
+	ended := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		o, err := links.GetOrderTx(ctx, tx, id.String(), false)
+		if errors.Is(err, links.ErrNotFound) {
+			ended = true
+			return links.Undue(ctx, tx, seller, "credit", id)
+		}
+		if err != nil {
+			return err
+		}
+		ok, err := links.LinkActiveTx(ctx, tx, o.LinkID)
+		if err != nil || ok {
+			return err
+		}
+		ended = true
+		return links.UnholdEndedTx(ctx, tx, seller, o.LinkID)
+	}); err != nil || ended {
+		return err
+	}
 	c, o := s.creditCheck(ctx, seller, id.String())
 	if o == nil || c.Over || !c.Changed {
 		return nil
 	}
-	if o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) && links.AsProposed(o.Lines) {
-		if err := s.acceptWithinCredit(ctx, seller, *o); err != nil {
-			s.Logger.Warn("links: accepting an order within the limit", "tenant", seller, "err", err)
+	if o.Status == links.OrderReceived {
+		s.freshCatalogue(ctx, seller)
+		if event := s.acceptOrOffer(ctx, seller, *o); event != "" {
+			// The buyer is told as on arrival: the mirror carries it.
+			s.mirrorLinkedOrder(ctx, seller, o.ID)
 		}
 	}
 	return nil

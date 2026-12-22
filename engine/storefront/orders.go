@@ -129,6 +129,12 @@ type Orders struct {
 	// IssueTransfer asks the business's rail for a one-time account number
 	// for an order (N3; invoicing's IssueForOrder): nil offers none.
 	IssueTransfer IssueTransfer
+	// TradeGate gives the leave to accept a linked business's order
+	// (kind trade) decided here with none brought, in the deciding
+	// transaction: a workflow's storefront step, checked as an order
+	// accepted with no person is (links.UnattendedTx). Nil: such an
+	// order is accepted on the Trade orders page only.
+	TradeGate func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) (TradeLeave, error)
 	// TradeNotify tells a linked business, the customer of an order of
 	// the kind trade, a message meant for its customer (business links
 	// §7): in its own Taskiem, not by SMS.
@@ -1356,12 +1362,32 @@ func (o *Orders) Decide(ctx context.Context, tenant uuid.UUID, reference, decisi
 	return o.afterAccept(ctx, tenant, *accepted, out)
 }
 
-// DecideTx is Decide's decision in the caller's transaction (a linked
-// order's step takes it with its own record, business links §16.3): the
-// order's status, its delivery and its slot. It answers the order when
-// the decision accepts it, for the caller to lower its stock once the
+// TradeLeave is the linked orders' word that a trade order may be
+// accepted now, in this transaction (links.Leave: a person at the seller
+// deciding, or the checks for an order accepted with no person). Only
+// the linked orders' side makes one.
+type TradeLeave interface {
+	LeaveFor(tx pgx.Tx, order uuid.UUID) bool
+}
+
+// DecideTx is Decide's decision in the caller's transaction: the order's
+// status, its delivery and its slot. It answers the order when the
+// decision accepts it, for the caller to lower its stock once the
 // transaction commits (LowerStock), else nil.
+//
+// A linked business's order (kind trade) is accepted only with a leave:
+// here the one TradeGate gives the actor, in this transaction.
 func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string) (map[string]any, *Order, error) {
+	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, nil)
+}
+
+// DecideTradeTx is DecideTx for a linked order's step, which brings its
+// own leave to accept (business links §7.1, §16.3).
+func (o *Orders) DecideTradeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string, leave TradeLeave) (map[string]any, *Order, error) {
+	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, leave)
+}
+
+func (o *Orders) decideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string, leave TradeLeave) (map[string]any, *Order, error) {
 	var out map[string]any
 	var accepted *Order
 	err := func() error {
@@ -1396,6 +1422,11 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				next = ord.Status
 			case "received", "accepted", "paid", "dispatched", "on_the_way", "arrived":
 				next = "completed"
+				// A linked business's order is delivered once accepted,
+				// never straight from new: that would accept it unseen.
+				if ord.Kind == "trade" && ord.Status == "received" {
+					next = ""
+				}
 			}
 		case "no_show":
 			switch ord.Status {
@@ -1444,6 +1475,21 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			}
 			if unpriced {
 				return fmt.Errorf("%w: %s has an item with no price; change the order to give it yours", ErrDecision, reference)
+			}
+			// And only with the leave to: the caller's, or the one the
+			// linked orders' side gives this actor now (a workflow run is
+			// no person; it is checked as an order accepted by itself is).
+			if leave == nil {
+				if o.TradeGate == nil {
+					return fmt.Errorf("%w: %s is a linked business's order; accept it on the Trade orders page", ErrDecision, reference)
+				}
+				var err error
+				if leave, err = o.TradeGate(ctx, tx, tenant, ord.ID, actor); err != nil {
+					return err
+				}
+			}
+			if leave == nil || !leave.LeaveFor(tx, ord.ID) {
+				return fmt.Errorf("%w: %s is a linked business's order; accept it on the Trade orders page", ErrDecision, reference)
 			}
 		}
 		if next != ord.Status {

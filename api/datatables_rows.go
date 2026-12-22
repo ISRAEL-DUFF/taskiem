@@ -136,6 +136,27 @@ func (tr tableRows) call(ctx context.Context, s *Server, action string, in map[s
 	return out, nil
 }
 
+// catalogueWritten refreshes the storefront's copy of the catalogue once
+// rows of the catalogue's table were written from the Tables page, so
+// the price a linked buyer's next order is priced at is the row's. The
+// write is already recorded (MarkRowsChanged): should the refresh fail,
+// the copy is known to be behind and no order is accepted by itself at
+// its prices (storefront.CatalogueBehindTx).
+func (s *Server) catalogueWritten(ctx context.Context, tr tableRows) {
+	if tr.tenant == uuid.Nil {
+		return
+	}
+	catalogue := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tr.tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storefronts WHERE tenant_id = $1 AND catalogue_table = $2)`, tr.tenant, tr.table.ID).Scan(&catalogue)
+	}); err != nil || !catalogue {
+		return
+	}
+	if err := s.SyncStorefront(ctx, tr.tenant); err != nil && ctx.Err() == nil {
+		s.Logger.Warn("tables: refreshing the storefront's copy after a row was written", "tenant", tr.tenant, "err", err)
+	}
+}
+
 // known reports whether a column may be filtered or ordered on.
 func (tr tableRows) known(col string) bool { return knownColumn(tr.table.Columns, col) }
 
@@ -385,6 +406,7 @@ func (s *Server) insertTableRows(w http.ResponseWriter, r *http.Request) {
 		s.failTables(w, r, err)
 		return
 	}
+	s.catalogueWritten(r.Context(), tr)
 	s.auditRows(r, tr, "table.row.insert", map[string]any{"rows": len(checked), "affected": out["affected"], "replayed": out["replayed"] == true})
 	if out["replayed"] != true && len(rows) == 1 {
 		s.rowDiary(r, tr.table, rows[0], true)
@@ -447,6 +469,7 @@ func (s *Server) updateTableRow(w http.ResponseWriter, r *http.Request) {
 	if len(rows) > 0 {
 		row = rows[0]
 	}
+	s.catalogueWritten(r.Context(), tr)
 	s.auditRows(r, tr, "table.row.update", map[string]any{"row_id": id, "replayed": out["replayed"] == true})
 	if out["replayed"] != true {
 		s.rowDiary(r, tr.table, req.Set, false)
@@ -482,6 +505,7 @@ func (s *Server) deleteTableRow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no row "+strconv.FormatInt(id, 10))
 		return
 	}
+	s.catalogueWritten(r.Context(), tr)
 	s.auditRows(r, tr, "table.row.delete", map[string]any{"row_id": id, "replayed": out["replayed"] == true})
 	writeJSON(w, http.StatusOK, map[string]any{"affected": out["affected"], "replayed": out["replayed"] == true})
 }
@@ -543,6 +567,9 @@ func (s *Server) importTableRows(w http.ResponseWriter, r *http.Request) {
 	}
 	importID := importIDFor(tr.table.ID, given, data)
 	res, err := s.importRows(r.Context(), tr, rows, hasID, importID)
+	if res.Batches > 0 {
+		s.catalogueWritten(r.Context(), tr)
+	}
 	if err != nil {
 		s.failTables(w, r, err)
 		return

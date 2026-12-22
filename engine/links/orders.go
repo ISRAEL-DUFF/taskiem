@@ -310,6 +310,9 @@ type Order struct {
 	Fulfilment  string      `json:"fulfilment,omitempty"`
 	Change      []OrderLine `json:"change,omitempty"`
 	SellerNote  string      `json:"seller_note,omitempty"`
+	// ChangeBy is who made the change: a person at the seller, or
+	// Taskiem itself ("system:link-orders", the order at our prices).
+	ChangeBy string `json:"-"`
 	// Mirrored from the buyer: a cancel asked after acceptance; Not all
 	// came, with what it counted of each line; its receipt settled.
 	CancelAskedAt *time.Time `json:"cancel_asked_at,omitempty"`
@@ -374,7 +377,8 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	COALESCE(s.decided_by, ''), CASE WHEN s.status IN ('accepted', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed') THEN s.decided_at END,
 	o.ready_at, o.delivered_at, s.created_at, GREATEST(o.updated_at, s.updated_at), o.over_limit_at,
 	o.deal_history, o.deal_until, o.deal_owner_at, COALESCE(o.deal_owner_by, ''),
-	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at`
+	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at,
+	COALESCE(o.change_by, '')`
 
 const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id`
 
@@ -389,7 +393,8 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&o.ShortAgreedAt, &o.InvoiceID, &o.InvoiceAt, &o.AutoAccept, &o.PlacedBySeller,
 		&o.DecidedBy, &o.AcceptedAt, &o.ReadyAt, &o.DeliveredAt, &o.CreatedAt, &o.UpdatedAt, &o.OverLimitAt,
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
-		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt)
+		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
+		&o.ChangeBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
@@ -1013,12 +1018,66 @@ const (
 	DecideComplete = "complete"
 )
 
+// AcceptTx accepts an order from a linked business, in the seller's
+// scope, with the leave to (PersonTx, UnattendedTx: gate.go). It answers
+// DecideAccept for the storefront order's own move (its status, its
+// stock, its run), "" when the order is accepted already. A leave for
+// another order, or made in another transaction, accepts nothing.
+func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by Actor) (Order, string, error) {
+	if leave.order == uuid.Nil {
+		return Order{}, "", fmt.Errorf("%w: no leave to accept the order", ErrState)
+	}
+	o, err := GetOrderTx(ctx, tx, leave.order.String(), true)
+	if err != nil {
+		return o, "", err
+	}
+	if !leave.LeaveFor(tx, o.ID) {
+		return o, "", fmt.Errorf("%w: no leave to accept %s", ErrState, o.Reference)
+	}
+	switch {
+	case live(o.Status) || o.Status == OrderDelivered:
+		return o, "", nil
+	case o.Status != OrderReceived:
+		return o, "", fmt.Errorf("%w: %s is %s", ErrState, o.Reference, o.Status)
+	}
+	for _, l := range o.Lines {
+		if l.PriceKobo < 1 {
+			return o, "", fmt.Errorf("%w: %s has no price; change the order to give it yours", ErrInvalid, l.Item)
+		}
+	}
+	// An offer stands OfferFor (phase 7): a lapsed one is countered.
+	if lapsed(o) {
+		return o, "", fmt.Errorf("%w: their offer on %s has lapsed; send them your price instead", ErrState, o.Reference)
+	}
+	if o.DealOwnerAt != nil {
+		if _, err := tx.Exec(ctx, `UPDATE link_orders SET deal_owner_at = NULL, deal_owner_by = NULL WHERE order_id = $1`, o.ID); err != nil {
+			return o, "", err
+		}
+	}
+	// Over the buyer's limit, a person's accept is the seller's own call
+	// (L5): the flag goes with it. With no person the gate refused it.
+	if o.OverLimitAt != nil {
+		if _, err := tx.Exec(ctx, `UPDATE link_orders SET over_limit_at = NULL WHERE order_id = $1`, o.ID); err != nil {
+			return o, "", err
+		}
+		if err := Undue(ctx, tx, seller, "credit", o.ID); err != nil {
+			return o, "", err
+		}
+	}
+	if err := orderAudit(ctx, tx, seller, "trade_order."+StepAccept, o.Reference, o.ID, by); err != nil {
+		return o, "", err
+	}
+	o, err = GetOrderTx(ctx, tx, o.ID.String(), false)
+	return o, DecideAccept, err
+}
+
 // DecideTx takes a seller's step on an order from a linked business, in
 // the seller's scope: what is the linked order's own (a change, what was
 // delivered, ready, a word, the buyer's request kept, its count agreed) is
 // written here; it answers the decision that moves the order itself
-// (DecideAccept and the rest), "" when there is none. A step the order has
-// already taken answers "" and changes nothing. The buyer's purchase order
+// (DecideDecline and the rest), "" when there is none. A step the order has
+// already taken answers "" and changes nothing. Accepting is AcceptTx's,
+// which needs the leave to. The buyer's purchase order
 // follows by the mirror.
 func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string, in StepIn, by Actor) (Order, string, error) {
 	o, err := GetOrderTx(ctx, tx, ref, true)
@@ -1042,37 +1101,9 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 	decide := ""
 	switch step {
 	case StepAccept:
-		switch {
-		case live(o.Status) || o.Status == OrderDelivered:
-			return o, "", nil
-		case o.Status != OrderReceived:
-			return refuse()
-		}
-		for _, l := range o.Lines {
-			if l.PriceKobo < 1 {
-				return o, "", fmt.Errorf("%w: %s has no price; change the order to give it yours", ErrInvalid, l.Item)
-			}
-		}
-		// An offer stands OfferFor (phase 7): a lapsed one is countered.
-		if lapsed(o) {
-			return o, "", fmt.Errorf("%w: their offer on %s has lapsed; send them your price instead", ErrState, o.Reference)
-		}
-		if o.DealOwnerAt != nil {
-			if _, err := tx.Exec(ctx, `UPDATE link_orders SET deal_owner_at = NULL, deal_owner_by = NULL WHERE order_id = $1`, o.ID); err != nil {
-				return o, "", err
-			}
-		}
-		// Over the buyer's limit, the seller's accept is its own call (L5):
-		// the flag goes with it.
-		if o.OverLimitAt != nil {
-			if _, err := tx.Exec(ctx, `UPDATE link_orders SET over_limit_at = NULL WHERE order_id = $1`, o.ID); err != nil {
-				return o, "", err
-			}
-			if err := Undue(ctx, tx, seller, "credit", o.ID); err != nil {
-				return o, "", err
-			}
-		}
-		decide = DecideAccept
+		// Accepting needs a leave (AcceptTx): the person's door, or the
+		// checks for an order accepted with no person (gate.go).
+		return o, "", fmt.Errorf("%w: an order is accepted with a leave to accept it", ErrState)
 	case StepDecline:
 		switch o.Status {
 		case OrderDeclined:
@@ -1106,7 +1137,8 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		raw, _ := json.Marshal(change)
 		hist := withStep(o.DealHistory, dealStep("seller", in.Who, change, in.AsTotal, in.Note))
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET change = $2, seller_note = NULLIF($3, ''), deal_history = $4, deal_until = now() + $5 * interval '1 second',
-			deal_owner_at = NULL, deal_owner_by = NULL, updated_at = now() WHERE order_id = $1`, o.ID, raw, in.Note, hist, int64(OfferFor/time.Second)); err != nil {
+			deal_owner_at = NULL, deal_owner_by = NULL, change_by = $6, updated_at = now() WHERE order_id = $1`, o.ID, raw, in.Note, hist, int64(OfferFor/time.Second),
+			by.Type+":"+by.ID); err != nil {
 			return o, "", err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'changed', updated_at = now() WHERE id = $1`, o.ID); err != nil {
@@ -1669,6 +1701,15 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	if o.Status != OrderChanged || o.Change == nil {
 		return nil, fmt.Errorf("%w: %s changed its answer; look again", ErrState, o.BuyerName)
 	}
+	// No person at the seller is here: the change is taken only while
+	// the seller's side still stands by it (gate.go).
+	leave, err := unattended(ctx, tx, seller, o, Ask{Way: ByBuyer})
+	if err != nil {
+		return nil, buyersWords(err, o)
+	}
+	if !leave.LeaveFor(tx, o.ID) {
+		return nil, fmt.Errorf("%w: no leave to accept %s", ErrState, o.Reference)
+	}
 	var kept []OrderLine
 	for _, l := range o.Change {
 		if l.Quantity > 0 {
@@ -1678,7 +1719,7 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	if err := putLines(ctx, tx, o.ID, kept); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE link_orders SET change = NULL, updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE link_orders SET change = NULL, change_by = NULL, updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted', decided_by = $2, decided_at = now(), updated_at = now() WHERE id = $1`,
@@ -2080,19 +2121,31 @@ func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	stand, fresh, err := pricesStand(ctx, tx, seller, o)
+	return stand && fresh, err
+}
+
+// pricesStand is PricesStandTx for an order read already. fresh is false
+// when a line's price is the catalogue's and the copy of the catalogue
+// it would be checked against is behind the catalogue's table, or could
+// not be read last time (storefront.CatalogueBehindTx): the price cannot
+// be said to stand, and the order waits for a person.
+func pricesStand(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) (stand, fresh bool, err error) {
 	list, err := linkPrices(ctx, tx, seller, o.LinkID)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	offered, err := offeredTx(ctx, tx, seller, list)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	qty := together(o.Lines, list)
+	fromCatalogue := false
 	for _, l := range o.Lines {
 		switch l.PricedBy {
 		case PricedBySeller:
 		case PricedByList, PricedByCatalogue:
+			fromCatalogue = fromCatalogue || l.PricedBy == PricedByCatalogue
 			now := l
 			now.PriceKobo, now.PricedBy = 0, ""
 			priceLine(&now, list, offered(l.ItemID), qty)
@@ -2100,13 +2153,22 @@ func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string) (bool, error) {
 			// does not stand on the catalogue's price once the list no
 			// longer offers it, though the number is the same.
 			if now.PricedBy != l.PricedBy || now.PriceKobo != l.PriceKobo {
-				return false, nil
+				return false, true, nil
 			}
 		default:
-			return false, nil
+			return false, true, nil
 		}
 	}
-	return true, nil
+	if fromCatalogue {
+		behind, err := storefront.CatalogueBehindTx(ctx, tx, seller)
+		if err != nil {
+			return false, false, err
+		}
+		if behind {
+			return false, false, nil
+		}
+	}
+	return true, true, nil
 }
 
 // SetLineItemTx says which of the seller's own items a line of a new
@@ -2343,6 +2405,15 @@ func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.U
 	}
 	if o.Status != OrderProposed {
 		return nil, fmt.Errorf("%w: %s withdrew it", ErrState, o.BuyerName)
+	}
+	// The seller's draft is its standing offer: taken with no person
+	// there while the link is active and the buyer within its credit.
+	leave, err := unattended(ctx, tx, seller, o, Ask{Way: ByBuyer})
+	if err != nil {
+		return nil, buyersWords(err, o)
+	}
+	if !leave.LeaveFor(tx, o.ID) {
+		return nil, fmt.Errorf("%w: no leave to accept %s", ErrState, o.Reference)
 	}
 	customer, subject, err := sealCustomer(ctx, tx, v, seller, buyer, name, deliver)
 	if err != nil {

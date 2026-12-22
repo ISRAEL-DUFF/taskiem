@@ -7973,6 +7973,10 @@
       "text": "Na-eche: {business} enweghị ike ilele kredit gị ugbu a, ya mere anabataghị iwu a n'onwe ya. Onye nọ ebe ahụ ga-eleba ya anya.",
       "reviewed": false
     },
+    "order.link.change_withdrawn_note": {
+      "text": "Na-eche: azịza {business} nyere maka iwu a adịghịzi adị, ya mere anabataghị ya. Onye nọ ebe ahụ ga-eleba ya anya.",
+      "reviewed": false
+    },
     "order.link.over_limit_title": {
       "text": "Iwu {reference} na-eche: ọ gafere oke kredit gị",
       "reviewed": false

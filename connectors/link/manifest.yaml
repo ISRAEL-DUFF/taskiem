@@ -113,9 +113,10 @@ actions:
               quantity:   { type: integer }
               price_kobo: { type: integer }
         over_limit:  { type: boolean, description: For an order to us, it takes the customer past the credit limit we set }
+        seller_priced: { type: boolean, description: "For an order to us, our side priced every line (our price list, our catalogue, or ourselves) and none is an offer at the customer's price. Only such an order is accepted by a run" }
   order_step:
     title: Move an order a linked customer placed with us
-    description: Accept, decline, mark ready or dispatched. Accepting an order over the customer's credit limit is refused; a person accepts it on the order's page. The invoice follows the link's settings (at acceptance or on delivery).
+    description: Accept, decline, mark ready or dispatched. A run accepts an order only as an order is accepted with no person, and is refused otherwise, saying why, so that a person accepts it on the order's page. It is refused when the link has ended or is blocked, when a line is an offer or is not at our own price, when our prices have moved, when it takes the customer past the credit limit, or when it asks for more than we have left. The invoice follows the link's settings (at acceptance or on delivery).
     class: idempotent_write
     idempotency:
       field: idempotency_key

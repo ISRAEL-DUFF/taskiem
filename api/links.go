@@ -269,6 +269,14 @@ func (s *Server) answerLink(w http.ResponseWriter, r *http.Request) {
 		if other, err = links.AnswerTx(r.Context(), tx, id, answer, links.Actor{Type: p.ActorType(), ID: p.Actor()}); err != nil {
 			return err
 		}
+		if answer == links.End || answer == links.Block {
+			// Its orders held over a credit limit are accepted by
+			// themselves no more: they wait for a person (ours here; the
+			// other side's when its hourly work next meets them).
+			if err := links.UnholdEndedTx(r.Context(), tx, p.TenantID, id); err != nil {
+				return err
+			}
+		}
 		if answer == links.End {
 			// Both sides are told which orders and invoices were still open
 			// between them: ending leaves those as they are.

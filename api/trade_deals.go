@@ -528,7 +528,7 @@ func (s *Server) waDealCounter(ctx context.Context, c *chat, cmd string) (bool, 
 			return err
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "trade_order.change", x.Reference, map[string]any{"order_id": x.ID})
-	}); err != nil {
+	}, nil); err != nil {
 		return true, s.dealSayErr(ctx, c, err)
 	}
 	return true, c.say(ctx, s, c.t("deal.counter_sent", "amount", invoicing.Naira(kobo), "reference", w.ref))

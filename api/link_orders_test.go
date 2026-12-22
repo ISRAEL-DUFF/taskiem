@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -37,6 +38,7 @@ func withLinkedOrders(w *world) {
 		w.srv.Orders.Moves = w.srv.Stock
 	}
 	w.srv.Orders.TradeNotify = w.srv.TradeNotify
+	w.srv.Orders.TradeGate = links.TradeGate
 	w.srv.Invoices.DueFor, w.srv.Invoices.Reminded = w.srv.InvoiceDueFor, w.srv.InvoiceReminded
 }
 
@@ -606,9 +608,10 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 // A linked order is a storefront order (§7): it is on the seller's Orders
 // page with every order, delivered to where the buyer said, starts the
 // seller's order workflow, whose word for its customer reaches the
-// buyer's people, not an SMS; accepted the way any order is (a workflow's
-// decision), and delivered by the seller's rider, it reaches the buyer's
-// purchase order.
+// buyer's people, not an SMS. A workflow's decision does not accept a
+// line the buyer priced (a run is no person: §7.1); a person at the
+// seller does, and delivered by the seller's rider, it reaches the
+// buyer's purchase order.
 func TestLinkedOrderLikeAnyOrder(t *testing.T) {
 	ctx := context.Background()
 	w := shopWorld(t)
@@ -688,13 +691,19 @@ func TestLinkedOrderLikeAnyOrder(t *testing.T) {
 		t.Errorf("the buyer told: %+v", told)
 	}
 
-	// Accepted the way a workflow accepts any order: the purchase order follows.
-	if _, err := w.srv.Orders.Decide(ctx, sellerTenant, ref, "accept", "", "workflow:orders"); err != nil {
-		t.Fatal(err)
+	// The seller does not keep rice: the line is at the buyer's price. A
+	// workflow's decision does not accept it; it waits for a person.
+	if _, err := w.srv.Orders.Decide(ctx, sellerTenant, ref, "accept", "", "workflow:"+order["run_id"].(string)); err == nil || !strings.Contains(err.Error(), "waits for a person") {
+		t.Fatalf("a workflow's accept of a line the buyer priced: %v", err)
 	}
+	if _, err := w.srv.Orders.Decide(ctx, sellerTenant, ref, "accept", "", "workflow:orders"); err == nil {
+		t.Fatal("accepted by what is no run")
+	}
+	// A person at the seller accepts it: the purchase order follows.
+	seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil)
 	drainLinked(t, w.world)
 	if p := buyer.must(200, "GET", "/v1/stock/purchases/"+po, nil)["purchase"].(map[string]any); p["status"] != "confirmed" || p["seller_status"] != "accepted" {
-		t.Fatalf("accepted by the workflow: %v", p)
+		t.Fatalf("accepted by a person at the seller: %v", p)
 	}
 
 	// The seller's rider takes it to the buyer.

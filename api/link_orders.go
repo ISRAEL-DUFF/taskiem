@@ -234,7 +234,7 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 		}
 		offer = links.IsOffer(o.Lines)
 		return auditTx(r, tx, "trade_order."+step, o.Reference, map[string]any{"order_id": o.ID, "buyer": o.Buyer})
-	})
+	}, personLeave(r.Context(), actorOf(p)))
 	if err != nil {
 		s.fail(w, r, orderErr(err))
 		return
@@ -258,8 +258,13 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 // on acceptance (noted on the worker's list first, so a failure is tried
 // again), and the order mirrored to the buyer at once. It answers the
 // order, and the items there was too little stock of on accepting.
+//
+// Accepting needs the leave to (leave, asked once audit has passed, in
+// the same transaction): the person's door for a person deciding
+// (personLeave), the checks for an order accepted with no person
+// otherwise (unattendedLeave). No other step asks for one.
 func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step string, in links.StepIn, by links.Actor, actor string,
-	audit func(tx pgx.Tx, o links.Order) error) (links.Order, []string, error) {
+	audit func(tx pgx.Tx, o links.Order) error, leave func(tx pgx.Tx, o links.Order) (links.Leave, error)) (links.Order, []string, error) {
 	if s.Orders == nil {
 		return links.Order{}, nil, errors.New("storefront orders are not configured")
 	}
@@ -295,13 +300,25 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 			}
 			became, amended = a.Became, a.Invoice
 		}
-		if o, decide, err = links.DecideTx(ctx, tx, tenant, cur.ID.String(), step, in, by); err != nil {
+		var may links.Leave
+		if step == links.StepAccept {
+			if leave == nil {
+				return fmt.Errorf("%w: an order is accepted with a leave to accept it", links.ErrState)
+			}
+			if may, err = leave(tx, cur); err != nil {
+				return err
+			}
+			o, decide, err = links.AcceptTx(ctx, tx, tenant, may, by)
+		} else {
+			o, decide, err = links.DecideTx(ctx, tx, tenant, cur.ID.String(), step, in, by)
+		}
+		if err != nil {
 			return err
 		}
 		if decide == "" {
 			return nil
 		}
-		_, accepted, err := s.Orders.DecideTx(ctx, tx, tenant, o.OrderReference, decide, "", actor)
+		_, accepted, err := s.Orders.DecideTradeTx(ctx, tx, tenant, o.OrderReference, decide, "", actor, may)
 		if errors.Is(err, storefront.ErrDecision) {
 			return fmt.Errorf("%w: %s", links.ErrState, strings.TrimPrefix(err.Error(), storefront.ErrDecision.Error()+": "))
 		}
@@ -416,6 +433,23 @@ func (s *Server) acceptedByBuyer(ctx context.Context, told *links.Told) {
 	}
 	s.lowerLinkedStock(ctx, told.Tenant, told.Order, ref)
 	s.mirrorLinkedOrder(ctx, told.Tenant, told.Order)
+}
+
+// personLeave is the leave for a person at the seller to accept an order
+// (links.PersonTx), for sellerStep: the caller's audit applied the
+// person's own rules first.
+func personLeave(ctx context.Context, by links.Actor) func(tx pgx.Tx, o links.Order) (links.Leave, error) {
+	return func(tx pgx.Tx, o links.Order) (links.Leave, error) {
+		return links.PersonTx(ctx, tx, o.ID.String(), by)
+	}
+}
+
+// unattendedLeave is the leave to accept an order with no person at the
+// seller (links.UnattendedTx), for sellerStep.
+func unattendedLeave(ctx context.Context, seller uuid.UUID, ask links.Ask) func(tx pgx.Tx, o links.Order) (links.Leave, error) {
+	return func(tx pgx.Tx, o links.Order) (links.Leave, error) {
+		return links.UnattendedTx(ctx, tx, seller, o.ID.String(), ask)
+	}
 }
 
 func actorOf(p *Principal) links.Actor {
@@ -600,24 +634,83 @@ func (s *Server) acceptPurchaseChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	var told *links.Told
-	if err := s.tx(r, func(tx pgx.Tx) error {
+	told, err := s.acceptChange(r.Context(), p.TenantID, id, actorOf(p), func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(r.Context(), tx, p.TenantID, id, true)
 		if err != nil {
 			return err
 		}
-		if err := auditTx(r, tx, "purchase.accept_change", x.Reference, map[string]any{"purchase_id": x.ID}); err != nil {
-			return err
-		}
-		told, err = links.AcceptChangeTx(r.Context(), tx, p.TenantID, id, actorOf(p))
-		return err
-	}); err != nil {
+		return auditTx(r, tx, "purchase.accept_change", x.Reference, map[string]any{"purchase_id": x.ID})
+	})
+	if err != nil {
 		s.purchaseOrOrderFail(w, r, err)
 		return
 	}
-	s.acceptedByBuyer(r.Context(), told)
 	s.tellOrder(r.Context(), told, links.StepIn{})
 	s.purchaseAfter(w, r, id, nil)
+}
+
+// acceptChange takes the seller's change on a purchase order for the
+// buyer (the web, the API, chat), after audit in the same transaction,
+// and moves the seller's order as an acceptance does. No person at the
+// seller is there, so the seller's side checks the change still stands
+// (links.UnattendedTx). A change Taskiem made itself that no longer
+// does is withdrawn: the order waits for a person at the seller, its
+// buyer's order says why, and the refusal is answered.
+func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links.Actor, audit func(tx pgx.Tx) error) (*links.Told, error) {
+	var told *links.Told
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+		if audit != nil {
+			if err := audit(tx); err != nil {
+				return err
+			}
+		}
+		var err error
+		told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by)
+		return err
+	})
+	var w *links.WaitsError
+	if errors.As(err, &w) && w.Withdrawn {
+		s.withdrawChange(ctx, w)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.acceptedByBuyer(ctx, told)
+	return told, nil
+}
+
+// withdrawChange withdraws the change Taskiem made on an order once the
+// seller's side no longer stands by it (the refusal says which order):
+// the order is new again and waits for a person at the seller, the
+// buyer's order says so, and over the buyer's credit limit it is flagged
+// and both sides told as any order over it is.
+func (s *Server) withdrawChange(ctx context.Context, w *links.WaitsError) {
+	l := lang.EN
+	if tc, err := s.tenantChannel(ctx, w.Seller); err == nil && lang.Valid(tc.Default) {
+		l = tc.Default
+	}
+	withdrawn := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{w.Seller}, func(tx pgx.Tx) error {
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, w.Seller).Scan(&name); err != nil {
+			return err
+		}
+		var err error
+		withdrawn, err = links.WithdrawChangeTx(ctx, tx, w.Seller, w.Order.String(), tr(l, "order.link.change_withdrawn_note", "business", name))
+		return err
+	}); err != nil {
+		s.Logger.Warn("links: withdrawing a change that no longer stands", "tenant", w.Seller, "err", err)
+		return
+	}
+	if !withdrawn {
+		return
+	}
+	if w.Why == links.WaitsCredit {
+		if c, o := s.creditCheck(ctx, w.Seller, w.Order.String()); o != nil && c.Over && !c.Changed {
+			s.creditTold(ctx, w.Seller, *o, c)
+		}
+	}
+	s.mirrorLinkedOrder(ctx, w.Seller, w.Order)
 }
 
 func (s *Server) purchaseOrOrderFail(w http.ResponseWriter, r *http.Request, err error) {
@@ -780,37 +873,24 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 	// prices); accepted by itself where it set that for the link; and its
 	// order workflow started, as for any order.
 	seller := told.Tenant
+	// The catalogue's prices are read from its copy: one behind the
+	// catalogue's table is refreshed first.
+	s.freshCatalogue(ctx, seller)
 	o := s.matchTradeItems(ctx, seller, told.Order)
 	// Over the buyer's credit limit (L5), it waits: flagged, not accepted
 	// by itself. A check that could not be made is not a pass: the order
 	// waits for a person, and says so.
-	var credit links.Credit
 	checked := false
 	if o != nil {
-		var co *links.Order
-		if credit, co = s.creditCheck(ctx, seller, o.OrderReference); co != nil {
+		if _, co := s.creditCheck(ctx, seller, o.OrderReference); co != nil {
 			checked = true
 		} else {
 			s.creditUnchecked(ctx, seller, *o)
 		}
 	}
-	// Accepted by itself only when the seller's side priced every line
-	// (its list, its catalogue), never a line priced by the buyer alone;
-	// at another price than the buyer proposed, it is the seller's change
-	// instead, for the buyer to accept.
-	if o != nil && checked && !credit.Over && o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) {
-		by := links.Actor{Type: "system", ID: "link-orders"}
-		if links.AsProposed(o.Lines) {
-			if err := s.acceptWithinCredit(ctx, seller, *o); err == nil {
-				told.Event = "auto_accepted"
-			} else {
-				s.Logger.Warn("links: accepting an order by itself", "tenant", seller, "err", err)
-			}
-		} else if _, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepChange, links.StepIn{Lines: o.Lines, Note: "Our prices"}, by,
-			"system:link-orders", nil); err == nil {
-			told.Event = "auto_changed"
-		} else {
-			s.Logger.Warn("links: changing an order to our prices by itself", "tenant", seller, "err", err)
+	if o != nil && checked {
+		if event := s.acceptOrOffer(ctx, seller, *o); event != "" {
+			told.Event = event
 		}
 	}
 	note := ""
@@ -822,6 +902,54 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 	}
 	s.tellOrder(ctx, told, links.StepIn{Note: note})
 	return nil
+}
+
+// acceptOrOffer does for a new order what Taskiem does by itself where
+// the seller set that for the link (on arrival, and when the hourly
+// credit work finds it within the limit again): it is accepted when
+// every check for an order accepted with no person holds
+// (links.UnattendedTx); when all hold but the price is not the one the
+// buyer proposed, it goes back to the buyer as the seller's change, "Our
+// prices", for the buyer to take. Otherwise it waits for a person. It
+// answers what happened: "auto_accepted", "auto_changed" or "".
+func (s *Server) acceptOrOffer(ctx context.Context, seller uuid.UUID, o links.Order) string {
+	by := links.Actor{Type: "system", ID: "link-orders"}
+	err := s.acceptWithinCredit(ctx, seller, o)
+	if err == nil {
+		return "auto_accepted"
+	}
+	var w *links.WaitsError
+	if !errors.As(err, &w) {
+		s.Logger.Warn("links: accepting an order by itself", "tenant", seller, "err", err)
+		return ""
+	}
+	if w.Why != links.WaitsProposal {
+		return "" // it waits for a person
+	}
+	if _, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepChange, links.StepIn{Lines: o.Lines, Note: links.SystemChangeNote}, by,
+		"system:link-orders", nil, nil); err != nil {
+		s.Logger.Warn("links: changing an order to our prices by itself", "tenant", seller, "err", err)
+		return ""
+	}
+	return "auto_changed"
+}
+
+// freshCatalogue refreshes the seller's copy of its catalogue when it is
+// behind the catalogue's table (storefront.CatalogueBehindTx), before an
+// order is priced from it. A refresh that fails leaves the copy behind:
+// nothing is accepted by itself at its prices.
+func (s *Server) freshCatalogue(ctx context.Context, seller uuid.UUID) {
+	behind := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		var err error
+		behind, err = storefront.CatalogueBehindTx(ctx, tx, seller)
+		return err
+	}); err != nil || !behind {
+		return
+	}
+	if err := s.SyncStorefront(ctx, seller); err != nil && !errors.Is(err, storefront.ErrNotFound) {
+		s.Logger.Warn("links: refreshing the catalogue before pricing an order", "tenant", seller, "err", err)
+	}
 }
 
 func linesKobo(lines []links.OrderLine) int64 {
@@ -1147,17 +1275,9 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 		var told *links.Told
 		switch step {
 		case "accept_change":
-			err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.ID}, func(tx pgx.Tx) error {
-				if err := waAudit(ctx, tx, c.ch.Name(), p, "purchase.accept_change", ref, map[string]any{"purchase_id": id}); err != nil {
-					return err
-				}
-				var err error
-				told, err = links.AcceptChangeTx(ctx, tx, t.ID, id, actorOf(p))
-				return err
+			told, err = s.acceptChange(ctx, t.ID, id, actorOf(p), func(tx pgx.Tx) error {
+				return waAudit(ctx, tx, c.ch.Name(), p, "purchase.accept_change", ref, map[string]any{"purchase_id": id})
 			})
-			if err == nil {
-				s.acceptedByBuyer(ctx, told)
-			}
 		case "all_came":
 			told, err = s.settleReceipt(ctx, t.ID, id, nil, actorOf(p), p.Actor(), func(tx pgx.Tx, ref string) error {
 				return waAudit(ctx, tx, c.ch.Name(), p, "purchase.all_came", ref, map[string]any{"purchase_id": id})
@@ -1175,7 +1295,7 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 					return err
 				}
 				return waAudit(ctx, tx, c.ch.Name(), p, "trade_order."+step, o.Reference, map[string]any{"order_id": id})
-			})
+			}, personLeave(ctx, actorOf(p)))
 		}
 		switch {
 		case errors.Is(err, errForbidden):

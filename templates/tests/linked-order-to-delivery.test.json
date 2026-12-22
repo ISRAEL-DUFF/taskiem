@@ -35,7 +35,8 @@
             "status": "received",
             "total_kobo": 45000000,
             "lines": [],
-            "over_limit": false
+            "over_limit": false,
+            "seller_priced": true
           }
         },
         "accept": {
@@ -103,7 +104,8 @@
             "status": "received",
             "total_kobo": 45000000,
             "lines": [],
-            "over_limit": false
+            "over_limit": false,
+            "seller_priced": true
           }
         },
         "held": {
@@ -157,7 +159,8 @@
             "status": "received",
             "total_kobo": 45000000,
             "lines": [],
-            "over_limit": true
+            "over_limit": true,
+            "seller_priced": true
           }
         },
         "held": {
@@ -175,6 +178,61 @@
         "inputs": {
           "held": {
             "message": "Order P-7QX4KD from Ada's Kitchen (NGN 450000) waits for you on the Trade orders page: it takes them past the credit limit you set."
+          }
+        }
+      }
+    },
+    {
+      "name": "a price that is not the seller's: it waits, saying why",
+      "trigger": {
+        "type": "link",
+        "event": "order.received",
+        "body": {
+          "event": "order.received",
+          "link": "l1",
+          "business": "Ada's Kitchen",
+          "reference": "P-7QX4KD",
+          "total_kobo": 45000000,
+          "note": "",
+          "lines": [
+            {
+              "item": "Rice 50kg",
+              "unit": "bag",
+              "quantity": 10,
+              "price_kobo": 4500000
+            }
+          ]
+        }
+      },
+      "mocks": {
+        "order": {
+          "output": {
+            "reference": "P-7QX4KD",
+            "side": "seller",
+            "business": "Ada's Kitchen",
+            "link": "l1",
+            "status": "received",
+            "total_kobo": 45000000,
+            "lines": [],
+            "over_limit": false,
+            "seller_priced": false
+          }
+        },
+        "held": {
+          "output": {
+            "sent": true
+          }
+        }
+      },
+      "expect": {
+        "status": "completed",
+        "steps": {
+          "accept": "skipped",
+          "dispatch": "skipped"
+        },
+        "inputs": {
+          "held": {
+            "message": "Order P-7QX4KD from Ada's Kitchen (NGN 450000) waits for you on the Trade orders page: it has a price that is not yours: an offer, or an item your prices do not cover."
           }
         }
       }
@@ -211,7 +269,8 @@
             "status": "received",
             "total_kobo": 45000000,
             "lines": [],
-            "over_limit": false
+            "over_limit": false,
+            "seller_priced": true
           }
         },
         "accept": {
@@ -271,7 +330,8 @@
             "status": "accepted",
             "total_kobo": 45000000,
             "lines": [],
-            "over_limit": false
+            "over_limit": false,
+            "seller_priced": true
           }
         }
       },

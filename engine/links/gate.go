@@ -1,0 +1,496 @@
+package links
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/storefront"
+)
+
+// Accepting an order (docs/spec/business-links.md §7.1).
+//
+// An order is accepted by one function, AcceptTx, and by the two buyer's
+// steps that accept what the seller's side put to it (AcceptChangeTx,
+// ConfirmProposedTx). Each needs a Leave: the word that the order may be
+// accepted now, in this transaction. A Leave is made in two places only:
+//
+//   - PersonTx, for a person at the seller deciding in the app or in
+//     chat. The caller applies the person's rules (who may accept what,
+//     the floor) before it asks.
+//   - UnattendedTx, for every acceptance with no person at the seller: on
+//     arrival, by the hourly credit work, by a workflow run, and by the
+//     buyer taking a change or a draft the seller's side made.
+//
+// So a new path that accepts cannot skip the checks: without a Leave it
+// does not compile, and a Leave for another order or transaction is
+// refused. The storefront's own decision on a trade order takes the same
+// Leave (storefront.TradeLeave).
+
+// Way is how an order is accepted with no person at the seller.
+type Way string
+
+const (
+	// BySystem: Taskiem itself, when the order arrives or when the hourly
+	// credit work finds it within the limit again. The link must accept
+	// by itself now.
+	BySystem Way = "system"
+	// ByRun: a workflow run. The seller published the workflow, which
+	// stands in for the link's own switch; nothing else is loosened.
+	ByRun Way = "run"
+	// ByBuyer: the buyer, taking the seller's change or confirming the
+	// order the seller drafted for it.
+	ByBuyer Way = "buyer"
+)
+
+// Ask is who asks to accept with no person at the seller.
+type Ask struct {
+	Way Way
+	// Run is the run that accepts (ByRun).
+	Run uuid.UUID
+}
+
+// Leave is the word that an order may be accepted now. Its zero value
+// accepts nothing.
+type Leave struct {
+	order  uuid.UUID
+	tx     pgx.Tx
+	person bool
+}
+
+// LeaveFor reports whether the leave is for this order in this
+// transaction (storefront.TradeLeave).
+func (l Leave) LeaveFor(tx pgx.Tx, order uuid.UUID) bool {
+	return l.order != uuid.Nil && l.order == order && l.tx != nil && l.tx == tx
+}
+
+// Why an order waits for a person (WaitsError.Why).
+const (
+	WaitsLink        = "link"         // the link is not active
+	WaitsOffer       = "offer"        // a price the buyer offered
+	WaitsUnpriced    = "unpriced"     // a line the seller's side did not price
+	WaitsPrices      = "prices"       // the seller's prices moved
+	WaitsCatalogue   = "catalogue"    // the copy of the catalogue is behind, or could not be read
+	WaitsLapsed      = "lapsed"       // the offer, change or deal lapsed
+	WaitsCredit      = "credit"       // past the buyer's credit limit
+	WaitsNotAlone    = "auto_accept"  // the link does not accept by itself
+	WaitsProposal    = "proposal"     // not at the price the buyer proposed
+	WaitsStock       = "stock"        // more than the seller has left
+	WaitsWorkflow    = "workflow"     // not a run of a workflow the seller published
+	waitsNotReceived = "not_received" // not waiting to be accepted
+)
+
+// ErrWaits is an order not accepted with no person at the seller: it
+// waits for one. It is an ErrState too.
+var ErrWaits = errors.New("links: the order waits for a person")
+
+// WaitsError says why an order is not accepted with no person at the
+// seller, in plain words.
+type WaitsError struct {
+	Why   string
+	Words string
+	// Seller and Order name the order, for the caller to note why it
+	// waits once its own transaction is undone.
+	Seller, Order uuid.UUID
+	// Withdrawn: the change the system made no longer stands; the caller
+	// withdraws it (WithdrawChangeTx), so the order waits for a person.
+	Withdrawn bool
+}
+
+func (e *WaitsError) Error() string { return ErrState.Error() + ": " + e.Words }
+
+// Is makes a WaitsError an ErrWaits and an ErrState.
+func (e *WaitsError) Is(target error) bool { return target == ErrWaits || target == ErrState }
+
+func waits(o Order, seller uuid.UUID, why, format string, args ...any) *WaitsError {
+	return &WaitsError{Why: why, Words: fmt.Sprintf(format, args...) + "; it waits for a person on the order's page", Seller: seller, Order: o.ID}
+}
+
+// PersonTx is the person's door: the leave for a person at the seller
+// (in the app, by an API key of the business, in chat) to accept an order
+// of the business in scope. The caller has applied the person's own
+// rules. Taskiem itself and a workflow run are no person: they ask
+// UnattendedTx.
+func PersonTx(ctx context.Context, tx pgx.Tx, ref string, by Actor) (Leave, error) {
+	if by.Type == "" || by.Type == "system" || by.ID == "" {
+		return Leave{}, fmt.Errorf("%w: only a person accepts an order this way", ErrState)
+	}
+	o, err := GetOrderTx(ctx, tx, ref, true)
+	if err != nil {
+		return Leave{}, err
+	}
+	return Leave{order: o.ID, tx: tx, person: true}, nil
+}
+
+// UnattendedTx answers whether an order of the seller in scope may be
+// accepted now with no person at the seller, and gives the leave to. It
+// locks the order and holds the link's credit lock (LockCreditTx) until
+// tx ends, so the acceptance it allows is counted by the next check.
+//
+// It requires all of:
+//
+//  1. the link is active: not ended, not blocked by either side;
+//  2. the seller's side priced every line: no offer, no line the buyer
+//     priced, no line without a price;
+//  3. the seller's list or catalogue still gives those prices, on the
+//     same terms, read from a copy of the catalogue that is not behind;
+//  4. any offer, change or deal on the order has not lapsed;
+//  5. the buyer's balance with this order is within its credit limit,
+//     counting every order accepted until now;
+//  6. the link accepts by itself now (BySystem, and ByBuyer for a change
+//     the system made); a run instead is of a workflow the seller
+//     published (ByRun);
+//  7. where the seller counts an item, the order asks for no more than
+//     is left.
+//
+// A change a person at the seller made, and an order the seller drafted
+// for the buyer, are the seller's own standing offer: the buyer takes
+// them while the link is active (1), in time (4) and within its credit
+// (5).
+//
+// A refusal is a *WaitsError: the order waits for a person.
+func UnattendedTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref string, ask Ask) (Leave, error) {
+	o, err := GetOrderTx(ctx, tx, ref, true)
+	if err != nil {
+		return Leave{}, err
+	}
+	return unattended(ctx, tx, seller, o, ask)
+}
+
+// unattended is UnattendedTx for an order read and locked already.
+func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask Ask) (Leave, error) {
+	none := Leave{}
+	if o.Delivery != nil {
+		return none, fmt.Errorf("%w: %s is a delivery, not an order", ErrState, o.Reference)
+	}
+	if err := LockCreditTx(ctx, tx, seller, o.LinkID); err != nil {
+		return none, err
+	}
+	// What is to be accepted: the order's lines, or the seller's change.
+	lines, full, fromSystem := o.Lines, true, true
+	switch {
+	case ask.Way == ByBuyer && o.Status == OrderChanged && o.Change != nil:
+		lines = nil
+		for _, l := range o.Change {
+			if l.Quantity > 0 {
+				lines = append(lines, l)
+			}
+		}
+		fromSystem = o.ChangeBySystem()
+		full = fromSystem
+	case ask.Way == ByBuyer && o.Status == OrderProposed:
+		full, fromSystem = false, false
+	case ask.Way != ByBuyer && o.Status == OrderReceived:
+	default:
+		return none, &WaitsError{Why: waitsNotReceived, Words: fmt.Sprintf("%s is %s", o.Reference, o.Status), Seller: seller, Order: o.ID}
+	}
+	refuse := func(why, format string, args ...any) (Leave, error) {
+		w := waits(o, seller, why, format, args...)
+		w.Withdrawn = ask.Way == ByBuyer && o.Status == OrderChanged && fromSystem
+		return none, w
+	}
+	// 1. The link.
+	ok, err := active(ctx, tx, o.LinkID)
+	if err != nil {
+		return none, err
+	}
+	if !ok {
+		return refuse(WaitsLink, "the link with %s has ended or is blocked", o.BuyerName)
+	}
+	// 4. In time.
+	if o.DealUntil != nil && time.Now().After(*o.DealUntil) && (IsOffer(o.Lines) || o.Status == OrderChanged) {
+		if o.Status == OrderChanged {
+			return refuse(WaitsLapsed, "the answer to %s has lapsed", o.Reference)
+		}
+		return refuse(WaitsLapsed, "the offer on %s has lapsed", o.Reference)
+	}
+	if full {
+		// 2. Priced by the seller's side. A change the system made is the
+		// order's own lines at the seller's prices, nothing else.
+		if IsOffer(o.Lines) {
+			return refuse(WaitsOffer, "%s is an offer at the buyer's price", o.Reference)
+		}
+		if !SellerPriced(o.Lines) {
+			return refuse(WaitsUnpriced, "%s has a line your prices did not price", o.Reference)
+		}
+		if o.Status == OrderChanged && !sameLines(o.Lines, o.Change) {
+			return refuse(WaitsPrices, "the answer to %s is not your prices now", o.Reference)
+		}
+		// 3. The prices stand.
+		stand, fresh, err := pricesStand(ctx, tx, seller, o)
+		if err != nil {
+			return none, err
+		}
+		if !fresh {
+			return refuse(WaitsCatalogue, "your catalogue could not be read to check the prices of %s", o.Reference)
+		}
+		if !stand {
+			return refuse(WaitsPrices, "your prices for %s have moved", o.Reference)
+		}
+		// 6. Who lets it be accepted with no person.
+		switch ask.Way {
+		case ByRun:
+			published, err := runPublished(ctx, tx, seller, ask.Run)
+			if err != nil {
+				return none, err
+			}
+			if !published {
+				return refuse(WaitsWorkflow, "only a run of a workflow you published accepts %s", o.Reference)
+			}
+		default:
+			if !o.AutoAccept {
+				return refuse(WaitsNotAlone, "orders from %s are not accepted by themselves", o.BuyerName)
+			}
+		}
+		// 7. Enough left.
+		short, err := shortOf(ctx, tx, seller, o.ID, lines)
+		if err != nil {
+			return none, err
+		}
+		if short != "" {
+			return refuse(WaitsStock, "%s asks for more %s than you have left", o.Reference, short)
+		}
+	}
+	// 5. Credit, under the link's lock.
+	limit, balance, err := creditOf(ctx, tx, seller, o)
+	if err != nil {
+		return none, err
+	}
+	if limit != nil && balance+linesTotal(lines) > *limit {
+		return refuse(WaitsCredit, "%s takes %s past the credit limit you set", o.Reference, o.BuyerName)
+	}
+	// Taskiem itself accepts only at the price the buyer proposed: at
+	// another, the order goes back to the buyer as the seller's change.
+	// Checked last, so this refusal alone says all else holds.
+	if ask.Way == BySystem && !AsProposed(o.Lines) {
+		return refuse(WaitsProposal, "%s is not at the price %s proposed", o.Reference, o.BuyerName)
+	}
+	return Leave{order: o.ID, tx: tx}, nil
+}
+
+// TradeGate gives the leave to accept a linked business's order decided
+// through the storefront's own decision with none brought
+// (storefront.Orders.TradeGate): a workflow's storefront step, which is
+// no person, is checked as an order accepted by itself is. Anything else
+// accepts on the Trade orders page.
+func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) (storefront.TradeLeave, error) {
+	id, ok := strings.CutPrefix(actor, "workflow:")
+	run, err := uuid.Parse(id)
+	if !ok || err != nil {
+		return nil, fmt.Errorf("%w: a linked business's order is accepted on the Trade orders page", storefront.ErrDecision)
+	}
+	leave, err := UnattendedTx(ctx, tx, tenant, order.String(), Ask{Way: ByRun, Run: run})
+	var w *WaitsError
+	if errors.As(err, &w) {
+		return nil, fmt.Errorf("%w: %s", storefront.ErrDecision, w.Words)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return leave, nil
+}
+
+// ChangeBySystem reports whether the change on the order is one Taskiem
+// made itself ("Our prices"), not a person at the seller. A change made
+// before who made it was kept is told by its note.
+func (o Order) ChangeBySystem() bool {
+	if o.ChangeBy == "" {
+		return o.SellerNote == SystemChangeNote
+	}
+	return strings.HasPrefix(o.ChangeBy, "system:")
+}
+
+// SystemChangeNote is the word on a change Taskiem makes itself: the
+// order at the seller's own prices.
+const SystemChangeNote = "Our prices"
+
+// sameLines reports whether a change is the order's own lines: the same
+// quantities at the same prices.
+func sameLines(lines, change []OrderLine) bool {
+	if len(lines) != len(change) {
+		return false
+	}
+	for i := range lines {
+		if lines[i].Quantity != change[i].Quantity || lines[i].PriceKobo != change[i].PriceKobo {
+			return false
+		}
+	}
+	return true
+}
+
+// creditOf is the limit the seller in scope set for an order's link (nil:
+// none) and what the buyer owes now.
+func creditOf(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) (*int64, int64, error) {
+	var limit *int64
+	err := tx.QueryRow(ctx, `SELECT credit_limit_kobo FROM trade_settings WHERE tenant_id = $1 AND link_id = $2`, seller, o.LinkID).Scan(&limit)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, err
+	}
+	if limit == nil {
+		return nil, 0, nil
+	}
+	balance, err := OpenBalanceTx(ctx, tx, seller, o.Buyer, o.LinkID)
+	return limit, balance, err
+}
+
+// runPublished reports whether a run is the seller's own, of a version of
+// a workflow it published.
+func runPublished(ctx context.Context, tx pgx.Tx, seller, run uuid.UUID) (bool, error) {
+	if run == uuid.Nil {
+		return false, nil
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r JOIN workflow_versions v ON v.workflow_id = r.workflow_id AND v.version = r.version
+		WHERE r.id = $1 AND r.tenant_id = $2 AND v.tenant_id = $2 AND v.state <> 'draft')`, run, seller).Scan(&ok)
+	return ok, err
+}
+
+// lockStockTx makes the weighing of the seller's stock against orders
+// accepted with no person one at a time until tx ends: an order accepted
+// a moment ago, its stock not yet lowered, is on the list the next check
+// reads (DueStockTx).
+func lockStockTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem link stock ' || $1::text, 0))`, seller)
+	return err
+}
+
+// shortOf names an item the seller counts that lines ask for more of
+// than is left ("" when there is enough of each): what is left by the
+// seller's own count, less what orders accepted a moment ago still have
+// to take (their stock not yet lowered).
+func shortOf(ctx context.Context, tx pgx.Tx, seller, order uuid.UUID, lines []OrderLine) (string, error) {
+	want, names := map[string]int64{}, map[string]string{}
+	var ids []string
+	for _, l := range lines {
+		if l.ItemID == "" || l.Quantity < 1 {
+			continue
+		}
+		if _, ok := want[l.ItemID]; !ok {
+			ids = append(ids, l.ItemID)
+		}
+		want[l.ItemID] += l.Quantity
+		names[l.ItemID] = l.Item
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	if err := lockStockTx(ctx, tx, seller); err != nil {
+		return "", err
+	}
+	rows, err := tx.Query(ctx, `SELECT product_id, sales_left FROM taskiem_product_left($1, $2)`, seller, ids)
+	if err != nil {
+		return "", err
+	}
+	left := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			rows.Close()
+			return "", err
+		}
+		left[id] = n
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if len(left) == 0 {
+		return "", nil // it counts none of them
+	}
+	rows, err = tx.Query(ctx, `SELECT l->>'item_id', COALESCE((l->>'quantity')::bigint, 0) FROM link_orders_due d
+		JOIN link_orders o ON o.order_id = d.object_id, jsonb_array_elements(o.lines) l
+		WHERE d.tenant_id = $1 AND d.kind = 'stock' AND d.object_id <> $2 AND l->>'item_id' = ANY ($3)`, seller, order, ids)
+	if err != nil {
+		return "", err
+	}
+	for rows.Next() {
+		var id string
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			rows.Close()
+			return "", err
+		}
+		if _, counted := left[id]; counted {
+			left[id] -= n
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	for _, id := range ids {
+		if n, counted := left[id]; counted && want[id] > n {
+			return names[id], nil
+		}
+	}
+	return "", nil
+}
+
+// WithdrawChangeTx withdraws the change Taskiem made itself on an order
+// of the seller in scope, once it no longer stands: the order is new
+// again and waits for a person, with a word to the buyer on why. A
+// change a person made, or an order answered since, is left alone. It
+// reports whether it withdrew one.
+func WithdrawChangeTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, note string) (bool, error) {
+	o, err := GetOrderTx(ctx, tx, ref, true)
+	if err != nil {
+		return false, err
+	}
+	if o.Status != OrderChanged || !o.ChangeBySystem() {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE link_orders SET change = NULL, change_by = NULL, seller_note = NULLIF($2, ''), deal_until = NULL, updated_at = now()
+		WHERE order_id = $1`, o.ID, note); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'received', updated_at = now() WHERE id = $1 AND status = 'changed'`, o.ID); err != nil {
+		return false, err
+	}
+	return true, orderAudit(ctx, tx, seller, "trade_order.change_withdrawn", o.Reference, o.ID, Actor{Type: "system", ID: "link-orders"})
+}
+
+// LinkActiveTx reports whether the business in scope's link is active.
+func LinkActiveTx(ctx context.Context, tx pgx.Tx, link uuid.UUID) (bool, error) {
+	return active(ctx, tx, link)
+}
+
+// UnholdEndedTx takes off the hourly credit work every order of a link of
+// the seller in scope: the link has ended or is blocked, so none of them
+// is accepted by itself again. They wait for a person at the seller.
+func UnholdEndedTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) error {
+	_, err := tx.Exec(ctx, `DELETE FROM link_orders_due d USING link_orders o
+		WHERE d.tenant_id = $1 AND d.kind = 'credit' AND o.order_id = d.object_id AND o.tenant_id = $1 AND o.link_id = $2`, seller, link)
+	return err
+}
+
+// buyersWords says a refusal to the buyer, whose step it refused: the
+// gate's own words are the seller's.
+func buyersWords(err error, o Order) error {
+	var w *WaitsError
+	if !errors.As(err, &w) {
+		return err
+	}
+	out := *w
+	switch w.Why {
+	case WaitsLink:
+		out.Words = "the link with this supplier has ended"
+	case WaitsCredit:
+		out.Words = fmt.Sprintf("%s takes you past the credit limit this supplier set; pay a bill, or ask them to accept it", o.Reference)
+	case WaitsLapsed:
+		out.Words = fmt.Sprintf("their answer on %s has lapsed; ask them to answer again", o.Reference)
+		if w.Withdrawn {
+			out.Words = fmt.Sprintf("their answer on %s has lapsed; someone there will look at the order", o.Reference)
+		}
+	case waitsNotReceived:
+		out.Words = fmt.Sprintf("%s is %s", o.Reference, o.Status)
+	default:
+		out.Words = fmt.Sprintf("their answer on %s no longer stands; someone there will look at the order", o.Reference)
+	}
+	return &out
+}

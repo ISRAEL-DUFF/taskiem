@@ -344,7 +344,7 @@ func (s *Server) linkGetOrder(ctx context.Context, p *Principal, c linkconn.Call
 			lines[i] = map[string]any{"item": l.Item, "unit": l.Unit, "quantity": l.Quantity, "price_kobo": l.CostKobo}
 		}
 		out = map[string]any{"reference": x.Reference, "side": "buyer", "business": x.Supplier, "link": x.LinkID.String(), "status": status,
-			"total_kobo": x.TotalKobo, "lines": lines, "over_limit": false}
+			"total_kobo": x.TotalKobo, "lines": lines, "over_limit": false, "seller_priced": false}
 		return nil
 	})
 	return out, err
@@ -355,8 +355,10 @@ func sellerOrderOut(o links.Order) map[string]any {
 	for i, l := range o.Lines {
 		lines[i] = map[string]any{"item": l.Item, "unit": l.Unit, "quantity": l.Quantity, "price_kobo": l.PriceKobo}
 	}
+	// seller_priced: the seller's side priced every line (its list, its
+	// catalogue, itself), and none is an offer: what a run may accept.
 	return map[string]any{"reference": o.Reference, "side": "seller", "business": o.BuyerName, "link": o.LinkID.String(), "status": o.Status,
-		"total_kobo": o.TotalKobo, "lines": lines, "over_limit": o.OverLimitAt != nil}
+		"total_kobo": o.TotalKobo, "lines": lines, "over_limit": o.OverLimitAt != nil, "seller_priced": links.SellerPriced(o.Lines)}
 }
 
 // stepReached is the order's status once each step a run may take is
@@ -385,29 +387,23 @@ func (s *Server) linkOrderStep(ctx context.Context, p *Principal, c linkconn.Cal
 	if slices.Contains(reached, cur.Status) {
 		return map[string]any{"reference": cur.Reference, "status": cur.Status}, nil
 	}
-	var checked *links.Credit
+	// A run is no person: its accept is checked as an order accepted by
+	// itself is, in the accepting transaction (links.UnattendedTx). That
+	// the seller published the workflow stands in for the link's own
+	// switch; nothing else is loosened. A refusal says why, in plain
+	// words, and the order waits for a person.
+	var leave func(tx pgx.Tx, o links.Order) (links.Leave, error)
+	if step == links.StepAccept {
+		leave = unattendedLeave(ctx, p.TenantID, links.Ask{Way: links.ByRun, Run: p.Run})
+	}
 	o, _, err := s.sellerStep(ctx, p.TenantID, cur.ID.String(), step, links.StepIn{Note: inStr(c.Input, "note")}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
-		if step == links.StepAccept {
-			// Checked now, in the accepting transaction with the order
-			// locked, not only when the order came: the balance moves, and
-			// two runs accepting at once cannot both pass.
-			o, cr, err := links.CreditCheckTx(ctx, tx, p.TenantID, o.ID.String())
-			if err != nil {
-				return err
-			}
-			if cr.Changed {
-				checked = &cr
-			}
-			if cr.Over || o.OverLimitAt != nil {
-				return fmt.Errorf("%w: %s takes %s past the credit limit you set; a person accepts it on the order's page", links.ErrState, o.Reference, o.BuyerName)
-			}
-		}
 		return wfAudit(ctx, tx, p, "trade_order."+step, o.Reference, map[string]any{"order_id": o.ID, "buyer": o.Buyer})
-	})
-	if checked != nil {
-		// The flag was set by the refused check (its transaction rolled
-		// back with the step): set again on its own, and both sides told.
-		if cr, flagged := s.creditCheck(ctx, p.TenantID, cur.ID.String()); flagged != nil && !cr.Changed && cr.Over {
+	}, leave)
+	var w *links.WaitsError
+	if errors.As(err, &w) && w.Why == links.WaitsCredit {
+		// The flag is set on its own (the refused step undid its
+		// transaction), and both sides told.
+		if cr, flagged := s.creditCheck(ctx, p.TenantID, cur.ID.String()); flagged != nil && !cr.Changed && cr.Over && cur.OverLimitAt == nil {
 			s.creditTold(ctx, p.TenantID, *flagged, cr)
 		}
 	}

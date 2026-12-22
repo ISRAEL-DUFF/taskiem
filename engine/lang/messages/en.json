@@ -9474,6 +9474,11 @@
       "reviewed": true,
       "context": "On the buyer's purchase order: why it waits when the seller's credit check could not be made"
     },
+    "order.link.change_withdrawn_note": {
+      "text": "Waiting: {business}'s answer to this order no longer stands, so it was not accepted. Someone there will look at it.",
+      "reviewed": true,
+      "context": "On the buyer's purchase order: why it waits again once the seller's own answer (its prices) no longer stands"
+    },
     "order.link.over_limit_title": {
       "text": "Order {reference} waits: over your credit limit",
       "reviewed": true,

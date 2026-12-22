@@ -871,6 +871,32 @@ func SyncCatalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, items []Ite
 	return err
 }
 
+// CatalogueReadAtTx records when the refresh that wrote the copy began to
+// read the catalogue's table: a write to the table after it leaves the
+// copy behind (CatalogueBehindTx).
+func CatalogueReadAtTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, at time.Time) error {
+	_, err := tx.Exec(ctx, `UPDATE storefronts SET catalogue_read_at = $2 WHERE tenant_id = $1`, tenant, at)
+	return err
+}
+
+// CatalogueBehindTx reports whether the business in scope's copy of its
+// catalogue cannot be taken as the catalogue now: its last refresh
+// failed (the old copy was kept), or Taskiem wrote the catalogue table's
+// rows after the copy's refresh began (the Tables page, an import, a
+// workflow's step: table_row_changes). A price read from such a copy is
+// not one to accept an order at with no person.
+func CatalogueBehindTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
+	var behind bool
+	err := tx.QueryRow(ctx, `SELECT s.catalogue_error IS NOT NULL OR EXISTS (
+			SELECT 1 FROM data_tables d JOIN table_row_changes c ON c.tenant_id = d.tenant_id AND c.table_name = d.name
+			 WHERE d.id = s.catalogue_table AND c.changed_at >= COALESCE(s.catalogue_read_at, s.catalogue_synced_at, '-infinity'))
+		FROM storefronts s WHERE s.tenant_id = $1`, tenant).Scan(&behind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return behind, err
+}
+
 // CatalogueFailed records why the copy could not be refreshed.
 func CatalogueFailed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, cause error) error {
 	msg := cause.Error()

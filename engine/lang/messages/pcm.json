@@ -8216,6 +8216,10 @@
       "text": "E dey wait: {business} no fit check your credit now, so this order no accept by itself. Person for there go look am.",
       "reviewed": false
     },
+    "order.link.change_withdrawn_note": {
+      "text": "E dey wait: the answer wey {business} give for this order no stand again, so e no accept. Person for there go look am.",
+      "reviewed": false
+    },
     "order.link.over_limit_title": {
       "text": "Order {reference} dey wait: e pass your credit limit",
       "reviewed": false
