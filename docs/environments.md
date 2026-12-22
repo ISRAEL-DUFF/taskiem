@@ -30,3 +30,27 @@ The workflow page shows the version each environment runs, with **Promote** wher
 - Changing a gate changes nothing that is running; it applies to the next publish or promotion.
 - Adding a gate needs `workflow.publish`; lifting a gate or pointing it at another environment, which lets publishes reach the environment directly, needs an owner. Keys limited to one environment can do neither.
 - Outside `dev`, a run of an ungated environment can pin a version other than the deployed one only for someone with `workflow.publish`.
+
+## What a run outside `prod` can change
+
+A provider connector acts through a connection, and each environment has its own: a `dev` run with a test connection reaches the provider's test account, and one with no connection reaches nothing. That is how `dev` and `staging` are kept apart from real money and real customers.
+
+The connectors that act on Taskiem's own records for the business take no connection. There is one set of those records, the real ones, whatever environment a run is in. So a run reads them in any environment and **changes them in `prod` alone**. A write from a run in another environment fails for good, saying so. What runs in `prod` is what the business put there, by its own rules for what reaches `prod`; a version that was only published does not act on real orders, stock or customers.
+
+| Connector | In any environment | In `prod` only |
+| --- | --- | --- |
+| `storefront@1` | `get_booking`, `recent_customers` | `decide`, `payment_link`, `notify_customer`, `refund`, `mark_returned`, `issue_tickets`, `offer_place` |
+| `link@1` | `get_bill`, `list_bills`, `get_order`, `price_of`, `low_orders` | `pay_bill`, `place_order`, `order_step`, `reply` |
+| `invoices@1` | `get`, `list`, `customer_link` | `create`, `send`, `void`, `notify_customer`, `register_account` |
+| `stock@1` | `list_items`, `get_item`, `low_items`, `list_purchases`, `sales_day`, `movements` | `adjust`, `receive`, `count`, `record_sale`, `draft_purchase`, `send_purchase` |
+| `riders@1` | `list_riders`, `get_rider` | `add_rider`, `retire_rider`, `offer`, `release`, `record_proof`, `prepare_payouts`, `finish_payouts` |
+| `payments@1` | `payout_account` | `prepare`, `check`, `finish` |
+| `bills@1` | | `check`, `finish_bill_payment` |
+| `schools@1` | the reads | `invoice_term`, `issue_account`, `send_reminders`, `tell_plan_decision`, `send_receipt`, `send_account_number` |
+| `notify@1` | `tell` (the business's own people) | `message`, `text` (someone outside the business) |
+| `form@1` | `respond` (the person who filled in the run's own form), `file_url` | |
+| `email@1` | `file_url` | |
+
+The business's tables (`xenibase@1`) are reached through a connection, which is the environment's own, so they follow the first rule.
+
+To try a workflow that writes to these records, read in `dev` and promote: the write happens in `prod`, under the rules the business set for `prod` ([governance](governance.md)).

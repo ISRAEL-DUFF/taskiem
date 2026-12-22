@@ -245,9 +245,15 @@ func checkInput(action string, input map[string]any) []string {
 }
 
 // New returns the connector; t nil makes it fail plainly.
+//
+// A message to someone outside the business (message, text) is sent in
+// prod alone (connector.ProdOnly): it reaches a real person in the
+// business's name through Taskiem's own senders, whatever environment a
+// run is in. Tell me reaches only the business's own people, so a run
+// tells them anywhere.
 func New(t Teller) *connector.Connector {
 	m := connector.MustParse(manifest)
-	return &connector.Connector{Manifest: m, CheckInput: checkInput, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, CheckInput: checkInput, Actions: map[string]connector.Action{
 		"tell": connector.ActionFunc(func(ctx context.Context, req connector.Request) (connector.Response, error) {
 			c, ok := connector.CallerFrom(ctx)
 			if !ok {
@@ -350,5 +356,5 @@ func New(t Teller) *connector.Connector {
 			}
 			return connector.Response{Output: map[string]any{"queued": !over, "over_allowance": over}}, nil
 		}),
-	}}
+	}}, "tell")
 }

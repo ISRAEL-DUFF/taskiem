@@ -96,7 +96,7 @@ func (b *buyer) ListPurchases(context.Context, uuid.UUID, stock.PurchaseFilter) 
 func TestPurchaseActions(t *testing.T) {
 	b := &buyer{}
 	c := conn.New(b)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New()})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Environment: "prod"})
 	if out, err := call(t, c, ctx, "low_items", map[string]any{"supplier": "dangote depot"}, ""); err != nil || out["count"] != 1 {
 		t.Fatalf("low: %v %v", out, err)
 	}
@@ -135,7 +135,7 @@ func (o *ops) SalesDay(_ context.Context, _ uuid.UUID, day time.Time) (stock.Day
 
 func TestSalesDay(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New()})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Environment: "prod"})
 	out, err := call(t, c, ctx, "sales_day", map[string]any{"day": "2026-10-29"}, "")
 	if err != nil || out["day"] != "2026-10-29" || out["total_kobo"] != int64(4500000) || out["cash_kobo"] != int64(4000000) || out["transfer_kobo"] != int64(0) ||
 		out["top"] != "2 bags Rice" {
@@ -159,7 +159,7 @@ func TestStockConnector(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
 	tenant, run := uuid.New(), uuid.New()
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: tenant, Run: run})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: tenant, Run: run, Environment: "prod"})
 
 	out, err := call(t, c, ctx, "list_items", map[string]any{"low": true}, "")
 	if err != nil || out["count"] != 1 || o.tenant != tenant {

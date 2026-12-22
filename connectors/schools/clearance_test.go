@@ -39,7 +39,7 @@ func (o *ops) ListClearance(_ context.Context, _ uuid.UUID, term uuid.UUID, clas
 func TestClearance(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["clearance"].Execute(ctx, connector.Request{Input: map[string]any{"student": "GCA/001"}})
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestClearance(t *testing.T) {
 func TestClearanceList(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["clearance_list"].Execute(ctx, connector.Request{Input: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestDailyClose(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
 	closed = nil
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["daily_close"].Execute(ctx, connector.Request{Input: map[string]any{"link": "https://app.test"}})
 	if err != nil {
 		t.Fatal(err)

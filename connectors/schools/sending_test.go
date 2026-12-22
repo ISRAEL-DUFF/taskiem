@@ -53,7 +53,7 @@ func (o *ops) SendAccountNumberOnce(_ context.Context, _ uuid.UUID, idOrNumber, 
 // the step plainly.
 func TestSendReceipt(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	if _, err := c.Actions["send_receipt"].Execute(ctx, connector.Request{Input: map[string]any{"receipt": "RCT-2026T1-0007"}}); !errors.Is(err, effects.ErrFatal) {
 		t.Errorf("no key: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestSendReceipt(t *testing.T) {
 // reason; one without a number fails the step.
 func TestSendAccountNumber(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	if _, err := c.Actions["send_account_number"].Execute(ctx, connector.Request{Input: map[string]any{"student": "GCA/001"}}); !errors.Is(err, effects.ErrFatal) {
 		t.Errorf("no key: %v", err)
 	}

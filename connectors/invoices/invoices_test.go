@@ -71,7 +71,7 @@ var _ invoices.Ops = invoicing.Service{}
 // customer who owes nothing fails the step.
 func TestCustomerLink(t *testing.T) {
 	c := invoices.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "link"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "link", Environment: "prod"})
 	r, err := c.Actions["customer_link"].Execute(ctx, connector.Request{Input: map[string]any{"number": "INV-0003"}})
 	out, _ := r.Output.(map[string]any)
 	if err != nil || out["link"] != "https://forms.test/c/abc" || out["due_kobo"] != int64(650000) || out["due"] != "₦6,500" {
@@ -88,7 +88,7 @@ func TestCustomerLink(t *testing.T) {
 func TestRegisterAccount(t *testing.T) {
 	o := &ops{}
 	c := invoices.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "acct"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "acct", Environment: "prod"})
 	r, err := c.Actions["register_account"].Execute(ctx, connector.Request{Input: map[string]any{"customer": map[string]any{"name": "Ada Obi", "phone": "+2348012345678"},
 		"connection": "paystack/main", "issue": true, "idempotency_key": "tsk_a"}, IdempotencyKey: "tsk_a"})
 	if err != nil {
@@ -122,7 +122,7 @@ func TestRegisterAccount(t *testing.T) {
 func TestList(t *testing.T) {
 	o := &ops{}
 	c := invoices.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "overdue"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "overdue", Environment: "prod"})
 	r, err := c.Actions["list"].Execute(ctx, connector.Request{Input: map[string]any{"status": "overdue"}})
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestActions(t *testing.T) {
 	if _, err := c.Actions["create"].Execute(context.Background(), connector.Request{Input: in}); !errors.Is(err, effects.ErrFatal) {
 		t.Errorf("outside a run: %v", err)
 	}
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "bill"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "bill", Environment: "prod"})
 	r, err := c.Actions["create"].Execute(ctx, connector.Request{Input: in, IdempotencyKey: "tsk_x"})
 	if err != nil || r.Output.(map[string]any)["total"] != "₦25,000" || o.created.Customer.Name != "Ada" || o.created.AmountKobo != 2500000 {
 		t.Fatalf("create %v %v %+v", r.Output, err, o.created)

@@ -419,8 +419,8 @@ func TestLinkCreditTwoRunsAcceptingAtOnce(t *testing.T) {
 		c := newCreditWorld(t, false)
 		refs := []string{c.send(t, "p1", 2), c.send(t, "p2", 2)}
 		drainLinked(t, c.w.world)
-		// Two runs of a workflow the seller published: only such a run
-		// accepts.
+		// Two runs in prod of a workflow the seller published: only such a
+		// run accepts.
 		wf := publishFlow(t, c.seller, `{"schema":"wd/v1","id":"wf_accepts","version":1,"name":"accepts","trigger":{"type":"manual"},
 			"steps":[{"id":"wait","type":"approval","config":{"role":"owner"}}]}`)
 		runs := make([]uuid.UUID, len(refs))
@@ -454,8 +454,8 @@ func TestLinkCreditTwoRunsAcceptingAtOnce(t *testing.T) {
 	}
 }
 
-// What is no run of a workflow the seller published does not accept
-// through link@1: a made-up run, or another business's.
+// What is no run of the seller's in prod does not accept through link@1:
+// a made-up run, or another business's.
 func TestLinkOrderStepAcceptsOnlyForARunOfThePublishedWorkflow(t *testing.T) {
 	ctx := context.Background()
 	c := newCreditWorld(t, false)
@@ -467,7 +467,7 @@ func TestLinkOrderStepAcceptsOnlyForARunOfThePublishedWorkflow(t *testing.T) {
 	for name, run := range map[string]uuid.UUID{"a made-up run": uuid.New(), "the buyer's own run": theirs} {
 		_, err := c.w.srv.LinkAction(ctx, linkconn.Call{Tenant: uuid.MustParse(c.sellerID), Run: run, Step: "accept", Action: "order_step", Key: "k-" + run.String(),
 			Environment: "prod", Input: map[string]any{"reference": ref, "step": "accept"}})
-		if err == nil || !strings.Contains(err.Error(), "a workflow you published") || c.trade(t, ref)["status"] != "received" {
+		if err == nil || !strings.Contains(err.Error(), "only a run in prod") || c.trade(t, ref)["status"] != "received" {
 			t.Errorf("%s: %v, status %v", name, err, c.trade(t, ref)["status"])
 		}
 	}

@@ -170,7 +170,7 @@ A rider's chat has their buttons, and the words `picked up`, `arrived`, `deliver
 
 ## In workflows: `riders@1`
 
-The riders platform connector acts on the run's own business:
+The riders platform connector acts on the run's own business. It reads in any environment and changes riders, deliveries and payouts in `prod` only ([environments](environments.md#what-a-run-outside-prod-can-change)):
 
 | Action | What it does |
 | --- | --- |

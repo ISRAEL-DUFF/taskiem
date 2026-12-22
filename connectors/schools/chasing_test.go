@@ -73,7 +73,7 @@ func (o *ops) TellPlan(_ context.Context, _ uuid.UUID, plan string) (schools.Pla
 func TestListDebtors(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["list_debtors"].Execute(ctx, connector.Request{Input: map[string]any{"class": "JSS 1 A", "bucket": "7_14"}})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestListDebtors(t *testing.T) {
 // fifty.
 func TestSendReminders(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	if _, err := c.Actions["send_reminders"].Execute(ctx, connector.Request{Input: map[string]any{"rung": "1"}}); !errors.Is(err, effects.ErrFatal) {
 		t.Errorf("no key: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestSendReminders(t *testing.T) {
 // instalments as decided, told once each.
 func TestPlanDecisions(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["plan_decisions"].Execute(ctx, connector.Request{Input: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)

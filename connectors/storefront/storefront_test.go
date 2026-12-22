@@ -2,6 +2,7 @@ package storefront_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/lang"
 	sf "github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -51,7 +53,7 @@ func (o *ops) CustomerLanguage(context.Context, uuid.UUID) lang.Tag { return o.l
 func TestNotifyCustomerSaysInTheBusinessLanguage(t *testing.T) {
 	o := &ops{l: lang.YO}
 	c := storefront.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "tell_pay"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "tell_pay", Environment: "prod"})
 	in := map[string]any{"reference": "AK-1", "say": "order_pay", "vars": map[string]any{"reference": "AK-1", "total": "₦1,500", "url": "https://pay.test/x"}}
 	if _, err := c.Actions["notify_customer"].Execute(ctx, connector.Request{Input: in}); err != nil {
 		t.Fatal(err)
@@ -67,5 +69,32 @@ func TestNotifyCustomerSaysInTheBusinessLanguage(t *testing.T) {
 	in["say"] = "made_up"
 	if _, err := c.Actions["notify_customer"].Execute(ctx, connector.Request{Input: in}); err == nil {
 		t.Error("an unknown message was sent")
+	}
+}
+
+// A run outside prod reads orders and bookings and changes none: every
+// action that changes one, or reaches its customer, is refused there,
+// and no retry helps.
+func TestOnlyAProdRunChangesAnOrder(t *testing.T) {
+	c := storefront.New(&ops{l: lang.EN})
+	in := map[string]any{"reference": "AK-1", "decision": "accept", "text": "Hello"}
+	for _, env := range []string{"dev", "staging", ""} {
+		ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: env})
+		for _, action := range []string{"decide", "payment_link", "notify_customer", "refund", "mark_returned", "issue_tickets", "offer_place"} {
+			if _, err := c.Actions[action].Execute(ctx, connector.Request{Input: in}); !errors.Is(err, effects.ErrFatal) || !strings.Contains(err.Error(), "only in prod") {
+				t.Errorf("%s in %q: %v", action, env, err)
+			}
+		}
+		for _, action := range []string{"get_booking", "recent_customers"} {
+			if _, err := c.Actions[action].Execute(ctx, connector.Request{Input: in}); err != nil {
+				t.Errorf("%s in %q: %v", action, env, err)
+			}
+		}
+	}
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
+	for _, action := range []string{"decide", "payment_link", "notify_customer", "refund", "mark_returned", "issue_tickets", "offer_place"} {
+		if _, err := c.Actions[action].Execute(ctx, connector.Request{Input: in}); err != nil {
+			t.Errorf("%s in prod: %v", action, err)
+		}
 	}
 }

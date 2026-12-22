@@ -33,13 +33,16 @@ type Ops interface {
 }
 
 // New returns the connector; ops nil makes the action fail plainly.
+//
+// Its writes act in prod alone (connector.ProdOnly): the bills are the
+// business's real ones, whatever environment a run is in.
 func New(ops Ops) *connector.Connector {
 	m := connector.MustParse(manifest)
 	a := &actions{ops: ops}
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"finish_bill_payment": connector.ActionFunc(a.finish),
 		"check":               connector.ActionFunc(a.check),
-	}}
+	}})
 }
 
 type actions struct{ ops Ops }

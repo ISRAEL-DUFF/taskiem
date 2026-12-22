@@ -99,7 +99,7 @@ func (o *ops) IssueAccount(_ context.Context, _ uuid.UUID, student string, in sc
 // refusal fails the step with its reason, never retried.
 func TestIssueAccount(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	if _, err := c.Actions["issue_account"].Execute(ctx, connector.Request{Input: map[string]any{"student": "GCA/001"}}); !errors.Is(err, effects.ErrFatal) {
 		t.Errorf("no key: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestIssueAccount(t *testing.T) {
 // fatal, as is a student the school does not have.
 func TestFamilyLink(t *testing.T) {
 	c := conn.New(&ops{})
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["family_link"].Execute(ctx, connector.Request{Input: map[string]any{"student": "GCA/001"}})
 	if err != nil || r.Output.(map[string]any)["link"] != "https://forms.test/s/GCA/001" {
 		t.Fatalf("by student: %v %v", r.Output, err)
@@ -144,7 +144,7 @@ func TestFamilyLink(t *testing.T) {
 func TestFeeActions(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["list_fee_items"].Execute(ctx, connector.Request{Input: map[string]any{"class": "JSS 1 A"}})
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +187,7 @@ func TestActions(t *testing.T) {
 	if _, err := c.Actions["list_classes"].Execute(context.Background(), connector.Request{}); !errors.Is(err, effects.ErrFatal) {
 		t.Errorf("outside a run: %v", err)
 	}
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
 	r, err := c.Actions["list_students"].Execute(ctx, connector.Request{Input: map[string]any{"class": "JSS 1 A"}})
 	if err != nil {
 		t.Fatal(err)

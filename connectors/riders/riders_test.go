@@ -54,7 +54,7 @@ func TestRiderActions(t *testing.T) {
 	o := &ops{}
 	c := conn.New(o)
 	tenant := uuid.New()
-	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: tenant, Run: uuid.New(), Step: "riders"})
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: tenant, Run: uuid.New(), Step: "riders", Environment: "prod"})
 	res, err := c.Actions["list_riders"].Execute(ctx, connector.Request{Input: map[string]any{"zone": "Lekki"}})
 	if err != nil {
 		t.Fatal(err)

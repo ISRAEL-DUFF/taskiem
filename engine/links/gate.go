@@ -40,8 +40,9 @@ const (
 	// credit work finds it within the limit again. The link must accept
 	// by itself now.
 	BySystem Way = "system"
-	// ByRun: a workflow run. The seller published the workflow, which
-	// stands in for the link's own switch; nothing else is loosened.
+	// ByRun: a workflow run in prod, of the version prod runs now. That
+	// the seller put the workflow in prod stands in for the link's own
+	// switch; nothing else is loosened.
 	ByRun Way = "run"
 	// ByBuyer: the buyer, taking the seller's change or confirming the
 	// order the seller drafted for it.
@@ -81,7 +82,7 @@ const (
 	WaitsNotAlone    = "auto_accept"  // the link does not accept by itself
 	WaitsProposal    = "proposal"     // not at the price the buyer proposed
 	WaitsStock       = "stock"        // more than the seller has left
-	WaitsWorkflow    = "workflow"     // not a run of a workflow the seller published
+	WaitsWorkflow    = "workflow"     // not a run in prod of the version prod runs
 	waitsNotReceived = "not_received" // not waiting to be accepted
 )
 
@@ -143,8 +144,8 @@ func PersonTx(ctx context.Context, tx pgx.Tx, ref string, by Actor) (Leave, erro
 //  5. the buyer's balance with this order is within its credit limit,
 //     counting every order accepted until now;
 //  6. the link accepts by itself now (BySystem, and ByBuyer for a change
-//     the system made); a run instead is of a workflow the seller
-//     published (ByRun);
+//     the system made); a run instead is running in prod, of the version
+//     of its workflow that prod runs now (ByRun);
 //  7. where the seller counts an item, the order asks for no more than
 //     is left.
 //
@@ -235,12 +236,12 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 		// 6. Who lets it be accepted with no person.
 		switch ask.Way {
 		case ByRun:
-			published, err := runPublished(ctx, tx, seller, ask.Run)
+			live, err := runLive(ctx, tx, seller, ask.Run)
 			if err != nil {
 				return none, err
 			}
-			if !published {
-				return refuse(WaitsWorkflow, "only a run of a workflow you published accepts %s", o.Reference)
+			if !live {
+				return refuse(WaitsWorkflow, "only a run in prod, of the version of a workflow that prod runs now, accepts %s", o.Reference)
 			}
 		default:
 			if !o.AutoAccept {
@@ -341,15 +342,20 @@ func creditOf(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) (*int64
 	return limit, balance, err
 }
 
-// runPublished reports whether a run is the seller's own, of a version of
-// a workflow it published.
-func runPublished(ctx context.Context, tx pgx.Tx, seller, run uuid.UUID) (bool, error) {
+// runLive reports whether a run is the seller's own, in prod and not
+// ended, of the version of its workflow that prod runs now. A run in
+// another environment, of a version that was only published or that prod
+// no longer runs, or one that has ended, decides nothing on a linked
+// order: what acts on real orders with no person is what the seller put
+// in prod, by its own rules for what reaches prod.
+func runLive(ctx context.Context, tx pgx.Tx, seller, run uuid.UUID) (bool, error) {
 	if run == uuid.Nil {
 		return false, nil
 	}
 	var ok bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r JOIN workflow_versions v ON v.workflow_id = r.workflow_id AND v.version = r.version
-		WHERE r.id = $1 AND r.tenant_id = $2 AND v.tenant_id = $2 AND v.state <> 'draft')`, run, seller).Scan(&ok)
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r
+		JOIN deployments d ON d.tenant_id = r.tenant_id AND d.workflow_id = r.workflow_id AND d.environment = r.environment AND d.version = r.version
+		WHERE r.id = $1 AND r.tenant_id = $2 AND r.environment = 'prod' AND r.ended_at IS NULL)`, run, seller).Scan(&ok)
 	return ok, err
 }
 

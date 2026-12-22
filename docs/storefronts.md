@@ -159,7 +159,7 @@ Saving a form re-publishes a published page, so its buttons match.
 
 ### Workflow actions
 
-The **storefront** platform connector (`storefront@1`, no connection needed) is what a workflow uses on orders.
+The **storefront** platform connector (`storefront@1`, no connection needed) is what a workflow uses on orders. It reads orders and bookings in any environment and changes them in `prod` only ([environments](environments.md#what-a-run-outside-prod-can-change)): the orders are the business's real ones.
 
 | Action | Does |
 | --- | --- |

@@ -45,10 +45,15 @@ type Ops interface {
 }
 
 // New returns the connector; ops nil makes every action fail plainly.
+//
+// Every action that changes an order or a booking, or reaches its
+// customer, acts in prod alone (connector.ProdOnly): the storefront has
+// one set of orders, the business's real ones, whatever environment a run
+// is in.
 func New(ops Ops) *connector.Connector {
 	m := connector.MustParse(manifest)
 	a := &actions{ops: ops}
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"decide":           connector.ActionFunc(a.decide),
 		"payment_link":     connector.ActionFunc(a.paymentLink),
 		"notify_customer":  connector.ActionFunc(a.notify),
@@ -58,11 +63,12 @@ func New(ops Ops) *connector.Connector {
 		"mark_returned":    connector.ActionFunc(a.markReturned),
 		"issue_tickets":    connector.ActionFunc(a.issueTickets),
 		"offer_place":      connector.ActionFunc(a.offerPlace),
-	}}
+	}})
 }
 
 type actions struct{ ops Ops }
 
+// caller is the run calling an action, and the order it names.
 func (a *actions) caller(ctx context.Context, req connector.Request) (connector.Caller, string, error) {
 	c, ok := connector.CallerFrom(ctx)
 	if !ok {

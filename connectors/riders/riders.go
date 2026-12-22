@@ -44,10 +44,14 @@ type Dispatcher interface {
 
 // New returns the connector; ops nil makes every action fail plainly. ops
 // that is also a Dispatcher serves offer and release.
+//
+// Every action that changes a rider, a delivery or a payout acts in prod
+// alone (connector.ProdOnly): the business has one set of riders and
+// deliveries, the real ones, whatever environment a run is in.
 func New(ops Ops) *connector.Connector {
 	m := connector.MustParse(manifest)
 	a := &actions{ops: ops}
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"list_riders":     connector.ActionFunc(a.list),
 		"get_rider":       connector.ActionFunc(a.get),
 		"add_rider":       connector.ActionFunc(a.add),
@@ -57,7 +61,7 @@ func New(ops Ops) *connector.Connector {
 		"record_proof":    connector.ActionFunc(a.recordProof),
 		"prepare_payouts": connector.ActionFunc(a.prepare),
 		"finish_payouts":  connector.ActionFunc(a.finish),
-	}}
+	}})
 }
 
 type actions struct{ ops Ops }

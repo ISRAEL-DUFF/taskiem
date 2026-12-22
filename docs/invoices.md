@@ -178,7 +178,7 @@ Customers' names, phone numbers and emails are masked in lists. People with `pii
 
 ## In a workflow
 
-The **Invoices** platform connector (`invoices@1`, no connection needed) acts on the business's own invoices only:
+The **Invoices** platform connector (`invoices@1`, no connection needed) acts on the business's own invoices only, reading them in any environment and changing them in `prod` only ([environments](environments.md#what-a-run-outside-prod-can-change)):
 
 | Action | Does |
 | --- | --- |

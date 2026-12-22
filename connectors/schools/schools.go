@@ -54,10 +54,14 @@ type Ops interface {
 var _ Ops = schools.Service{}
 
 // New returns the connector; ops nil makes every action fail plainly.
+//
+// Every action that raises invoices, issues an account or writes to a
+// family acts in prod alone (connector.ProdOnly): the school record is
+// the real one, whatever environment a run is in.
 func New(ops Ops) *connector.Connector {
 	m := connector.MustParse(manifest)
 	a := &actions{ops: ops}
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"list_students":       connector.ActionFunc(a.listStudents),
 		"get_student":         connector.ActionFunc(a.getStudent),
 		"list_classes":        connector.ActionFunc(a.listClasses),
@@ -76,7 +80,7 @@ func New(ops Ops) *connector.Connector {
 		"clearance":           connector.ActionFunc(a.clearance),
 		"clearance_list":      connector.ActionFunc(a.clearanceList),
 		"daily_close":         connector.ActionFunc(a.dailyClose),
-	}}
+	}})
 }
 
 // term is the input's term, else the current one.

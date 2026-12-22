@@ -72,16 +72,20 @@ type CheckIn struct {
 }
 
 // New returns the connector; ops nil makes every action fail plainly.
+//
+// Every action that prepares a payment or records how one ended acts in
+// prod alone (connector.ProdOnly): the payments are the business's real
+// ones, whatever environment a run is in.
 func New(ops Ops) *connector.Connector {
 	m := connector.MustParse(manifest)
 	a := &actions{ops: ops}
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"prepare": connector.ActionFunc(a.prepare),
 		"finish":  connector.ActionFunc(a.finish),
 		"check":   connector.ActionFunc(a.check),
 
 		"payout_account": connector.ActionFunc(a.payoutAccount),
-	}}
+	}})
 }
 
 type actions struct{ ops Ops }

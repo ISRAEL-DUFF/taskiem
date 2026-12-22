@@ -163,7 +163,7 @@ Items are found as `price` finds them: the exact name, else the one the words st
 
 ## In workflows: `stock@1`
 
-A platform connector acting on the run's own business, needing no connection:
+A platform connector acting on the run's own business, needing no connection. It reads in any environment and changes the stock in `prod` only ([environments](environments.md#what-a-run-outside-prod-can-change)):
 
 | Action | What it does |
 | --- | --- |

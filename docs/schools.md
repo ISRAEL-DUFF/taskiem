@@ -372,7 +372,7 @@ The Start page lists them for a business with the area on (and offers an owner t
 
 ## In a workflow
 
-The **Schools** platform connector (`schools@1`, no connection needed) works on the business's own record only, and only while the area is on:
+The **Schools** platform connector (`schools@1`, no connection needed) works on the business's own record only, and only while the area is on. It reads in any environment; what raises invoices, issues an account or writes to a family acts in `prod` only ([environments](environments.md#what-a-run-outside-prod-can-change)):
 
 | Action | Does |
 | --- | --- |

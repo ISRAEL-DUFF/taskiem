@@ -46,10 +46,14 @@ type Buyer interface {
 
 // New returns the connector; ops nil makes every action fail plainly. The
 // purchase actions use ops when it is also a Buyer (Late is).
+//
+// Every action that changes the stock or a purchase order acts in prod
+// alone (connector.ProdOnly): the business has one stock, the real one,
+// whatever environment a run is in.
 func New(ops Ops) *connector.Connector {
 	m := connector.MustParse(manifest)
 	a := &actions{ops: ops}
-	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+	return connector.ProdOnly(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"list_items":     connector.ActionFunc(a.list),
 		"get_item":       connector.ActionFunc(a.get),
 		"adjust":         connector.ActionFunc(a.adjust),
@@ -62,7 +66,7 @@ func New(ops Ops) *connector.Connector {
 		"draft_purchase": connector.ActionFunc(a.draft),
 		"send_purchase":  connector.ActionFunc(a.send),
 		"list_purchases": connector.ActionFunc(a.purchases),
-	}}
+	}})
 }
 
 type actions struct{ ops Ops }
