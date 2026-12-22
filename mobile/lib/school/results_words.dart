@@ -298,12 +298,13 @@ String cardLine(Map<String, dynamic> k) => [
 /// "₦45,000 left · told 2 Dec", "Sent 3 Dec by WhatsApp"; the whole story
 /// is on the families page.
 String studentFamilyLine(Map<String, dynamic> n, String Function(int) naira) {
-  if (n['nobody'] == true) return 'No guardian reached: no phone on file';
+  // A held one says what is owed first, reached or not.
   if (str(n['state']) == 'held') {
     final b = n['balance_kobo'];
     final owed = b is num && b > 0 ? '${naira(b.toInt())} left to pay' : (str(n['reason']) == 'no_invoice' ? 'Not invoiced yet' : 'Not cleared');
-    return '$owed · told ${dayShort(str(n['told_at']))}';
+    return '$owed · ${n['nobody'] == true ? 'no guardian reached' : 'told ${dayShort(str(n['told_at']))}'}';
   }
+  if (n['nobody'] == true) return 'No guardian reached: no phone on file';
   final how = channelWords(mapOf(n['channels']));
   if (str(n['state']) == 'released') return 'Sent ${dayShort(str(n['released_at']))} once cleared${how.isEmpty ? '' : ', $how'}';
   return 'Sent ${dayShort(str(n['told_at']))}${how.isEmpty ? '' : ', $how'}';

@@ -798,6 +798,42 @@ TkSection(
                 ),
             ],
           );
+    final moreAt = <Widget>[
+      if (!_collected) sources,
+      if (_collected) ...[] else if (_unreadPhoto case final photo?)
+        PhotoAICallout(
+          title: photo.words.isEmpty ? 'No words found' : 'No line of the list read',
+          busy: _aiBusy || _reading,
+          onPressed: () => unawaited(_readWithAI()),
+        ),
+      if (_pasting && !_collected) ...[
+        TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'One person a line',
+            hint: 'Like: Chidi 0123456789 GTBank 45k',
+            child: TkTextBox(controller: _paste, lines: 5, size: 15, height: 46, plain: true),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkSmallButton(
+              label: _reading ? 'Reading…' : 'Read the list',
+              primary: true,
+              onPressed: _reading || _paste.text.trim().isEmpty ? null : () => unawaited(_read()),
+            ),
+          ),
+        ],
+      ),
+      for (final l in _unread)
+        TkCallout(
+          leading: TkSquare('b-alert', color: look.orange),
+          title: 'Line ${l.line}: ${l.text}',
+          sub: '${l.problem} Fix it in the box and read it again.',
+          subLines: 3,
+          color: look.orange,
+        ),
+    ],
+    ];
     return TkFormSheet(
       title: 'Pay several people',
       crumb: _collected ? 'Your list from messages' : 'Each checked with the bank before you pay',
@@ -828,44 +864,11 @@ TkSection(
             semantics: 'From your list: ${toPayWords(_list.count)}, collected from messages',
             onPressed: _picking || _busy ? null : () => unawaited(_fromList()),
           ),
-        if (!_collected) ...[
-          // As the app's lists (21 December 2026): where people come from as
-          // rows, not five big grey buttons.
-          if (_rows.isEmpty) sources,
-          if (_unreadPhoto case final photo?)
-            PhotoAICallout(
-              title: photo.words.isEmpty ? 'No words found' : 'No line of the list read',
-              busy: _aiBusy || _reading,
-              onPressed: () => unawaited(_readWithAI()),
-            ),
-        ],
-        if (_pasting && !_collected) ...[
-          TkFormGroup(
-            children: [
-              TkKitField(
-                label: 'One person a line',
-                hint: 'Like: Chidi 0123456789 GTBank 45k',
-                child: TkTextBox(controller: _paste, lines: 5, size: 15, height: 46, plain: true),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: _reading ? 'Reading…' : 'Read the list',
-                  primary: true,
-                  onPressed: _reading || _paste.text.trim().isEmpty ? null : () => unawaited(_read()),
-                ),
-              ),
-            ],
-          ),
-          for (final l in _unread)
-            TkCallout(
-              leading: TkSquare('b-alert', color: look.orange),
-              title: 'Line ${l.line}: ${l.text}',
-              sub: '${l.problem} Fix it in the box and read it again.',
-              subLines: 3,
-              color: look.orange,
-            ),
-        ],
+        // Where people come from, and what it opens (the paste box, the
+        // lines it could not read, Read it with AI): over an empty list,
+        // under the people once there are some, so what a row opens shows
+        // where it was tapped.
+        if (_rows.isEmpty) ...moreAt,
         if (_rows.length > 1)
           TkFormGroup(
             children: [
@@ -883,7 +886,7 @@ TkSection(
             ],
           ),
         for (final r in _rows) KeyedSubtree(key: ObjectKey(r), child: _rowCard(r)),
-        if (_rows.isNotEmpty && !_collected) sources,
+        if (_rows.isNotEmpty) ...moreAt,
         if (problem != null && problem.isNotEmpty && (_collected || _rows.every((r) => r.amount.text.trim().isNotEmpty)))
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),

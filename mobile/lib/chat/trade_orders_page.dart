@@ -414,14 +414,14 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             _TermsRow(
               auth: _auth,
               order: o,
-              open: () => _push(
-                context,
+              open: () => Navigator.of(context).push(
+                TkRoute<void>(pageBuilder: (_, _, _) =>
                 TkPageScreen(
                   title: '$buyer’s orders',
                   backLabel: 'Back to ${_str(o['reference'])}',
                   description: 'Each order’s invoice is raised by itself and becomes their bill on Taskiem.',
                   children: [_TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement)],
-                ),
+                )),
               ),
             ),
           TkListRow(
@@ -873,7 +873,9 @@ class _TermsRow extends StatefulWidget {
   const _TermsRow({required this.auth, required this.order, required this.open});
   final Auth auth;
   final Map<String, dynamic> order;
-  final VoidCallback open;
+
+  /// Opens the terms; when they are put away, the row reads them again.
+  final Future<void> Function() open;
 
   @override
   State<_TermsRow> createState() => _TermsRowState();
@@ -907,7 +909,10 @@ class _TermsRowState extends State<_TermsRow> {
         if (_days != null) _days == 1 ? '1 day to pay' : '$_days days to pay',
       ].join(' · '),
       icon: 'b-receipt',
-      onTap: widget.open,
+      onTap: () async {
+        await widget.open();
+        if (mounted) await _read();
+      },
     );
   }
 }
@@ -934,6 +939,10 @@ class _TradeSettingsState extends State<_TradeSettings> {
   String? _error;
 
   String get _link => _str(widget.order['link']);
+
+  /// The order as this page last saved it: the page was opened with the
+  /// order as it was, so a saved choice shows here at once.
+  late final Map<String, dynamic> _order = {...widget.order};
 
   @override
   void initState() {
@@ -973,6 +982,7 @@ class _TradeSettingsState extends State<_TradeSettings> {
     setState(() => (_busy = true, _error = null));
     try {
       await widget.auth.transport.send('PUT', '/v1/links/$_link/trade', body: body);
+      if (mounted) setState(() => _order.addAll({for (final k in const ['invoice_at', 'auto_accept']) if (body.containsKey(k)) k: body[k]}));
       if (mounted) showTkToast(context, 'Saved');
       await widget.onDone();
       await _loadTerms(fill: body.containsKey('terms_days'));
@@ -984,7 +994,7 @@ class _TradeSettingsState extends State<_TradeSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final o = widget.order;
+    final o = _order;
     final days = daysValue(_days.text);
     final limit = _limit.text.trim().isEmpty ? null : (nairaKobo(_limit.text) ?? -1);
     final bad = days == -1 || (limit != null && limit <= 0);

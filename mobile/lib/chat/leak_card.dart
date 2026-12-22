@@ -120,11 +120,15 @@ class LeakCardData {
 }
 
 /// A leak's words for people: a payments account as "Paystack (main)",
-/// never its key "paystack/main".
+/// never its key "paystack/main". Only a payments rail's key is changed:
+/// an item called "rice/beans" or words someone said stay as they are.
 String leakDetailWords(String detail) => plainSentence(detail).replaceAllMapped(
-  RegExp(r'\b([a-z][a-z]+)/([a-z][a-z0-9_-]*)\b'),
+  RegExp(r'(?<![\w“"/])(' + _rails.join('|') + r')/([a-z][a-z0-9_-]*)\b'),
   (m) => '${m[1]![0].toUpperCase()}${m[1]!.substring(1)} (${m[2]})',
 );
+
+/// The payments rails an account's key starts with ("paystack/main").
+const _rails = ['paystack', 'flutterwave', 'monnify', 'iswallet', 'moniepoint', 'opay', 'kuda', 'squad', 'remita', 'interswitch', 'paga', 'providus', 'wema', 'stripe'];
 
 /// chatleak.ts leakKicker.
 String leakKicker(LeakCardData c) => 'Leak · ${leakKindWords(c.kind)}';

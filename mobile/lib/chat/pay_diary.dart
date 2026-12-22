@@ -357,11 +357,27 @@ class _PayReadyCardState extends State<PayReadyCard> {
 }
 
 /// A bank's capitals for a name ("CHIDI OKEKE") in a person's case
-/// ("Chidi Okeke"); codes (INV-0002, ₦45,000) and short words (GTB) kept.
+/// ("Chidi Okeke"): only runs of two or more words of letters, each word
+/// of three letters or more changed; codes (INV-0002, ₦45,000), anything
+/// touching a digit or "-", and banks' and payments' short forms (GTB,
+/// TRF, NIP) kept; the small joining words ("FROM", "FOR") in lower case.
 String bankNameCase(String words) => words.replaceAllMapped(
-  RegExp(r"\b[A-Z][A-Z'’]+(?:\s+[A-Z][A-Z'’.]*)+\b"),
-  (m) => m[0]!.split(RegExp(r'\s+')).map((w) => w.length <= 1 ? w : '${w[0]}${w.substring(1).toLowerCase()}').join(' '),
+  RegExp(r"(?<![\w\-/])[A-Z][A-Z'’]+(?:\s+[A-Z][A-Z'’.]*)+(?![\w\-/])"),
+  (m) {
+    final ws = m[0]!.split(RegExp(r'\s+'));
+    return ws.map((w) {
+      if (w.length < 3 || _bankShortForms.contains(w.replaceAll('.', ''))) return w;
+      final lower = w.toLowerCase();
+      if (_joiningWords.contains(lower)) return lower;
+      return '${w[0]}${lower.substring(1)}';
+    }).join(' ');
+  },
 );
+
+const _bankShortForms = {
+  'GTB', 'UBA', 'FCMB', 'FBN', 'WEMA', 'TRF', 'NIP', 'POS', 'ATM', 'USSD', 'NUBAN', 'BVN', 'NIBSS', 'OPAY', 'LTD', 'PLC', 'MFB', 'INV', 'REF', 'CBN',
+};
+const _joiningWords = {'from', 'for', 'to', 'by', 'of', 'and', 'the', 'via', 'with'};
 
 class PayChatCard extends StatelessWidget {
   const PayChatCard({super.key, required this.auth, required this.kind, required this.text, this.payment, this.status});

@@ -223,6 +223,7 @@ class _BookingsPageState extends State<BookingsPage> {
     for (final c in [..._boxes, _ahead, _newOff]) {
       c.dispose();
     }
+    _tick.dispose();
     super.dispose();
   }
 
@@ -365,21 +366,25 @@ class _BookingsPageState extends State<BookingsPage> {
     return out;
   }
 
-  Future<void> _save() async {
+  /// Saves the set-up; false when it was not saved.
+  Future<bool> _save() async {
+    var saved = false;
     setState(() => (_busy = true, _saveError = null, _settingsNotice = ''));
     try {
       final out = (await _t.send('PUT', '/v1/storefront/bookings', body: _request()) as Map).cast<String, dynamic>();
-      if (!mounted) return;
+      if (!mounted) return false;
       final published = (_int(_sf?['published_version']) ?? 0) > 0;
       setState(() {
         _sf = out;
         _fill(out);
         _settingsNotice = published ? 'Saved; your page is updated.' : 'Saved. Bookings show on your page once you publish it and switch on the booking form.';
       });
+      saved = true;
     } on Object catch (e) {
       if (mounted) setState(() => _saveError = _why(e));
     }
     if (mounted) setState(() => _busy = false);
+    return saved;
   }
 
   Future<void> _makeServices() async {
@@ -524,6 +529,8 @@ class _BookingsPageState extends State<BookingsPage> {
                               TextSpan(text: timeSpan(b), style: tkText(size: 13.5, color: t.muted).copyWith(fontFeatures: tkTabular)),
                               TextSpan(text: ' · ', style: tkText(size: 13.5, color: t.muted)),
                               TextSpan(text: st.label, style: tkText(size: 13.5, color: ink)),
+                              // Its reference, for a customer who calls about it.
+                              if ((b['reference'] as String? ?? '').isNotEmpty) TextSpan(text: ' · ${b['reference']}', style: tkText(size: 13.5, color: t.muted)),
                             ],
                           ),
                         ),
@@ -636,7 +643,9 @@ class _BookingsPageState extends State<BookingsPage> {
                     ? null
                     : (v) async {
                         setState(() => _autoConfirm = v);
-                        await _save();
+                        // Not saved: the switch goes back, nothing left
+                        // waiting to be saved with another sheet.
+                        if (!await _save() && mounted) setState(() => _autoConfirm = !v);
                       },
               ),
             ),

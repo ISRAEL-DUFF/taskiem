@@ -271,11 +271,19 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
 /// what it was (or its kind), and where, the account's own name in
 /// brackets left to the transaction's page. Its reference and what it
 /// paid stay in [txSub], which a screen reader hears, and on the page.
-String txLine(Movement m, DateTime now) {
+///
+/// Found by a search ([q]) in its reference or what it paid, that goes
+/// first after the time, so the row shows why it was found.
+String txLine(Movement m, DateTime now, {String q = ''}) {
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final where = whereWords(m.channel).replaceAll(RegExp(r' \(.*\)$'), '');
+  final ref = shownReference(m.reference);
+  final found = q.trim().toLowerCase();
+  bool has(String s) => found.isNotEmpty && s.toLowerCase().contains(found);
   final parts = <String>[
     txStamp(m.when, now),
+    if (has(ref)) ref,
+    if (has(m.towards ?? '')) m.towards!,
     if ((m.whatItWas ?? '').isNotEmpty) m.whatItWas!.replaceAll("'", '’') else if (title != kindWords(m.kind)) kindWords(m.kind),
     where,
   ].where((s) => s.isNotEmpty);
@@ -384,7 +392,7 @@ String txWhen(DateTime when) {
 /// One transaction as a row of a list (Transactions, the Wallet's
 /// recent ones): which way it went, who or what, the time and reference,
 /// the amount signed (money in in the lime's ink) and its status.
-Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap}) {
+Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap, String q = ''}) {
   final s = txMoneyStatus(m.status);
   final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
   final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
@@ -396,7 +404,7 @@ Widget txRow(BuildContext context, Movement m, {required DateTime now, required 
   return TkMoneyRow(
     key: ValueKey('tx ${m.movement ?? m.id}'),
     title: title,
-    sub: txLine(m, now),
+    sub: txLine(m, now, q: q),
     into: into,
     green: settled,
     amount: amount,
@@ -642,7 +650,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
           if (rows != null && rows.isNotEmpty)
             TkSection(
               inset: 60,
-              children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+              children: [for (final m in rows) txRow(context, m, now: now, q: _f.q, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
             ),
           if (_next != null && rows != null)
             Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
@@ -1045,6 +1053,8 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
             children: [
               TkLines([
                 if (ref.isNotEmpty) ('Reference', ref),
+                // Its kind where the head says its description instead.
+                if (title != kindWords(d.kind)) ('What', kindWords(d.kind)),
                 if (who.isNotEmpty) (out ? 'To' : 'From', [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · ')),
                 ('Fee', (d.feeKobo ?? 0) > 0 ? naira(d.feeKobo!) : 'None'),
                 (out ? 'Paid from' : 'Into', where.isEmpty ? '—' : where),
