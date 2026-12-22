@@ -59,9 +59,9 @@ The VF plan's rules (§2 there) hold here: a failing test first; every surface (
 | VD1 | Airtime, data, electricity and TV by voice: wait for Pay with the PIN, as sending money does? | Yes, always: even ₦100 of airtime. |
 | VD2 | Airtime or data to a number said aloud (not a saved person): allowed by voice? | Allowed, the number read back masked and checked with the network before Pay. |
 | VD3 | Building an automation, and anything else of more than one question, by voice: answered one by one in To sort, or continued in the Taskiem chat? | **Decided: continued in the Taskiem chat** (option B, §1a). |
-| VD4 | Running an automation by voice: run at once, or wait for a **Run** tap? | Wait for Run (it may message people), as Send does. Status questions ("did Salary reminders run?") answered at once. |
-| VD5 | Invoices by voice with items ("invoice Bisi 2 cakes at 5,000 and delivery 1,500"): the lines read from the words, or one line with the total? | Lines from the words, each a product when it matches one. |
-| VD6 | A sale said before stock is kept: record the sale as money in (no stock), or ask to start keeping stock? | Record it as money in, and say once "Keep stock too? Start with add …". |
+| VD4 | Running an automation by voice: run at once, or wait for a **Run** tap? | **Decided (22 December 2026): wait for Run** (it may message people), as Send does. Status questions ("did Salary reminders run?") answered at once. |
+| VD5 | Invoices by voice with items ("invoice Bisi 2 cakes at 5,000 and delivery 1,500"): the lines read from the words, or one line with the total? | **Decided (22 December 2026): lines from the words**, each a product when it matches one. |
+| VD6 | A sale said before stock is kept: record the sale as money in (no stock), or ask to start keeping stock? | **Decided (22 December 2026): record it as money in**, and say once "Keep stock too? Start with add …". |
 
 ## 4. Phase VC0: one tap in To sort, the rest continued in the chat (server, phone, web) — built 22 December 2026
 
@@ -139,7 +139,7 @@ A review of the whole of PR #303 found eight things; each has a test that fails 
 | The phone's microphone stayed "Still connecting…" when the business was known after the queue was made | The queue reads the business as it is now | `voice_test.dart` (VF3, background sender) |
 | "clear Tunde Bakare Bola eight" left "Bakare Bola" with the eight | The longest name first, mid-part and last in it | `TestReadingClearTakesTheWholeName` |
 
-## 7. Phase VC3: invoices by voice
+## 7. Phase VC3: invoices by voice — built 22 December 2026
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
@@ -148,7 +148,12 @@ A review of the whole of PR #303 found eight things; each has a test that fails 
 | **Doing things to an invoice** | `vc-inv-acts` | "send Bisi's invoice", "Bisi paid the invoice by transfer", "void the last invoice for Bisi" (held for a tap), "remind Bisi about the invoice" (held for Send). | Each, with the invoice it names; two that fit: "Which one?". |
 | **Questions answered** | `vc-inv-ask` | "who hasn't paid?", "how much is Bisi owing?": answered with the figure and the page, as §27's questions. | The answers. |
 
-## 8. Phase VC4: stock by voice
+**Built (22 December 2026):** typed or said, in the chat and by voice.
+- Items said (`api/invoice_lines.go`): "invoice Bisi 2 cakes at 5,000 and delivery 1,500" is two lines (a quantity at a price "at" or "each" is the unit price), each matched to a product where one fits, the total and the lines read back before Yes. A comma splits only when a space follows it, never inside "5,000" (`TestParseInvoiceLines`, `TestInvoiceLinesSaid`).
+- Doing things (`api/invoice_words.go`): "send Bisi's invoice", "send Bisi her invoice", "remind Bisi about the invoice" send what she owes, as "send Bisi her balance" (held for Send by voice); "Bisi paid the invoice by transfer" is a payment of all she owes; "void the last invoice for Bisi" and "void INV-0001" ask Yes first (a tap by voice), and two open invoices for her ask which by number. All are read before a new invoice is.
+- Questions: "who hasn't paid?" lists who owes; "how much is Bisi owing?" and "how much does Bisi owe?" give her balance, no longer taken for a stock price (`TestInvoiceWords`).
+
+## 8. Phase VC4: stock by voice — built 22 December 2026
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
@@ -158,7 +163,14 @@ A review of the whole of PR #303 found eight things; each has a test that fails 
 | **Selling before stock is kept** | `vc-stock-start` | (VD6) recorded as money in, and the offer to keep stock said once. | The sale recorded; the offer once. |
 | **Prices and levels** | `vc-stock-ask` | "how much is rice?", "what's running low?": answered. | The answers. |
 
-## 9. Phase VC5: automations by voice
+**Built (22 December 2026)** (`api/stock_words.go`), typed or said, only where the business keeps stock:
+- Counting: "we counted 18 bags of rice", "we have 17 bags of rice left", "rice is 16 bags now" are counts, the difference read back; by voice, recorded at once as a count is.
+- Out: "used 3 bags of rice", "2 bags of rice spoilt", "lost 1 carton of milo" take stock off with the reason.
+- New things: "Do you sell it?" is never answered Yes for the person: by voice it is asked with its taps (**Yes, I sell it**, **No, I don't**, the chat's own buttons), and a tapped Yes is pressed on the same question read again.
+- Before stock is kept (VD6): "sold 2 bags of rice for 90,000 cash" is money in, and "Keep count of your stock too?" is said once to the business (`tenant_said_once`, migration 01537).
+- "how much is rice?" says its price and how many; "what's running low?" what is low (`TestStockWords`, `TestSaleWithNoStock`).
+
+## 9. Phase VC5: automations by voice — built 22 December 2026
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
@@ -166,6 +178,12 @@ A review of the whole of PR #303 found eight things; each has a test that fails 
 | **Run** | `vc-auto-run` | (VD4) "run Salary reminders": the automation found by name (two that fit: "Which one?"), held for **Run**; run on the tap. | Held; run on the tap; a name that fits none: "I have no automation called …", with the closest. |
 | **Status** | `vc-auto-status` | "did Salary reminders run?", "what ran today?": answered at once. | The answers. |
 | **Phone and web** | `vc-auto-screens` | **Run** and **Don't run** on a held run, as Send and Don't send. | Widget and e2e tests. |
+
+**Built (22 December 2026)** (`api/automation_words.go`):
+- Run (VD4): "run Salary reminders", where an automation is called that, is held for **Run**: the chat's own Start question, run only on the tap, never with Send all (refused by the server too). Words that pay salaries ("run payroll", "pay salaries for March") still go to payroll; an automation named for them ("Salary reminders") no longer does. Two that fit: the chat's "Which one?" list. A name that fits none is read by the chat as before ("No workflow … matches"); the closest name is not offered yet.
+- Status: "did Salary reminders run?" says its last run (or that it has not run), "what ran today?" and "did anything fail?" the day's runs, typed or said.
+- Build: continued in the Taskiem chat (VC0); with AI off, said why.
+- Phone and web: a held run's buttons are **Run** and **Don't run**, its page "Run to check" (`heldWords`; phone `voice_test.dart`, web `voice.test.ts`). The server's behaviour is covered end to end by `TestAutomationWords`; there is no Playwright test of the web page's Run.
 
 ## 10. Order
 

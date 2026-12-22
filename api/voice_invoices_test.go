@@ -108,3 +108,25 @@ func TestInvoiceWords(t *testing.T) {
 		t.Fatalf("paid the invoice: %q", s)
 	}
 }
+
+// VC3: voiding by a customer's name with two open invoices asks which, by
+// number; nothing is voided.
+func TestInvoiceVoidWhich(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vc3c.test")
+	say := func(text string) string {
+		t.Helper()
+		time.Sleep(200 * time.Millisecond)
+		return taskiemSays(t, g.owner, text)
+	}
+	for i, amt := range []string{"2,000", "3,000"} {
+		say("invoice Tolu " + amt + " for buns")
+		if i == 0 {
+			say("08031234569")
+		}
+		say("yes")
+		say("no")
+	}
+	if s := say("void the last invoice for Tolu"); !strings.Contains(s, "more than one open invoice") || !strings.Contains(s, "void INV-0002") {
+		t.Fatalf("which to void: %q", s)
+	}
+}
