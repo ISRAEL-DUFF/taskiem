@@ -239,7 +239,11 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, orderErr(err))
 		return
 	}
-	if step == links.StepAccept && offer {
+	if step == links.StepAccept && o.Status == links.OrderChanged {
+		// At prices the buyer did not propose, the accept went to the
+		// buyer as the seller's change (links.AcceptTx).
+		s.diaryChange(r.Context(), p, orderStepWords(links.StepChange, o.OrderReference, o.BuyerName))
+	} else if step == links.StepAccept && offer {
 		s.diaryChange(r.Context(), p, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
 		if err := s.keepDealPrices(r.Context(), p, o, in.KeepDays); err != nil {
 			s.Logger.Warn("deals: keeping a price", "err", err)
@@ -719,7 +723,7 @@ func (s *Server) withdrawChange(ctx context.Context, w *links.WaitsError) {
 }
 
 func (s *Server) purchaseOrOrderFail(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, stock.ErrNoPurchase) || errors.Is(err, stock.ErrPurchase) {
+	if errors.Is(err, stock.ErrNoPurchase) || errors.Is(err, stock.ErrPurchase) || errors.Is(err, stock.ErrSecondApproval) {
 		s.purchaseFail(w, r, err)
 		return
 	}
@@ -1323,6 +1327,9 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 			return c.say(ctx, s, c.t("order.link.gone"))
 		case errors.Is(err, links.ErrInvalid):
 			return c.say(ctx, s, c.t("order.link.open", "reason", strings.TrimPrefix(err.Error(), links.ErrInvalid.Error()+": ")))
+		case errors.Is(err, stock.ErrSecondApproval):
+			// Above the buyer's own limit: another person takes it.
+			return c.say(ctx, s, c.t("order.link.open", "reason", strings.TrimPrefix(err.Error(), stock.ErrSecondApproval.Error()+": ")))
 		case err != nil:
 			return err
 		}

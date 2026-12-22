@@ -283,7 +283,9 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 				return refuse(WaitsWorkflow, "only a run in prod, of the version of a workflow that prod runs now, accepts %s", o.Reference)
 			}
 		default:
-			if !o.AutoAccept {
+			// A change a run made passed this check as the run's when it
+			// was made: the buyer takes it without the link's switch.
+			if !o.AutoAccept && !(ask.Way == ByBuyer && o.changeByRun()) {
 				return refuse(WaitsNotAlone, "orders from %s are not accepted by themselves", o.BuyerName)
 			}
 		}
@@ -331,7 +333,8 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 //     own rules are applied.
 //
 // settled not empty: the step answered the decision itself and the
-// storefront order stays as it is, in that status.
+// storefront order stays as it is (an accept at a price the buyer did not
+// propose is put to the buyer as a change).
 func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string) (storefront.TradeLeave, string, error) {
 	none := storefront.TradeLeave{}
 	page := fmt.Errorf("%w: a linked business's order is decided on the Trade orders page", storefront.ErrDecision)
@@ -406,6 +409,10 @@ func (o Order) ChangeBySystem() bool {
 	}
 	return strings.HasPrefix(o.ChangeBy, "system:")
 }
+
+// changeByRun reports whether the change on the order is one a workflow
+// run made: its accept at prices the buyer did not propose.
+func (o Order) changeByRun() bool { return strings.HasPrefix(o.ChangeBy, "system:workflow:") }
 
 // SystemChangeNote is the word on a change Taskiem makes itself: the
 // order at the seller's own prices.

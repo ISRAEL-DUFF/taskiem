@@ -137,8 +137,9 @@ type Orders struct {
 	// a workflow's storefront step is checked as an order accepted with no
 	// person is; the rider who delivered it completes it), and gives the
 	// leave to. settled not empty: the linked orders' side answered the
-	// decision itself; the order is left as it is, in that status. Nil:
-	// such an order is decided on the Trade orders page only.
+	// decision itself (an accept at a price the buyer did not propose is
+	// put to the buyer as a change); the order is left as it is, in that
+	// status. Nil: such an order is decided on the Trade orders page only.
 	TradeGate func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string) (leave TradeLeave, settled string, err error)
 	// TradeNotify tells a linked business, the customer of an order of
 	// the kind trade, a message meant for its customer (business links

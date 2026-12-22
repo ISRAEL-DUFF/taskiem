@@ -699,14 +699,16 @@ type purchase struct {
 	InvoicedAt *time.Time
 	// Offer: sent at the buyer's own prices, a deal (phase 7).
 	Offer bool
+	// DraftedBy is who drafted it, as the purchase order keeps them.
+	DraftedBy string
 }
 
 func purchaseTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (purchase, error) {
 	var p purchase
 	var change, short []byte
 	err := tx.QueryRow(ctx, `SELECT id, reference, link_id, total_kobo, note, status, COALESCE(seller_status, ''), change, delivered_at, cancel_asked_at,
-		short_at, short_agreed_at, short, invoiced_at, offer FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
-		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer)
+		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
+		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, fmt.Errorf("%w: no such purchase order", ErrNotFound)
 	}
@@ -1022,8 +1024,15 @@ const (
 // scope, with the leave to (PersonTx, UnattendedTx: gate.go). It answers
 // the leave for the storefront order's own move (DecideAccept: its
 // status, its stock, its run); a leave that carries no decision when the
-// order is accepted already. A leave for another order, or made in
-// another transaction, accepts nothing.
+// order is accepted already, or when the accept became the seller's
+// change. A leave for another order, or made in another transaction,
+// accepts nothing.
+//
+// The buyer is bound only to what it proposed. Where a line the seller's
+// side priced is not at the price the buyer proposed, the accept is put
+// to the buyer as the seller's change at those prices (as Taskiem's own
+// "Our prices" is), whoever accepts: the order is accepted when the buyer
+// takes it, by the buyer's own rules.
 func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by Actor) (Order, Leave, error) {
 	none := Leave{}
 	if leave.order == uuid.Nil || !leave.accept {
@@ -1051,6 +1060,17 @@ func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by 
 	if lapsed(o) {
 		return o, none, fmt.Errorf("%w: their offer on %s has lapsed; send them your price instead", ErrState, o.Reference)
 	}
+	if !ProposedByBuyer(o.Lines) {
+		note := SystemChangeNote
+		if err := putChange(ctx, tx, o, o.Lines, StepIn{Note: note}, by); err != nil {
+			return o, none, err
+		}
+		if err := orderAudit(ctx, tx, seller, "trade_order."+StepChange, o.Reference, o.ID, by); err != nil {
+			return o, none, err
+		}
+		o, err = GetOrderTx(ctx, tx, o.ID.String(), false)
+		return o, none, err
+	}
 	if o.DealOwnerAt != nil {
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET deal_owner_at = NULL, deal_owner_by = NULL WHERE order_id = $1`, o.ID); err != nil {
 			return o, none, err
@@ -1071,6 +1091,19 @@ func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by 
 	}
 	o, err = GetOrderTx(ctx, tx, o.ID.String(), false)
 	return o, decides(tx, o.ID, DecideAccept), err
+}
+
+// ProposedByBuyer reports whether every line the seller's side priced
+// (its list, its catalogue, the seller itself) is at the price the buyer
+// proposed. A line at the buyer's own price (its proposal, its offer) is
+// what the buyer proposed.
+func ProposedByBuyer(lines []OrderLine) bool {
+	for _, l := range lines {
+		if l.PricedBy != "" && l.PricedBy != PricedByOffer && l.PriceKobo != l.ProposedKobo {
+			return false
+		}
+	}
+	return true
 }
 
 // putChange writes the seller's change on an order: lines, by the
@@ -1688,6 +1721,13 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 		// order. Cancel it instead.
 		return nil, fmt.Errorf("%w: their answer leaves nothing on %s; cancel it instead", ErrState, p.Reference)
 	}
+	// The buyer's own rule for what it orders (stock.SendTx): a change
+	// that takes the order above the business's limit, and above what
+	// was approved when it was sent, is approved by a person who did not
+	// draft the order.
+	if err := secondApproval(ctx, tx, buyer, p, total, by); err != nil {
+		return nil, err
+	}
 	if err := stock.SaveLinesTx(ctx, tx, id, lines); err != nil {
 		return nil, err
 	}
@@ -1750,6 +1790,29 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 		return nil, err
 	}
 	return &Told{Tenant: seller, Event: "change_accepted", Reference: p.Reference, From: name, Order: o.ID, Purchase: p.ID, Link: *p.Link, FromTenant: buyer}, nil
+}
+
+// secondApproval applies the buyer in scope's purchase limit to a
+// seller's change it takes: the order was approved at what it came to
+// when sent; taking it higher, above the limit, is a new approval. A
+// person who did not draft it gives it, never a workflow or Taskiem
+// itself (stock.ErrSecondApproval).
+func secondApproval(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, p purchase, total int64, by Actor) error {
+	set, err := stock.SettingsTx(ctx, tx, buyer)
+	if err != nil {
+		return err
+	}
+	if set.PurchaseLimitKobo == nil || total <= *set.PurchaseLimitKobo || total <= p.Total {
+		return nil
+	}
+	limit := storefront.FormatNaira(*set.PurchaseLimitKobo)
+	if by.Type != "user" || by.ID == "" {
+		return fmt.Errorf("%w: their answer takes %s to %s, above your limit of %s, so a person approves it", stock.ErrSecondApproval, p.Reference, storefront.FormatNaira(total), limit)
+	}
+	if by.ID == p.DraftedBy || by.Type+":"+by.ID == p.DraftedBy {
+		return fmt.Errorf("%w: their answer takes %s to %s, above your limit of %s, and you drafted it", stock.ErrSecondApproval, p.Reference, storefront.FormatNaira(total), limit)
+	}
+	return nil
 }
 
 // DueStockTx puts an accepted order's stock on the seller in scope's

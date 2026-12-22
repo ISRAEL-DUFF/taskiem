@@ -468,10 +468,22 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 	if o := seller.must(200, "PUT", "/v1/trade-orders/"+ref+"/lines/0/item", map[string]any{"item_id": sRice})["order"].(map[string]any); o["lines"].([]any)[0].(map[string]any)["matched"] != "linked" {
 		t.Fatalf("confirmed: %v", o)
 	}
-	// Accepted: the seller's stock is lowered, the buyer's order takes its price.
-	if out := seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil); len(out["short"].([]any)) != 0 {
-		t.Fatalf("accepted: %v", out)
+	// The seller accepts at its price, which the buyer did not propose:
+	// the accept goes to the buyer as the seller's change, and binds the
+	// buyer only once it takes it. Then the seller's stock is lowered and
+	// the buyer's order takes the price.
+	if out := seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil); out["order"].(map[string]any)["status"] != "changed" || len(out["short"].([]any)) != 0 {
+		t.Fatalf("accepted at a price the buyer did not propose: %v", out)
 	}
+	if p := buyer.must(200, "GET", "/v1/stock/purchases/"+po, nil)["purchase"].(map[string]any); p["status"] != "sent" || p["seller_status"] != "changed" ||
+		p["total_kobo"] != float64(40000000) {
+		t.Fatalf("the buyer's order before it takes the seller's price: %v", p)
+	}
+	if got := sellerStock("rice"); got != float64(50) {
+		t.Errorf("the seller's stock before the buyer takes its price: %v", got)
+	}
+	buyer.must(200, "POST", "/v1/stock/purchases/"+po+"/accept-change", nil)
+	w.srv.WaitBackground()
 	seller.must(409, "PUT", "/v1/trade-orders/"+ref+"/lines/0/item", map[string]any{"item_id": sRice})
 	if got := sellerStock("rice"); got != float64(40) {
 		t.Errorf("the seller's stock after accepting: %v", got)
