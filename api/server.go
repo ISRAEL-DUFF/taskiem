@@ -1392,6 +1392,50 @@ func (s *Server) attempt(ctx context.Context, key string, every time.Duration, b
 	return ok
 }
 
+// attemptHeld is attempt for a limit that must refuse before a secret is
+// compared: the attempt is taken first, from the count every server
+// shares, so an address past its tries is refused at each of them and
+// after a restart, with nothing compared. The caller then settles it:
+// kept when the try was wrong, given back when it was right, so a right
+// secret uses up no tries. Refused (false) there is nothing to settle.
+//
+// Many tries at once each take their own attempt before any is compared:
+// a burst is never compared past what the bucket held. An attempt that
+// cannot be given back stays taken.
+func (s *Server) attemptHeld(ctx context.Context, key string, every time.Duration, burst int) (ok bool, settle func(wrong bool)) {
+	own, counted := s.ownLimiter(key, every, burst)
+	if counted && own.Tokens() < 1 {
+		return false, nil
+	}
+	if s.Store == nil || s.Store.Pool == nil {
+		return false, nil
+	}
+	ok, err := db.TakeAttempt(ctx, s.Store.Pool, key, every, burst)
+	if err != nil {
+		if s.Logger != nil {
+			s.Logger.Error("attempt limit: the count could not be read, so the attempt is refused", "kind", limitKind(key), "error", err)
+		}
+		return false, nil
+	}
+	if !ok {
+		return false, nil
+	}
+	return true, func(wrong bool) {
+		if wrong {
+			if counted {
+				own.Allow()
+			}
+			return
+		}
+		// The request may be gone by now; the attempt is still given back.
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := db.ReturnAttempt(back, s.Store.Pool, key, every, burst); err != nil && s.Logger != nil {
+			s.Logger.Warn("attempt limit: an attempt could not be given back, so it stays taken", "kind", limitKind(key), "error", err)
+		}
+	}
+}
+
 // codeSendRoom reports whether one more code may be sent to number from
 // Taskiem's own account this hour. Each address and each number has its
 // limit already; this is the ceiling over all of them, so that many

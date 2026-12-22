@@ -85,20 +85,18 @@ func (s *Server) statusAdmin(next http.Handler) http.Handler {
 		}
 		// An address that has used up its wrong tries is refused before
 		// any token is compared, so trying more learns nothing; one try
-		// comes back every six seconds. Wrong tries are counted for every
-		// server (attempt).
-		if s.limiter("status-admin:"+limitIP(r), 6*time.Second, 10).Tokens() < 1 {
+		// comes back every six seconds. The tries are every server's: the
+		// try is taken from the shared count first (attemptHeld), kept
+		// when the token is wrong and given back when it is right.
+		ok, settle := s.attemptHeld(r.Context(), "status-admin:"+limitIP(r), 6*time.Second, 10)
+		if !ok {
 			w.Header().Set("Retry-After", "6")
 			writeErr(w, http.StatusTooManyRequests, "too many attempts")
 			return
 		}
 		name := s.operator(r)
+		settle(name == "")
 		if name == "" {
-			if !s.attempt(r.Context(), "status-admin:"+limitIP(r), 6*time.Second, 10) {
-				w.Header().Set("Retry-After", "6")
-				writeErr(w, http.StatusTooManyRequests, "too many attempts")
-				return
-			}
 			writeErr(w, http.StatusUnauthorized, "an operator token is required")
 			return
 		}
