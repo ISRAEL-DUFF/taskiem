@@ -664,6 +664,18 @@ order named.
 A saved thing in a form is picked from the list of them (`pickOneOf`
 with a search), not a row of chips.
 
+**Bookings (21 December 2026).** What is to come large, This week or
+Next 30 days, then each booking by day: the customer's face, who and the
+service, the time and its state (amber when it waits on you), a call
+icon; the booking's code is on its own sheet. Under them, How you take
+bookings: Services, Booking hours (in one line: "Monday 09:00 to
+17:00", "Mon to Fri 09:00 to 17:00"), Days off, How far ahead, Soonest
+a booking can start, Change or cancel, each a row that opens its own
+sheet with Save (closed without saving, nothing changes); Confirm by
+themselves a switch saved at once. In the hours sheet each day is a
+switch with its times under it; a day off is picked from a calendar,
+never typed as a date.
+
 **Shared fixes from the review of every screen (21 December 2026).** A
 switch that is on is the accent, pine in the light and lime in the dark
 (no longer pale lime on white). A main button that cannot be pressed yet
