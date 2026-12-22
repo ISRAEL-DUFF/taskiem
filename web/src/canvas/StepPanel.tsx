@@ -669,7 +669,7 @@ function SubflowConfig({ step, set, advanced, sources }: { step: Extract<Step, {
         </select>
       </Field>
       {advanced && (
-        <Field label="Version" hint="Leave blank to run the version published when the step starts.">
+        <Field label="Version" hint="Leave blank to run the version the environment runs.">
           <input
             type="number"
             min={1}

@@ -103,7 +103,7 @@ func (s *Server) subflowProblems(ctx context.Context, tenant uuid.UUID, doc []by
 					walkErr = err
 					return
 				}
-				if s.childrenCare(ctx, tx, reg, uuid.Nil)(st.Subflow.Workflow, version) != wdcheck.CareAnswers {
+				if s.childrenCare(ctx, tx, reg, uuid.Nil, "")(st.Subflow.Workflow, version) != wdcheck.CareAnswers {
 					add("the workflow %s writes, or may pay, and a tool for customers runs only a workflow that reads", name)
 					return
 				}

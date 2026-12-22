@@ -204,8 +204,16 @@ func (e *Env) publish(t testing.TB, tenant uuid.UUID, wdJSON string) uuid.UUID {
 		if _, err := tx.Exec(ctx, `INSERT INTO workflows (id, tenant_id, name, created_by, active_version) VALUES ($1, $2, 'wf', $2, 1)`, id, tenant); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, digest, state) VALUES ($1, 1, $2, $3, $4, 'published')`,
-			id, tenant, wdJSON, sum[:])
+		if _, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, digest, state) VALUES ($1, 1, $2, $3, $4, 'published')`,
+			id, tenant, wdJSON, sum[:]); err != nil {
+			return err
+		}
+		// Published is deployed, as the API's publish deploys to dev and
+		// prod: a subflow step runs the version its environment runs.
+		if _, err := tx.Exec(ctx, `INSERT INTO environments (tenant_id, name) VALUES ($1, 'dev'), ($1, 'prod') ON CONFLICT DO NOTHING`, tenant); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO deployments (tenant_id, workflow_id, environment, version) VALUES ($1, $2, 'dev', 1), ($1, $2, 'prod', 1)`, tenant, id)
 		return err
 	})
 	if err != nil {

@@ -312,8 +312,8 @@ export function foreach(config: { items: Expr<unknown[]>; max_concurrency?: numb
 
 /**
  * Runs another workflow of the business as its own run, by the workflow's
- * id, with its run inputs. Without a version, the version published when
- * the step starts runs; with wait (the default) the step waits for the run
+ * id, with its run inputs. Without a version, the version deployed in the
+ * run's environment runs; with wait (the default) the step waits for the run
  * to end and its output is {run_id, status, outputs}.
  */
 export function subflow(config: { workflow: string; version?: number; wait?: boolean }, input?: Values): StepSpec {

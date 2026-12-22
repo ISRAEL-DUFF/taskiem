@@ -202,6 +202,9 @@ func TestSubflows(t *testing.T) {
 	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, digest, state) VALUES ($1, 1, $2, $3, $4, 'published')`, selfID, e.Tenant, loop, sum[:]); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO deployments (tenant_id, workflow_id, environment, version) VALUES ($1, $2, 'prod', 1)`, e.Tenant, selfID); err != nil {
+		t.Fatal(err)
+	}
 	root := e.Start(t, selfID, map[string]any{})
 	e.Drain(t)
 	var runs int

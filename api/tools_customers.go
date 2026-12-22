@@ -177,7 +177,8 @@ func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, t.Workflow))
+	// A customers' tool runs in prod, and so do the workflows it runs.
+	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, t.Workflow, "prod"))
 	if err != nil {
 		return nil, err
 	}

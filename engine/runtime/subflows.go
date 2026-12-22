@@ -25,8 +25,8 @@ import (
 // cancels the children it was waiting for.
 
 // startSubflow starts a subflow step's child run. What keeps the run
-// from starting (no such workflow, no published version, a plan limit,
-// too deep a chain) fails the step rather than the parent's decision.
+// from starting (no such workflow, no version deployed in the parent's
+// environment, a plan limit, too deep a chain) fails the step rather than the parent's decision.
 func (s *Store) startSubflow(ctx context.Context, tx pgx.Tx, run runRow, ev decide.NewEvent, p history.ScheduledPayload) (func() error, error) {
 	failStep := func(format string, args ...any) (func() error, error) {
 		msg := fmt.Sprintf(format, args...)
@@ -44,8 +44,7 @@ func (s *Store) startSubflow(ctx context.Context, tx pgx.Tx, run runRow, ev deci
 		return failStep("%q is not a workflow id", p.Subflow.Workflow)
 	}
 	var name string
-	var active *int
-	switch err := tx.QueryRow(ctx, `SELECT name, active_version FROM workflows WHERE id = $1`, wf).Scan(&name, &active); {
+	switch err := tx.QueryRow(ctx, `SELECT name FROM workflows WHERE id = $1`, wf).Scan(&name); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return failStep("there is no workflow %s to run", wf)
 	case err != nil:
@@ -63,13 +62,37 @@ func (s *Store) startSubflow(ctx context.Context, tx pgx.Tx, run runRow, ev deci
 	if kept && !parentKept {
 		return failStep("Taskiem keeps the workflow %s for the business and starts it itself: another workflow does not run it", name)
 	}
+	// The child runs the version the parent's environment runs
+	// (docs/environments.md): what was published or promoted there, as a
+	// run started there by hand does. A version the step names must be
+	// that one; only dev, when it takes versions as they are published,
+	// runs another published version, as it does by hand.
+	var deployed int
+	var gated bool
+	switch err := tx.QueryRow(ctx, `SELECT version FROM deployments WHERE workflow_id = $1 AND environment = $2`, wf, run.env).Scan(&deployed); {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, err
+	}
+	switch err := tx.QueryRow(ctx, `SELECT promotion_from IS NOT NULL FROM environments WHERE name = $1`, run.env).Scan(&gated); {
+	case errors.Is(err, pgx.ErrNoRows):
+		gated = true // an environment that is not there takes no version
+	case err != nil:
+		return nil, err
+	}
 	version := p.Subflow.Version
-	if version == 0 {
-		if active == nil {
-			return failStep("the workflow %s has no published version to run", name)
+	switch {
+	case version == 0 || version == deployed:
+		if deployed == 0 {
+			return failStep("the workflow %s has no version deployed in %s, so it does not run there; publish it, or promote it to %s", name, run.env, run.env)
 		}
-		version = *active
-	} else {
+		version = deployed
+	case run.env != "dev" || gated:
+		if deployed == 0 {
+			return failStep("the workflow %s has no version deployed in %s, so version %d does not run there; publish it, or promote it to %s", name, run.env, version, run.env)
+		}
+		return failStep("%s runs version %d of the workflow %s, and the step names version %d, which does not run there", run.env, deployed, name, version)
+	default:
 		var state string
 		switch err := tx.QueryRow(ctx, `SELECT state FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, version).Scan(&state); {
 		case errors.Is(err, pgx.ErrNoRows):

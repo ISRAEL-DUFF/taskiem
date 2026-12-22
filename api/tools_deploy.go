@@ -29,7 +29,7 @@ func (s *Server) storeToolCare(ctx context.Context, tx pgx.Tx, tenant, wf uuid.U
 	if err != nil {
 		return err
 	}
-	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, wf))
+	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, wf, ""))
 	if err != nil {
 		return err
 	}
@@ -39,13 +39,17 @@ func (s *Server) storeToolCare(ctx context.Context, tx pgx.Tx, tenant, wf uuid.U
 }
 
 // childrenCare reads, for a tool's care, what the workflows its subflow
-// steps run do (security audit, finding ENG-4): the care of the steps of
-// the version that would run (the pinned one, or the one in use), and of
-// the workflows that one runs in turn. A workflow that cannot be read, one
-// that runs itself round, or a chain deeper than runs may nest, is not
-// known, which counts as paying. The worker holds a child's paying steps
-// to an approval whatever a tool's care says (engine/runtime/moneyguard.go).
-func (s *Server) childrenCare(ctx context.Context, tx pgx.Tx, reg connector.Lookup, parent uuid.UUID) wdcheck.Children {
+// steps run do: the care of the steps of
+// the version that would run, and of the workflows that one runs in turn.
+// That version is the one the step names, or the one env runs (a child
+// runs the version its parent's environment runs:
+// engine/runtime/subflows.go); with env "", for a version not yet in any
+// environment, the newest published one. A workflow that cannot be read,
+// one with nothing deployed in env, one that runs itself round, or a
+// chain deeper than runs may nest, is not known, which counts as paying.
+// The worker holds a child's paying steps to an approval whatever a
+// tool's care says (engine/runtime/moneyguard.go).
+func (s *Server) childrenCare(ctx context.Context, tx pgx.Tx, reg connector.Lookup, parent uuid.UUID, env string) wdcheck.Children {
 	var read func(seen []uuid.UUID) wdcheck.Children
 	read = func(seen []uuid.UUID) wdcheck.Children {
 		return func(workflow string, version int) string {
@@ -55,7 +59,9 @@ func (s *Server) childrenCare(ctx context.Context, tx pgx.Tx, reg connector.Look
 			}
 			var def []byte
 			if err := tx.QueryRow(ctx, `SELECT wv.definition, wv.version FROM workflows w JOIN workflow_versions wv ON wv.workflow_id = w.id
-				AND wv.version = CASE WHEN $2 = 0 THEN w.active_version ELSE $2 END WHERE w.id = $1`, wf, version).Scan(&def, &version); err != nil {
+				AND wv.version = CASE WHEN $2 <> 0 THEN $2 WHEN $3 = '' THEN w.active_version
+					ELSE (SELECT d.version FROM deployments d WHERE d.workflow_id = w.id AND d.environment = $3) END
+				WHERE w.id = $1`, wf, version, env).Scan(&def, &version); err != nil {
 				return ""
 			}
 			find, _, err := runtime.PinnedTemplates(ctx, tx, wf, version, runtime.Callables(ctx, tx, templates.Default()))

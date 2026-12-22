@@ -37,3 +37,17 @@ wd/v1 has had a `subflow` step since Phase 1, validated but failing at run time 
 ## Provenance
 
 From the review of 0047 and 0048 as built (2026-10-24): the founder asked for the one item left, the subflow step.
+
+## Amendment, 2026-12-22: the child runs the version its environment runs
+
+Point 1 said that without `version` "the version published when the step starts runs". That was written before a child was read against [environments](../environments.md), and it let a parent in a gated environment run a version of the child that was never promoted there.
+
+The rule is now the one a run started by hand follows:
+
+- Without `version`, the child runs the version deployed in the parent run's environment.
+- A child with no version deployed there fails the step with kind `subflow`, and the message says to publish or promote it.
+- A `version` the step names must be the version that environment runs. Only `dev`, while it takes versions as they are published, runs another published version, as a hand start there may.
+
+A version pinned in the parent was not chosen instead: nothing records which versions an environment ran before, so a pin cannot be shown to have been promoted. The deployment is the one record of what an environment runs, and the child reads it when it starts.
+
+A tool for customers is judged by the version of each child that `prod` runs.
