@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -97,6 +98,12 @@ func (s *Server) deskBriefingLines(ctx context.Context, tx pgx.Tx, l lang.Tag, t
 		return nil, nil
 	}
 	b, on, err := s.deskBriefingTx(ctx, tx, tenant, day, now)
+	if errors.Is(err, desk.ErrInvalid) {
+		// More orders than Profit reads at once: the money summary goes
+		// without the briefing rather than not at all.
+		s.Logger.Warn("desk: the morning briefing", "tenant", tenant, "err", err)
+		return nil, nil
+	}
 	if err != nil || !on {
 		return nil, err
 	}
