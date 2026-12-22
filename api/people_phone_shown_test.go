@@ -12,8 +12,9 @@ import (
 
 // The phone of someone a person chats with is theirs to show. The
 // database's own reader of it (taskiem_people_phone) answers only when
-// its owner chose to show their number and neither has blocked the
-// other, whoever calls it: having a chat with someone is not enough.
+// its owner chose to show their number, accepted the chat and neither
+// has blocked the other, whoever calls it: having a chat with someone is
+// not enough.
 func TestPeoplePhoneIsReadOnlyWhenItsOwnerShowsIt(t *testing.T) {
 	ctx := context.Background()
 	w := newPeopleWorld(t)
@@ -43,6 +44,12 @@ func TestPeoplePhoneIsReadOnlyWhenItsOwnerShowsIt(t *testing.T) {
 		t.Errorf("Bola has not chosen to show her number, and Ada read %q", got)
 	}
 	admin(`INSERT INTO person_privacy (person_id, show_number) VALUES ($1, true) ON CONFLICT (person_id) DO UPDATE SET show_number = true`, bolaID)
+	// Shown to someone she chats with: not yet, while Ada's chat is a
+	// request Bola has not accepted.
+	if got := phone(adaID, bolaID); got != "" {
+		t.Errorf("Bola has not accepted Ada's chat, and Ada read %q", got)
+	}
+	admin(`UPDATE people_chats SET accepted_at = now() WHERE person_id = $1 AND peer_id = $2`, bolaID, adaID)
 	if got := phone(adaID, bolaID); got != "+2348031120192" {
 		t.Errorf("Bola shows her number, and Ada read %q", got)
 	}
