@@ -273,7 +273,7 @@ The server works them out in the same reading of the orders as §10.1 (`engine/d
 
 A business with the area on gets its morning's summary (the daily money summary, [money reports](../money-reports.md)) at **07:00 Lagos** rather than 08:00, with the briefing at its top in place of the desk's one line it had (§27). One message, not two. Every figure is one this section already has; nothing new is asked of anyone.
 
-> *Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
+> *Orders yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
 > *Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
 > *Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
 > *Riders:* ₦310k cash out · Musa holding ₦84k for 4 days

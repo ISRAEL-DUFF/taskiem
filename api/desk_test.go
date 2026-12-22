@@ -1496,9 +1496,9 @@ func TestDeskProfit(t *testing.T) {
 	}
 	now := time.Now()
 	day := now.In(lagosTZ(t))
-	label, was, wasMoney := "*Yesterday:* ", "", ""
+	label, mine, was, wasMoney := "*Orders yesterday:* ", "*Yesterday, yours:* ", "", ""
 	if day.Weekday() == time.Sunday {
-		label, was, wasMoney = "*Last week:* ", " (was 0)", " (was ₦0)"
+		label, mine, was, wasMoney = "*Orders last week:* ", "*Last week, yours:* ", " (was 0)", " (was ₦0)"
 	}
 	brief := func(c *client, money bool, d time.Time) []string {
 		t.Helper()
@@ -1520,13 +1520,13 @@ func TestDeskProfit(t *testing.T) {
 	if got := brief(chidi, false, day); len(got) == 0 || got[0] != label+counts || strings.Contains(strings.Join(got, "\n"), "₦") {
 		t.Fatalf("the manager's briefing: %q", got)
 	}
-	if got := brief(bisi, false, day); !slices.Equal(got, []string{strings.Replace(label, ":*", ", yours:*", 1) +
+	if got := brief(bisi, false, day); !slices.Equal(got, []string{mine +
 		"4 orders given to you" + was + " · 3 confirmed" + was + " · 2 delivered" + was + " · ₦500 commission" + wasMoney}) {
 		t.Fatalf("Bisi's briefing: %q", got)
 	}
 	if day.Weekday() != time.Wednesday { // three days before is not a Sunday
 		for _, line := range brief(ada, true, day.AddDate(0, 0, -3)) {
-			if strings.HasPrefix(line, "*Yesterday:*") {
+			if strings.HasPrefix(line, "*Orders yesterday:*") {
 				t.Fatalf("a day with nothing: %q", line)
 			}
 		}

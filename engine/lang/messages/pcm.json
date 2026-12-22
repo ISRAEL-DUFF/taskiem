@@ -12201,12 +12201,12 @@
       "same": true
     },
     "brief.yesterday": {
-      "text": "*Yesterday:* {figures}",
+      "text": "*Orders yesterday:* {figures}",
       "reviewed": false,
       "same": true
     },
     "brief.last_week": {
-      "text": "*Last week:* {figures}",
+      "text": "*Orders last week:* {figures}",
       "reviewed": false,
       "same": true
     },

@@ -11950,11 +11950,11 @@
       "reviewed": false
     },
     "brief.yesterday": {
-      "text": "*Ụnyaahụ:* {figures}",
+      "text": "*Ordà ụnyaahụ:* {figures}",
       "reviewed": false
     },
     "brief.last_week": {
-      "text": "*Izu gara aga:* {figures}",
+      "text": "*Ordà izu gara aga:* {figures}",
       "reviewed": false
     },
     "brief.orders": {

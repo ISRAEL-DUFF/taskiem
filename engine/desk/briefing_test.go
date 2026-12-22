@@ -73,7 +73,7 @@ var (
 func TestBriefingLinesForEachPerson(t *testing.T) {
 	b := yesterday()
 	want := []string{
-		"*Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made",
+		"*Orders yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made",
 		"*Adverts:* ₦95k spent · ₦3,519 per delivered order · Instagram lost ₦12k",
 		"*Desk:* 6 still to call · slowest first call: Tunde (2h 5m)",
 		"*Riders:* ₦310k cash out · Musa holding ₦84k for 4 days",
@@ -82,7 +82,7 @@ func TestBriefingLinesForEachPerson(t *testing.T) {
 		t.Errorf("owner:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// A manager who may not see money: no sales, made, adverts or cash.
-	wantManager := []string{"*Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered", want[2]}
+	wantManager := []string{"*Orders yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered", want[2]}
 	if got := b.Lines(lang.EN, manager); !slices.Equal(got, wantManager) {
 		t.Errorf("manager:\n%s", strings.Join(got, "\n"))
 	}
@@ -108,7 +108,7 @@ func TestBriefingLinesForEachPerson(t *testing.T) {
 	}
 	// In another language, with the same figures.
 	yo := b.Lines(lang.YO, owner)
-	if len(yo) != 4 || !strings.HasPrefix(yo[0], "*Àná:*") || !strings.Contains(yo[0], "₦1.18M") || !strings.Contains(yo[3], "Musa") {
+	if len(yo) != 4 || !strings.HasPrefix(yo[0], "*Ọ̀já àná:*") || !strings.Contains(yo[0], "₦1.18M") || !strings.Contains(yo[3], "Musa") {
 		t.Errorf("Yoruba: %q", yo)
 	}
 }
@@ -121,12 +121,12 @@ func TestBriefingLeavesOutLinesWithNothing(t *testing.T) {
 	// Orders, but none delivered and nothing spent: no money on the line,
 	// no adverts line; the desk and riders lines only with something.
 	b := Briefing{Now: Profit{Total: fig(5, 0, 0, 0, 0, 0, Came{})}}
-	if got := b.Lines(lang.EN, owner); !slices.Equal(got, []string{"*Yesterday:* 5 orders · 0 confirmed · 0 delivered"}) {
+	if got := b.Lines(lang.EN, owner); !slices.Equal(got, []string{"*Orders yesterday:* 5 orders · 0 confirmed · 0 delivered"}) {
 		t.Errorf("five orders: %q", got)
 	}
 	// One order; cash with riders but nobody late; no source lost money.
 	b = Briefing{Now: Profit{Total: fig(1, 1, 1, 500_000, 200_000, 0, Came{Answered: 1, Confirmed: 1})}, CashOutKobo: 500_000}
-	want := []string{"*Yesterday:* 1 order · 1 confirmed (100%) · 1 delivered · ₦5,000 sales · ₦3,000 made", "*Riders:* ₦5,000 cash out"}
+	want := []string{"*Orders yesterday:* 1 order · 1 confirmed (100%) · 1 delivered · ₦5,000 sales · ₦3,000 made", "*Riders:* ₦5,000 cash out"}
 	if got := b.Lines(lang.EN, owner); !slices.Equal(got, want) {
 		t.Errorf("one order: %q", got)
 	}
@@ -271,7 +271,7 @@ func TestWeeklyReport(t *testing.T) {
 	b.Before.Total.Came = Came{}
 	got := b.Lines(lang.EN, owner)
 	want := []string{
-		"*Last week:* 56 orders (+12%) · 40 confirmed (71%, +0%) · 30 delivered (was 0) · ₦1.5M sales (was ₦0) · ₦400k made (was ₦0)",
+		"*Orders last week:* 56 orders (+12%) · 40 confirmed (71%, +0%) · 30 delivered (was 0) · ₦1.5M sales (was ₦0) · ₦400k made (was ₦0)",
 		"*Adverts:* ₦100k spent (was ₦0) · ₦3,333 per delivered order · Instagram lost ₦12k",
 		"*Sales people:* best Bisi, 72% of 25 orders delivered · lowest Tunde, 30% of 20 delivered",
 		"*Sources:* best Facebook, ₦3.71 made for each ₦1 of adverts · worst Instagram, -₦1.20 for each ₦1",
@@ -280,7 +280,7 @@ func TestWeeklyReport(t *testing.T) {
 		t.Errorf("weekly, owner:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// A manager without money: the counts and the people, not the sources.
-	if got := b.Lines(lang.EN, manager); len(got) != 2 || !strings.HasPrefix(got[0], "*Last week:* 56 orders (+12%)") || strings.Contains(got[0], "₦") ||
+	if got := b.Lines(lang.EN, manager); len(got) != 2 || !strings.HasPrefix(got[0], "*Orders last week:* 56 orders (+12%)") || strings.Contains(got[0], "₦") ||
 		!strings.HasPrefix(got[1], "*Sales people:*") {
 		t.Errorf("weekly, manager: %q", got)
 	}

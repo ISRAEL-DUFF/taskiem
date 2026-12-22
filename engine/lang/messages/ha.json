@@ -11950,11 +11950,11 @@
       "reviewed": false
     },
     "brief.yesterday": {
-      "text": "*Jiya:* {figures}",
+      "text": "*Oda na jiya:* {figures}",
       "reviewed": false
     },
     "brief.last_week": {
-      "text": "*Makon da ya wuce:* {figures}",
+      "text": "*Oda na makon da ya wuce:* {figures}",
       "reviewed": false
     },
     "brief.orders": {

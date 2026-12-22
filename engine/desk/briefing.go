@@ -19,7 +19,7 @@ import (
 // §10.3): a few lines at the top of the morning's message, each left out
 // when it has nothing to say.
 //
-//	*Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
+//	*Orders yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
 //	*Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
 //	*Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
 //	*Riders:* ₦310k cash out · Musa holding ₦84k for 4 days

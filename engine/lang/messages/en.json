@@ -13780,12 +13780,12 @@
       "context": "in a pick list, after a name: someone the business saved"
     },
     "brief.yesterday": {
-      "text": "*Yesterday:* {figures}",
+      "text": "*Orders yesterday:* {figures}",
       "reviewed": true,
       "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the first line; {figures} are the brief.orders, brief.confirmed, brief.delivered, brief.sales and brief.made pieces joined by ·"
     },
     "brief.last_week": {
-      "text": "*Last week:* {figures}",
+      "text": "*Orders last week:* {figures}",
       "reviewed": true,
       "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), the Monday weekly report: the first line, for Monday to Sunday; each figure may be followed by its change, like (+12%)"
     },

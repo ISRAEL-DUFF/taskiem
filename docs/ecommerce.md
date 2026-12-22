@@ -105,7 +105,7 @@ Cost, profit, commission rules and spending are for people who may see your busi
 
 **The morning briefing.** With E-commerce on, the morning's summary comes at 7am (Lagos) instead of 8am, with a few lines at its top, each left out when it has nothing to say:
 
-> *Yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
+> *Orders yesterday:* 48 orders · 31 confirmed (65%) · 27 delivered · ₦1.18M sales · ₦412k made
 > *Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
 > *Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
 > *Riders:* ₦310k cash out · Musa holding ₦84k for 4 days
