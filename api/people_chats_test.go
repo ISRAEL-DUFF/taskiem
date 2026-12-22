@@ -940,6 +940,11 @@ func TestPeoplePolicy(t *testing.T) {
 	pol.contacts[[2]uuid.UUID{bolaID, adaID}] = true
 	pol.shown[bolaID] = true
 	pol.nobody[chidiID] = true
+	// The database's reader of a number asks its owner's own setting too.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO person_privacy (person_id, show_number) VALUES ($1, true)
+		ON CONFLICT (person_id) DO UPDATE SET show_number = true`, bolaID); err != nil {
+		t.Fatal(err)
+	}
 
 	adaChat := chatWith(t, ada, bolaID)
 	send(t, ada, adaChat, "Hi Bola")

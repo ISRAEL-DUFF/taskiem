@@ -13,7 +13,7 @@ import (
 // whole sales each counted product has left (the count over the uses,
 // rounded down, never below 0) and nothing else: the public role reads it
 // for a business with a page online, the app role for the business in
-// scope or one actively linked to it. Neither reads anything else about a
+// scope, or of what it is offered for one actively linked to it. Neither reads anything else about a
 // stock item: no table of stock is open to the public role, and the app
 // role sees no other business's.
 func TestProductLeft(t *testing.T) {
@@ -161,8 +161,12 @@ func TestProductLeft(t *testing.T) {
 		VALUES ($1, $2, $3, 'active', $4, 'user:ada', 'search', 'supplier', now() + interval '30 days', now(), 'user:d')`, uuid.Must(uuid.NewV7()), lo, hi, buyer.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(asApp(buyer.ID)); !left(got) {
-		t.Fatalf("a linked buyer read %v, want %v", got, want)
+	// 01681: a linked buyer reads what it is offered. With no list shared
+	// with its link that is what the storefront catalogue holds available
+	// (the pack and the shirt's size), page online or not; never a product
+	// taken off sale (product_left_linked_test.go has the rest).
+	if got := read(asApp(buyer.ID)); len(got) != 2 || got["pack"] != 1 || got["owed"] != 0 {
+		t.Fatalf("a linked buyer read %v, want the pack and the size", got)
 	}
 	if got := read(asApp(stranger.ID)); len(got) != 0 {
 		t.Fatalf("a stranger read %v", got)

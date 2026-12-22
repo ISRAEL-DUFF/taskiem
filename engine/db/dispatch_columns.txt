@@ -1964,3 +1964,9 @@ report_card_misses.tenant_id
 report_card_misses_all.hour
 report_card_misses_all.misses
 tenant_limits.customer_voice_daily_minutes
+price_list_shares.tenant_id
+price_list_shares.link_id
+price_list_shares.list_id
+price_list_items.list_id
+price_list_items.item_id
+price_list_items.sizes
