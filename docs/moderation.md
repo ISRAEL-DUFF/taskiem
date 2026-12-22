@@ -61,6 +61,8 @@ Orders and bookings pause, and the forms say "not taking orders online right now
 - the month's orders or bookings reach the plan's `storefront_orders_monthly` or `storefront_bookings_monthly`;
 - or a business not yet verified has taken 50 orders and bookings today (Lagos time).
 
+What counts is what the business took: an order or booking that was paid, or that someone at the business (or its workflow) accepted. One that is still waiting, was declined, lapsed, or was cancelled unpaid is not counted, so orders a stranger sends and nobody takes up neither pause the forms nor use up the month.
+
 The owner is told once; the pause lifts by itself when the month or day turns, the plan changes, or the business is verified. The scheduler checks every few minutes, so a busy page can go a little over.
 
 ## The review queue (operators)

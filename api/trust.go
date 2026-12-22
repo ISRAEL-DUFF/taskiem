@@ -254,12 +254,18 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 		var why string
 		var changed bool
 		err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.Tenant}, func(tx pgx.Tx) error {
+			// What the business took counts: an order that was paid, or one
+			// that someone there (or its own workflow) took up. An order a
+			// stranger sent that is still waiting, was declined, lapsed or
+			// was cancelled unpaid is not counted: anyone can send those,
+			// and they would pause the forms and use up the month.
 			var month, monthBookings, today int64
 			if err := tx.QueryRow(ctx, `SELECT
 				count(*) FILTER (WHERE kind IN ('order', 'app') AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
 				count(*) FILTER (WHERE kind = 'booking' AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
 				count(*) FILTER (WHERE kind IN ('order', 'app', 'booking') AND created_at >= date_trunc('day', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos')
-				FROM storefront_orders WHERE tenant_id = $1 AND created_at >= now() - interval '32 days'`, p.Tenant).Scan(&month, &monthBookings, &today); err != nil {
+				FROM storefront_orders WHERE tenant_id = $1 AND created_at >= now() - interval '32 days'
+				AND (paid_at IS NOT NULL OR decided_at IS NOT NULL AND status NOT IN ('received', 'declined', 'expired', 'cancelled'))`, p.Tenant).Scan(&month, &monthBookings, &today); err != nil {
 				return err
 			}
 			v, err := verificationOf(ctx, tx, p.Tenant)
