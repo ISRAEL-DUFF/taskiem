@@ -241,6 +241,8 @@ Beside the money, Profit shows how the orders went, for the same 7, 30 or 90 day
 | Sales for each ₦1 of adverts | The sales of a source's orders delivered ÷ what was spent on it | Profit, by source |
 | Made for each ₦1 of adverts | What a source made ÷ what was spent on it; a marketer's row is marked as one | Profit, by source |
 
+**Whose they are.** On a sales person's row, the orders they hold (as Orders counts them); on a rider's, the orders they took; on an area's, a source's or a product's, the orders for it.
+
 **Which day each figure counts by.** Orders by the day they came; Confirmed (the count) by the day it was answered; Delivered and the money by the day of delivery; spending by the days it was entered for. **The rates and both lists of reasons** are of the orders that came in the period, as they stand today: a rate's two counts are of the same orders, so it is never above 100%. Recent orders are still on their way, so the last 7 days read lower than they will. **The advert figures** set the period's spending against the orders that came in it (cost per order) and against those delivered in it (the rest), as the money on the page is.
 
 A rate whose count to divide by is nothing is not shown (never 0%). The advert figures show only for a source with something spent on it, and, being money, only to those with `invoice.read`; the rates and reasons show to a desk manager. A sales person's own figures (`/desk/profit/mine`) do not change.

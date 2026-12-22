@@ -792,18 +792,14 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			for _, id := range productsOf(lines) {
 				row("product", id.ID, id.Name).Orders++
 			}
-			// What became of it, by now: under whoever answered it, else
-			// whoever holds it.
+			// What became of it, by now: under the person who holds it, as
+			// Orders is, so a person's rates are of their own orders.
 			x := outcome{state: o.state, reason: o.reason, delivered: o.delivered != nil, closed: o.delivery == "closed"}
 			if len(o.tries) > 0 {
 				_ = json.Unmarshal(o.tries, &x.tries)
 			}
-			answerer := o.answeredBy
-			if answerer == nil {
-				answerer = o.holder
-			}
 			out.Total.Came.came(x)
-			row("person", person(answerer), "").Came.came(x)
+			row("person", person(o.holder), "").Came.came(x)
 			zone := row("state", o.zone, o.zone)
 			zone.Came.came(x)
 			row("source", o.source, o.source).Came.came(x)
