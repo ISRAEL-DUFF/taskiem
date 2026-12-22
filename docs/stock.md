@@ -152,7 +152,7 @@ Items are found as `price` finds them: the exact name, else the one the words st
 | `POST /v1/stock/movements` | Goods received, an adjustment or a count, with an `Idempotency-Key`; 202 while it has not reached the table |
 | `POST /v1/stock/sales` | A sale, with an `Idempotency-Key`: `lines` (`item_id`, `quantity`, `price_kobo`), `amount_kobo`, `paid_how`, `note`; `entry_id` gives a terminal's sale its items (409 when that money counts for something already) |
 | `GET`/`POST /v1/stock/suppliers`, `PATCH /v1/stock/suppliers/{id}`, `POST .../retire`, `POST .../invite` | Suppliers (`storefront.manage`) |
-| `GET`/`PUT /v1/stock/settings` | `purchase_limit_kobo` (above it, a second person sends an order) and `count_limit_kobo` (a count's loss above it is a leak); a PUT changes only what it names |
+| `GET`/`PUT /v1/stock/settings` | `purchase_limit_kobo` (above it, a second person sends an order; an order to a linked supplier is weighed at its own prices and, for a line with none, the supplier's price shown, and one with a line that has neither is sent as an order above the limit is) and `count_limit_kobo` (a count's loss above it is a leak); a PUT changes only what it names |
 | `GET`/`POST /v1/stock/counts` | Counts; a count is `lines` (`item_id`, `count`) and a `reason`, with an `Idempotency-Key` |
 | `GET /v1/stock/shrinkage?from=&to=` | A period's received, sold and lost, at cost (this month by default) |
 | `GET`/`POST /v1/stock/purchases`, `POST /v1/stock/purchases/low` | Orders, drafted by hand or for what is low, with an `Idempotency-Key` |

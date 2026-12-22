@@ -723,6 +723,11 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 			}
 			return waAudit(ctx, tx, c.ch.Name(), c.p, "purchase.send", x.Reference, map[string]any{"purchase_id": x.ID})
 		})
+		// A line with no price, and none shown: the refusal's own words say
+		// which line and what to do; wa.order.second says "above your limit".
+		if errors.Is(err, stock.ErrNoShownPrice) {
+			return s.purchaseChatFail(ctx, c, err)
+		}
 		if errors.Is(err, stock.ErrSecondApproval) {
 			var limit stock.Settings
 			_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {

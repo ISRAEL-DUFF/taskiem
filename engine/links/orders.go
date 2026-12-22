@@ -360,6 +360,13 @@ type Order struct {
 	// ChangeBy is who made the change: a person at the seller, or
 	// Taskiem itself ("system:link-orders", the order at our prices).
 	ChangeBy string `json:"-"`
+	// ApprovedToKobo is the most the buyer's own rules let the order be
+	// accepted at with no new step of the buyer's: the greater of its
+	// purchase limit and what the order was approved at when it was sent,
+	// as the order arrived (WriteOrderTx). An accept above it is put to
+	// the buyer as the seller's change (AcceptTx). nil when the buyer has
+	// no limit, and on an order the seller drafted. Never shown.
+	ApprovedToKobo *int64 `json:"-"`
 	// Mirrored from the buyer: a cancel asked after acceptance; Not all
 	// came, with what it counted of each line; its receipt settled.
 	CancelAskedAt *time.Time `json:"cancel_asked_at,omitempty"`
@@ -425,7 +432,7 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	o.ready_at, o.delivered_at, s.created_at, GREATEST(o.updated_at, s.updated_at), o.over_limit_at,
 	o.deal_history, o.deal_until, o.deal_owner_at, COALESCE(o.deal_owner_by, ''),
 	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at,
-	COALESCE(o.change_by, '')`
+	COALESCE(o.change_by, ''), o.approved_to_kobo`
 
 const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id`
 
@@ -441,7 +448,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&o.DecidedBy, &o.AcceptedAt, &o.ReadyAt, &o.DeliveredAt, &o.CreatedAt, &o.UpdatedAt, &o.OverLimitAt,
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
 		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
-		&o.ChangeBy)
+		&o.ChangeBy, &o.ApprovedToKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
@@ -753,14 +760,26 @@ type purchase struct {
 	Offer bool
 	// DraftedBy is who drafted it, as the purchase order keeps them.
 	DraftedBy string
+	// Approved is what the order was weighed at against the buyer's
+	// purchase limit when it was sent (stock.Purchases.SendTx); nil on an
+	// order sent before that was kept, whose total stands for it.
+	Approved *int64
+}
+
+// approved is what the buyer's order was approved at when it was sent.
+func (p purchase) approved() int64 {
+	if p.Approved != nil {
+		return *p.Approved
+	}
+	return p.Total
 }
 
 func purchaseTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (purchase, error) {
 	var p purchase
 	var change, short []byte
 	err := tx.QueryRow(ctx, `SELECT id, reference, link_id, total_kobo, note, status, COALESCE(seller_status, ''), change, delivered_at, cancel_asked_at,
-		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
-		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy)
+		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by, approved_kobo FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
+		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy, &p.Approved)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, fmt.Errorf("%w: no such purchase order", ErrNotFound)
 	}
@@ -878,6 +897,9 @@ type orderIn struct {
 	placed                      bool
 	lines                       []OrderLine
 	deliver                     DeliverTo
+	// approvedTo is the most the buyer's own rules let the order be
+	// accepted at with no new step of the buyer's; nil is no such rule.
+	approvedTo *int64
 }
 
 // insertOrder writes a linked order into the seller's business (in its
@@ -926,8 +948,9 @@ func insertOrder(ctx context.Context, tx pgx.Tx, v Vault, in orderIn) (uuid.UUID
 		ref = in.reference + "-" + newReference()[2:4]
 	}
 	raw, _ := json.Marshal(in.lines)
-	_, err = tx.Exec(ctx, `INSERT INTO link_orders (order_id, tenant_id, link_id, buyer_tenant, buyer_name, source_id, purchase_reference, lines, note, placed_by_seller)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, id, in.seller, in.link, in.buyer, in.buyerName, in.source, in.reference, raw, in.note, in.placed)
+	_, err = tx.Exec(ctx, `INSERT INTO link_orders (order_id, tenant_id, link_id, buyer_tenant, buyer_name, source_id, purchase_reference, lines, note, placed_by_seller,
+		approved_to_kobo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, id, in.seller, in.link, in.buyer, in.buyerName, in.source, in.reference, raw, in.note, in.placed,
+		in.approvedTo)
 	return id, err
 }
 
@@ -968,6 +991,19 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_status = 'received', updated_at = now() WHERE id = $1`, id); err != nil {
 		return nil, err
+	}
+	// The buyer's own rule for what it orders goes with the order: the
+	// most it may be accepted at with no new step of the buyer's is its
+	// purchase limit, or what the order was approved at when sent if that
+	// is more. Read here, in the buyer's scope; no limit, no such rule.
+	var approvedTo *int64
+	set, err := stock.SettingsTx(ctx, tx, buyer)
+	if err != nil {
+		return nil, err
+	}
+	if set.PurchaseLimitKobo != nil {
+		most := max(*set.PurchaseLimitKobo, p.approved())
+		approvedTo = &most
 	}
 	// A line of one of the seller's own items (ordered from its price
 	// list or its shop) reaches the seller as that item: no name matching.
@@ -1028,7 +1064,7 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 		}
 	}
 	order, err := insertOrder(ctx, tx, v, orderIn{seller: seller, link: *p.Link, buyer: buyer, source: p.ID, buyerName: name, reference: p.Reference,
-		note: p.Note, status: "received", lines: lines, deliver: deliver})
+		note: p.Note, status: "received", lines: lines, deliver: deliver, approvedTo: approvedTo})
 	if err != nil {
 		return nil, err
 	}
@@ -1118,7 +1154,7 @@ func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by 
 	if lapsed(o) {
 		return o, none, fmt.Errorf("%w: their offer on %s has lapsed; send them your price instead", ErrState, o.Reference)
 	}
-	if !ProposedByBuyer(o.Lines) {
+	if !ProposedByBuyer(o.Lines) || o.aboveApproved() {
 		note := SystemChangeNote
 		if err := putChange(ctx, tx, o, o.Lines, StepIn{Note: note}, by); err != nil {
 			return o, none, err
@@ -1149,6 +1185,14 @@ func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by 
 	}
 	o, err = GetOrderTx(ctx, tx, o.ID.String(), false)
 	return o, decides(tx, o.ID, DecideAccept), err
+}
+
+// aboveApproved reports whether the order comes to more than the buyer's
+// own rules let it be accepted at with no new step of the buyer's
+// (ApprovedToKobo): above the buyer's purchase limit, and above what the
+// order was approved at when it was sent.
+func (o Order) aboveApproved() bool {
+	return o.ApprovedToKobo != nil && linesTotal(o.Lines) > *o.ApprovedToKobo
 }
 
 // ProposedByBuyer reports whether every line the seller's side priced
@@ -1869,8 +1913,10 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 }
 
 // secondApproval applies the buyer in scope's purchase limit to a
-// seller's change it takes: the order was approved at what it came to
-// when sent; taking it higher, above the limit, is a new approval. A
+// seller's change it takes: the order was approved at what it was
+// weighed at when sent (its own prices, and the prices it was shown for
+// the lines that named none); taking it higher, above the limit, is a
+// new approval. A
 // person who did not draft it gives it, never a workflow or Taskiem
 // itself (stock.ErrSecondApproval).
 func secondApproval(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, p purchase, total int64, by Actor) error {
@@ -1878,7 +1924,7 @@ func secondApproval(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, p purchase,
 	if err != nil {
 		return err
 	}
-	if set.PurchaseLimitKobo == nil || total <= *set.PurchaseLimitKobo || total <= p.Total {
+	if set.PurchaseLimitKobo == nil || total <= *set.PurchaseLimitKobo || total <= p.approved() {
 		return nil
 	}
 	limit := storefront.FormatNaira(*set.PurchaseLimitKobo)
@@ -2612,6 +2658,18 @@ func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.U
 	}
 	if choices != nil && len(choices) != len(p.Lines) {
 		return nil, fmt.Errorf("%w: say how to treat each of the %d lines", ErrInvalid, len(p.Lines))
+	}
+	// The buyer's own rule for what it orders (stock.SendTx). No one at
+	// the buyer drafted this order, so whoever may confirm an order may
+	// confirm it; above the limit that is a person, never a workflow or
+	// Taskiem itself, as sending an order above the limit is.
+	set, err := stock.SettingsTx(ctx, tx, buyer)
+	if err != nil {
+		return nil, err
+	}
+	if set.PurchaseLimitKobo != nil && p.Total > *set.PurchaseLimitKobo && (by.Type != "user" || by.ID == "") {
+		return nil, fmt.Errorf("%w: %s comes to %s, above your limit of %s, so a person confirms it", stock.ErrSecondApproval, p.Reference, storefront.FormatNaira(p.Total),
+			storefront.FormatNaira(*set.PurchaseLimitKobo))
 	}
 	if _, err := stock.ConfirmLinesTx(ctx, tx, buyer, id, choices, approver); err != nil {
 		return nil, err

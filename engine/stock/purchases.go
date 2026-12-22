@@ -1012,10 +1012,22 @@ func (p *Purchases) DraftLowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	return drafted, skipped, nil
 }
 
+// ErrNoShownPrice: an order to a linked supplier has a line that names no
+// price and is shown none, so what it comes to is not known. It is an
+// ErrSecondApproval: with a purchase limit set, a second person sends it.
+var ErrNoShownPrice = fmt.Errorf("%w: not every line has a price", ErrSecondApproval)
+
 // SendTx approves a drafted order and sends it to its supplier: on the
 // chat app they tapped in on, else by SMS with the tap-in link. Above the
 // business's limit, the person who drafted it may not approve it, and a
 // workflow may not send it.
+//
+// An order to a linked supplier is weighed against the limit at what it
+// asks for: each line at its own price, and a line that names none at the
+// supplier's price the business is shown for it (Shown), which the line
+// then keeps (keepShownTx). A line with neither has no known price: the
+// order may come to anything, so with a limit set it is sent as an order
+// above the limit is. What it was weighed at is kept (approved_kobo).
 func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, approver string) (Purchase, error) {
 	x, err := PurchaseTx(ctx, tx, tenant, id, true)
 	if err != nil {
@@ -1030,18 +1042,6 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 	if x.Proposed() {
 		return x, fmt.Errorf("%w: %s drafted %s for you; confirm it on its page, saying which of your items each line is", ErrPurchase, x.Supplier, x.Reference)
 	}
-	s, err := SettingsTx(ctx, tx, tenant)
-	if err != nil {
-		return x, err
-	}
-	if s.PurchaseLimitKobo != nil && x.TotalKobo > *s.PurchaseLimitKobo {
-		if strings.HasPrefix(approver, "workflow:") {
-			return x, fmt.Errorf("%w: %s is above your limit of %s, so a person approves it", ErrSecondApproval, x.Reference, storefront.FormatNaira(*s.PurchaseLimitKobo))
-		}
-		if approver == x.DraftedBy {
-			return x, fmt.Errorf("%w: %s is above your limit of %s, and you drafted it", ErrSecondApproval, x.Reference, storefront.FormatNaira(*s.PurchaseLimitKobo))
-		}
-	}
 	// A linked supplier's order goes through the link: the send notes it,
 	// and the link worker writes it into the supplier's business
 	// (docs/spec/business-links.md §7). A link no longer active sends it
@@ -1049,6 +1049,47 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 	link, err := activeLinkTx(ctx, tx, tenant, x.SupplierID)
 	if err != nil {
 		return x, err
+	}
+	weight, unpriced := x.TotalKobo, ""
+	var shown []int64
+	if link != nil {
+		if shown, err = p.shownTx(ctx, tx, tenant, *link, x.Lines); err != nil {
+			return x, err
+		}
+		weight = 0
+		for i, l := range x.Lines {
+			switch {
+			case l.CostKobo > 0:
+				weight += l.Quantity * l.CostKobo
+			case shown[i] > 0:
+				weight += l.Quantity * shown[i]
+			case unpriced == "":
+				unpriced = l.Item
+			}
+		}
+	}
+	s, err := SettingsTx(ctx, tx, tenant)
+	if err != nil {
+		return x, err
+	}
+	if s.PurchaseLimitKobo != nil && (unpriced != "" || weight > *s.PurchaseLimitKobo) {
+		limit := storefront.FormatNaira(*s.PurchaseLimitKobo)
+		workflow, drafter := strings.HasPrefix(approver, "workflow:"), approver == x.DraftedBy
+		switch {
+		case unpriced != "" && workflow:
+			return x, fmt.Errorf("%w: %s names no price for %s and %s shows you none, so it may come to more than your limit of %s: a person approves it", ErrNoShownPrice, x.Reference, unpriced, x.Supplier, limit)
+		case unpriced != "" && drafter:
+			return x, fmt.Errorf("%w: %s names no price for %s and %s shows you none, so it may come to more than your limit of %s, and you drafted it: give it a price, or another person sends it", ErrNoShownPrice, x.Reference, unpriced, x.Supplier, limit)
+		case unpriced != "":
+		case workflow && x.TotalKobo > *s.PurchaseLimitKobo:
+			return x, fmt.Errorf("%w: %s is above your limit of %s, so a person approves it", ErrSecondApproval, x.Reference, limit)
+		case drafter && x.TotalKobo > *s.PurchaseLimitKobo:
+			return x, fmt.Errorf("%w: %s is above your limit of %s, and you drafted it", ErrSecondApproval, x.Reference, limit)
+		case workflow:
+			return x, fmt.Errorf("%w: at %s's prices %s comes to %s, above your limit of %s, so a person approves it", ErrSecondApproval, x.Supplier, x.Reference, storefront.FormatNaira(weight), limit)
+		case drafter:
+			return x, fmt.Errorf("%w: at %s's prices %s comes to %s, above your limit of %s, and you drafted it", ErrSecondApproval, x.Supplier, x.Reference, storefront.FormatNaira(weight), limit)
+		}
 	}
 	if link == nil {
 		var reachable bool
@@ -1059,13 +1100,11 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 			return x, fmt.Errorf("%w: your link with %s has ended and Taskiem has no number for them; add one to send %s", ErrPurchase, x.Supplier, x.Reference)
 		}
 	}
-	if link != nil {
-		if err := p.keepShownTx(ctx, tx, tenant, *link, x.Lines); err != nil {
-			return x, err
-		}
+	if err := keepShownTx(ctx, tx, tenant, x.Lines, shown); err != nil {
+		return x, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'sent', approved_by = $3, sent_at = now(), link_id = $4, updated_at = now()
-		WHERE tenant_id = $1 AND id = $2`, tenant, id, approver, link); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'sent', approved_by = $3, sent_at = now(), link_id = $4, approved_kobo = $5, updated_at = now()
+		WHERE tenant_id = $1 AND id = $2`, tenant, id, approver, link, weight); err != nil {
 		return x, err
 	}
 	if err := stockAudit(ctx, tx, tenant, "purchase.sent", x.Reference, map[string]any{"purchase_id": id, "total_kobo": x.TotalKobo, "by": approver,
@@ -1080,26 +1119,33 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 	return PurchaseTx(ctx, tx, tenant, id, false)
 }
 
+// shownTx is the linked supplier's price of one of each line that the
+// business is shown now (Shown), 0 for a line it is shown none for; with
+// no way to read them, none for any.
+func (p *Purchases) shownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) ([]int64, error) {
+	out := make([]int64, len(lines))
+	if p == nil || p.Shown == nil {
+		return out, nil
+	}
+	shown, err := p.Shown(ctx, tx, tenant, link, lines)
+	if err != nil {
+		return nil, err
+	}
+	copy(out, shown)
+	return out, nil
+}
+
 // keepShownTx keeps, on each line of an order to a linked supplier that
 // names no price, the supplier's price the business is shown for it as
 // the order is sent (PurchaseLine.ShownKobo): what the order asks for.
 // The supplier's side accepts the line at that price or puts its own to
-// the business as a change. lines take the prices too.
-func (p *Purchases) keepShownTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, lines []PurchaseLine) error {
-	if p == nil || p.Shown == nil {
-		return nil
-	}
-	shown, err := p.Shown(ctx, tx, tenant, link, lines)
-	if err != nil {
-		return err
-	}
-	for i := range lines {
-		l := &lines[i]
+// the business as a change.
+func keepShownTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []PurchaseLine, shown []int64) error {
+	for i, l := range lines {
 		if l.CostKobo != 0 || i >= len(shown) || shown[i] < 1 {
 			continue
 		}
-		l.ShownKobo = shown[i]
-		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, l.ShownKobo); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET shown_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, shown[i]); err != nil {
 			return err
 		}
 	}
