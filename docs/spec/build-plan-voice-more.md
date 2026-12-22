@@ -124,6 +124,21 @@ Everything after builds on this (option B, §1a).
 - `vc-pay-more`: "pay salaries", "run payroll" are asked as payroll (Payrolla's runs and their approvals), never a payment to no one. **Not as drafted:** payroll is paid through its runs, not prepared as one payment; and "paid Dangote 425,000" (`buying.pay`) records a payment already made, not money sent from Taskiem, so it is left as it is. Test: `TestVoicePayNoAccountAndPayroll`.
 - `vc-pay-readback`: Ready to pay asks with the payment as the bank holds it: "Pay ₦5,000 to Chidi Okeke (BAYO RICE MILLS), Access Bank ••6789, for a delivery?", and "It is a big amount: check it was heard right." over the business's big figure (D21).
 
+## 6a. Review of VF1 to VC2 — fixed 22 December 2026
+
+A review of the whole of PR #303 found eight things; each has a test that fails on the code before its fix.
+
+| Found | Fixed | Test |
+| --- | --- | --- |
+| A name one letter off a saved account was paid ("pay Ola 5k" to Olu); an exact name with a near one beside it was asked | Only a name, title or title word said exactly is taken; the rest asked | `TestPayByNameReviewed` |
+| The typed chat asked "Who is supplier Dangote?", "Who is the shop?", "Who is savings?" | Words for a thing, or another action's, are left to it | `TestPayByNameReviewed` |
+| An answer could press a button its question never offered, in the speaker's chat | Only offered taps (and Continue in chat when offered) are taken | `TestVoiceChatAnswerOnlyOffered` |
+| Continue in chat marked the command before the chat had it; a WhatsApp voice note past its 24 hours went on where nothing arrives | The chat first, the command marked after; past 23 hours, the Taskiem chat | `TestVoiceContinueFromWhatsApp` |
+| "recharge airtime 500 08031234567" took "500 08031234567" as the phone | A number said last is a phone number's shape | `TestAirtimeNumberSaidLast` |
+| A recording kept over the allowance, deleted, freed its place under the day's cap | Kept in `voice_deleted_use` (`over`) and counted | `TestVoiceDeletedNoteStaysUsed` |
+| The phone's microphone stayed "Still connecting…" when the business was known after the queue was made | The queue reads the business as it is now | `voice_test.dart` (VF3, background sender) |
+| "clear Tunde Bakare Bola eight" left "Bakare Bola" with the eight | The longest name first, mid-part and last in it | `TestReadingClearTakesTheWholeName` |
+
 ## 7. Phase VC3: invoices by voice
 
 | Task | Item | Fix | Test |
