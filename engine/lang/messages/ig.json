@@ -6284,6 +6284,11 @@
       "text": "{name} bụ onye ọhụrụ. Ziga nọmba ekwentị {name} ka nnata na ncheta ruo ha aka, ma ọ bụ *skip*.",
       "reviewed": false
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} nwere ihe karịrị otu akwụkwọ ụgwọ mepere emepe, ya mere amaghị m nke a kwụrụ. Kwuo ego ole, dịka: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Kedu {name}?\n{list}\n\nZiga nọmba.",
       "reviewed": false

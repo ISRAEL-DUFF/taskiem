@@ -6286,6 +6286,11 @@
       "text": "{name} jẹ́ tuntun. Ẹ fi nọ́ńbà fóònù {name} ránṣẹ́ kí ìwé-ẹ̀rí àti ìránnilétí lè dé ọ̀dọ̀ wọn, tàbí *skip*.",
       "reviewed": false
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} ní ju ìwé owó kan lọ tí ó ṣí sílẹ̀, nítorí náà mi ò mọ èyí tí wọ́n san. Sọ iye owó náà, bí: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "{name} wo?\n{list}\n\nẸ fi nọ́ńbà ránṣẹ́.",
       "reviewed": false

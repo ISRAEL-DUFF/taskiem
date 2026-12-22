@@ -6457,6 +6457,11 @@
       "text": "{name} na new person. Send {name} phone number make receipt and reminder fit reach dem, or *skip*.",
       "reviewed": false
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} get more than one open invoice, so I no know which one dem pay. Talk the amount, like: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Which {name}?\n{list}\n\nSend number.",
       "reviewed": false

@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -114,7 +116,8 @@ func invoiceLineName(what string) string {
 	if what == "" {
 		return what
 	}
-	return strings.ToUpper(what[:1]) + what[1:]
+	r, n := utf8.DecodeRuneInString(what)
+	return string(unicode.ToUpper(r)) + what[n:]
 }
 
 // invoiceLinesAsProducts names each line as the product it is, where the

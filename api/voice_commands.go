@@ -249,28 +249,6 @@ func (s *Server) voiceKeepsStock(ctx context.Context, tenant uuid.UUID) bool {
 	return err == nil
 }
 
-// voiceRunnable reports whether an automation of the business is called
-// that (or has it in its name): "run <name>" is then running it.
-func (s *Server) voiceRunnable(ctx context.Context, c *chat, name string) bool {
-	key := matchKey(name)
-	if key == "" {
-		return false
-	}
-	found := false
-	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflows w JOIN deployments d ON d.workflow_id = w.id
-			WHERE position($1 in trim(regexp_replace(lower(w.name), '[^a-z0-9]+', ' ', 'g'))) > 0)`, key).Scan(&found)
-	})
-	return found
-}
-
-// voiceReplied reports whether this reading presses the person's tap on
-// the chat's question.
-func voiceReplied(ctx context.Context) bool {
-	r, _ := ctx.Value(voiceReplyKey{}).(string)
-	return r != ""
-}
-
 // voiceAsksPerson reports whether the chat waits on a question only the
 // person can answer, not a Yes to what was said: whether something new
 // counted in is sold, or only used (VC4).
@@ -2260,7 +2238,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		asked = "payroll"
 	}
 	c, err := say(asked)
+	// The person answered a question only they answer ("Do you sell
+	// it?", VC4): what the chat then says is what it came to.
+	personAnswered := false
 	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
+		personAnswered = voiceConfirming(c) && voiceAsksPerson(c)
 		// The tap on the chat's question (VC0): its button pressed again,
 		// or its menu's number typed.
 		if id, ok := strings.CutPrefix(reply, "r:"); ok {
@@ -2338,10 +2320,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		}
 	}
 	switch {
-	case voiceReplied(ctx) && kind != "pay" && kind != "held" && c.state == stateIdle && len(said) > 0 && !notUnderstood() &&
-		!voicePaymentLink.MatchString(strings.Join(said, "\n")):
-		// The person's tap on the chat's own question finished it (VC0,
-		// VC4): what the chat said is what it came to.
+	case personAnswered && c.state == stateIdle && len(said) > 0 && !notUnderstood():
 		end.state, end.line = "recorded", last()
 	case voiceConfirming(c) && voiceAsksPerson(c):
 		// A question only the person answers ("Do you sell it?", VC4):
@@ -2539,9 +2518,10 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	}
 	// Automations (VC5, automation_words.go): what ran, answered; "run
 	// <name>" held for Run (VD4), never started by the words alone.
-	if t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!.")); ranTodayRe.MatchString(t) || didRunRe.MatchString(t) {
+	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!."))
+	if m := didRunRe.FindStringSubmatch(t); ranTodayRe.MatchString(t) || m != nil && s.automationCalled(ctx, c, m[1]+m[2], false) {
 		return "read", "auto.status", 0, voiceReading{}
-	} else if m := runAutoRe.FindStringSubmatch(t); m != nil && !voicePaysStaff(t) && s.voiceRunnable(ctx, c, m[1]) {
+	} else if m := runAutoRe.FindStringSubmatch(t); m != nil && !voicePaysStaff(t) && s.automationCalled(ctx, c, m[1], true) {
 		return "held", "auto.run", 0, voiceReading{}
 	}
 	// Invoices in words (VC3, invoice_words.go): sending or reminding is
@@ -2559,19 +2539,18 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 			return "read", "owe.list", 0, voiceReading{}
 		}
 	}
-	// Stock in people's words (VC4, stock_words.go): counts and losses are
-	// recorded at once, as counts are; prices and what is low, answers.
-	if t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!.")); !owingRe.MatchString(t) && s.voiceKeepsStock(ctx, j.tenant) {
-		f := strings.Fields(t)
-		switch {
-		case lowRe.MatchString(t):
+	// Stock in people's words (VC4, stock_words.go): counts and losses of
+	// what the business stocks are recorded at once, as counts are; prices
+	// and what is low, answers.
+	if s.voiceKeepsStock(ctx, j.tenant) {
+		switch said, _, _ := s.stockSaid(ctx, c, j.words); said {
+		case "low":
 			return "read", "stock.low", 0, voiceReading{}
-		case pricedRe.MatchString(t):
+		case "price":
 			return "read", "stock.one", 0, voiceReading{}
-		case countedRe.MatchString(t), countLeftRe.MatchString(t):
+		case "count":
 			return "at_once", "stock.count", 0, voiceReading{}
-		case usedRe.MatchString(t), lostLeadRe.MatchString(t),
-			len(f) >= 3 && adjustLeadRe.MatchString(t) && lossWords[strings.ToLower(f[len(f)-1])]:
+		case "adjust":
 			return "at_once", "stock.adjust", 0, voiceReading{}
 		}
 	}

@@ -6285,6 +6285,11 @@
       "text": "{name} sabo ne. Aika lambar wayar {name} don rasit da tunatarwa su isa gare su, ko *skip*.",
       "reviewed": false
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} yana da buɗaɗɗun takardun kuɗi fiye da ɗaya, don haka ban san wanda aka biya ba. Faɗi adadin, kamar: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Wane {name}?\n{list}\n\nAika lamba.",
       "reviewed": false

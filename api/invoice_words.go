@@ -76,15 +76,22 @@ func (s *Server) waPaidInvoice(ctx context.Context, c *chat, name, how string) e
 		return s.waStatement(ctx, c, name)
 	}
 	var due int64
+	var open int
 	if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		var err error
-		due, _, err = owedBy(ctx, tx, c.tenant.ID, found[0].CustomerID)
+		due, open, err = owedBy(ctx, tx, c.tenant.ID, found[0].CustomerID)
 		return err
 	}); err != nil {
 		return err
 	}
 	if due <= 0 {
 		return c.say(ctx, s, c.t("wa.debt.no_one", "name", whatsapp.SafeText(name)))
+	}
+	if open > 1 {
+		// "the invoice" of several: which is not known, so nothing is
+		// recorded; what each owes is said, and how to say the amount.
+		c.note = c.t("wa.debt.paid_how_much", "name", whatsapp.SafeText(found[0].Name))
+		return s.waStatement(ctx, c, found[0].Name)
 	}
 	return s.waCustomerPaid(ctx, c, found[0].Name, due, how)
 }

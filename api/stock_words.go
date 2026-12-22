@@ -41,41 +41,94 @@ var (
 	lowRe = regexp.MustCompile(`(?i)^(?:what(?:'s|\s+is|\s+are)\s+(?:running\s+)?low|(?:what\s+is\s+|what's\s+)?running\s+(?:low|out)|what\s+do\s+(?:we|i)\s+need\s+to\s+(?:buy|restock|order)|what\s+should\s+(?:we|i)\s+(?:buy|restock|order))$`)
 )
 
+// stockSaid is what stock words are: "low", "price", "count" or
+// "adjust", with the words the chat's own command takes ("rice 18",
+// "3 bags of rice used"); "" for words that are not about stock. A count
+// or a loss is only about something the business stocks: "we used 5,000
+// for fuel" and "we have 2 days left" are not.
+func (s *Server) stockSaid(ctx context.Context, c *chat, text string) (kind, args string, err error) {
+	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
+	if t == "" || owingRe.MatchString(t) {
+		return "", "", nil
+	}
+	if lowRe.MatchString(t) {
+		return "low", "", nil
+	}
+	has := func(name string) (bool, error) { return s.stockHas(ctx, c, name) }
+	adjustFits := func(a string) (string, string, error) {
+		adj, _, ok := adjustSaid(a)
+		if !ok {
+			return "", "", nil
+		}
+		if ok, err := has(adj.Name); err != nil || !ok {
+			return "", "", err
+		}
+		return "adjust", a, nil
+	}
+	if m := countedRe.FindStringSubmatch(t); m != nil {
+		return s.stockCountFits(ctx, c, m[2], m[1])
+	}
+	if m := countLeftRe.FindStringSubmatch(t); m != nil {
+		return s.stockCountFits(ctx, c, m[2], m[1])
+	}
+	if m := usedRe.FindStringSubmatch(t); m != nil {
+		return adjustFits(m[1] + " used")
+	}
+	if m := lostLeadRe.FindStringSubmatch(t); m != nil {
+		return adjustFits(m[2] + " " + strings.Fields(strings.ToLower(m[1]))[0])
+	}
+	// "2 crates spoilt", "1 carton of milo missing": how many first, a
+	// loss word last.
+	if f := strings.Fields(t); len(f) >= 3 && adjustLeadRe.MatchString(t) && lossWords[strings.ToLower(f[len(f)-1])] {
+		return adjustFits(t)
+	}
+	if m := countNowRe.FindStringSubmatch(t); m != nil {
+		// "rice is 18 bags now"; "rice is 45,000 now" with no unit is
+		// more likely its price than a count: not taken.
+		n, _ := strconv.ParseInt(strings.ReplaceAll(m[2], ",", ""), 10, 64)
+		if unit := strings.ToLower(m[3]); (unit == "" || unit == "now") && n >= 1000 {
+			return "", "", nil
+		}
+		if ok, err := has(m[1]); err != nil || !ok {
+			return "", "", err
+		}
+		return "count", m[1] + " " + strconv.FormatInt(n, 10), nil
+	}
+	if m := pricedRe.FindStringSubmatch(t); m != nil {
+		name := strings.TrimSpace(m[1] + m[2] + m[3])
+		if ok, err := has(name); err != nil || !ok {
+			return "", "", err
+		}
+		return "price", name, nil
+	}
+	return "", "", nil
+}
+
+// stockCountFits is a count said of something the business stocks.
+func (s *Server) stockCountFits(ctx context.Context, c *chat, what, n string) (string, string, error) {
+	args := stockCountArgs(what, n)
+	name := strings.TrimSpace(strings.TrimSuffix(args, " "+strings.ReplaceAll(n, ",", "")))
+	if ok, err := s.stockHas(ctx, c, name); err != nil || !ok {
+		return "", "", err
+	}
+	return "count", args, nil
+}
+
 // waStockWords answers those words; false for any other.
 func (s *Server) waStockWords(ctx context.Context, c *chat, text string) (bool, error) {
-	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
-	switch {
-	case lowRe.MatchString(t):
+	kind, args, err := s.stockSaid(ctx, c, text)
+	if err != nil || kind == "" {
+		return false, err
+	}
+	switch kind {
+	case "low":
 		return true, s.waStockLow(ctx, c)
-	case countedRe.MatchString(t):
-		m := countedRe.FindStringSubmatch(t)
-		return true, s.waStockCount(ctx, c, stockCountArgs(m[2], m[1]))
-	case countLeftRe.MatchString(t):
-		m := countLeftRe.FindStringSubmatch(t)
-		return true, s.waStockCount(ctx, c, stockCountArgs(m[2], m[1]))
-	case usedRe.MatchString(t):
-		// Taken off, why "used" (a loss word, lossWords).
-		return true, s.waStockAdjust(ctx, c, usedRe.FindStringSubmatch(t)[1]+" used")
-	case lostLeadRe.MatchString(t):
-		m := lostLeadRe.FindStringSubmatch(t)
-		return true, s.waStockAdjust(ctx, c, m[2]+" "+strings.Fields(strings.ToLower(m[1]))[0])
+	case "count":
+		return true, s.waStockCount(ctx, c, args)
+	case "adjust":
+		return true, s.waStockAdjust(ctx, c, args)
 	}
-	// "2 crates spoilt", "1 carton of milo missing": how many first, a loss
-	// word last (adjustSaid reads them).
-	if f := strings.Fields(t); len(f) >= 3 && adjustLeadRe.MatchString(t) && lossWords[strings.ToLower(f[len(f)-1])] {
-		return true, s.waStockAdjust(ctx, c, t)
-	}
-	if m := countNowRe.FindStringSubmatch(t); m != nil && !owingRe.MatchString(t) {
-		// "rice is 18 bags now": only for something the stock has.
-		if ok, err := s.stockHas(ctx, c, m[1]); err != nil || !ok {
-			return false, err
-		}
-		return true, s.waStockCount(ctx, c, m[1]+" "+strings.ReplaceAll(m[2], ",", ""))
-	}
-	if m := pricedRe.FindStringSubmatch(t); m != nil && !owingRe.MatchString(t) {
-		return true, s.waStockPrice(ctx, c, strings.TrimSpace(m[1]+m[2]+m[3]))
-	}
-	return false, nil
+	return true, s.waStockPrice(ctx, c, args)
 }
 
 // stockCountArgs are "count"'s words for how many of what was said:
@@ -94,7 +147,7 @@ func (s *Server) stockHas(ctx context.Context, c *chat, name string) (bool, erro
 	if errors.Is(err, errStockOff) {
 		return false, nil
 	}
-	return len(matchStock(items, name)) == 1, err
+	return len(matchStock(items, name)) > 0, err
 }
 
 // waStockPrice answers what something costs, and how many there are.
@@ -135,6 +188,10 @@ func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool,
 	if len(f) < 3 || (!strings.EqualFold(f[0], "sold") && !strings.EqualFold(f[0], "sell")) {
 		return false, nil
 	}
+	if creditWordRe.MatchString(text) {
+		// Sold on credit: no money came in; the chat's own words for it.
+		return false, nil
+	}
 	if _, err := s.stockShopOf(ctx, c.tenant.ID); !errors.Is(err, errStockOff) {
 		return false, err
 	}
@@ -150,7 +207,14 @@ func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool,
 	if kobo == 0 {
 		return false, nil
 	}
-	what := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.Join(f[1:cut], " ")), " for"))
+	// "sold 2 bags at 45,000 each": the price of one, times how many.
+	if tail := strings.ToLower(strings.Join(f[cut+1:], " ")); strings.HasPrefix(tail, "each") || strings.HasPrefix(tail, "apiece") ||
+		strings.HasPrefix(tail, "a piece") || strings.HasPrefix(tail, "per ") {
+		if n, err := strconv.ParseInt(f[1], 10, 64); err == nil && n > 1 && n <= 10000 {
+			kobo *= n
+		}
+	}
+	what := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(strings.Join(f[1:cut], " ")), " for"), " at"))
 	if what == "" {
 		what = "a sale"
 	}

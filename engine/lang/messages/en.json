@@ -7359,6 +7359,11 @@
       "reviewed": true,
       "context": "a new customer of the debtor book: their phone, or skip"
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} has more than one open invoice, so I don't know which was paid. Say the amount, like: {name} paid 5,000 transfer.",
+      "reviewed": true,
+      "context": "paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Which {name}?\n{list}\n\nSend a number.",
       "reviewed": true,

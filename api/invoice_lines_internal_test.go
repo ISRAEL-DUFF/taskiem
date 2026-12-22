@@ -32,3 +32,11 @@ func TestParseInvoiceLines(t *testing.T) {
 		}
 	}
 }
+
+func TestInvoiceLineNameKeepsLetters(t *testing.T) {
+	for in, want := range map[string]string{"ẹ̀wà": "Ẹ̀wà", "cakes": "Cakes", "ọ̀gẹ̀dẹ̀": "Ọ̀gẹ̀dẹ̀"} {
+		if got := invoiceLineName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

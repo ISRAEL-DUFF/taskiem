@@ -52,7 +52,12 @@ func (s *Server) waAutomationWords(ctx context.Context, c *chat, text string) (b
 	case ranTodayRe.MatchString(t):
 		return true, s.waStatus(ctx, c)
 	case didRunRe.MatchString(t):
+		// Only of an automation the business has: "did the payment go
+		// out?" is not one.
 		m := didRunRe.FindStringSubmatch(t)
+		if !s.automationCalled(ctx, c, m[1]+m[2], false) {
+			return false, nil
+		}
 		return true, s.waDidRun(ctx, c, m[1]+m[2])
 	}
 	return false, nil
@@ -122,9 +127,29 @@ func (s *Server) waDidRun(ctx context.Context, c *chat, name string) error {
 	if !x.ok {
 		return c.say(ctx, s, c.t("wa.auto.never_ran", "name", whatsapp.SafeText(x.name)))
 	}
-	when := x.at.UTC().Format("15:04")
-	if y, m, d := x.at.UTC().Date(); y != time.Now().UTC().Year() || m != time.Now().UTC().Month() || d != time.Now().UTC().Day() {
-		when = x.at.UTC().Format("2 Jan 15:04")
+	// In the business's time (Lagos), with the day when not today.
+	at, now := x.at.In(lagos()), time.Now().In(lagos())
+	when := at.Format("15:04")
+	if at.Format("2006-01-02") != now.Format("2006-01-02") {
+		when = at.Format("2 Jan 15:04")
 	}
 	return c.say(ctx, s, c.t("wa.auto.last_ran", "name", whatsapp.SafeText(x.name), "time", when, "status", c.t("run.status."+x.status)))
+}
+
+// automationCalled reports whether an automation of the business is
+// called that, or has it in its name; deployed only, when it is to run.
+func (s *Server) automationCalled(ctx context.Context, c *chat, name string, deployed bool) bool {
+	key := matchKey(name)
+	if key == "" {
+		return false
+	}
+	q := `SELECT EXISTS (SELECT 1 FROM workflows w WHERE position($1 in trim(regexp_replace(lower(w.name), '[^a-z0-9]+', ' ', 'g'))) > 0`
+	if deployed {
+		q += ` AND EXISTS (SELECT 1 FROM deployments d WHERE d.workflow_id = w.id)`
+	}
+	found := false
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, q+`)`, key).Scan(&found)
+	})
+	return found
 }
