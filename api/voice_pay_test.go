@@ -165,3 +165,26 @@ func TestVoicePayNoAccountAndPayroll(t *testing.T) {
 		t.Fatalf("pay salaries: %v", v)
 	}
 }
+
+// Review of VC2: only a name said exactly is taken; one letter off is
+// asked about; words for a thing or another action are never "Who is …?".
+func TestPayByNameReviewed(t *testing.T) {
+	g := newPayVoice(t, true)
+	g.save(t, "olu", "Olu Ade", "0123456781")
+	g.save(t, "chidi", "Chidi Okeke", "0123456782")
+	g.save(t, "chidu", "Chidu Obi", "0123456783")
+	// Ola is not Olu.
+	if said := taskiemSays(t, g.owner, "pay Ola 5k"); !strings.Contains(said, "Who is Ola?") {
+		t.Fatalf("one letter off taken: %q", said)
+	}
+	taskiemSays(t, g.owner, "cancel")
+	// Chidi, exactly, with Chidu near: Chidi.
+	if said := taskiemSays(t, g.owner, "pay Chidi 5k"); !strings.Contains(said, "Chidi Okeke") || strings.Contains(said, "Who is") {
+		t.Fatalf("an exact name with a near one: %q", said)
+	}
+	for _, typed := range []string{"pay supplier Dangote 50k", "pay invoice 5000", "send 5k to the shop", "transfer 50k to savings"} {
+		if said := taskiemSays(t, g.owner, typed); strings.Contains(said, "Who is") {
+			t.Fatalf("%q asked who: %q", typed, said)
+		}
+	}
+}

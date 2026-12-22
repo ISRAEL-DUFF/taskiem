@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -39,7 +40,10 @@ var (
 // someone's name.
 var payNotNames = map[string]bool{"rent": true, "tax": true, "taxes": true, "fees": true, "fee": true, "school": true, "salary": true, "salaries": true,
 	"staff": true, "wages": true, "bill": true, "bills": true, "levy": true, "dues": true, "light": true, "water": true, "the": true, "my": true,
-	"our": true, "for": true, "back": true, "me": true, "us": true, "him": true, "her": true, "them": true, "it": true, "off": true, "in": true}
+	"our": true, "for": true, "back": true, "me": true, "us": true, "him": true, "her": true, "them": true, "it": true, "off": true, "in": true,
+	"supplier": true, "suppliers": true, "invoice": true, "invoices": true, "shop": true, "store": true, "savings": true, "account": true,
+	"wallet": true, "bank": true, "customer": true, "customers": true, "a": true, "an": true, "this": true, "that": true, "his": true,
+	"their": true, "your": true, "order": true, "debt": true, "loan": true}
 
 // payCommand is what the words say to pay.
 type payCommand struct {
@@ -103,6 +107,11 @@ func readPayWords(text string) (payCommand, bool) {
 			}
 		}
 		name, err := saved.Name(who)
+		if !strings.HasPrefix(who, "@") && payNotNames[strings.ToLower(strings.Fields(who + " x")[0])] {
+			// "send 5k to the shop", "transfer 50k to savings": a thing,
+			// not someone (VC2 review).
+			return payCommand{}, false
+		}
 		switch {
 		case !strings.HasPrefix(who, "@") && (err != nil || strings.Contains(who, " ")) && len(strings.Fields(who)) <= 2:
 			// "send 5k to Chidi Okeke": a name as said.
@@ -180,6 +189,11 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 		return true, c.say(ctx, s, c.t("wa.pay.which_bank"))
 	}
 	if cmd.Said != "" && cmd.AccountNumber == "" {
+		// Words another action reads ("pay supplier Dangote 50k"): that
+		// action's, never "Who is …?" (VC2 review), as voice does.
+		if a := engineRead(text, s.chatActionsFor(ctx, c), understanding.Options{}).Action; a != "" && !strings.HasPrefix(a, "pay.") {
+			return false, nil
+		}
 		// A name as said (VC2): the saved account it surely is, or asked.
 		like, exact, err := s.payAccountsLike(ctx, c, cmd.Said)
 		if err != nil {

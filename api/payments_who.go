@@ -55,18 +55,25 @@ func (s *Server) payAccountsLike(ctx context.Context, c *chat, said string) (lis
 		return all, false, nil
 	}
 	type near struct {
-		x savedRow
-		d int
+		x     savedRow
+		d     int
+		exact bool
 	}
 	var fit []near
 	for _, x := range all {
 		title := strings.ToLower(x.Title)
 		d := min(voiceDistance(said, x.Name), voiceDistance(said, title))
+		// Exactly it: its name, its title, or a word of its title, as said.
+		exact := said == x.Name || said == title
 		for _, w := range strings.Fields(title) {
 			d = min(d, voiceDistance(said, w)+1)
+			exact = exact || said == w
+		}
+		if exact {
+			d = 0
 		}
 		if d <= 2 {
-			fit = append(fit, near{x, d})
+			fit = append(fit, near{x, d, exact})
 		}
 	}
 	for i := 1; i < len(fit); i++ {
@@ -77,15 +84,16 @@ func (s *Server) payAccountsLike(ctx context.Context, c *chat, said string) (lis
 	for _, f := range fit {
 		list = append(list, f.x)
 	}
-	// Surely it: the only one whose name, title or one of its title's
-	// words is what was said.
+	// Surely it: the only one whose name, title or a word of its title is
+	// exactly what was said. A name one letter off is asked about, never
+	// taken ("Ola" is not Olu).
 	sure := 0
 	for _, f := range fit {
-		if f.d <= 1 {
+		if f.exact {
 			sure++
 		}
 	}
-	return list, sure == 1 && fit[0].d <= 1, nil
+	return list, sure == 1, nil
 }
 
 // waAskPayWho asks who a name not saved is, keeping the payment's amount
