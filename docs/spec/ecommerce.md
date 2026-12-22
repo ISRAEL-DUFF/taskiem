@@ -224,6 +224,29 @@ shown in total and **by product, by sales person, by state, by agent and by sour
 
 Figures a sales person or an agent may see are their own. Cost and profit are for those who may see the business's money (`invoice.read`).
 
+### 10.1 How the desk is doing
+
+Beside the money, Profit shows how the orders went, for the same 7, 30 or 90 days, in total and on each row where it means something. All of it comes from what the desk and the riders already record; nothing new is asked of anyone.
+
+| Figure | What it is | Where it shows |
+| --- | --- | --- |
+| Confirmation rate | Confirmed of the orders that came, leaving out those still waiting to be called | Profit (in total, by product, sales person, area and source); a line on the Desk for a manager |
+| Delivery rate | Delivered of the orders confirmed. For a rider: delivered by them of the confirmed orders they took | Profit; Agents, for each rider |
+| Success rate | Delivered of every order that came | Profit |
+| Refusal rate | Refused at the door, or closed after a failed delivery, of the orders sent out (taken by a rider and not given back). For a rider: refused at their door, or closed after their failure was the last | Profit; Agents |
+| Why orders are cancelled | The share of each reason: a person's (changed their mind, the price, by mistake, wrong number, bought elsewhere, not a real order) and the desk's own (never reached, nobody answered, the same order twice) | Profit |
+| Why deliveries fail | The share of each of the rider's six reasons (could not be reached, nobody at the address, no money, refused, another day, wrong address), counting each failed delivery, so an order that failed twice counts twice | Profit (in total, by rider, by area); Agents (a rider's most given reason) |
+| Cost per order | What was spent on a source ÷ the orders that came through it | Profit, by source |
+| Cost per delivered order | What was spent on a source ÷ its orders delivered | Profit, by source |
+| Sales for each ₦1 of adverts | The sales of a source's orders delivered ÷ what was spent on it | Profit, by source |
+| Made for each ₦1 of adverts | What a source made ÷ what was spent on it; a marketer's row is marked as one | Profit, by source |
+
+**Which day each figure counts by.** Orders by the day they came; Confirmed (the count) by the day it was answered; Delivered and the money by the day of delivery; spending by the days it was entered for. **The rates and both lists of reasons** are of the orders that came in the period, as they stand today: a rate's two counts are of the same orders, so it is never above 100%. Recent orders are still on their way, so the last 7 days read lower than they will. **The advert figures** set the period's spending against the orders that came in it (cost per order) and against those delivered in it (the rest), as the money on the page is.
+
+A rate whose count to divide by is nothing is not shown (never 0%). The advert figures show only for a source with something spent on it, and, being money, only to those with `invoice.read`; the rates and reasons show to a desk manager. A sales person's own figures (`/desk/profit/mine`) do not change.
+
+The server works them out with the figures it already has (`engine/desk/profit.go`, one reading of the orders) and sends the counts with each rate, so a page can say "36 of 50".
+
 ## 11. Where the buyer came from
 
 - **A link with a word.** A form's address may carry `?src=<word>` ("facebook-dec", "tunde"). The word is kept on the order, and on a form left half-filled. The business names its sources and makes a link for each on the form's page, with a code and a QR.
