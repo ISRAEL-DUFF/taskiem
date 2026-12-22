@@ -595,6 +595,11 @@ func (s *Server) opsReports(w http.ResponseWriter, r *http.Request) {
 		HandledAt     *time.Time `json:"handled_at"`
 		ReportsOnSite int64      `json:"reporters_on_site"`
 		AgentCode     *string    `json:"agent_code"`
+		// SiteAtCap: the page holds all the open reports a page may, so
+		// it takes no more; DroppedOnSite is how many it has left out
+		// since it last took one.
+		SiteAtCap     bool `json:"site_at_cap" db:"-"`
+		DroppedOnSite int  `json:"dropped_on_site" db:"-"`
 	}
 	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_page_reports($1)`, status)
 	if err != nil {
@@ -606,7 +611,40 @@ func (s *Server) opsReports(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reports": nonNil(out)})
+	// A page that is full takes no more reports, so a queue filled on
+	// purpose shows only here: which pages, and how many reports each
+	// left out (taskiem_ops_report_pages).
+	type fullPage struct {
+		SiteID        uuid.UUID  `json:"site_id"`
+		TenantID      uuid.UUID  `json:"tenant_id"`
+		Business      string     `json:"business"`
+		Kind          string     `json:"kind"`
+		Slug          *string    `json:"slug"`
+		Open          int64      `json:"open"`
+		AtCap         bool       `json:"at_cap"`
+		Dropped       int        `json:"dropped"`
+		LastDroppedAt *time.Time `json:"last_dropped_at"`
+	}
+	rows, err = s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_report_pages()`)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pages, err := pgx.CollectRows(rows, pgx.RowToStructByPos[fullPage])
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	by := map[uuid.UUID]fullPage{}
+	for _, p := range pages {
+		by[p.SiteID] = p
+	}
+	for i := range out {
+		if p, ok := by[out[i].SiteID]; ok && out[i].Kind == p.Kind {
+			out[i].SiteAtCap, out[i].DroppedOnSite = p.AtCap, p.Dropped
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reports": nonNil(out), "pages_at_cap": nonNil(pages)})
 }
 
 // opsReportAction dismisses a report, marks it acted on, or reveals the

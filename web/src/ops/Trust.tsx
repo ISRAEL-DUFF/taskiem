@@ -23,7 +23,7 @@ import {
 } from "../lib/trust";
 import { actorLabel } from "../lib/ops";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type OpsReport, type OpsStorefrontReview, type OpsStorefrontReviewDetail } from "./client";
+import { opsGet, reportPageWords, withStepUp, type OpsReport, type OpsReportPage, type OpsStorefrontReview, type OpsStorefrontReviewDetail } from "./client";
 
 function Tone({ label, tone }: { label: string; tone: string }) {
   return <span className={`badge sf-status ${tone}`}>{label}</span>;
@@ -463,7 +463,7 @@ type ReportFilter = "open" | "dismissed" | "actioned" | "all";
 
 export function Reports() {
   const [status, setStatus] = useState<ReportFilter>("open");
-  const { data, error, reload } = useLoad(() => opsGet<{ reports: OpsReport[] }>(`/reports?status=${status}`), [status]);
+  const { data, error, reload } = useLoad(() => opsGet<{ reports: OpsReport[]; pages_at_cap?: OpsReportPage[] }>(`/reports?status=${status}`), [status]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   // What a Discover decision did: said above the list, which is read again (its reports leave the open ones).
   const [decided, setDecided] = useState("");
@@ -500,6 +500,27 @@ export function Reports() {
         </div>
       )}
       <ErrorBox error={error ?? act.error} />
+      {data && (data.pages_at_cap ?? []).length > 0 && (
+        <div className="notice" role="status" data-testid="ops-reports-full">
+          <strong>Pages that stopped taking reports.</strong> A page holds 30 open reports and leaves out any more, so reports that matter may be among those
+          left out. Look at these pages first: if their reports look made to fill the queue, dismiss them so the page takes reports again.
+          <ul>
+            {(data.pages_at_cap ?? []).map((p) => (
+              <li key={p.site_id}>
+                {p.business} ({p.kind === "form" ? "hosted form" : "page"}
+                {p.slug && (
+                  <>
+                    {" "}
+                    <code>{p.slug}</code>
+                  </>
+                )}
+                ): {reportPageWords(p)}
+                {p.last_dropped_at && <> The last one was {fmtTime(p.last_dropped_at)}.</>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {data && data.reports.length === 0 && <div className="empty">{status === "open" ? "No open reports." : "No reports."}</div>}
       {data && data.reports.length > 0 && (
         <table>
@@ -535,7 +556,10 @@ export function Reports() {
                   </td>
                   <td>{reportReason(rep.reason)}</td>
                   <td style={{ whiteSpace: "pre-wrap" }}>{rep.message || "—"}</td>
-                  <td>{rep.reporters_on_site}</td>
+                  <td>
+                    {rep.reporters_on_site}
+                    {rep.site_at_cap && <div className="hint">Full{rep.dropped_on_site > 0 ? `, ${rep.dropped_on_site} left out` : ""}</div>}
+                  </td>
                   <td>{rep.agent_code ? <code>{rep.agent_code}</code> : "—"}</td>
                   <td>{fmtTime(rep.created_at)}</td>
                   <td>

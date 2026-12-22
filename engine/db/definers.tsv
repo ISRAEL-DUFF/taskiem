@@ -222,6 +222,7 @@ taskiem_ops_operator_disable(text,text)	@ISRAEL-DUFF (operator-console)	part of:
 taskiem_ops_operator_reset(text)	@ISRAEL-DUFF (operator-console)	Removes an operator's passkeys (a lost device) and ends their sessions (00142)
 taskiem_ops_operators()	@ISRAEL-DUFF (operator-console)	part of: Operator identity for the operator console (decision 0027, docs/operator-console.md) (00142)
 taskiem_ops_page_reports(text)	@ISRAEL-DUFF (operator-console)	Operators (00186)
+taskiem_ops_report_pages()	@ISRAEL-DUFF (operator-console)	Operators: the pages holding all the open reports a page may, or that left reports out since they last took one; how many, never whose (01667)
 taskiem_ops_session(bytea)	@ISRAEL-DUFF (operator-console)	part of: Operator identity for the operator console (decision 0027, docs/operator-console.md) (00142)
 taskiem_ops_session_end(bytea)	@ISRAEL-DUFF (operator-console)	part of: Operator identity for the operator console (decision 0027, docs/operator-console.md) (00142)
 taskiem_ops_session_start(bytea,uuid,text,interval,text)	@ISRAEL-DUFF (operator-console)	Sessions (00142)

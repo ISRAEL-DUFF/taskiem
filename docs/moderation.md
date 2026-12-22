@@ -45,6 +45,7 @@ So that the list cannot be flooded:
 - **One address, one page, once.** While an address has an open report on a page it cannot leave another, nor within 30 days of its last one.
 - **One address** leaves at most 10 reports a day across all pages and forms, and 5 at once then one a minute on each server.
 - **One page** holds at most 30 open reports; more are not taken until a person has handled some. Each server also takes at most 10 at once for one page, then one every six minutes.
+- **A full page is itself a sign.** Thirty addresses can fill a page's thirty places, and the reports that come after are not taken. They are counted for the page (`page_report_drops`: how many, and when the last was; nothing of the report or its sender), and Reports says at the top which pages are full and how many reports each has left out (`pages_at_cap` in `GET /v1/ops/reports`; each report also says `site_at_cap` and `dropped_on_site`). Look at a full page first. If its reports look made to fill it, dismiss them, and the page takes reports again; the count starts again when it next takes one. The business cannot read the count.
 
 A report that is not taken is answered as one that is, so a sender cannot tell.
 
@@ -84,7 +85,7 @@ A decision can also reject single photos (`reject_photos`). Operators suspend an
 | `POST /v1/storefront/verification` | Ask Taskiem to verify the business |
 | `POST /v1/storefront/appeal` | Appeal a suspension or a turned-down page |
 | `GET /v1/ops/storefront-reviews`, `GET /v1/ops/storefront-reviews/{id}`, `GET /v1/ops/storefront-reviews/{id}/image?src=`, `POST /v1/ops/storefront-reviews/{id}/{approve,reject}` | The review queue (the image route shows the business's own stored photos to the console) |
-| `GET /v1/ops/reports`, `POST /v1/ops/reports/{id}/{dismiss,action,contact}` | Reports |
+| `GET /v1/ops/reports`, `POST /v1/ops/reports/{id}/{dismiss,action,contact}` | Reports, and the pages that are full or have left reports out (`pages_at_cap`) |
 | `POST /v1/ops/storefronts/{tenant}/{suspend,restore}` | Suspension, always by a person. Suspending marks the page's open reports acted on |
 | `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back |
 

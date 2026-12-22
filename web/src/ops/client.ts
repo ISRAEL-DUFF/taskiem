@@ -244,6 +244,34 @@ export interface OpsReport {
   handled_at: string | null;
   reporters_on_site: number;
   agent_code: string | null;
+  /** The page holds all the open reports a page may, so it takes no more. */
+  site_at_cap: boolean;
+  /** Reports the page has left out since it last took one. */
+  dropped_on_site: number;
+}
+
+/** A page whose reports are full, or that has left reports out since it last took one. */
+export interface OpsReportPage {
+  site_id: string;
+  tenant_id: string;
+  business: string;
+  kind: string;
+  slug: string | null;
+  open: number;
+  at_cap: boolean;
+  dropped: number;
+  last_dropped_at: string | null;
+}
+
+/** What Reports says of one such page. */
+export function reportPageWords(p: OpsReportPage): string {
+  const left = p.dropped === 1 ? "1 report was left out" : `${p.dropped} reports were left out`;
+  if (p.at_cap) {
+    return p.dropped > 0
+      ? `Full: it holds ${p.open} open reports and takes no more. ${left} since.`
+      : `Full: it holds ${p.open} open reports and takes no more.`;
+  }
+  return `It was full, and ${left}. It has room again (${p.open} open).`;
 }
 
 // --- people chats' safety (api/ops_people.go, api/lawful.go) ---
