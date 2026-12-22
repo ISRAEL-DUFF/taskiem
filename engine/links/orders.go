@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -1695,7 +1696,11 @@ func CancelOrderTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor
 // buyer's scope: its lines become the seller's (quantities and prices),
 // and the order is accepted on both sides, as the seller proposed it.
 // The seller's stock is lowered once it commits (the caller's).
-func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor) (*Told, error) {
+//
+// table is the seller's catalogue table as read for this accept, for a
+// change Taskiem made at the catalogue's prices (Ask.Table): nil the
+// first time, and the refusal names what to read.
+func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor, table *TablePrices) (*Told, error) {
 	p, err := purchaseTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
@@ -1763,7 +1768,7 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	}
 	// No person at the seller is here: the change is taken only while
 	// the seller's side still stands by it (gate.go).
-	leave, err := unattended(ctx, tx, seller, o, Ask{Way: ByBuyer})
+	leave, err := unattended(ctx, tx, seller, o, Ask{Way: ByBuyer, Table: table})
 	if err != nil {
 		return nil, buyersWords(err, o)
 	}
@@ -2188,39 +2193,89 @@ func MatchItemsTx(ctx context.Context, tx pgx.Tx, ref string, items []SellerItem
 	return o, true, putLines(ctx, tx, o.ID, o.Lines)
 }
 
-// PricesStandTx reports whether a new order's prices are still the
-// seller's own, in the seller's scope: every line its list or its
-// catalogue priced is priced the same, by the same one of them and on
-// the same terms (priceLine), now. An order that waited
-// (over the buyer's credit limit) is accepted by itself only while they
-// stand: a price that moved, or an item no longer offered, is for a
-// person at the seller. A line the seller priced itself stands.
-func PricesStandTx(ctx context.Context, tx pgx.Tx, ref string) (bool, error) {
-	o, err := GetOrderTx(ctx, tx, ref, true)
-	if err != nil {
-		return false, err
-	}
-	seller, err := sellerOf(ctx, tx, o.ID)
-	if err != nil {
-		return false, err
-	}
-	stand, fresh, err := pricesStand(ctx, tx, seller, o)
-	return stand && fresh, err
+// How long the seller's table is waited for to answer with its prices,
+// and how long what it answered stands for an accept. Past either, the
+// order waits for a person.
+const (
+	tableReadWait = 5 * time.Second
+	tableReadFor  = 20 * time.Second
+)
+
+// TablePrices is the seller's catalogue table as it was read for an
+// accept: which items were asked for, what the table said of each, and
+// when. Only ReadTablePrices makes one.
+type TablePrices struct {
+	seller uuid.UUID
+	at     time.Time
+	asked  map[string]bool
+	items  map[string]storefront.Item
+	// read is false when the table did not answer.
+	read bool
 }
 
-// pricesStand is PricesStandTx for an order read already. fresh is false
-// when a line's price is the catalogue's and the copy of the catalogue
-// it would be checked against is behind the catalogue's table, or could
-// not be read last time (storefront.CatalogueBehindTx): the price cannot
-// be said to stand, and the order waits for a person.
-func pricesStand(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) (stand, fresh bool, err error) {
+// CatalogueItems are the seller's items of the lines the catalogue
+// priced: those whose prices an accept with no person reads from the
+// seller's table.
+func CatalogueItems(lines []OrderLine) []string {
+	var ids []string
+	for _, l := range lines {
+		if l.PricedBy == PricedByCatalogue && l.ItemID != "" && !slices.Contains(ids, l.ItemID) {
+			ids = append(ids, l.ItemID)
+		}
+	}
+	return ids
+}
+
+// ReadTablePrices reads the seller's catalogue table now for items of
+// the seller's, once, for an accept with no person (Ask.Table). It is
+// called outside any transaction: the table is the seller's own
+// database, read over the network, and an accept holds its locks for no
+// longer than its own checks take. A table that does not answer in
+// tableReadWait, or no reader, gives a reading that passes nothing.
+func ReadTablePrices(ctx context.Context, live storefront.Live, seller uuid.UUID, ids []string) *TablePrices {
+	t := &TablePrices{seller: seller, at: time.Now(), asked: map[string]bool{}}
+	for _, id := range ids {
+		t.asked[id] = true
+	}
+	if live == nil || len(ids) == 0 {
+		return t
+	}
+	rctx, cancel := context.WithTimeout(ctx, tableReadWait)
+	defer cancel()
+	items, err := live.Items(rctx, seller, storefront.Source{}, ids)
+	if err != nil {
+		return t
+	}
+	t.items, t.read, t.at = items, true, time.Now()
+	return t
+}
+
+// pricesStand reports whether a new order's prices are still the prices
+// the seller's side gives it: each line the list or the catalogue priced
+// has the same price, from the same place, on the same terms, now.
+//
+// A list's price is Taskiem's own record. A catalogue's price is the
+// seller's table's, of which Taskiem keeps a copy: the copy says first
+// (cheaply) whether the price moved, and then the table itself, read
+// once for the order's items for this accept (table), decides. A write
+// to the table that Taskiem made no note of (the business's own access
+// to its database, a function in it) leaves the copy behind with nothing
+// to say so, and money is not taken on the copy's word.
+//
+// fresh is false when the catalogue's price cannot be said to stand: the
+// copy is behind the table or could not be read last time
+// (storefront.CatalogueBehindTx), or the table was not read for these
+// items, not lately, or did not answer. The order then waits for a
+// person. need names the items to read the table for, when reading it
+// (again) may answer.
+func pricesStand(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, table *TablePrices) (stand, fresh bool, need []string, err error) {
 	list, err := linkPrices(ctx, tx, seller, o.LinkID)
 	if err != nil {
-		return false, false, err
+		return false, false, nil, err
 	}
 	offered, err := offeredTx(ctx, tx, seller, list)
 	if err != nil {
-		return false, false, err
+		return false, false, nil, err
 	}
 	qty := together(o.Lines, list)
 	fromCatalogue := false
@@ -2236,19 +2291,54 @@ func pricesStand(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) (sta
 			// does not stand on the catalogue's price once the list no
 			// longer offers it, though the number is the same.
 			if now.PricedBy != l.PricedBy || now.PriceKobo != l.PriceKobo {
-				return false, true, nil
+				return false, true, nil, nil
 			}
 		default:
-			return false, true, nil
+			return false, true, nil, nil
 		}
 	}
-	if fromCatalogue {
-		behind, err := storefront.CatalogueBehindTx(ctx, tx, seller)
-		if err != nil {
-			return false, false, err
+	if !fromCatalogue {
+		return true, true, nil, nil
+	}
+	behind, err := storefront.CatalogueBehindTx(ctx, tx, seller)
+	if err != nil {
+		return false, false, nil, err
+	}
+	if behind {
+		return false, false, nil, nil
+	}
+	stand, fresh, need = tablePrices(seller, o.Lines, table)
+	return stand, fresh, need, nil
+}
+
+// tablePrices reports whether each line the catalogue priced is still on
+// sale in the seller's table, as it was read for this accept, at the
+// price the line carries.
+func tablePrices(seller uuid.UUID, lines []OrderLine, table *TablePrices) (stand, fresh bool, need []string) {
+	ids := CatalogueItems(lines)
+	for _, l := range lines {
+		if l.PricedBy == PricedByCatalogue && l.ItemID == "" {
+			return false, true, nil // no item of the table's to read
 		}
-		if behind {
-			return false, false, nil
+	}
+	if table == nil || table.seller != seller || time.Since(table.at) > tableReadFor {
+		return false, false, ids
+	}
+	for _, id := range ids {
+		if !table.asked[id] {
+			return false, false, ids
+		}
+	}
+	if !table.read {
+		return false, false, nil // it did not answer: no pass, and no asking again
+	}
+	for _, l := range lines {
+		if l.PricedBy != PricedByCatalogue {
+			continue
+		}
+		it, ok := table.items[l.ItemID]
+		if !ok || !it.Available || it.PriceKobo == nil || *it.PriceKobo != l.PriceKobo {
+			return false, true, nil
 		}
 	}
 	return true, true, nil

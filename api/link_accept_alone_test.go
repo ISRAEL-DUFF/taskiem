@@ -400,8 +400,10 @@ func TestOrderWaitsWhileTheCatalogueCopyIsBehind(t *testing.T) {
 	x.seller.must(200, "PUT", "/v1/links/"+x.sellerLink+"/trade", map[string]any{"auto_accept": true})
 	seller := uuid.MustParse(tenantOf(t, x.seller))
 	ask := func() error {
+		// The seller's table read for the accept, as the server reads it.
+		table := links.ReadTablePrices(ctx, x.w.srv.Orders.Live, seller, []string{x.water})
 		return db.InTenantTx(ctx, x.w.env.DB.App, []uuid.UUID{seller}, func(tx pgx.Tx) error {
-			_, err := links.UnattendedTx(ctx, tx, seller, ref, links.Ask{Way: links.BySystem})
+			_, err := links.UnattendedTx(ctx, tx, seller, ref, links.Ask{Way: links.BySystem, Table: table})
 			return err
 		})
 	}

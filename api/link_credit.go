@@ -155,8 +155,11 @@ func (s *Server) creditCheck(ctx context.Context, seller uuid.UUID, ref string) 
 // *links.WaitsError and nothing is accepted; over the limit, the order
 // is flagged and both sides told.
 func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o links.Order) error {
-	_, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepAccept, links.StepIn{}, links.Actor{Type: "system", ID: "link-orders"}, "system:link-orders",
-		nil, unattendedLeave(ctx, seller, links.Ask{Way: links.BySystem}))
+	err := s.onceFresh(ctx, func(table *links.TablePrices) error {
+		_, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepAccept, links.StepIn{}, links.Actor{Type: "system", ID: "link-orders"}, "system:link-orders",
+			nil, unattendedLeave(ctx, seller, links.Ask{Way: links.BySystem, Table: table}))
+		return err
+	})
 	var w *links.WaitsError
 	if errors.As(err, &w) && w.Why == links.WaitsCredit {
 		// The flag is set on its own now (the refused step undid nothing

@@ -2,6 +2,7 @@ package links
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -66,6 +68,12 @@ type Ask struct {
 	Way Way
 	// Run is the run that accepts (ByRun).
 	Run uuid.UUID
+	// Table is the seller's catalogue table as read a moment ago, for a
+	// line priced by the catalogue (ReadTablePrices, pricesStand). With
+	// none, such a line's price cannot be said to stand: the refusal
+	// names the items to read (WaitsError.Table), and whoever asks reads
+	// them and asks again.
+	Table *TablePrices
 }
 
 // Leave is the word that an order may be accepted now (from PersonTx or
@@ -140,6 +148,12 @@ type WaitsError struct {
 	// Withdrawn: the change the system made no longer stands; the caller
 	// withdraws it (WithdrawChangeTx), so the order waits for a person.
 	Withdrawn bool
+	// Table names the seller's items whose prices must be read from the
+	// seller's catalogue table before the order can be accepted
+	// (WaitsCatalogue): the caller reads them (ReadTablePrices, outside
+	// any transaction) and asks again with what it read. Empty when
+	// reading again would not help.
+	Table []string
 }
 
 func (e *WaitsError) Error() string { return ErrState.Error() + ": " + e.Words }
@@ -178,7 +192,8 @@ func PersonTx(ctx context.Context, tx pgx.Tx, ref string, by Actor) (Leave, erro
 //  2. the seller's side priced every line: no offer, no line the buyer
 //     priced, no line without a price;
 //  3. the seller's list or catalogue still gives those prices, on the
-//     same terms, read from a copy of the catalogue that is not behind;
+//     same terms; a catalogue's price is read from the seller's table
+//     for this accept (Ask.Table), not only from Taskiem's copy of it;
 //  4. any offer, change or deal on the order has not lapsed;
 //  5. the buyer's balance with this order is within its credit limit,
 //     counting every order accepted until now;
@@ -262,12 +277,16 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 			return refuse(WaitsPrices, "the answer to %s is not your prices now", o.Reference)
 		}
 		// 3. The prices stand.
-		stand, fresh, err := pricesStand(ctx, tx, seller, o)
+		stand, fresh, need, err := pricesStand(ctx, tx, seller, o, ask.Table)
 		if err != nil {
 			return none, err
 		}
 		if !fresh {
-			return refuse(WaitsCatalogue, "your catalogue could not be read to check the prices of %s", o.Reference)
+			w := waits(o, seller, WaitsCatalogue, "your catalogue could not be read to check the prices of %s", o.Reference)
+			// Not withdrawn while reading the table may yet answer.
+			w.Withdrawn = len(need) == 0 && ask.Way == ByBuyer && o.Status == OrderChanged && fromSystem
+			w.Table = need
+			return none, w
 		}
 		if !stand {
 			return refuse(WaitsPrices, "your prices for %s have moved", o.Reference)
@@ -335,7 +354,51 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 // settled not empty: the step answered the decision itself and the
 // storefront order stays as it is (an accept at a price the buyer did not
 // propose is put to the buyer as a change).
-func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string) (storefront.TradeLeave, string, error) {
+//
+// read is what TradePrepare read for the decision before its
+// transaction: the seller's catalogue table, for an accept.
+func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string, read any) (storefront.TradeLeave, string, error) {
+	table, _ := read.(*TablePrices)
+	return tradeGate(ctx, tx, table, tenant, order, decision, actor)
+}
+
+// TradePrepare reads what a decision on a linked business's order at the
+// storefront needs from outside the database, before the deciding
+// transaction (storefront.Orders.TradePrepare): for a workflow's accept
+// of an order the catalogue priced, the seller's catalogue table as it
+// is now. Anything else needs nothing. What it answers is given to
+// TradeGate.
+func TradePrepare(orders *storefront.Orders) func(ctx context.Context, tenant uuid.UUID, reference, decision, actor string) any {
+	return func(ctx context.Context, tenant uuid.UUID, reference, decision, actor string) any {
+		if orders == nil || orders.Live == nil || decision != DecideAccept || !strings.HasPrefix(actor, "workflow:") {
+			return nil
+		}
+		var ids []string
+		err := db.InTenantTx(ctx, orders.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var raw []byte
+			err := tx.QueryRow(ctx, `SELECT o.lines FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
+				WHERE s.tenant_id = $1 AND s.reference = $2 AND s.kind = 'trade' AND s.status = 'received'`, tenant, reference).Scan(&raw)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			var lines []OrderLine
+			if err := json.Unmarshal(raw, &lines); err != nil {
+				return err
+			}
+			ids = CatalogueItems(lines)
+			return nil
+		})
+		if err != nil || len(ids) == 0 {
+			return nil // nothing read: the gate says what it needs
+		}
+		return ReadTablePrices(ctx, orders.Live, tenant, ids)
+	}
+}
+
+func tradeGate(ctx context.Context, tx pgx.Tx, table *TablePrices, tenant, order uuid.UUID, decision, actor string) (storefront.TradeLeave, string, error) {
 	none := storefront.TradeLeave{}
 	page := fmt.Errorf("%w: a linked business's order is decided on the Trade orders page", storefront.ErrDecision)
 	refused := func(err error) (storefront.TradeLeave, string, error) {
@@ -379,7 +442,7 @@ func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision
 		if run == uuid.Nil {
 			return none, "", page
 		}
-		may, err := UnattendedTx(ctx, tx, tenant, order.String(), Ask{Way: ByRun, Run: run})
+		may, err := UnattendedTx(ctx, tx, tenant, order.String(), Ask{Way: ByRun, Run: run, Table: table})
 		if err != nil {
 			return refused(err)
 		}

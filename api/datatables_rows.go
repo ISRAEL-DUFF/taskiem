@@ -120,17 +120,29 @@ func (tr tableRows) call(ctx context.Context, s *Server, action string, in map[s
 	if key != "" {
 		req.IdempotencyKey, req.KeyFirstSent = key, time.Now()
 	}
+	// A write to the table's rows is marked before it is sent, and again
+	// after (datatables.MarkRowsChanged): an open page over the table is
+	// told (pages §9, pages_live.go), and a copy of the table is known
+	// behind. One that cannot be marked is not sent.
+	mark := func() error {
+		if !datatables.WritesRows(action) || tr.tenant == uuid.Nil {
+			return nil
+		}
+		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tr.tenant}, func(tx pgx.Tx) error {
+			return datatables.MarkRowsChanged(ctx, tx, tr.tenant, tr.table.Name)
+		})
+	}
+	if err := mark(); err != nil {
+		return nil, fmt.Errorf("marking the table's rows changed: %w", err)
+	}
 	resp, err := tr.conn.Actions[action].Execute(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	if datatables.WritesRows(action) && tr.tenant != uuid.Nil {
-		// An open page over the table is told (pages §9, pages_live.go).
-		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tr.tenant}, func(tx pgx.Tx) error {
-			return datatables.MarkRowsChanged(ctx, tx, tr.tenant, tr.table.Name)
-		}); err != nil {
-			s.Logger.Warn("tables: marking the rows changed", "err", err)
-		}
+	if err := mark(); err != nil {
+		// Marked before it was sent, so no change is lost: said, not
+		// answered as a failure of a write that was made.
+		s.Logger.Error("tables: marking the rows changed after the write", "tenant", tr.tenant, "table", tr.table.Name, "err", err)
 	}
 	out, _ := resp.Output.(map[string]any)
 	return out, nil

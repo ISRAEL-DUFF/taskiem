@@ -3,6 +3,8 @@ package storefront
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -213,14 +215,29 @@ func (x *XenibaseCatalogue) call(ctx context.Context, tenant uuid.UUID, action s
 	if key != "" {
 		req.IdempotencyKey, req.KeyFirstSent = key, time.Now()
 	}
+	// A write to the catalogue's rows is marked before it is sent, and
+	// again after (datatables.MarkStepRowsChanged): an open page over the
+	// catalogue is told (pages §9), and the copy is known behind. One
+	// that cannot be marked is not sent.
+	if x.Pool != nil {
+		if err := datatables.MarkStepRowsChanged(ctx, x.Pool, tenant, action, in); err != nil {
+			return nil, fmt.Errorf("storefront: marking the catalogue's rows changed: %w", err)
+		}
+	}
 	resp, err := conn.Actions[action].Execute(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 	if x.Pool != nil {
-		// An open page over the catalogue is told (pages §9); failing
-		// that, it is pulled to refresh.
-		_ = datatables.MarkStepRowsChanged(ctx, x.Pool, tenant, action, in)
+		if err := datatables.MarkStepRowsChanged(ctx, x.Pool, tenant, action, in); err != nil {
+			// Marked before it was sent, so no change is lost: said, not
+			// answered as a failure of a write that was made.
+			log := slog.Default()
+			if x.Guard != nil && x.Guard.Logger != nil {
+				log = x.Guard.Logger
+			}
+			log.Error("storefront: marking the catalogue's rows changed after the write", "tenant", tenant, "err", err)
+		}
 	}
 	out, _ := resp.Output.(map[string]any)
 	return out, nil

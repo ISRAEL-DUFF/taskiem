@@ -451,6 +451,17 @@ func personLeave(ctx context.Context, by links.Actor) func(tx pgx.Tx, o links.Or
 	}
 }
 
+// tableNow is what reads a seller's catalogue table as it is now, for
+// the prices an order is accepted at with no person
+// (links.ReadTablePrices): nil where this deployment cannot read it, and
+// such an order waits.
+func (s *Server) tableNow() storefront.Live {
+	if s.Orders == nil {
+		return nil
+	}
+	return s.Orders.Live
+}
+
 // unattendedLeave is the leave to accept an order with no person at the
 // seller (links.UnattendedTx), for sellerStep.
 func unattendedLeave(ctx context.Context, seller uuid.UUID, ask links.Ask) func(tx pgx.Tx, o links.Order) (links.Leave, error) {
@@ -665,7 +676,7 @@ func (s *Server) acceptPurchaseChange(w http.ResponseWriter, r *http.Request) {
 // buyer's order says why, and the refusal is answered.
 func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links.Actor, audit func(tx pgx.Tx) error) (*links.Told, error) {
 	var told *links.Told
-	err := s.onceFresh(ctx, func() error {
+	err := s.onceFresh(ctx, func(table *links.TablePrices) error {
 		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
 			if audit != nil {
 				if err := audit(tx); err != nil {
@@ -673,7 +684,7 @@ func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links
 				}
 			}
 			var err error
-			told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by)
+			told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by, table)
 			return err
 		})
 	})
@@ -947,12 +958,29 @@ func (s *Server) acceptOrOffer(ctx context.Context, seller uuid.UUID, o links.Or
 // the seller's copy of its catalogue is behind the catalogue's table:
 // the copy is read again first (freshCatalogue). Refused again, the
 // order waits for a person.
-func (s *Server) onceFresh(ctx context.Context, accept func() error) error {
-	err := accept()
-	var w *links.WaitsError
-	if errors.As(err, &w) && w.Why == links.WaitsCatalogue {
-		s.freshCatalogue(ctx, w.Seller)
-		err = accept()
+//
+// Where a line is at the catalogue's price, the refusal also names the
+// items to read from the seller's table itself (links.WaitsError.Table):
+// the table is read, outside any transaction, and accept is asked again
+// with what it said (table). The table decides; the copy only answers
+// first.
+func (s *Server) onceFresh(ctx context.Context, accept func(table *links.TablePrices) error) error {
+	var table *links.TablePrices
+	err := accept(table)
+	for range 2 {
+		var w *links.WaitsError
+		if !errors.As(err, &w) || w.Why != links.WaitsCatalogue {
+			return err
+		}
+		switch {
+		case len(w.Table) > 0:
+			table = links.ReadTablePrices(ctx, s.tableNow(), w.Seller, w.Table)
+		case table == nil:
+			s.freshCatalogue(ctx, w.Seller)
+		default:
+			return err
+		}
+		err = accept(table)
 	}
 	return err
 }

@@ -140,7 +140,12 @@ type Orders struct {
 	// decision itself (an accept at a price the buyer did not propose is
 	// put to the buyer as a change); the order is left as it is, in that
 	// status. Nil: such an order is decided on the Trade orders page only.
-	TradeGate func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string) (leave TradeLeave, settled string, err error)
+	TradeGate func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision, actor string, read any) (leave TradeLeave, settled string, err error)
+	// TradePrepare reads, before the deciding transaction, what TradeGate
+	// needs from outside the database for a decision made here (the
+	// seller's own table, for an accept: links.TradePrepare). What it
+	// answers is given to TradeGate as read. Nil: nothing is read.
+	TradePrepare func(ctx context.Context, tenant uuid.UUID, reference, decision, actor string) any
 	// TradeNotify tells a linked business, the customer of an order of
 	// the kind trade, a message meant for its customer (business links
 	// §7): in its own Taskiem, not by SMS.
@@ -1354,9 +1359,13 @@ func (o *Orders) markPaid(ctx context.Context, tenant uuid.UUID, d due, amount i
 func (o *Orders) Decide(ctx context.Context, tenant uuid.UUID, reference, decision, note, actor string) (map[string]any, error) {
 	var out map[string]any
 	var accepted *Order
+	var read any
+	if o.TradePrepare != nil {
+		read = o.TradePrepare(ctx, tenant, reference, decision, actor)
+	}
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
-		out, accepted, err = o.DecideTx(ctx, tx, tenant, reference, decision, note, actor)
+		out, accepted, err = o.decideTx(ctx, tx, tenant, reference, decision, note, actor, TradeLeave{}, read)
 		return err
 	})
 	if err != nil {
@@ -1409,16 +1418,16 @@ func TradeLeaves() func(tx pgx.Tx, order uuid.UUID, decision string) TradeLeave 
 // the decision: here the one TradeGate gives the actor, in this
 // transaction.
 func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string) (map[string]any, *Order, error) {
-	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, TradeLeave{})
+	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, TradeLeave{}, nil)
 }
 
 // DecideTradeTx is DecideTx for a linked order's step, which brings its
 // own leave for the decision (business links §7.1, §16.3).
 func (o *Orders) DecideTradeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string, leave TradeLeave) (map[string]any, *Order, error) {
-	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, leave)
+	return o.decideTx(ctx, tx, tenant, reference, decision, note, actor, leave, nil)
 }
 
-func (o *Orders) decideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string, leave TradeLeave) (map[string]any, *Order, error) {
+func (o *Orders) decideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, decision, note, actor string, leave TradeLeave, read any) (map[string]any, *Order, error) {
 	var out map[string]any
 	var accepted *Order
 	err := func() error {
@@ -1518,7 +1527,7 @@ func (o *Orders) decideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			}
 			var settled string
 			var err error
-			if leave, settled, err = o.TradeGate(ctx, tx, tenant, ord.ID, decision, actor); err != nil {
+			if leave, settled, err = o.TradeGate(ctx, tx, tenant, ord.ID, decision, actor, read); err != nil {
 				return err
 			}
 			if settled != "" {

@@ -392,12 +392,12 @@ func (s *Server) linkOrderStep(ctx context.Context, p *Principal, c linkconn.Cal
 	// the seller published the workflow stands in for the link's own
 	// switch; nothing else is loosened. A refusal says why, in plain
 	// words, and the order waits for a person.
-	var leave func(tx pgx.Tx, o links.Order) (links.Leave, error)
-	if step == links.StepAccept {
-		leave = unattendedLeave(ctx, p.TenantID, links.Ask{Way: links.ByRun, Run: p.Run})
-	}
 	var o links.Order
-	err := s.onceFresh(ctx, func() error {
+	err := s.onceFresh(ctx, func(table *links.TablePrices) error {
+		var leave func(tx pgx.Tx, o links.Order) (links.Leave, error)
+		if step == links.StepAccept {
+			leave = unattendedLeave(ctx, p.TenantID, links.Ask{Way: links.ByRun, Run: p.Run, Table: table})
+		}
 		var err error
 		o, _, err = s.sellerStep(ctx, p.TenantID, cur.ID.String(), step, links.StepIn{Note: inStr(c.Input, "note")}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
 			return wfAudit(ctx, tx, p, "trade_order."+step, o.Reference, map[string]any{"order_id": o.ID, "buyer": o.Buyer})

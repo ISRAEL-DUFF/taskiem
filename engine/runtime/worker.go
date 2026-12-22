@@ -1586,6 +1586,14 @@ func (w *Worker) send(ctx context.Context, p *plan) history.Event {
 		if ev, refused := w.guardKept(ctx, p, creds, input); refused {
 			return ev
 		}
+		if p.conn.Manifest.ID == datatables.Connector {
+			// A write to a table's rows is marked before it is sent
+			// (datatables.MarkStepRowsChanged): one that cannot be marked
+			// is not sent, and is tried again.
+			if err := datatables.MarkStepRowsChanged(ctx, w.Store.Pool, p.c.tenant, p.action, input); err != nil {
+				return w.classify(p, fmt.Errorf("marking the table's rows changed: %w: %w", err, effects.ErrNotSent))
+			}
+		}
 		var resp connector.Response
 		actx := connector.WithCaller(ctx, connector.Caller{Tenant: p.c.tenant, Run: p.c.run, Step: p.c.step, Environment: p.env})
 		resp, err = p.conn.Actions[p.action].Execute(actx, connector.Request{Input: input, Credentials: creds, IdempotencyKey: p.key, KeyFirstSent: p.keyFirst, Attempt: p.c.attempt, Secrets: p.scrub, Logger: w.stepLogger(p), HTTP: hc, Dial: dial, Rotate: w.rotate(p)})
@@ -1596,10 +1604,11 @@ func (w *Worker) send(ctx context.Context, p *plan) history.Event {
 		out = resp.Output
 		p.drift = drift.Check(p.conn.Manifest, p.action, out)
 		if p.conn.Manifest.ID == datatables.Connector {
-			// An open page over the table is told (pages §9); a failure
-			// here only leaves it to be pulled to refresh.
+			// Marked again now the write is done, so the time is past it.
+			// The write was marked before it was sent, so a failure here
+			// loses no change: it is said, and the step stands.
 			if err := datatables.MarkStepRowsChanged(ctx, w.Store.Pool, p.c.tenant, p.action, input); err != nil {
-				w.stepLogger(p).Warn("marking the table's rows changed", "err", err)
+				w.stepLogger(p).Error("marking the table's rows changed after the write", "err", err)
 			}
 		}
 	default:
