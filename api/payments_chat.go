@@ -29,8 +29,17 @@ var (
 	payToWords = regexp.MustCompile(`(?is)^\s*(?:send|pay|transfer)\s+(\S+)\s+to\s+(.+?)(?:\s+for\s+(.+?))?\s*$`)
 	// "pay @who <amount> [for <what>]"
 	payNameWords = regexp.MustCompile(`(?is)^\s*pay\s+(@\S+)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
-	payDigits    = regexp.MustCompile(`\d[\d -]{8,14}\d`)
+	// "pay Chidi 5k [for <what>]", "pay Chidi Okeke 5,000": a name as said,
+	// one or two words, then the amount (VC2).
+	payPlainWords = regexp.MustCompile(`(?is)^\s*pay\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*)?)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
+	payDigits     = regexp.MustCompile(`\d[\d -]{8,14}\d`)
 )
+
+// payNotNames are words after "pay" that are a thing paid for, never
+// someone's name.
+var payNotNames = map[string]bool{"rent": true, "tax": true, "taxes": true, "fees": true, "fee": true, "school": true, "salary": true, "salaries": true,
+	"staff": true, "wages": true, "bill": true, "bills": true, "levy": true, "dues": true, "light": true, "water": true, "the": true, "my": true,
+	"our": true, "for": true, "back": true, "me": true, "us": true, "him": true, "her": true, "them": true, "it": true, "off": true, "in": true}
 
 // payCommand is what the words say to pay.
 type payCommand struct {
@@ -41,16 +50,22 @@ type payCommand struct {
 	Purpose       string
 	PurposeNote   string
 	Note          string
+	// Said is the name as said when it is not a saved account's own
+	// ("Chidi", "Chidi Okeke"); For the words after "for", as said.
+	Said, For string
 }
 
 // readPayWords reads a payment from the words; ok false when they are not
 // one.
 func readPayWords(text string) (payCommand, bool) {
 	var amount, who, what string
+	plain := false
 	if m := payNameWords.FindStringSubmatch(text); m != nil {
 		amount, who, what = m[2], m[1], m[3]
 	} else if m := payToWords.FindStringSubmatch(text); m != nil {
 		amount, who, what = m[1], m[2], m[3]
+	} else if m := payPlainWords.FindStringSubmatch(text); m != nil {
+		amount, who, what, plain = m[2], m[1], m[3], true
 	} else {
 		return payCommand{}, false
 	}
@@ -58,7 +73,18 @@ func readPayWords(text string) (payCommand, bool) {
 	if !ok {
 		return payCommand{}, false
 	}
-	x := payCommand{AmountKobo: kobo}
+	x := payCommand{AmountKobo: kobo, For: strings.TrimSpace(what)}
+	if plain && (airtimeWords.MatchString(text) || billLightWords.MatchString(text) || billTVWords.MatchString(text) || payNotNames[strings.ToLower(strings.Fields(who)[0])]) {
+		// A bill or a thing paid for, not someone ("pay electricity 5k
+		// for meter …", "pay rent 50k"): left to what reads those.
+		return payCommand{}, false
+	}
+	if plain {
+		// A name as said, found among the saved accounts by waPayCommand.
+		x.Said = strings.TrimSpace(who)
+		x.Purpose, x.PurposeNote, x.Note = readPurpose(what)
+		return x, true
+	}
 	who = strings.TrimSpace(strings.TrimRight(who, ".!?"))
 	if d := payDigits.FindString(who); d != "" {
 		n, err := saved.AccountNumber(d)
@@ -77,10 +103,18 @@ func readPayWords(text string) (payCommand, bool) {
 			}
 		}
 		name, err := saved.Name(who)
-		if err != nil || strings.Contains(strings.TrimPrefix(who, "@"), " ") || strings.Trim(name, "0123456789") == "" {
+		switch {
+		case !strings.HasPrefix(who, "@") && (err != nil || strings.Contains(who, " ")) && len(strings.Fields(who)) <= 2:
+			// "send 5k to Chidi Okeke": a name as said.
+			x.Said = who
+		case err != nil || strings.Contains(strings.TrimPrefix(who, "@"), " ") || strings.Trim(name, "0123456789") == "":
 			return payCommand{}, false
+		default:
+			x.Payee = name
+			if !strings.HasPrefix(who, "@") {
+				x.Said = who
+			}
 		}
-		x.Payee = name
 	}
 	x.Purpose, x.PurposeNote, x.Note = readPurpose(what)
 	return x, true
@@ -144,6 +178,21 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	}
 	if cmd.AccountNumber != "" && cmd.BankName == "" {
 		return true, c.say(ctx, s, c.t("wa.pay.which_bank"))
+	}
+	if cmd.Said != "" && cmd.AccountNumber == "" {
+		// A name as said (VC2): the saved account it surely is, or asked.
+		like, exact, err := s.payAccountsLike(ctx, c, cmd.Said)
+		if err != nil {
+			return true, err
+		}
+		exactName := cmd.Payee != "" && slices.ContainsFunc(like, func(x savedRow) bool { return x.Name == cmd.Payee })
+		switch {
+		case exactName:
+		case exact:
+			cmd.Payee = like[0].Name
+		default:
+			return true, s.waAskPayWho(ctx, c, cmd.Said, cmd.AmountKobo, cmd.For, like)
+		}
 	}
 	in := payIn{Payee: cmd.Payee, PayeeWords: text, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
 		Purpose: cmd.Purpose, PurposeNote: cmd.PurposeNote, Note: cmd.Note, From: "chat", Where: "taskiem"}

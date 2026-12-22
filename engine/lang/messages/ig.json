@@ -8969,6 +8969,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Onye bụ {name}? Ziga nọmba akaụntụ ya na ụlọ akụ, dịka 0123456789 GTBank, ma ọ bụ pịa otu n'ime akaụntụ ị chekwara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Akwadoghị ya: akwụghị ihe ọ bụla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Kedu ụlọ akụ akaụntụ ahụ dị? Zipu ya ọzọ ya na ụlọ akụ ahụ, dịka: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false

@@ -107,7 +107,7 @@ Everything after builds on this (option B, §1a).
 - `vc-bill-screens`: nothing new needed: *Ready to pay* already shows **Pay** on the phone and the web, opening the payment's page, which buys a purchase (the web's "Buy MTN airtime …", the phone's payment confirm) with the PIN.
 
 
-## 6. Phase VC2: sending money by voice
+## 6. Phase VC2: sending money by voice — built 22 December 2026
 
 | Task | Item | Fix | Test |
 | --- | --- | --- | --- |
@@ -116,6 +116,13 @@ Everything after builds on this (option B, §1a).
 | **No payments account** | `vc-pay-setup` | A question that opens Settings › Payments (owners), or says who can set it up, never a dead end. | The question and its link. |
 | **Payroll and suppliers** | `vc-pay-more` | "pay salaries", "pay Dangote's bill" (`pay.payroll`, `buying.pay`) said: prepared, ready to pay, as their pages do. | Both end `ready_to_pay`. |
 | **Read back** | `vc-pay-readback` | The ready line says who (the name the bank holds), the bank, the account masked, the amount and what for; a big amount (D21) says so. | The line's words. |
+
+**Built (22 December 2026):**
+- `vc-pay-name`: the chat reads a payee by the name as said ("pay Chidi 5k", "send 5k to Chidi Okeke", "pay Chidi Okeke 5,000"): the saved account whose name, title or a word of its title it surely is (`payAccountsLike`), typed or said alike; voice treats every payment the chat reads as money out. Test: `TestVoicePaysByName`.
+- `vc-pay-new`: a name no saved account surely is: the chat asks "Who is Tunde? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.", the closest (or the most recent) as buttons; an account number and bank, a saved account tapped, or @name as the answer prepares the payment with the amount and what it was for kept; Cancel lets it go. By voice the buttons are taps and the account number a typed answer (VC0); Continue in chat goes on there. Words that are a thing paid for, not a person ("pay rent 50k", "pay electricity 5k for meter …", "pay the staff …"), are left to what reads them. Tests: `TestVoicePaysByName`, `TestReadPayWords`.
+- `vc-pay-setup`: no payments account: the line says where to set one up ("… Set one up on the web, in Settings › Payments."). **Simpler than drafted:** words, not a button: the phone has no payments settings page of its own. Test: `TestVoicePayNoAccountAndPayroll`.
+- `vc-pay-more`: "pay salaries", "run payroll" are asked as payroll (Payrolla's runs and their approvals), never a payment to no one. **Not as drafted:** payroll is paid through its runs, not prepared as one payment; and "paid Dangote 425,000" (`buying.pay`) records a payment already made, not money sent from Taskiem, so it is left as it is. Test: `TestVoicePayNoAccountAndPayroll`.
+- `vc-pay-readback`: Ready to pay asks with the payment as the bank holds it: "Pay ₦5,000 to Chidi Okeke (BAYO RICE MILLS), Access Bank ••6789, for a delivery?", and "It is a big amount: check it was heard right." over the business's big figure (D21).
 
 ## 7. Phase VC3: invoices by voice
 

@@ -10649,6 +10649,16 @@
       "reviewed": true,
       "context": "A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Who is {name}? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Not prepared: nothing was paid.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Which bank is the account with? Send it again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": true,

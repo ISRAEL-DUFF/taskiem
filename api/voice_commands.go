@@ -244,6 +244,9 @@ func (v *voiceChannel) takeTaps() *voiceQuestion {
 // or continued in the chat when it does not do them.
 var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
 
+// voicePayroll are words that pay staff ("pay salaries", "run payroll").
+var voicePayroll = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:pay|run|do)\s+(?:the\s+|my\s+|our\s+|this\s+month'?s\s+)?(?:staff\s+)?(?:salaries|salary|payroll|wages)\b`)
+
 // voiceContinue is the tap that goes on with what was said in the
 // person's chat with Taskiem (VC0, option B).
 const voiceContinue = "continue"
@@ -2212,6 +2215,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if kind == "read" && rd.ok && rd.a.Opens == opensShow && rd.a.Shortcut != "" && len(rd.a.Fields) == 0 {
 		asked = rd.a.Shortcut
 	}
+	// Salaries are paid through payroll's runs, not as one payment (VC2):
+	// asked as payroll.
+	if kind == "" && voicePayroll.MatchString(j.words) {
+		asked = "payroll"
+	}
 	c, err := say(asked)
 	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
 		// The tap on the chat's question (VC0): its button pressed again,
@@ -2395,6 +2403,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if q := ch.takeAsked(); q != nil && end.state != "ready_to_pay" && end.madeID == nil {
 		end.state, end.line, end.reason, end.q = "unsorted", "", q.text, *q
 	}
+	// No payments account yet (VC2): where to set one up, never a dead end.
+	if strings.Contains(end.line, "Connect a payments account first") && !strings.Contains(end.line, "Settings › Payments") {
+		end.line += " Set one up on the web, in Settings › Payments."
+	}
 	// The chat asked something back (VC0, option B): its own choices as
 	// taps where it gave some, and always Continue in chat, where the
 	// rest is answered as typed.
@@ -2465,6 +2477,17 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	// the PIN on the person's device.
 	if a, ok := readAirtime(j.words); ok {
 		return "pay", "bills.buy", a.AmountKobo, voiceReading{}
+	}
+	// A payment the chat reads by its own words ("pay Tunde 5k", "send
+	// 5k to Chidi Okeke"): money out, whoever it is to (VC2).
+	if p, ok := readPayWords(j.words); ok {
+		if eng := engineRead(j.words, s.chatActionsFor(ctx, c), understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(engineSaid(understanding.Read(j.words, understanding.Options{}), s.chatActionsFor(ctx, c))))}); eng.Action == "" {
+			action := "pay.person"
+			if p.AccountNumber != "" {
+				action = "pay.account"
+			}
+			return "pay", action, p.AmountKobo, voiceReading{}
+		}
 	}
 	if _, ok := readBillWords(j.words); ok {
 		return "pay", "bills.buy", 0, voiceReading{}

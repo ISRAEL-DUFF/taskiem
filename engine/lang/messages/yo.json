@@ -8971,6 +8971,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Ta ni {name}? Fi nọ́ńbà àkáǹtì rẹ̀ àti báńkì ránṣẹ́, bí 0123456789 GTBank, tàbí tẹ ọ̀kan nínú àwọn àkáǹtì tí o fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "A kò pèsè rẹ̀: a kò san nǹkan kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Báńkì wo ni àkáǹtì náà wà? Ẹ tún un fi ránṣẹ́ pẹ̀lú báńkì náà, bíi: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false

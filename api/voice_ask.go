@@ -128,12 +128,24 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		}
 		return voiceQuestion{ask: "confirm", text: "Send this?"}
 	case "ready_to_pay":
+		// Read back as the bank and the line have it (VC2): who the bank
+		// says the account is, the bank, the account masked, how much and
+		// what for; a big amount said so.
+		if what, ok := strings.CutPrefix(voiceFirstLine(e.line), "Ready to pay "); ok {
+			q := voiceQuestion{ask: "confirm", text: "Pay " + strings.TrimSuffix(strings.TrimSpace(what), ".") + "?"}
+			if k, ok := parseKobo(v[money]); ok && money != "" {
+				if big, _ := s.voiceBigFigure(ctx, j.tenant); big > 0 && k > big {
+					q.text += " It is a big amount: check it was heard right."
+				}
+			}
+			return q
+		}
 		who, much := strings.TrimSpace(v["who"]), amount()
 		if who != "" && much != "" {
 			return voiceQuestion{ask: "confirm", text: "Pay " + who + " " + much + "?"}
 		}
 		// A purchase (VC1): what it buys, as its line says it.
-		if what, ok := strings.CutPrefix(strings.SplitN(e.line, " · ", 2)[0], "Ready to buy "); ok {
+		if what, ok := strings.CutPrefix(voiceFirstLine(e.line), "Ready to buy "); ok {
 			return voiceQuestion{ask: "confirm", text: "Buy " + strings.TrimSuffix(strings.TrimSpace(what), ".") + "?"}
 		}
 		return voiceQuestion{ask: "confirm", text: "Pay this?"}
@@ -263,6 +275,13 @@ func voicePaidWay(answer, who string) string {
 		return "out"
 	}
 	return ""
+}
+
+// voiceFirstLine is a line's first part: before a new line or " · ".
+func voiceFirstLine(line string) string {
+	line, _, _ = strings.Cut(line, "\n")
+	line, _, _ = strings.Cut(line, " · ")
+	return strings.TrimSpace(line)
 }
 
 // voiceSomeoneNew is the answer that makes the customer said, new.

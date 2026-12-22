@@ -319,6 +319,9 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// PayWho is a payment to a name no saved account has, waiting for who
+	// they are (payments_who.go).
+	PayWho *chatPayWho `json:"pay_who,omitempty"`
 	// NameBack is a Smarto left with one part, waiting for whether the
 	// part takes its name (saved_smart_chat.go).
 	NameBack *chatNameBack `json:"name_back,omitempty"`
@@ -1212,6 +1215,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.data.Debt != nil && c.state != stateIdle {
 		return s.waDebtReply(ctx, c, text, cmd)
+	}
+	if c.data.PayWho != nil && c.state != stateIdle {
+		return s.waPayWhoReply(ctx, c, text, cmd)
 	}
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)
