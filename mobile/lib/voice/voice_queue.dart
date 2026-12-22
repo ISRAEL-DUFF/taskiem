@@ -192,8 +192,7 @@ bool voiceOurs(Map<String, dynamic> json, String? tenant) => (json['tenant'] == 
 class VoiceQueue extends ChangeNotifier {
   VoiceQueue(this.auth, {DateTime Function()? now, Random? random, this.retries = voiceRetries, this.retryEvery = voiceRetryEvery})
     : _now = now ?? DateTime.now,
-      _random = random ?? Random.secure(),
-      tenant = auth.me?.tenantId?.toString() {
+      _random = random ?? Random.secure() {
     auth.transport.offline.addListener(_networkChanged);
     auth.onLeaving(stop);
   }
@@ -205,8 +204,10 @@ class VoiceQueue extends ChangeNotifier {
   final Duration retryEvery;
 
   /// The business this queue sends for: recordings made in another wait
-  /// for it (A1).
-  final String? tenant;
+  /// for it (A1). Read as it is now, not as it was when the queue was made:
+  /// one opened before the business was known (offline, or the server
+  /// slow) takes it once it is (review of VF3).
+  String? get tenant => auth.me?.tenantId?.toString();
 
   /// Told when a recording is kept, to send it with the app closed (the
   /// phone's background work, voice_background.dart); none in tests.

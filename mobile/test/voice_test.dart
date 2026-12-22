@@ -1596,6 +1596,12 @@ void main() {
       expect(q.noBusiness, isTrue);
       expect(await q.add(_rec(2), where: 'today', seconds: 3), isFalse);
       expect(st.voiceWaiting().map((v) => v.id), ['r1']);
+      // The business known later (review of VF3): the same queue records
+      // for it, never stuck until a restart.
+      b.me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'tenant_id': 'T1'});
+      expect(q.noBusiness, isFalse);
+      expect(q.tenant, 'T1');
+      expect(await q.add(_rec(3), where: 'today', seconds: 3), isTrue);
       q.dispose();
       st.close();
     } finally {
