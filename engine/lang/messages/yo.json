@@ -4213,6 +4213,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: an invoice not voided after all"
     },
+    "wa.invoice.void_already": {
+      "text": "A ti fagi lé {number} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
     "wa.invoice.void_cannot": {
       "text": "A kò lè fagi lé {number} níbí: wọ́n ti san nǹkan kan lórí rẹ̀. Yí i padà ní ojú-ìwé rẹ̀.",
       "reviewed": false,
@@ -5959,7 +5964,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} ní {time} UTC",
+      "text": "• {workflow} ({env}) {what} ní {time}",
       "reviewed": false
     },
     "wa.status.none": {

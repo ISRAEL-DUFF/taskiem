@@ -1958,7 +1958,7 @@ func (s *Server) waStatus(ctx context.Context, c *chat) error {
 			if f.status == "needs_reconciliation" {
 				what = c.t("run.status.needs_reconciliation")
 			}
-			b.WriteString("\n" + c.t("wa.status.failed_line", "workflow", whatsapp.SafeText(f.wf), "env", f.env, "what", what, "time", f.at.UTC().Format("15:04")))
+			b.WriteString("\n" + c.t("wa.status.failed_line", "workflow", whatsapp.SafeText(f.wf), "env", f.env, "what", what, "time", f.at.In(lagos()).Format("15:04")))
 		}
 	} else if total > 0 {
 		b.WriteString("\n" + c.t("wa.status.nothing_failed"))

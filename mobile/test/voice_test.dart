@@ -30,7 +30,7 @@ import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/store.dart' show LocalStore;
 import 'package:taskiem/voice/voice_background.dart';
 import 'package:taskiem/api/api.g.dart' show Me;
-import 'package:taskiem/chat/today_tab.dart' show TodayTab;
+import 'package:taskiem/chat/today_tab.dart' show TodayTab, voiceSortWords;
 import 'package:taskiem/voice/voice_settings.dart';
 import 'package:taskiem/voice/voice_news.dart';
 import 'package:taskiem/voice/voice_notes.dart';
@@ -732,6 +732,10 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
+  });
+
+  test('To sort in words: a held run is to run, not a message (VC5)', () {
+    expect(voiceSortWords({'held': 1, 'to_run': 2}), '1 message · 2 to run');
   });
 
   testWidgets('a held run of an automation: Run, or Don\'t run (VC5)', (t) async {

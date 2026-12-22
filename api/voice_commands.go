@@ -1076,7 +1076,8 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		// What waits to be sorted: only what this person may sort.
 		where, args := voiceVisible(p)
 		where += voiceSortableBy(p, &args)
-		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
+		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = 'held' AND v.action = 'auto.run' THEN 'to_run'
+				WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
 			FROM voice_commands v WHERE `+where+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
 		if err != nil {
 			return err

@@ -4342,6 +4342,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: an invoice not voided after all"
     },
+    "wa.invoice.void_already": {
+      "text": "{number} don already void.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
     "wa.invoice.void_cannot": {
       "text": "We no fit void {number} here: dem don pay something on am. Change am for im page.",
       "reviewed": false,
@@ -6125,7 +6130,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} by {time} UTC",
+      "text": "• {workflow} ({env}) {what} by {time}",
       "reviewed": false
     },
     "wa.status.none": {

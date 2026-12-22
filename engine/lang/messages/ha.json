@@ -4213,6 +4213,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: an invoice not voided after all"
     },
+    "wa.invoice.void_already": {
+      "text": "An riga an soke {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
     "wa.invoice.void_cannot": {
       "text": "Ba za a iya soke {number} a nan ba: an biya wani abu a kansa. Canza shi a shafinsa.",
       "reviewed": false,
@@ -5958,7 +5963,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} da ƙarfe {time} UTC",
+      "text": "• {workflow} ({env}) {what} da ƙarfe {time}",
       "reviewed": false
     },
     "wa.status.none": {

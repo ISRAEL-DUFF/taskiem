@@ -151,6 +151,7 @@ A review of the whole of PR #303 found eight things; each has a test that fails 
 **Built (22 December 2026):** typed or said, in the chat and by voice.
 - Items said (`api/invoice_lines.go`): "invoice Bisi 2 cakes at 5,000 and delivery 1,500" is two lines (a quantity at a price "at" or "each" is the unit price), each matched to a product where one fits, the total and the lines read back before Yes. A comma splits only when a space follows it, never inside "5,000" (`TestParseInvoiceLines`, `TestInvoiceLinesSaid`).
 - Doing things (`api/invoice_words.go`): "send Bisi's invoice", "send Bisi her invoice", "remind Bisi about the invoice" send what she owes, as "send Bisi her balance" (held for Send by voice); "Bisi paid the invoice by transfer" is a payment of all she owes; "void the last invoice for Bisi" and "void INV-0001" ask Yes first (a tap by voice), and two open invoices for her ask which by number. All are read before a new invoice is.
+- Names of two words with no quantity said ("invoice Ade Bello cake 5,000 and delivery 1,500") are taken whole where the book has the customer; a new one is still its first word. An invoice already void is said so, never asked Yes again; with money paid on it, it is changed on its page.
 - Questions: "who hasn't paid?" lists who owes; "how much is Bisi owing?" and "how much does Bisi owe?" give her balance, no longer taken for a stock price (`TestInvoiceWords`).
 
 ## 8. Phase VC4: stock by voice — built 22 December 2026
@@ -183,6 +184,7 @@ A review of the whole of PR #303 found eight things; each has a test that fails 
 - Run (VD4): "run Salary reminders", where an automation is called that, is held for **Run**: the chat's own Start question, run only on the tap, never with Send all (refused by the server too). Words that pay salaries ("run payroll", "pay salaries for March") still go to payroll; an automation named for them ("Salary reminders") no longer does. Two that fit: the chat's "Which one?" list. A name that fits none is read by the chat as before ("No workflow … matches"); the closest name is not offered yet.
 - Status: "did Salary reminders run?" says its last run (or that it has not run), "what ran today?" and "did anything fail?" the day's runs, typed or said.
 - Build: continued in the Taskiem chat (VC0); with AI off, said why.
+- To sort counts a held run as "to run", never as a message (`to_sort_by.to_run`); run times are said in Lagos time, in "did … run?" and "what ran today?" alike.
 - Phone and web: a held run's buttons are **Run** and **Don't run**, its page "Run to check" (`heldWords`; phone `voice_test.dart`, web `voice.test.ts`). The server's behaviour is covered end to end by `TestAutomationWords`; there is no Playwright test of the web page's Run.
 
 ## 10. Order

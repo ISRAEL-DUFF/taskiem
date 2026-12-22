@@ -102,3 +102,70 @@ func TestDidRunOnlyOfAutomations(t *testing.T) {
 		t.Fatalf("taken for an automation: %q", s)
 	}
 }
+
+// The second review's gaps.
+
+// A two-word customer the book has is the invoice's, its line what
+// follows: "invoice Ade Bello cake 5,000 and delivery 1,500".
+func TestInvoiceLinesTwoWordName(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vcr6.test")
+	say := func(text string) string {
+		t.Helper()
+		time.Sleep(200 * time.Millisecond)
+		return taskiemSays(t, g.owner, text)
+	}
+	say("invoice Ade Bello 5,000 for cake")
+	say("08031234570")
+	say("yes")
+	say("no")
+	s := say("invoice Ade Bello cake 5,000 and delivery 1,500")
+	if !strings.Contains(s, "Ade Bello") || !strings.Contains(s, "Cake ₦5,000, Delivery ₦1,500") {
+		t.Fatalf("the name and lines: %q", s)
+	}
+}
+
+// An invoice already void is said so, never asked Yes again; the status
+// of runs says its times in Lagos time; a held run is counted to run, not
+// as a message.
+func TestVoidAgainLagosTimeToRun(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vcr7.test")
+	say := func(text string) string {
+		t.Helper()
+		time.Sleep(200 * time.Millisecond)
+		return taskiemSays(t, g.owner, text)
+	}
+	say("invoice Bisi 5,000 for cake")
+	say("08031234567")
+	say("yes")
+	say("no")
+	say("void INV-0001")
+	say("yes")
+	if s := say("void INV-0001"); !strings.Contains(s, "INV-0001 is already void") {
+		t.Fatalf("void again: %q", s)
+	}
+
+	out := g.owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Salary reminders", "definition": json.RawMessage(salaryRemindersFlow)})
+	g.owner.must(200, "POST", "/v1/workflows/"+out["id"].(string)+"/versions/1/publish", nil)
+	v := g.say(t, g.owner, "run Salary reminders")
+	list := g.owner.must(200, "GET", "/v1/voice/commands", nil)
+	by, _ := list["to_sort_by"].(map[string]any)
+	if by["to_run"] != float64(1) || by["held"] != nil {
+		t.Fatalf("a held run counted: %v", by)
+	}
+	g.owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/send", nil)
+	g.w.env.Drain(t)
+	ctx := context.Background()
+	var ended time.Time
+	if err := g.w.env.DB.Admin.QueryRow(ctx, `UPDATE runs SET status = 'failed', ended_at = date_trunc('minute', now()) - interval '30 minutes'
+		WHERE workflow_id = $1 RETURNING ended_at`, out["id"]).Scan(&ended); err != nil {
+		t.Fatal(err)
+	}
+	lagos, err := time.LoadLocation("Africa/Lagos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Second)
+	if s := say("what ran today?"); !strings.Contains(s, "at "+ended.In(lagos).Format("15:04")) || strings.Contains(s, "UTC") {
+		t.Fatalf("times in Lagos: %q (ended %s)", s, ended.In(lagos).Format("15:04"))
+	}
+}

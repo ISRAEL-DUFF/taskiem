@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -154,4 +155,38 @@ func invoiceLinesWords(lines []invoicing.Line) string {
 		out = append(out, w)
 	}
 	return strings.Join(out, ", ")
+}
+
+// invoiceNameFromBook takes a customer's longer name from the first
+// line's words where the book has one by it: "invoice Ade Bello cake
+// 5,000 and delivery 1,500" is to Ade Bello, its line Cake, when Ade
+// Bello is a customer. A one-word name and the line as said otherwise.
+func (s *Server) invoiceNameFromBook(ctx context.Context, c *chat, name string, lines []invoicing.Line) (string, []invoicing.Line) {
+	words := strings.Fields(lines[0].Description)
+	if len(strings.Fields(name)) != 1 || len(words) < 2 {
+		return name, lines
+	}
+	// The longest first: "Ade Bello Okafor" before "Ade Bello".
+	for k := min(2, len(words)-1); k >= 1; k-- {
+		cand := name + " " + strings.Join(words[:k], " ")
+		exact := false
+		_ = s.waBookIn(ctx, c, func(tx pgx.Tx) error {
+			got, err := s.Invoices.SearchCustomers(ctx, tx, c.tenant.ID, cand)
+			if err != nil {
+				return err
+			}
+			for _, m := range got.Matches {
+				if m.Score >= invoicing.ScoreExact && strings.EqualFold(strings.Join(strings.Fields(m.Name), " "), cand) {
+					exact = true
+				}
+			}
+			return nil
+		})
+		if exact {
+			out := slices.Clone(lines)
+			out[0].Description = invoiceLineName(strings.Join(words[k:], " "))
+			return cand, out
+		}
+	}
+	return name, lines
 }

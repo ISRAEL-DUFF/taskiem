@@ -33,6 +33,7 @@ describe("voice words", () => {
   it("says what waits to be sorted", () => {
     expect(voiceSortWords({ unsorted: 2, held: 1, ready_to_pay: 1 })).toBe("2 to answer · 1 message · 1 to pay");
     expect(voiceSortWords({ held: 3, waiting: 1, twice: 1 })).toBe("3 messages · 1 waiting for a tap · 1 said twice?");
+    expect(voiceSortWords({ held: 1, to_run: 2 })).toBe("1 message · 2 to run");
     expect(voiceSortWords(undefined)).toBe("");
   });
   it("knows what is to sort", () => {

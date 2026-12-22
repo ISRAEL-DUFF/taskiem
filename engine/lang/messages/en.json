@@ -4809,6 +4809,11 @@
       "reviewed": true,
       "context": "an invoice not voided after all"
     },
+    "wa.invoice.void_already": {
+      "text": "{number} is already void.",
+      "reviewed": true,
+      "context": "an invoice already void, asked to void again"
+    },
     "wa.invoice.void_cannot": {
       "text": "{number} can't be voided here: something was paid on it. Change it on its page.",
       "reviewed": true,
@@ -6950,7 +6955,7 @@
       "context": "status: list of failures"
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} at {time} UTC",
+      "text": "• {workflow} ({env}) {what} at {time}",
       "reviewed": true,
       "context": "status: one failure; {what} is run.status.failed or run.status.needs_reconciliation"
     },

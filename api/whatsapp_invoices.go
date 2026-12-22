@@ -212,6 +212,7 @@ func (s *Server) waInvoiceCommand(ctx context.Context, c *chat, text, cmd string
 	}
 	if name, lines, ok := parseInvoiceLines(text); ok {
 		// Several lines, or one with how many and its price each (VC3).
+		name, lines = s.invoiceNameFromBook(ctx, c, name, lines)
 		lines = s.invoiceLinesAsProducts(ctx, c.tenant.ID, lines)
 		var total int64
 		for _, l := range lines {

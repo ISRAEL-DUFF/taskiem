@@ -4212,6 +4212,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: an invoice not voided after all"
     },
+    "wa.invoice.void_already": {
+      "text": "Akagbuolarị {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
     "wa.invoice.void_cannot": {
       "text": "Enweghị ike ịkagbu {number} ebe a: a kwụọla ụgwọ ụfọdụ na ya. Gbanwee ya na peeji ya.",
       "reviewed": false,
@@ -5957,7 +5962,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} n'elekere {time} UTC",
+      "text": "• {workflow} ({env}) {what} n'elekere {time}",
       "reviewed": false
     },
     "wa.status.none": {

@@ -149,6 +149,14 @@ func (s *Server) waVoidAsk(ctx context.Context, c *chat, number, name string) er
 	if err != nil {
 		return err
 	}
+	// Said as it is before Yes is asked: one already void, or with money
+	// paid on it, is not voided here.
+	switch x.Status {
+	case "void":
+		return c.say(ctx, s, c.t("wa.invoice.void_already", "number", x.Number))
+	case "paid", "part_paid":
+		return c.say(ctx, s, c.t("wa.invoice.void_cannot", "number", x.Number))
+	}
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Void: &chatVoid{Invoice: x.ID, Number: x.Number}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
 		return err
 	}
