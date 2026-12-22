@@ -873,6 +873,24 @@ func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, v int) ([]stri
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// versionMakerUnknown reports whether Taskiem cannot tell everyone who
+// made a version: it, or a version of the business's workflows it keeps
+// as a step, came from Git with a maker who is no member
+// (maker_unknown), or it keeps one of the business's workflows as a copy
+// with no version (a pin written before pins named versions), whose
+// authors are not recorded. Naming no author is not having none: one
+// person alone is then no second person (promote). A publish request
+// already takes two different people, whoever asked and whoever approves.
+func versionMakerUnknown(ctx context.Context, tx pgx.Tx, wf uuid.UUID, v int) (bool, error) {
+	var unknown bool
+	err := tx.QueryRow(ctx, `SELECT (SELECT v.maker_unknown FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version = $2)
+		OR EXISTS (SELECT 1 FROM workflow_template_pins p
+		    LEFT JOIN workflow_versions c ON c.workflow_id = CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AND c.version = p.source_version
+		   WHERE p.workflow_id = $1 AND p.version = $2 AND p.template_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+		     AND (p.source_version IS NULL OR COALESCE(c.maker_unknown, true)))`, wf, v).Scan(&unknown)
+	return unknown, err
+}
+
 // decidePublishTx decides the pending request to publish version v of wf
 // in tenant (in scope in tx) as approver, a person; audit records each
 // step in the tenant's chain.

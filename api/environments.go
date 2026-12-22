@@ -304,7 +304,8 @@ func (s *Server) putEnvironment(w http.ResponseWriter, r *http.Request) {
 
 // promote copies the version running in one environment into the
 // environment gated on it. With four-eyes publishing, the person promoting
-// is neither the version's author nor whoever deployed it to the source.
+// is neither the version's author nor whoever deployed it to the source,
+// and a version whose maker Taskiem cannot tell takes two such people.
 func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 	wf, err := uuid.Parse(chi.URLParam(r, "wf"))
 	if err != nil {
@@ -327,8 +328,11 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 	}
 	var probs []problem
 	var v int
+	// waits: the promotion is kept for a second person (below).
+	var waits bool
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
+		waits = false
 		if err := tx.QueryRow(ctx, `SELECT 1 FROM workflows WHERE id = $1 FOR UPDATE`, wf).Scan(new(int)); err != nil {
 			return err
 		}
@@ -386,6 +390,33 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 			if me := p.UserID.String(); slices.Contains(authors, me) || (deployedBy != nil && *deployedBy == me) {
 				return fmt.Errorf("%w: promotion needs a second person: not an author of the version or of a workflow it runs as a step, nor whoever deployed it to %s", errForbidden, req.From)
 			}
+			// Taskiem cannot tell who made the version, or a workflow it
+			// runs as a step: no one person is shown not to be an author,
+			// so two different people promote it, as two different people
+			// approve its runs (runtime.Vote). The first is kept.
+			unknown, err := versionMakerUnknown(ctx, tx, wf, v)
+			if err != nil {
+				return err
+			}
+			if unknown {
+				var other bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM promotion_asks WHERE workflow_id = $1 AND version = $2 AND environment = $3 AND asked_by <> $4)`,
+					wf, v, req.To, p.UserID).Scan(&other); err != nil {
+					return err
+				}
+				if !other {
+					tag, err := tx.Exec(ctx, `INSERT INTO promotion_asks (tenant_id, workflow_id, version, environment, asked_by) VALUES ($1, $2, $3, $4, $5)
+						ON CONFLICT DO NOTHING`, p.TenantID, wf, v, req.To, p.UserID)
+					if err != nil {
+						return err
+					}
+					waits = true
+					if tag.RowsAffected() == 0 {
+						return nil
+					}
+					return auditTx(r, tx, "workflow.promote.ask", fmt.Sprintf("%s/%d", wf, v), map[string]any{"from": req.From, "to": req.To})
+				}
+			}
 		}
 		if probs = s.checkVersion(ctx, tx, p.TenantID, wf, v, def); len(probs) > 0 {
 			return errInvalid
@@ -412,6 +443,10 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if waits {
+		writeErr(w, http.StatusForbidden, fmt.Sprintf("Taskiem cannot tell who made this version, or a workflow it runs as a step, so two different people must promote it. Your promotion is kept: version %d goes to %s when a second person promotes it.", v, req.To))
 		return
 	}
 	s.repairsAfterDeploy(r.Context(), p.TenantID, wf) // an accepted repair waiting for this promotion

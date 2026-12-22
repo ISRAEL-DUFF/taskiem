@@ -51473,7 +51473,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The key is limited to another environment, or four-eyes publishing needs another person.
+          description: The key is limited to another environment, or four-eyes publishing needs another person. A version whose maker Taskiem cannot tell (it came from Git under an email that is no member's) takes two different people. The first person's promotion is kept and answered 403; the second person's deploys.
           content:
             application/json:
               schema:
