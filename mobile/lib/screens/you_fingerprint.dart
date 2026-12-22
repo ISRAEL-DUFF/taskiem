@@ -30,7 +30,6 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
 import 'test_code.dart';
 import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
@@ -354,7 +353,6 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
-    final t = TkTheme.tokens(context);
     final me = _me;
     final here = _here;
     final List<Widget> body;
@@ -422,10 +420,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
               ),
           ],
         ),
-        Text(
-          'A list of payments, an account changed since it was last paid, and anything waiting for the owner’s OK still take your passkey.',
-          style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-        ),
+        // What still takes the passkey is in About this page (fingerprintUses).
       ];
     }
     return TkPageScreen(

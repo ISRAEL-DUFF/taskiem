@@ -275,7 +275,8 @@ void main() {
     expect(find.textContaining('up 40% on last week'), findsOneWidget);
     expect(find.text('₦2,500.50'), findsOneWidget);
     expect(find.text('Printer jam'), findsWidgets);
-    expect(find.text('Amount: ₦2,500'), findsOneWidget);
+    expect(find.text('₦2,500'), findsOneWidget, reason: 'the money column at the row end');
+    expect(find.text('Amount'), findsWidgets, reason: 'its name under it');
     expect(find.text('This part needs fixing'), findsOneWidget);
     await looks(t, 'page');
     await snap(t, 'page');

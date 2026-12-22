@@ -1768,8 +1768,8 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                     TkListRow(title: 'Not in your contacts', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people', square: look.teal),
                 ],
               ),
-            // As Group info says it: a quiet note under the sections.
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(peopleKeptWords, style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
+            // How chats are kept: a row, the words a tap away.
+            const ChatsKeptRow(title: 'How your chats are kept', words: peopleKeptWords),
             if (c != null && !c.gone)
               TkSection(
                 inset: 56,

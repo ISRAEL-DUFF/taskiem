@@ -401,7 +401,7 @@ class _LockCardState extends State<LockCard> {
       listenable: prefs,
       builder: (context, _) => SettingsColumn(
         children: [
-          const SettingsNote('Ask for this phone’s fingerprint, face or PIN to open Taskiem.'),
+          // What App lock is: under the head's ⋯, About this page (appLockWords).
           TkSection(
             // No icons: the hairline starts under the words.
             inset: 27,
@@ -426,6 +426,13 @@ class _LockCardState extends State<LockCard> {
 
 /// Settings.tsx ChatToolsSwitch: owners and admins turn chat tools on for
 /// everyone.
+/// What chat tools do, under Settings' ⋯ as About this page.
+const chatToolsWords =
+    'On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. Everyone in the business gets the same.';
+
+/// What App lock does, under its page's ⋯ as About this page.
+const appLockWords = 'Ask for this phone’s fingerprint, face or PIN to open Taskiem.';
+
 class ChatToolsCard extends StatefulWidget {
   const ChatToolsCard({super.key, required this.auth, this.onChanged});
   final Auth auth;
@@ -490,10 +497,8 @@ class _ChatToolsCardState extends _Section<ChatToolsCard> {
           ],
         ),
         if (error != null) ...[const SizedBox(height: 10), TkErrorBox(error!)],
-        const SizedBox(height: 10),
-        const SettingsNote(
-          'On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. Everyone in the business gets the same.',
-        ),
+        // What chat tools do is said under Settings' ⋯, About this page
+        // (chatToolsWords; the review, 22 December 2026).
       ],
     );
   }

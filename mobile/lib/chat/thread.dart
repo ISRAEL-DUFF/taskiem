@@ -192,9 +192,11 @@ class ChatHeadBar extends StatelessWidget {
                           ),
                         ),
                         if (sub != null)
+                          // Two lines where it needs them, not cut with "…"
+                          // ("Customer on WhatsApp", the review, 22 December 2026).
                           Text(
                             sub,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: typing
                                 ? tkText(size: 12.5, weight: 600, lineHeight: 1.3, color: look.limeInk)

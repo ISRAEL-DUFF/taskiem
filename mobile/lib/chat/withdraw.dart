@@ -524,12 +524,13 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
     return TkPageScreen(
       title: 'Withdrawal account',
       backLabel: 'Back',
+      // Under the head's ⋯, not a line on the page (the review, 22 December 2026).
+      description: 'Withdrawals and automatic transfers only ever go here.',
       onBack: () => Navigator.of(context).pop(saved),
       foot: saved != null
           ? TkCta(label: 'Done', onTap: () => Navigator.of(context).pop(saved))
           : TkCta(label: _busy ? 'Checking with the bank…' : 'Save', onTap: _busy || !ready ? null : _save),
       children: [
-        Text('Withdrawals and automatic transfers only ever go here.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
         if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: Text(waiting!, style: tkText(size: 14, lineHeight: 1.4, color: look.orangeInk))),
         TkFormGroup(
           children: [

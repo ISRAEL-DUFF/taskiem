@@ -2576,3 +2576,20 @@ Taskiem row and its logo unchanged; the WhatsApp number in groups; the page
 "Add a way to sign in on a new phone."); phone numbers never split across
 lines (`keepPhonesWhole`); Your orders' states in grey words; Team's + a
 plain head icon.
+
+The review, 22 December 2026 (selling, pages a business makes, chats
+around the edges, the business's settings): Stock's + a plain head icon;
+a long name on Who owes you said whole; a page's only list or board has
+its name under the page's title, its groups headed by their own names
+(Open, Done), a board's "Tap a card…" under ⋯; a row's amber state grey
+(red and the page's other colours kept); one money column at the row's
+end; yes/no cells a round tick; every pick-one sheet ticks the chosen at
+its end (no square boxes, no letters); the Taskiem chat's tools panel grey
+round icons, lines whole; a numbered answer of names and amounts as rows;
+"How your chats are kept" a row on a person's and a group's info, the words
+a tap away; the "/" picker's kind starts the line, its figure and state at
+the end; a chat head's line in two lines, never cut; Settings', App lock's,
+Fingerprint's and Withdrawal account's sentences under ⋯; "I deliver for
+other businesses" a switch; a payer rule's title its account alone. Linked
+businesses and the deliveries pages are kept as they were (the founder's
+choice).
