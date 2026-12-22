@@ -13200,7 +13200,7 @@ paths:
       tags:
       - Links
       summary: Take a step on an order from a linked business
-      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived, not_home (customer not home: the customer and the business told, the delivery stays at the door) and delivered, which may be sent as a multipart form with a photo field when the business asks for proof (a delivered said by voice that waits for it, state needs_photo, is taken as said: docs/spec/voice.md §33): each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
+      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An accept at a price the buyer did not propose (a line priced by the seller''s list or catalogue at another price than the buyer''s) does not accept: the order is answered changed, put to the buyer as the seller''s change at those prices, and is accepted when the buyer takes it. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived, not_home (customer not home: the customer and the business told, the delivery stays at the door) and delivered, which may be sent as a multipart form with a photo field when the business asks for proof (a delivered said by voice that waits for it, state needs_photo, is taken as said: docs/spec/voice.md §33): each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -22379,7 +22379,7 @@ paths:
       tags:
       - Stock
       summary: Accept a linked supplier's change
-      description: The order takes the supplier's quantities and prices, and is accepted on both sides. 409 when there is no change to accept.
+      description: The order takes the supplier's quantities and prices, and is accepted on both sides. 409 when there is no change to accept, when the supplier's side no longer stands by a change Taskiem made for it, and when the change takes the order above the business's purchase limit and above what it came to when it was sent, and the caller drafted the order or is not a person (a second person takes it).
       security:
       - sessionCookie: []
         csrfHeader: []
