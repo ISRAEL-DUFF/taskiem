@@ -1102,9 +1102,14 @@ func AcceptTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, leave Leave, by 
 // ProposedByBuyer reports whether every line the seller's side priced
 // (its list, its catalogue, the seller itself) is at the price the buyer
 // proposed. A line at the buyer's own price (its proposal, its offer) is
-// what the buyer proposed.
+// what the buyer proposed. So is a line the buyer named no price for,
+// at the seller's list or catalogue price: that is the price the buyer is
+// shown, and an order with no price asks for it.
 func ProposedByBuyer(lines []OrderLine) bool {
 	for _, l := range lines {
+		if l.ProposedKobo == 0 && (l.PricedBy == PricedByList || l.PricedBy == PricedByCatalogue) {
+			continue
+		}
 		if l.PricedBy != "" && l.PricedBy != PricedByOffer && l.PriceKobo != l.ProposedKobo {
 			return false
 		}

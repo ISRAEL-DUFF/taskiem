@@ -225,7 +225,7 @@ func TestReachingPeopleOutside(t *testing.T) {
 	owner := w.tenant(t, "Ada Stores", "ada@ada.test")
 	leave := publishFlow(t, owner, leaveFlow)
 	var public string
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT public_id FROM form_endpoints WHERE workflow_id = $1`, leave).Scan(&public); err != nil {
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT public_id FROM form_endpoints WHERE workflow_id = $1 AND environment = 'prod'`, leave).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
 
