@@ -167,7 +167,7 @@ type AIConfig struct {
 }
 
 // SubflowConfig is a subflow step's child run: which workflow of the
-// business, which version (0: the one published when the step starts),
+// business, which version (0: the one deployed in the run's environment),
 // and whether the step waits for the child to end (the default).
 type SubflowConfig struct {
 	Workflow string `json:"workflow"`

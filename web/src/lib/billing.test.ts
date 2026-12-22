@@ -39,6 +39,13 @@ describe("billing", () => {
     expect(by.max_workflows?.fraction).toBeCloseTo(0.85);
     expect(by.ai_monthly_tokens?.fraction).toBeNull();
     expect(by.whatsapp_templates_monthly?.level).toBe("ok");
+    // Customers' AI for the day, against its own ceiling.
+    const day = meters(
+      { customer_ai_daily_tokens: 50_000 },
+      { runs_today: 0, runs_this_month: 0, running_runs: 0, queued_runs: 0, workflows: 0, secrets: 0, connections: 0, ai_tokens_this_month: 90_000, customer_ai_tokens_today: 50_000 },
+    ).find((x) => x.key === "customer_ai_daily_tokens");
+    expect(day?.used).toBe(50_000);
+    expect(day?.level).toBe("full");
   });
   it("reads downgrade blockers", () => {
     expect(blockerLines({ code: "downgrade_blocked", blockers: [{ limit: "max_workflows", used: 26, allowed: 20, remove: "remove 6 workflows (26 of 20 allowed)" }] })).toEqual([

@@ -202,6 +202,9 @@ func TestSubflows(t *testing.T) {
 	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, digest, state) VALUES ($1, 1, $2, $3, $4, 'published')`, selfID, e.Tenant, loop, sum[:]); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO deployments (tenant_id, workflow_id, environment, version) VALUES ($1, $2, 'prod', 1)`, e.Tenant, selfID); err != nil {
+		t.Fatal(err)
+	}
 	root := e.Start(t, selfID, map[string]any{})
 	e.Drain(t)
 	var runs int
@@ -287,5 +290,34 @@ func TestLongInlineChainSettlesAcrossTransactions(t *testing.T) {
 	e.Drain(t)
 	if st, n := e.Status(t, ref), children(ref); st != "completed" || n != 20 {
 		t.Errorf("chain of 20 after a wait: %s with %d children", st, n)
+	}
+}
+
+// A subflow step runs only a workflow that starts on demand: one that
+// starts on its own (a webhook, an event, a schedule) takes what its
+// trigger sends, and is not started by another workflow with a body
+// written in, whatever it was when the parent was saved.
+func TestSubflowDoesNotStartAWorkflowThatStartsOnItsOwn(t *testing.T) {
+	e := rt.New(t)
+	hook := e.Publish(t, `{"schema":"wd/v1","id":"wf_hook","version":1,"name":"Daily","trigger":{"type":"schedule","config":{"cron":"0 9 * * *"}},
+	  "steps":[{"id":"total","type":"transform","config":{"output":{"kobo":"=trigger.body.amount_kobo"}}}]}`)
+	parent := e.Publish(t, wfDoc(`{"id":"sub","type":"subflow","config":{"workflow":"`+hook.String()+`"},"input":{"amount_kobo":5}}`, ""))
+	ref := e.Start(t, parent, map[string]any{})
+	e.Drain(t)
+	if st := e.Status(t, ref); st != "failed" {
+		t.Fatalf("the parent: %s %s", st, types(events(t, e, ref)))
+	}
+	var said string
+	for _, ev := range events(t, e, ref) {
+		if ev.Type == history.StepFailed && ev.StepID == "sub" {
+			said = payloadOf(t, ev)["error"].(map[string]any)["message"].(string)
+		}
+	}
+	if !strings.Contains(said, "starts on its own (schedule)") {
+		t.Errorf("the step's failure: %q", said)
+	}
+	var runs int
+	if err := e.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM runs WHERE workflow_id = $1`, hook).Scan(&runs); err != nil || runs != 0 {
+		t.Errorf("runs of the workflow that starts on its own: %d %v", runs, err)
 	}
 }

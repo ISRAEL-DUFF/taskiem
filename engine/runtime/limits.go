@@ -109,6 +109,12 @@ type Limits struct {
 	// play and fill in by hand.
 	VoiceMinutesMonthly int `json:"voice_minutes_monthly"`
 
+	// CustomerAIDailyTokens: the tokens the model may spend reading a
+	// business's customers' messages per UTC day (customerai.go). Reached,
+	// customers' messages are read without the model until the next day;
+	// the business's own people's AI is not touched. 0: no limit.
+	CustomerAIDailyTokens int64 `json:"customer_ai_daily_tokens"`
+
 	// The plan (when billing is on) and its subscription status: a
 	// sub-tenant's are its partner's. Set by the store.
 	plan, billing string
@@ -215,6 +221,7 @@ var LimitKeys = []struct{ Key, Help string }{
 	{"max_saved_objects", "saved things a business keeps (accounts, people, places, texts, files); more are refused (0: no limit)"},
 	{"max_pages", "pages a business makes, drafts counted; more are refused (0: no limit)"},
 	{"voice_minutes_monthly", "minutes of voice commands per UTC month; beyond it recordings are kept to sort by hand (0: no limit)"},
+	{"customer_ai_daily_tokens", "tokens the model may spend reading customers' messages per UTC day; beyond it they are read without the model (0: no limit)"},
 }
 
 // DefaultEmbedSites is the platform's default number of websites that
@@ -274,6 +281,7 @@ func DefaultLimits() Limits {
 		MaxSavedObjects:          DefaultMaxSavedObjects,
 		MaxPages:                 DefaultMaxPages,
 		VoiceMinutesMonthly:      DefaultVoiceMinutesMonthly,
+		CustomerAIDailyTokens:    DefaultCustomerAIDailyTokens,
 	}
 }
 
@@ -326,7 +334,7 @@ func ParseLimit(key, s string) (any, error) {
 		return f, nil
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 0 || (key != "runs_per_day" && key != "runs_per_month" && key != "ai_monthly_tokens" && key != "whatsapp_templates_monthly" && key != "container_minutes_monthly" && n > math.MaxInt32) {
+	if err != nil || n < 0 || (key != "runs_per_day" && key != "runs_per_month" && key != "ai_monthly_tokens" && key != "customer_ai_daily_tokens" && key != "whatsapp_templates_monthly" && key != "container_minutes_monthly" && n > math.MaxInt32) {
 		return nil, fmt.Errorf("%s: %q is not a non-negative whole number", key, s)
 	}
 	if key == "max_payload_bytes" && n > MaxPayload {
@@ -540,15 +548,18 @@ type LimitsView struct {
 
 // Usage is a tenant's current consumption of its limits.
 type Usage struct {
-	RunsToday     int64          `json:"runs_today"`
-	RunsThisMonth int64          `json:"runs_this_month"`
-	RunningRuns   int64          `json:"running_runs"`
-	QueuedRuns    int64          `json:"queued_runs"`
-	Workflows     int64          `json:"workflows"`
-	Secrets       int64          `json:"secrets"`
-	Connections   int64          `json:"connections"`
-	AITokens      int64          `json:"ai_tokens_this_month"`
-	TasksInFlight map[string]int `json:"tasks_in_flight"` // per queue
+	RunsToday     int64 `json:"runs_today"`
+	RunsThisMonth int64 `json:"runs_this_month"`
+	RunningRuns   int64 `json:"running_runs"`
+	QueuedRuns    int64 `json:"queued_runs"`
+	Workflows     int64 `json:"workflows"`
+	Secrets       int64 `json:"secrets"`
+	Connections   int64 `json:"connections"`
+	AITokens      int64 `json:"ai_tokens_this_month"`
+	// What the model spent on customers' words this UTC day, of
+	// customer_ai_daily_tokens (customerai.go).
+	CustomerAITokens int64          `json:"customer_ai_tokens_today"`
+	TasksInFlight    map[string]int `json:"tasks_in_flight"` // per queue
 	// WhatsApp template messages this UTC month (spec 16).
 	WhatsAppTemplates WhatsAppTemplateUsage `json:"whatsapp_templates_this_month"`
 	// Container-step time this UTC month, in seconds (spec 7.5).
@@ -624,6 +635,9 @@ func (s *Store) ViewLimits(ctx context.Context, tenant uuid.UUID) (LimitsView, e
 			return err
 		}
 		if u.AITokens, err = AITokensThisMonth(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if u.CustomerAITokens, err = CustomerAITokensToday(ctx, tx, tenant); err != nil {
 			return err
 		}
 		if u.WhatsAppTemplates, err = WhatsAppTemplatesThisMonth(ctx, tx, tenant); err != nil {

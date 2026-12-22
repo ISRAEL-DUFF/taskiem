@@ -151,7 +151,7 @@ const SubflowEvent = "subflow"
 func SubflowCorrelation(run, inst string) string { return run + "/" + inst }
 
 // SubflowScheduled is what a subflow step starts: the workflow, the
-// version (0: the one published when the step starts) and whether the
+// version (0: the one deployed in the run's environment) and whether the
 // step waits for the run to end.
 type SubflowScheduled struct {
 	Workflow string `json:"workflow"`

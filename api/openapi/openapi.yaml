@@ -72595,6 +72595,9 @@ components:
         form_followups:
           type: integer
           description: Follow-ups of order forms left half-filled per UTC month (200 on the lowest plan; 0 no limit).
+        customer_ai_daily_tokens:
+          type: integer
+          description: Tokens the model may spend reading customers' messages per UTC day (50,000 by default; 0 no limit). Reached, customers' messages are read without the model until the next day; the business's own people's AI is not touched.
       additionalProperties: false
     Usage:
       type: object
@@ -72607,6 +72610,7 @@ components:
       - secrets
       - connections
       - ai_tokens_this_month
+      - customer_ai_tokens_today
       - tasks_in_flight
       - whatsapp_templates_this_month
       - container_seconds_this_month
@@ -72627,6 +72631,9 @@ components:
           type: integer
         ai_tokens_this_month:
           type: integer
+        customer_ai_tokens_today:
+          type: integer
+          description: Tokens the model spent reading customers' messages this UTC day, of `customer_ai_daily_tokens`.
         tasks_in_flight:
           type:
           - object

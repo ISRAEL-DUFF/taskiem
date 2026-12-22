@@ -201,7 +201,7 @@ export interface FormStep extends StepBase {
   };
 }
 
-/** Runs another workflow of the business as a child run (docs/contracts/wd-v1.md, subflow steps): workflow is its id; without version, the version published when the step starts; wait (the default) makes the step wait for the run to end, its output then {run_id, status, outputs}. */
+/** Runs another workflow of the business as a child run (docs/contracts/wd-v1.md, subflow steps): workflow is its id; without version, the version deployed in the run's environment; wait (the default) makes the step wait for the run to end, its output then {run_id, status, outputs}. */
 export interface SubflowStep extends StepBase {
   type: "subflow";
   input?: Values;

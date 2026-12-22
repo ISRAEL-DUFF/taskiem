@@ -182,6 +182,23 @@ Each tenant has a monthly AI budget in tokens, `ai_monthly_tokens` in its [plan 
 
 The budget is checked before each model call, and every call (a build's draft or correction, a repair's attempt, a chat message routed or a table question asked through the model, an ai step) first reserves what it may use: its prompt, at about four characters a token, and its longest answer. The check counts the tokens recorded and the reservations of the calls still running, under a lock per tenant, so builds, repairs, chats and steps started at once count each other's calls in flight rather than all seeing the same budget left. A reservation is removed once its call is recorded, and lapses if its process dies (`ai_reservations`; the use `GET /v1/ai/status` shows includes them). A plan billing overage reserves nothing for builds, repairs and chats. A tenant over budget gets 429 `ai_budget_exhausted` with "build the workflow on the canvas instead"; a build that runs out between corrections returns its last draft with a warning. Repairs that need the model are skipped (rule-only actions, such as retry and reconnect, still appear); a repair that runs out between attempts is withheld. Building and repair stop, and so do runs that reach an ai step: the step fails with `limit` and is not tried again (decision 0050). Runs without ai steps, triggers and manual editing are never affected. The amounts per plan are a business decision (AI3).
 
+### What customers may spend
+
+A customer has no account. Anyone who can write to a business's WhatsApp number, or to its thread in the customers' app, can have their words read by the model, and the business pays for the reading. Today that is one kind of call: reading a customer's message for an order (`order_read`), when the engine cannot read it plainly or when it may answer an order already being worked on.
+
+That reading is held to bounds the business's own people's AI is not, all counted in the database, so every server sees the same count:
+
+- **A message.** A message of more than 2,000 characters is not sent to the model.
+- **A conversation.** The model reads at most 15 of one conversation's messages per UTC day (`customer_ai_reads`). A conversation is one customer at one of the business's numbers, so this is the bound per address too.
+- **The business's day.** All its customers together may have the model spend `customer_ai_daily_tokens` per UTC day (50,000 by default; plans set a fortieth of the month's budget; 0 means no limit). Calls still running count by what they reserved. Set it like any limit: `taskiem tenants limits <tenant> --set customer_ai_daily_tokens=100000`.
+- **The month.** The month's budget, as every call.
+
+Past any of them the message is read without the model: a plain order is still read by the engine into a draft, and every message stays in the thread for staff. Nothing is said to the customer, as nothing is said when the model reads. The business's own people's AI (building, repair, chat, steps) goes on within the month's budget.
+
+The owner sees it in `GET /v1/limits`: `limits.customer_ai_daily_tokens`, `usage.customer_ai_tokens_today`, and the limit among `recent_hits` on a day it was reached. The Billing page shows the day's use beside the month's. The ceiling holds on a plan that bills tokens beyond the month's budget too, so strangers cannot run up a bill.
+
+Two faster bounds stay in each server's memory, to pace a burst: six reads a minute for a conversation and thirty at once for a business.
+
 ## Evaluation
 
 Spec 12.4: the builder is measured on at least 200 real-world requests (valid on the first try, test pass rate, policy violations), and a model or prompt change ships only if it does not regress. `tools/aieval` runs the suites through the real pipelines (the same `builder.Builder` and `repair.Repairer` the API runs, with the platform's publishing checks and the connectors compiled into the binary; dry runs mock every connector, so nothing reaches a provider).
