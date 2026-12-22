@@ -190,6 +190,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   };
   const madeBy = figures({ orders: 4, confirmed: 3, delivered: 2, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, commission_kobo: 32500, made_kobo: 17500, ...went });
   const refusedOnly = [{ reason: "refused", count: 1, share: 1 }];
+  const deskTimes = { first_call: { minutes: 25, of: 4 }, confirm: { minutes: 40, of: 3 } };
   await page.route("**/v1/desk/profit?days=*", (route) =>
     route.fulfill({
       json: {
@@ -197,11 +198,16 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
         profit: {
           from: new Date().toISOString(),
           to: new Date().toISOString(),
-          total: figures({ ...madeBy, adverts_kobo: 150000, made_kobo: -132500 }),
-          products: [{ key: "1", name: "Smart Ear Cleaner", ...madeBy, units: 4, sales_kobo: 500000, delivery_kobo: 0, commission_kobo: 0, made_kobo: 100000 }],
-          people: [{ key: "u", name: "Bisi", ...madeBy }],
+          total: figures({ ...madeBy, adverts_kobo: 150000, made_kobo: -132500, times: deskTimes, average_kobo: 325000, discount_kobo: 130000 }),
+          products: [
+            { key: "1", name: "Smart Ear Cleaner", ...madeBy, units: 4, sales_kobo: 500000, delivery_kobo: 0, commission_kobo: 0, made_kobo: 100000, extra: { took: 1, of: 4, share: 0.25, added_kobo: 100000 } },
+          ],
+          people: [{ key: "u", name: "Bisi", ...madeBy, times: deskTimes }],
           states: [{ key: "Lekki", name: "Lekki", ...madeBy }],
-          agents: [{ key: "r", name: "Musa Bello", ...madeBy, orders: 0, confirmed: 0, came: { ...went.came, answered: 0 }, rates: { delivery: 2 / 3, refusal: 1 / 3 }, fail_reasons: refusedOnly }],
+          agents: [
+            { key: "r", name: "Musa Bello", ...madeBy, orders: 0, confirmed: 0, came: { ...went.came, answered: 0 }, rates: { delivery: 2 / 3, refusal: 1 / 3 }, fail_reasons: refusedOnly, times: { delivery: { minutes: 55, of: 2 } } },
+          ],
+          codes: [{ key: "SAVE10", name: "SAVE10", ...figures({ orders: 2, confirmed: 2, delivered: 1, sales_kobo: 650000 }), discount_kobo: 130000, rates: { delivery: 0.5 } }],
           sources: [
             {
               key: "facebook-dec",
@@ -245,6 +251,17 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(page.getByTestId("profit-sources").nth(1)).toContainText("No source");
   await expect(page.getByTestId("profit-sources").nth(1)).toContainText("Lost ₦3,000");
   await expect(page.getByText("1 delivered order took goods with no cost price in Stock")).toBeVisible();
+  // How fast (§10.2): in working hours, each the middle of the orders; the
+  // average order; a rider's time; the extra; a code.
+  const speed = page.getByTestId("profit-speed");
+  await expect(speed).toContainText("First call25mthe middle of 4 orders, 8am to 8pm");
+  await expect(speed).toContainText("Confirmed in40mthe middle of 3 orders, 8am to 8pm");
+  await expect(speed).toContainText("Average order₦3,250Sales over 2 orders delivered");
+  await expect(page.getByTestId("profit-people").getByTestId("profit-times")).toHaveText("First call 25m · Confirmed in 40m (8am to 8pm)");
+  await expect(page.getByTestId("profit-agents").getByTestId("profit-times")).toHaveText("Delivers in 55m from taking it (the middle of 2 deliveries)");
+  await expect(page.getByTestId("profit-products").getByTestId("profit-extra")).toHaveText("Took the extra: 1 of 4 orders (25%), ₦1,000 more");
+  await expect(page.getByTestId("profit-codes")).toContainText("SAVE10");
+  await expect(page.getByTestId("profit-code")).toHaveText("₦1,300 off · 50% delivered");
   await check(page, "profit with orders");
   await page.unroute("**/v1/desk/profit?days=*");
 
@@ -277,6 +294,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
               came: { answered: 0, confirmed: 11, delivered: 9, sent_out: 11, refused: 1, failed: 3 },
               rates: { delivery: 9 / 11, refusal: 1 / 11 },
               fail_reasons: [{ reason: "not_home", count: 2, share: 2 / 3 }, { reason: "refused", count: 1, share: 1 / 3 }],
+              times: { delivery: { minutes: 80, of: 9 } },
             },
           ],
         },
@@ -286,6 +304,44 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await page.reload();
   await expect(page.getByTestId("agent-rates")).toHaveText("Last 30 days: Delivered 9 of 11 (82%) · Refused 1 of 11 (9%)");
   await expect(page.getByTestId("agent-fails")).toHaveText("Most often not delivered: nobody was at the address (2 of 3)");
+  await expect(page.getByTestId("agent-time")).toHaveText("Delivers in 1h 20m from taking it (the middle of 9 deliveries)");
+  // The cash with riders (§10.2): nothing back today, nothing out, and the
+  // days a rider may hold cash before the owner is told, changed here.
+  const cashTiles = page.getByTestId("agents-cash");
+  await expect(cashTiles).toContainText("Back today₦0");
+  await expect(cashTiles).toContainText("Still with riders₦0None held too long");
+  await expect(page.getByTestId("agents-late-days")).toContainText("You are told when a rider has held cash for more than 2 days.");
+  await page.getByTestId("agents-late-days").getByRole("button", { name: "Change" }).click();
+  const limit = page.getByRole("dialog", { name: "When to tell you of cash held too long" });
+  await limit.getByLabel("Days a rider may hold cash").fill("0");
+  await expect(limit.getByText("Enter a whole number of days, 1 to 30.")).toBeVisible();
+  await expect(limit.getByRole("button", { name: "Save" })).toBeDisabled();
+  await limit.getByLabel("Days a rider may hold cash").fill("3");
+  await check(page, "the days a rider may hold cash");
+  await limit.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("agents-late-days")).toContainText("You are told when a rider has held cash for more than 3 days.");
+  expect(sql(`SELECT cash_late_days FROM dispatch_settings WHERE tenant_id = '${tenant}'`)).toBe("3");
+  // A rider holding cash past it (stood in: the test server delivers nothing).
+  await page.route("**/v1/desk/agents", async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...real,
+        cash: {
+          ...real.cash,
+          in_today_kobo: 650000,
+          riders: [{ rider_id: riderId, under_day_kobo: 650000, days_kobo: 1300000, over_days_kobo: 650000, oldest: new Date(Date.now() - 4 * 86400000).toISOString(), late: true }],
+        },
+      },
+    });
+  });
+  await page.reload();
+  await expect(cashTiles).toContainText("Back today₦6,500");
+  await expect(cashTiles).toContainText("Still with riders₦26,0001 rider has held some too long");
+  await expect(page.getByTestId("agent-cash-age")).toHaveText("₦6,500 under a day · ₦13,000 for 1 to 3 days · ₦6,500 over 3 days · Held past your 3 days");
+  await check(page, "cash with riders");
+  await page.unroute("**/v1/desk/agents");
+  await page.reload();
   await page.unroute("**/v1/desk/profit?days=30");
   await page.getByRole("button", { name: "Send stock" }).click();
   const send = page.getByRole("dialog", { name: "Send stock to a rider" });
@@ -362,21 +418,26 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await page.unroute("**/v1/desk/agents/*/remit");
   await money.getByRole("button", { name: "Close" }).click();
 
-  // A manager's line on the desk: the last week's confirmation rate (stood in).
-  await page.route("**/v1/desk/profit?days=7", (route) =>
+  // A manager's line on the desk: the last week's confirmation rate and
+  // first call; and each code's last 30 days (stood in).
+  await page.route("**/v1/desk/profit?days=*", (route) =>
     route.fulfill({
       json: {
         costs: true,
         profit: {
           ...{ from: new Date().toISOString(), to: new Date().toISOString(), products: [], people: [], states: [], agents: [], sources: [], no_cost: 0, cancel_reasons: [], fail_reasons: [] },
-          total: figures({ orders: 54, came: { answered: 50, confirmed: 36, delivered: 20, sent_out: 25, refused: 2, failed: 4 }, rates: { confirmation: 0.72 } }),
+          total: figures({ orders: 54, came: { answered: 50, confirmed: 36, delivered: 20, sent_out: 25, refused: 2, failed: 4 }, rates: { confirmation: 0.72 }, times: { first_call: { minutes: 25, of: 36 } } }),
+          codes: [{ key: "SAVE10", name: "SAVE10", ...figures({ orders: 12, confirmed: 8, delivered: 6 }), discount_kobo: 1800000, rates: { delivery: 0.75 } }],
         },
       },
     }),
   );
   await page.goto("/desk");
-  await expect(page.getByTestId("desk-rate")).toHaveText("Last 7 days: 72% of the orders answered were confirmed (36 of 50)");
-  await page.unroute("**/v1/desk/profit?days=7");
+  await expect(page.getByTestId("desk-rate")).toHaveText("Last 7 days: 72% of the orders answered were confirmed (36 of 50)First call in 25m, the middle of 36 orders (8am to 8pm)");
+  await expect(page.getByTestId("desk-first-call")).toHaveText("First call in 25m, the middle of 36 orders (8am to 8pm)");
+  await expect(page.getByTestId("desk-code-went")).toHaveText("Last 30 days: 12 orders · ₦18,000 off · 75% delivered");
+  await check(page, "the desk's manager line and codes");
+  await page.unroute("**/v1/desk/profit?days=*");
 
   // The blocked list: a number added (kept as a hash, shown without it), and taken off.
   await page.goto("/desk");
