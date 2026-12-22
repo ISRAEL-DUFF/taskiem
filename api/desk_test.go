@@ -31,6 +31,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -1525,6 +1526,43 @@ func TestDeskProfit(t *testing.T) {
 				t.Fatalf("a day with nothing: %q", line)
 			}
 		}
+	}
+
+	// And in their chats: the morning's summary at 07:00 tomorrow carries
+	// it at its top; Bisi's is hers alone, with the desk's link.
+	const adaWA, bisiWA = "+2348020000091", "+2348020000092"
+	for _, x := range []struct {
+		c      *client
+		number string
+	}{{ada, adaWA}, {bisi, bisiWA}} {
+		x.c.must(202, "POST", "/v1/me/whatsapp", map[string]any{"number": x.number, "password": testPassword})
+		x.c.must(200, "POST", "/v1/me/whatsapp/verify", map[string]any{"code": codeRe.FindString(w.graph.Last(t, x.number).Text)})
+		w.whatsapp(t, x.number, "hello")
+	}
+	tomorrow := time.Date(day.Year(), day.Month(), day.Day(), 7, 5, 0, 0, lagosTZ(t)).AddDate(0, 0, 1)
+	dg := &moneydigest.Digester{Pool: w.env.DB.App, Channels: []string{"whatsapp"}, PublicURL: "https://taskiem.test", Now: func() time.Time { return tomorrow }}
+	for range 2 {
+		if _, err := dg.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.srv.WhatsAppTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	morning := func(number, has string) []string {
+		var out []string
+		for _, m := range w.graph.Sent(number) {
+			if strings.Contains(m.Text, has) {
+				out = append(out, m.Text)
+			}
+		}
+		return out
+	}
+	if got := morning(adaWA, counts); len(got) != 1 || !strings.HasPrefix(got[0], "[Ada Stores] "+owner[0]+"\n") {
+		t.Fatalf("the owner's morning: %q", got)
+	}
+	if got := morning(bisiWA, "given to you"); len(got) != 1 || !strings.Contains(got[0], "Your desk: ") || !strings.HasSuffix(got[0], "/desk") || strings.Contains(got[0], "Money page") {
+		t.Fatalf("Bisi's morning: %q", got)
 	}
 
 	// A source taken away: its spending goes, its orders keep their word.
