@@ -191,8 +191,8 @@ describe("how fast, the average order, the extra and the codes", () => {
 describe("repeat buyers", () => {
   const f = (repeat?: ProfitFigures["repeat"]) => ({ orders: 0, confirmed: 0, delivered: 4, sales_kobo: 0, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, repeat }) as ProfitFigures;
   it("says the share of delivered orders from a buyer who had one before", () => {
-    expect(repeatTile(f({ buyers: 1, of: 4, share: 0.25 }))).toEqual({ name: "Repeat buyers", value: "25%", of: "1 of 4 delivered orders, from a buyer who had one before" });
-    expect(repeatTile(f({ buyers: 0, of: 1, share: 0 }))?.of).toBe("0 of 1 delivered order, from a buyer who had one before");
+    expect(repeatTile(f({ buyers: 1, of: 4, share: 0.25 }))).toEqual({ name: "Repeat buyers", value: "25%", of: "1 of 4 delivered, from a buyer who had one before" });
+    expect(repeatTile(f({ buyers: 0, of: 1, share: 0 }))?.of).toBe("0 of 1 delivered, from a buyer who had one before");
     expect(repeatWords(f({ buyers: 2, of: 3, share: 2 / 3 }))).toBe("Repeat buyers 67% (2 of 3 delivered)");
   });
   it("says nothing with no phone to tell by", () => {

@@ -48,10 +48,11 @@ export function daysLeftWords(x: Pick<ItemDays, "days" | "count">): string {
   return `${days(x.days)} left`;
 }
 
-/** What the days are of: "20 packs at 8 delivered in the last 14 days". */
+/** What the days are of: "20 packs now · 1,190 delivered in the last 14 days". */
 export function paceWords(x: ItemDays, windowDays = 14): string {
-  const unit = (n: number) => (x.unit ? `${n} ${x.unit}${n === 1 ? "" : "s"}` : String(n));
-  return `${unit(Math.max(x.count, 0))} at ${x.delivered} delivered in the last ${windowDays} days`;
+  const n = Math.max(x.count, 0);
+  const have = x.unit ? `${n.toLocaleString("en-NG")} ${x.unit}${n === 1 ? "" : "s"}` : n.toLocaleString("en-NG");
+  return `${have} now · ${x.delivered.toLocaleString("en-NG")} delivered in the last ${windowDays} days`;
 }
 
 /** Items with a pace, soonest out first (the server's order), and how many had nothing delivered. */
@@ -94,4 +95,11 @@ function lostValue(l: RiderLost): string {
   const none = l.no_cost ?? 0;
   if (none >= l.units) return "";
   return none > 0 ? ` (${naira(l.value_kobo)} at cost, ${none} with no cost price)` : ` (${naira(l.value_kobo)} at cost)`;
+}
+
+/** What was lost against a rider as a statement's line: ["Stock lost", "3, ₦4,500 at cost"]; undefined with nothing. */
+export function lostLine(l: RiderLost | null | undefined): [string, string] | undefined {
+  if (!l || l.units <= 0) return undefined;
+  const value = lostValue(l).replace(/^ \((.*)\)$/, ", $1");
+  return ["Stock lost", `${l.units}${value}`];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysLeftWords, heldDaysWords, lostWords, lowDaysProblem, lowDaysWords, paceWords, withPace, type ItemDays } from "./daysleft";
+import { lostLine, daysLeftWords, heldDaysWords, lostWords, lowDaysProblem, lowDaysWords, paceWords, withPace, type ItemDays } from "./daysleft";
 
 const item = (over: Partial<ItemDays>): ItemDays => ({ stock_item_id: "i", item: "Hair Growth Oil", count: 20, delivered: 8, ...over });
 
@@ -12,9 +12,9 @@ describe("how long stock lasts", () => {
     expect(daysLeftWords(item({ days: undefined }))).toBe("");
   });
   it("says what the days are of", () => {
-    expect(paceWords(item({ unit: "bottle" }))).toBe("20 bottles at 8 delivered in the last 14 days");
-    expect(paceWords(item({ count: -2 }))).toBe("0 at 8 delivered in the last 14 days");
-    expect(paceWords(item({ count: 1, unit: "pack" }), 7)).toBe("1 pack at 8 delivered in the last 7 days");
+    expect(paceWords(item({ unit: "bottle" }))).toBe("20 bottles now · 8 delivered in the last 14 days");
+    expect(paceWords(item({ count: -2 }))).toBe("0 now · 8 delivered in the last 14 days");
+    expect(paceWords(item({ count: 1, unit: "pack", delivered: 1190 }), 7)).toBe("1 pack now · 1,190 delivered in the last 7 days");
   });
   it("keeps the server's order, and counts those with no pace", () => {
     const { paced, none } = withPace([item({ item: "A", days: 2 }), item({ item: "B" }), item({ item: "C", days: 9 })]);
@@ -46,5 +46,10 @@ describe("how long stock lasts", () => {
       "Stock lost in this period: 3 (₦1,000 at cost, 1 with no cost price) · 3 missing at counts",
     );
     expect(lostWords({ on_way: 2, at_counts: 0, units: 2, value_kobo: 0, no_cost: 2 })).toBe("Stock lost in the last 30 days: 2 · 2 on the way");
+  });
+  it("says what was lost as a statement's line", () => {
+    expect(lostLine(null)).toBeUndefined();
+    expect(lostLine({ on_way: 0, at_counts: 1, units: 1, value_kobo: 450000 })).toEqual(["Stock lost", "1, ₦4,500 at cost"]);
+    expect(lostLine({ on_way: 2, at_counts: 0, units: 2 })).toEqual(["Stock lost", "2"]);
   });
 });

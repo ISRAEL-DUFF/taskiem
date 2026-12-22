@@ -259,7 +259,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(speed).toContainText("Confirmed in40mthe middle of 3 orders, 8am to 8pm");
   await expect(speed).toContainText("Average order₦3,250Sales over 2 orders delivered");
   // Repeat buyers (§10.4): in all, and by source.
-  await expect(page.getByTestId("profit-repeat")).toHaveText("Repeat buyers50%1 of 2 delivered orders, from a buyer who had one before");
+  await expect(page.getByTestId("profit-repeat")).toHaveText("Repeat buyers50%1 of 2 delivered, from a buyer who had one before");
   await expect(page.getByTestId("profit-sources").first().getByTestId("profit-repeat-row")).toHaveText("Repeat buyers 100% (1 of 1 delivered)");
   await expect(page.getByTestId("profit-people").getByTestId("profit-times")).toHaveText("First call 25m · Confirmed in 40m (8am to 8pm)");
   await expect(page.getByTestId("profit-agents").getByTestId("profit-times")).toHaveText("Delivers in 55m from taking it (the middle of 2 deliveries)");
@@ -437,7 +437,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(daysRows).toHaveCount(2);
   await expect(daysRows.first()).toContainText("Smart Ear Cleaner");
   await expect(daysRows.first()).toContainText("4 days left");
-  await expect(daysRows.first()).toContainText("28 packs at 98 delivered in the last 14 days");
+  await expect(daysRows.first()).toContainText("28 packs now · 98 delivered in the last 14 days");
   await expect(daysRows.nth(1)).toContainText("30 days left");
   await expect(lasts.getByText("1 more was not delivered in the last 14 days.")).toBeVisible();
   await check(page, "how long stock lasts");

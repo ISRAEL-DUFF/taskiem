@@ -28,7 +28,7 @@ import {
   type RiderCash,
   type StockSending,
 } from "../lib/agents";
-import { heldDaysWords, lostWords, type ItemDays } from "../lib/daysleft";
+import { heldDaysWords, lostLine, lostWords, type ItemDays } from "../lib/daysleft";
 import { riderRateWords, riderTimeWords, topFailWords, type ProfitRow, type ProfitView } from "../lib/profit";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
@@ -506,12 +506,13 @@ function RiderMoney({ agent, onClose }: { agent: Agent; onClose: () => void }) {
                 <dd>{value}</dd>
               </div>
             ))}
+            {lostLine(view.data?.lost) && (
+              <div data-testid="agent-statement-lost">
+                <dt>{lostLine(view.data?.lost)?.[0]}</dt>
+                <dd>{lostLine(view.data?.lost)?.[1]}</dd>
+              </div>
+            )}
           </dl>
-          {lostWords(view.data?.lost, "in this period") && (
-            <p className="sub" data-testid="agent-statement-lost">
-              {lostWords(view.data?.lost, "in this period")}
-            </p>
-          )}
           <p className={st.owed_kobo > 0 ? "agent-owed warn" : "agent-owed"} data-testid="agent-owed-now">
             <strong>{owedNow(st)}</strong>
             {st.owed_kobo > 0 && st.owed_since ? ` The oldest was delivered ${fmtTime(st.owed_since)}.` : ""}

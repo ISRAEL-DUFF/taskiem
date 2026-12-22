@@ -100,8 +100,8 @@ export function DeskProfitPage() {
                 </div>
               </>
             )}
-            {speedTiles(p.total).length > 0 && (
-              <div className="stats profit-rates" role="group" aria-label="How fast" data-testid="profit-speed">
+            {(speedTiles(p.total).length > 0 || repeatTile(p.total)) && (
+              <div className="stats profit-rates" role="group" aria-label="How fast, and who came back" data-testid="profit-speed">
                 {speedTiles(p.total).map((t) => (
                   <div key={t.name} className="stat">
                     <span className="stat-label">{t.name}</span>
@@ -109,9 +109,9 @@ export function DeskProfitPage() {
                     <span className="stat-hint">{t.of}</span>
                   </div>
                 ))}
+                <RepeatTile tile={repeatTile(p.total)} />
               </div>
             )}
-            <RepeatTile tile={repeatTile(p.total)} />
             <dl className="agent-statement" data-testid="profit-total">
               {moneyLines(p.total, data.costs).map(([name, value]) => (
                 <div key={name}>
@@ -175,12 +175,10 @@ export function DeskProfitPage() {
 function RepeatTile({ tile }: { tile?: { name: string; value: string; of: string } }) {
   if (!tile) return null;
   return (
-    <div className="stats profit-rates" role="group" aria-label="Who bought" data-testid="profit-repeat">
-      <div className="stat">
-        <span className="stat-label">{tile.name}</span>
-        <span className="stat-value">{tile.value}</span>
-        <span className="stat-hint">{tile.of}</span>
-      </div>
+    <div className="stat" data-testid="profit-repeat">
+      <span className="stat-label">{tile.name}</span>
+      <span className="stat-value">{tile.value}</span>
+      <span className="stat-hint">{tile.of}</span>
     </div>
   );
 }

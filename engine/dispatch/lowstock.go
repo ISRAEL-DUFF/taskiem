@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -130,10 +132,24 @@ func daysLeftWords(days int) string {
 // unitsWords is "6 packs", or "6" for an item with no unit.
 func unitsWords(n int64, unit string) string {
 	if unit == "" {
-		return fmt.Sprint(n)
+		return thousands(n)
 	}
 	if n == 1 {
 		return fmt.Sprintf("1 %s", unit)
 	}
-	return fmt.Sprintf("%d %ss", n, unit)
+	return fmt.Sprintf("%s %ss", thousands(n), unit)
+}
+
+// thousands writes n with commas: 1,190.
+func thousands(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	if neg {
+		return "-" + s
+	}
+	return s
 }
