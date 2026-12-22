@@ -787,8 +787,10 @@ type purchase struct {
 	InvoicedAt *time.Time
 	// Offer: sent at the buyer's own prices, a deal (phase 7).
 	Offer bool
-	// DraftedBy is who drafted it, as the purchase order keeps them.
+	// DraftedBy is who drafted it, as the purchase order keeps them, and
+	// CreatedAt when.
 	DraftedBy string
+	CreatedAt time.Time
 	// Approved is what the order was weighed at against the buyer's
 	// purchase limit when it was sent (stock.Purchases.SendTx); nil on an
 	// order sent before that was kept, whose total stands for it.
@@ -807,8 +809,8 @@ func purchaseTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (purchase, error) 
 	var p purchase
 	var change, short []byte
 	err := tx.QueryRow(ctx, `SELECT id, reference, link_id, total_kobo, note, status, COALESCE(seller_status, ''), change, delivered_at, cancel_asked_at,
-		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by, approved_kobo, COALESCE(change_version, '') FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
-		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy, &p.Approved, &p.ChangeVersion)
+		short_at, short_agreed_at, short, invoiced_at, offer, drafted_by, approved_kobo, COALESCE(change_version, ''), created_at FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
+		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.DraftedBy, &p.Approved, &p.ChangeVersion, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, fmt.Errorf("%w: no such purchase order", ErrNotFound)
 	}
@@ -1026,8 +1028,8 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	// purchase limit, or what the order was approved at when sent if that
 	// is more. Read here, in the buyer's scope; no limit, no such rule.
 	var approvedTo *int64
-	set, err := stock.SettingsTx(ctx, tx, buyer)
-	if err != nil {
+	var set stock.Settings
+	if set.PurchaseLimitKobo, err = stock.LimitForTx(ctx, tx, buyer, p.DraftedBy, p.CreatedAt); err != nil {
 		return nil, err
 	}
 	if set.PurchaseLimitKobo != nil {
@@ -2019,8 +2021,9 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 // started: stock.SecondPersonTx); never a workflow, a key or Taskiem
 // itself (stock.ErrSecondApproval).
 func secondApproval(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, p purchase, total int64, by Actor) error {
-	set, err := stock.SettingsTx(ctx, tx, buyer)
-	if err != nil {
+	var set stock.Settings
+	var err error
+	if set.PurchaseLimitKobo, err = stock.LimitForTx(ctx, tx, buyer, p.DraftedBy, p.CreatedAt); err != nil {
 		return err
 	}
 	if set.PurchaseLimitKobo == nil || total <= *set.PurchaseLimitKobo || total <= p.approved() {

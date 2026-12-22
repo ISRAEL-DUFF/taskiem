@@ -294,8 +294,14 @@ func (s *Server) putStockSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			*to = n
 		}
-		return stock.PutSettingsTx(r.Context(), tx, p.TenantID, out, p.Actor())
+		// Raising the purchase limit, or taking it away, is an owner's,
+		// signed in themselves (never through an API key).
+		return stock.PutSettingsTx(r.Context(), tx, p.TenantID, out, p.Actor(), p.IsOwner())
 	}); err != nil {
+		if errors.Is(err, stock.ErrOwnerRaises) {
+			notOwnerOut(w, p, "Only an owner, signed in, raises the purchase limit or takes it away")
+			return
+		}
 		s.purchaseFail(w, r, err)
 		return
 	}

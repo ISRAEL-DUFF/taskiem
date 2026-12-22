@@ -99,7 +99,7 @@ func TestPurchaseOrders(t *testing.T) {
 	// Above the limit, the drafter may not approve, nor may a workflow.
 	limit := int64(50000000)
 	w.in(func(tx pgx.Tx) error {
-		return stock.PutSettingsTx(ctx, tx, w.env.Tenant, stock.Settings{PurchaseLimitKobo: &limit}, "user:owner")
+		return stock.PutSettingsTx(ctx, tx, w.env.Tenant, stock.Settings{PurchaseLimitKobo: &limit}, "user:owner", true)
 	})
 	// Nor may anyone who is not a person signed in themselves.
 	for _, who := range []string{owner, "workflow:" + uuid.NewString(), "key:" + uuid.NewString(), "agent:AG-1", "user:bisi"} {

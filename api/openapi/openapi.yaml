@@ -21996,7 +21996,7 @@ paths:
       tags:
       - Stock
       summary: Stock settings
-      description: 'purchase_limit_kobo (null: the owner sends any order), above which a purchase order is sent only by a person other than the one who drafted it, and count_limit_kobo (null: ₦5,000), above which a count''s loss at cost is a leak. Those left out stay as they are.'
+      description: 'purchase_limit_kobo (null: the owner sends any order), above which a purchase order is sent only by a person other than the one who drafted it, and count_limit_kobo (null: ₦5,000), above which a count''s loss at cost is a leak. Those left out stay as they are. Raising purchase_limit_kobo, or setting it to null where there is one, is an owner''s, signed in (403 otherwise, an API key included); it is audited, and does not cover an order the owner drafted before it, which is still weighed at the limit as it was. Lowering it, or setting one where there is none, needs no owner.'
       security:
       - sessionCookie: []
         csrfHeader: []

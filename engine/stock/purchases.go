@@ -553,14 +553,42 @@ func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Settings, err
 	return s, err
 }
 
-// PutSettingsTx writes them.
-func PutSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Settings, actor string) error {
+// ErrOwnerRaises: raising the purchase limit, or taking it away, is an
+// owner's.
+var ErrOwnerRaises = errors.New("stock: only an owner raises the purchase limit")
+
+// PutSettingsTx writes them. Raising the purchase limit, or taking it
+// away, is an owner's (owner: the caller is one who may act as one now),
+// and is kept with who did it and what the limit was
+// (purchase_limit_raises): a raise does not cover an order its raiser
+// drafted before it (LimitForTx). Lowering it, or setting one where
+// there was none, is anyone's who may change the settings.
+func PutSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Settings, actor string, owner bool) error {
 	for _, v := range []*int64{s.PurchaseLimitKobo, s.CountLimitKobo} {
 		if v != nil && (*v < 0 || *v > MaxPurchaseKobo) {
 			return fmt.Errorf("%w: a limit is from ₦0 to ₦100,000,000", ErrPurchase)
 		}
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO stock_settings (tenant_id, purchase_limit_kobo, count_limit_kobo, updated_by) VALUES ($1, $2, $3, $4)
+	// The limit as it is, held until this ends: two changes at once are
+	// one after the other.
+	var was *int64
+	err := tx.QueryRow(ctx, `SELECT purchase_limit_kobo FROM stock_settings WHERE tenant_id = $1 FOR UPDATE`, tenant).Scan(&was)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if was != nil && (s.PurchaseLimitKobo == nil || *s.PurchaseLimitKobo > *was) {
+		if !owner || !SignedIn(actor) {
+			return ErrOwnerRaises
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO purchase_limit_raises (id, tenant_id, raised_by, from_kobo, to_kobo) VALUES ($1, $2, $3, $4, $5)`,
+			uuid.Must(uuid.NewV7()), tenant, actor, *was, s.PurchaseLimitKobo); err != nil {
+			return err
+		}
+		if err := stockAudit(ctx, tx, tenant, "stock.purchase_limit_raised", "stock", map[string]any{"from_kobo": *was, "to_kobo": s.PurchaseLimitKobo, "by": actor}); err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO stock_settings (tenant_id, purchase_limit_kobo, count_limit_kobo, updated_by) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (tenant_id) DO UPDATE SET purchase_limit_kobo = EXCLUDED.purchase_limit_kobo, count_limit_kobo = EXCLUDED.count_limit_kobo,
 		  updated_by = EXCLUDED.updated_by, updated_at = now()`,
 		tenant, s.PurchaseLimitKobo, s.CountLimitKobo, actor)
@@ -569,6 +597,33 @@ func PutSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Settings,
 	}
 	return stockAudit(ctx, tx, tenant, "stock.settings", "stock", map[string]any{"purchase_limit_kobo": s.PurchaseLimitKobo, "count_limit_kobo": s.CountLimitKobo,
 		"by": actor})
+}
+
+// LimitForTx is the purchase limit an order is weighed at: the
+// business's limit now, or, where the person behind the order's draft
+// raised the limit (or took it away) after drafting it, the lowest the
+// limit was before one of those raises. A person's raise so never covers
+// their own earlier draft; an order drafted after it, and anyone else's
+// order, is weighed at the limit as it is. nil is no limit.
+func LimitForTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, draftedBy string, draftedAt time.Time) (*int64, error) {
+	s, err := SettingsTx(ctx, tx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	limit := s.PurchaseLimitKobo
+	behind, err := PersonBehindTx(ctx, tx, draftedBy)
+	if err != nil || behind == "" {
+		return limit, err
+	}
+	var before *int64
+	if err := tx.QueryRow(ctx, `SELECT min(from_kobo) FROM purchase_limit_raises WHERE tenant_id = $1 AND raised_by = $2 AND raised_at > $3`,
+		tenant, behind, draftedAt).Scan(&before); err != nil {
+		return nil, err
+	}
+	if before != nil && (limit == nil || *before < *limit) {
+		limit = before
+	}
+	return limit, nil
 }
 
 // --- purchase orders ---
@@ -1074,8 +1129,10 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 			}
 		}
 	}
-	s, err := SettingsTx(ctx, tx, tenant)
-	if err != nil {
+	// The limit this order is weighed at: the business's, or what it was
+	// before its own drafter raised it since (LimitForTx).
+	var s Settings
+	if s.PurchaseLimitKobo, err = LimitForTx(ctx, tx, tenant, x.DraftedBy, x.CreatedAt); err != nil {
 		return x, err
 	}
 	if s.PurchaseLimitKobo != nil && (unpriced != "" || weight > *s.PurchaseLimitKobo) {
