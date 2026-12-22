@@ -144,6 +144,8 @@ const OWNER_FILES = [
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",
+  "pages/StockDaysLeft.tsx",
+  "lib/daysleft.ts",
   "pages/StockPurchases.tsx",
   "pages/StockCounts.tsx",
   "pages/StorefrontSuppliers.tsx",
@@ -380,6 +382,7 @@ describe("the desk's figures say it plainly", () => {
   it("in the words the pages show", async () => {
     const p = await import("./profit");
     const a = await import("./agents");
+    const d = await import("./daysleft");
     const times = { first_call: { minutes: 25, of: 36 }, confirm: { minutes: 80, of: 30 }, delivery: { minutes: 55, of: 12 } };
     const fig = { orders: 54, confirmed: 36, delivered: 31, sales_kobo: 650000, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, times, average_kobo: 20968, discount_kobo: 130000, rates: { delivery: 0.5 }, extra: { took: 3, of: 12, share: 0.25, added_kobo: 900000 } };
     const row = { ...fig, key: "SAVE10", name: "SAVE10" };
@@ -396,6 +399,15 @@ describe("the desk's figures say it plainly", () => {
       a.lateDaysWords(2),
       a.lateWords(2),
       a.lateDaysProblem("0"),
+      // Phase 3 (§10.4): days left, stock lost, repeat buyers.
+      ...[p.repeatTile({ ...fig, repeat: { buyers: 1, of: 4, share: 0.25 } })].flatMap((t) => (t ? [t.name, t.value, t.of] : [])),
+      p.repeatWords({ ...fig, repeat: { buyers: 1, of: 4, share: 0.25 } }),
+      d.daysLeftWords({ days: 3, count: 6 }),
+      d.paceWords({ stock_item_id: "i", item: "Hair Growth Oil", count: 6, delivered: 28 }),
+      d.lowDaysWords(5),
+      d.lowDaysProblem("0"),
+      d.heldDaysWords({ stock_item_id: "i", item: "Hair Growth Oil", count: 6, delivered: 28, days: 3 }),
+      d.lostWords({ on_way: 1, at_counts: 2, units: 3, value_kobo: 450000 }),
     ];
     expect(words.every((w) => w !== "")).toBe(true);
     const bad = words.filter((t) => GLOSSARY.some((g) => g.test(t)) || /\bmedian\b|\bremittances?\b|\bAOV\b|\bpercentile\b/i.test(t));

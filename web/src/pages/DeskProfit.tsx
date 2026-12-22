@@ -17,6 +17,8 @@ import {
   rateTiles,
   rateWords,
   reasonRows,
+  repeatTile,
+  repeatWords,
   rowName,
   speedTiles,
   ruleTyped,
@@ -109,6 +111,7 @@ export function DeskProfitPage() {
                 ))}
               </div>
             )}
+            <RepeatTile tile={repeatTile(p.total)} />
             <dl className="agent-statement" data-testid="profit-total">
               {moneyLines(p.total, data.costs).map(([name, value]) => (
                 <div key={name}>
@@ -168,6 +171,20 @@ export function DeskProfitPage() {
   );
 }
 
+/** Repeat buyers in all: of the orders delivered, those from a phone that had one delivered before. */
+function RepeatTile({ tile }: { tile?: { name: string; value: string; of: string } }) {
+  if (!tile) return null;
+  return (
+    <div className="stats profit-rates" role="group" aria-label="Who bought" data-testid="profit-repeat">
+      <div className="stat">
+        <span className="stat-label">{tile.name}</span>
+        <span className="stat-value">{tile.value}</span>
+        <span className="stat-hint">{tile.of}</span>
+      </div>
+    </div>
+  );
+}
+
 /** A row's lines: its counts, its rates, why its deliveries failed, its money, and what its adverts brought. */
 function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: boolean }) {
   const rates = rateWords(r, dim);
@@ -175,6 +192,7 @@ function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: bool
   const money = moneyWords(r, costs, dim);
   const times = timeWords(r, dim);
   const extra = dim === "products" ? extraWords(r) : "";
+  const repeat = dim === "sources" ? repeatWords(r) : "";
   return (
     <>
       <span className="sub">
@@ -200,6 +218,11 @@ function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: bool
       {extra && (
         <span className="sub" data-testid="profit-extra">
           {extra}
+        </span>
+      )}
+      {repeat && (
+        <span className="sub" data-testid="profit-repeat-row">
+          {repeat}
         </span>
       )}
       {fails && <span className="sub">{fails}</span>}

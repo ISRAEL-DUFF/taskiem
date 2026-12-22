@@ -2,6 +2,7 @@
 // holds some of the business's stock. The words for what they hold, what
 // is on the way, and what was lost. The server keeps the counts.
 
+import type { ItemDays, RiderLost } from "./daysleft";
 import { naira } from "./invoices";
 
 export interface AgentHolding {
@@ -24,6 +25,10 @@ export interface Agent {
   keeps_fee: boolean;
   /** Cash collected and not yet sent back. */
   owed_kobo: number;
+  /** How long what they hold lasts at their own pace of the last 14 days. */
+  days_left?: ItemDays[];
+  /** What was lost against them in the last 30 days; absent with nothing. */
+  lost?: RiderLost;
 }
 
 export interface AgentStatement {
@@ -58,6 +63,8 @@ export interface AgentTransfer {
 export interface AgentMoney {
   statement: AgentStatement;
   transfers: AgentTransfer[];
+  /** What was lost against them in the period; null with nothing. */
+  lost?: RiderLost | null;
 }
 
 export interface StockSending {
@@ -108,6 +115,8 @@ export interface AgentsView {
   sendings: StockSending[];
   items: AgentItem[];
   cash?: RiderCash;
+  /** Under how many days of stock left you are told. */
+  low_days?: number;
 }
 
 const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
