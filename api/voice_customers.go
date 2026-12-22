@@ -1340,7 +1340,8 @@ func (s *Server) doorVoicePlay(w http.ResponseWriter, r *http.Request) {
 
 // doorVoiceForget is DELETE /v1/me/chats/{id}/messages/{message}/voice:
 // the person deletes their voice note's recording, the business's copy
-// kept to play and their own; the words stay.
+// kept to play and their own; the words stay. A person the business has
+// blocked may still do it (the door's customer.voice.forget).
 func (s *Server) doorVoiceForget(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person, err := personOf(r)
@@ -1371,7 +1372,9 @@ func (s *Server) doorVoiceForget(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		own = tag.RowsAffected() > 0
-		return enterTx(ctx, tx, person, tenant, "customer.chat", map[string]any{"message": msg, "voice": "deleted"})
+		// Its own action at the door, let through when the business has
+		// blocked the person: the recording is theirs to take back.
+		return enterTx(ctx, tx, person, tenant, "customer.voice.forget", map[string]any{"message": msg, "voice": "deleted"})
 	})
 	if err != nil {
 		s.personFail(w, r, err)

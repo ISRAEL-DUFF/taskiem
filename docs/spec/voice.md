@@ -2211,7 +2211,10 @@ phone and web parts are built against the same shapes.
    access; another business 404); the customer plays their own at
    `GET /v1/me/chats/{id}/messages/{message}/voice`. `DELETE` on either
    deletes the recording (the customer's deletes both copies); the words
-   stay. Message JSON gains `voice` {seconds, words, state, kept_until,
+   stay. A customer the business has blocked can still delete theirs:
+   the delete is its own action at the door (`customer.voice.forget`,
+   migration 01675), let through when blocked as `customer.block` is,
+   held to no area, and audited. Message JSON gains `voice` {seconds, words, state, kept_until,
    playable, answered} (and `quiet` in the customer's copy).
 2. **The notice.** The first voice note kept in a thread brings, once,
    "Voice notes you send are kept 30 days so <business> can play them
