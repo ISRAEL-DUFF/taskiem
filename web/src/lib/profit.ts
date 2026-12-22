@@ -282,9 +282,12 @@ export function moneyWords(f: ProfitFigures, costs: boolean, dim: ProfitDim): st
   const lines = moneyLines(f, costs, dim)
     .filter(([, v]) => v !== "₦0")
     .map(([n, v]) => `${n} ${v}`);
-  if (f.average_kobo !== undefined && lines[0]?.startsWith("Sales")) lines.splice(1, 0, `Average order ${nairaShort(f.average_kobo)}`);
+  if (f.average_kobo !== undefined && lines[0]?.startsWith("Sales")) lines.splice(1, 0, `Average order ${wholeNaira(f.average_kobo)}`);
   return [...units, ...lines].join(" · ");
 }
+
+/** An average to the naira: its kobo say nothing. */
+const wholeNaira = (kobo: number) => nairaShort(Math.round(kobo / 100) * 100);
 
 /** A time in minutes as an owner reads it: "25m", "1h 20m", "2h", "1d 3h"; "under 1m" for nothing. */
 export function duration(minutes: number): string {
@@ -311,7 +314,7 @@ export function speedTiles(f: ProfitFigures): { name: string; value: string; of:
   const tiles: { name: string; value: string; of: string }[] = [];
   if (t.first_call) tiles.push({ name: "First call", value: duration(t.first_call.minutes), of: `${middleOf(t.first_call, "order")}, 8am to 8pm` });
   if (t.confirm) tiles.push({ name: "Confirmed in", value: duration(t.confirm.minutes), of: `${middleOf(t.confirm, "order")}, 8am to 8pm` });
-  if (f.average_kobo !== undefined) tiles.push({ name: "Average order", value: nairaShort(f.average_kobo), of: `Sales over ${many(f.delivered, "order")} delivered` });
+  if (f.average_kobo !== undefined) tiles.push({ name: "Average order", value: wholeNaira(f.average_kobo), of: `Sales over ${many(f.delivered, "order")} delivered` });
   return tiles;
 }
 

@@ -166,6 +166,8 @@ describe("how fast, the average order, the extra and the codes", () => {
   it("puts the average order after the sales", () => {
     expect(moneyWords(f({ average_kobo: 325000, commission_kobo: 0 }), true, "people")).toBe("Sales ₦6,500 · Average order ₦3,250 · Goods ₦4,000 · Delivery ₦2,000");
     expect(moneyWords(f({ average_kobo: 325000 }), false, "states")).toBe("Sales ₦6,500 · Average order ₦3,250");
+    // An average to the naira.
+    expect(moneyWords(f({ average_kobo: 2583887 }), false, "people")).toBe("Sales ₦6,500 · Average order ₦25,839");
   });
   it("says how a product's orders took the extra", () => {
     expect(extraWords(f({ extra: { took: 3, of: 12, share: 0.25, added_kobo: 900000 } }))).toBe("Took the extra: 3 of 12 orders (25%), ₦9,000 more");

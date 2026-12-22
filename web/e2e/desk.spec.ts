@@ -311,7 +311,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(cashTiles).toContainText("Back today₦0");
   await expect(cashTiles).toContainText("Still with riders₦0None held too long");
   await expect(page.getByTestId("agents-late-days")).toContainText("You are told when a rider has held cash for more than 2 days.");
-  await page.getByTestId("agents-late-days").getByRole("button", { name: "Change" }).click();
+  await page.getByRole("button", { name: "Change when you are told" }).click();
   const limit = page.getByRole("dialog", { name: "When to tell you of cash held too long" });
   await limit.getByLabel("Days a rider may hold cash").fill("0");
   await expect(limit.getByText("Enter a whole number of days, 1 to 30.")).toBeVisible();

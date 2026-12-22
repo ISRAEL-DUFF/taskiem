@@ -233,13 +233,15 @@ function CashWithRiders({ cash, onChange }: { cash: RiderCash; onChange: () => v
         </div>
       </div>
       <p className="sub" data-testid="agents-late-days">
-        {lateDaysWords(cash.late_days)}{" "}
-        {can("desk.manage") && (
-          <button type="button" className="small" onClick={onChange}>
-            Change
-          </button>
-        )}
+        {lateDaysWords(cash.late_days)}
       </p>
+      {can("desk.manage") && (
+        <p>
+          <button type="button" className="small" onClick={onChange}>
+            Change when you are told
+          </button>
+        </p>
+      )}
     </section>
   );
 }
