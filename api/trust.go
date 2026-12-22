@@ -23,13 +23,11 @@ import (
 
 // The review queue, reports and suspension (storefronts spec 7.1, 7.4;
 // docs/moderation.md): what owners see and ask for, what operators
-// decide, and the scheduler's work (pages reported by several people
-// suspended pending review; orders paused by the plan's month or the
-// unverified daily limit).
+// decide, and the scheduler's work (orders paused by the plan's month or
+// the unverified daily limit). Reports wait for an operator: nothing
+// counts them to suspend a page, which only a person does.
 
 const (
-	// reportsToSuspend different people's open reports suspend a page.
-	reportsToSuspend = 3
 	// unverifiedDailyOrders is how many orders and bookings a day a
 	// business not yet verified takes (spec 7.1).
 	unverifiedDailyOrders = 50
@@ -227,46 +225,10 @@ func (s *Server) tellOwnersAt(ctx context.Context, tenant uuid.UUID, title, body
 
 // --- the scheduler's work ---
 
-// TrustTick suspends pages reported by several people pending review, and
-// pauses or resumes orders against the plan and the unverified daily
-// limit. RunStorefronts calls it every few minutes.
+// TrustTick pauses or resumes orders against the plan and the unverified
+// daily limit. RunStorefronts calls it every few minutes. It does nothing
+// with reports: they wait for an operator, whatever their number.
 func (s *Server) TrustTick(ctx context.Context) error {
-	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, storefront_id, reporters FROM taskiem_reported_pages($1)`, reportsToSuspend)
-	if err != nil {
-		return err
-	}
-	type reported struct {
-		Tenant, Storefront uuid.UUID
-		Reporters          int64
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[reported])
-	if err != nil {
-		return err
-	}
-	for _, p := range list {
-		var suspended bool
-		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.Tenant}, func(tx pgx.Tx) error {
-			sf, ok, err := storefront.Suspend(ctx, tx, p.Tenant, "Reported by several people; Taskiem is looking at it", "system:reports")
-			if err != nil || !ok {
-				return err
-			}
-			suspended = true
-			if err := queueReview(ctx, tx, p.Tenant, sf, "reports", nil, map[string]any{"reporters": p.Reporters}, "system:reports"); err != nil {
-				return err
-			}
-			_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'system', 'system:reports', 'storefront.suspend', $2, $3)`, p.Tenant, sf.ID.String(),
-				fmt.Sprintf(`{"reason": "reports", "reporters": %d}`, p.Reporters))
-			return err
-		})
-		if err != nil {
-			s.Logger.Error("trust: suspending a reported page", "tenant", p.Tenant, "err", err)
-			continue
-		}
-		if suspended {
-			s.tellOwners(ctx, p.Tenant, "Your page is suspended while Taskiem checks it",
-				"Several people reported your page, so it is hidden until Taskiem looks at it, usually within a working day. To explain, reply APPEAL and your message.")
-		}
-	}
 	return s.pauseOrders(ctx)
 }
 
@@ -529,7 +491,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			tell = [2]string{"Your page needs changes", "Taskiem could not put your page live: " + req.Note + " Change it and publish again, or reply APPEAL and your message."}
-		case (rev.Kind == "reports" || rev.Kind == "appeal") && approve:
+		case rev.Kind == "appeal" && approve:
 			if rev.PageStatus == "suspended" {
 				if _, err := storefront.Restore(ctx, tx, rev.TenantID); err != nil {
 					return err
@@ -540,12 +502,6 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 				}
 				tell = [2]string{"Your page is back", "Taskiem checked your page and it is live again."}
 			}
-		case rev.Kind == "reports":
-			if _, err := tx.Exec(ctx, `UPDATE page_reports SET status = 'actioned', handled_by = $2, handled_at = now() WHERE site_id = $1 AND status = 'open'`,
-				rev.StorefrontID, o.Actor()); err != nil {
-				return err
-			}
-			tell = [2]string{"Your page stays suspended", "Taskiem checked the reports about your page: " + req.Note + " Reply APPEAL and your message to explain."}
 		case rev.Kind == "appeal":
 			tell = [2]string{"Your appeal was turned down", req.Note}
 		case rev.Kind == "business" && approve:
@@ -725,7 +681,8 @@ func (s *Server) opsReportAction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// opsStorefrontAction suspends a business's page, or restores it.
+// opsStorefrontAction suspends a business's page, or restores it. It is the
+// only way a page is suspended for what visitors report.
 func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
 	action := chi.URLParam(r, "action")
@@ -762,6 +719,11 @@ func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 				return err
 			} else if !ok {
 				return fmt.Errorf("%w: only a live page can be suspended", errConflict)
+			}
+			// The person who suspends has answered the page's open reports.
+			if _, err := tx.Exec(ctx, `UPDATE page_reports SET status = 'actioned', handled_by = $2, handled_at = now()
+				WHERE site_id = $1 AND kind = 'storefront' AND status = 'open'`, sf.ID, o.Actor()); err != nil {
+				return err
 			}
 		} else if sf, err = storefront.Restore(ctx, tx, tenant); err != nil {
 			return err

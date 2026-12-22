@@ -163,7 +163,8 @@ export const DECISION_HELP: Record<ReviewKind, [string, string]> = {
   first_publish: ["The page goes live.", "It goes back to a draft with your note."],
   edit: ["Nothing changes.", "The page is suspended with your note."],
   catalogue: ["Nothing changes.", "The page is suspended with your note."],
-  reports: ["The page is restored and the reports dismissed.", "It stays suspended and the reports are marked acted on."],
+  // No longer made: reports wait under Reports and never suspend a page by themselves.
+  reports: ["Nothing changes.", "Nothing changes."],
   appeal: ["A suspended page is restored.", "It stays as it is."],
   business: ["The business is verified.", "It is not verified; the owner gets your note."],
 };

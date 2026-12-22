@@ -72,3 +72,34 @@ func TestPublicLimitsSeeAnIPv6Slash64(t *testing.T) {
 		t.Errorf("ten addresses in one /64 made %d reports past the limit of 5 a minute", took)
 	}
 }
+
+// One page takes only so many reports in an hour, whoever sends them: a
+// crowd of addresses cannot fill the operators' queue with one page, and
+// another page is not held up by it.
+func TestOnePageTakesOnlySoManyReports(t *testing.T) {
+	s, _ := newServer(&fakeHosts{})
+	s.FormKey = bytes.Repeat([]byte{7}, 32)
+	took := map[string]int{}
+	s.Reports = func(_ context.Context, r Report) (bool, error) { took[r.Site]++; return true, nil }
+	send := func(site string, from int) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/report", strings.NewReader(url.Values{"reason": {"scam"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = fmt.Sprintf("[2001:db8:%x:1::1]:4000", from+1)
+		_ = r.ParseForm()
+		if _, err := s.takeReport(r, "storefront", site); err != nil {
+			t.Fatal(err)
+		}
+	}
+	busy, quiet := uuid.NewString(), uuid.NewString()
+	for i := range 40 {
+		send(busy, i)
+	}
+	send(quiet, 100)
+	if took[busy] != 10 {
+		t.Errorf("forty addresses left %d reports on one page, want 10", took[busy])
+	}
+	if took[quiet] != 1 {
+		t.Errorf("another page took %d reports, want 1", took[quiet])
+	}
+}

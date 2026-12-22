@@ -18,8 +18,8 @@ import (
 
 // Reports from a page's footer (storefronts spec 7.3, 7.4;
 // docs/moderation.md): a reason, an optional message and contact, taken
-// without JavaScript. They reach the operator console; enough of them from
-// different people suspend the page until someone looks.
+// without JavaScript. They wait in the operator console for a person, and
+// never suspend a page by themselves, whatever their number.
 
 // Report is one report as the public host takes it.
 type Report struct {
@@ -30,12 +30,14 @@ type Report struct {
 	// Contact is the reporter's phone or email, sealed for the api role
 	// (forms.Keys), or nil.
 	Contact []byte
-	// IPHash is a keyed digest of the address, to count distinct people.
+	// IPHash is a keyed digest of the address: one address reporting one
+	// page counts once.
 	IPHash []byte
 }
 
-// Reports records a report; false when it is not taken (unknown page, too
-// many from one address).
+// Reports records a report; false when it is not taken (unknown page, the
+// address has reported it already or left too many, the page holds its
+// fill of open reports).
 type Reports func(ctx context.Context, r Report) (bool, error)
 
 // DBReports records reports with taskiem_public_report.
@@ -68,11 +70,27 @@ type reportData struct {
 var (
 	reportLimitOnce sync.Once
 	reportLimit     *formguard.Limiter
+	reportSiteLimit *formguard.Limiter
 )
 
+// reportLimiter limits the reports one address leaves (5, then one a
+// minute); reportSiteLimiter those one page or form takes from everyone
+// (10, then one every six minutes), so a crowd of addresses cannot fill
+// the operators' queue with one page. The database holds the lasting
+// limits (taskiem_public_report).
 func reportLimiter() *formguard.Limiter {
-	reportLimitOnce.Do(func() { reportLimit = formguard.NewLimiter(rate.Every(time.Minute), 5, 10000, time.Hour) })
+	reportLimitOnce.Do(newReportLimiters)
 	return reportLimit
+}
+
+func reportSiteLimiter() *formguard.Limiter {
+	reportLimitOnce.Do(newReportLimiters)
+	return reportSiteLimit
+}
+
+func newReportLimiters() {
+	reportLimit = formguard.NewLimiter(rate.Every(time.Minute), 5, 10000, time.Hour)
+	reportSiteLimit = formguard.NewLimiter(rate.Every(6*time.Minute), 10, 10000, 2*time.Hour)
 }
 
 // reportIPHash is a stable keyed digest of the visitor's address (an
@@ -133,7 +151,7 @@ func (s *Server) serveReport(w http.ResponseWriter, r *http.Request, site Site) 
 		s.Logger.Error("public host: a report", "storefront", site.ID, "err", err)
 		s.page(w, r, http.StatusServiceUnavailable, "unavailable", pageData{Title: "Try again shortly"})
 	default:
-		// Taken or not (too many from one address), the answer is the same.
+		// Taken or not (too many from one address or for one page), the answer is the same.
 		_ = ok
 		d.Done = true
 		s.renderPrivate(w, r, http.StatusOK, "report.html", d)
@@ -155,6 +173,10 @@ func (s *Server) takeReport(r *http.Request, kind, site string) (bool, error) {
 	}
 	if !valid || s.Reports == nil {
 		return false, errReportInvalid
+	}
+	// Counted for the page only once the report is one that would be kept.
+	if !reportSiteLimiter().Allow(kind + "\x00" + site) {
+		return false, nil
 	}
 	msg, _ := text(r.PostForm.Get("message"), 500, true)
 	rep := Report{Kind: kind, Site: site, Reason: reason, Message: msg, IPHash: s.reportIPHash(r)}

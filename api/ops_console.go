@@ -65,6 +65,9 @@ func (s *Server) opsDBFail(w http.ResponseWriter, r *http.Request, err error) {
 
 // tenantAudit appends to a tenant's chain inside an opsTx widened to it.
 func tenantAudit(r *http.Request, tx pgx.Tx, tenant uuid.UUID, actor, action, target string, detail map[string]any) error {
+	if detail == nil {
+		detail = map[string]any{} // an entry's detail is an object, never null
+	}
 	raw, _ := json.Marshal(detail)
 	_, err := tx.Exec(r.Context(), `SELECT taskiem_audit_append($1, 'system', $2, $3, $4, $5)`, tenant, actor, action, target, raw)
 	return err

@@ -71,3 +71,16 @@ Original to Taskiem:
 - SMS to customers costs money per message, so each plan's allowance is metered, with top-ups.
 - The domain platform becomes a dependency of v1, with an integration contract still to agree (registration, DNS, renewal, the domain if a business leaves).
 - Field agents bring an operational side: registering agents, their accountability, and possibly commission.
+
+## Amendment, 2026-12-22: reports wait for a person
+
+Point 13 said "Three or more reports suspend a page pending review." That let three reports from anyone take a shop offline with nobody looking.
+
+The founder's decision: **reports queue for a person. They never suspend a page by themselves, whatever their number.**
+
+- A report lands under Reports in the operator console. An operator dismisses it, marks it acted on, or suspends the page with a reason the owner is told.
+- Taskiem's operator on call watches the list and aims to look at each report within four hours ([needs-people SR1](../needs-people.md#storefront-reports)).
+- One address reporting one page counts once. One address leaves at most 10 reports a day, and a page holds at most 30 open reports, so the list cannot be flooded.
+- Pages suspended by the count alone, which no person had since upheld, were restored when this shipped (migration 01625). A page an operator suspended, or whose suspension an operator upheld, stayed suspended.
+
+Listings in Discover keep their own rule ([decision 0068](0068-taskiem-for-everyone.md)).

@@ -270,7 +270,6 @@ taskiem_recover_expired_leases(integer)	@ISRAEL-DUFF (identity)	Scheduler (00006
 taskiem_release_leases(text)	@ISRAEL-DUFF (engine)	part of: Reliability (Phase 4, P4-4; decision 0023) (00122)
 taskiem_remote_tenants(timestamp with time zone,integer)	@ISRAEL-DUFF (connectors)	Tenants with a subscription to apply, remove, retry, or health-check (00110)
 taskiem_repair_due_tenants(integer)	@ISRAEL-DUFF (engine)	part of: A suspended tenant (a partner's suspended sub-tenant, or any tenant an operator suspends) does no new work (docs/embedding.md, docs/governance.md) (00088)
-taskiem_reported_pages(integer)	@ISRAEL-DUFF (engine)	Pages reported by enough different people to suspend pending review (00186)
 taskiem_rider_deliveries(bytea,text,bytea)	@ISRAEL-DUFF (storefront)	A rider's open deliveries across businesses, by their phone or chat address, for their words and photos: ids, status and time only (00243; a Telegram link must be the rider's own business's, not stopped, at most 180 days old, 01580)
 taskiem_rider_presence(bytea[])	@ISRAEL-DUFF (storefront)	Off, busy and open deliveries of the caller's own riders, never which business (00243)
 taskiem_rider_availability_say(text,timestamp with time zone)	@ISRAEL-DUFF (riders)	The rider business in scope says on, off or busy till a time for the rider rows linked to it, for every business that uses it (docs/spec/chat-riders.md) (00415)

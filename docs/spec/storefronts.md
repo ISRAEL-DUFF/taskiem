@@ -387,7 +387,7 @@ A verification is a record with who did it, how and when, and appears in the aud
 - **Actions:**
   - Operators can **suspend** a page: it shows "This page is unavailable" and its forms stop.
   - A suspension is recorded with a reason, the owner is told in chat, and an appeal is a reply.
-  - Pages with several reports are suspended pending review automatically.
+  - Reports never suspend a page by themselves, whatever their number: they wait for the operator on call, who aims to look within four hours (amended 22 December 2026; [trust and safety](../moderation.md#reports)).
 
 ### 7.5 Abuse of forms
 

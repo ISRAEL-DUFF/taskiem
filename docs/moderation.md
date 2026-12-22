@@ -36,9 +36,17 @@ Weapons and ammunition; illegal drugs, and prescription drugs sold without a pha
 
 ## Reports
 
-Every page's footer has **Report this page**: a reason (a scam, pretending to be someone else, selling something not allowed, offensive, something else), an optional message and an optional phone or email. It works without JavaScript, has a honeypot, and takes three a day from one address for one page. An IPv6 address counts by its /64, which one subscriber holds whole, so one person cannot pose as several reporters. The contact is sealed by the public host; an operator reveals it only to ask the reporter more, and that is audited. Hosted forms' **Report this form** reaches the same list.
+Every page's footer has **Report this page**: a reason (a scam, pretending to be someone else, selling something not allowed, offensive, something else), an optional message and an optional phone or email. It works without JavaScript and has a honeypot. An IPv6 address counts by its /64, which one subscriber holds whole, so one person cannot pose as several reporters. The contact is sealed by the public host; an operator reveals it only to ask the reporter more, and that is audited. Hosted forms' **Report this form** reaches the same list.
 
-When **three different people** have open reports on a page in the last 30 days, it is **suspended pending review** within a few minutes, and the owner is told.
+**Reports wait for a person.** They never suspend a page by themselves, whatever their number: a page comes down only when an operator suspends it, with a reason the owner is told ([decision 0036](decisions/0036-storefronts.md), amended 22 December 2026). Every report lands under **Reports** in the [operator console](operator-console.md), with how many different addresses reported the same page. The operator on call watches that list and aims to look at each report within four hours ([needs-people SR1](needs-people.md#storefront-reports)). They dismiss a report, mark it acted on, or suspend the page; suspending marks the page's open reports acted on.
+
+So that the list cannot be flooded:
+
+- **One address, one page, once.** While an address has an open report on a page it cannot leave another, nor within 30 days of its last one.
+- **One address** leaves at most 10 reports a day across all pages and forms, and 5 at once then one a minute on each server.
+- **One page** holds at most 30 open reports; more are not taken until a person has handled some. Each server also takes at most 10 at once for one page, then one every six minutes.
+
+A report that is not taken is answered as one that is, so a sender cannot tell.
 
 **Listings in Discover** ([taskiem-for-everyone §10](spec/taskiem-for-everyone.md#10-discover-finding-businesses)) are reported the same way, by people signed in to the Taskiem app (`POST /v1/discover/{business}/report`): a report of the kind `discover` in the same list, three a day from one person for one listing. Three different people with open reports in 30 days hide the listing until a moderator looks; dismissing the reports shows it again. Operators take a listing out of Discover, with a reason the owner is told, and put it back (`POST /v1/ops/discover/{tenant}/{remove,restore}`); a listing taken out stays out whatever the business's switch says.
 
@@ -63,11 +71,10 @@ The [operator console](operator-console.md) lists what waits, oldest first, with
 | --- | --- | --- |
 | `first_publish` | The page goes live | It returns to a draft with the note |
 | `edit`, `catalogue` | Nothing changes | The page is suspended with the note |
-| `reports` | The page is restored, the reports dismissed | It stays suspended, the reports marked acted on |
-| `appeal` | A suspended page is restored | It stays as it is |
+| `appeal` | A suspended page is restored, its open reports dismissed | It stays as it is |
 | `business` | The business is verified | Not verified, with the note |
 
-A decision can also reject single photos (`reject_photos`). Operators suspend and restore pages by hand too (`POST /v1/ops/storefronts/{tenant}/{suspend,restore}`), and dismiss or act on reports. At pilot scale one person in operations staffs the queue part-time, aiming at a decision within 4 working hours.
+A decision can also reject single photos (`reject_photos`). Operators suspend and restore pages by hand too (`POST /v1/ops/storefronts/{tenant}/{suspend,restore}`), and dismiss or act on reports; that is how a reported page is suspended. Reviews of the kind `reports`, which the old count of reports made, are no longer made: those still waiting were closed on 22 December 2026 and their reports left open under Reports. At pilot scale one person in operations staffs the queue part-time, aiming at a decision within 4 working hours.
 
 ## API
 
@@ -78,7 +85,7 @@ A decision can also reject single photos (`reject_photos`). Operators suspend an
 | `POST /v1/storefront/appeal` | Appeal a suspension or a turned-down page |
 | `GET /v1/ops/storefront-reviews`, `GET /v1/ops/storefront-reviews/{id}`, `GET /v1/ops/storefront-reviews/{id}/image?src=`, `POST /v1/ops/storefront-reviews/{id}/{approve,reject}` | The review queue (the image route shows the business's own stored photos to the console) |
 | `GET /v1/ops/reports`, `POST /v1/ops/reports/{id}/{dismiss,action,contact}` | Reports |
-| `POST /v1/ops/storefronts/{tenant}/{suspend,restore}` | Suspension by hand |
+| `POST /v1/ops/storefronts/{tenant}/{suspend,restore}` | Suspension, always by a person. Suspending marks the page's open reports acted on |
 | `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back |
 
 ## Plans

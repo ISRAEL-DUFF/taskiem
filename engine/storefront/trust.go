@@ -11,7 +11,8 @@ import (
 
 // The page's trust states (storefronts spec 7.4; docs/moderation.md):
 // in_review waits for a person before its first publish goes live;
-// suspended is taken down by an operator, or by reports, until restored.
+// suspended is taken down by an operator until restored. Visitors'
+// reports never suspend a page by themselves.
 
 // ErrSuspended refuses changing a suspended page's state.
 var ErrSuspended = errors.New("storefront: the page is suspended; reply to Taskiem's message to appeal")

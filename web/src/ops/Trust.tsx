@@ -56,7 +56,7 @@ export function StorefrontReviews() {
     <>
       <h1>Storefront reviews</h1>
       <p className="hint">
-        Pages waiting for a person, oldest first: first publishes, flagged changes and catalogue items, pages reported by several people, appeals and business
+        Pages waiting for a person, oldest first: first publishes, flagged changes and catalogue items, appeals and business
         checks. Aim to decide within 4 working hours.
       </p>
       <StatusTabs
@@ -479,7 +479,8 @@ export function Reports() {
     <>
       <h1>Reports</h1>
       <p className="hint">
-        Visitors' reports from every page's and hosted form's footer. Three different people's open reports in 30 days suspend a page pending review. Reveal a
+        Visitors' reports from every page's and hosted form's footer. They wait here for a person and never suspend a page by themselves, however many there
+        are: aim to look at each within 4 hours, then dismiss it, mark it acted on, or suspend the page (its open reports are then marked acted on). Reveal a
         reporter's contact only to ask them more: it is audited, and shown once. A report on a Discover listing is decided with Remove or Restore.
       </p>
       <StatusTabs
@@ -582,7 +583,7 @@ export function Reports() {
                       {rep.kind === "discover" ? (
                         <DiscoverAction tenant={rep.tenant_id} business={rep.business} onDone={(words) => (setDecided(words), setOpen(null), reload())} />
                       ) : (
-                        <SuspendRestore tenant={rep.tenant_id} business={rep.business} />
+                        <SuspendRestore tenant={rep.tenant_id} business={rep.business} onDone={(words) => (setDecided(words), setOpen(null), reload())} />
                       )}
                     </td>
                   </tr>
@@ -596,8 +597,8 @@ export function Reports() {
   );
 }
 
-/** Suspend or restore from a report row: the page's status is not in the list, so both are offered. */
-function SuspendRestore({ tenant, business }: { tenant: string; business: string }) {
+/** Suspend or restore from a report row: the page's status is not in the list, so both are offered. What was done is said above the list, which is read again. */
+function SuspendRestore({ tenant, business, onDone }: { tenant: string; business: string; onDone: (words: string) => void }) {
   const [restore, setRestore] = useState(false);
   return (
     <>
@@ -605,7 +606,15 @@ function SuspendRestore({ tenant, business }: { tenant: string; business: string
         <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} />
         The page is suspended: restore it
       </label>
-      <PageAction tenant={tenant} business={business} status={restore ? "suspended" : "published"} onDone={() => undefined} />
+      <PageAction tenant={tenant} business={business} status={restore ? "suspended" : "published"}
+        onDone={() =>
+          onDone(
+            restore
+              ? `${business}'s page is restored. The owners are told.`
+              : `${business}'s page is suspended, and its open reports are marked acted on. The owners are told, with your reason.`,
+          )
+        }
+      />
     </>
   );
 }
