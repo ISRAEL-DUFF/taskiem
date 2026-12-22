@@ -2014,8 +2014,9 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 // seller's change it takes: the order was approved at what it was
 // weighed at when sent (its own prices, and the prices it was shown for
 // the lines that named none); taking it higher, above the limit, is a
-// new approval. A
-// person who did not draft it gives it, never a workflow or Taskiem
+// new approval. A person signed in themselves gives it, who is not the
+// person behind the draft (their own, their API key's, a run they
+// started: stock.SecondPersonTx); never a workflow, a key or Taskiem
 // itself (stock.ErrSecondApproval).
 func secondApproval(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, p purchase, total int64, by Actor) error {
 	set, err := stock.SettingsTx(ctx, tx, buyer)
@@ -2026,10 +2027,14 @@ func secondApproval(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, p purchase,
 		return nil
 	}
 	limit := storefront.FormatNaira(*set.PurchaseLimitKobo)
-	if by.Type != "user" || by.ID == "" {
+	if by.Type != "user" || !stock.SignedIn(by.ID) {
 		return fmt.Errorf("%w: their answer takes %s to %s, above your limit of %s, so a person approves it", stock.ErrSecondApproval, p.Reference, storefront.FormatNaira(total), limit)
 	}
-	if by.ID == p.DraftedBy || by.Type+":"+by.ID == p.DraftedBy {
+	_, drafter, err := stock.SecondPersonTx(ctx, tx, by.ID, p.DraftedBy)
+	if err != nil {
+		return err
+	}
+	if drafter {
 		return fmt.Errorf("%w: their answer takes %s to %s, above your limit of %s, and you drafted it", stock.ErrSecondApproval, p.Reference, storefront.FormatNaira(total), limit)
 	}
 	return nil
@@ -2765,7 +2770,7 @@ func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.U
 	if err != nil {
 		return nil, err
 	}
-	if set.PurchaseLimitKobo != nil && p.Total > *set.PurchaseLimitKobo && (by.Type != "user" || by.ID == "") {
+	if set.PurchaseLimitKobo != nil && p.Total > *set.PurchaseLimitKobo && (by.Type != "user" || !stock.SignedIn(by.ID)) {
 		return nil, fmt.Errorf("%w: %s comes to %s, above your limit of %s, so a person confirms it", stock.ErrSecondApproval, p.Reference, storefront.FormatNaira(p.Total),
 			storefront.FormatNaira(*set.PurchaseLimitKobo))
 	}

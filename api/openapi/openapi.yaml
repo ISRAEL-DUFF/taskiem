@@ -22195,7 +22195,7 @@ paths:
       tags:
       - Stock
       summary: Approve and send a purchase order
-      description: Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business's limit, the person who drafted it may not send it (409).
+      description: 'Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business''s limit it is sent by a second person, signed in themselves (409 otherwise), who is not the person behind the draft (their own, their API key''s, a workflow run they started), and never an API key, a workflow or another caller that is no person.'
       security:
       - sessionCookie: []
         csrfHeader: []

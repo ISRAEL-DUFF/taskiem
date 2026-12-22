@@ -1023,8 +1023,10 @@ var ErrNoShownPrice = fmt.Errorf("%w: not every line has a price", ErrSecondAppr
 
 // SendTx approves a drafted order and sends it to its supplier: on the
 // chat app they tapped in on, else by SMS with the tap-in link. Above the
-// business's limit, the person who drafted it may not approve it, and a
-// workflow may not send it.
+// business's limit it is sent by a person signed in themselves, who is
+// not the person behind the draft (SecondPersonTx): never by a workflow,
+// an API key or any other caller that is no person, and never by the
+// drafter through a key of their own.
 //
 // An order to a linked supplier is weighed against the limit at what it
 // asks for: each line at its own price, and a line that names none at the
@@ -1078,7 +1080,15 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 	}
 	if s.PurchaseLimitKobo != nil && (unpriced != "" || weight > *s.PurchaseLimitKobo) {
 		limit := storefront.FormatNaira(*s.PurchaseLimitKobo)
-		workflow, drafter := strings.HasPrefix(approver, "workflow:"), approver == x.DraftedBy
+		// The second approval is a person's, signed in themselves, and
+		// another person's than the one behind the draft (SecondPersonTx).
+		// workflow here is anyone who is no such person: a run, a key, an
+		// agent, an embedded app's user.
+		person, drafter, err := SecondPersonTx(ctx, tx, approver, x.DraftedBy)
+		if err != nil {
+			return x, err
+		}
+		workflow := !person
 		switch {
 		case unpriced != "" && workflow:
 			return x, fmt.Errorf("%w: %s names no price for %s and %s shows you none, so it may come to more than your limit of %s: a person approves it", ErrNoShownPrice, x.Reference, unpriced, x.Supplier, limit)
@@ -1121,6 +1131,61 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 		}
 	}
 	return PurchaseTx(ctx, tx, tenant, id, false)
+}
+
+// SignedIn reports whether an actor is a person signed in themselves (the
+// app, or their own chat): a user's id and nothing else. A workflow run,
+// an API key, a field agent and an embedded app's user are not.
+func SignedIn(actor string) bool {
+	_, err := uuid.Parse(actor)
+	return err == nil
+}
+
+// PersonBehindTx is the person behind an actor, as their user id: the
+// person themselves, the owner of an API key ("key:<id>"), and the person
+// who started a workflow run ("workflow:<run>") when a person did. "" is
+// no person Taskiem can name: a run a trigger or a schedule started, the
+// low-stock list, a linked supplier, a field agent, an embedded app's
+// user.
+func PersonBehindTx(ctx context.Context, tx pgx.Tx, actor string) (string, error) {
+	if run, ok := strings.CutPrefix(actor, "workflow:"); ok {
+		id, err := uuid.Parse(run)
+		if err != nil {
+			return "", nil
+		}
+		var by *string
+		if err := tx.QueryRow(ctx, `SELECT started_by FROM runs WHERE id = $1`, id).Scan(&by); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return "", err
+		}
+		if by == nil || strings.HasPrefix(*by, "workflow:") {
+			return "", nil
+		}
+		actor = *by
+	}
+	var human string
+	if err := tx.QueryRow(ctx, `SELECT taskiem_actor_human($1)`, actor).Scan(&human); err != nil {
+		return "", err
+	}
+	if !SignedIn(human) {
+		return "", nil
+	}
+	return human, nil
+}
+
+// SecondPersonTx weighs who gives an order's second approval: person,
+// whether the approver is a person signed in themselves, and drafter,
+// whether that person is the one behind the draft (their own draft, their
+// API key's, or a run they started). A draft with no person behind it is
+// no one's: any signed-in person approves it.
+func SecondPersonTx(ctx context.Context, tx pgx.Tx, approver, draftedBy string) (person, drafter bool, err error) {
+	if !SignedIn(approver) {
+		return false, false, nil
+	}
+	behind, err := PersonBehindTx(ctx, tx, draftedBy)
+	if err != nil {
+		return true, false, err
+	}
+	return true, behind == approver || draftedBy == approver, nil
 }
 
 // shownTx is the linked supplier's price of one of each line that the

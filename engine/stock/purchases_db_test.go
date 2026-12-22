@@ -60,11 +60,14 @@ func TestPurchaseOrders(t *testing.T) {
 		{ID: "indomie", StockItemID: w.items["indomie"].String(), Name: "Indomie", Unit: "carton", Stock: n(4), Reorder: n(10), Target: n(50), CostKobo: n(850000), Supplier: "dangote depot"},
 		{ID: "garri", StockItemID: w.items["garri"].String(), Name: "Garri", Stock: n(0), Reorder: n(2), Supplier: "Mama Garri"},
 	}
+	// People are their user ids, as the API names them: an approval above
+	// the limit is a signed-in person's.
+	owner, bisi := uuid.NewString(), uuid.NewString()
 	var drafted []stock.Purchase
 	var skipped []string
 	w.in(func(tx pgx.Tx) error {
 		var err error
-		drafted, skipped, err = p.DraftLowTx(ctx, tx, w.env.Tenant, items, "user:owner", "low-1")
+		drafted, skipped, err = p.DraftLowTx(ctx, tx, w.env.Tenant, items, owner, "low-1")
 		return err
 	})
 	if len(drafted) != 1 || len(skipped) != 1 || skipped[0] != "Garri" {
@@ -98,7 +101,8 @@ func TestPurchaseOrders(t *testing.T) {
 	w.in(func(tx pgx.Tx) error {
 		return stock.PutSettingsTx(ctx, tx, w.env.Tenant, stock.Settings{PurchaseLimitKobo: &limit}, "user:owner")
 	})
-	for _, who := range []string{"user:owner", "workflow:" + uuid.NewString()} {
+	// Nor may anyone who is not a person signed in themselves.
+	for _, who := range []string{owner, "workflow:" + uuid.NewString(), "key:" + uuid.NewString(), "agent:AG-1", "user:bisi"} {
 		err := txErr(w, func(tx pgx.Tx) error { _, err := p.SendTx(ctx, tx, w.env.Tenant, po.ID, who); return err })
 		if !errors.Is(err, stock.ErrSecondApproval) {
 			t.Errorf("%s approving: %v", who, err)
@@ -106,10 +110,10 @@ func TestPurchaseOrders(t *testing.T) {
 	}
 	w.in(func(tx pgx.Tx) error {
 		var err error
-		po, err = p.SendTx(ctx, tx, w.env.Tenant, po.ID, "user:bisi")
+		po, err = p.SendTx(ctx, tx, w.env.Tenant, po.ID, bisi)
 		return err
 	})
-	if po.Status != stock.Sent || po.ApprovedBy == nil || *po.ApprovedBy != "user:bisi" || po.SentAt == nil {
+	if po.Status != stock.Sent || po.ApprovedBy == nil || *po.ApprovedBy != bisi || po.SentAt == nil {
 		t.Fatalf("sent: %+v", po)
 	}
 	var text string
