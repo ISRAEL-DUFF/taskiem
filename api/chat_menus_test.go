@@ -287,6 +287,12 @@ func TestChatModelPicksFromTheCatalogue(t *testing.T) {
 	if !strings.Contains(prompt, "- riders.add: Add a rider") || !strings.Contains(prompt, "phone (phone)") || !strings.Contains(prompt, "Other commands:") {
 		t.Fatalf("the catalogue was not given: %s", prompt)
 	}
+	// Airtime, data and bills are among the commands for one who may pay,
+	// so a recharge is never read as Pay someone (the founder, 22 December
+	// 2026: "Recharge @israel 100 airtime MTN." became Pay someone).
+	if !strings.Contains(prompt, "*recharge 500 MTN airtime to @mum*") || !strings.Contains(prompt, "*pay light bill for @shop 10k*") {
+		t.Fatalf("airtime and bills were not given: %s", prompt)
+	}
 
 	// Every value: shown for a Yes, then done.
 	if r := taskiemSays(t, owner, "Tunde will ride for us in Yaba, reach him on 0803 111 2222"); !strings.Contains(r, "Add a rider: Tunde, •••2222, Yaba.") || !strings.Contains(r, "Shall I do it?") {

@@ -6421,6 +6421,10 @@
       "text": "Nọmba {name} bụ {phone} ugbu a: nnata na ncheta nwere ike iru ha aka.",
       "reviewed": false
     },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: zụta airtime, data na bills site na ego gị",
+      "reviewed": false
+    },
     "wa.help.debts": {
       "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: ụgwọ ndị ahịa ji gị",
       "reviewed": false

@@ -6601,6 +6601,10 @@
       "text": "{name} number na {phone} now: receipt and reminder fit reach dem.",
       "reviewed": false
     },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: e go buy airtime, data and bills from your balance",
+      "reviewed": false
+    },
     "wa.help.debts": {
       "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: the debt wey customers dey owe you",
       "reviewed": false
