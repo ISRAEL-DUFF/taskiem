@@ -398,11 +398,14 @@ type Server struct {
 	chanSettings lru.Cache[uuid.UUID, tenantChannel] // tenants' language settings (languages.go); bounded (S34)
 	limiters     limiterSet                          // sign-in and other unauthenticated attempts
 	hosts        hostCache                           // custom domains: Host to embed app
-	defs         lru.Cache[string, *wd.Definition]   // "workflow/version"; versions are immutable, bounded (S34)
-	stockLow     lru.Cache[uuid.UUID, lowSeen]       // businesses' low items, for the evening and morning messages (stock_sales.go)
-	previews     *lru.Cache[string, *madePreview]    // link previews by whose and URL (link_preview.go)
-	previewsMu   sync.Mutex
-	holds        previewHolds // the composer's previews, waiting to be sent (link_preview.go)
+	// hostLookup finds the app a custom domain serves (tests); nil asks
+	// the database.
+	hostLookup func(ctx context.Context, host string) (uuid.UUID, error)
+	defs       lru.Cache[string, *wd.Definition] // "workflow/version"; versions are immutable, bounded (S34)
+	stockLow   lru.Cache[uuid.UUID, lowSeen]     // businesses' low items, for the evening and morning messages (stock_sales.go)
+	previews   *lru.Cache[string, *madePreview]  // link previews by whose and URL (link_preview.go)
+	previewsMu sync.Mutex
+	holds      previewHolds // the composer's previews, waiting to be sent (link_preview.go)
 	// previewClock stands in for the clock of held previews (tests).
 	previewClock func() time.Time
 	// previewAnyPort lets a link preview reach any port (tests' local pages).
