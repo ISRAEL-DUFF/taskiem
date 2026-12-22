@@ -51,3 +51,5 @@ The rule is now the one a run started by hand follows:
 A version pinned in the parent was not chosen instead: nothing records which versions an environment ran before, so a pin cannot be shown to have been promoted. The deployment is the one record of what an environment runs, and the child reads it when it starts.
 
 A tool for customers is judged by the version of each child that `prod` runs.
+
+The step also checks, when it starts, that the version it would run starts on demand (a `manual` or `subflow` trigger). Saving the parent checked this of the child's version at that time only, so a child changed since to start on a webhook, an event or a schedule could be run with a body the parent wrote in.

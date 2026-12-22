@@ -103,6 +103,19 @@ func (s *Store) startSubflow(ctx context.Context, tx pgx.Tx, run runRow, ev deci
 			return failStep("version %d of the workflow %s is %s, not published", version, name, state)
 		}
 	}
+	// The version that would run starts on demand, as the save-time check
+	// asked of the version there then (api: subflowProblems): a workflow
+	// that starts on its own takes what its trigger sends, and is not
+	// started with a body another workflow writes in.
+	var starts string
+	switch err := tx.QueryRow(ctx, `SELECT COALESCE(definition->'trigger'->>'type', '') FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, wf, version).Scan(&starts); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return failStep("the workflow %s has no version %d", name, version)
+	case err != nil:
+		return nil, err
+	case starts != "manual" && starts != "subflow":
+		return failStep("the workflow %s starts on its own (%s): another workflow does not run it", name, starts)
+	}
 	depth, err := subflowDepth(ctx, tx, run.ref.ID)
 	if err != nil {
 		return nil, err
