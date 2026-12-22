@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLines, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { adLines, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -185,5 +185,19 @@ describe("how fast, the average order, the extra and the codes", () => {
   it("says the desk's first call line", () => {
     expect(firstCallLine(f({ times: { first_call: { minutes: 25, of: 36 } } }))).toBe("First call in 25m, the middle of 36 orders (8am to 8pm)");
     expect(firstCallLine(f())).toBe("");
+  });
+});
+
+describe("repeat buyers", () => {
+  const f = (repeat?: ProfitFigures["repeat"]) => ({ orders: 0, confirmed: 0, delivered: 4, sales_kobo: 0, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, repeat }) as ProfitFigures;
+  it("says the share of delivered orders from a buyer who had one before", () => {
+    expect(repeatTile(f({ buyers: 1, of: 4, share: 0.25 }))).toEqual({ name: "Repeat buyers", value: "25%", of: "1 of 4 delivered, from a buyer who had one before" });
+    expect(repeatTile(f({ buyers: 0, of: 1, share: 0 }))?.of).toBe("0 of 1 delivered, from a buyer who had one before");
+    expect(repeatWords(f({ buyers: 2, of: 3, share: 2 / 3 }))).toBe("Repeat buyers 67% (2 of 3 delivered)");
+  });
+  it("says nothing with no phone to tell by", () => {
+    expect(repeatTile(f())).toBeUndefined();
+    expect(repeatTile(f({ buyers: 0, of: 0, share: 0 }))).toBeUndefined();
+    expect(repeatWords(f())).toBe("");
   });
 });

@@ -17,6 +17,8 @@ import {
   rateTiles,
   rateWords,
   reasonRows,
+  repeatTile,
+  repeatWords,
   rowName,
   speedTiles,
   ruleTyped,
@@ -98,8 +100,8 @@ export function DeskProfitPage() {
                 </div>
               </>
             )}
-            {speedTiles(p.total).length > 0 && (
-              <div className="stats profit-rates" role="group" aria-label="How fast" data-testid="profit-speed">
+            {(speedTiles(p.total).length > 0 || repeatTile(p.total)) && (
+              <div className="stats profit-rates" role="group" aria-label="How fast, and who came back" data-testid="profit-speed">
                 {speedTiles(p.total).map((t) => (
                   <div key={t.name} className="stat">
                     <span className="stat-label">{t.name}</span>
@@ -107,6 +109,7 @@ export function DeskProfitPage() {
                     <span className="stat-hint">{t.of}</span>
                   </div>
                 ))}
+                <RepeatTile tile={repeatTile(p.total)} />
               </div>
             )}
             <dl className="agent-statement" data-testid="profit-total">
@@ -168,6 +171,18 @@ export function DeskProfitPage() {
   );
 }
 
+/** Repeat buyers in all: of the orders delivered, those from a phone that had one delivered before. */
+function RepeatTile({ tile }: { tile?: { name: string; value: string; of: string } }) {
+  if (!tile) return null;
+  return (
+    <div className="stat" data-testid="profit-repeat">
+      <span className="stat-label">{tile.name}</span>
+      <span className="stat-value">{tile.value}</span>
+      <span className="stat-hint">{tile.of}</span>
+    </div>
+  );
+}
+
 /** A row's lines: its counts, its rates, why its deliveries failed, its money, and what its adverts brought. */
 function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: boolean }) {
   const rates = rateWords(r, dim);
@@ -175,6 +190,7 @@ function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: bool
   const money = moneyWords(r, costs, dim);
   const times = timeWords(r, dim);
   const extra = dim === "products" ? extraWords(r) : "";
+  const repeat = dim === "sources" ? repeatWords(r) : "";
   return (
     <>
       <span className="sub">
@@ -200,6 +216,11 @@ function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: bool
       {extra && (
         <span className="sub" data-testid="profit-extra">
           {extra}
+        </span>
+      )}
+      {repeat && (
+        <span className="sub" data-testid="profit-repeat-row">
+          {repeat}
         </span>
       )}
       {fails && <span className="sub">{fails}</span>}

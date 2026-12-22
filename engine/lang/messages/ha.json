@@ -12068,6 +12068,26 @@
     "brief.confirmed_rate_change": {
       "text": "an tabbatar da {n} ({rate}%, {change})",
       "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Kaya:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} zai ƙare cikin {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} zai ƙare yau",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} ya ƙare",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "da wasu {n}",
+      "reviewed": false
     }
   }
 }

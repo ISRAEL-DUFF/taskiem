@@ -28,6 +28,7 @@ import {
   type RiderCash,
   type StockSending,
 } from "../lib/agents";
+import { heldDaysWords, lostLine, lostWords, type ItemDays } from "../lib/daysleft";
 import { riderRateWords, riderTimeWords, topFailWords, type ProfitRow, type ProfitView } from "../lib/profit";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
@@ -153,6 +154,11 @@ export function DeskAgentsPage() {
                       </span>
                     )}
                     <RiderWent row={riderRow(a.id)} />
+                    {lostWords(a.lost) && (
+                      <span className="sub" data-testid="agent-lost">
+                        {lostWords(a.lost)}
+                      </span>
+                    )}
                   </>
                 }
               >
@@ -166,6 +172,7 @@ export function DeskAgentsPage() {
                         <span className="grow">
                           <strong>{h.item}</strong>
                           <span className="sub">{holdingWords(h)}</span>
+                          <HeldDays days={a.days_left?.find((x) => x.stock_item_id === h.stock_item_id)} />
                         </span>
                         {h.count === 0 && h.on_way > 0 && sendingsFor(data.sendings, h).map((x) => <Fragment key={x.id}>{arrivedButtons(x, `${quantityWords(x.quantity, x.unit)} × ${x.item} to ${a.name}`)}</Fragment>)}
                         {h.count > 0 && (
@@ -210,6 +217,17 @@ export function DeskAgentsPage() {
         />
       )}
     </>
+  );
+}
+
+/** How long a rider's stock of an item lasts at their pace, warned when under your number. */
+function HeldDays({ days }: { days?: ItemDays }) {
+  const words = heldDaysWords(days);
+  if (!words) return null;
+  return (
+    <span className={days?.low ? "sub agent-cash-late" : "sub"} data-testid="agent-days-left">
+      {words}
+    </span>
   );
 }
 
@@ -488,6 +506,12 @@ function RiderMoney({ agent, onClose }: { agent: Agent; onClose: () => void }) {
                 <dd>{value}</dd>
               </div>
             ))}
+            {lostLine(view.data?.lost) && (
+              <div data-testid="agent-statement-lost">
+                <dt>{lostLine(view.data?.lost)?.[0]}</dt>
+                <dd>{lostLine(view.data?.lost)?.[1]}</dd>
+              </div>
+            )}
           </dl>
           <p className={st.owed_kobo > 0 ? "agent-owed warn" : "agent-owed"} data-testid="agent-owed-now">
             <strong>{owedNow(st)}</strong>

@@ -277,6 +277,7 @@ A business with the area on gets its morning's summary (the daily money summary,
 > *Adverts:* ₦95k spent · ₦3,500 per delivered order · Instagram lost ₦12k
 > *Desk:* 6 still to call · slowest first call: Tunde (2h 10m)
 > *Riders:* ₦310k cash out · Musa holding ₦84k for 4 days
+> *Stock:* Hair Growth Oil runs out in 3 days · Shea Butter runs out in 4 days
 
 | Line | What it is | Counts by |
 | --- | --- | --- |
@@ -284,7 +285,7 @@ A business with the area on gets its morning's summary (the daily money summary,
 | Adverts | What was spent, the cost per delivered order (§10.1), and the source something was spent on that made least, when it made below nothing ("Instagram lost ₦12k") | Yesterday |
 | Desk | The orders waiting to be called now (on the desk, not put aside, not held from a blocked number), and the sales person whose first call (§10.2) was slowest, if they had **at least 3** first calls: fewer mean too little | Now; yesterday's orders |
 | Riders | The cash riders hold now (`dispatch.CashTx`), and the rider past the business's late limit who has held theirs longest, with all they hold and for how many whole days | Now |
-| Stock | "Hair Growth Oil runs out in 3 days": how long each product's stock lasts at the pace it sells. Phase 3 of the metrics; not built, and the line says nothing until it is (`stockLine`) | — |
+| Stock | The products whose days of stock left (§10.4) are under the business's number, the soonest out first: "Hair Growth Oil runs out in 3 days", at most two, then "and 2 more"; "runs out today" under a day, "has run out" with none left | Now |
 
 A line with nothing to say is left out, and a figure with nothing to show is left out of its line (made and sales with nothing delivered; the rate with nothing answered; the cost per order with nothing delivered). Amounts are short (`storefront.CompactNaira`): ₦3,500 in full under ₦10,000, then ₦95k, ₦412k, ₦1.18M, ₦1.2B, to three figures.
 
@@ -299,12 +300,29 @@ A line with nothing to say is left out, and a figure with nothing to show is lef
 | --- | --- |
 | Owner, or anyone with `desk.manage` and `invoice.read` | Every line |
 | A desk manager without `invoice.read` | The lines without money: Yesterday's counts and rate, Desk, and on Mondays Sales people. No sales, made, adverts or cash |
+| Anyone of these who manages stock (`storefront.manage`, as the Stock page's settings) | The Stock line as well; nobody else gets it |
 | A sales person (`desk.work` without `desk.manage`) | Only their own: *Yesterday, yours:* the orders given to them, confirmed, delivered and their commission (*Last week, yours:* on Mondays, with changes) |
 | One who gets the money summary and does not work the desk (an accountant with `invoice.read`) | The Yesterday line, as the desk's one line was |
 
 Desk managers and sales people get the message whether or not they get the money summary; a person who turned **Daily money summary (chat)** off under Settings > Notifications gets neither. One who gets no money summary, and everyone on a day the money was quiet (no movement, no invoice paid, no leak, no bill due), gets the briefing alone with the desk's link, and nothing when the briefing has nothing for them. Outside WhatsApp's 24-hour window the briefing's first line rides in the daily summary template's summary, or goes as the alert template with the desk's link for one without the money.
 
 **Once.** The morning's summary is taken once per business and day (`money_digests`) as before; the weekly report is Monday's summary, so it needs no record of its own. The Digester (`engine/moneydigest`) looks every five minutes: from 07:00 a business with the area on (`taskiem_area_rows('ecommerce')`), from 08:00 the rest. It queues one outbox row (kind `money_daily`) per person, which is worded when sent, in the person's language (five, `brief.*`).
+
+### 10.4 Stock, losses and buyers who come back
+
+Phase 3 of the figures, again from what is already recorded.
+
+| Figure | What it is | Counts by | Where it shows |
+| --- | --- | --- | --- |
+| Days of stock left | A product's (a stock item's) whole count, on the shelf, with riders and on the way to them, ÷ how many of it went with orders delivered a day: what the orders' stock movements took (`order:` less `order-back:`), of the orders delivered in the 14 whole Lagos days before today, ÷ 14. Whole days, rounded down, so "3 days" is never more than there is. Not shown (never 0) when none was delivered in those days; "None left" with nothing on hand. | Now, against the 14 Lagos days before today (today left out, so it does not move through the day) | The Stock page (**How long it lasts**, with E-commerce on), the soonest out first |
+| A rider's days left | What a rider holds of an item ÷ what they themselves delivered of it a day, over the same 14 days. Not shown when they delivered none of it | As above | Agents, under each item a rider holds |
+| Stock running low | The owner is told, in the app and in their chat (`dispatch.stock_running_low`, as other rider alerts), when a product's days left falls under the business's number, and when a rider's stock of one does. The number is **5 days** until it is changed on the Stock page (1 to 60, by those with `storefront.manage`, audited as `stock.low_days`). Once each time it falls under: one back at or above the number (stock received, sent, or the number changed) is told of again only on falling under anew (`stock_running_low`). | The riders' sweep, which also looks at a business with a delivery in the last 15 days | Notice and chat; the number on the Stock page |
+| Stock lost | What was lost against each rider: never arrived from a sending, and missing at counts of what they hold (`rider_stock_moves.lost`), in units, and at cost (the item's cost price, else the last cost a movement of it kept) for those with `invoice.read`; units of an item with no cost price count nothing in the value and are said so | When the loss was recorded: the last 30 days on Agents, the statement's period (7, 30 or 90 days) in a rider's Money | Agents |
+| Repeat buyers | Of the orders delivered in the period whose buyer's phone is in the phone index, those from a phone with another order of the business delivered before this one was (any time before). An order not delivered does not count as the earlier one. The phone is the index's keyed hash, as the blocked list and "the same order again" use it; the number is never read or shown | The orders delivered in the period, by the day of delivery | Profit (in all, and by source) |
+
+The days left and the losses are units, which a desk manager sees; the value of what was lost is money, and only for `invoice.read`. The Stock line of the briefing (§10.3) is the products under the number now.
+
+The server works them out in `engine/riderstock/days.go` (`LastsTx`, `LostTx`), the alert in `engine/dispatch/lowstock.go`, and repeat buyers in the same reading of the orders as §10.1 (`engine/desk/profit.go`). The Stock page reads `GET /v1/stock/days-left` and sets the number with `PUT /v1/stock/days-left`.
 
 ## 11. Where the buyer came from
 

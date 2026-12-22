@@ -61,6 +61,11 @@ type agentRow struct {
 	KeepsFee bool `json:"keeps_fee"`
 	// OwedKobo is the cash they took and have not sent back.
 	OwedKobo int64 `json:"owed_kobo"`
+	// DaysLeft is how long what they hold lasts at their own pace of the
+	// last 14 days (ecommerce §10.4); Lost what was lost against them in
+	// the last 30 days, absent when nothing was.
+	DaysLeft []riderstock.HeldDays `json:"days_left"`
+	Lost     *agentLost            `json:"lost,omitempty"`
 }
 
 // agentItem is a stock item that can be sent, with what is on the shelf.
@@ -79,15 +84,27 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if s.Riders == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"agents": []agentRow{}, "sendings": []riderstock.Sending{}, "items": []agentItem{},
-			"cash": dispatch.RiderCash{Riders: []dispatch.CashAges{}, LateDays: dispatch.DefaultLateDays}})
+			"cash": dispatch.RiderCash{Riders: []dispatch.CashAges{}, LateDays: dispatch.DefaultLateDays}, "low_days": riderstock.DefaultLowDays})
 		return
 	}
 	agents := []agentRow{}
 	items := []agentItem{}
 	var sendings []riderstock.Sending
 	var cash dispatch.RiderCash
+	var lasts riderstock.Lasts
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
+		now := s.deskNow()
+		// How long each rider's stock lasts, and what they lost in the last
+		// 30 days (ecommerce §10.4).
+		if lasts, err = riderstock.LastsTx(r.Context(), tx, p.TenantID, now, lagosTZ); err != nil {
+			return err
+		}
+		lost, err := riderstock.LostTx(r.Context(), tx, p.TenantID, now.AddDate(0, 0, -30), now)
+		if err != nil {
+			return err
+		}
+		money := p.Can(PermInvoiceRead)
 		// The cash with riders by its age, and what came back today, in
 		// the business's day (ecommerce §10.2).
 		if cash, err = dispatch.CashTx(r.Context(), tx, p.TenantID, s.deskNow(), lagosTZ); err != nil {
@@ -105,7 +122,7 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 		for _, h := range holds {
 			by[h.RiderID] = append(by[h.RiderID], h)
 		}
-		money := map[uuid.UUID]agentRow{}
+		owed := map[uuid.UUID]agentRow{}
 		mrows, err := tx.Query(r.Context(), `SELECT r.id, r.keeps_fee,
 				COALESCE((SELECT sum(m.amount_kobo - m.paid_kobo) FROM rider_remittances m WHERE m.tenant_id = r.tenant_id AND m.rider_id = r.id AND m.settled_at IS NULL), 0)
 			FROM riders r WHERE r.tenant_id = $1`, p.TenantID)
@@ -119,14 +136,15 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 				mrows.Close()
 				return err
 			}
-			money[id] = m
+			owed[id] = m
 		}
 		mrows.Close()
 		if err := mrows.Err(); err != nil {
 			return err
 		}
 		for _, x := range list {
-			row := agentRow{ID: x.ID, Name: x.Name, Zones: x.Zones, Active: x.Active, Holdings: by[x.ID], KeepsFee: money[x.ID].KeepsFee, OwedKobo: money[x.ID].OwedKobo}
+			row := agentRow{ID: x.ID, Name: x.Name, Zones: x.Zones, Active: x.Active, Holdings: by[x.ID], KeepsFee: owed[x.ID].KeepsFee, OwedKobo: owed[x.ID].OwedKobo,
+				DaysLeft: heldDaysOf(lasts.Riders, x.ID), Lost: lostOf(lost[x.ID], money)}
 			if row.Holdings == nil {
 				row.Holdings = []riderstock.Holding{}
 			}
@@ -160,7 +178,7 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []agentItem{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agents": agents, "sendings": sendings, "items": items, "cash": cash})
+	writeJSON(w, http.StatusOK, map[string]any{"agents": agents, "sendings": sendings, "items": items, "cash": cash, "low_days": lasts.LowDays})
 }
 
 // putAgentsLateCash is PUT /v1/desk/agents/late-cash {"days"}: how many
@@ -461,11 +479,18 @@ func (s *Server) agentStatement(w http.ResponseWriter, r *http.Request) {
 	}
 	var st dispatch.Statement
 	var transfers []dispatch.Transfer
+	var lost *agentLost
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if st, err = s.Dispatch.StatementTx(r.Context(), tx, p.TenantID, rider, from, to); err != nil {
 			return err
 		}
+		// What was lost against them in the period (ecommerce §10.4).
+		all, err := riderstock.LostTx(r.Context(), tx, p.TenantID, from, to)
+		if err != nil {
+			return err
+		}
+		lost = lostOf(all[rider], p.Can(PermInvoiceRead))
 		transfers, err = s.Dispatch.TransfersForTx(r.Context(), tx, p.TenantID, rider)
 		return err
 	}); err != nil {
@@ -475,7 +500,11 @@ func (s *Server) agentStatement(w http.ResponseWriter, r *http.Request) {
 	if transfers == nil {
 		transfers = []dispatch.Transfer{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"statement": st, "transfers": transfers})
+	out := map[string]any{"statement": st, "transfers": transfers}
+	if lost != nil {
+		out["lost"] = lost
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // patchAgent is PATCH /v1/desk/agents/{rider}: {"keeps_fee"} says whether

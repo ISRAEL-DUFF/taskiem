@@ -25248,6 +25248,108 @@ paths:
                       $ref: '#/components/schemas/StockOldColumnUse'
         default:
           $ref: '#/components/responses/Error'
+  /v1/stock/days-left:
+    get:
+      operationId: getStockDaysLeft
+      tags:
+      - Stock
+      summary: How many days each item's stock lasts
+      description: "Each counted item's whole count (on the shelf, with riders and on the way to them) against how many went with orders delivered in the 14 whole days of the business (Lagos) before today: whole days, rounded down. An item with nothing delivered in those days has no days. The soonest out first. low_days is the number under which the owner is told (ecommerce §10.4)."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, low_days, from, to, window_days]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [stock_item_id, item, count, delivered]
+                      properties:
+                        stock_item_id:
+                          type: string
+                          format: uuid
+                        item:
+                          type: string
+                        unit:
+                          type: string
+                        count:
+                          type: integer
+                        delivered:
+                          type: integer
+                          description: How many went with orders delivered in the window.
+                        days:
+                          type: integer
+                          description: Whole days left at that pace; absent with nothing delivered.
+                        low:
+                          type: boolean
+                          description: Fewer days than low_days.
+                  low_days:
+                    type: integer
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+                  window_days:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setStockLowDays
+      tags:
+      - Stock
+      summary: Set how many days of stock left the owner is told under
+      description: The owner is told, in the app and in their chat, when an item's stock, or a rider's stock of it, lasts fewer days than this at the pace it was delivered; once each time it falls under. 5 until it is set. Audited (stock.low_days).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 60
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [low_days]
+                properties:
+                  low_days:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
   /v1/stock/movements:
     get:
       operationId: listStockMovements
@@ -27695,16 +27797,63 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [agents, sendings, items, cash]
+                required: [agents, sendings, items, cash, low_days]
                 properties:
                   cash:
                     $ref: '#/components/schemas/DeskRiderCash'
+                  low_days:
+                    type: integer
+                    description: Under how many days of stock left the owner is told (PUT /v1/stock/days-left).
                   agents:
                     type: array
                     items:
                       type: object
-                      required: [id, name, zones, active, holdings, keeps_fee, owed_kobo]
+                      required: [id, name, zones, active, holdings, keeps_fee, owed_kobo, days_left]
                       properties:
+                        days_left:
+                          type: array
+                          description: How long what they hold lasts at their own pace - what they delivered of it in the 14 whole Lagos days before today (ecommerce §10.4).
+                          items:
+                            type: object
+                            required: [rider_id, stock_item_id, item, count, delivered]
+                            properties:
+                              rider_id:
+                                type: string
+                                format: uuid
+                              stock_item_id:
+                                type: string
+                                format: uuid
+                              item:
+                                type: string
+                              unit:
+                                type: string
+                              count:
+                                type: integer
+                              delivered:
+                                type: integer
+                              days:
+                                type: integer
+                                description: Whole days left; absent when they delivered none of it.
+                              low:
+                                type: boolean
+                        lost:
+                          type: object
+                          description: What was lost against them (ecommerce §10.4) - on the way to them, or missing at counts of what they hold. Absent when nothing was.
+                          required: [on_way, at_counts, units]
+                          properties:
+                            on_way:
+                              type: integer
+                            at_counts:
+                              type: integer
+                            units:
+                              type: integer
+                            value_kobo:
+                              type: integer
+                              format: int64
+                              description: The units with a cost price, at that price; only for those with invoice.read.
+                            no_cost:
+                              type: integer
+                              description: How many of the units had no cost price, and count nothing in value_kobo.
                         keeps_fee:
                           type: boolean
                           description: They take their delivery fee out of the cash they collect, and send back the rest.
@@ -28108,6 +28257,24 @@ paths:
                 type: object
                 required: [statement, transfers]
                 properties:
+                  lost:
+                    type: object
+                    description: What was lost against them (ecommerce §10.4) - on the way to them, or missing at counts of what they hold. In the period; absent when nothing was.
+                    required: [on_way, at_counts, units]
+                    properties:
+                      on_way:
+                        type: integer
+                      at_counts:
+                        type: integer
+                      units:
+                        type: integer
+                      value_kobo:
+                        type: integer
+                        format: int64
+                        description: The units with a cost price, at that price; only for those with invoice.read.
+                      no_cost:
+                        type: integer
+                        description: How many of the units had no cost price, and count nothing in value_kobo.
                   statement:
                     type: object
                     required: [rider_id, rider, from, to, keeps_fee, delivered, failed, collected_kobo, kept_kobo, fees_due_kobo, sent_back_kobo, netted_kobo, owed_kobo, owed_orders, owed_since, stock_units, stock_value_kobo]
@@ -61301,6 +61468,17 @@ components:
           description: What discount codes took off the orders that came in the period.
         extra:
           $ref: '#/components/schemas/DeskExtra'
+        repeat:
+          type: object
+          description: Repeat buyers (ecommerce §10.4) - of the orders delivered in the period whose buyer's phone is known (of), those from a phone with another order of the business delivered before (buyers). Told by the phone index's keyed hash, never the number. Absent when none delivered had a phone.
+          required: [buyers, of, share]
+          properties:
+            buyers:
+              type: integer
+            of:
+              type: integer
+            share:
+              type: number
     DeskTimes:
       type: object
       description: Medians. first_call is from an order coming to its holder first opening or answering it, and confirm to its being confirmed, counted in the desk's working hours (08:00 to 20:00 Lagos, every day), of the orders that came in the period. delivery is from a rider accepting a delivery to delivering it, by the clock, of the deliveries made in the period. One with nothing to measure is left out.

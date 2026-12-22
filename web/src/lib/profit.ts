@@ -79,6 +79,15 @@ export interface ProfitFigures {
   /** What discount codes took off the orders that came. */
   discount_kobo?: number;
   extra?: ProfitExtra;
+  /** Of the orders delivered whose buyer's phone is known, those from a buyer with one delivered before; absent with none. */
+  repeat?: ProfitRepeat;
+}
+
+/** Repeat buyers: orders delivered to a phone that had one delivered before (buyers), of those delivered with a phone (of). */
+export interface ProfitRepeat {
+  buyers: number;
+  of: number;
+  share: number;
 }
 
 export interface ProfitRow extends ProfitFigures {
@@ -400,4 +409,18 @@ export function spendWords(s: SourceSpend): string {
 export function mineWords(m: MyFigures): string {
   const earned = m.commission_kobo > 0 ? ` · You earned ${nairaShort(m.commission_kobo)}` : "";
   return `${many(m.orders, "order")} · ${m.confirmed} confirmed · ${m.delivered} delivered${earned}`;
+}
+
+/** Repeat buyers for the top of the page: "25%" of "1 of 4 delivered, from a buyer who had one before"; none without a phone to tell by. */
+export function repeatTile(f: ProfitFigures): { name: string; value: string; of: string } | undefined {
+  const r = f.repeat;
+  if (!r || r.of === 0) return undefined;
+  return { name: "Repeat buyers", value: pct(r.share), of: `${r.buyers} of ${r.of} delivered, from a buyer who had one before` };
+}
+
+/** A row's repeat buyers in a line: "Repeat buyers 25% (1 of 4 delivered)"; "" with none delivered to a known phone. */
+export function repeatWords(f: ProfitFigures): string {
+  const r = f.repeat;
+  if (!r || r.of === 0) return "";
+  return `Repeat buyers ${pct(r.share)} (${r.buyers} of ${r.of} delivered)`;
 }

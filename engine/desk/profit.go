@@ -83,9 +83,23 @@ type Figures struct {
 	// Extra is how the form's extra went with a product's orders; absent
 	// on other rows, and where none of them took it.
 	Extra *Extra `json:"extra,omitempty"`
+	// Repeat is how many of the orders delivered in the period came from
+	// a phone with an order delivered before (any time before); absent when
+	// none delivered had a phone to tell by.
+	Repeat *Repeat `json:"repeat,omitempty"`
 
 	firstCall, confirm, deliver []time.Duration
 	extra                       Extra
+	repeat                      Repeat
+}
+
+// Repeat is the orders delivered from a buyer who had one delivered
+// before (Buyers), of those delivered whose phone is known (Of). The phone
+// is the phone index's keyed hash, never the number.
+type Repeat struct {
+	Buyers int     `json:"buyers"`
+	Of     int     `json:"of"`
+	Share  float64 `json:"share"`
 }
 
 // Times are medians: how long an order waited for its holder to open or
@@ -178,6 +192,12 @@ func (f *Figures) finish() {
 	if f.Delivered > 0 {
 		v := divRound(f.SalesKobo, int64(f.Delivered))
 		f.AverageKobo = &v
+	}
+	f.Repeat = nil
+	if f.repeat.Of > 0 {
+		x := f.repeat
+		x.Share = float64(x.Buyers) / float64(x.Of)
+		f.Repeat = &x
 	}
 	f.Extra = nil
 	if f.extra.Took > 0 && f.extra.Of > 0 {
@@ -753,18 +773,28 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		basket              []byte
 		code                string
 		discount            int64
+		// known: delivered, and its phone is in the phone index; again: that
+		// phone had another order delivered before this one.
+		known, again bool
 	}
 	// An order's tries are the deliveries riders took and did not give
 	// back, the first first.
 	rows, err := tx.Query(ctx, `SELECT d.order_id, d.holder, d.answered_by, d.state, COALESCE(o.zone, ''), COALESCE(o.source, ''), d.created_at, d.answered_at,
 			dl.delivered_at, o.total_kobo, COALESCE(dl.fee_kobo, 0), (o.paid_at IS NOT NULL OR dl.paid_how IS NOT NULL), dl.rider_id, o.basket,
-			d.reason, d.delivery, tr.tries, d.opened_at, dl.accepted_at, COALESCE(o.discount_code, ''), o.discount_kobo
+			d.reason, d.delivery, tr.tries, d.opened_at, dl.accepted_at, COALESCE(o.discount_code, ''), o.discount_kobo,
+			(dl.delivered_at IS NOT NULL AND ph.phone_hash IS NOT NULL), COALESCE(rep.again, false)
 		FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id AND o.tenant_id = d.tenant_id
 		LEFT JOIN LATERAL (SELECT x.delivered_at, x.fee_kobo, x.paid_how, x.rider_id, x.accepted_at FROM deliveries x
 			WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status = 'delivered' ORDER BY x.delivered_at DESC LIMIT 1) dl ON true
 		LEFT JOIN LATERAL (SELECT json_agg(json_build_object('rider', x.rider_id, 'status', x.status, 'reason', x.failed_reason) ORDER BY x.offered_at, x.id) AS tries
 			FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id
 			  AND x.status IN ('accepted', 'picked_up', 'arrived', 'delivered', 'failed')) tr ON true
+		-- A repeat buyer: the same phone (the phone index's keyed hash) had
+		-- another order of the business delivered before this one was.
+		LEFT JOIN customer_phone_index ph ON ph.tenant_id = d.tenant_id AND ph.order_id = d.order_id
+		LEFT JOIN LATERAL (SELECT true AS again FROM customer_phone_index j JOIN deliveries x ON x.tenant_id = j.tenant_id AND x.order_id = j.order_id
+			AND x.status = 'delivered' AND x.delivered_at < dl.delivered_at
+			WHERE j.tenant_id = d.tenant_id AND j.phone_hash = ph.phone_hash AND j.order_id <> d.order_id LIMIT 1) rep ON dl.delivered_at IS NOT NULL
 		WHERE d.tenant_id = $1 AND ((d.created_at >= $2 AND d.created_at < $3) OR (d.answered_at >= $2 AND d.answered_at < $3)
 			OR (dl.delivered_at >= $2 AND dl.delivered_at < $3))
 		ORDER BY d.created_at LIMIT $4`, tenant, from, to, profitMax+1)
@@ -774,7 +804,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (order, error) {
 		var o order
 		return o, r.Scan(&o.id, &o.holder, &o.answeredBy, &o.state, &o.zone, &o.source, &o.created, &o.answered, &o.delivered, &o.total, &o.fee, &o.paid, &o.rider, &o.basket,
-			&o.reason, &o.delivery, &o.tries, &o.opened, &o.accepted, &o.code, &o.discount)
+			&o.reason, &o.delivery, &o.tries, &o.opened, &o.accepted, &o.code, &o.discount, &o.known, &o.again)
 	})
 	if err != nil {
 		return out, err
@@ -956,6 +986,12 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			f.GoodsKobo += goods
 			f.DeliveryKobo += o.fee
 			f.CommissionKobo += earned
+			if o.known {
+				f.repeat.Of++
+				if o.again {
+					f.repeat.Buyers++
+				}
+			}
 		}
 		add(&out.Total)
 		add(&row("person", person(who), "").Figures)

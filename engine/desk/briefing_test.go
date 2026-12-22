@@ -65,7 +65,7 @@ func yesterday() Briefing {
 }
 
 var (
-	owner   = Audience{Manage: true, Money: true, Work: true, Me: uuid.New()}
+	owner   = Audience{Manage: true, Money: true, Work: true, Stock: true, Me: uuid.New()}
 	manager = Audience{Manage: true, Work: true, Me: uuid.New()}
 	seller  = Audience{Work: true, Me: bisi}
 )
@@ -130,9 +130,71 @@ func TestBriefingLeavesOutLinesWithNothing(t *testing.T) {
 	if got := b.Lines(lang.EN, owner); !slices.Equal(got, want) {
 		t.Errorf("one order: %q", got)
 	}
-	// The stock line is phase 3: nothing yet.
+	// Nothing running out: no stock line.
 	if s := b.stockLine(words{lang.EN}); s != "" {
 		t.Errorf("stock: %q", s)
+	}
+}
+
+// The stock line (ecommerce §10.4): the two products running out soonest,
+// then how many more; for those who manage stock, in every language.
+func TestBriefingStockLine(t *testing.T) {
+	b := yesterday()
+	b.RunningOut = []RunningOut{{Name: "Hair Growth Oil", Days: 3, Count: 6}, {Name: "Shea Butter", Days: 1, Count: 2}, {Name: "Black Soap", Days: 4, Count: 9}, {Name: "Lip Balm", Days: 4, Count: 8}}
+	want := "*Stock:* Hair Growth Oil runs out in 3 days · Shea Butter runs out in 1 day · and 2 more"
+	got := b.Lines(lang.EN, owner)
+	if len(got) != 5 || got[4] != want {
+		t.Fatalf("owner:\n%s", strings.Join(got, "\n"))
+	}
+	// Under a day, and none left.
+	if s := (Briefing{RunningOut: []RunningOut{{Name: "Hair Growth Oil", Days: 0, Count: 1}, {Name: "Shea Butter", Days: 0, Count: 0}}}).stockLine(words{lang.EN}); s != "*Stock:* Hair Growth Oil runs out today · Shea Butter has run out" {
+		t.Errorf("today and out: %q", s)
+	}
+	// Exactly two: no "more".
+	if s := (Briefing{RunningOut: b.RunningOut[:2]}).stockLine(words{lang.EN}); strings.Contains(s, "more") {
+		t.Errorf("two: %q", s)
+	}
+	// Who gets it: one who manages stock, whatever else they may see; not
+	// a desk manager or a sales person without it, nor one who only reads
+	// the money.
+	for _, c := range []struct {
+		who  string
+		a    Audience
+		want bool
+	}{
+		{"owner", owner, true},
+		{"desk manager", manager, false},
+		{"desk manager with stock", Audience{Manage: true, Work: true, Stock: true}, true},
+		{"sales person", seller, false},
+		{"sales person with stock", Audience{Work: true, Stock: true, Me: bisi}, true},
+		{"money only", Audience{Money: true}, false},
+		{"money and stock", Audience{Money: true, Stock: true}, true},
+	} {
+		lines := b.Lines(lang.EN, c.a)
+		if has := slices.Contains(lines, want); has != c.want {
+			t.Errorf("%s: stock line %v, want %v: %q", c.who, has, c.want, lines)
+		}
+	}
+	// On a Monday, the same line, with no change.
+	week := b
+	week.Weekly, week.Before = true, &Profit{}
+	if lines := week.Lines(lang.EN, owner); !slices.Contains(lines, want) {
+		t.Errorf("weekly: %q", lines)
+	}
+	// Every language says it in its own words, with the names as they are.
+	for _, l := range []lang.Tag{lang.HA, lang.IG, lang.PCM, lang.YO} {
+		s := b.stockLine(words{l})
+		if s == "" || s == want || !strings.Contains(s, "Hair Growth Oil") || !strings.Contains(s, "Shea Butter") || !strings.Contains(s, "2") {
+			t.Errorf("%s: %q", l, s)
+		}
+	}
+	for l, w := range map[lang.Tag]string{
+		lang.YO:  "*Ọjà:* Hair Growth Oil yóò tán ní ọjọ́ 3 · Shea Butter yóò tán ní ọjọ́ 1 · àti 2 mìíràn",
+		lang.PCM: "*Stock:* Hair Growth Oil go finish for 3 days · Shea Butter go finish for 1 day · and 2 more",
+	} {
+		if s := b.stockLine(words{l}); s != w {
+			t.Errorf("%s: %q, want %q", l, s, w)
+		}
 	}
 }
 

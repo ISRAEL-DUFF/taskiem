@@ -198,7 +198,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
         profit: {
           from: new Date().toISOString(),
           to: new Date().toISOString(),
-          total: figures({ ...madeBy, adverts_kobo: 150000, made_kobo: -132500, times: deskTimes, average_kobo: 325000, discount_kobo: 130000 }),
+          total: figures({ ...madeBy, adverts_kobo: 150000, made_kobo: -132500, times: deskTimes, average_kobo: 325000, discount_kobo: 130000, repeat: { buyers: 1, of: 2, share: 0.5 } }),
           products: [
             { key: "1", name: "Smart Ear Cleaner", ...madeBy, units: 4, sales_kobo: 500000, delivery_kobo: 0, commission_kobo: 0, made_kobo: 100000, extra: { took: 1, of: 4, share: 0.25, added_kobo: 100000 } },
           ],
@@ -215,6 +215,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
               marketer: true,
               ...figures({ orders: 3, confirmed: 2, delivered: 1, sales_kobo: 650000, goods_kobo: 200000, delivery_kobo: 100000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: 167500 }),
               ads: { per_order_kobo: 50000, per_delivered_kobo: 150000, sales_per_naira_kobo: 433, made_per_naira_kobo: 112 },
+              repeat: { buyers: 1, of: 1, share: 1 },
             },
             { key: "", name: "", ...figures({ orders: 1, confirmed: 1, delivered: 1, goods_kobo: 200000, delivery_kobo: 100000, made_kobo: -300000 }) },
           ],
@@ -257,6 +258,9 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(speed).toContainText("First call25mthe middle of 4 orders, 8am to 8pm");
   await expect(speed).toContainText("Confirmed in40mthe middle of 3 orders, 8am to 8pm");
   await expect(speed).toContainText("Average order₦3,250Sales over 2 orders delivered");
+  // Repeat buyers (§10.4): in all, and by source.
+  await expect(page.getByTestId("profit-repeat")).toHaveText("Repeat buyers50%1 of 2 delivered, from a buyer who had one before");
+  await expect(page.getByTestId("profit-sources").first().getByTestId("profit-repeat-row")).toHaveText("Repeat buyers 100% (1 of 1 delivered)");
   await expect(page.getByTestId("profit-people").getByTestId("profit-times")).toHaveText("First call 25m · Confirmed in 40m (8am to 8pm)");
   await expect(page.getByTestId("profit-agents").getByTestId("profit-times")).toHaveText("Delivers in 55m from taking it (the middle of 2 deliveries)");
   await expect(page.getByTestId("profit-products").getByTestId("profit-extra")).toHaveText("Took the extra: 1 of 4 orders (25%), ₦1,000 more");
@@ -369,6 +373,76 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await count.getByRole("button", { name: "Record the count" }).click();
   await expect(holding).toContainText("18 packs with them · 2 lost");
   expect(sql(`SELECT count FROM stock_items WHERE id = '${stockItem}'`)).toBe("28");
+  // What was lost against them in the last 30 days (§10.4): the item has
+  // no cost price, so no value. And how long what they hold lasts at
+  // their pace (stood in: the test server delivers nothing).
+  await expect(page.getByTestId("agent-lost")).toHaveText("Stock lost in the last 30 days: 2 · 2 missing at counts");
+  await expect(page.getByTestId("agent-days-left")).toHaveCount(0);
+  await page.route("**/v1/desk/agents", async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...real,
+        agents: real.agents.map((a: { id: string }) =>
+          a.id === riderId
+            ? { ...a, days_left: [{ rider_id: riderId, stock_item_id: stockItem, item: "Smart Ear Cleaner", unit: "pack", count: 18, delivered: 63, days: 4, low: true }], lost: { on_way: 1, at_counts: 2, units: 3, value_kobo: 450000 } }
+            : a,
+        ),
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.getByTestId("agent-days-left")).toHaveText("4 days left at their pace");
+  await expect(page.getByTestId("agent-days-left")).toHaveClass(/agent-cash-late/);
+  await expect(page.getByTestId("agent-lost")).toHaveText("Stock lost in the last 30 days: 3 (₦4,500 at cost) · 1 on the way, 2 missing at counts");
+  await check(page, "a rider's days of stock left and stock lost");
+  await page.unroute("**/v1/desk/agents");
+  await page.reload();
+
+  // The Stock page (§10.4): how long each item lasts at the pace it is
+  // delivered, and under how many days the owner is told, changed here.
+  await page.goto("/storefront/stock");
+  const lasts = page.locator("section", { has: page.getByRole("heading", { name: "How long it lasts" }) });
+  await expect(lasts.getByTestId("days-left-none")).toHaveText("Nothing you count was delivered in the last 14 days, so there is no pace to tell by yet.");
+  await expect(lasts.getByTestId("stock-low-days")).toHaveText("You are told when something has fewer than 5 days of stock left.");
+  await lasts.getByRole("button", { name: "Change when you are told" }).click();
+  const told = page.getByRole("dialog", { name: "When to tell you stock is running out" });
+  await told.getByLabel("Days of stock left").fill("0");
+  await expect(told.getByText("Enter a whole number of days, 1 to 60.")).toBeVisible();
+  await expect(told.getByRole("button", { name: "Save" })).toBeDisabled();
+  await told.getByLabel("Days of stock left").fill("7");
+  await check(page, "the days of stock left you are told under");
+  await told.getByRole("button", { name: "Save" }).click();
+  await expect(lasts.getByTestId("stock-low-days")).toHaveText("You are told when something has fewer than 7 days of stock left.");
+  expect(sql(`SELECT low_days FROM stock_settings WHERE tenant_id = '${tenant}'`)).toBe("7");
+  // With a pace (stood in): the soonest out first, warned under 7.
+  await page.route("**/v1/stock/days-left", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({
+      json: {
+        low_days: 7,
+        window_days: 14,
+        from: new Date().toISOString(),
+        to: new Date().toISOString(),
+        items: [
+          { stock_item_id: stockItem, item: "Smart Ear Cleaner", unit: "pack", count: 28, delivered: 98, days: 4, low: true },
+          { stock_item_id: "00000000-0000-4000-8000-000000000002", item: "Hair Growth Oil", unit: "bottle", count: 60, delivered: 28, days: 30 },
+          { stock_item_id: "00000000-0000-4000-8000-000000000003", item: "Shea Butter", count: 12, delivered: 0 },
+        ],
+      },
+    });
+  });
+  await page.reload();
+  const daysRows = lasts.getByTestId("days-left-item");
+  await expect(daysRows).toHaveCount(2);
+  await expect(daysRows.first()).toContainText("Smart Ear Cleaner");
+  await expect(daysRows.first()).toContainText("4 days left");
+  await expect(daysRows.first()).toContainText("28 packs now · 98 delivered in the last 14 days");
+  await expect(daysRows.nth(1)).toContainText("30 days left");
+  await expect(lasts.getByText("1 more was not delivered in the last 14 days.")).toBeVisible();
+  await check(page, "how long stock lasts");
+  await page.unroute("**/v1/stock/days-left");
+  await page.goto("/desk/agents");
   await check(page, "a rider who holds stock");
 
   // Their money: the statement, the setting to keep their fee from the

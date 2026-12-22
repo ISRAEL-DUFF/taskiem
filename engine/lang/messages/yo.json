@@ -12069,6 +12069,26 @@
     "brief.confirmed_rate_change": {
       "text": "{n} ti fìdí múlẹ̀ ({rate}%, {change})",
       "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Ọjà:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} yóò tán ní {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} yóò tán lónìí",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} ti tán",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "àti {n} mìíràn",
+      "reviewed": false
     }
   }
 }

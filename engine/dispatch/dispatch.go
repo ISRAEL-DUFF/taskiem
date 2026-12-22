@@ -1373,6 +1373,12 @@ func (d *Dispatch) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 			if !shopOn {
 				return nil
 			}
+			return d.lowStock(ctx, tx, tenant)
+		},
+		func(tx pgx.Tx) error {
+			if !shopOn {
+				return nil
+			}
 			return d.lowRatings(ctx, tx, tenant, s)
 		},
 	} {
