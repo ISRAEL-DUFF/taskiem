@@ -584,50 +584,82 @@ func (s *Server) userActive(ctx context.Context, tenant, user uuid.UUID) bool {
 // loadRoles fills a user principal's roles and permissions.
 func (s *Server) loadRoles(ctx context.Context, p *Principal) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT m.role, r.permissions FROM memberships m
-			LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.name = m.role
-			WHERE m.tenant_id = $1 AND m.user_id = $2 ORDER BY m.role`, p.TenantID, p.UserID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var role string
-			var custom []string
-			if err := rows.Scan(&role, &custom); err != nil {
-				return err
-			}
-			p.Roles = append(p.Roles, role)
-			perms, builtin := rolePermissions[role]
-			// A business's own role wins over a built-in one of the same
-			// name made after it (cashier, shift_manager came in chat tools
-			// phase 5): nobody's permissions change underneath them.
-			if !builtin || custom != nil {
-				perms = custom // a custom role, or none for a business role
-			}
-			for _, perm := range perms {
-				p.Permissions[perm] = true
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		rows.Close()
-		if len(p.Roles) == 0 || p.UserID == uuid.Nil {
-			return nil
-		}
-		// The owner's switch (second_way.go): past its grace, a member
-		// with no passkey or authenticator loses the affected powers.
-		w, err := s.secondWayTx(ctx, tx, p.TenantID, p.UserID, p.Permissions, len(p.businessRoles()) > 0)
-		if err != nil {
-			return err
-		}
-		if p.AuthMethod == "sso" {
-			w.Has, w.Held = true, false // the identity provider vouches
-		}
-		p.holdSecondWay(w)
-		return nil
+		return s.loadRolesTx(ctx, tx, p)
 	})
+}
+
+// loadRolesTx is loadRoles in tx, which has the principal's business in
+// scope.
+func (s *Server) loadRolesTx(ctx context.Context, tx pgx.Tx, p *Principal) error {
+	rows, err := tx.Query(ctx, `SELECT m.role, r.permissions FROM memberships m
+		LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.name = m.role
+		WHERE m.tenant_id = $1 AND m.user_id = $2 ORDER BY m.role`, p.TenantID, p.UserID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var role string
+		var custom []string
+		if err := rows.Scan(&role, &custom); err != nil {
+			return err
+		}
+		p.Roles = append(p.Roles, role)
+		perms, builtin := rolePermissions[role]
+		// A business's own role wins over a built-in one of the same
+		// name made after it (cashier, shift_manager came in chat tools
+		// phase 5): nobody's permissions change underneath them.
+		if !builtin || custom != nil {
+			perms = custom // a custom role, or none for a business role
+		}
+		for _, perm := range perms {
+			p.Permissions[perm] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	if len(p.Roles) == 0 || p.UserID == uuid.Nil {
+		return nil
+	}
+	// The owner's switch (second_way.go): past its grace, a member
+	// with no passkey or authenticator loses the affected powers.
+	w, err := s.secondWayTx(ctx, tx, p.TenantID, p.UserID, p.Permissions, len(p.businessRoles()) > 0)
+	if err != nil {
+		return err
+	}
+	if p.AuthMethod == "sso" {
+		w.Has, w.Held = true, false // the identity provider vouches
+	}
+	p.holdSecondWay(w)
+	return nil
+}
+
+// memberCanTx reports whether user, a member of tenant (in scope in tx),
+// holds perm now: their account is enabled, a role of theirs gives it,
+// and the owner's switch does not hold it back (second_way.go). It is
+// asked of someone who is not the one signed in; sso is whether they
+// acted in a session single sign-on vouched for.
+func (s *Server) memberCanTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, perm string, sso bool) (bool, error) {
+	var status string
+	if err := tx.QueryRow(ctx, `SELECT status FROM users WHERE id = $1`, user).Scan(&status); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if status != "active" {
+		return false, nil
+	}
+	p := Principal{TenantID: tenant, UserID: user, Permissions: map[string]bool{}}
+	if sso {
+		p.AuthMethod = "sso"
+	}
+	if err := s.loadRolesTx(ctx, tx, &p); err != nil {
+		return false, err
+	}
+	return p.Can(perm), nil
 }
 
 func (s *Server) need(perm string) func(http.Handler) http.Handler {

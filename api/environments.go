@@ -308,6 +308,91 @@ func (s *Server) putEnvironment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": name, "promotion_from": req.PromotionFrom})
 }
 
+// promotionAskLife is how long a first person's promotion of a version
+// of unknown maker counts.
+const promotionAskLife = "7 days"
+
+// promotionAsk is a first person's promotion, kept for a second person.
+type promotionAsk struct {
+	Version     int       `json:"version"`
+	Environment string    `json:"environment"`
+	AskedBy     uuid.UUID `json:"asked_by"`
+	AskedAt     time.Time `json:"asked_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	sso         bool
+}
+
+// promotionAsksTx are the asks to promote wf that count now: made within
+// promotionAskLife, by someone who could still promote today. An ask
+// does not outlive its asker's role, a disabled account, or powers the
+// owner's switch holds back.
+func (s *Server) promotionAsksTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID) ([]promotionAsk, error) {
+	rows, err := tx.Query(ctx, `SELECT version, environment, asked_by, asked_at, asked_at + $2::interval, sso FROM promotion_asks
+		WHERE workflow_id = $1 AND asked_at > now() - $2::interval ORDER BY asked_at, asked_by`, wf, promotionAskLife)
+	if err != nil {
+		return nil, err
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (promotionAsk, error) {
+		var a promotionAsk
+		err := row.Scan(&a.Version, &a.Environment, &a.AskedBy, &a.AskedAt, &a.ExpiresAt, &a.sso)
+		return a, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0]
+	for _, a := range all {
+		can, err := s.memberCanTx(ctx, tx, tenant, a.AskedBy, PermWorkflowPublish, a.sso)
+		if err != nil {
+			return nil, err
+		}
+		if can {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// withdrawPromotion takes back the caller's own ask to promote a workflow
+// into an environment.
+func (s *Server) withdrawPromotion(w http.ResponseWriter, r *http.Request) {
+	wf, err := uuid.Parse(chi.URLParam(r, "wf"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	env := chi.URLParam(r, "env")
+	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	err = s.tx(r, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `DELETE FROM promotion_asks WHERE workflow_id = $1 AND environment = $2 AND asked_by = $3 RETURNING version`, wf, env, p.UserID)
+		if err != nil {
+			return err
+		}
+		versions, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			return err
+		}
+		if len(versions) == 0 {
+			return pgx.ErrNoRows
+		}
+		for _, v := range versions {
+			if err := auditTx(r, tx, "workflow.promote.withdraw", fmt.Sprintf("%s/%d", wf, v), map[string]any{"to": env}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // promote copies the version running in one environment into the
 // environment gated on it. With four-eyes publishing, the person promoting
 // is neither the version's author nor whoever deployed it to the source,
@@ -411,14 +496,17 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if unknown {
-				var other bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM promotion_asks WHERE workflow_id = $1 AND version = $2 AND environment = $3 AND asked_by <> $4)`,
-					wf, v, req.To, p.UserID).Scan(&other); err != nil {
+				asks, err := s.promotionAsksTx(ctx, tx, p.TenantID, wf)
+				if err != nil {
 					return err
 				}
+				me := p.UserID
+				other := slices.ContainsFunc(asks, func(a promotionAsk) bool { return a.Version == v && a.Environment == req.To && a.AskedBy != me })
 				if !other {
-					tag, err := tx.Exec(ctx, `INSERT INTO promotion_asks (tenant_id, workflow_id, version, environment, asked_by) VALUES ($1, $2, $3, $4, $5)
-						ON CONFLICT DO NOTHING`, p.TenantID, wf, v, req.To, p.UserID)
+					// Asking again after an ask lapsed starts it anew.
+					tag, err := tx.Exec(ctx, `INSERT INTO promotion_asks (tenant_id, workflow_id, version, environment, asked_by, sso) VALUES ($1, $2, $3, $4, $5, $6)
+						ON CONFLICT (workflow_id, version, environment, asked_by) DO UPDATE SET asked_at = now(), sso = EXCLUDED.sso
+						WHERE promotion_asks.asked_at <= now() - $7::interval`, p.TenantID, wf, v, req.To, p.UserID, p.AuthMethod == "sso", promotionAskLife)
 					if err != nil {
 						return err
 					}
@@ -445,6 +533,11 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 		}
 		by := p.Actor()
 		if err := s.deployTx(ctx, tx, p.TenantID, wf, req.To, v, d, &by, req.From); err != nil {
+			return err
+		}
+		// What was asked of this environment is answered: an ask does not
+		// wait for the next time the version comes round.
+		if _, err := tx.Exec(ctx, `DELETE FROM promotion_asks WHERE workflow_id = $1 AND environment = $2`, wf, req.To); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "workflow.promote", fmt.Sprintf("%s/%d", wf, v), map[string]any{"from": req.From, "to": req.To})

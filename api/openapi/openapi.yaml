@@ -51473,7 +51473,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: The key is limited to another environment, or four-eyes publishing needs another person. The other person wrote neither the version nor any version after the one `to` runs. A version whose maker Taskiem cannot tell (it, or one of those versions, came from Git under an email that is no member's) takes two different people. The first person's promotion is kept and answered 403; the second person's deploys.
+          description: The key is limited to another environment, or four-eyes publishing needs another person. The other person wrote neither the version nor any version after the one `to` runs. A version whose maker Taskiem cannot tell (it, or one of those versions, came from Git under an email that is no member's) takes two different people. The first person's promotion is kept and answered 403; the second person's deploys. A kept promotion counts for seven days and while whoever asked can still promote; they take it back with `DELETE /v1/workflows/{wf}/promote/{env}`.
           content:
             application/json:
               schema:
@@ -51492,6 +51492,44 @@ paths:
                 $ref: '#/components/schemas/Error'
         '422':
           description: The definition no longer passes the checks, with `problems`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/workflows/{wf}/promote/{env}:
+    delete:
+      operationId: withdrawPromotion
+      tags:
+      - Environments
+      summary: Take back your promotion that waits for a second person
+      description: A version whose maker Taskiem cannot tell takes two different people to promote, and the first person's promotion is kept (`promotion_asks` on the workflow). This removes the caller's own, for every version of the workflow waiting to go to the environment. A kept promotion also stops counting by itself after seven days, when the version deploys, or when whoever asked can no longer promote.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: workflow.publish
+      parameters:
+      - name: wf
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Workflow id
+      - name: env
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The environment the promotion was into, e.g. `prod`
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '404':
+          description: No such workflow, or the caller has no promotion waiting there. An API key has none of its own.
           content:
             application/json:
               schema:
@@ -55929,6 +55967,35 @@ components:
           - 'null'
           items:
             $ref: '#/components/schemas/Deployment'
+        promotion_asks:
+          type: array
+          description: Promotions of a version whose maker Taskiem cannot tell that wait for a second person, oldest first. Only those that still count are listed, which are those asked within seven days by someone who can still promote.
+          items:
+            type: object
+            required:
+            - version
+            - environment
+            - asked_by
+            - asked_at
+            - expires_at
+            properties:
+              version:
+                type: integer
+              environment:
+                type: string
+                description: The environment the version would go to.
+              asked_by:
+                type: string
+                format: uuid
+                description: The member who promoted first.
+              asked_at:
+                type: string
+                format: date-time
+              expires_at:
+                type: string
+                format: date-time
+                description: When it stops counting, unless a second person promotes first.
+            additionalProperties: false
         upgrade:
           type: object
           description: The workflow was made from a template that another now replaces (Run payroll replaces the Paystack-only salary template); set up the new one to upgrade.

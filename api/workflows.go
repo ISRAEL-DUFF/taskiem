@@ -616,7 +616,8 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	var sum workflowSummary
 	var versions []versionInfo
 	var deployments []deployment
-	var from string // the template its first version was made from
+	var asks []promotionAsk // promotions waiting for a second person
+	var from string         // the template its first version was made from
 	var updates []runtime.TemplateUpdate
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
@@ -645,6 +646,9 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if asks, err = s.promotionAsksTx(ctx, tx, principalFrom(ctx).TenantID, wf); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(ctx, `SELECT template_id FROM workflow_versions WHERE workflow_id = $1 AND template_id IS NOT NULL ORDER BY version LIMIT 1`, wf).Scan(&from); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -665,6 +669,9 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"workflow": sum, "versions": versions, "deployments": deployments}
 	if len(updates) > 0 {
 		out["template_updates"] = updates
+	}
+	if len(asks) > 0 {
+		out["promotion_asks"] = asks
 	}
 	// Made from a template another now replaces: offer the new one.
 	if t, ok := templates.Default().Get(from); ok && t.SupersededBy != "" {

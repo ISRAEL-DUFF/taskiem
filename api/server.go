@@ -704,6 +704,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowEdit)).Post("/workflows/{wf}/webhook-listens", s.startWebhookListen)
 			r.With(s.need(PermWorkflowEdit)).Get("/workflows/{wf}/webhook-listens/{listen}", s.webhookListen)
 			r.With(s.need(PermWorkflowPublish), s.tenantCode).Post("/workflows/{wf}/promote", s.promote)
+			r.With(s.need(PermWorkflowPublish)).Delete("/workflows/{wf}/promote/{env}", s.withdrawPromotion)
 			r.With(s.need(PermWorkflowPublish)).Delete("/workflows/{wf}/deployments/{env}", s.undeploy)
 			r.With(s.need(PermWorkflowRead)).Get("/environments", s.listEnvironments)
 			r.With(s.need(PermAlertManage)).Get("/alerts", s.listAlerts)
