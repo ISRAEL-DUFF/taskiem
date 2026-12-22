@@ -249,6 +249,26 @@ A rate whose count to divide by is nothing is not shown (never 0%). The advert f
 
 The server works them out with the figures it already has (`engine/desk/profit.go`, one reading of the orders) and sends the counts with each rate, so a page can say "36 of 50".
 
+### 10.2 How fast, and the cash with riders
+
+More figures from what is already recorded. None asks anything new of anyone.
+
+| Figure | What it is | Counts by | Where it shows |
+| --- | --- | --- | --- |
+| First call | The middle (median) time from an order coming to its holder first opening it or answering it: opening it, pressing a button of its card, Not reached, Not now, or an answer. An answer of the desk's own (lapsed, nobody answered) is no one's call. Counted only in the desk's working hours, 08:00 to 20:00 Lagos, every day of the week: an order that came at 19:50 and was opened at 08:10 waited 20 minutes. | The orders that came in the period, by the day they came, under the person who holds them | Profit (in total, by sales person); a line on the Desk for a manager, beside the confirmation rate |
+| Time to confirm | The middle time from an order coming to its being answered Confirmed, in the same working hours | The orders that came in the period and are confirmed | Profit (in total, by sales person) |
+| A rider's delivery time | The middle time from the rider accepting a delivery to delivering it, by the clock (riders work at any hour) | The deliveries made in the period, by the day of delivery | Agents (each rider, last 30 days); Profit (by rider) |
+| Average order | Sales ÷ the orders delivered | The orders delivered in the period, as the money is | Profit (in total and on each row; a product's is its sales over its orders delivered) |
+| The extra taken | Of the orders that came for a product, how many also took the form's extra (§9.1), and what the extras came to on them | The orders that came in the period | Profit (by product), only where some took it |
+| Discount codes | For each code: the orders that used it, what it took off them, and their delivery rate (delivered of confirmed, as §10.1) | The orders that came in the period | Profit (by code); the Desk's codes, last 30 days |
+| Cash with riders, by age | What each rider collected at the door and has not sent back, split under a day, 1 to 3 days, over 3 days, by when they took it (the delivery). What is sent back pays the oldest first. | Now | Agents |
+| Cash back today | Cash riders handed in and their transfers counted today (the Lagos day); not what was set against their pay | Today | Agents |
+| Cash held too long | The owner is told, in the app and in their chat (as other rider alerts, `dispatch.late_cash`), when a rider's oldest cash has been with them longer than the business's limit: 2 days until it is changed on Agents (1 to 30 days, by those who manage the desk). Once each time a rider passes it: a rider who comes back under it (sends it, or the limit is raised) is told of again only on passing it anew. | The riders' sweep | Notice and chat; the limit on Agents |
+
+A time with nothing to measure is not shown (never 0m). Times read "25m", "1h 20m", "1d 3h". The money among them (average order, what the extra and a code came to, the cash) is of what buyers paid, as Sales is, so a desk manager sees it without `invoice.read`; a sales person sees none of it, and their own figures (`/desk/profit/mine`) do not change.
+
+The server works them out in the same reading of the orders as §10.1 (`engine/desk/profit.go`, `engine/desk/hours.go`), and the cash in `engine/dispatch/cash.go` (`CashTx`), so the morning's summary can use the same functions.
+
 ## 11. Where the buyer came from
 
 - **A link with a word.** A form's address may carry `?src=<word>` ("facebook-dec", "tunde"). The word is kept on the order, and on a form left half-filled. The business names its sources and makes a link for each on the form's page, with a code and a QR.
