@@ -1085,8 +1085,9 @@ func (s *Server) acceptRepair(w http.ResponseWriter, r *http.Request) {
 }
 
 // acceptPatch saves the patch as a draft version (created by the repair
-// system; the person accepting is recorded on the proposal and asks to
-// publish it), stores its tests, and publishes it through the normal path.
+// system, with the person accepting as its maker: they are recorded on
+// the proposal too, and ask to publish it), stores its tests, and
+// publishes it through the normal path.
 func (s *Server) acceptPatch(r *http.Request, v repairView) ([]problem, error) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
@@ -1117,7 +1118,16 @@ func (s *Server) acceptPatch(r *http.Request, v repairView) ([]problem, error) {
 		if doc, err = s.rebaseRepair(ctx, tx, p.TenantID, v, doc); err != nil {
 			return err
 		}
-		if err := insertVersionTx(ctx, tx, p.TenantID, v.WorkflowID, version, doc, nil, repairCreatedBy, ""); err != nil {
+		// The repair system wrote it, and the person accepting chose to
+		// put it in: they are one of its makers, so for four-eyes they are
+		// no second person for it (versionAuthors), now or after a later
+		// edit by someone else. With no person behind the caller, who
+		// made it is not known, and no one person alone promotes it.
+		var makers []uuid.UUID
+		if h := p.Human(); h != uuid.Nil {
+			makers = []uuid.UUID{h}
+		}
+		if err := insertMadeVersionTx(ctx, tx, p.TenantID, v.WorkflowID, version, doc, nil, repairCreatedBy, "", makers, len(makers) == 0); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE workflow_versions SET repair_id = $3 WHERE workflow_id = $1 AND version = $2`, v.WorkflowID, version, v.ID); err != nil {

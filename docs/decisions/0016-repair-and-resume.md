@@ -37,3 +37,9 @@ The engine pins a run to its version (`runs.version`); `decide()` replays the ru
 - A run already resumed cannot be resumed again; its fork, if it failed, is the run to resume.
 - Regression tests accumulate per workflow (`workflow_tests`) as repairs are accepted, so later repairs cannot quietly break earlier fixes. Git-led workflows refuse the accept (their changes go through the repository), as manual edits do.
 - A model-free deployment queues jobs that nobody works; they are tiny and skipped as soon as a provider is configured and the loop runs.
+
+## Amendment, 2026-12-22: whoever accepts a repair is one of its makers
+
+Point 5 has the accepted patch created by the repair system, which is nobody for four-eyes. The person who accepts it chose to put it in. With four-eyes on publishing the publish request already names them. Where prod takes versions by promotion, they could accept a repair, let a colleague save it again with a word more, and promote the result themselves.
+
+The version made from an accepted patch records the person who accepted it among its makers (`workflow_versions.makers`), as a version from Git records the members behind its commits. For four-eyes they are one of its authors, now and after a later edit by someone else; for an approval policy that forbids self-approval they are one of the version's makers. With no person behind the caller the maker is marked unknown, and no one person alone promotes the version. Accepting still needs `workflow.publish` as well as `run.resolve`.
