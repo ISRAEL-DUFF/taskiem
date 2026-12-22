@@ -11937,6 +11937,142 @@
     "wa.debt.from_saved": {
       "text": "tí ẹ fi pamọ́",
       "reviewed": false
+    },
+    "brief.yesterday": {
+      "text": "*Àná:* {figures}",
+      "reviewed": false
+    },
+    "brief.last_week": {
+      "text": "*Ọ̀sẹ̀ tó kọjá:* {figures}",
+      "reviewed": false
+    },
+    "brief.orders": {
+      "text": "ọ̀já {n} wọlé",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "ọ̀já 1 wọlé",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "{n} ti fìdí múlẹ̀",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "{n} ti fìdí múlẹ̀ ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "{n} ti dé ọ̀dọ̀ oníbàárà",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "{amount} tí wọ́n san",
+      "reviewed": false
+    },
+    "brief.made": {
+      "text": "èrè {amount}",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "ó jẹ́ {value} tẹ́lẹ̀",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Ìpolówó:* {figures}",
+      "reviewed": false
+    },
+    "brief.spent": {
+      "text": "a ná {amount}",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} fún ọ̀já kọ̀ọ̀kan tó dé",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} pàdánù {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Tábìlì ọ̀já:* {figures}",
+      "reviewed": false
+    },
+    "brief.to_call": {
+      "text": "{n} ṣì ń dúró de ìpè",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "ìpè àkọ́kọ́ tó lọ́ra jù: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Àwọn olùgbé-ẹrù:* {figures}",
+      "reviewed": false
+    },
+    "brief.cash_out": {
+      "text": "owó {amount} ṣì wà lọ́wọ́ wọn",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} ti di {amount} mú fún {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "ọjọ́ {n}",
+      "reviewed": false
+    },
+    "brief.days_one": {
+      "text": "ọjọ́ 1",
+      "reviewed": false
+    },
+    "brief.people": {
+      "text": "*Àwọn olùtajà:* {figures}",
+      "reviewed": false
+    },
+    "brief.person_best": {
+      "text": "ẹni tó dára jù ni {name}, {rate}% nínú ọ̀já {n} ló dé",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "ẹni tó kéré jù ni {name}, {rate}% nínú {n} ló dé",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Ibi tí àwọn oníbàárà ti wá:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "èyí tó dára jù ni {name}, èrè {amount} fún ₦1 ìpolówó kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "èyí tó burú jù ni {name}, {amount} fún ₦1 kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Àná, tìrẹ:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Ọ̀sẹ̀ tó kọjá, tìrẹ:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "ọ̀já {n} tí wọ́n fún ọ",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "ọ̀já 1 tí wọ́n fún ọ",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "kọmíṣọ̀n {amount}",
+      "reviewed": false
+    },
+    "brief.link": {
+      "text": "Tábìlì rẹ: {link}",
+      "reviewed": false
     }
   }
 }

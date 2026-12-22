@@ -12187,6 +12187,153 @@
       "text": "saved",
       "reviewed": false,
       "same": true
+    },
+    "brief.yesterday": {
+      "text": "*Yesterday:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.last_week": {
+      "text": "*Last week:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.orders": {
+      "text": "{n} order enter",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "1 order enter",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "{n} don confirm",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "{n} don confirm ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "{n} don deliver",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "{amount} sales",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.made": {
+      "text": "{amount} gain",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "before na {value}",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Adverts:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.spent": {
+      "text": "{amount} we spend",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} for each order wey we deliver",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} lose {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Desk:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.to_call": {
+      "text": "{n} still dey wait for call",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "first call wey slow pass: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Riders:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.cash_out": {
+      "text": "{amount} cash still dey with riders",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} don hold {amount} for {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "{n} days",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.days_one": {
+      "text": "1 day",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.people": {
+      "text": "*Sales people:* {figures}",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.person_best": {
+      "text": "di best na {name}, {rate}% of {n} order reach",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "di lowest na {name}, {rate}% of {n} reach",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Where buyers come from:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "di best na {name}, {amount} gain for each ₦1 of adverts",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "di worst na {name}, {amount} for each ₦1",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Yesterday, your own:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Last week, your own:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "{n} order dem give you",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "1 order dem give you",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "{amount} commission",
+      "reviewed": false,
+      "same": true
+    },
+    "brief.link": {
+      "text": "Your desk: {link}",
+      "reviewed": false,
+      "same": true
     }
   }
 }

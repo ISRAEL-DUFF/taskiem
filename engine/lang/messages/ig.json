@@ -11936,6 +11936,142 @@
     "wa.debt.from_saved": {
       "text": "echekwara",
       "reviewed": false
+    },
+    "brief.yesterday": {
+      "text": "*Ụnyaahụ:* {figures}",
+      "reviewed": false
+    },
+    "brief.last_week": {
+      "text": "*Izu gara aga:* {figures}",
+      "reviewed": false
+    },
+    "brief.orders": {
+      "text": "ordà {n} batara",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "ordà 1 batara",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "e kwadoro {n}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "e kwadoro {n} ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "e bugara {n}",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "ahịa {amount}",
+      "reviewed": false
+    },
+    "brief.made": {
+      "text": "uru {amount}",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "na mbụ ọ bụ {value}",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Mgbasa ozi:* {figures}",
+      "reviewed": false
+    },
+    "brief.spent": {
+      "text": "e mefuru {amount}",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} maka ordà ọ bụla e bugara",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} tufuru {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Tebụl ordà:* {figures}",
+      "reviewed": false
+    },
+    "brief.to_call": {
+      "text": "{n} ka na-eche oku",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "oku mbụ kacha nwayọọ: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Ndị na-ebu ngwongwo:* {figures}",
+      "reviewed": false
+    },
+    "brief.cash_out": {
+      "text": "ego {amount} dị n'aka ha",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} ji {amount} kemgbe {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "ụbọchị {n}",
+      "reviewed": false
+    },
+    "brief.days_one": {
+      "text": "ụbọchị 1",
+      "reviewed": false
+    },
+    "brief.people": {
+      "text": "*Ndị na-ere ahịa:* {figures}",
+      "reviewed": false
+    },
+    "brief.person_best": {
+      "text": "onye kacha mma bụ {name}, {rate}% n'ime ordà {n} rutere",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "onye kacha ala bụ {name}, {rate}% n'ime {n} rutere",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Ebe ndị na-azụ si bịa:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "nke kacha mma bụ {name}, uru {amount} maka ₦1 ọ bụla nke mgbasa ozi",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "nke kacha njọ bụ {name}, {amount} maka ₦1 ọ bụla",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Ụnyaahụ, nke gị:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Izu gara aga, nke gị:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "ordà {n} e nyere gị",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "ordà 1 e nyere gị",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "kọmịshọn {amount}",
+      "reviewed": false
+    },
+    "brief.link": {
+      "text": "Tebụl gị: {link}",
+      "reviewed": false
     }
   }
 }
