@@ -82,7 +82,7 @@ describe("how the desk is doing", () => {
       { name: "Confirmed", value: "72%", of: "36 of 50 answered" },
       { name: "Delivered", value: "86%", of: "31 of 36 confirmed" },
       { name: "Delivered of all", value: "57%", of: "31 of 54 that came" },
-      { name: "Refused at the door", value: "8%", of: "3 of 37 sent out" },
+      { name: "Refused", value: "8%", of: "3 of 37 sent out" },
     ]);
     // Nothing sent out yet: no rate, never 0%.
     const none = rateTiles(f({ orders: 2, came: { ...came, answered: 0, confirmed: 0, delivered: 0, sent_out: 0, refused: 0 }, rates: { success: 0 } }));
@@ -117,10 +117,12 @@ describe("how the desk is doing", () => {
   });
   it("says what adverts brought, only where something was spent", () => {
     expect(adLines(f({ ads: { per_order_kobo: 375000, per_delivered_kobo: 500000, sales_per_naira_kobo: 400, made_per_naira_kobo: 60 } }))).toEqual([
-      "Adverts cost ₦3,750 an order · ₦5,000 a delivered order",
-      "Each ₦1 on adverts brought ₦4 of sales and made ₦0.60",
+      "Adverts: ₦3,750 an order · ₦5,000 a delivered order",
+      "Each ₦1 of adverts: ₦4 of sales, ₦0.60 made",
     ]);
-    expect(adLines(f({ ads: { sales_per_naira_kobo: 0, made_per_naira_kobo: -100 } }))).toEqual(["Each ₦1 on adverts brought ₦0 of sales and lost ₦1"]);
+    // An order's cost to the naira.
+    expect(adLines(f({ ads: { per_order_kobo: 315413, sales_per_naira_kobo: 392, made_per_naira_kobo: 129 } }))[0]).toBe("Adverts: ₦3,154 an order");
+    expect(adLines(f({ ads: { sales_per_naira_kobo: 0, made_per_naira_kobo: -100 } }))).toEqual(["Each ₦1 of adverts: ₦0 of sales, ₦1 lost"]);
     expect(adLines(f())).toEqual([]);
   });
   it("says the desk's confirmation line", () => {

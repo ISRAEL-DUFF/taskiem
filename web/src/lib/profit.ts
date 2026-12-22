@@ -160,7 +160,7 @@ export function rateTiles(f: ProfitFigures): { name: string; value: string; of: 
     { name: "Confirmed", value: pct(r.confirmation), of: of(c.confirmed, c.answered, "answered") },
     { name: "Delivered", value: pct(r.delivery), of: of(c.delivered, c.confirmed, "confirmed") },
     { name: "Delivered of all", value: pct(r.success), of: of(c.delivered, f.orders, "that came") },
-    { name: "Refused at the door", value: pct(r.refusal), of: of(c.refused, c.sent_out, "sent out") },
+    { name: "Refused", value: pct(r.refusal), of: of(c.refused, c.sent_out, "sent out") },
   ];
 }
 
@@ -206,12 +206,14 @@ export function topFailWords(r: ProfitRow): string {
 export function adLines(f: ProfitFigures): string[] {
   const a = f.ads;
   if (!a) return [];
+  // What an order cost, to the naira: the kobo of it says nothing.
+  const whole = (kobo: number) => nairaShort(Math.round(kobo / 100) * 100);
   const cost: string[] = [];
-  if (a.per_order_kobo !== undefined) cost.push(`${nairaShort(a.per_order_kobo)} an order`);
-  if (a.per_delivered_kobo !== undefined) cost.push(`${nairaShort(a.per_delivered_kobo)} a delivered order`);
-  const lines = cost.length > 0 ? [`Adverts cost ${cost.join(" · ")}`] : [];
-  const made = a.made_per_naira_kobo < 0 ? `lost ${nairaShort(-a.made_per_naira_kobo)}` : `made ${nairaShort(a.made_per_naira_kobo)}`;
-  lines.push(`Each ₦1 on adverts brought ${nairaShort(a.sales_per_naira_kobo)} of sales and ${made}`);
+  if (a.per_order_kobo !== undefined) cost.push(`${whole(a.per_order_kobo)} an order`);
+  if (a.per_delivered_kobo !== undefined) cost.push(`${whole(a.per_delivered_kobo)} a delivered order`);
+  const lines = cost.length > 0 ? [`Adverts: ${cost.join(" · ")}`] : [];
+  const made = a.made_per_naira_kobo < 0 ? `${nairaShort(-a.made_per_naira_kobo)} lost` : `${nairaShort(a.made_per_naira_kobo)} made`;
+  lines.push(`Each ₦1 of adverts: ${nairaShort(a.sales_per_naira_kobo)} of sales, ${made}`);
   return lines;
 }
 

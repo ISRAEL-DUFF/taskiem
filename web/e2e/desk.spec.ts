@@ -226,7 +226,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(tiles).toContainText("Confirmed75%3 of 4 answered");
   await expect(tiles).toContainText("Delivered67%2 of 3 confirmed");
   await expect(tiles).toContainText("Delivered of all50%2 of 4 that came");
-  await expect(tiles).toContainText("Refused at the door33%1 of 3 sent out");
+  await expect(tiles).toContainText("Refused33%1 of 3 sent out");
   await expect(page.getByTestId("profit-cancelled")).toContainText("Changed their mind");
   await expect(page.getByTestId("profit-cancelled")).toContainText("100%");
   await expect(page.getByTestId("profit-failed")).toContainText("The buyer refused the goods");
@@ -234,8 +234,8 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(page.getByTestId("profit-agents")).toContainText("67% delivered · 33% refused");
   await expect(page.getByTestId("profit-agents")).toContainText("Most often not delivered: the buyer refused the goods (1 of 1)");
   await expect(page.getByTestId("profit-sources").first()).toContainText("A marketer");
-  await expect(page.getByTestId("profit-ads").first()).toHaveText("Adverts cost ₦500 an order · ₦1,500 a delivered order");
-  await expect(page.getByTestId("profit-ads").nth(1)).toHaveText("Each ₦1 on adverts brought ₦4.33 of sales and made ₦1.12");
+  await expect(page.getByTestId("profit-ads").first()).toHaveText("Adverts: ₦500 an order · ₦1,500 a delivered order");
+  await expect(page.getByTestId("profit-ads").nth(1)).toHaveText("Each ₦1 of adverts: ₦4.33 of sales, ₦1.12 made");
   await expect(page.getByTestId("profit-total")).toContainText("Lost");
   await expect(page.getByTestId("profit-total")).toContainText("₦1,325");
   await expect(page.getByTestId("profit-products")).toContainText("4 sold · Sales ₦5,000 · Goods ₦4,000");
