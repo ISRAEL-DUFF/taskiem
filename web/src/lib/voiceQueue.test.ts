@@ -361,3 +361,79 @@ describe("quiet lines", () => {
     expect(ls.map((l) => l.text)).toEqual(["bad", "b", "Undone"]);
   });
 });
+
+describe("a recording that ends after it started (VF3, VF4)", () => {
+  it("keeps who said it and when, as it started, though the session ended meanwhile", () => {
+    const { q, here } = setup();
+    const startedAt = new Date("2026-12-21T09:00:00Z");
+    const as = { here: here.now, at: startedAt };
+    here.now = null; // a 401: the page that knew who it was is gone
+    expect(q.add(new Blob(["x"]), "delivery TK-AAAA1", 3)).toBeNull();
+    const job = q.add(new Blob(["x"]), "delivery TK-AAAA1", 3, "voice-command.webm", as);
+    expect(job?.tenant_id).toBe("t1");
+    expect(job?.user_id).toBe("u1");
+    expect(job?.said_at).toBe("2026-12-21T09:00:00.000Z");
+    expect(job?.where).toBe("delivery TK-AAAA1");
+  });
+});
+
+describe("VF4: the web's queue says why, counts its own, wakes with the network", () => {
+  it("keeps the server's words while it waits, and clears them once sent", async () => {
+    let tries = 0;
+    const said: string[] = [];
+    const q: VoiceQueue = new VoiceQueue({
+      send: async () => {
+        if (tries++ === 0) throw Object.assign(new Error("voice commands are off for this business (Settings, Voice)"), { status: 409, body: {} });
+      },
+      read: async (ids) => ids.map((id) => cmd({ id })),
+      onRead: () => undefined,
+      onRefused: () => undefined,
+      here: () => ({ tenant_id: "t1", user_id: "u1" }),
+      newId: () => "w1",
+      wait: async () => {
+        said.push(q.why);
+      },
+    });
+    q.add(new Blob(["a"]), "web /home", 3);
+    await q.pump();
+    expect(said[0]).toBe("voice commands are off for this business (Settings, Voice)");
+    expect(q.waiting.length).toBe(0);
+    expect(q.why).toBe("");
+  });
+
+  it("counts only this person's recordings toward the 200", () => {
+    const d = setup();
+    const at = new Date("2026-12-21T09:00:00Z");
+    const others = { here: { tenant_id: "t1", user_id: "u2" }, at };
+    for (let i = 0; i < 200; i++) expect(d.q.add(new Blob(["x"]), "web /home", 1, "voice-command.webm", others)).not.toBeNull();
+    expect(d.q.add(new Blob(["x"]), "web /home", 1, "voice-command.webm", others)).toBeNull();
+    expect(d.q.add(new Blob(["y"]), "web /home", 1, "voice-command.webm", { at })).not.toBeNull();
+  });
+
+  it("wakes its wait when the network is back", async () => {
+    let first = true;
+    const sent: string[] = [];
+    const q = new VoiceQueue({
+      send: async (form) => {
+        if (first) {
+          first = false;
+          throw Object.assign(new Error("offline"), { status: 0 });
+        }
+        sent.push(String(form.get("id")));
+      },
+      read: async (ids) => ids.map((id) => cmd({ id })),
+      onRead: () => undefined,
+      onRefused: () => undefined,
+      here: () => ({ tenant_id: "t1", user_id: "u1" }),
+      newId: () => "w1",
+    });
+    q.add(new Blob(["a"]), "web /home", 3);
+    const pumped = q.pump();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toEqual([]);
+    q.wake();
+    await pumped;
+    expect(sent).toEqual(["w1"]);
+    q.stop?.();
+  });
+});

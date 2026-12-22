@@ -2394,6 +2394,11 @@
       "reviewed": true,
       "context": "The morning summary on the chat apps"
     },
+    "rider.which_cant": {
+      "text": "Which one can't you do? Tap it, or reply with its order, like: can't {reference}",
+      "reviewed": true,
+      "context": "A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "You have no delivery that fits that now.",
       "reviewed": true,
@@ -2553,6 +2558,11 @@
       "text": "{reference}: customer not home · {told} and {business} told",
       "reviewed": true,
       "context": "A rider said the customer is not home: the customer and the business told"
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} is no longer open with you: nothing was changed",
+      "reviewed": true,
+      "context": "A rider's word said on one delivery's page, that delivery no longer theirs to move (delivered, taken back, cancelled); {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home.",
@@ -10644,6 +10654,16 @@
       "reviewed": true,
       "context": "A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Who is {name}? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Not prepared: nothing was paid.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Which bank is the account with? Send it again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": true,
@@ -13643,6 +13663,16 @@
       "text": "saved",
       "reviewed": true,
       "context": "in a pick list, after a name: someone the business saved"
+    },
+    "voice.over_day": {
+      "text": "You've used today's voice notes. Please type your message, or speak again tomorrow.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "This business has used its voice minutes for the month. Please type your message.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

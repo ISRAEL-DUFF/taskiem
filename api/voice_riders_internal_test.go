@@ -112,3 +112,23 @@ func TestRiderPickCustomer(t *testing.T) {
 		t.Fatalf("from the customer names nobody: %+v", rs)
 	}
 }
+
+// VF1 vf-rider-fixed: a word said on one delivery's page acts on that
+// delivery only. When it is no longer open with the rider (delivered,
+// taken back, cancelled), nothing is picked, never the only other one at
+// that step.
+func TestRiderPickFixedPageOnly(t *testing.T) {
+	jobs := []riderJob{riderJobOf("TK-BBBB2", "Bisi Foods", "Ikeja", "", "picked_up", false)}
+	rs, ok := readRiderWords(understanding.SpokenNumbers("delivered"))
+	if !ok {
+		t.Fatal("no rider words")
+	}
+	if job, many := riderPick(jobs, rs, "TK-AAAA1"); job.order != uuid.Nil || many != nil {
+		t.Fatalf("page TK-AAAA1 no longer open: got %q %v, want nothing", job.ref, many)
+	}
+	// The page's own delivery, still open: that one.
+	jobs = append(jobs, riderJobOf("TK-AAAA1", "Ada Stores", "Yaba", "", "picked_up", false))
+	if job, _ := riderPick(jobs, rs, "tk-aaaa1"); job.ref != "TK-AAAA1" {
+		t.Fatalf("page TK-AAAA1 open: got %q", job.ref)
+	}
+}

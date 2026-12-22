@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { businessLine, plainly } from "../lib/phone";
 import { assert, passkeyProof, passkeysSupported } from "../passkeys";
 import { ErrorBox, Field, Modal, PasswordInput, useAction } from "../ui";
+import { NoVoice } from "../voice";
 
 // The switcher (docs/spec/taskiem-for-everyone.md §6, §5.4): You, then each
 // of the person's businesses. Switching moves this session; a business may
@@ -298,6 +299,8 @@ export function ProofStep({
   const none = !passkey && !ways.email && !ways.password;
   return (
     <Modal title="Prove it's you" onClose={onClose}>
+      {/* A password or a passkey is asked: no microphone (§8, VF4). */}
+      <NoVoice />
       <div data-testid="second-proof">
         <p>
           This is a new device for your account. {what}, prove it's you another way. This keeps your businesses safe if your number ever

@@ -158,7 +158,8 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await expect(box).toHaveValue("She is careful at times.");
   await typed.getByRole("button", { name: "Take it out" }).click();
   await expect(box).toHaveValue("She is lazy at times.");
-  expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("lazy");
+  // The selection is put back after the click's focus settles: waited for.
+  await expect.poll(() => box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("lazy");
 
   // 4. Over the limit: the words go in whole, the count is red, Save waits.
   const long = `${"Amina is a careful pupil. ".repeat(18)}`.slice(0, 480);
