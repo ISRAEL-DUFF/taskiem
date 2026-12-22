@@ -20,6 +20,7 @@ import '../app/lock.dart';
 import '../app/prefs.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../app/phone.dart' show showPhone;
 import '../kit/look.dart' show TkEyebrow, TkFace, TkTopCard, tkFigure;
 import '../kit/forms.dart' show TkSwitch;
 import '../kit/sheet.dart' show TkCta;
@@ -642,7 +643,8 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
         SettingsTop(
           eyebrow: b.dormant == true ? 'Resting' : 'Linked',
           trailing: b.verifiedAt is String ? 'since ${_fmt(DateTime.parse(b.verifiedAt as String))}' : null,
-          big: number,
+          // The number in groups (+234 803 123 9001).
+          big: showPhone(number),
           line: what,
           children: [
             if (b.dormant == true) _dormant(t, 'number'),

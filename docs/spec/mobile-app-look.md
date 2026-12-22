@@ -2565,3 +2565,14 @@ As drawn ("Sales between two parties", 13 December 2026; docs/spec/invoices-and-
 - **Invoice this order** is also in the business's order page's ⋯ when the server would make it (not a linked business's order, not paid in full, no invoice yet); a refusal is said in the server's words.
 - With large text the time goes under a step's title, a document's figures under their words, and the stages' words on one line under the bar.
 - **A link both ways** (its role `both`: they supply you and buy from you; the founder's drawing "Sales and purchases with a linked business", December 2026): the ⋯ menu's note and Contact info's row say how many of each, only the sides with any ("2 sales · 3 purchases", "3 purchases"), both sides read (`?side=seller`, `?side=buyer`). The page is "With ismarty", "2 sales · 3 purchases since November 2026" under it, and a switch under the head (`TkSegments`: Sales | Purchases). It opens on the side the card it came from is on (`SalesWith.link(side:)`; `openSaleOf` looks on both sides), else the only side with anything, else the side with the newest sale (`landingSide`); the side chosen is kept while the page is open. The side with nothing says so calmly ("No sales to ismarty yet", "No purchases from ismarty yet"); neither side with anything, one empty page with no switch ("No sales or purchases with ismarty yet"). Purchases: Bought, You paid, You still owe (amber), Your credit with them; a row a truck, our order's number then theirs ("PO-0012 · their INV-0001 · 13 Dec"); a purchase's page "You still owe ₦17,000", the stages Ordered, Billed, Paid. A link one way keeps its one page, no switch.
+
+The review, 22 December 2026 (You and Settings): Delete your account says
+what happens as four rows; Your standing's headline is in the page's colour
+(red only on the state) with Appeal in words under the decision it applies
+to; Start something's kinds are rows with round ticks and its error one red
+line; Chats with nothing yet has a grey round (`TkEmpty(calm: true)`), the
+Taskiem row and its logo unchanged; the WhatsApp number in groups; the page
+"Sign in on a new phone" with its why as a plain line (Today's notice keeps
+"Add a way to sign in on a new phone."); phone numbers never split across
+lines (`keepPhonesWhole`); Your orders' states in grey words; Team's + a
+plain head icon.
