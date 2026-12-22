@@ -105,7 +105,7 @@ func stepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, child
 	children = known(children)
 	def.Walk(func(st *wd.Step) {
 		c := stepCare(st, reg, children)
-		if customers && c == CareAnswers && saysItReads(st) {
+		if customers && c == CareAnswers && saysItReads(st, reg) {
 			c = CareYes
 		}
 		switch {
@@ -126,14 +126,36 @@ func stepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, child
 //     and an action is code, with no request Taskiem can read a method
 //     from, so one marked read may write. The money rules distrust such
 //     a connector the same way (engine/moneyout);
+//
 //   - a container step, whose class is the step's own.
+//
+//   - a capability step that one of those connectors could provide. A
+//     capability step names no connector: at the run it is whichever of
+//     the environment's connections declares the capability
+//     (engine/expansion), and a business's own connector may declare
+//     one. The step is then that connector's code under another name.
+//     reg is the business's connectors (its own and those it installed
+//     with Taskiem's), so the step reads only while every connector in
+//     it that declares the capability is Taskiem's. A connector added
+//     later is seen when the run starts the workflow, where this is
+//     asked again (runtime.Store.CustomersChild).
 //
 // An http step is read by its method (GET or HEAD), which the schema
 // does not let it overrule, so it is taken as it is.
-func saysItReads(st *wd.Step) bool {
+func saysItReads(st *wd.Step, reg connector.Lookup) bool {
 	switch st.Type {
 	case "connector":
 		return !connector.BuiltIn(st.Connector)
+	case "capability":
+		for _, k := range reg.List() {
+			if connector.BuiltIn(k.Manifest.ID) {
+				continue
+			}
+			if _, ok := k.Manifest.Capabilities[st.Uses]; ok || (wd.IsWait(st.Uses) && expansion.CanWait(k.Manifest, st.Uses)) {
+				return true
+			}
+		}
+		return false
 	case "container":
 		return true
 	}
