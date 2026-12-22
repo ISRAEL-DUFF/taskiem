@@ -540,7 +540,18 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
                     label: label,
                     hint: hint.isEmpty ? null : hint,
                     field: false,
-                    child: TkPickBox(label: label, shown: c.text.isEmpty ? 'Pick a date' : savedDateWords(c.text), onTap: () => unawaited(_pickDate(c))),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TkPickBox(label: label, shown: c.text.isEmpty ? 'Pick a date' : savedDateWords(c.text), onTap: () => unawaited(_pickDate(c))),
+                        // An optional date picked can be taken away again.
+                        if (!(f.required ?? false) && c.text.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TkTextButton(label: 'Clear the date', semantics: 'Clear ${f.label}', onTap: () => setState(c.clear)),
+                          ),
+                      ],
+                    ),
                   );
                 }
                 return TkKitField(
@@ -561,8 +572,13 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
 
   Future<void> _pickDate(TextEditingController c) async {
     final now = DateTime.now();
+    final first = DateTime(now.year - 100);
+    final last = DateTime(now.year + 50);
+    // A date kept from before the calendar (typed, any year) is brought
+    // into its range: the calendar refuses one outside it.
     final had = DateTime.tryParse(c.text);
-    final d = await showDatePicker(context: context, initialDate: had ?? now, firstDate: DateTime(now.year - 100), lastDate: DateTime(now.year + 50));
+    final start = had == null || had.isBefore(first) || had.isAfter(last) ? now : had;
+    final d = await showDatePicker(context: context, initialDate: start, firstDate: first, lastDate: last);
     if (d == null || !mounted) return;
     setState(() => c.text = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}');
   }

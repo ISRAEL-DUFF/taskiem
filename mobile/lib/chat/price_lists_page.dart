@@ -775,6 +775,7 @@ class _OffersState extends State<_Offers> {
 
   @override
   void dispose() {
+    _tick.dispose();
     _pct.dispose();
     super.dispose();
   }
@@ -801,13 +802,24 @@ class _OffersState extends State<_Offers> {
     );
   }
 
+  /// The sheet draws again with the page, so Saving… and a failed save
+  /// show in it, not behind it.
+  final _tick = ValueNotifier(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _tick.value++;
+  }
+
   Future<void> _edit(int floors) {
     _pct.text = _saved;
+    _error = null;
     return showTkSheet<void>(
       context,
       (sheet) => TkAppLook(
         child: ListenableBuilder(
-          listenable: _pct,
+          listenable: Listenable.merge([_pct, _tick]),
           builder: (ctx, _) {
             final t = TkTheme.tokens(ctx);
             final v = _pct.text.trim();
@@ -846,6 +858,11 @@ class _OffersState extends State<_Offers> {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Semantics(liveRegion: true, child: Text('A whole number from 1 to 90.', style: tkHint(t))),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Semantics(liveRegion: true, child: Text('Not saved: ${_error!}', style: tkText(size: 14, lineHeight: 1.35, color: t.danger))),
                   ),
               ],
             );

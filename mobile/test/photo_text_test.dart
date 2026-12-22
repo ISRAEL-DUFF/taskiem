@@ -430,7 +430,8 @@ void main() {
     expect(api.sent('POST', '/v1/payment-batches/read').single, {'text': 'Bayo 0123456789 45k\nNgozi 12k', 'from': 'photo'});
     expect(find.text('@bayo'), findsOneWidget);
     expect(find.text('Line 2: Ngozi 12k'), findsOneWidget);
-    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byType(EditableText));
+    // The paste box: under the people once there are some (the review).
+    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byWidgetPredicate((w) => w is EditableText && w.maxLines == null));
     expect(t.widget<EditableText>(box.first).controller.text, 'Ngozi 12k');
     await snap(t, 'photo-pay-many');
     // Fixed and read again: still words from the photo.
