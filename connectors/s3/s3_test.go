@@ -779,3 +779,12 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+// A presigned link hands out the right to read or to write an object for
+// up to seven days: making one is a write, safe to repeat.
+func TestMakingAPresignedLinkIsAWrite(t *testing.T) {
+	a := New(Options{}).Manifest.Actions["presign_url"]
+	if a.Class != effects.IdempotentWrite || a.Idempotency == nil {
+		t.Fatalf("presign_url is %s, idempotency %v", a.Class, a.Idempotency)
+	}
+}

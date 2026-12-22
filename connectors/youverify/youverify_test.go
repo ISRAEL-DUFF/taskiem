@@ -51,7 +51,8 @@ func TestRegisters(t *testing.T) {
 		if c.Actions[name] == nil {
 			t.Errorf("%s has no handler", name)
 		}
-		write := name == "create_address_candidate" || name == "request_address_verification"
+		// screen_aml makes a new check at Youverify each time.
+		write := name == "create_address_candidate" || name == "request_address_verification" || name == "screen_aml"
 		if write != (a.Class == effects.UnsafeWrite) || (!write && a.Class != effects.Read) {
 			t.Errorf("%s is %s", name, a.Class)
 		}

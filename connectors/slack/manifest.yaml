@@ -307,13 +307,18 @@ actions:
     description: >-
       conversations.open (needs im:write): the direct message between the app
       and one person (or a group DM with up to eight), as a channel id to
-      post to. It answers the same channel every time, so it is safe to repeat.
-    class: read
+      post to. It opens the conversation at Slack when there is none, so it
+      is a write; it answers the same channel every time, so a retry is
+      safe. Slack has no key; request_key is the engine's and is not sent.
+    class: idempotent_write
+    idempotency: { field: request_key, encoding: base32_lower, length: 32 }
+    compensate: null
     input:
       type: object
       required: [users]
       properties:
         users: { type: string, description: "User ids, comma-separated (U123 or U123,U456)" }
+        request_key: { type: string, description: Set by the engine; not sent to Slack }
     output:
       type: object
       properties:

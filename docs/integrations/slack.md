@@ -89,7 +89,7 @@ The connection test is `auth_test` (`auth.test`).
 | `get_user` | `users.info` | read | A member's names and, with `users:read.email`, the workspace's record of their email (not proof they hold the mailbox); `found: false` for an unknown user |
 | `upload_file` | `files.getUploadURLExternal`, POST to the upload URL, `files.completeUploadExternal` | unsafe write | Text `content` or `content_base64`, up to 50 MB; shared in `channel_id` when given |
 | `list_users` | `users.list` | read | A page of members (bots, Slackbot and deactivated people left out unless `include_bots`), with emails where `users:read.email` allows; `cursor` / `next_cursor` |
-| `open_conversation` | `conversations.open` | read | The direct message with one person (or a group DM): the same channel every time, so safe to repeat |
+| `open_conversation` | `conversations.open` | idempotent_write (it opens the conversation when there is none) | The direct message with one person (or a group DM): the same channel every time, so safe to repeat |
 | `schedule_message` | `chat.scheduleMessage` | unsafe write | `post_at` as RFC 3339 or Unix seconds; no idempotency key, so an unknown outcome is parked |
 
 Write methods are sent as JSON; reads and the file methods are form-encoded, which every method accepts.

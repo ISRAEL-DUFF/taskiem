@@ -23,9 +23,9 @@ Mono is a Nigerian open-banking and payments platform. The connector is `connect
 | `list_transactions` | `GET /v2/accounts/{id}/transactions` | read | One page per call; `has_more` |
 | `get_statement` | `GET /v2/accounts/{id}/statement` | read | 1 to 12 months; JSON, or a PDF job |
 | `get_statement_pdf` | `GET /v2/accounts/{id}/statement/jobs/{job}` | read | Poll until `BUILT` |
-| `request_income` | `GET /v2/accounts/{id}/income` | read | Report arrives as `mono.events.account_income` |
+| `request_income` | `GET /v2/accounts/{id}/income` | unsafe_write (each call starts an analysis) | Report arrives as `mono.events.account_income` |
 | `get_income_records` | `GET /v2/accounts/{id}/income-records` | read | Earlier reports, as Mono returns them |
-| `request_creditworthiness` | `POST /v2/accounts/{id}/creditworthiness` | read | Report arrives as `mono.events.account_credit_worthiness` |
+| `request_creditworthiness` | `POST /v2/accounts/{id}/creditworthiness` | unsafe_write (a new assessment, and with `run_credit_check` a bureau enquiry) | Report arrives as `mono.events.account_credit_worthiness` |
 | `list_banks` | `GET /v3/banks/list` | read | Also the connection test |
 | `initiate_payment` | `POST /v2/payments/initiate` (`onetime-debit`) | reconcilable write | Reconciled with `verify_payment` |
 | `verify_payment` | `GET /v2/payments/verify/{reference}` | read | DirectPay payments and mandate debits |

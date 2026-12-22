@@ -66,7 +66,10 @@ func TestClasses(t *testing.T) {
 	want := map[string]effects.Class{
 		"initiate_payment": effects.ReconcilableWrite, "create_mandate": effects.ReconcilableWrite, "initiate_mandate": effects.ReconcilableWrite,
 		"debit_mandate": effects.ReconcilableWrite, "unlink_account": effects.UnsafeWrite, "exchange_token": effects.UnsafeWrite,
-		"cancel_mandate": effects.UnsafeWrite, "create_customer": effects.UnsafeWrite, "get_identity": effects.Read, "request_creditworthiness": effects.Read,
+		"cancel_mandate": effects.UnsafeWrite, "create_customer": effects.UnsafeWrite, "get_identity": effects.Read,
+		// Each starts work at Mono (a new assessment, a bureau enquiry, an
+		// analysis job): a write, with no key to tell a repeat by.
+		"request_creditworthiness": effects.UnsafeWrite, "request_income": effects.UnsafeWrite, "get_income_records": effects.Read,
 	}
 	for a, c := range want {
 		if m.Actions[a].Class != c {

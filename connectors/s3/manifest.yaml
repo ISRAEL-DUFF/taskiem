@@ -231,13 +231,23 @@ actions:
     description: >-
       A time-limited URL that lets anyone holding it GET (download) or PUT
       (upload) one object without credentials. Computed locally; nothing is
-      sent to S3. The link is stored in the run's history, so keep
-      expires_in short.
-    class: read
+      sent to S3. It hands out the connection's own right to read or to
+      write that object for up to seven days, so it is a write, not a
+      read; making the link again changes nothing, so a retry is safe. The
+      link is stored in the run's history, so keep expires_in short.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 26
+      prefix: "tsk_"
+      limits: { charset: "a-z0-9_" }
+    compensate: null
     input:
       type: object
       required: [key]
       properties:
+        idempotency_key: { type: string, description: Set by the engine; not sent to S3 }
         bucket:       { type: string }
         key:          { type: string, minLength: 1, maxLength: 1024 }
         method:       { type: string, enum: [GET, PUT], default: GET }

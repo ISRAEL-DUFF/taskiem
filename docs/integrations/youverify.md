@@ -23,7 +23,7 @@ Youverify provides KYC, KYB, address verification and AML screening. The connect
 | `verify_business` | `POST /v2/api/verifications/ng/company/basic` | read | By CAC registration number |
 | `search_businesses` | `GET /v2/api/verifications/global/search-companies` | read | |
 | `get_business_details` | `GET /v2/api/verifications/ng/company-details/{id}` | read | |
-| `screen_aml` | `POST /v2/api/verifications/advanced/name/aml-checks` | read | PEP, sanctions, adverse media |
+| `screen_aml` | `POST /v2/api/verifications/advanced/name/aml-checks` | unsafe_write (each call makes a new check) | PEP, sanctions, adverse media |
 | `get_aml_check` | `GET /v2/api/verifications/aml-checks/{id}` | read | |
 | `create_address_candidate` | `POST /v2/api/addresses/candidates` | unsafe write | |
 | `request_address_verification` | `POST /v2/api/addresses/individual/request` | unsafe write | Dispatches a field agent (billed) |

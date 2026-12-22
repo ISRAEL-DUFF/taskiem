@@ -277,8 +277,11 @@ actions:
     description: >-
       Mono analyses the account in the background and delivers the report as
       mono.events.account_income (correlation: the account id). get_income_records
-      reads earlier reports.
-    class: read
+      reads earlier reports. Each call starts an analysis at Mono, which
+      takes no key to tell a repeat from a new request, so it is an unsafe
+      write: after an outcome that is not known it is not sent again by itself.
+    class: unsafe_write
+    compensate: null
     input:
       type: object
       required: [account_id]
@@ -314,8 +317,13 @@ actions:
       Whether the account holder can afford a loan (principal in kobo,
       monthly interest rate, term in months). The report arrives as
       mono.events.account_credit_worthiness (correlation: the account id).
-      run_credit_check also consults the credit bureau.
-    class: read
+      run_credit_check also consults the credit bureau. Each call asks Mono
+      for a new assessment (and, with run_credit_check, the bureau for a new
+      enquiry on the person's record), with no key to tell a repeat from a
+      new request, so it is an unsafe write: after an outcome that is not
+      known it is not sent again by itself.
+    class: unsafe_write
+    compensate: null
     input:
       type: object
       required: [account_id, bvn, principal, interest_rate, term, run_credit_check]

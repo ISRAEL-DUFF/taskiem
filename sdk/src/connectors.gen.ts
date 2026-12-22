@@ -1518,9 +1518,9 @@ export const mono = {
   pause_mandate: (input: MonoPauseMandateInput, extra?: ConnectorExtra): StepSpec => connector("mono@1", "pause_mandate", input, extra),
   /** Reinstate a paused mandate (unsafe_write) */
   reinstate_mandate: (input: MonoReinstateMandateInput, extra?: ConnectorExtra): StepSpec => connector("mono@1", "reinstate_mandate", input, extra),
-  /** Request a creditworthiness assessment (read) */
+  /** Request a creditworthiness assessment (unsafe_write) */
   request_creditworthiness: (input: MonoRequestCreditworthinessInput, extra?: ConnectorExtra): StepSpec => connector("mono@1", "request_creditworthiness", input, extra),
-  /** Request an income analysis (read) */
+  /** Request an income analysis (unsafe_write) */
   request_income: (input: MonoRequestIncomeInput, extra?: ConnectorExtra): StepSpec => connector("mono@1", "request_income", input, extra),
   /** Unlink an account (unsafe_write) */
   unlink_account: (input: MonoUnlinkAccountInput, extra?: ConnectorExtra): StepSpec => connector("mono@1", "unlink_account", input, extra),
@@ -2685,6 +2685,8 @@ export interface S3PresignUrlInput {
   content_type?: Val<string>;
   /** Seconds (at most 7 days; temporary credentials expire sooner) */
   expires_in?: Val<number>;
+  /** Set by the engine; not sent to S3 */
+  idempotency_key?: Val<string>;
   key: Val<string>;
   method?: Val<"GET" | "PUT">;
 }
@@ -2715,7 +2717,7 @@ export const s3 = {
   head_object: (input: S3HeadObjectInput, extra?: ConnectorExtra): StepSpec => connector("s3@1", "head_object", input, extra),
   /** List objects (read) */
   list_objects: (input?: S3ListObjectsInput, extra?: ConnectorExtra): StepSpec => connector("s3@1", "list_objects", input, extra),
-  /** Make a presigned link (read) */
+  /** Make a presigned link (idempotent_write) */
   presign_url: (input: S3PresignUrlInput, extra?: ConnectorExtra): StepSpec => connector("s3@1", "presign_url", input, extra),
   /** Put an object (idempotent_write) */
   put_object: (input: S3PutObjectInput, extra?: ConnectorExtra): StepSpec => connector("s3@1", "put_object", input, extra),
@@ -2989,6 +2991,8 @@ export interface SlackLookupUserByEmailInput {
   email: Val<string>;
 }
 export interface SlackOpenConversationInput {
+  /** Set by the engine; not sent to Slack */
+  request_key?: Val<string>;
   /** User ids, comma-separated (U123 or U123,U456) */
   users: Val<string>;
 }
@@ -3071,7 +3075,7 @@ export const slack = {
   list_users: (input?: SlackListUsersInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "list_users", input, extra),
   /** Find a user by email (read) */
   lookup_user_by_email: (input: SlackLookupUserByEmailInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "lookup_user_by_email", input, extra),
-  /** Open a direct message (read) */
+  /** Open a direct message (idempotent_write) */
   open_conversation: (input: SlackOpenConversationInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "open_conversation", input, extra),
   /** Post an ephemeral message (unsafe_write) */
   post_ephemeral: (input: SlackPostEphemeralInput, extra?: ConnectorExtra): StepSpec => connector("slack@1", "post_ephemeral", input, extra),
@@ -3655,7 +3659,7 @@ export const youverify = {
   request_address_verification: (input: YouverifyRequestAddressVerificationInput, extra?: ConnectorExtra): StepSpec => connector("youverify@1", "request_address_verification", input, extra),
   /** Resolve a bank account name (read) */
   resolve_bank_account: (input: YouverifyResolveBankAccountInput, extra?: ConnectorExtra): StepSpec => connector("youverify@1", "resolve_bank_account", input, extra),
-  /** Screen a name for PEP, sanctions and adverse media (read) */
+  /** Screen a name for PEP, sanctions and adverse media (unsafe_write) */
   screen_aml: (input: YouverifyScreenAmlInput, extra?: ConnectorExtra): StepSpec => connector("youverify@1", "screen_aml", input, extra),
   /** Search businesses by name (read) */
   search_businesses: (input: YouverifySearchBusinessesInput, extra?: ConnectorExtra): StepSpec => connector("youverify@1", "search_businesses", input, extra),

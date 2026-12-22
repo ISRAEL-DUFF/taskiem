@@ -583,3 +583,12 @@ func TestAppDeliveryExpressions(t *testing.T) {
 		t.Errorf("oauth: %+v", m.Auth.OAuth2)
 	}
 }
+
+// Opening a direct message opens a conversation at Slack: a write, which
+// is safe to repeat (the same channel answers every time).
+func TestOpeningAConversationIsAWrite(t *testing.T) {
+	a := New(Options{}).Manifest.Actions["open_conversation"]
+	if a.Class != effects.IdempotentWrite || a.Idempotency == nil {
+		t.Fatalf("open_conversation is %s, idempotency %v", a.Class, a.Idempotency)
+	}
+}

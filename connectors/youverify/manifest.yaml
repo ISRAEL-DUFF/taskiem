@@ -284,8 +284,12 @@ actions:
     description: >-
       Searches watch lists by name. status is Youverify's verdict (for
       example review_required); hit counts per category are in
-      category_count, matches in record.
-    class: read
+      category_count, matches in record. Each call makes a new check at
+      Youverify (get_aml_check reads it back), with no key to tell a repeat
+      from a new request, so it is an unsafe write: after an outcome that is
+      not known it is not sent again by itself.
+    class: unsafe_write
+    compensate: null
     input:
       type: object
       required: [query, subject_consent]
