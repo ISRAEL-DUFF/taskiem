@@ -30,6 +30,17 @@ type heardScore struct {
 	Words  string   // the score as heard ("seven and a half")
 	Value  *float64 // nil when absent
 	Absent bool
+	// Clear: "clear Tunde" takes Tunde's score out; Scored says a score
+	// was said after the name words all the same ("clear Tunde Bola
+	// eight"), the names parted against the class (hear).
+	Clear, Scored bool
+	// Open: a clear said last in a part, its words to part against the
+	// class in hear, what is left the tail ("clear Tunde, Bola" then
+	// "eight" in the next part).
+	Open bool
+	// Again: a score said after a correction alone ("Bola seven, no,
+	// eight"): the name heard last, scored again.
+	Again bool
 }
 
 // readingTok is one word or figure of what was heard.
@@ -64,31 +75,67 @@ var (
 		"scored": true, "scores": true, "score": true, "is": true, "was": true, "the": true, "mark": true, "marks": true, "for": true,
 		"with": true, "also": true, "alright": true, "right": true, "yes": true, "sorry": true, "comma": true, "period": true, "full": true,
 		"stop": true, "a": true, "an": true, "student": true,
+		// A correction said before the name ("no, Bola eight", "I mean
+		// Bola eight"): the later score is kept, as for a name said twice.
+		"no": true, "i": true, "mean": true, "meant": true, "actually": true, "rather": true, "change": true, "make": true, "it": true,
+		"correction": true,
 		// The column read, said before the names ("CA 2", "the exam").
 		"ca": true, "test": true, "exam": true, "assessment": true}
 )
 
+// readingCorrection are the words that say a score said just now was
+// wrong ("no", "I mean", "sorry").
+var readingCorrection = map[string]bool{"no": true, "mean": true, "meant": true, "actually": true, "rather": true, "correction": true,
+	"sorry": true, "make": true}
+
+// readingClear are the words that take a student's score out ("clear
+// Tunde", "remove Bola").
+var readingClear = map[string]bool{"clear": true, "remove": true, "delete": true, "erase": true, "cancel": true, "scratch": true}
+
 // readingWords reads what was heard as pairs, and the name words said at
-// the end with no score after them yet (the next part may carry it).
+// the end with no score after them yet (the next part may carry it). A
+// clear word starts a name to take out: up to the next clear word or the
+// end, or with a score after it, marked Scored for hear to part.
 func readingWords(text string) ([]heardScore, string) {
 	toks := readingToks(text)
 	var out []heardScore
 	var name []readingTok
+	clear := false
+	flush := func() {
+		if nm := readingName(name); clear && nm != "" {
+			out = append(out, heardScore{Name: nm, Clear: true})
+		}
+		name, clear = nil, false
+	}
 	for i := 0; i < len(toks); {
 		if v, absent, n, ok := readingScoreAt(toks, i); ok {
-			if nm := readingName(name); nm != "" {
-				words := make([]string, 0, n)
-				for _, t := range toks[i : i+n] {
-					words = append(words, t.raw)
-				}
-				out = append(out, heardScore{Name: nm, Words: strings.Join(words, " "), Value: v, Absent: absent})
+			words := make([]string, 0, n)
+			for _, t := range toks[i : i+n] {
+				words = append(words, t.raw)
 			}
-			name = nil
+			if nm := readingName(name); nm != "" {
+				out = append(out, heardScore{Name: nm, Words: strings.Join(words, " "), Value: v, Absent: absent, Clear: clear, Scored: clear})
+			} else if !clear && slices.ContainsFunc(name, func(t readingTok) bool { return readingCorrection[t.fold] }) {
+				out = append(out, heardScore{Words: strings.Join(words, " "), Value: v, Absent: absent, Again: true})
+			}
+			name, clear = nil, false
 			i += n
+			continue
+		}
+		if readingClear[toks[i].fold] {
+			flush()
+			clear = true
+			i++
 			continue
 		}
 		name = append(name, toks[i])
 		i++
+	}
+	if clear {
+		if nm := readingName(name); nm != "" {
+			out = append(out, heardScore{Name: nm, Clear: true, Open: true})
+		}
+		return out, ""
 	}
 	return out, readingName(name)
 }
@@ -284,7 +331,10 @@ func nearWord(a, b string) bool {
 }
 
 // matchStudent finds the student a heard name is: the one student it fits
-// (ok), or, when several fit, those.
+// (ok), or, when several fit, those. Only filler words said before the
+// name ("okay next") are let go; a name that fits a student only once a
+// word of it is let go ("Halima Yusuf" for Amina Yusuf) is someone not in
+// the class: never that student, who is offered as a choice instead.
 func matchStudent(heard string, students []enrolledStudent) (uuid.UUID, bool, []uuid.UUID) {
 	h := nameToks(heard)
 	names := make([][]string, len(students))
@@ -294,6 +344,8 @@ func matchStudent(heard string, students []enrolledStudent) (uuid.UUID, bool, []
 	// The whole of it first, then without words said before the name.
 	for k := 0; k < len(h); k++ {
 		sub := h[k:]
+		// Every word let go so far a filler: a fit is the student.
+		sure := !slices.ContainsFunc(h[:k], func(w string) bool { return !readingFillers[w] })
 		for _, eq := range []func(a, b string) bool{sameWord, nearWord} {
 			var fits []uuid.UUID
 			for i, n := range names {
@@ -302,9 +354,9 @@ func matchStudent(heard string, students []enrolledStudent) (uuid.UUID, bool, []
 				}
 			}
 			switch {
-			case len(fits) == 1:
+			case len(fits) == 1 && sure:
 				return fits[0], true, nil
-			case len(fits) > 1:
+			case len(fits) > 0:
 				return uuid.Nil, false, fits
 			}
 		}
@@ -429,7 +481,28 @@ func (b *readingBody) hear(seq int, words string, students []enrolledStudent) {
 		b.Tail = ""
 	}
 	names := namesOf(students)
-	for _, p := range pairs {
+	for _, p := range readingParted(pairs, students) {
+		if p.Again {
+			b.again(p)
+			continue
+		}
+		if p.Open {
+			// Said last in the part: the student it names first is taken
+			// out, the words after them carried to the next part.
+			p.Name = b.clearOpen(p.Name, students)
+			if p.Name == "" {
+				continue
+			}
+		}
+		if p.Clear {
+			// Taken out: the student's score, or a name not placed.
+			if id, ok, _ := matchStudent(p.Name, students); ok {
+				delete(b.Rows, id.String())
+			} else {
+				b.Doubts = slices.DeleteFunc(b.Doubts, func(d nameDoubt) bool { return strings.EqualFold(d.Name, p.Name) })
+			}
+			continue
+		}
 		b.Count++
 		after := b.lastHeard(names)
 		id, ok, fits := matchStudent(p.Name, students)
@@ -444,6 +517,86 @@ func (b *readingBody) hear(seq int, words string, students []enrolledStudent) {
 		}
 		b.Doubts = append(b.Doubts, d)
 	}
+}
+
+// readingParted parts a clear said with a score after it ("clear Tunde
+// Bola eight"): the first words that are one student of the class are
+// taken out, the rest scored. When no parting fits, the score is the
+// whole name's, as if the clear word was not said.
+func readingParted(pairs []heardScore, students []enrolledStudent) []heardScore {
+	var out []heardScore
+	for _, p := range pairs {
+		if !p.Scored {
+			out = append(out, p)
+			continue
+		}
+		scored := p
+		scored.Clear, scored.Scored = false, false
+		words := strings.Fields(p.Name)
+		// The longest name first ("clear Tunde Bakare Bola eight": Tunde
+		// Bakare out, Bola eight), never a surname left on the next name.
+		for k := len(words) - 1; k >= 1; k-- {
+			first, rest := strings.Join(words[:k], " "), strings.Join(words[k:], " ")
+			if _, ok, _ := matchStudent(first, students); !ok {
+				continue
+			}
+			if nm := readingName(readingToks(rest)); nm != "" {
+				scored.Name = nm
+				out = append(out, heardScore{Name: first, Clear: true})
+				break
+			}
+		}
+		out = append(out, scored)
+	}
+	return out
+}
+
+// again scores the name heard last once more: a correction with no name
+// ("Bola seven, no, eight").
+func (b *readingBody) again(p heardScore) {
+	best, row, doubt := 0, "", -1
+	for id, r := range b.Rows {
+		if r.Order > best {
+			best, row = r.Order, id
+		}
+	}
+	for i, d := range b.Doubts {
+		if d.Order > best {
+			best, row, doubt = d.Order, "", i
+		}
+	}
+	if best == 0 {
+		return
+	}
+	b.Count++
+	if doubt >= 0 {
+		d := &b.Doubts[doubt]
+		d.Value, d.Absent, d.Heard, d.Order = round2(p.Value), p.Absent, p.Words, b.Count
+		return
+	}
+	b.Rows[row] = readingRowIn{Value: round2(p.Value), Absent: p.Absent, Heard: p.Words, Order: b.Count}
+}
+
+// clearOpen parts the words of a clear said last in a part: the whole a
+// student, or the first words one and the rest kept as the tail. The
+// name to clear, "" when the student was taken out here.
+func (b *readingBody) clearOpen(words string, students []enrolledStudent) string {
+	if id, ok, _ := matchStudent(words, students); ok {
+		delete(b.Rows, id.String())
+		return ""
+	}
+	f := strings.Fields(words)
+	// The longest name first, as readingParted.
+	for k := len(f) - 1; k >= 1; k-- {
+		if id, ok, _ := matchStudent(strings.Join(f[:k], " "), students); ok {
+			delete(b.Rows, id.String())
+			if b.Tail == "" {
+				b.Tail = strings.Join(f[k:], " ")
+			}
+			return ""
+		}
+	}
+	return words
 }
 
 // lastHeard is the name heard last: a student's, or a name not placed.

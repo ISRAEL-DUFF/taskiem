@@ -574,7 +574,11 @@ class ComposerState extends State<Composer> {
                   )),
                 ),
                 small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching),
-                if (file == null) small('camera', 'Take a photo', () => _attach('camera')),
+                // As WhatsApp's: the camera folds away while there are words,
+                // Attach sliding into its place and the box taking the room;
+                // it comes back when the box is empty. Gone while a file waits.
+                if (file == null)
+                  ComposerFold(shown: !words, child: small('camera', 'Take a photo', () => _attach('camera'))),
               ],
             ),
           ),
@@ -965,4 +969,45 @@ class _Still extends Listenable {
   void addListener(VoidCallback listener) {}
   @override
   void removeListener(VoidCallback listener) {}
+}
+
+
+/// What folds away in the composer's box while there are words (the
+/// camera, as WhatsApp's): its width closes and it fades, so what is
+/// beside it slides over and the box gets the room. Folded, it can be
+/// neither pressed nor heard. With less motion (the phone's setting), at
+/// once.
+class ComposerFold extends StatelessWidget {
+  const ComposerFold({super.key, required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  /// How long the fold takes.
+  static const duration = Duration(milliseconds: 180);
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: shown ? 1 : 0),
+      duration: still ? Duration.zero : duration,
+      curve: Curves.easeOutCubic,
+      child: child,
+      // Folded all the way: gone, not just hidden.
+      builder: (context, v, child) => !shown && v == 0 ? const SizedBox.shrink() : IgnorePointer(
+        ignoring: !shown,
+        child: ExcludeSemantics(
+          excluding: !shown,
+          // No clip: the button's 48 px touch area (TapArea) reaches past
+          // its 40 px; the fade hides what spills while it folds.
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: v,
+            child: Opacity(opacity: v, child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }

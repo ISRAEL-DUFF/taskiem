@@ -21,3 +21,22 @@ Future<void> signOutAsking(BuildContext context, Auth auth) async {
   }
   await auth.signOut();
 }
+
+/// What switching business asks when [n] recordings of this one wait.
+String voiceSwitchWords(int n) => n == 1 ? '1 recording has not been sent yet' : '$n recordings have not been sent yet';
+
+/// Whether to switch business: asked first when this business's
+/// recordings wait on the phone (VF6, §28). Nothing is lost: they stay
+/// with this business and are sent when it is open again, never to the
+/// other one.
+Future<bool> switchAsking(BuildContext context, Auth auth) async {
+  final n = auth.local?.voiceCount() ?? auth.voiceKept.length;
+  if (n == 0) return true;
+  final here = (auth.me?.tenantName ?? '').trim();
+  return askSure(
+    context,
+    title: voiceSwitchWords(n),
+    body: 'They stay on this phone with ${here.isEmpty ? 'this business' : here} and are sent when you open it again. They are never sent to another business.',
+    ok: 'Switch',
+  );
+}

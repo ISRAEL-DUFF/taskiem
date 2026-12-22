@@ -45,13 +45,17 @@ type voiceUse struct {
 func voiceUseTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) (voiceUse, error) {
 	var u voiceUse
 	err := tx.QueryRow(ctx, `SELECT
-			(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND part_of IS NULL AND NOT over AND received_at >= `+voiceDayStart+`),
+			(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND part_of IS NULL AND from_note IS NULL AND NOT over AND received_at >= `+voiceDayStart+`)
+			  + (SELECT coalesce(sum(commands), 0) FROM voice_deleted_use WHERE tenant_id = $1 AND user_id = $2 AND received_at >= `+voiceDayStart+`),
 			(SELECT coalesce(sum(seconds), 0) FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND NOT over AND received_at >= `+voiceDayStart+`)
-			  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND user_id = $2 AND heard_at >= `+voiceDayStart+`),
+			  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND user_id = $2 AND heard_at >= `+voiceDayStart+`)
+			  + (SELECT coalesce(sum(seconds), 0) FROM voice_deleted_use WHERE tenant_id = $1 AND user_id = $2 AND received_at >= `+voiceDayStart+`),
 			(SELECT coalesce(sum(seconds), 0) FROM voice_commands WHERE tenant_id = $1 AND NOT over AND received_at >= `+voiceMonthStart+`)
 			  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND heard_at >= `+voiceMonthStart+`)
-			  + (SELECT coalesce(sum(seconds), 0) FROM delivery_said WHERE tenant_id = $1 AND seconds > 0 AND said_at >= `+voiceMonthStart+`),
-			(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND over AND part_of IS NULL AND received_at >= `+voiceDayStart+`)`,
+			  + (SELECT coalesce(sum(seconds), 0) FROM delivery_said WHERE tenant_id = $1 AND seconds > 0 AND said_at >= `+voiceMonthStart+`)
+			  + (SELECT coalesce(sum(seconds), 0) FROM voice_deleted_use WHERE tenant_id = $1 AND received_at >= `+voiceMonthStart+`),
+			(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND over AND part_of IS NULL AND from_note IS NULL AND received_at >= `+voiceDayStart+`)
+			  + (SELECT count(*) FROM voice_deleted_use WHERE tenant_id = $1 AND over AND received_at >= `+voiceDayStart+`)`,
 		tenant, user).Scan(&u.today, &u.todaySeconds, &u.monthSeconds, &u.overToday)
 	return u, err
 }

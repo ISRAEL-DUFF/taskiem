@@ -122,6 +122,15 @@ func Marks(s string) string {
 			out := strings.TrimRight(b.String(), " \t")
 			b.Reset()
 			b.WriteString(out)
+			// A sentence's own end just before it ("Thanks, Ada. New
+			// line.") is kept: a new line ends a line, not a sentence
+			// (VF5 vf-marks-stop). Only what the speech service put
+			// around a mark it stands for is let go.
+			if lead := strings.TrimSpace(s[loc[0]:loc[2]]); lead != "" && !strings.HasPrefix(prev, "\n") {
+				if end := lead[len(lead)-1]; strings.ContainsRune(".?!", rune(end)) && !strings.ContainsAny(out[max(0, len(out)-1):], ".?!:") {
+					b.WriteByte(end)
+				}
+			}
 		}
 		b.WriteString(mark)
 		prev, last = mark, loc[1]
