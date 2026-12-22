@@ -477,7 +477,10 @@ for the whole order ("740k" reads as ₦740,000): it is sent as an offer
 (`offer` and `total_kobo` on `POST /v1/supplier-prices/{link}/order`, spread
 over the lines in proportion to the list's prices, or `price_kobo` on each
 line). It reaches the seller as an order whose lines are priced by the
-offer, with the list price beside it ("was ₦790,000"), never auto-accepted.
+offer, with the list price beside it ("was ₦790,000"), never auto-accepted:
+a link set to accept its orders by itself (business links §16) still leaves
+an offer for a person to agree, at once or when a credit check clears later
+(`api/trade_deals_offer_test.go`).
 An offer lapses 48 hours after its last step; a lapsed one cannot be
 accepted.
 

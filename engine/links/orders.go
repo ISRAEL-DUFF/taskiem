@@ -136,10 +136,13 @@ const (
 )
 
 // SellerPriced reports whether the seller's side priced every line: by
-// its list, its catalogue or itself, never the buyer's proposal alone.
+// its list, its catalogue or itself, never the buyer's proposal alone,
+// and never a price the buyer offered (PricedByOffer): an offer is the
+// buyer's price until a person on the seller's side agrees it, so it is
+// not accepted by itself.
 func SellerPriced(lines []OrderLine) bool {
 	for _, l := range lines {
-		if l.PriceKobo < 1 || l.PricedBy == "" {
+		if l.PriceKobo < 1 || l.PricedBy == "" || l.PricedBy == PricedByOffer {
 			return false
 		}
 	}
