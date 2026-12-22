@@ -750,14 +750,17 @@ func (s *Server) cardFor(ctx context.Context, tenant uuid.UUID, thread string, a
 }
 
 // mirrorBusinessReadTx shows the customer, in their copy, that the
-// business read their messages (an app thread only).
+// business read their messages (an app thread only). A person who
+// blocked the business hears nothing more from it, a read tick
+// included: nothing is written to their copy.
 func (s *Server) mirrorBusinessReadTx(ctx context.Context, tx pgx.Tx, tenant, thread uuid.UUID, ids []uuid.UUID) error {
 	var line string
 	var person *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT line, person_id FROM customer_conversations WHERE tenant_id = $1 AND id = $2`, tenant, thread).Scan(&line, &person); err != nil {
+	var stopped bool
+	if err := tx.QueryRow(ctx, `SELECT line, person_id, person_blocked_at IS NOT NULL FROM customer_conversations WHERE tenant_id = $1 AND id = $2`, tenant, thread).Scan(&line, &person, &stopped); err != nil {
 		return err
 	}
-	if line != lineApp || person == nil {
+	if line != lineApp || person == nil || stopped {
 		return nil
 	}
 	if err := reachTx(ctx, tx, tenant, *person, "customer.read", nil); err != nil {
