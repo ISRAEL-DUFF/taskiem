@@ -239,6 +239,30 @@ func (v *voiceChannel) takeTaps() *voiceQuestion {
 	return q
 }
 
+// voiceKeepsStock reports whether the business keeps stock in Taskiem:
+// stock words are only counts and losses where it does.
+func (s *Server) voiceKeepsStock(ctx context.Context, tenant uuid.UUID) bool {
+	if s.Stock == nil || !s.Stock.Ready() {
+		return false
+	}
+	_, err := s.stockShopOf(ctx, tenant)
+	return err == nil
+}
+
+// voiceReplied reports whether this reading presses the person's tap on
+// the chat's question.
+func voiceReplied(ctx context.Context) bool {
+	r, _ := ctx.Value(voiceReplyKey{}).(string)
+	return r != ""
+}
+
+// voiceAsksPerson reports whether the chat waits on a question only the
+// person can answer, not a Yes to what was said: whether something new
+// counted in is sold, or only used (VC4).
+func voiceAsksPerson(c *chat) bool {
+	return c != nil && c.data.Shop != nil && c.data.Shop.Action == "stock_new"
+}
+
 // voiceActionLead are words that start with what to do (VC0
 // vc-not-note): never kept as a note; read by the chat, and asked about
 // or continued in the chat when it does not do them.
@@ -2225,6 +2249,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		// The tap on the chat's question (VC0): its button pressed again,
 		// or its menu's number typed.
 		if id, ok := strings.CutPrefix(reply, "r:"); ok {
+			if strings.HasPrefix(id, yesPrefix) {
+				// A Yes names the question it was shown under: the same
+				// question, asked again on this reading.
+				id = yesPrefix + c.data.Ask
+			}
 			in := whatsapp.Inbound{Type: "interactive", Reply: id, Forwarded: j.forwarded}
 			pc := &chat{ch: ch, addr: addr, in: in, holdSend: hold, ownApp: j.ownApp}
 			pc.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
@@ -2294,6 +2323,19 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		}
 	}
 	switch {
+	case voiceReplied(ctx) && kind != "pay" && kind != "held" && c.state == stateIdle && len(said) > 0 && !notUnderstood() &&
+		!voicePaymentLink.MatchString(strings.Join(said, "\n")):
+		// The person's tap on the chat's own question finished it (VC0,
+		// VC4): what the chat said is what it came to.
+		end.state, end.line = "recorded", last()
+	case voiceConfirming(c) && voiceAsksPerson(c):
+		// A question only the person answers ("Do you sell it?", VC4):
+		// asked with its own taps, never a Yes said for them.
+		end.state, end.reason = "unsorted", last()
+		if taps := ch.takeTaps(); taps != nil {
+			// Asked with its own taps (after the question is built).
+			voiceAsk(c, voiceQuestion{ask: "chat", text: taps.text, choices: taps.choices})
+		}
 	case voiceConfirming(c) && (kind == "at_once" || kind == "pay" || j.yes):
 		// Yes, for the person: at once, or because Send was tapped.
 		for range voiceYesMax {
@@ -2491,6 +2533,22 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 			return "at_once", "owe.paid", 0, voiceReading{}
 		case notPaidRe.MatchString(t), owingRe.MatchString(t):
 			return "read", "owe.list", 0, voiceReading{}
+		}
+	}
+	// Stock in people's words (VC4, stock_words.go): counts and losses are
+	// recorded at once, as counts are; prices and what is low, answers.
+	if t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!.")); !owingRe.MatchString(t) && s.voiceKeepsStock(ctx, j.tenant) {
+		f := strings.Fields(t)
+		switch {
+		case lowRe.MatchString(t):
+			return "read", "stock.low", 0, voiceReading{}
+		case pricedRe.MatchString(t):
+			return "read", "stock.one", 0, voiceReading{}
+		case countedRe.MatchString(t), countLeftRe.MatchString(t):
+			return "at_once", "stock.count", 0, voiceReading{}
+		case usedRe.MatchString(t), lostLeadRe.MatchString(t),
+			len(f) >= 3 && adjustLeadRe.MatchString(t) && lossWords[strings.ToLower(f[len(f)-1])]:
+			return "at_once", "stock.adjust", 0, voiceReading{}
 		}
 	}
 	// A payment the chat reads by its own words ("pay Tunde 5k", "send

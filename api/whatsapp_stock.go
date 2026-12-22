@@ -75,6 +75,14 @@ func (s *Server) waStockCommand(ctx context.Context, c *chat, text, cmd string) 
 	if done, err := s.waPurchaseCommand(ctx, c, text, cmd); done || err != nil {
 		return done, err
 	}
+	// Counts, losses, prices and what is low in people's words (VC4,
+	// stock_words.go); a sale while no stock is kept, as money in.
+	if done, err := s.waStockWords(ctx, c, text); done || err != nil {
+		return done, err
+	}
+	if done, err := s.waSaleNoStock(ctx, c, text); done || err != nil {
+		return done, err
+	}
 	// "add 20 yards of ankara fabric", "stock in 5 cartons of Indomie":
 	// counting in; something new asks Do you sell it? (stockAskAdd).
 	if a, ok := stock.ParseCountIn(text); ok {
@@ -760,7 +768,8 @@ func (s *Server) stockAskAdjust(ctx context.Context, c *chat, sh *chatShop, it s
 // lossWords say stock was lost: a count said with them, unsigned, is
 // taken off ("2 cartons indomie spoilt").
 var lossWords = map[string]bool{"spoilt": true, "spoiled": true, "spoil": true, "damaged": true, "expired": true, "missing": true,
-	"stolen": true, "broken": true, "lost": true, "rotten": true, "wasted": true, "bad": true, "theft": true}
+	"stolen": true, "broken": true, "lost": true, "rotten": true, "wasted": true, "bad": true, "theft": true,
+	"used": true, "consumed": true}
 
 // adjustLeadRe reads a count corrected that starts with how many: "2
 // cartons indomie spoilt", "-3 bags of rice missing".

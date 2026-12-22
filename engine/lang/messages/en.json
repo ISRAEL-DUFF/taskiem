@@ -6184,6 +6184,21 @@
       "reviewed": true,
       "context": "stock <item> for an item with no count in the table"
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} a {unit}.",
+      "reviewed": true,
+      "context": "what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} in stock.",
+      "reviewed": true,
+      "context": "after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Keep count of your stock too? Send *{example}* to start, and every sale takes it off.",
+      "reviewed": true,
+      "context": "said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": true,

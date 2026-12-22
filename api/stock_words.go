@@ -1,0 +1,180 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
+)
+
+// Stock in the words people say (VC4, docs/spec/build-plan-voice-more.md),
+// typed or said: a count ("we counted 18 bags of rice", "rice is 18 bags
+// now", "we have 18 bags of rice left"), stock gone with why ("used 3 bags
+// of flour", "2 crates spoilt", "1 carton missing"), the price ("how much
+// is rice?"), and what is running low.
+
+var (
+	// countedRe: "we counted 18 bags of rice", "counted 18 rice".
+	countedRe = regexp.MustCompile(`(?i)^(?:we\s+|i\s+)?counted\s+(\d[\d,]*)\s+(.+)$`)
+	// countLeftRe: "we have 18 bags of rice left", "18 bags of rice remain".
+	countLeftRe = regexp.MustCompile(`(?i)^(?:(?:we|i)\s+(?:have|get|got)\s+|there\s+(?:is|are)\s+)?(\d[\d,]*)\s+(.+?)\s+(?:left|remaining|remain|remains)$`)
+	// countNowRe: "rice is 18 bags now", "rice is now 18".
+	countNowRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:is|are)\s+(?:now\s+)?(\d[\d,]*)(?:\s+(\S+))?(?:\s+now)?$`)
+	// usedRe: "used 3 bags of flour", "we used 3 bags of flour".
+	usedRe = regexp.MustCompile(`(?i)^(?:we\s+|i\s+)?(?:used|use|consumed|finished)\s+(\d[\d,]*\s+.+)$`)
+	// lostLeadRe: "lost 1 carton of milo", "we lost 1 carton".
+	lostLeadRe = regexp.MustCompile(`(?i)^(?:we\s+|i\s+)?(lost|damaged|wasted|threw\s+away)\s+(\d[\d,]*\s+.+)$`)
+	// pricedRe: "how much is rice", "what is the price of rice", "how much
+	// does rice cost".
+	pricedRe = regexp.MustCompile(`(?i)^(?:how\s+much\s+(?:is|are)\s+(?:a\s+|the\s+|one\s+)?(.+?)|what(?:'s|\s+is)\s+the\s+price\s+of\s+(?:a\s+|the\s+)?(.+?)|how\s+much\s+(?:does|do)\s+(?:a\s+|the\s+|one\s+)?(.+?)\s+cost)$`)
+	// lowRe: "what's running low", "what is low", "running low", "what do
+	// we need to buy".
+	lowRe = regexp.MustCompile(`(?i)^(?:what(?:'s|\s+is|\s+are)\s+(?:running\s+)?low|(?:what\s+is\s+|what's\s+)?running\s+(?:low|out)|what\s+do\s+(?:we|i)\s+need\s+to\s+(?:buy|restock|order)|what\s+should\s+(?:we|i)\s+(?:buy|restock|order))$`)
+)
+
+// waStockWords answers those words; false for any other.
+func (s *Server) waStockWords(ctx context.Context, c *chat, text string) (bool, error) {
+	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
+	switch {
+	case lowRe.MatchString(t):
+		return true, s.waStockLow(ctx, c)
+	case countedRe.MatchString(t):
+		m := countedRe.FindStringSubmatch(t)
+		return true, s.waStockCount(ctx, c, stockCountArgs(m[2], m[1]))
+	case countLeftRe.MatchString(t):
+		m := countLeftRe.FindStringSubmatch(t)
+		return true, s.waStockCount(ctx, c, stockCountArgs(m[2], m[1]))
+	case usedRe.MatchString(t):
+		// Taken off, why "used" (a loss word, lossWords).
+		return true, s.waStockAdjust(ctx, c, usedRe.FindStringSubmatch(t)[1]+" used")
+	case lostLeadRe.MatchString(t):
+		m := lostLeadRe.FindStringSubmatch(t)
+		return true, s.waStockAdjust(ctx, c, m[2]+" "+strings.Fields(strings.ToLower(m[1]))[0])
+	}
+	// "2 crates spoilt", "1 carton of milo missing": how many first, a loss
+	// word last (adjustSaid reads them).
+	if f := strings.Fields(t); len(f) >= 3 && adjustLeadRe.MatchString(t) && lossWords[strings.ToLower(f[len(f)-1])] {
+		return true, s.waStockAdjust(ctx, c, t)
+	}
+	if m := countNowRe.FindStringSubmatch(t); m != nil && !owingRe.MatchString(t) {
+		// "rice is 18 bags now": only for something the stock has.
+		if ok, err := s.stockHas(ctx, c, m[1]); err != nil || !ok {
+			return false, err
+		}
+		return true, s.waStockCount(ctx, c, m[1]+" "+strings.ReplaceAll(m[2], ",", ""))
+	}
+	if m := pricedRe.FindStringSubmatch(t); m != nil && !owingRe.MatchString(t) {
+		return true, s.waStockPrice(ctx, c, strings.TrimSpace(m[1]+m[2]+m[3]))
+	}
+	return false, nil
+}
+
+// stockCountArgs are "count"'s words for how many of what was said:
+// "bags of rice", 18: "rice 18".
+func stockCountArgs(what, n string) string {
+	f := strings.Fields(what)
+	if len(f) > 2 && strings.EqualFold(f[1], "of") {
+		f = f[2:] // "bags of rice": rice, in its own unit
+	}
+	return strings.Join(f, " ") + " " + strings.ReplaceAll(n, ",", "")
+}
+
+// stockHas reports whether the stock has something by that name.
+func (s *Server) stockHas(ctx context.Context, c *chat, name string) (bool, error) {
+	_, items, err := s.stockItems(s.waTablesCtx(ctx, c), c.tenant.ID)
+	if errors.Is(err, errStockOff) {
+		return false, nil
+	}
+	return len(matchStock(items, name)) == 1, err
+}
+
+// waStockPrice answers what something costs, and how many there are.
+func (s *Server) waStockPrice(ctx context.Context, c *chat, name string) error {
+	if !c.p.Can(PermTableRead) {
+		return c.say(ctx, s, c.t("wa.stock.denied_read", "org", c.tenant.Name))
+	}
+	_, items, ok, err := s.stockChatItems(ctx, c)
+	if !ok || err != nil {
+		return err
+	}
+	match := matchStock(items, name)
+	switch {
+	case len(match) == 0:
+		return c.say(ctx, s, c.t("wa.shop.no_item", "name", whatsapp.SafeText(name)))
+	case len(match) > 1:
+		return s.stockPick(ctx, c, &chatShop{Action: "stock_show", Name: name}, match)
+	}
+	it := match[0]
+	if it.PriceKobo == nil {
+		return s.stockSay(ctx, c, it)
+	}
+	unit := it.Unit
+	if unit == "" {
+		unit = "one"
+	}
+	msg := c.t("wa.stock.price", "name", whatsapp.SafeText(it.Name), "price", invoicing.Naira(*it.PriceKobo), "unit", whatsapp.SafeText(stock.Singular(unit)))
+	if it.Stock != nil {
+		msg += " " + c.t("wa.stock.price_have", "count", whatsapp.SafeText(it.Quantity(*it.Stock)))
+	}
+	return c.say(ctx, s, msg)
+}
+
+// waSaleNoStock records a sale said while no stock is kept (VD6): as
+// money in for the sale, and the offer to keep stock said once.
+func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool, error) {
+	f := strings.Fields(text)
+	if len(f) < 3 || (!strings.EqualFold(f[0], "sold") && !strings.EqualFold(f[0], "sell")) {
+		return false, nil
+	}
+	if _, err := s.stockShopOf(ctx, c.tenant.ID); !errors.Is(err, errStockOff) {
+		return false, err
+	}
+	// The amount: the last figure said ("for 90,000", "90k cash").
+	var kobo int64
+	cut := -1
+	for i := len(f) - 1; i > 0; i-- {
+		if k, ok := parseKobo(strings.Trim(f[i], ".,;:")); ok && k > 0 {
+			kobo, cut = k, i
+			break
+		}
+	}
+	if kobo == 0 {
+		return false, nil
+	}
+	what := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.Join(f[1:cut], " ")), " for"))
+	if what == "" {
+		what = "a sale"
+	}
+	// The offer, once, over what the money words say next (a Yes, or
+	// what was recorded).
+	once, err := s.saidOnce(ctx, c.tenant.ID, "keep_stock_offer")
+	if err != nil {
+		return true, err
+	}
+	if once {
+		c.note = c.t("wa.stock.offer_keep", "example", "add 50 bags of rice at 45,000")
+	}
+	_, err = s.waMoneyCommand(ctx, c, "cash in "+strconv.FormatInt(kobo/100, 10)+" for sale: "+what)
+	return true, err
+}
+
+// saidOnce reports whether what is said now for the first time to the
+// business, marking it said.
+func (s *Server) saidOnce(ctx context.Context, tenant uuid.UUID, what string) (bool, error) {
+	first := false
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO tenant_said_once (tenant_id, what) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, what)
+		first = err == nil && tag.RowsAffected() == 1
+		return err
+	})
+	return first, err
+}

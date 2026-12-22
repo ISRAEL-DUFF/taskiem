@@ -5332,6 +5332,21 @@
       "text": "*{name}* kò tíì ní iye. Fi *stock {name} 12* ránṣẹ́ láti ṣètò rẹ̀.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} fún {unit} kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} wà nínú ọjà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Ṣé kí a máa ka ọjà rẹ pẹ̀lú? Fi *{example}* ránṣẹ́ láti bẹ̀rẹ̀, gbogbo títà yóò sì yọ ọ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,

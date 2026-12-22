@@ -5332,6 +5332,21 @@
       "text": "*{name}* ba shi da adadi tukuna. Aika *stock {name} 12* don saita shi.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} kowane {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} a cikin kaya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Kana so a riƙa ƙirga kayanka ma? Aika *{example}* don farawa, kuma kowace siyarwa za ta cire shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,

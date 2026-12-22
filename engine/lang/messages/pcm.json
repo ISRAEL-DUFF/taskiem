@@ -5490,6 +5490,21 @@
       "text": "*{name}* never get count. Send *stock {name} 12* to set am.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} for one {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} dey for stock.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "You wan dey count your stock too? Send *{example}* to start, and every sale go comot am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
