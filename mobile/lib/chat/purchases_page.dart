@@ -21,7 +21,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
 import '../kit/modal.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkKitField, TkLines;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills_page.dart' show openBills;
@@ -525,13 +525,10 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
                   asked: lines[i]['unconfirmed'] == true,
                   onChanged: _busy ? null : (v) => setState(() => _chosen[i] = v),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: 'Confirm the order',
-                  primary: true,
-                  onPressed: _busy || [for (var i = 0; i < lines.length; i++) _chosen[i] ?? Treat.ofLine(lines[i], _choices)].any((x) => !x.ready) ? null : () => _confirm(lines),
-                ),
+              // The page's one filled button, the whole width (as drawn).
+              TkCta(
+                label: 'Confirm the order',
+                onTap: _busy || [for (var i = 0; i < lines.length; i++) _chosen[i] ?? Treat.ofLine(lines[i], _choices)].any((x) => !x.ready) ? null : () => _confirm(lines),
               ),
             ],
           ],
@@ -550,8 +547,9 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
             TkListRow(
               title: 'Cancel the order',
               sub: asking ? '$supplier has it: you ask them to cancel it' : '$supplier is told',
-              icon: 'b-query',
-              square: TkLook.of(context).red,
+              icon: 'b-x',
+              danger: true,
+              chevron: false,
               onTap: _busy
                   ? null
                   : () async {

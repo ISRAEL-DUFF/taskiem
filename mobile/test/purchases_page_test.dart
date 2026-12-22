@@ -548,9 +548,9 @@ void main() {
       },
     );
     // The order's card: each line's mark and label.
-    expect(find.text('To stock'), findsOneWidget);
-    expect(find.text('Things we have'), findsOneWidget);
-    expect(find.text('Packaging'), findsOneWidget);
+    expect(find.textContaining('To stock ·'), findsOneWidget);
+    expect(find.textContaining('Things we have ·'), findsOneWidget);
+    expect(find.textContaining('To stock · Packaging'), findsOneWidget);
     expect(find.textContaining('it came, so it stays'), findsOneWidget);
     expect(find.bySemanticsLabel('Change how Nylon bags is treated'), findsNothing);
     await looks(t, 'purchase-lines');
@@ -605,8 +605,8 @@ void main() {
         {..._line(0, 'Biscuits', received: 2, label: 'lb-snacks'), 'label': 'Staff welfare'},
       ]),
     );
-    expect(find.text('Staff welfare'), findsWidgets);
-    expect(find.text('Not labelled'), findsNothing);
+    expect(find.textContaining('Staff welfare'), findsWidgets);
+    expect(find.textContaining('not labelled'), findsNothing);
   });
 
   // H2 g-uses-ask: into a stock item counted in another unit, how many of

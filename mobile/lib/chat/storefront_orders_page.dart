@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show InvoiceStorefrontOrderRequest, OpenAppCustomerChatRequest, SalesList, SaveOrderCustomerRequest;
@@ -15,7 +16,7 @@ import '../api/transport.dart';
 import '../app/openers.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
-import '../kit/forms.dart' show CloseSoon, TkSwitchRow, errorWords;
+import '../kit/forms.dart' show CloseSoon, TkSwitch, TkSwitchRow, errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
 import '../kit/modal.dart';
@@ -314,6 +315,13 @@ String deliverySub(Map<String, dynamic> d) => [
   if (_int(d['rating']) > 0) 'rated ${d['rating']} of 5',
 ].join(' · ');
 
+/// A day for Deliveries, from a calendar ("2026-11-10"); tests answer.
+Future<String?> Function(BuildContext context, String today) pickDeliveryDay = (context, today) async {
+  final now = DateTime.parse('${today}T12:00:00');
+  final d = await showDatePicker(context: context, initialDate: now, firstDate: now.subtract(const Duration(days: 365)), lastDate: now.add(const Duration(days: 30)));
+  return d == null ? null : '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+};
+
 /// What the rider said by voice about a delivery (V6, docs/spec/voice.md
 /// §33): `said` on the delivery, else on the answer; each its words, when,
 /// the step, who said it and how (`channel`), who was told (`told`), and
@@ -531,15 +539,15 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
                     semanticsLabel: '${kindLabel[o['kind']] ?? o['kind']}${front != null ? ', $front' : ''}',
                     icon: o['status'] == 'refund_due' ? 'refund' : (o['kind'] == 'booking' ? 'clock' : (o['kind'] == 'order' || o['kind'] == 'trade' ? null : 'inbox')),
+                    // As drawn (21 December 2026): who, then what and how it
+                    // is paid and when; the phone and the order's code are on
+                    // its own page, not crammed in the line.
                     sub: [
-                      if (_str(c['name']).isNotEmpty && _str(c['phone']).isNotEmpty) _str(c['phone']),
-                      _str(o['reference']),
                       if (what.isNotEmpty) what,
                       ...extra.where((x) => x.isNotEmpty),
                       relativeAge(_str(o['created_at']), now),
                     ].join(' · '),
-                    // Each order's whole line: who, what, how it is paid, when.
-                    subLines: o['status'] == 'refund_due' || o['status'] == 'price_changed' ? 5 : 3,
+                    subLines: o['status'] == 'refund_due' || o['status'] == 'price_changed' ? 4 : 2,
                     amount: _int(o['total_kobo']) > 0 && (o['kind'] == 'order' || o['kind'] == 'booking') ? null : (orderTotal(o).isEmpty ? null : orderTotal(o)),
                     amountKobo: _int(o['total_kobo']) > 0 && (o['kind'] == 'order' || o['kind'] == 'booking') ? _int(o['total_kobo']) : null,
                     status: st.label,
@@ -1843,7 +1851,6 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final list = _list;
-    final typed = _dayBox.text.trim();
     final today = lagosDay((widget.now ?? DateTime.now)().toUtc().toIso8601String());
     return TkPageScreen(
       title: 'Deliveries',
@@ -1872,53 +1879,42 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
         if (_off) const TkEmpty(icon: 'members', title: 'Deliveries need text messages, which are not set up on this Taskiem yet.'),
         if (!_off && _error != null) TkErrorBox(_error!),
         // Turning on needs the owner who may also publish workflows.
+        // As drawn (21 December 2026): a switch with one line, not a
+        // paragraph and a big button.
         if (!_off && _on == false && _auth.can('storefront.manage') && _auth.can('workflow.edit') && _auth.can('workflow.publish'))
           TkSection(
-            title: 'Offer orders to your riders by themselves',
+            title: 'Offering orders',
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Each order for delivery you confirm then goes to your riders in turn, and the rider’s Delivered completes it. Your order form stays as it is; without this, you offer each order from its page.',
-                      style: tkHint(t),
-                    ),
-                    if (_turnOnError != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_turnOnError!)),
-                    const SizedBox(height: 12),
-                    TkCta(label: 'Turn on deliveries', onTap: _busy ? null : _turnOn),
-                  ],
-                ),
+              TkListRow(
+                title: 'Riders take orders by themselves',
+                sub: 'Each order goes to your riders in turn',
+                subLines: 2,
+                icon: 'b-bike',
+                chevron: false,
+                trailing: TkSwitch(label: 'Turn on deliveries', on: false, onChanged: _busy ? null : (_) => unawaited(_turnOn())),
               ),
+              if (_turnOnError != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_turnOnError!)),
             ],
           ),
-        if (!_off) ...[
-          // The web's ?open=true, or none: either way no day. A chip that
-          // is on while it shows what is under way.
-          TkChips<bool>(
+        if (!_off)
+          // Which deliveries: today, those under way, or a day picked from
+          // a calendar (never typed as a date).
+          TkChips<String>(
+            label: 'Which deliveries',
             padding: EdgeInsets.zero,
-            chips: const [(true, 'Under way now')],
-            on: _open,
-            onPick: (_) {
-              _dayBox.clear();
-              _show(open: !_open, day: '');
+            chips: [
+              ('day', _day.isEmpty || _day == today ? 'Today' : dayLabel(_day)),
+              ('open', 'Under way now'),
+              ('pick', 'Another day'),
+            ],
+            on: _open ? 'open' : 'day',
+            onPick: (v) async {
+              if (v == 'open') return _show(open: !_open, day: '');
+              if (v == 'day') return _show(open: false, day: _day);
+              final picked = await pickDeliveryDay(context, today);
+              if (picked != null && mounted) _show(open: false, day: picked == today ? '' : picked);
             },
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: TkKitField(label: 'Day', child: TkTextBox(controller: _dayBox, hint: today, height: 44, size: 16)),
-              ),
-              const SizedBox(width: 8),
-              TkTextButton(
-                label: 'Show that day',
-                onTap: _open || !(typed.isEmpty || RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(typed)) || typed == _day ? null : () => _show(day: typed),
-              ),
-            ],
-          ),
-        ],
         if (!_off && list == null && _error == null) Text('Loading deliveries…', style: tkHint(t)),
         if (list != null && list.isEmpty) TkEmpty(icon: 'invoices', title: _open ? 'No delivery is under way.' : 'No deliveries that day.'),
         if (list != null && list.isNotEmpty)
@@ -1927,13 +1923,22 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
             inset: 56,
             children: [
               for (final d in list)
+                // As drawn: who and where as the title, the order and its
+                // time in the line; late in amber words, never red.
                 TkListRow(
-                  title: _str(d['reference']),
-                  icon: 'b-bike',
+                  title: [if (_str(d['rider']).isNotEmpty) _str(d['rider']), if (_str(d['zone']).isNotEmpty) 'to ${_str(d['zone'])}'].join(' · ').ifEmpty(_str(d['reference'])),
+                  letters: _str(d['rider']).isEmpty ? null : tkInitials(_str(d['rider'])),
                   subLines: 3,
-                  sub: '${deliverySub(d)} · ${whenLabel(_str(d['delivered_at']).isNotEmpty ? _str(d['delivered_at']) : _str(d['offered_at']))}',
+                  sub: [
+                    _str(d['reference']),
+                    if (_int(d['fee_kobo']) > 0) naira(_int(d['fee_kobo'])),
+                    if (d['late'] == 'pickup') 'not picked up in time',
+                    if (d['late'] == 'arrival') 'not arrived in time',
+                    if (_int(d['rating']) > 0) 'rated ${d['rating']} of 5',
+                    whenLabel(_str(d['delivered_at']).isNotEmpty ? _str(d['delivered_at']) : _str(d['offered_at'])),
+                  ].join(' · '),
                   status: deliveryStatus(_str(d['status'])).label,
-                  statusTone: d['late'] != null ? CardTone.danger : _pillTone(deliveryStatus(_str(d['status'])).tone),
+                  statusTone: d['late'] != null ? CardTone.warn : _pillTone(deliveryStatus(_str(d['status'])).tone),
                   onTap: () async {
                     await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => StorefrontOrderPage(auth: _auth, reference: _str(d['reference']))));
                     await _load();
