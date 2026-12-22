@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/csvsafe"
 )
 
 // Reading worked-out results (docs/spec/school-results.md 6, 14; step
@@ -647,9 +649,14 @@ func (s *Schools) ClassResultsCSV(ctx context.Context, tx pgx.Tx, tenant, termID
 	var b bytes.Buffer
 	b.WriteString("\uFEFF")
 	w := csv.NewWriter(&b)
+	// Names are words someone typed (a student's, a subject's, a term's):
+	// written as text, never as a formula (csvsafe).
+	for i := range head {
+		head[i] = csvsafe.Text(head[i])
+	}
 	_ = w.Write(head)
 	for _, st := range c.work.students {
-		line := []string{st.Admission, st.Name}
+		line := []string{csvsafe.Text(st.Admission), csvsafe.Text(st.Name)}
 		for _, sub := range c.cs.Subjects {
 			tot, grade := "", ""
 			for _, x := range st.Subjects {

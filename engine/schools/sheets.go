@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/csvsafe"
 	"github.com/israel-duff/taskiem/engine/datatables"
 )
 
@@ -856,13 +857,20 @@ func (s *Schools) Template(ctx context.Context, tx pgx.Tx, tenant, termID, class
 		var b bytes.Buffer
 		w := csv.NewWriter(&b)
 		first := make([]string, len(heads)+1)
-		first[0], first[len(heads)] = title, f.code()
+		// The school's, a subject's and a student's names are words someone
+		// typed: written as text, never as a formula (csvsafe). readSheet
+		// reads the guard away when the sheet comes back.
+		first[0], first[len(heads)] = csvsafe.Text(title), f.code()
 		_ = w.Write(first)
 		_ = w.Write([]string{note})
-		_ = w.Write(heads)
+		guarded := make([]string, len(heads))
+		for i, h := range heads {
+			guarded[i] = csvsafe.Text(h)
+		}
+		_ = w.Write(guarded)
 		for _, st := range f.students {
 			row := make([]string, len(heads))
-			row[0], row[1] = st.Admission, st.Name
+			row[0], row[1] = csvsafe.Text(st.Admission), csvsafe.Text(st.Name)
 			if f.subject == nil {
 				row[2+len(f.subjects())*len(f.setup.Assessments)+1] = strconv.Itoa(days)
 			}
@@ -1261,6 +1269,12 @@ func (s *Schools) readSheet(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f 
 		return plan, nil, sheetCols{}, refuse(strings.TrimPrefix(err.Error(), datatables.ErrFile.Error()+": ") + ".")
 	case err != nil:
 		return plan, nil, sheetCols{}, err
+	}
+	// A cell the template wrote as text (csvsafe.Text) reads as it was.
+	for _, rec := range recs {
+		for i := range rec {
+			rec[i] = csvsafe.Unguard(rec[i])
+		}
 	}
 	// The template's own mark: the class, term and subject it was made for.
 	for _, rec := range recs[:min(len(recs), 5)] {
