@@ -47,6 +47,9 @@ type chatInvoice struct {
 	// Place is the customer's address from the saved person (sealed),
 	// printed on the invoice (build plan H6).
 	Place map[string]any `json:"place,omitempty"`
+	// Lines are the invoice's lines when several were said (VC3,
+	// invoice_lines.go); AmountKobo is then their total, For their words.
+	Lines []invoicing.Line `json:"lines,omitempty"`
 }
 
 // linkedPick is a linked business an invoice's customer name could mean.
@@ -207,6 +210,15 @@ func (s *Server) waInvoiceCommand(ctx context.Context, c *chat, text, cmd string
 	if !c.p.Can(PermInvoiceManage) {
 		return true, c.say(ctx, s, c.t("wa.invoice.denied", "org", c.tenant.Name))
 	}
+	if name, lines, ok := parseInvoiceLines(text); ok {
+		// Several lines, or one with how many and its price each (VC3).
+		lines = s.invoiceLinesAsProducts(ctx, c.tenant.ID, lines)
+		var total int64
+		for _, l := range lines {
+			total += l.Quantity * l.UnitKobo
+		}
+		return true, s.waInvoiceStartLines(ctx, c, name, total, lines)
+	}
 	name, kobo, what, ok := parseInvoiceCommand(text)
 	return true, s.waInvoiceStart(ctx, c, name, kobo, what, ok)
 }
@@ -228,6 +240,17 @@ func (s *Server) waInvoiceWords(ctx context.Context, c *chat, m lang.Match) (boo
 // waInvoiceStart asks for the customer's address of an invoice command
 // read (ok), or says how to write one.
 func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo int64, what string, ok bool) error {
+	return s.waInvoiceBegin(ctx, c, name, kobo, what, nil, ok)
+}
+
+// waInvoiceStartLines starts an invoice of lines said (VC3): their words
+// are what it is for.
+func (s *Server) waInvoiceStartLines(ctx context.Context, c *chat, name string, total int64, lines []invoicing.Line) error {
+	return s.waInvoiceBegin(ctx, c, name, total, invoiceLinesWords(lines), lines, true)
+}
+
+// waInvoiceBegin is an invoice's start: one amount, or its lines.
+func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo int64, what string, lines []invoicing.Line, ok bool) error {
 	if !ok {
 		return c.say(ctx, s, c.t("wa.invoice.how"))
 	}
@@ -239,7 +262,7 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 		}
 		name = strings.TrimPrefix(name, "@")
 	}
-	inv := &chatInvoice{AmountKobo: kobo, For: what}
+	inv := &chatInvoice{AmountKobo: kobo, For: what, Lines: lines}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", sender.CleanName(name))
@@ -278,6 +301,15 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.invoice.contact", "name", whatsapp.SafeText(sender.CleanName(name))))
+}
+
+// invoiceDraft is the invoice a chat's draws up: its lines when several
+// were said, else one line of its amount and what it is for.
+func invoiceDraft(cust invoicing.Customer, inv *chatInvoice) invoicing.Draft {
+	if len(inv.Lines) > 0 {
+		return invoicing.Draft{Customer: cust, Lines: inv.Lines}
+	}
+	return invoicing.Draft{Customer: cust, AmountKobo: inv.AmountKobo, Description: inv.For}
 }
 
 // waInvoiceKnown readies an invoice to the one customer known by the name
@@ -528,7 +560,7 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	}
 	svc := invoicing.Service{Invoices: s.Invoices}
 	actor := "user:" + c.p.UserID.String()
-	x, err := svc.CreateOnce(ctx, c.tenant.ID, "chat:"+c.data.Nonce, invoicing.Draft{Customer: cust, AmountKobo: inv.AmountKobo, Description: inv.For}, actor)
+	x, err := svc.CreateOnce(ctx, c.tenant.ID, "chat:"+c.data.Nonce, invoiceDraft(cust, inv), actor)
 	if errors.Is(err, invoicing.ErrInvalid) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 		return c.say(ctx, s, c.t("wa.invoice.refused", "reason", plainInvoiceError(err)))
