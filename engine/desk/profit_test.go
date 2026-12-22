@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestMonthShare(t *testing.T) {
@@ -237,5 +239,78 @@ func TestAdverts(t *testing.T) {
 	f.finish()
 	if *f.Ads.PerOrderKobo != 3333 {
 		t.Fatalf("rounded: %d", *f.Ads.PerOrderKobo)
+	}
+}
+
+func TestFirstTouch(t *testing.T) {
+	at := func(h int) *time.Time { x := time.Date(2026, 12, 18, h, 0, 0, 0, time.UTC); return &x }
+	someone := uuid.New()
+	for _, c := range []struct {
+		name             string
+		opened, answered *time.Time
+		by               *uuid.UUID
+		want             *time.Time
+	}{
+		{"neither", nil, nil, nil, nil},
+		{"opened only", at(9), nil, nil, at(9)},
+		{"answered by a person, never opened (a card's button)", nil, at(10), &someone, at(10)},
+		{"opened, then answered", at(9), at(10), &someone, at(9)},
+		{"answered before the opening was kept", at(11), at(10), &someone, at(10)},
+		// Lapsed by the desk: nobody touched it.
+		{"lapsed by the desk", nil, at(10), nil, nil},
+		{"opened, then lapsed by the desk", at(9), at(12), nil, at(9)},
+	} {
+		got := firstTouch(c.opened, c.answered, c.by)
+		if (got == nil) != (c.want == nil) || got != nil && !got.Equal(*c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestExtraOf(t *testing.T) {
+	lines := []profitLine{
+		{ID: "watch", Name: "Watch", Quantity: 1, LineKobo: 2500000},
+		{ID: "case", Name: "Case", Quantity: 1, LineKobo: 300000, Extra: true},
+		{ID: "watch", Name: "Watch", Quantity: 1, LineKobo: 2500000},
+	}
+	took, added, main := extraOf(lines)
+	if !took || added != 300000 || len(main) != 1 || main[0].ID != "watch" || main[0].Quantity != 2 {
+		t.Fatalf("with the extra: %v %d %+v", took, added, main)
+	}
+	took, added, main = extraOf(lines[:1])
+	if took || added != 0 || len(main) != 1 {
+		t.Fatalf("without: %v %d %+v", took, added, main)
+	}
+}
+
+// What finish makes of the times, the average order and the extra.
+func TestFinishTimes(t *testing.T) {
+	f := Figures{Delivered: 3, SalesKobo: 6000001,
+		firstCall: []time.Duration{5 * time.Minute, 50 * time.Minute, 20 * time.Minute},
+		confirm:   []time.Duration{2 * time.Hour, time.Hour},
+		extra:     Extra{Took: 3, Of: 12, AddedKobo: 900000}}
+	f.finish()
+	if f.Times.FirstCall == nil || *f.Times.FirstCall != (Median{20, 3}) {
+		t.Errorf("first call: %+v", f.Times.FirstCall)
+	}
+	if f.Times.Confirm == nil || *f.Times.Confirm != (Median{90, 2}) {
+		t.Errorf("confirm: %+v", f.Times.Confirm)
+	}
+	// Nothing delivered by a rider here: no delivery time, not 0.
+	if f.Times.Delivery != nil {
+		t.Errorf("delivery: %+v", f.Times.Delivery)
+	}
+	if f.AverageKobo == nil || *f.AverageKobo != 2000000 {
+		t.Errorf("average: %v", f.AverageKobo)
+	}
+	if f.Extra == nil || f.Extra.Took != 3 || f.Extra.Of != 12 || f.Extra.Share != 0.25 || f.Extra.AddedKobo != 900000 {
+		t.Errorf("extra: %+v", f.Extra)
+	}
+	// Nothing to measure: every one absent.
+	var none Figures
+	none.extra.Of = 4
+	none.finish()
+	if none.Times != (Times{}) || none.AverageKobo != nil || none.Extra != nil {
+		t.Errorf("of nothing: %+v %v %+v", none.Times, none.AverageKobo, none.Extra)
 	}
 }

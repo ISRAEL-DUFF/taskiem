@@ -36,6 +36,16 @@ import (
 //   - The advert figures: the spending of the period against the orders
 //     that came in it (per order) and against those delivered in it (per
 //     delivered order, sales and made for each naira).
+//
+// And the desk's times and the rest of §10.2:
+//
+//   - First call and time to confirm: of the orders that came in the
+//     period, counted in the desk's working hours (WorkingTime).
+//   - A rider's delivery time: of the deliveries made in the period, from
+//     the rider accepting it to delivered, by the clock.
+//   - Average order: the sales of the orders delivered in the period over
+//     how many were delivered.
+//   - The extra and the codes: of the orders that came in the period.
 
 // Figures is one row of the page: the counts that explain the money, then
 // the money.
@@ -61,6 +71,41 @@ type Figures struct {
 	Came  Came     `json:"came"`
 	Rates Rates    `json:"rates"`
 	Ads   *Adverts `json:"ads,omitempty"`
+	// Times are the desk's and the riders' times, each absent with nothing
+	// to measure.
+	Times Times `json:"times"`
+	// AverageKobo is the sales of the orders delivered over how many were
+	// delivered; absent with none delivered.
+	AverageKobo *int64 `json:"average_kobo,omitempty"`
+	// DiscountKobo is what codes took off the orders that came in the
+	// period.
+	DiscountKobo int64 `json:"discount_kobo,omitempty"`
+	// Extra is how the form's extra went with a product's orders; absent
+	// on other rows, and where none of them took it.
+	Extra *Extra `json:"extra,omitempty"`
+
+	firstCall, confirm, deliver []time.Duration
+	extra                       Extra
+}
+
+// Times are medians: how long an order waited for its holder to open or
+// answer it (FirstCall) and to be confirmed (Confirm), in the desk's
+// working hours, of the orders that came in the period; and how long a
+// rider took from accepting a delivery to delivering it (Delivery), by the
+// clock, of the deliveries made in the period.
+type Times struct {
+	FirstCall *Median `json:"first_call,omitempty"`
+	Confirm   *Median `json:"confirm,omitempty"`
+	Delivery  *Median `json:"delivery,omitempty"`
+}
+
+// Extra is how many of the orders that came for a product took the
+// form's extra with it (Took of Of), and what the extras came to on them.
+type Extra struct {
+	Took      int     `json:"took"`
+	Of        int     `json:"of"`
+	Share     float64 `json:"share"`
+	AddedKobo int64   `json:"added_kobo"`
 }
 
 // Came is what became of the orders that came in the period, counted now.
@@ -128,6 +173,18 @@ func (f *Figures) finish() {
 		Refusal:      rate(c.Refused, c.SentOut),
 	}
 	f.Ads = adverts(*f)
+	f.Times = Times{FirstCall: median(f.firstCall), Confirm: median(f.confirm), Delivery: median(f.deliver)}
+	f.AverageKobo = nil
+	if f.Delivered > 0 {
+		v := divRound(f.SalesKobo, int64(f.Delivered))
+		f.AverageKobo = &v
+	}
+	f.Extra = nil
+	if f.extra.Took > 0 && f.extra.Of > 0 {
+		x := f.extra
+		x.Share = float64(x.Took) / float64(x.Of)
+		f.Extra = &x
+	}
 }
 
 // rate is n of d, nil when d is nothing.
@@ -347,6 +404,9 @@ type Profit struct {
 	States   []Row     `json:"states"`
 	Agents   []Row     `json:"agents"`
 	Sources  []Row     `json:"sources"`
+	// Codes are the discount codes the orders that came in the period
+	// used, each with what it took off them.
+	Codes []Row `json:"codes"`
 	// NoCost is how many delivered orders took goods whose cost price
 	// stock did not know: their goods count as nothing, so Made is high.
 	NoCost int `json:"no_cost"`
@@ -643,12 +703,14 @@ type profitLine struct {
 	Name     string `json:"name"`
 	Quantity int64  `json:"quantity"`
 	LineKobo int64  `json:"line_kobo"`
+	// Extra: the form's extra (ecommerce §9.1).
+	Extra bool `json:"extra"`
 }
 
 // ProfitTx is what the desk made from a time to another. loc is the
 // business's time zone, for the days spending was entered for.
 func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, loc *time.Location) (Profit, error) {
-	out := Profit{From: from, To: to, Products: []Row{}, People: []Row{}, States: []Row{}, Agents: []Row{}, Sources: []Row{},
+	out := Profit{From: from, To: to, Products: []Row{}, People: []Row{}, States: []Row{}, Agents: []Row{}, Sources: []Row{}, Codes: []Row{},
 		CancelReasons: []Share{}, FailReasons: []Share{}}
 	rules, err := CommissionTx(ctx, tx, tenant)
 	if err != nil {
@@ -684,18 +746,21 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		tries               []byte
 		created             time.Time
 		answered, delivered *time.Time
+		opened, accepted    *time.Time
 		total, fee          int64
 		paid                bool
 		rider               *uuid.UUID
 		basket              []byte
+		code                string
+		discount            int64
 	}
 	// An order's tries are the deliveries riders took and did not give
 	// back, the first first.
 	rows, err := tx.Query(ctx, `SELECT d.order_id, d.holder, d.answered_by, d.state, COALESCE(o.zone, ''), COALESCE(o.source, ''), d.created_at, d.answered_at,
 			dl.delivered_at, o.total_kobo, COALESCE(dl.fee_kobo, 0), (o.paid_at IS NOT NULL OR dl.paid_how IS NOT NULL), dl.rider_id, o.basket,
-			d.reason, d.delivery, tr.tries
+			d.reason, d.delivery, tr.tries, d.opened_at, dl.accepted_at, COALESCE(o.discount_code, ''), o.discount_kobo
 		FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id AND o.tenant_id = d.tenant_id
-		LEFT JOIN LATERAL (SELECT x.delivered_at, x.fee_kobo, x.paid_how, x.rider_id FROM deliveries x
+		LEFT JOIN LATERAL (SELECT x.delivered_at, x.fee_kobo, x.paid_how, x.rider_id, x.accepted_at FROM deliveries x
 			WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status = 'delivered' ORDER BY x.delivered_at DESC LIMIT 1) dl ON true
 		LEFT JOIN LATERAL (SELECT json_agg(json_build_object('rider', x.rider_id, 'status', x.status, 'reason', x.failed_reason) ORDER BY x.offered_at, x.id) AS tries
 			FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id
@@ -709,7 +774,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (order, error) {
 		var o order
 		return o, r.Scan(&o.id, &o.holder, &o.answeredBy, &o.state, &o.zone, &o.source, &o.created, &o.answered, &o.delivered, &o.total, &o.fee, &o.paid, &o.rider, &o.basket,
-			&o.reason, &o.delivery, &o.tries)
+			&o.reason, &o.delivery, &o.tries, &o.opened, &o.accepted, &o.code, &o.discount)
 	})
 	if err != nil {
 		return out, err
@@ -765,7 +830,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	out.NoCost = len(unknown)
 
-	dims := map[string]map[string]*Row{"product": {}, "person": {}, "state": {}, "agent": {}, "source": {}}
+	dims := map[string]map[string]*Row{"product": {}, "person": {}, "state": {}, "agent": {}, "source": {}, "code": {}}
 	row := func(dim, key, name string) *Row {
 		r := dims[dim][key]
 		if r == nil {
@@ -809,6 +874,36 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			for _, r := range x.riders() {
 				row("agent", r, "").Came.took(x, r)
 			}
+			out.Total.DiscountKobo += o.discount
+			if o.code != "" {
+				c := row("code", o.code, o.code)
+				c.Orders++
+				c.Came.came(x)
+				c.DiscountKobo += o.discount
+			}
+			// The desk's times, in its working hours, under the person who
+			// holds the order.
+			holder := row("person", person(o.holder), "")
+			if at := firstTouch(o.opened, o.answered, o.answeredBy); at != nil {
+				w := WorkingTime(o.created, *at, loc)
+				out.Total.firstCall = append(out.Total.firstCall, w)
+				holder.firstCall = append(holder.firstCall, w)
+			}
+			if o.state == StateConfirmed && o.answered != nil {
+				w := WorkingTime(o.created, *o.answered, loc)
+				out.Total.confirm = append(out.Total.confirm, w)
+				holder.confirm = append(holder.confirm, w)
+			}
+			// The form's extra, on the rows of the products ordered with it.
+			took, added, main := extraOf(lines)
+			for _, l := range main {
+				p := row("product", l.ID, l.Name)
+				p.extra.Of++
+				if took {
+					p.extra.Took++
+					p.extra.AddedKobo += added
+				}
+			}
 			if x.state == StateCancelled {
 				cancelled[x.reason]++
 			}
@@ -825,6 +920,9 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			row("person", person(o.answeredBy), "").Confirmed++
 			row("state", o.zone, o.zone).Confirmed++
 			row("source", o.source, o.source).Confirmed++
+			if o.code != "" {
+				row("code", o.code, o.code).Confirmed++
+			}
 			for _, id := range productsOf(lines) {
 				row("product", id.ID, id.Name).Confirmed++
 			}
@@ -864,6 +962,16 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		add(&row("state", o.zone, o.zone).Figures)
 		add(&row("source", o.source, o.source).Figures)
 		add(&row("agent", person(o.rider), "").Figures)
+		if o.code != "" {
+			add(&row("code", o.code, o.code).Figures)
+		}
+		// The rider's time, from accepting the delivery to delivering it.
+		if o.accepted != nil && o.delivered.After(*o.accepted) {
+			d := o.delivered.Sub(*o.accepted)
+			out.Total.deliver = append(out.Total.deliver, d)
+			r := row("agent", person(o.rider), "")
+			r.deliver = append(r.deliver, d)
+		}
 	}
 
 	spent, err := spentTx(ctx, tx, tenant, from, to, loc)
@@ -913,6 +1021,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		return rows
 	}
 	out.Products, out.People, out.States, out.Agents, out.Sources = list("product"), list("person"), list("state"), list("agent"), list("source")
+	out.Codes = list("code")
 	return out, nil
 }
 
@@ -922,6 +1031,35 @@ func (r *Row) count(reason string) {
 		r.fails = tally{}
 	}
 	r.fails[reason]++
+}
+
+// firstTouch is when an order's holder first opened or answered it: the
+// first of its opening (opening it, pressing a button of its card, Not
+// reached, Not now) and a person's answer. An answer of the desk's own
+// (lapsed for nobody answering) is nobody's touch. nil when neither.
+func firstTouch(opened, answered *time.Time, by *uuid.UUID) *time.Time {
+	if answered == nil || by == nil {
+		return opened
+	}
+	if opened == nil || answered.Before(*opened) {
+		return answered
+	}
+	return opened
+}
+
+// extraOf is whether a basket took the form's extra, what its extra lines
+// came to, and the rest of it by product.
+func extraOf(lines []profitLine) (took bool, added int64, main []profitLine) {
+	var rest []profitLine
+	for _, l := range lines {
+		if l.Extra && l.Quantity > 0 {
+			took = true
+			added += l.LineKobo
+			continue
+		}
+		rest = append(rest, l)
+	}
+	return took, added, productsOf(rest)
 }
 
 // productsOf is a basket's lines by product, a product on two lines once.
