@@ -36,7 +36,7 @@
     <tr><td><code>approval</code></td><td>An approvals row</td><td>A policy chooses approvers. Times out into fail, reject or escalate</td></tr>
     <tr><td><code>subflow</code></td><td>A child run</td><td>Another workflow of the business, at most five deep</td></tr>
     <tr><td><code>capability</code></td><td>Expanded before the run</td><td>"Pay a bank account", turned into the actions of whichever payment rail the environment's connection is (decision 0044)</td></tr>
-    <tr><td><code>template</code></td><td>Expanded before the run</td><td>A library template or a callable workflow of the business, pinned when the version is saved (decisions 0047, 0048)</td></tr>
+    <tr><td><code>template</code></td><td>Expanded before the run</td><td>A library template or a callable workflow of the business, pinned when the version is saved, or when it is published if the workflow had no published version before. A version that is not a draft runs a workflow only as it pinned it (<x-ref path="engine/runtime/templatepins.go" symbol="func PinnedTemplates("><code>PinnedTemplates</code></x-ref>; decisions 0047, 0048)</td></tr>
   </tbody>
 </table></div>
 <p>Every step can have <code>needs</code> (steps it waits for), <code>when</code> (a condition), <code>retry</code>, <code>timeout</code>, <code>on_error</code> (steps to run if it fails), <code>effect</code> (the idempotency seed) and <code>compensate</code> (the action that undoes it).</p>
