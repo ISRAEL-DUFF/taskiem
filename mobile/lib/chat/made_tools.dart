@@ -519,7 +519,7 @@ class _SchemaForm extends StatelessWidget {
     final cant = got?['state'] != null;
     final photo = values.photos[f.name];
     final sign = values.signed[f.name];
-    final why = f.prop['why'] is String ? 'Why: ${f.prop['why']}' : f.hint;
+    final why = f.prop['why'] is String && (f.prop['why'] as String).isNotEmpty ? '${(f.prop['why'] as String)[0].toUpperCase()}${(f.prop['why'] as String).substring(1)}' : f.hint;
     final (String action, String icon, String? said) = switch (kind) {
       'location' => (
         got != null && !cant ? 'Read it again' : 'Use my location',

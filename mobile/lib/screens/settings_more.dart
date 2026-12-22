@@ -33,15 +33,18 @@ import 'you_pin.dart' show PinScreen;
 /// the app's head with Back to Settings, its cards on the ground. A card
 /// titled as the page shows no title of its own.
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.title, required this.children, this.backLabel = 'Back to Settings'});
+  const SettingsPage({super.key, required this.title, required this.children, this.backLabel = 'Back to Settings', this.description});
   final String title;
   final String backLabel;
   final List<Widget> children;
 
+  /// What the page means, under the head's ⋯ as About this page.
+  final String? description;
+
   @override
   Widget build(BuildContext context) => _PageTitle(
     title: title,
-    child: TkPageScreen(title: title, titleSize: 26, backLabel: backLabel, children: children),
+    child: TkPageScreen(title: title, titleSize: 26, backLabel: backLabel, description: description, children: children),
   );
 }
 

@@ -339,7 +339,10 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.lines = 1, this.align = TextAlign.center});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.quiet = false, this.lines = 1, this.align = TextAlign.center});
+
+  /// Grey words: an answer that is not the way forward (a form's Can't).
+  final bool quiet;
 
   /// Red words, for what removes or ends something (Remove, Unlink).
   final bool danger;
@@ -358,7 +361,7 @@ class TkTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final ink = danger ? t.danger : TkLook.of(context).accent;
+    final ink = danger ? t.danger : (quiet ? t.text : TkLook.of(context).accent);
     return TapArea(
       child: Semantics(
         button: true,

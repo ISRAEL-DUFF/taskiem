@@ -18,7 +18,6 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../app/passkey.dart' show PasskeyCancelled, passkeys;
-import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
@@ -26,7 +25,6 @@ import '../kit/modal.dart';
 import '../kit/sheet.dart';
 import '../screens/settings_more.dart' show SettingsNote, SettingsPage;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickAction, pickOneOf, askSure;
 import 'my_chat.dart' show sayFailure;
@@ -536,7 +534,6 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final every = _list;
     final made = _kinds?.kinds ?? const <SavedKind>[];
@@ -551,8 +548,20 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     final p = _provider;
     final full = every != null && every.length >= _limit;
     final connect = p != null && p.connected == null && p.owner;
+    // Its notes in About, never under the list (the review, 22 December
+    // 2026): each said as before.
+    final notes = [
+      if (p?.connected != null) 'Names are checked with the bank through ${p!.connected!.wallet ? 'your Taskiem wallet' : p.connected!.name}.',
+      widget.mine
+          ? 'Only you see these. No business you work in sees this list.'
+          : _manage
+          ? 'Everyone in the business sees them, account numbers masked.'
+          : 'The business’s owners and admins add and change them.',
+      if (_manage && (every?.any((x) => x.kind == 'bank_account') ?? false)) 'Changing a bank account, or seeing its number in full, asks for your passkey.',
+    ];
     return SettingsPage(
       title: 'Saved',
+      description: notes.join('\n\n'),
       children: [
         if (_error != null)
           TkCallout(
@@ -669,18 +678,8 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
               if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant', icon: 'b-plus', square: look.violet, onTap: _editKind),
             ],
           ),
-        if (p?.connected != null) SettingsNote('Names are checked with the bank through ${p!.connected!.wallet ? 'your Taskiem wallet' : p.connected!.name}.'),
-        SettingsNote(
-          widget.mine
-              ? 'Only you see these. No business you work in sees this list.'
-              : full
-              ? 'You have $_limit saved things, the most you can keep.'
-              : _manage
-              ? 'Everyone in the business sees them, account numbers masked.'
-              : 'The business’s owners and admins add and change them.',
-        ),
-        if (_manage && (every?.any((x) => x.kind == 'bank_account') ?? false))
-          Text('Changing a bank account, or seeing its number in full, asks for your passkey.', style: tkHint(t)),
+        // Full: said on the page, as it stops a new one being saved.
+        if (!widget.mine && full) SettingsNote('You have $_limit saved things, the most you can keep.'),
       ],
     );
   }

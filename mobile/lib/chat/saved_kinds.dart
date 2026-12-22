@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -474,7 +475,6 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final x = _x;
     return TkFormSheet(
       title: x == null ? 'Save a ${widget.kind.name.toLowerCase()}' : 'Change @${x.name}',
@@ -485,7 +485,9 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
         TkFormGroup(
           children: [
             TkKitField(label: 'Name to call it up by', hint: 'Such as @car or @generator', child: TkTextBox(controller: _name, max: 33, plain: true)),
-            TkKitField(label: 'Title', hint: 'How it is shown', child: TkTextBox(controller: _title, max: 80)),
+            // What a box wants in its label, so it shows when the box is
+            // filled too (the review, 22 December 2026).
+            TkKitField(label: 'Title (how it is shown)', child: TkTextBox(controller: _title, max: 80)),
           ],
         ),
         TkFormGroup(
@@ -494,23 +496,23 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
               () {
                 final key = f.key ?? '';
                 final kept = (f.sensitive ?? false) && (_had[key] ?? '').isNotEmpty;
-                final hint = [
-                  if (!(f.required ?? false)) 'Optional',
-                  if (kept) 'Kept as ${_had[key]}: type it only to change it' else if (f.sensitive ?? false) 'Kept sealed',
-                  if (f.type == 'date') 'Like 2027-03-03',
-                ].join('. ');
+                // "(optional, kept sealed)" in the label; a value kept sealed
+                // already says so under it.
+                final more = [if (!(f.required ?? false)) 'optional', if (!kept && (f.sensitive ?? false)) 'kept sealed'];
+                final label = more.isEmpty ? f.label : '${f.label} (${more.join(', ')})';
+                final hint = kept ? 'Kept as ${_had[key]}: type it only to change it' : '';
                 if (f.type == 'file') {
                   final m = _files[key];
                   return TkKitField(
-                    label: f.label,
+                    label: label,
                     hint: hint.isEmpty ? null : hint,
                     field: false,
-                    child: TkPickBox(label: f.label, shown: m == null ? 'Choose a photo or PDF' : '${m.name} · ${fileSize(m.size)}', onTap: () => _pickFile(f)),
+                    child: TkPickBox(label: label, shown: m == null ? 'Choose a photo or PDF' : '${m.name} · ${fileSize(m.size)}', onTap: () => _pickFile(f)),
                   );
                 }
                 if (f.type == 'bank_account') {
                   return TkKitField(
-                    label: f.label,
+                    label: label,
                     hint: hint.isEmpty ? null : hint,
                     field: false,
                     child: Column(
@@ -525,26 +527,53 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
                 }
                 if (f.type == 'choice') {
                   return TkKitField(
-                    label: f.label,
+                    label: label,
                     hint: hint.isEmpty ? null : hint,
                     field: false,
-                    child: TkPickBox(label: f.label, shown: _v[key]!.text.isEmpty ? 'Choose' : _v[key]!.text, onTap: () => _pick(f)),
+                    child: TkPickBox(label: label, shown: _v[key]!.text.isEmpty ? 'Choose' : _v[key]!.text, onTap: () => _pick(f)),
+                  );
+                }
+                // A date is picked from a calendar, kept as 2027-03-03.
+                if (f.type == 'date') {
+                  final c = _v[key]!;
+                  return TkKitField(
+                    label: label,
+                    hint: hint.isEmpty ? null : hint,
+                    field: false,
+                    child: TkPickBox(label: label, shown: c.text.isEmpty ? 'Pick a date' : savedDateWords(c.text), onTap: () => unawaited(_pickDate(c))),
                   );
                 }
                 return TkKitField(
-                  label: f.label,
+                  label: label,
                   hint: hint.isEmpty ? null : hint,
-                  child: TkTextBox(controller: _v[key]!, max: 200, money: f.type == 'money', phone: f.type == 'phone', plain: f.type == 'email' || f.type == 'date'),
+                  child: TkTextBox(controller: _v[key]!, max: 200, money: f.type == 'money', phone: f.type == 'phone', plain: f.type == 'email'),
                 );
               }(),
-            TkKitField(label: 'Note', hint: 'Optional, for your own reference', child: TkTextBox(controller: _note, max: 200)),
+            TkKitField(label: 'Note (optional, for your own reference)', child: TkTextBox(controller: _note, max: 200)),
           ],
         ),
         if (_x != null && !widget.api.mine) SavedRunsSection(auth: widget.api.auth, id: _x.id),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
+        // One red line (the review, 22 December 2026).
+        if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.35, color: TkTheme.tokens(context).danger))),
       ],
     );
   }
+
+  Future<void> _pickDate(TextEditingController c) async {
+    final now = DateTime.now();
+    final had = DateTime.tryParse(c.text);
+    final d = await showDatePicker(context: context, initialDate: had ?? now, firstDate: DateTime(now.year - 100), lastDate: DateTime(now.year + 50));
+    if (d == null || !mounted) return;
+    setState(() => c.text = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}');
+  }
+}
+
+/// A date kept as 2027-03-03, said as "3 Mar 2027".
+String savedDateWords(String iso) {
+  final d = DateTime.tryParse(iso);
+  if (d == null) return iso;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
 /// A made-up kind's thing in lines: each filled field, the sensitive ones

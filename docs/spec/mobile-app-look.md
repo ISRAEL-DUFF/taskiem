@@ -202,6 +202,20 @@ whole with "employer sets it" on its line. Payroll settings: Link and
 Unlink in words at the row's end. Spending by label: a label is a grey
 tag, Not labelled its #. Payrolla is the payroll partner's name and stays.
 
+**The review, Orders and stock, Saved, made-tool forms (22 December
+2026).** A label is a grey tag. Price lists: New price list a green row
+whose name is asked in a sheet; the largest discount staff can agree a
+row ("No limit · no lowest prices set yet") whose sheet says what it
+means and changes it. A scan shows white corners over the camera
+(`_ScanCorners`). A reason is said plainly, never "Why: …" (forms, made
+tools, signing, scanning); a form's Can't is grey words
+(`TkTextButton(quiet: true)`). A head's + is a plain icon (Riders,
+Things). A rider's rating reads "rated 4.5" (never ★, which the font
+lacks). Saved: its notes in About (`SettingsPage(description:)`), "full"
+still on the page; a custom kind's boxes say "(optional, kept sealed)" in
+their labels, a date is picked from a calendar; an import's "Nothing was
+saved" one red line, the columns a row with See all.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on

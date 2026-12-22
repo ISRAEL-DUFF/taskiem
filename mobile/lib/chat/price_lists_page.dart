@@ -5,6 +5,8 @@
 // linked buyers; one business's own prices; and how far staff may agree
 // to an offer.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../kit/polling.dart';
@@ -163,6 +165,38 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
     );
   }
 
+  /// The new list's name, in its sheet; Make sends it.
+  Future<void> _newList() => showTkSheet<void>(
+    context,
+    (sheet) => TkAppLook(
+      child: ListenableBuilder(
+        listenable: _name,
+        builder: (ctx, _) => TkFormSheet(
+          title: 'New price list',
+          action: 'Make',
+          onAction: _name.text.trim().isEmpty
+              ? null
+              : () {
+                  Navigator.of(sheet).pop();
+                  unawaited(_run(() async {
+                    await _t.send('POST', '/v1/price-lists', body: {'name': _name.text.trim()});
+                    _name.clear();
+                  }, 'Price list made'));
+                },
+          children: [
+            TkKitField(
+              label: 'Its name',
+              child: Semantics(
+                label: 'New price list’s name',
+                child: TkTextBox(controller: _name, hint: 'Like Trade or VIP', max: 80, voice: false, autofocus: true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -191,27 +225,14 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
           TkSection(title: 'Your price lists', inset: 56, children: [for (final l in lists) _listCard(t, l)]),
           if (lists.isEmpty)
             Text('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.', style: tkHint(t)),
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  label: 'New price list’s name',
-                  child: TkTextBox(controller: _name, hint: 'Name a new list', height: 44, size: 16, max: 80),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TkSmallButton(
-                label: 'Make',
-                semantics: 'Make a price list',
-                primary: true,
-                onPressed: _busy || _name.text.trim().isEmpty
-                    ? null
-                    : () => _run(() async {
-                        await _t.send('POST', '/v1/price-lists', body: {'name': _name.text.trim()});
-                        _name.clear();
-                      }, 'Price list made'),
-              ),
-            ],
+          // A new list: a green row, its name asked in a sheet (the
+          // review, 22 December 2026).
+          TkListRow(
+            title: 'New price list',
+            icon: 'b-plus',
+            accent: true,
+            chevron: false,
+            onTap: _busy ? null : () => unawaited(_newList()),
           ),
           if (lists.any((l) => ((l['links'] as List?) ?? const []).isNotEmpty))
             TkSection(
@@ -760,56 +781,77 @@ class _OffersState extends State<_Offers> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final v = _pct.text.trim();
-    final n = v.isEmpty ? null : int.tryParse(v);
-    final bad = v.isNotEmpty && (n == null || n < 1 || n > 90);
     final floors = ((_view?['floors'] as Map?) ?? const {}).length;
-    return TkPageCard(
+    // A row that says the limit, and opens its sheet (the review, 22
+    // December 2026); what it means is said there.
+    final lowest = floors == 0 ? 'no lowest prices set yet' : '$floors lowest ${floors == 1 ? 'price' : 'prices'} set';
+    return TkSection(
       title: 'Offers from buyers',
+      inset: 56,
       children: [
-        Text(
-          'Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price '
-          '(${floors == 0 ? 'none set yet' : '$floors set'}, on the product) and this discount. Under them, the offer waits for your OK.',
-          style: tkHint(t),
+        if (_error != null) TkErrorBox(_error!),
+        TkListRow(
+          title: 'Largest discount staff can agree',
+          sub: '${_saved.isEmpty ? 'No limit' : '$_saved%'} · $lowest',
+          subLines: 2,
+          icon: 'b-cash',
+          onTap: _view == null ? null : () => unawaited(_edit(floors)),
         ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TkKitField(
-                label: 'Largest discount staff can agree (%)',
-                child: TkTextBox(controller: _pct, digits: 2, hint: 'No limit', height: 44, size: 16),
-              ),
-            ),
-            const SizedBox(width: 8),
-            // The page's one filled button is Make; this is green words.
-            TkTextButton(
-              label: 'Save',
-              onTap: _busy || _view == null || bad || v == _saved
+      ],
+    );
+  }
+
+  Future<void> _edit(int floors) {
+    _pct.text = _saved;
+    return showTkSheet<void>(
+      context,
+      (sheet) => TkAppLook(
+        child: ListenableBuilder(
+          listenable: _pct,
+          builder: (ctx, _) {
+            final t = TkTheme.tokens(ctx);
+            final v = _pct.text.trim();
+            final n = v.isEmpty ? null : int.tryParse(v);
+            final bad = v.isNotEmpty && (n == null || n < 1 || n > 90);
+            return TkFormSheet(
+              title: 'Largest discount staff can agree',
+              crumb: 'Offers from buyers',
+              action: _busy ? 'Saving…' : 'Save',
+              onAction: _busy || bad || v == _saved
                   ? null
                   : () async {
                       setState(() => (_busy = true, _error = null));
                       try {
                         await widget.auth.transport.send('PUT', '/v1/trade-floors', body: {'set_discount': true, 'max_discount_pct': n});
-                        if (mounted) showTkToast(this.context, n == null ? 'No discount limit' : 'Staff can agree up to $n% off');
+                        if (mounted) showTkToast(context, n == null ? 'No discount limit' : 'Staff can agree up to $n% off');
+                        if (sheet.mounted) Navigator.of(sheet).pop();
                         await _load();
                       } on Object catch (e) {
                         if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
                       }
                       if (mounted) setState(() => _busy = false);
                     },
-            ),
-          ],
+              children: [
+                Text(
+                  'Buyers can offer their own price; you and your staff accept, counter or decline it in the chat. Staff agree down to each product’s lowest price '
+                  '(${floors == 0 ? 'none set yet' : '$floors set'}, on the product) and this discount. Under them, the offer waits for your OK.',
+                  style: tkHint(t),
+                ),
+                const SizedBox(height: 12),
+                TkKitField(
+                  label: 'Largest discount (%)',
+                  child: TkTextBox(controller: _pct, digits: 2, hint: 'No limit', height: 44, size: 16),
+                ),
+                if (bad)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Semantics(liveRegion: true, child: Text('A whole number from 1 to 90.', style: tkHint(t))),
+                  ),
+              ],
+            );
+          },
         ),
-        if (bad)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Semantics(liveRegion: true, child: Text('A whole number from 1 to 90.', style: tkHint(t))),
-          ),
-      ],
+      ),
     );
   }
 }
