@@ -86,6 +86,12 @@ type OrderPayment struct {
 // acceptance waits for its payment link to be made first: its workflow
 // sends the link and waits for it.
 func (x Order) Matchable() bool {
+	// A linked business's order is paid on its invoice, never on the
+	// order: money counted here would move it with no leave (TradeLeave)
+	// and sit on the order while its invoice stays owed.
+	if x.Kind == "trade" {
+		return false
+	}
 	// A later step (a balance, an instalment) waits for its money while
 	// the order stands (fronts F5).
 	if x.PayToKobo != nil {
@@ -113,10 +119,10 @@ func (x Order) Matchable() bool {
 }
 
 // matchableSQL is Matchable in SQL.
-const matchableSQL = `(pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
+const matchableSQL = `(kind <> 'trade' AND (pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
 	OR pay_to_kobo IS NULL AND paid_at IS NULL AND kind NOT IN ('enquiry', 'callback') AND COALESCE(deposit_kobo, total_kobo) >= 100
 	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted')
-	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived')))`
+	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived'))))`
 
 // CountPayment counts a payment towards the order with this reference, in
 // the caller's transaction, and moves the order to paid when it is not
@@ -173,6 +179,10 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 	ord := c.Order
 	if ord.Kind == "enquiry" || ord.Kind == "callback" {
 		return nil, fmt.Errorf("%w: %s takes no payment", ErrDecision, ord.Reference)
+	}
+	// A linked business's order is paid on its invoice.
+	if ord.Kind == "trade" {
+		return nil, fmt.Errorf("%w: %s is a linked business's order: its money is counted on its invoice", ErrDecision, ord.Reference)
 	}
 	// A later step on an order paid before (fronts F5): each payment is a
 	// part of it, and the one that reaches it completes it.
