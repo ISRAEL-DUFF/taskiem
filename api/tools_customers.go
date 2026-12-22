@@ -173,7 +173,7 @@ func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	find, _, err := runtime.PinnedTemplates(ctx, tx, t.Workflow, t.Version, runtime.Callables(ctx, tx, templates.Default()))
+	find, _, err := runtime.PinnedTemplates(ctx, tx, t.Workflow, t.Version, templates.Default())
 	if err != nil {
 		return nil, err
 	}

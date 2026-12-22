@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/google/uuid"
@@ -17,19 +19,32 @@ import (
 // (workflow_template_pins): its runs and its publishing checks read the
 // pinned copies, so a library update never changes a version, and the
 // workflow's page offers the update instead (TemplateUpdates).
+//
+// One of the business's own workflows (decision 0048) is kept as one
+// version of it. A version saved before the workflow was first published
+// keeps it when the version is published (PinTemplates again, then). A
+// version that is not a draft runs a workflow only as it kept it: with
+// no pin its checks, its deploys and its runs are refused, and nothing
+// reads the workflow's newest version in its place. A library template
+// with no pin is read from the library Taskiem ships: only a release of
+// Taskiem changes that, never a member of the business.
 
 // PinTemplates keeps with a version every template its template steps use,
-// library templates and the business's callable workflows alike (find:
-// Callables). One find cannot give is not pinned: checking the version
-// says so.
+// library templates and the business's callable workflows alike. One find
+// cannot give is not pinned: checking the version says so. One already
+// kept stays as it is.
 func PinTemplates(ctx context.Context, tx pgx.Tx, tenant, workflow uuid.UUID, version int, doc []byte, find expansion.Templates) error {
 	for _, t := range UsedTemplates(doc, find) {
 		raw, digest, err := t.Pinned()
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO workflow_template_pins (tenant_id, workflow_id, version, template_id, digest, template)
-			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, tenant, workflow, version, t.ID, digest, raw); err != nil {
+		var source *int
+		if IsWorkflowID(t.ID) && t.Version > 0 {
+			source = &t.Version
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO workflow_template_pins (tenant_id, workflow_id, version, template_id, digest, template, source_version)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`, tenant, workflow, version, t.ID, digest, raw, source); err != nil {
 			return err
 		}
 	}
@@ -94,31 +109,76 @@ func templateIDs(v any) []string {
 	return out
 }
 
-// PinnedTemplates are the templates a version pinned. A template it did
-// not pin (a version saved another way) is found with fallback
-// (Callables, or a library).
-func PinnedTemplates(ctx context.Context, tx pgx.Tx, workflow uuid.UUID, version int, fallback expansion.Templates) (expansion.Templates, map[string]*templates.Template, error) {
-	rows, err := tx.Query(ctx, `SELECT template FROM workflow_template_pins WHERE workflow_id = $1 AND version = $2`, workflow, version)
+// NotPinnedError is a template step whose workflow the version did not
+// keep.
+type NotPinnedError struct{ Workflow string }
+
+func (e *NotPinnedError) Error() string {
+	return "the workflow " + e.Workflow + " is not kept with this version, so the version cannot run it: save the calling workflow again and publish the new version"
+}
+
+// PinnedTemplates are the templates a version pinned, and how its
+// template steps find theirs. A library template it did not pin is read
+// from lib. One of the business's workflows it did not pin is found for
+// a draft alone, as it is published now, which is what publishing the
+// draft would keep; for any other version it is a *NotPinnedError.
+func PinnedTemplates(ctx context.Context, tx pgx.Tx, workflow uuid.UUID, version int, lib *templates.Library) (expansion.Templates, map[string]*templates.Template, error) {
+	var state string
+	if err := tx.QueryRow(ctx, `SELECT state FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, workflow, version).Scan(&state); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, err
+	}
+	return pinnedTemplates(ctx, tx, workflow, version, lib, state == "draft")
+}
+
+func pinnedTemplates(ctx context.Context, tx pgx.Tx, workflow uuid.UUID, version int, lib *templates.Library, draft bool) (expansion.Templates, map[string]*templates.Template, error) {
+	rows, err := tx.Query(ctx, `SELECT template_id, template, source_version FROM workflow_template_pins WHERE workflow_id = $1 AND version = $2`, workflow, version)
 	if err != nil {
 		return nil, nil, err
 	}
-	raws, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	type pin struct {
+		ID      string
+		Raw     []byte
+		Version *int
+	}
+	pins, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pin])
 	if err != nil {
 		return nil, nil, err
 	}
 	pinned := map[string]*templates.Template{}
-	for _, raw := range raws {
-		t, err := templates.Parse(raw)
-		if err != nil {
-			return nil, nil, err
+	for _, p := range pins {
+		var t *templates.Template
+		if p.Raw != nil {
+			if t, err = templates.Parse(p.Raw); err != nil {
+				return nil, nil, err
+			}
+		} else {
+			// Kept as the version alone: the copy is that version's
+			// definition, which never changes.
+			id, err := uuid.Parse(p.ID)
+			if err != nil || p.Version == nil {
+				return nil, nil, fmt.Errorf("the pin of %s keeps neither a copy nor a version", p.ID)
+			}
+			if t, err = workflowTemplate(ctx, tx, id, *p.Version); err != nil {
+				return nil, nil, err
+			}
+		}
+		if p.Version != nil {
+			t.Version = *p.Version
 		}
 		pinned[t.ID] = t
 	}
+	library, live := expansion.Library(lib), Callables(ctx, tx, lib)
 	return func(id string) (*templates.Template, error) {
 		if t, ok := pinned[id]; ok {
 			return t, nil
 		}
-		return fallback(id)
+		if !IsWorkflowID(id) {
+			return library(id)
+		}
+		if draft {
+			return live(id)
+		}
+		return nil, &NotPinnedError{Workflow: id}
 	}, pinned, nil
 }
 
@@ -202,13 +262,14 @@ func named(kind string, old, cur map[string]string) []string {
 	return out
 }
 
-// definitionTemplates is a version's templates for expansion: the pinned
-// ones, and the library or the business's workflows for any not pinned.
+// definitionTemplates is a version's templates for a run: the pinned
+// ones, and the library for a library template not pinned. A run reads
+// none of the business's workflows that its version did not keep.
 func (s *Store) definitionTemplates(ctx context.Context, tx pgx.Tx, workflow uuid.UUID, version int) (expansion.Templates, error) {
 	lib := s.Templates
 	if lib == nil {
 		lib = templates.Default()
 	}
-	find, _, err := PinnedTemplates(ctx, tx, workflow, version, Callables(ctx, tx, lib))
+	find, _, err := pinnedTemplates(ctx, tx, workflow, version, lib, false)
 	return find, err
 }

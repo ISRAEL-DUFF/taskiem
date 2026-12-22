@@ -83,7 +83,7 @@ func (s *Server) aiStepProblems(ctx context.Context, tenant uuid.UUID, doc []byt
 // (its pinned templates' among them) that lets personal data reach the
 // model, and the fields it lets through.
 func auditAIPersonalData(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, by *uuid.UUID) error {
-	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, runtime.Callables(ctx, tx, templates.Default()))
+	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, templates.Default())
 	if err != nil {
 		return err
 	}

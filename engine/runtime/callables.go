@@ -44,11 +44,17 @@ type CallableWorkflow struct {
 // callable when it declares outputs. ErrNotFound when the workflow does
 // not exist or has no published version.
 func WorkflowTemplate(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*templates.Template, error) {
+	return workflowTemplate(ctx, tx, id, 0)
+}
+
+// workflowTemplate reads one version of a workflow as a template: the
+// published one for version 0.
+func workflowTemplate(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) (*templates.Template, error) {
 	var name string
-	var version int
 	var raw []byte
-	err := tx.QueryRow(ctx, `SELECT w.name, v.version, v.definition FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.active_version
-		WHERE w.id = $1`, id).Scan(&name, &version, &raw)
+	err := tx.QueryRow(ctx, `SELECT w.name, v.version, v.definition FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id
+		AND v.version = CASE WHEN $2 = 0 THEN w.active_version ELSE $2 END
+		WHERE w.id = $1`, id, version).Scan(&name, &version, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("the workflow %s has no published version: %w", id, ErrNotFound)
 	}
@@ -71,7 +77,7 @@ func templateOf(id uuid.UUID, name string, version int, raw []byte, def *wd.Defi
 	}
 	return &templates.Template{ID: id.String(), Title: name, Summary: fmt.Sprintf("%s (version %d)", name, version), Description: desc,
 		Category: "workflow", Tags: []string{}, Connectors: connectorsOf(def), Params: []templates.Param{},
-		Definition: raw, Callable: def.Callable(), Outputs: def.Outputs}
+		Definition: raw, Callable: def.Callable(), Outputs: def.Outputs, Version: version}
 }
 
 // connectorsOf lists a definition's connectors as a template declares
