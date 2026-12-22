@@ -761,7 +761,7 @@ export interface InvoicesVoidInput {
 export const invoices = {
   /** Create an invoice (idempotent_write) */
   create: (input: InvoicesCreateInput, extra?: ConnectorExtra): StepSpec => connector("invoices@1", "create", input, extra),
-  /** The customer's payment link (read) */
+  /** The customer's payment link (idempotent_write) */
   customer_link: (input: InvoicesCustomerLinkInput, extra?: ConnectorExtra): StepSpec => connector("invoices@1", "customer_link", input, extra),
   /** Read an invoice (read) */
   get: (input: InvoicesGetInput, extra?: ConnectorExtra): StepSpec => connector("invoices@1", "get", input, extra),
@@ -2848,7 +2848,7 @@ export const schools = {
   current_term: (input?: SchoolsCurrentTermInput, extra?: ConnectorExtra): StepSpec => connector("schools@1", "current_term", input, extra),
   /** The daily close (idempotent_write) */
   daily_close: (input?: SchoolsDailyCloseInput, extra?: ConnectorExtra): StepSpec => connector("schools@1", "daily_close", input, extra),
-  /** A family's fees page link (read) */
+  /** A family's fees page link (idempotent_write) */
   family_link: (input?: SchoolsFamilyLinkInput, extra?: ConnectorExtra): StepSpec => connector("schools@1", "family_link", input, extra),
   /** Read a student (read) */
   get_student: (input: SchoolsGetStudentInput, extra?: ConnectorExtra): StepSpec => connector("schools@1", "get_student", input, extra),

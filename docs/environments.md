@@ -41,12 +41,12 @@ The connectors that act on Taskiem's own records for the business take no connec
 | --- | --- | --- |
 | `storefront@1` | `get_booking`, `recent_customers` | `decide`, `payment_link`, `notify_customer`, `refund`, `mark_returned`, `issue_tickets`, `offer_place` |
 | `link@1` | `get_bill`, `list_bills`, `get_order`, `price_of`, `low_orders` | `pay_bill`, `place_order`, `order_step`, `reply` |
-| `invoices@1` | `get`, `list`, `customer_link` | `create`, `send`, `void`, `notify_customer`, `register_account` |
+| `invoices@1` | `get`, `list` | `create`, `send`, `void`, `notify_customer`, `register_account`, `customer_link` (it makes the customer's payment link the first time) |
 | `stock@1` | `list_items`, `get_item`, `low_items`, `list_purchases`, `sales_day`, `movements` | `adjust`, `receive`, `count`, `record_sale`, `draft_purchase`, `send_purchase` |
 | `riders@1` | `list_riders`, `get_rider` | `add_rider`, `retire_rider`, `offer`, `release`, `record_proof`, `prepare_payouts`, `finish_payouts` |
 | `payments@1` | `payout_account` | `prepare`, `check`, `finish` |
 | `bills@1` | | `check`, `finish_bill_payment` |
-| `schools@1` | the reads | `invoice_term`, `issue_account`, `send_reminders`, `tell_plan_decision`, `send_receipt`, `send_account_number`, `daily_close` (the first run for a day stores its close) |
+| `schools@1` | the reads | `invoice_term`, `issue_account`, `send_reminders`, `tell_plan_decision`, `send_receipt`, `send_account_number`, `family_link` (it mints a link to the family's page), `daily_close` (the first run for a day stores its close) |
 | `notify@1` | `tell` (the business's own people) | `message`, `text` (someone outside the business) |
 | `form@1` | `respond` (the person who filled in the run's own form), `file_url` | |
 | `email@1` | `file_url` | |

@@ -252,8 +252,14 @@ actions:
       - { field: output.account_name, category: name }
   family_link:
     title: A family's fees page link
-    description: Mints a fresh link to a family's fees page on the public host (each child's fees, payments, receipts and account number; "I have paid"; a payment plan request), for a family by id or for a student's family (the student's id or admission number). The link works for the school's family_link_days (3 by default), so every message mints its own; an expired one offers the family a new link. Put it in a notify@1 message or an invoices@1 notice.
-    class: read
+    description: Mints a fresh link to a family's fees page on the public host (each child's fees, payments, receipts and account number; "I have paid"; a payment plan request), for a family by id or for a student's family (the student's id or admission number). The link works for the school's family_link_days (3 by default), so every message mints its own; an expired one offers the family a new link. Minting a link is a write, so a run outside prod is refused it. Put it in a notify@1 message or an invoices@1 notice.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
     input:
       type: object
       properties:

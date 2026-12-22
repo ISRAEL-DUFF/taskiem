@@ -193,8 +193,14 @@ actions:
         reason: { type: string, description: "why nothing was sent: no_address" }
   customer_link:
     title: The customer's payment link
-    description: "The payment link of an invoice's customer: one page listing all they owe on their open invoices and notebook debts, oldest first, where they pay the total or any part of it from 1,000 naira; money paid through it is counted to their invoices oldest first and the rest kept as their credit. Made the first time and the same link after. Fails when the customer owes nothing. In a message, notify_customer's {customer_link} puts it in for you."
-    class: read
+    description: "The payment link of an invoice's customer: one page listing all they owe on their open invoices and notebook debts, oldest first, where they pay the total or any part of it from 1,000 naira; money paid through it is counted to their invoices oldest first and the rest kept as their credit. Made the first time and the same link after, so it is a write: a run outside prod is refused it. Fails when the customer owes nothing. In a message, notify_customer's {customer_link} puts it in for you."
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
     input:
       type: object
       required: [number]

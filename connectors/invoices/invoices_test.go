@@ -185,3 +185,20 @@ func TestActions(t *testing.T) {
 		t.Errorf("unbound: %v", err)
 	}
 }
+
+// customer_link makes the customer's payment link the first time it is
+// asked: a link anyone holding it can open. It is a write, so a run
+// outside prod is refused before anything is made.
+func TestCustomerLinkIsMadeInProdOnly(t *testing.T) {
+	c := invoices.New(&ops{})
+	if got := c.Manifest.Actions["customer_link"].Class; !got.IsWrite() {
+		t.Errorf("customer_link is classed %s", got)
+	}
+	for _, env := range []string{"dev", "staging", ""} {
+		ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "link", Environment: env})
+		r, err := c.Actions["customer_link"].Execute(ctx, connector.Request{Input: map[string]any{"number": "INV-0003"}})
+		if !errors.Is(err, effects.ErrFatal) || r.Output != nil {
+			t.Errorf("a run in %q was given a customer's payment link: %v %v", env, r.Output, err)
+		}
+	}
+}

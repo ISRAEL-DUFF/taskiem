@@ -251,3 +251,25 @@ func TestDailyCloseIsStoredInProdOnly(t *testing.T) {
 		t.Errorf("daily_close in prod: %v", err)
 	}
 }
+
+// family_link mints a link to a family's page each time it is asked: a
+// link anyone holding it can open. It is a write, so a run outside prod
+// is refused before anything is made.
+func TestFamilyLinkIsMintedInProdOnly(t *testing.T) {
+	c := conn.New(&ops{})
+	if got := c.Manifest.Actions["family_link"].Class; !got.IsWrite() {
+		t.Errorf("family_link is classed %s", got)
+	}
+	input := map[string]any{"student": "GCA/001"}
+	for _, env := range []string{"dev", "staging", ""} {
+		ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: env})
+		r, err := c.Actions["family_link"].Execute(ctx, connector.Request{Input: input})
+		if !errors.Is(err, effects.ErrFatal) || r.Output != nil {
+			t.Errorf("a run in %q was given a family's page link: %v %v", env, r.Output, err)
+		}
+	}
+	ctx := connector.WithCaller(context.Background(), connector.Caller{Tenant: uuid.New(), Run: uuid.New(), Step: "s", Environment: "prod"})
+	if _, err := c.Actions["family_link"].Execute(ctx, connector.Request{Input: input}); err != nil {
+		t.Errorf("family_link in prod: %v", err)
+	}
+}
