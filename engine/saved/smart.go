@@ -67,27 +67,6 @@ func (p Part) Gives(need string) bool {
 	return false
 }
 
-// mainKind is the kind whose main part answers a need: the place for an
-// address (a person's address is offered beside it), the person for a
-// phone.
-func mainKinds(need string) []string {
-	switch need {
-	case NeedAccount:
-		return []string{KindBankAccount}
-	case NeedPhone:
-		return []string{KindPerson, KindProviderAccount}
-	case NeedPlace:
-		// A person's address is offered beside the places, never the main
-		// one for being the main person (both offered, §6.2).
-		return []string{KindPlace}
-	case NeedPerson:
-		return []string{KindPerson}
-	case NeedElectricity, NeedTV:
-		return []string{KindProviderAccount}
-	}
-	return nil
-}
-
 // Picked is what Pick found: the part, or the parts to choose between
 // (none of them picked), or none of the kind (both empty).
 type Picked struct {
@@ -99,11 +78,11 @@ type Picked struct {
 
 var wordRe = regexp.MustCompile(`[a-z0-9]+`)
 
-// Pick is the part a request needs, by the spec's order (§6.2): the one
-// said (its label right after @name or after "his", "her", "'s", "on",
-// "at"; its last digits; a phone's first four), the one prefer points to
-// (an MTN recharge, a light bill), the only one, the main one; else the
-// ones to choose between. name is the Smarto's, as said after @.
+// Pick is the part a request needs: the one said (its label right after
+// @name or after "his", "her", "'s", "on", "at"; its last digits; a
+// phone's first four), the one prefer points to (an MTN recharge, a light
+// bill), the only one; else the ones to choose between, asked (never the
+// main one in silence). name is the Smarto's, as said after @.
 func Pick(parts []Part, need, name, words string) Picked {
 	return PickFor(parts, Ask{Need: need, Name: name, Words: words})
 }
@@ -149,13 +128,9 @@ func PickFor(parts []Part, a Ask) Picked {
 	if len(fit) == 1 {
 		return Picked{Part: &fit[0], By: "only"}
 	}
-	for _, k := range mainKinds(a.Need) {
-		for i, p := range fit {
-			if p.Main && p.Kind == k {
-				return Picked{Part: &fit[i], By: "main"}
-			}
-		}
-	}
+	// Two or more fit and the words neither say nor hint which: asked,
+	// never the main one taken in silence (the founder, 21 December 2026:
+	// two accounts, phones, emails or addresses are always asked about).
 	return Picked{Choices: fit}
 }
 

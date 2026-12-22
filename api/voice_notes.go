@@ -445,7 +445,12 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 		}
 		var state string
 		var partOf *uuid.UUID
-		if err := tx.QueryRow(r.Context(), `SELECT state, audio_path, part_of FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who+` FOR UPDATE`, args...).Scan(&state, &path, &partOf); err != nil {
+		var user uuid.UUID
+		var received time.Time
+		var seconds int
+		var over, made bool
+		if err := tx.QueryRow(r.Context(), `SELECT state, audio_path, part_of, user_id, received_at, seconds, over, from_note IS NOT NULL FROM voice_commands WHERE tenant_id = $1 AND id = $2`+who+` FOR UPDATE`, args...).
+			Scan(&state, &path, &partOf, &user, &received, &seconds, &over, &made); err != nil {
 			return err
 		}
 		if state != "note" && state != "nothing" {
@@ -462,6 +467,26 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 		err := tx.QueryRow(r.Context(), `SELECT id FROM voice_commands WHERE tenant_id = $1 AND part_of = $2 ORDER BY part LIMIT 1`, p.TenantID, id).Scan(&next)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
+			// Nothing after it takes on the recording's length: what it used
+			// of the allowance stays used (VF2), its place in the day's count
+			// too when it was the recording's first, read, not kept over.
+			if !over && (seconds > 0 || partOf == nil) {
+				counted := 0
+				if partOf == nil && !made {
+					counted = 1
+				}
+				if _, err := tx.Exec(r.Context(), `INSERT INTO voice_deleted_use (tenant_id, user_id, received_at, seconds, commands) VALUES ($1, $2, $3, $4, $5)`,
+					p.TenantID, user, received, min(max(seconds, 0), 600), counted); err != nil {
+					return err
+				}
+			} else if over && partOf == nil {
+				// Kept over the allowance: its place in the day's recordings
+				// kept over it stays taken (review of VF2).
+				if _, err := tx.Exec(r.Context(), `INSERT INTO voice_deleted_use (tenant_id, user_id, received_at, seconds, commands, over) VALUES ($1, $2, $3, 0, 0, true)`,
+					p.TenantID, user, received); err != nil {
+					return err
+				}
+			}
 		case err != nil:
 			return err
 		default:

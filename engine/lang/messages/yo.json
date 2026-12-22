@@ -2280,6 +2280,11 @@
       "text": "Káàdì òwúrọ̀ rẹ, ìlà kọ̀ọ̀kan ń ṣí irinṣẹ́ rẹ̀: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Èwo ni o kò lè ṣe? Tẹ̀ ẹ́, tàbí fèsì pẹ̀lú àṣẹ rẹ̀, bí: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "O kò ní ìfijíṣẹ́ tó bá ìyẹn mu báyìí.",
       "reviewed": false
@@ -2455,6 +2460,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} kò sí ní ọwọ́ rẹ mọ́: a kò yí nǹkan kan padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Mi ò gbọ́ ìgbésẹ̀ kankan. Sọ pé mo ti gbé e, mo ń bọ̀, mo ti dé ẹnu ọ̀nà, mo ti fi jíṣẹ́, tàbí oníbàárà kò sí nílé.",
@@ -9057,6 +9067,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Ta ni {name}? Fi nọ́ńbà àkáǹtì rẹ̀ àti báńkì ránṣẹ́, bí 0123456789 GTBank, tàbí tẹ ọ̀kan nínú àwọn àkáǹtì tí o fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "A kò pèsè rẹ̀: a kò san nǹkan kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Báńkì wo ni àkáǹtì náà wà? Ẹ tún un fi ránṣẹ́ pẹ̀lú báńkì náà, bíi: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false
@@ -12089,6 +12109,16 @@
     "brief.stock_more": {
       "text": "àti {n} mìíràn",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "O ti lo àwọn ìfọ̀rọ̀ ohùn ti òní tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ, tàbí sọ̀rọ̀ lẹ́ẹ̀kan sí i lọ́la.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

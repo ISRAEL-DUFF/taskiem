@@ -319,6 +319,9 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// PayWho is a payment to a name no saved account has, waiting for who
+	// they are (payments_who.go).
+	PayWho *chatPayWho `json:"pay_who,omitempty"`
 	// NameBack is a Smarto left with one part, waiting for whether the
 	// part takes its name (saved_smart_chat.go).
 	NameBack *chatNameBack `json:"name_back,omitempty"`
@@ -419,6 +422,10 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 		}
 		// A rider's buttons (dispatch.go).
 		if done, err := s.riderPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
+			return err
+		}
+		// A rider's answer to a question asked of a voice note (VF8).
+		if done, err := s.riderWordsPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
 			return err
 		}
 		// A supplier's Confirm and Change (whatsapp_purchases.go).
@@ -1212,6 +1219,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.data.Debt != nil && c.state != stateIdle {
 		return s.waDebtReply(ctx, c, text, cmd)
+	}
+	if c.data.PayWho != nil && c.state != stateIdle {
+		return s.waPayWhoReply(ctx, c, text, cmd)
 	}
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)

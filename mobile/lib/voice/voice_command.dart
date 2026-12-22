@@ -118,6 +118,9 @@ extension on VoiceCommand {
   bool get toSortState => const {'held', 'ready_to_pay', 'unsorted', 'waiting'}.contains(state);
 }
 
+/// The Taskiem chat, where a command continued goes on (VC0).
+const voiceTaskiemChatPath = '/chat?with=taskiem';
+
 class VoiceCommandPage extends StatefulWidget {
   const VoiceCommandPage({super.key, required this.auth, required this.command, this.onOpenPath, this.now = DateTime.now, this.recorder});
   final Auth auth;
@@ -258,6 +261,12 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         final now = VoiceCommand(res.cast<String, dynamic>());
         setState(() => _c = now);
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+        // Continue in chat (option B): the Taskiem chat opens, its
+        // question waiting there.
+        if (now.continued == 'web') {
+          widget.onOpenPath?.call(voiceTaskiemChatPath);
+          return;
+        }
       }
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -290,13 +299,22 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     if (b == null || !mounted || _busy) return;
     setState(() => (_busy = true, _spokenFailed = false));
     try {
-      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4');
+      // A 401 keeps the answer, with Try again, as a recording waiting to
+      // be sent is kept (§28, VF3): never the sign-out that clears what
+      // waits on the phone.
+      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4', endsSession: false);
       if (!mounted) return;
       _spoken = null;
       if (res is Map) {
         final now = VoiceCommand(res.cast<String, dynamic>());
         setState(() => _c = now);
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+        // Continue in chat (option B): the Taskiem chat opens, its
+        // question waiting there.
+        if (now.continued == 'web') {
+          widget.onOpenPath?.call(voiceTaskiemChatPath);
+          return;
+        }
       }
     } on Object {
       // The callout says it, with Try again: no toast on top.
@@ -612,6 +630,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             'held' => ('Send', () => unawaited(_post('send'))),
             'needs_photo' when deliveryId.isNotEmpty => ('Take the photo', () => unawaited(_openDelivery(deliveryId, photo: true))),
             'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
+            _ when c.continued == 'web' && widget.onOpenPath != null => ('Open the chat', () => widget.onOpenPath!(voiceTaskiemChatPath)),
             _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
             _ => null,
           };

@@ -2372,6 +2372,11 @@
       "text": "Your morning card, each line go open im tool: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Which one you no fit do? Tap am, or reply with the order, like: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "You no get delivery wey fit that one now.",
       "reviewed": false
@@ -2548,6 +2553,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: customer no dey house · we don tell {told} and {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} no dey open for you again: we no change anything",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "I no catch any step for wetin you talk. Talk 'I don pick am', 'I dey come', 'I don reach', 'I don deliver am' or 'customer no dey'.",
@@ -9337,6 +9347,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Who be {name}? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "We no prepare am: nothing was paid.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Which bank the account dey? Send am again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false
@@ -12352,6 +12372,16 @@
       "text": "and {n} more",
       "reviewed": false,
       "same": true
+    },
+    "voice.over_day": {
+      "text": "You don use today voice notes finish. Abeg type your message, or talk again tomorrow.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "This business don use im voice minutes for this month finish. Abeg type your message.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

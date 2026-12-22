@@ -2279,6 +2279,11 @@
       "text": "Kaadị ụtụtụ gị, ahịrị ọ bụla na-emeghe ngwá ọrụ ya: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Kedu nke ị na-enweghị ike ime? Pịa ya, ma ọ bụ zaa ya na ọda ya, dịka: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "Ị nweghị ihe ibuga dabara na nke ahụ ugbu a.",
       "reviewed": false
@@ -2454,6 +2459,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwala {told} na {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} anọghịzi n'aka gị: ọ dịghị ihe agbanwere",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Aghọtaghị m nzọụkwụ ọ bụla. Kwuo e buru m ya, a na m abịa, anọ m n'ọnụ ụzọ, e ziri m ya, ma ọ bụ onye ahịa anọghị n'ụlọ.",
@@ -9055,6 +9065,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Onye bụ {name}? Ziga nọmba akaụntụ ya na ụlọ akụ, dịka 0123456789 GTBank, ma ọ bụ pịa otu n'ime akaụntụ ị chekwara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Akwadoghị ya: akwụghị ihe ọ bụla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Kedu ụlọ akụ akaụntụ ahụ dị? Zipu ya ọzọ ya na ụlọ akụ ahụ, dịka: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false
@@ -12088,6 +12108,16 @@
     "brief.stock_more": {
       "text": "na {n} ọzọ",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "Ị ejirila ozi olu nke taa mechaa. Biko dee ozi gị, ma ọ bụ kwuo ọzọ echi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Azụmahịa a ejirila nkeji olu ya nke ọnwa a mechaa. Biko dee ozi gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

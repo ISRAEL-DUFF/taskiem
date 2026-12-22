@@ -688,7 +688,7 @@ func TestYouTaskiemChat(t *testing.T) {
 	}
 
 	// Paying from words: the card, Change, confirmed, the diary line.
-	got, id, _ := youSays(t, tolu, "send 20k to @adeyemi for baby snacks")
+	got, id, _ := youSays(t, tolu, "send 20k to @adeyemi gtbank for baby snacks")
 	if id == "" || !strings.Contains(got, "₦20,000") {
 		t.Fatalf("the card: %q", got)
 	}

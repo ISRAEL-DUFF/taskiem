@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -413,7 +415,7 @@ var riderActionWords = map[string]string{
 
 // actionFits names the statuses a delivery must have for an action.
 var actionFits = map[string][]string{
-	dispatch.Accept: {"offered"}, dispatch.Cant: {"offered"}, dispatch.PickedUp: {"accepted"}, dispatch.Arrived: {"picked_up", "accepted"},
+	dispatch.Accept: {"offered"}, dispatch.Cant: {"offered", "accepted", "picked_up", "arrived"}, dispatch.PickedUp: {"accepted"}, dispatch.Arrived: {"picked_up", "accepted"},
 	dispatch.Delivered: {"arrived", "picked_up"}, dispatch.Cash: {"arrived", "picked_up"}, dispatch.NewNumber: {"arrived"},
 	dispatch.Failed: {"arrived", "picked_up"},
 }
@@ -482,6 +484,11 @@ func (s *Server) riderDeliveryWord(ctx context.Context, ch chatChannel, channel,
 	}
 	w := strings.Join(strings.Fields(strings.ToLower(strings.Trim(strings.TrimSpace(text), "/ .!"))), " ")
 	action, ok := riderActionWords[w]
+	ref := ""
+	if m := riderWordRef.FindStringSubmatch(w); !ok && m != nil && riderActionWords[m[1]] == dispatch.Cant {
+		// "can't TK-A1B2C3": the one named, as answered to Which one.
+		action, ref, ok = dispatch.Cant, strings.ToUpper(m[2]), true
+	}
 	if !ok {
 		return false, nil
 	}
@@ -493,15 +500,65 @@ func (s *Server) riderDeliveryWord(ctx context.Context, ch chatChannel, channel,
 	if err != nil || len(list) == 0 {
 		return false, err
 	}
-	for _, o := range list {
-		for _, st := range actionFits[action] {
+	l := s.chooseLang(ctx, ch.OwnTenant(), addr, "").Tag
+	if action == dispatch.Cant {
+		return true, s.riderCantWord(ctx, ch, channel, addr, l, list, ref)
+	}
+	// The first status fits first.
+	for _, st := range actionFits[action] {
+		for _, o := range list {
 			if o.Status == st && (ch.OwnTenant() == uuid.Nil || ch.OwnTenant() == o.Tenant) {
 				return true, s.riderAct(ctx, ch, addr, o.Tenant, o.Delivery, action)
 			}
 		}
 	}
-	l := s.chooseLang(ctx, ch.OwnTenant(), addr, "").Tag
 	return true, s.waSay(ctx, ch, addr, "", tr(l, "rider.no_delivery"))
+}
+
+// riderWordRef is a typed word with an order's reference after it.
+var riderWordRef = regexp.MustCompile(`^(.+?)\s+([a-z0-9]{1,8}-[a-z0-9]{4,12})$`)
+
+// riderCantWord takes a typed Can't: on the one named (ref), else on the
+// one delivery it fits at the first step that has any (an offer, then
+// one held, then one on its way, which dispatch refuses with what to do).
+// More than one there: asked which, a button each on WhatsApp, never the
+// first taken.
+func (s *Server) riderCantWord(ctx context.Context, ch chatChannel, channel, addr string, l lang.Tag, list []dispatch.Open, ref string) error {
+	own := ch.OwnTenant()
+	list = slices.DeleteFunc(slices.Clone(list), func(o dispatch.Open) bool { return own != uuid.Nil && o.Tenant != own })
+	jobs := s.riderJobsOf(ctx, list)
+	status := map[uuid.UUID]string{}
+	for _, o := range list {
+		status[o.Delivery] = o.Status
+	}
+	for _, st := range actionFits[dispatch.Cant] {
+		var fit []riderJob
+		for _, j := range jobs {
+			if status[j.delivery] == st && (ref == "" || strings.EqualFold(j.ref, ref)) {
+				fit = append(fit, j)
+			}
+		}
+		switch {
+		case len(fit) == 1:
+			return s.riderAct(ctx, ch, addr, fit[0].tenant, fit[0].delivery, dispatch.Cant)
+		case len(fit) > 1:
+			lines := []string{tr(l, "rider.which_cant", "reference", fit[0].ref)}
+			var choices []riderChoice
+			for _, j := range fit[:min(len(fit), 6)] {
+				line := j.ref
+				if j.area != "" {
+					line += " · " + whatsapp.SafeText(j.area)
+				}
+				if own == uuid.Nil {
+					line += " · " + whatsapp.SafeText(j.business)
+				}
+				lines = append(lines, line)
+				choices = append(choices, riderChoice{label: j.ref, words: "can't do it " + j.ref, tenant: j.tenant})
+			}
+			return s.riderAsk(ctx, ch, channel, addr, fit[0].tenant, strings.Join(lines, "\n"), choices)
+		}
+	}
+	return s.waSay(ctx, ch, addr, "", tr(l, "rider.no_delivery"))
 }
 
 // riderMedia keeps a rider's photo (proof of delivery) or location (at

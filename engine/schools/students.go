@@ -215,6 +215,17 @@ func (s *Schools) Students(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f F
 	return out, total, nil
 }
 
+// AllStudents are every one of the school's students, by admission
+// number, with no limit: for finding a student by a name said, where a
+// list cut at MaxListed would miss one, or find one of two of the same
+// name and take it as the only one.
+func (s *Schools) AllStudents(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Student, error) {
+	if err := need(ctx, tx, tenant); err != nil {
+		return nil, err
+	}
+	return s.listStudents(ctx, tx, tenant, `true`)
+}
+
 // Student reads one student by id or admission number, with their family
 // and class history.
 func (s *Schools) Student(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNumber string) (StudentDetail, error) {

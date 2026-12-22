@@ -1522,6 +1522,9 @@ voice_commands.twice_seen
 voice_commands.unsealed
 voice_commands.user_id
 voice_commands.warned_at
+voice_deleted_use.received_at
+voice_deleted_use.seconds
+voice_deleted_use.tenant_id
 voice_transcripts.expires_at
 voice_transcripts.id
 wallet_accounts.account_key

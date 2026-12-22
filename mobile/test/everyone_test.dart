@@ -3,6 +3,7 @@
 // Start something, invitations and changing a number.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -279,6 +280,30 @@ void main() {
 
     await typeIn(t, labelled('Your password'), 'my long password');
     await press(t, 'Confirm with my password');
+    expect(auth.transport.token, 'tok-b');
+  });
+
+  testWidgets('VF6: switching with recordings waiting asks first; Cancel stays, Switch goes', (t) async {
+    phone(t);
+    final server = FakeServer();
+    server.answers['GET /v1/me'] = () => _json(personalMe(businesses: [_business]));
+    server.answers['GET /v1/me/businesses'] = () => _json({'personal': true, 'businesses': [_business]});
+    server.answers['POST /v1/me/switch'] = () => _json({'token': 'tok-b', 'tenant_id': 'b1', 'user_id': 'u1'});
+    final auth = _auth(server);
+    auth.transport.token = 'tok-p';
+    auth.me = Me.fromJson(personalMe(businesses: [_business]));
+    auth.state = AuthState.signedIn;
+    auth.voiceKept.add((id: 'eeeeeeee-0000-4000-8000-000000000001', at: DateTime.utc(2026, 12, 21), json: {'where': 'today', 'seconds': 2}, file: Uint8List.fromList([1, 2, 3])));
+    await t.pumpWidget(TaskiemApp(home: Builder(builder: (c) => GestureDetector(onTap: () => showSwitcher(c, auth), child: const Text('open')))));
+    await t.tap(find.text('open'));
+    await settle(t);
+    await press(t, 'Mama’s Kitchen');
+    expect(find.text('1 recording has not been sent yet'), findsOneWidget);
+    expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'nothing switched before the answer');
+    await press(t, 'Cancel');
+    expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'Cancel stays');
+    await press(t, 'Mama’s Kitchen');
+    await press(t, 'Switch');
     expect(auth.transport.token, 'tok-b');
   });
 

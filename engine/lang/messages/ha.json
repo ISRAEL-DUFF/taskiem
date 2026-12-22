@@ -2280,6 +2280,11 @@
       "text": "Katin safiya naka, kowane layi yana buɗe kayan aikinsa: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Wanne ba za ka iya yi ba? Matsa shi, ko ka amsa da odarsa, kamar: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "Ba ka da kayan da ya dace da wannan yanzu.",
       "reviewed": false
@@ -2455,6 +2460,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} ba ya buɗe a gare ka kuma: ba a canza komai ba",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
@@ -9056,6 +9066,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Wanene {name}? Aika lambar asusunsa da banki, kamar 0123456789 GTBank, ko ka matsa ɗaya daga cikin asusunka da aka adana.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Ba a shirya ba: ba a biya komai ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "A wane banki asusun yake? Sake aika da bankin, kamar: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false
@@ -12088,6 +12108,16 @@
     "brief.stock_more": {
       "text": "da wasu {n}",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "Ka gama saƙonnin murya na yau. Da fatan za ka rubuta saƙonka, ko ka sake magana gobe.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Wannan kasuwanci ya gama mintunan murya na wannan wata. Da fatan za ka rubuta saƙonka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }
