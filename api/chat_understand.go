@@ -198,14 +198,16 @@ var understoodReads = map[string]bool{
 	"help": true, "status": true, "approvals": true, "tables": true, "orders": true, "bookings": true, "today": true,
 	"deliveries": true, "riders": true, "suppliers": true, "stock": true, "who owes me": true, "my tasks": true,
 	"my page": true, "qr": true, "tools": true, "fronts": true, "plan": true,
+	// Only shown (modelAlsoCommands).
+	"balance": true, "my account number": true, "links": true, "who is in": true, "my day": true, "my week": true, "my month": true,
 }
 
 // understoodReadPrefixes start commands that only show something.
-var understoodReadPrefixes = []string{"find ", "how many ", "how much ", "who owes ", "how did we do", "what ", "which ", "total "}
+var understoodReadPrefixes = []string{"find ", "how many ", "how much ", "who owes ", "how did we do", "what ", "which ", "total ", "who sells "}
 
 // understoodAsking start commands that ask the person before they do
 // anything (a money entry, an invoice, a build, a run, a row).
-var understoodAsking = []string{"invoice ", "spent ", "cash in ", "cash out ", "build ", "run ", "add to "}
+var understoodAsking = []string{"invoice ", "spent ", "cash in ", "cash out ", "build ", "run ", "add to ", "invite "}
 
 // understoodAtOnce reports whether a command from the model may be done
 // without the person's Yes: it only shows something, or asks by itself.
@@ -226,6 +228,10 @@ func understoodAtOnce(command string) bool {
 		return true
 	}
 	if _, ok := readBillWords(command); ok {
+		return true
+	}
+	// An order to a linked business: read back as its draft, sent on Yes.
+	if (strings.HasPrefix(cmd, "buy ") || strings.HasPrefix(cmd, "order ")) && strings.Contains(cmd, " from @") {
 		return true
 	}
 	return payToWords.MatchString(command) || payNameWords.MatchString(command)
@@ -702,6 +708,7 @@ func (s *Server) modelCatalogue(ctx context.Context, c *chat) string {
 		}
 	}
 	b.WriteString("\nOther commands:\n" + s.waHelp(c))
+	b.WriteString(s.modelAlsoCommands(c))
 	// The person's saved things, by name and kind only (saved objects).
 	if line := s.savedNamesLine(ctx, c); line != "" {
 		b.WriteString("\n" + line + "\n")
@@ -711,6 +718,39 @@ func (s *Server) modelCatalogue(ctx context.Context, c *chat) string {
 	// sent; those the message names are, beside it: modelPeopleHint).
 	b.WriteString(s.modelBusinessLine(ctx, c))
 	return b.String()
+}
+
+// modelAlsoCommands are commands the chat reads that the help does not
+// list, told to the model in their exact shapes, so a message meaning one
+// is given as it, never as the nearest action (the founder, 22 December
+// 2026: a recharge read as Pay someone). For the model only: the help
+// people read stays short. Each as its handler allows it; a handler still
+// refuses one the person may not do.
+func (s *Server) modelAlsoCommands(c *chat) string {
+	var lines []string
+	if c.p.Can(PermInvoiceRead) {
+		lines = append(lines,
+			"• *balance*: the business's wallet balance; *my account number*: the account customers pay into",
+			"• *what did I spend this month?* (or this week, today): the spending, by what it went on")
+	}
+	if c.p.Can(PermChatTrade) {
+		lines = append(lines,
+			"• *ask Dangote how much is a bag of cement?*: a message to a linked business, by its name",
+			"• *links*: the linked businesses; *who sells cement?*: businesses to link with; *link with Dangote Depot*: ask to link")
+	}
+	if s.Purchases.Ready() && s.Stock.Ready() {
+		lines = append(lines, "• *buy 2 bags of cement from @Dangote Depot, deliver to @warehouse*: an order to a linked business, from its price list (@ and the business's name; the place optional)")
+	}
+	if c.p.Can(PermTableEdit) && s.Stock.Ready() {
+		lines = append(lines, "• *1 carton of Indomie is 40 pieces*: how many of one unit are in another, for counting and selling")
+	}
+	if c.p.Can(PermMemberManage) {
+		lines = append(lines, "• *invite 08031234567 as cashier* (a role the business has: cashier, admin, viewer…): a new member of the business, confirmed with Yes")
+	}
+	lines = append(lines,
+		"• *clock in*, *clock out*, *who is in*: the shift's clock",
+		"• *my day*, *my week*, *my month*: the person's own figures")
+	return "\nAlso understood (commands, in these shapes):\n" + strings.Join(lines, "\n") + "\n"
 }
 
 // modelBusinessLine tells the model the business's own name (never the one

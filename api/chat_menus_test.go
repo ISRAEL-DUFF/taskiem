@@ -293,6 +293,13 @@ func TestChatModelPicksFromTheCatalogue(t *testing.T) {
 	if !strings.Contains(prompt, "*recharge 500 MTN airtime to @mum*") || !strings.Contains(prompt, "*pay light bill for @shop 10k*") {
 		t.Fatalf("airtime and bills were not given: %s", prompt)
 	}
+	// And the commands the help leaves out, in their shapes: the wallet,
+	// spending, a linked business, members, the clock.
+	for _, want := range []string{"Also understood", "*balance*", "*my account number*", "*what did I spend this month?*", "*ask Dangote how much is a bag of cement?*", "*invite [phone] as cashier*", "*clock in*", "*my week*"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("%q was not given: %s", want, prompt)
+		}
+	}
 
 	// Every value: shown for a Yes, then done.
 	if r := taskiemSays(t, owner, "Tunde will ride for us in Yaba, reach him on 0803 111 2222"); !strings.Contains(r, "Add a rider: Tunde, •••2222, Yaba.") || !strings.Contains(r, "Shall I do it?") {
