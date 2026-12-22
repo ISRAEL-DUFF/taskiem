@@ -193,6 +193,15 @@ never letters that look like a face. The payments rail an account number
 is issued on is "the bank" (`bankWords`). A page's + in the head is a
 plain grey icon.
 
+**The review, Money and paying (22 December 2026).** A payroll run:
+Approve (or the next step) the one filled button, Reject in words under
+it; the wallet short as one amber line with its words whole; Add a bonus
+or deduction a green row; Recalculate and Cancel this payroll as words.
+My pay: the bank's name in a person's case, "Your phone in Payrolla"
+whole with "employer sets it" on its line. Payroll settings: Link and
+Unlink in words at the row's end. Spending by label: a label is a grey
+tag, Not labelled its #. Payrolla is the payroll partner's name and stays.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on

@@ -1144,7 +1144,7 @@ class _MyPayPageState extends State<MyPayPage> {
           ),
         if (me != null) ...[
           TkSection(title: 'Salary account', inset: 56, children: [
-            TkListRow(title: _str(bank?['account_name']).isEmpty ? 'No account yet' : _str(bank?['account_name']), sub: payrollBankLine(bank), icon: 'b-bank', square: look.lime, chevron: false),
+            TkListRow(title: _str(bank?['account_name']).isEmpty ? 'No account yet' : bankNameCase(_str(bank?['account_name'])), sub: payrollBankLine(bank), icon: 'b-bank', square: look.lime, chevron: false),
             if (waiting != null)
               TkListRow(
                 title: 'Waiting for your employer',
@@ -1154,9 +1154,10 @@ class _MyPayPageState extends State<MyPayPage> {
                 chevron: false,
               ),
             TkListRow(
+              // The title whole; who sets it on its line (the review).
               title: 'Your phone in Payrolla',
-              sub: (me.phone ?? '').isEmpty ? 'None' : me.phone!,
-              amountSub: 'Employer sets it',
+              sub: '${(me.phone ?? '').isEmpty ? 'None' : me.phone!} · employer sets it',
+              subLines: 2,
               icon: 'b-phone',
               square: look.teal,
               chevron: false,
