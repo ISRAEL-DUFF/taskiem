@@ -259,7 +259,7 @@ func (s *Server) publicPayReceipt(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	if !s.limiter("pay-receipt:"+clientIP(r), time.Minute, 30).Allow() {
+	if !s.limiter("pay-receipt:"+limitIP(r), time.Minute, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "slow down")
 		return
 	}

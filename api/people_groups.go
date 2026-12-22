@@ -2292,7 +2292,7 @@ func (s *Server) groupLinkFail(w http.ResponseWriter, r *http.Request, err error
 // its members or messages, nor whether joining waits for an admin (that
 // would tell someone an admin blocked, A8: their join waits either way).
 func (s *Server) groupLinkPreview(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter("group-link-ip:"+clientIP(r), time.Second, 30).Allow() {
+	if !s.limiter("group-link-ip:"+limitIP(r), time.Second, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "Too many links opened. Wait a moment.")
 		return
 	}
@@ -2314,7 +2314,7 @@ func (s *Server) groupLinkPreview(w http.ResponseWriter, r *http.Request) {
 // the link's preview.
 func (s *Server) groupLinkPhoto(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if !s.limiter("group-link-ip:"+clientIP(r), time.Second, 30).Allow() {
+	if !s.limiter("group-link-ip:"+limitIP(r), time.Second, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "Too many links opened. Wait a moment.")
 		return
 	}

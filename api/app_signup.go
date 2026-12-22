@@ -112,7 +112,7 @@ func (s *Server) appSignupCode(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.attempt(r.Context(), "app-signup:"+clientIP(r), time.Hour, 10) {
+	if !s.attempt(r.Context(), "app-signup:"+limitIP(r), time.Hour, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -150,6 +150,10 @@ func (s *Server) appSignupCode(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "We have sent this number several codes. Wait ten minutes, then ask again.")
 		return
 	}
+	if !s.codeSendRoom(ctx, number) {
+		writeErr(w, http.StatusTooManyRequests, "Too many codes are being sent just now. Try again in a little while.")
+		return
+	}
 	// From Taskiem's own number, whatever the window: the authentication
 	// template, counted against no business (there is none yet).
 	if _, err := s.WhatsApp.SendTemplate(ctx, uuid.Nil, number, whatsapp.TplOTP, map[string]string{"code": code}, nil); err != nil {
@@ -169,7 +173,7 @@ func (s *Server) appSignupVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginAttempt(r.Context(), "app-signup-verify:"+clientIP(r)) {
+	if !s.loginAttempt(r.Context(), "app-signup-verify:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many tries; wait a little")
 		return
 	}

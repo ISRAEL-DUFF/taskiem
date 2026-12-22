@@ -267,6 +267,12 @@ type Server struct {
 	// LoginBurst is how many sign-in attempts an address may make at once
 	// (then one every six seconds); default 10.
 	LoginBurst int
+	// CodeSendsHourly is how many sign-in and sign-up codes Taskiem sends
+	// to phones in an hour, over every server, whoever asks (default
+	// 2000); CodeSendsAbroadHourly is how many of them go to numbers
+	// outside Nigeria (default 100). Past either, no code is sent and the
+	// refusal is logged as an error for the operator.
+	CodeSendsHourly, CodeSendsAbroadHourly int
 	// AppLinks is which phone apps this server's links and passkeys belong
 	// to (applinks.go); empty serves no well-known files.
 	AppLinks AppLinks
@@ -1369,6 +1375,29 @@ func (s *Server) attempt(ctx context.Context, key string, every time.Duration, b
 		own.Allow()
 	}
 	return ok
+}
+
+// codeSendRoom reports whether one more code may be sent to number from
+// Taskiem's own account this hour. Each address and each number has its
+// limit already; this is the ceiling over all of them, so that many
+// addresses asking for many numbers cannot send without end.
+func (s *Server) codeSendRoom(ctx context.Context, number string) bool {
+	all, abroad := s.CodeSendsHourly, s.CodeSendsAbroadHourly
+	if all <= 0 {
+		all = 2000
+	}
+	if abroad <= 0 {
+		abroad = 100
+	}
+	if !strings.HasPrefix(strings.TrimPrefix(number, "+"), "234") && !s.attempt(ctx, "code-sends-abroad:all", time.Hour/time.Duration(abroad), abroad) {
+		s.Logger.Error("code sends: the hour's ceiling for numbers outside Nigeria is reached; no code was sent")
+		return false
+	}
+	if !s.attempt(ctx, "code-sends:all", time.Hour/time.Duration(all), all) {
+		s.Logger.Error("code sends: the hour's ceiling is reached; no code was sent")
+		return false
+	}
+	return true
 }
 
 // limitKind is a limit key's kind: the key up to its first ':'. What

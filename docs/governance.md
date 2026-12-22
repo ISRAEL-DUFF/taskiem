@@ -169,6 +169,8 @@ The table keeps a digest of each key, never the address, email or number itself,
 
 Limits that only smooth load stay in each server's memory, so each server gives its own allowance: chat messages per number, searches, page views, typing marks, uploads, calls to AI models (the plan's AI budget is the real bound), webhook intake, and the public host's per-address limits (codes sent from public forms are counted in the database as well). With several servers these are looser by the number of servers, which costs nothing but load.
 
+**Codes sent to phones have a ceiling over all.** Each address and each number has its own limit on codes. Over them there is one ceiling for every server: 2,000 sign-in and sign-up codes an hour, of which at most 100 to numbers outside Nigeria. Past either, no code is sent, the person is asked to try again shortly, and an error is logged for the operator. Per-address limits key an IPv6 address by its /64.
+
 ## Passwords
 
 Passwords are Argon2id hashes of at least 12 characters. A password belongs to the person, not to a tenant: changing or resetting it applies wherever they belong.

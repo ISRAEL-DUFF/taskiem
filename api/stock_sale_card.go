@@ -254,7 +254,7 @@ func (s *Server) publicSaleReceipt(r *http.Request) (saleReceipt, error) {
 // openSaleReceipt is GET /v1/sale-receipts/{token}: a sale's receipt, a
 // plain printable page, for anyone with its link.
 func (s *Server) openSaleReceipt(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter("sale-receipt:"+clientIP(r), time.Minute, 30).Allow() {
+	if !s.limiter("sale-receipt:"+limitIP(r), time.Minute, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "slow down")
 		return
 	}
@@ -277,7 +277,7 @@ func (s *Server) openSaleReceipt(w http.ResponseWriter, r *http.Request) {
 
 // openSaleReceiptPDF is GET /v1/sale-receipts/{token}/pdf.
 func (s *Server) openSaleReceiptPDF(w http.ResponseWriter, r *http.Request) {
-	if !s.limiter("sale-receipt:"+clientIP(r), time.Minute, 30).Allow() {
+	if !s.limiter("sale-receipt:"+limitIP(r), time.Minute, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "slow down")
 		return
 	}

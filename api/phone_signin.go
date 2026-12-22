@@ -55,6 +55,9 @@ func phoneCodeText(code string) string {
 	return "Your Taskiem code is " + code + ". It expires in 10 minutes. Never share it with anyone."
 }
 
+// errCodeSendsFull is the hour's ceiling on codes reached (codeSendRoom).
+var errCodeSendsFull = errors.New("too many codes are being sent just now")
+
 // sendPhoneCode sends a code by WhatsApp, else (or when asked) by SMS, and
 // says how it went. Every code is Taskiem's when it is sent, even one
 // asked for through a business's chat link: anyone can ask for codes
@@ -62,6 +65,9 @@ func phoneCodeText(code string) string {
 // such a code starts a chat with it (taskiem-for-everyone §15, migration
 // 00457: the door's customer.start charges it once).
 func (s *Server) sendPhoneCode(ctx context.Context, number, via, code string) (string, error) {
+	if !s.codeSendRoom(ctx, number) {
+		return "", errCodeSendsFull
+	}
 	if via != "sms" && s.WhatsApp != nil {
 		// From Taskiem's own number, on Taskiem's account.
 		_, err := s.WhatsApp.SendTemplate(ctx, uuid.Nil, number, whatsapp.TplOTP, map[string]string{"code": code}, nil)
@@ -148,6 +154,10 @@ func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, numbe
 	}
 	if errors.Is(err, errSMSUnavailable) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "sms_unavailable": true})
+		return phoneSent{}
+	}
+	if errors.Is(err, errCodeSendsFull) {
+		writeErr(w, http.StatusTooManyRequests, "Too many codes are being sent just now. Try again in a little while.")
 		return phoneSent{}
 	}
 	if err != nil {

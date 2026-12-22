@@ -55,7 +55,7 @@ func (s *Server) chatSigninStart(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.attempt(r.Context(), "chat-signin:"+clientIP(r), time.Hour, 10) {
+	if !s.attempt(r.Context(), "chat-signin:"+limitIP(r), time.Hour, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
 		return
 	}
@@ -188,7 +188,7 @@ func (s *Server) chatSigninVerify(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginAttempt(r.Context(), "chat-verify:"+clientIP(r)) {
+	if !s.loginAttempt(r.Context(), "chat-verify:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -242,7 +242,7 @@ func (s *Server) chatSigninLinkPeek(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginAttempt(r.Context(), "chat-link:"+clientIP(r)) {
+	if !s.loginAttempt(r.Context(), "chat-link:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -273,7 +273,7 @@ func (s *Server) chatSigninLink(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginAttempt(r.Context(), "chat-link:"+clientIP(r)) {
+	if !s.loginAttempt(r.Context(), "chat-link:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
