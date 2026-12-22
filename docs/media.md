@@ -22,6 +22,8 @@ Every image is checked and cleaned before it is stored:
 | The type is read from the file's bytes, not its name: JPEG, PNG or WebP | A script named `photo.jpg` is refused |
 | The header must say at most 25 million pixels, checked before decoding | A small file claiming a huge image (a decompression bomb) cannot take the memory |
 | At most 50 million pixels are read at once on one server (two of the largest photos, or many small ones); others wait their turn | Reading a photo takes some 25 bytes of memory a pixel whatever the file's size, and a file of a few bytes can declare the largest photo allowed, so many sent together cannot take the memory at once |
+| An upload whose request has ended (the sender went away) leaves that queue and is not read; work done off a request, such as a link's preview, waits as long as it takes | Decoding a photo nobody waits for takes the room from those who do |
+| Each type is read by one decoder, named in the code (libwebp for WebP), and the picture read must be the size its header said | The limits go by the header. Which decoder reads a file must not depend on what else the program was built with: another WebP decoder reads a picture far larger than its first header says |
 | It is turned upright from the camera's EXIF orientation | Phones store photos sideways and say so in EXIF |
 | It is re-encoded | This drops the metadata: GPS location, camera, the owner's name |
 | It is stored at 2000, 800 and 320 pixels wide, never larger than it came | Pages load the size they need on 3G. Taskiem makes the sizes itself rather than with Xenibase's image transforms, which are counted against the project's plan (500 a month on Personal) |

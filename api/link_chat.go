@@ -1190,7 +1190,7 @@ func (s *Server) sendLinkFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// Checked and named as every chat's files are (§1.2); each side keeps
 	// its own copy.
-	checked, err := media.CheckChatUpload(data, hdr.Filename)
+	checked, err := media.CheckChatUpload(r.Context(), data, hdr.Filename)
 	if err != nil {
 		s.fail(w, r, linkMessageErr(err))
 		return

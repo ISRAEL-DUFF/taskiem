@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/png"
 	"sync"
@@ -42,9 +43,9 @@ func TestPicturesReadAtOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			if i%2 == 0 {
-				_, errs[i] = processImage(buf.Bytes())
+				_, errs[i] = processImage(context.Background(), buf.Bytes())
 			} else {
-				_, errs[i] = CleanLinkImage(buf.Bytes())
+				_, errs[i] = CleanLinkImage(context.Background(), buf.Bytes())
 			}
 		}()
 	}
@@ -71,7 +72,7 @@ func TestPictureLargerThanTheRoom(t *testing.T) {
 	t.Cleanup(func() { imageGate = old })
 	done := make(chan error, 1)
 	go func() {
-		_, err := processImage(buf.Bytes())
+		_, err := processImage(context.Background(), buf.Bytes())
 		done <- err
 	}()
 	select {
@@ -133,10 +134,10 @@ func TestWebPHeaderMustMatchItsPicture(t *testing.T) {
 	if err != nil || format != "webp" || cfg.Width != 1 || cfg.Height != 1 {
 		t.Fatalf("the file's header: %d by %d %s, %v", cfg.Width, cfg.Height, format, err)
 	}
-	if _, err := processImage(file); err == nil {
+	if _, err := processImage(context.Background(), file); err == nil {
 		t.Fatal("a WebP whose header hides its picture's size was read")
 	}
-	if _, err := CleanLinkImage(file); err == nil {
+	if _, err := CleanLinkImage(context.Background(), file); err == nil {
 		t.Fatal("a link's WebP whose header hides its picture's size was read")
 	}
 }

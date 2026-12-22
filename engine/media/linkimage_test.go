@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -26,7 +27,7 @@ func TestCleanLinkImage(t *testing.T) {
 		}
 		return cfg.Width, cfg.Height
 	}
-	img, err := CleanLinkImage(enc(1200, 630))
+	img, err := CleanLinkImage(context.Background(), enc(1200, 630))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ func TestCleanLinkImage(t *testing.T) {
 		t.Fatalf("small: %dx%d", w, h)
 	}
 	// Tall: by its longest side.
-	img, err = CleanLinkImage(enc(600, 1200))
+	img, err = CleanLinkImage(context.Background(), enc(600, 1200))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,14 +46,14 @@ func TestCleanLinkImage(t *testing.T) {
 		t.Fatalf("tall: %dx%d", w, h)
 	}
 	// Small already: kept at its size, one picture for both.
-	img, err = CleanLinkImage(enc(200, 200))
+	img, err = CleanLinkImage(context.Background(), enc(200, 200))
 	if err != nil || img.Width != 200 || !bytes.Equal(img.Big, img.Small) {
 		t.Fatalf("small already: %+v %v", img.Width, err)
 	}
-	if _, err := CleanLinkImage(append(enc(1200, 630), make([]byte, MaxLinkImageBytes)...)); !errors.Is(err, ErrImage) {
+	if _, err := CleanLinkImage(context.Background(), append(enc(1200, 630), make([]byte, MaxLinkImageBytes)...)); !errors.Is(err, ErrImage) {
 		t.Fatalf("over 2 MB: %v", err)
 	}
-	if _, err := CleanLinkImage([]byte("<html><title>not a picture</title></html>")); !errors.Is(err, ErrImage) {
+	if _, err := CleanLinkImage(context.Background(), []byte("<html><title>not a picture</title></html>")); !errors.Is(err, ErrImage) {
 		t.Fatalf("not a picture: %v", err)
 	}
 }

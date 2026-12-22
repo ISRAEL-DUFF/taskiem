@@ -3,6 +3,7 @@ package media
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -63,7 +64,7 @@ func TestCheckChatUploadDocuments(t *testing.T) {
 		{"note.docx", "report", TypeDOCX, "word", "report.docx"},
 		{"three.pdf", "invoice.pdf.exe", "application/pdf", "", "invoice.pdf"},
 	} {
-		u, err := CheckChatUpload(fixture(t, c.file), c.name)
+		u, err := CheckChatUpload(context.Background(), fixture(t, c.file), c.name)
 		if err != nil {
 			t.Errorf("%s: %v", c.file, err)
 			continue
@@ -74,15 +75,15 @@ func TestCheckChatUploadDocuments(t *testing.T) {
 	}
 	text := []byte("item,qty\nrice,2\n")
 	for name, want := range map[string]string{"list.csv": TypeCSV, "notes.txt": TypeText, "notes.csv.txt": TypeText} {
-		u, err := CheckChatUpload(text, name)
+		u, err := CheckChatUpload(context.Background(), text, name)
 		if err != nil || u.Type != want {
 			t.Errorf("%s: %s %v", name, u.Type, err)
 		}
 	}
-	if u, _ := CheckChatUpload(text, "list.csv"); u.Doc != "csv" || u.Name != "list.csv" {
+	if u, _ := CheckChatUpload(context.Background(), text, "list.csv"); u.Doc != "csv" || u.Name != "list.csv" {
 		t.Errorf("a CSV: %+v", u.Facts)
 	}
-	if u, _ := CheckChatUpload(text, "run.sh"); u.Name != "run.txt" || u.Doc != "text" {
+	if u, _ := CheckChatUpload(context.Background(), text, "run.sh"); u.Name != "run.txt" || u.Doc != "text" {
 		t.Errorf("a script as text: %q", u.Name)
 	}
 }
@@ -125,7 +126,7 @@ func TestCheckChatUploadRefused(t *testing.T) {
 		"text with a NUL":    {[]byte("one\x00two three four five six"), ErrFile},
 		"HTML":               {[]byte("<html><script>alert(1)</script></html>"), ErrFile},
 	} {
-		if _, err := CheckChatUpload(c.data, "invoice.docx"); !errors.Is(err, c.want) {
+		if _, err := CheckChatUpload(context.Background(), c.data, "invoice.docx"); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

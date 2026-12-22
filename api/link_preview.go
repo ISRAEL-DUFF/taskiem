@@ -309,7 +309,9 @@ func (s *Server) fetchPreviewImage(ctx context.Context, label, raw string) (*med
 	if err != nil {
 		return nil, err
 	}
-	img, err := media.CleanLinkImage(data)
+	// Made off the request, so it waits its turn to be read for as long
+	// as that takes.
+	img, err := media.CleanLinkImage(context.WithoutCancel(ctx), data)
 	if err != nil {
 		return nil, err
 	}

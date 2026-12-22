@@ -1,6 +1,9 @@
 package media
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // MaxProfilePhotoBytes is the most a person's cleaned photo may be.
 const MaxProfilePhotoBytes = 2 << 20
@@ -12,11 +15,13 @@ const MaxProfilePhotoBytes = 2 << 20
 // (location, camera, owner). It answers the 800-pixel size (or the image's
 // own, when smaller) and its type. Being re-encoded from its pixels, it
 // carries nothing a malware scan would look for, so it is not scanned.
-func CheckProfilePhoto(data []byte) (string, []byte, error) {
+// The photo waits its turn to be read (PixelsAtOnce); when ctx ends
+// first, the answer is its error and the photo is never read.
+func CheckProfilePhoto(ctx context.Context, data []byte) (string, []byte, error) {
 	if len(data) == 0 {
 		return "", nil, fmt.Errorf("%w: the photo is empty", ErrImage)
 	}
-	sizes, err := processImage(data)
+	sizes, err := processImage(ctx, data)
 	if err != nil {
 		return "", nil, err
 	}

@@ -621,7 +621,7 @@ func (s *Server) putMyPhoto(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "The photo could not be read.")
 		return
 	}
-	ctype, clean, err := media.CheckProfilePhoto(data)
+	ctype, clean, err := media.CheckProfilePhoto(r.Context(), data)
 	if err != nil {
 		s.personFail(w, r, photoErr(err))
 		return

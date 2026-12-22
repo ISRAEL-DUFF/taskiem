@@ -275,7 +275,7 @@ func (s *Server) waDirectFile(ctx context.Context, c *chat, caption string) erro
 	}
 	// Checked as a file sent in Taskiem is (§1.2): a Word file from
 	// WhatsApp arrives, a macro or a program does not.
-	checked, err := media.CheckChatUpload(data, name)
+	checked, err := media.CheckChatUpload(ctx, data, name)
 	if err != nil {
 		if errIsAny(err, directRefusals...) {
 			return c.say(ctx, s, c.t("chat.link.not_sent", "reason", whatsapp.SafeText(directReason(err))))

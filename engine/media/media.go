@@ -106,7 +106,7 @@ type File struct {
 // PutImage checks, cleans and stores an image in the tenant's public
 // bucket. Storing the same image again stores nothing new.
 func (s *Service) PutImage(ctx context.Context, tenant uuid.UUID, data []byte) (Image, error) {
-	sizes, err := processImage(data)
+	sizes, err := processImage(ctx, data)
 	if err != nil {
 		return Image{}, err
 	}
@@ -146,7 +146,7 @@ func (s *Service) PutFile(ctx context.Context, tenant uuid.UUID, data []byte) (F
 			return File{}, err
 		}
 	case "image/jpeg", "image/png", "image/webp":
-		sizes, err := processImage(data)
+		sizes, err := processImage(ctx, data)
 		if err != nil {
 			return File{}, err
 		}

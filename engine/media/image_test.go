@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -79,7 +80,7 @@ func TestOrientationAndMetadata(t *testing.T) {
 	if jpegOrientation(src) != 6 {
 		t.Fatalf("orientation %d", jpegOrientation(src))
 	}
-	out, err := processImage(src)
+	out, err := processImage(context.Background(), src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ func TestOrientationAndMetadata(t *testing.T) {
 }
 
 func TestSizes(t *testing.T) {
-	out, err := processImage(encodeJPEG(t, halves(3000, 1500)))
+	out, err := processImage(context.Background(), encodeJPEG(t, halves(3000, 1500)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestSizes(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 	// Never enlarged; its own size once.
-	out, err = processImage(encodeJPEG(t, halves(500, 500)))
+	out, err = processImage(context.Background(), encodeJPEG(t, halves(500, 500)))
 	if err != nil || len(out) != 2 || out[0].width != 500 || out[1].width != 320 {
 		t.Fatalf("%v %d", err, len(out))
 	}
@@ -125,13 +126,13 @@ func TestPNGTransparency(t *testing.T) {
 	logo.Set(25, 25, color.NRGBA{G: 200, A: 255}) // the rest is transparent
 	var b bytes.Buffer
 	_ = png.Encode(&b, logo)
-	out, err := processImage(b.Bytes())
+	out, err := processImage(context.Background(), b.Bytes())
 	if err != nil || out[0].ctype != "image/png" {
 		t.Fatalf("a transparent logo stays a PNG: %v %v", err, out)
 	}
 	b.Reset()
 	_ = png.Encode(&b, halves(50, 50))
-	if out, err := processImage(b.Bytes()); err != nil || out[0].ctype != "image/jpeg" {
+	if out, err := processImage(context.Background(), b.Bytes()); err != nil || out[0].ctype != "image/jpeg" {
 		t.Fatalf("an opaque PNG becomes a JPEG: %v", err)
 	}
 }
@@ -139,7 +140,7 @@ func TestPNGTransparency(t *testing.T) {
 func TestWebP(t *testing.T) {
 	// A 1-by-1 lossless WebP.
 	webp, _ := base64.StdEncoding.DecodeString("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
-	out, err := processImage(webp)
+	out, err := processImage(context.Background(), webp)
 	if err != nil || len(out) != 1 || out[0].ctype != "image/jpeg" || out[0].width != 1 {
 		t.Fatalf("%v %v", err, out)
 	}
@@ -168,7 +169,7 @@ func TestRefused(t *testing.T) {
 		"too big":              append([]byte{0xFF, 0xD8, 0xFF}, make([]byte, MaxImageBytes)...),
 		"a broken jpeg":        {0xFF, 0xD8, 0xFF, 0xE0, 0, 0},
 	} {
-		if _, err := processImage(data); !errors.Is(err, ErrImage) {
+		if _, err := processImage(context.Background(), data); !errors.Is(err, ErrImage) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
@@ -89,9 +90,10 @@ type ChatUpload struct {
 // CheckChatFile checks a photo, voice note, PDF or document sent in an
 // app conversation and cleans it as PutChatFile and PutFile do, without
 // storing it. It answers the file's type and the bytes to keep
-// (CheckChatUpload has the rest).
+// (CheckChatUpload has the rest). A photo waits its turn to be read for
+// as long as it takes.
 func CheckChatFile(data []byte) (string, []byte, error) {
-	u, err := CheckChatUpload(data, "")
+	u, err := CheckChatUpload(context.Background(), data, "")
 	return u.Type, u.Data, err
 }
 
@@ -102,12 +104,14 @@ func CheckChatFile(data []byte) (string, []byte, error) {
 // embedded files, or a document (§1.2) by its own bytes, refused with
 // macros, a password or a zip bomb. Anything else is refused, whatever its
 // name. Its name is cleaned and given its real extension (ChatFileName).
-// The caller scans the file for malware first (ScanChatFile).
-func CheckChatUpload(data []byte, name string) (ChatUpload, error) {
+// The caller scans the file for malware first (ScanChatFile). A photo
+// waits its turn to be read (PixelsAtOnce); when ctx ends first, the
+// answer is its error and the photo is never read.
+func CheckChatUpload(ctx context.Context, data []byte, name string) (ChatUpload, error) {
 	if len(data) == 0 {
 		return ChatUpload{}, fmt.Errorf("%w: the file is empty", ErrFile)
 	}
-	u, err := checkChatUpload(data)
+	u, err := checkChatUpload(ctx, data)
 	if err != nil {
 		return ChatUpload{}, err
 	}
@@ -125,7 +129,7 @@ func CheckChatUpload(data []byte, name string) (ChatUpload, error) {
 	return u, nil
 }
 
-func checkChatUpload(data []byte) (ChatUpload, error) {
+func checkChatUpload(ctx context.Context, data []byte) (ChatUpload, error) {
 	ctype, clean, err := cleanVoice(data)
 	if err != nil {
 		return ChatUpload{}, err
@@ -155,7 +159,7 @@ func checkChatUpload(data []byte) (ChatUpload, error) {
 		if len(data) > MaxChatPhotoBytes {
 			return ChatUpload{}, fmt.Errorf("%w: a photo larger than %d MB", ErrImage, MaxChatPhotoBytes>>20)
 		}
-		sizes, err := processImage(data)
+		sizes, err := processImage(ctx, data)
 		if err != nil {
 			return ChatUpload{}, err
 		}

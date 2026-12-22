@@ -563,7 +563,7 @@ func (s *Server) readChatFile(w http.ResponseWriter, r *http.Request) (*sentFile
 	if err := s.Media.ScanChatFile(r.Context(), data); err != nil {
 		return nil, chatFileErr(err)
 	}
-	u, err := media.CheckChatUpload(data, hdr.Filename)
+	u, err := media.CheckChatUpload(r.Context(), data, hdr.Filename)
 	if err != nil {
 		return nil, chatFileErr(err)
 	}
