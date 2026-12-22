@@ -118,6 +118,13 @@ type Limits struct {
 	// ceiling away (effective).
 	CustomerAIDailyTokens int64 `json:"customer_ai_daily_tokens"`
 
+	// CustomerVoiceDailyMinutes: the minutes of a business's customers'
+	// voice notes put in words per UTC day (customervoice.go). Reached,
+	// a note is kept for staff to play and not put in words until the
+	// next day; the business's own people's voice is not touched. 0 is
+	// the platform default, never no limit (effective).
+	CustomerVoiceDailyMinutes int `json:"customer_voice_daily_minutes"`
+
 	// The plan (when billing is on) and its subscription status: a
 	// sub-tenant's are its partner's. Set by the store.
 	plan, billing string
@@ -225,6 +232,7 @@ var LimitKeys = []struct{ Key, Help string }{
 	{"max_pages", "pages a business makes, drafts counted; more are refused (0: no limit)"},
 	{"voice_minutes_monthly", "minutes of voice commands per UTC month; beyond it recordings are kept to sort by hand (0: no limit)"},
 	{"customer_ai_daily_tokens", "tokens the model may spend per UTC day on customers' messages and on runs people outside the business start; beyond it messages are read without the model and those runs' AI steps fail (0: the platform default)"},
+	{"customer_voice_daily_minutes", "minutes of customers' voice notes put in words per UTC day; beyond it a note is kept for staff to play (0: the platform default)"},
 }
 
 // DefaultEmbedSites is the platform's default number of websites that
@@ -285,6 +293,8 @@ func DefaultLimits() Limits {
 		MaxPages:                 DefaultMaxPages,
 		VoiceMinutesMonthly:      DefaultVoiceMinutesMonthly,
 		CustomerAIDailyTokens:    DefaultCustomerAIDailyTokens,
+
+		CustomerVoiceDailyMinutes: DefaultCustomerVoiceDailyMinutes,
 	}
 }
 
@@ -460,9 +470,10 @@ func overrides(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]any
 // own can only lower (spec 13.1).
 func (s *Store) effective(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, over map[string]any) (Limits, error) {
 	l, err := s.effectiveOf(ctx, tx, tenant, over)
-	// The customers' daily ceiling is never off: 0, from a plan, an
+	// The customers' daily ceilings are never off: 0, from a plan, an
 	// override or the deployment's defaults, is the platform default.
 	l.CustomerAIDailyTokens = customerAIDaily(l.CustomerAIDailyTokens)
+	l.CustomerVoiceDailyMinutes = customerVoiceDaily(l.CustomerVoiceDailyMinutes)
 	return l, err
 }
 
@@ -569,8 +580,11 @@ type Usage struct {
 	AITokens      int64 `json:"ai_tokens_this_month"`
 	// What the model spent on customers' words this UTC day, of
 	// customer_ai_daily_tokens (customerai.go).
-	CustomerAITokens int64          `json:"customer_ai_tokens_today"`
-	TasksInFlight    map[string]int `json:"tasks_in_flight"` // per queue
+	CustomerAITokens int64 `json:"customer_ai_tokens_today"`
+	// The seconds of customers' voice notes put in words this UTC day, of
+	// customer_voice_daily_minutes (customervoice.go).
+	CustomerVoiceSeconds int64          `json:"customer_voice_seconds_today"`
+	TasksInFlight        map[string]int `json:"tasks_in_flight"` // per queue
 	// WhatsApp template messages this UTC month (spec 16).
 	WhatsAppTemplates WhatsAppTemplateUsage `json:"whatsapp_templates_this_month"`
 	// Container-step time this UTC month, in seconds (spec 7.5).
@@ -649,6 +663,9 @@ func (s *Store) ViewLimits(ctx context.Context, tenant uuid.UUID) (LimitsView, e
 			return err
 		}
 		if u.CustomerAITokens, err = CustomerAITokensToday(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if u.CustomerVoiceSeconds, err = CustomerVoiceSecondsToday(ctx, tx, tenant); err != nil {
 			return err
 		}
 		if u.WhatsAppTemplates, err = WhatsAppTemplatesThisMonth(ctx, tx, tenant); err != nil {

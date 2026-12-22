@@ -72603,6 +72603,9 @@ components:
         customer_ai_daily_tokens:
           type: integer
           description: Tokens the model may spend per UTC day reading customers' messages and in the AI steps of runs that people outside the business start (50,000 by default; 0 is the default too, never no limit). Reached, customers' messages are read without the model and those runs' AI steps fail until the next day; the business's own people's AI is not touched.
+        customer_voice_daily_minutes:
+          type: integer
+          description: Minutes of customers' voice notes put in words per UTC day (8 by default; 0 is the default too, never no limit). Reached, a customer's note is kept for staff to play and not put in words until the next day; the business's own people's voice is not touched. One conversation has ten notes put in words a day, and customers' notes take at most three quarters of `voice_minutes_monthly`.
       additionalProperties: false
     Usage:
       type: object
@@ -72639,6 +72642,9 @@ components:
         customer_ai_tokens_today:
           type: integer
           description: Tokens the model spent this UTC day reading customers' messages and in runs that people outside the business started, of `customer_ai_daily_tokens`.
+        customer_voice_seconds_today:
+          type: integer
+          description: Seconds of customers' voice notes put in words this UTC day, of `customer_voice_daily_minutes`.
         tasks_in_flight:
           type:
           - object

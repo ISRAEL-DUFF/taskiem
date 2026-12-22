@@ -1957,3 +1957,4 @@ report_card_misses.misses
 report_card_misses.tenant_id
 report_card_misses_all.hour
 report_card_misses_all.misses
+tenant_limits.customer_voice_daily_minutes

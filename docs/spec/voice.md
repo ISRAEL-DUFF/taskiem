@@ -2192,7 +2192,20 @@ phone and web parts are built against the same shapes.
    recordings past their time, and those whose message is gone (STOP,
    erasure): `taskiem_customer_voice_due()`, a sibling of the reading and
    recording sweeps. Over the month's voice minutes a note is kept and not
-   put in words (`not_worded`), so staff still play it. Voice off: as
+   put in words (`not_worded`), so staff still play it. Customers' notes
+   have their own share as well, since anyone can send one and the
+   business pays for the words. One conversation has ten notes put in
+   words per UTC day (`runtime.CustomerVoiceNotesPerDay`). All a
+   business's customers together have `customer_voice_daily_minutes` per
+   UTC day: 8 by default, a fortieth of the month on the plans, and 0 is
+   the default, never no limit. Customers' notes take at most three
+   quarters of the month's minutes. All three are counted in the
+   database (`customer_voice_heard`, migration 01672). Past any of them
+   the note is kept and not put in words, and the business's own
+   people's voice goes on. The owner sees the day in `GET /v1/limits`
+   (`limits.customer_voice_daily_minutes`,
+   `usage.customer_voice_seconds_today`, the limit among `recent_hits`)
+   and on the Billing page, beside customers' AI. Voice off: as
    before, neither kept nor put in words. Staff play it at
    `GET /v1/customer-chats/{id}/messages/{message}/voice` (the thread's
    access; another business 404); the customer plays their own at

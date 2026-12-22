@@ -84,6 +84,20 @@ func voiceAllowanceTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, se
 	return set, "", u.overToday, nil
 }
 
+// customerVoiceLimits are the business's voice minutes a month (0: no
+// limit) and its daily ceiling for its customers' voice notes, in
+// minutes (0: the platform default; runtime.CountCustomerVoiceTx).
+func (s *Server) customerVoiceLimits(ctx context.Context, tenant uuid.UUID) (month, day int, err error) {
+	if s.Store == nil {
+		return 0, 0, nil
+	}
+	lim, err := s.Store.LimitsFor(ctx, tenant)
+	if err != nil {
+		return 0, 0, err
+	}
+	return lim.VoiceMinutesMonthly, lim.CustomerVoiceDailyMinutes, nil
+}
+
 // voiceMonthLimit is the business's voice minutes a month (0: no limit).
 func (s *Server) voiceMonthLimit(ctx context.Context, tenant uuid.UUID) (int, error) {
 	if s.Store == nil {

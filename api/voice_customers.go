@@ -37,8 +37,10 @@ import (
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/voice"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -138,8 +140,21 @@ type customerNote struct {
 	language    string
 }
 
+// Customers' voice notes take at most customerVoiceMonthParts of
+// customerVoiceMonthOf parts of the month's voice minutes, whatever the
+// daily ceiling is set to: the rest is always there for the business's
+// own people's voice commands.
+const (
+	customerVoiceMonthParts     = 3
+	customerVoiceMonthOf        = 4
+	customerVoiceHeldMonthShare = "customer_voice_month_share"
+)
+
 // keepCustomerVoice keeps a customer's voice note and puts it in words
-// where the month allows: its words ("" for none) and its row. The
+// where the month and the customers' own share of it allow (so many of a
+// conversation's notes a day, the business's daily ceiling for its
+// customers, three quarters of the month at most): its words ("" for
+// none) and its row. The
 // recording is kept (where storage is set up) whether or not it is put in
 // words; data is cleared after.
 func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string, uuid.UUID, error) {
@@ -151,7 +166,7 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 		dur, _ = voice.Duration(n.data, n.mime)
 	}
 	seconds := min(600, int((dur+time.Second-1)/time.Second))
-	limit, err := s.voiceMonthLimit(ctx, n.tenant)
+	limit, daily, err := s.customerVoiceLimits(ctx, n.tenant)
 	if err != nil {
 		return "", uuid.Nil, err
 	}
@@ -176,8 +191,9 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 		}
 	}
 	said := uuid.Must(uuid.NewV7())
-	over, notice := checkErr != nil, false
+	over, notice, held := checkErr != nil, false, ""
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{n.tenant}, func(tx pgx.Tx) error {
+		held = ""
 		// The business's month, held while this one is counted in it.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('voice-allowance:' || $1::text, 0))`, n.tenant); err != nil {
 			return err
@@ -188,6 +204,27 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 		}
 		if limit > 0 && u.monthSeconds+seconds > limit*60 {
 			over = true
+		}
+		if !over && limit > 0 {
+			// Part of the month is always the business's own people's:
+			// customers' notes take at most three quarters of it.
+			var theirs int
+			if err := tx.QueryRow(ctx, `SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND user_id IS NULL AND heard_at >= `+voiceMonthStart,
+				n.tenant).Scan(&theirs); err != nil {
+				return err
+			}
+			if (theirs+seconds)*customerVoiceMonthOf > limit*60*customerVoiceMonthParts {
+				over, held = true, customerVoiceHeldMonthShare
+			}
+		}
+		if !over {
+			// The customers' own share: so many of this conversation's
+			// notes a day, and the business's daily ceiling for all its
+			// customers. Counted in the same hold as the month.
+			if held, err = runtime.CountCustomerVoiceTx(ctx, tx, n.tenant, n.chat, max(seconds, 1), daily); err != nil {
+				return err
+			}
+			over = held != ""
 		}
 		state := "reading"
 		if over {
@@ -226,6 +263,16 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 	}
 	if notice {
 		s.sayVoiceNotice(ctx, n, set.keep)
+	}
+	switch held {
+	case "":
+	case runtime.CustomerVoiceHeldConversation:
+		telemetry.LimitHits.WithLabelValues("customer_voice_notes").Inc()
+	case customerVoiceHeldMonthShare:
+		telemetry.LimitHits.WithLabelValues(held).Inc()
+	default:
+		// Told to the owner with the other limits reached (GET /v1/limits).
+		s.Store.LimitHit(ctx, n.tenant, held)
 	}
 	if over {
 		s.personVoice(ctx, n.tenant, n.person, n.message)
