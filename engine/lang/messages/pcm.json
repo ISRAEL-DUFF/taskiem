@@ -4312,6 +4312,41 @@
       "text": "You no fit make invoice for {org}.",
       "reviewed": false
     },
+    "wa.invoice.void_confirm": {
+      "text": "Make we void {number} wey we send {name} for {amount}? We go keep am, mark am void, and we no go ask them for anything again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "{number} don void.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "We keep {number} as e be.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "We no fit void {number} here: dem don pay something on am. Change am for im page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} no get any open invoice to void.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} get more than one open invoice: {list}. Talk which one, like: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Invoice {number} no dey.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Talk who, how much and wetin e be for, like this: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false

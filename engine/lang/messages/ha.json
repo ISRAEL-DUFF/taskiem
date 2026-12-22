@@ -4183,6 +4183,41 @@
       "text": "Ba za ku iya yin takardar kuɗi a {org} ba.",
       "reviewed": false
     },
+    "wa.invoice.void_confirm": {
+      "text": "A soke {number} zuwa ga {name} na {amount}? Za a ajiye shi, a yi masa alamar an soke, ba za a ƙara neman komai a wurinsu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "An soke {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "An bar {number} yadda yake.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "Ba za a iya soke {number} a nan ba: an biya wani abu a kansa. Canza shi a shafinsa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} ba shi da wani buɗaɗɗen takardar kuɗi da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} yana da buɗaɗɗun takardun kuɗi fiye da ɗaya: {list}. Faɗi wanne, kamar: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Babu takardar kuɗi {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Faɗi wane ne, nawa ne kuma domin me, kamar haka: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false

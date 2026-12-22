@@ -89,6 +89,10 @@ func (s *Server) waStockCommand(ctx context.Context, c *chat, text, cmd string) 
 	case cmd == "stock" || cmd == "low stock" || cmd == "what is low" || cmd == "what's low":
 		return true, s.waStockLow(ctx, c)
 	case words[0] == "how" && len(words) > 2 && (words[1] == "many" || words[1] == "much"):
+		if owingRe.MatchString(strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))) {
+			// "how much is Bisi owing?": what a customer owes (VC3).
+			return false, nil
+		}
 		name, ok := stock.ParseHowMany(text)
 		if !ok {
 			return false, nil

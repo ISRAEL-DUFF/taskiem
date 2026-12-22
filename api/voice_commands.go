@@ -242,7 +242,7 @@ func (v *voiceChannel) takeTaps() *voiceQuestion {
 // voiceActionLead are words that start with what to do (VC0
 // vc-not-note): never kept as a note; read by the chat, and asked about
 // or continued in the chat when it does not do them.
-var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
+var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|void|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
 
 // voicePayroll are words that pay staff ("pay salaries", "run payroll").
 var voicePayroll = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:pay|run|do)\s+(?:the\s+|my\s+|our\s+|this\s+month'?s\s+)?(?:staff\s+)?(?:salaries|salary|payroll|wages)\b`)
@@ -2477,6 +2477,21 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	// the PIN on the person's device.
 	if a, ok := readAirtime(j.words); ok {
 		return "pay", "bills.buy", a.AmountKobo, voiceReading{}
+	}
+	// Invoices in words (VC3, invoice_words.go): sending or reminding is
+	// held for Send; voiding waits for a tap; paid the invoice is recorded
+	// as a payment is; who owes and how much are answers.
+	if t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!.")); s.Invoices != nil {
+		switch {
+		case sendInvoiceRe.MatchString(t):
+			return "held", "owe.send", 0, voiceReading{}
+		case voidInvoiceRe.MatchString(t):
+			return "waiting", "invoice.void", 0, voiceReading{}
+		case paidInvoiceRe.MatchString(t):
+			return "at_once", "owe.paid", 0, voiceReading{}
+		case notPaidRe.MatchString(t), owingRe.MatchString(t):
+			return "read", "owe.list", 0, voiceReading{}
+		}
 	}
 	// A payment the chat reads by its own words ("pay Tunde 5k", "send
 	// 5k to Chidi Okeke"): money out, whoever it is to (VC2).

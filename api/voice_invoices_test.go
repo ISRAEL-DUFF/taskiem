@@ -36,3 +36,75 @@ func TestInvoiceLinesSaid(t *testing.T) {
 		t.Fatalf("said: %v", v)
 	}
 }
+
+// VC3: doing things to invoices in words, typed and said: send and remind
+// send what is owed, held for Send by voice; paid the invoice is a payment
+// of what is owed; void asks Yes first (a tap by voice); who hasn't paid
+// and how much one owes are answered.
+func TestInvoiceWords(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vc3b.test")
+	owner := g.owner
+	say := func(text string) string {
+		t.Helper()
+		time.Sleep(200 * time.Millisecond) // the chat's own pace
+		return taskiemSays(t, owner, text)
+	}
+	say("invoice Bisi 5,000 for cake")
+	say("08031234567")
+	if s := say("yes"); !strings.Contains(s, "INV-0001") {
+		t.Fatalf("an invoice: %q", s)
+	}
+	say("no") // not saved as @bisi
+	for _, typed := range []string{"who hasn't paid?", "how much is Bisi owing?", "how much does Bisi owe"} {
+		if s := say(typed); !strings.Contains(s, "₦5,000") {
+			t.Fatalf("%q: %q", typed, s)
+		}
+	}
+	for _, typed := range []string{"send Bisi's invoice", "remind Bisi about the invoice"} {
+		if s := say(typed); !strings.Contains(s, "Send Bisi what they owe, ₦5,000") {
+			t.Fatalf("%q: %q", typed, s)
+		}
+		say("no")
+	}
+	// Said: the questions answered at once.
+	for _, said := range []string{"who hasn't paid", "how much does Bisi owe"} {
+		if v := g.say(t, owner, said); v["state"] != "answered" || !strings.Contains(v["line"].(string), "₦5,000") {
+			t.Fatalf("%q said: %v", said, v)
+		}
+	}
+	// Said: held for Send, never sent at once.
+	v := g.say(t, owner, "send Bisi's invoice")
+	if v["state"] != "held" {
+		t.Fatalf("send by voice is held: %v", v)
+	}
+	// Void: asked first, kept on No, void on Yes.
+	if s := say("void the last invoice for Bisi"); !strings.Contains(s, "Void INV-0001 to Bisi for ₦5,000?") {
+		t.Fatalf("void asked: %q", s)
+	}
+	if s := say("no"); !strings.Contains(s, "kept as it was") {
+		t.Fatalf("void kept: %q", s)
+	}
+	// By voice: the void waits for a tap.
+	v = g.say(t, owner, "void INV-0001")
+	if v["state"] != "waiting" && v["state"] != "unsorted" {
+		t.Fatalf("void by voice waits: %v", v)
+	}
+	var st string
+	if err := g.w.env.DB.Admin.QueryRow(context.Background(), `SELECT status FROM customer_invoices WHERE number = 'INV-0001'`).Scan(&st); err != nil || st == "void" {
+		t.Fatalf("voided before a tap: %s %v", st, err)
+	}
+	if s := say("void INV-0001"); !strings.Contains(s, "Void INV-0001") {
+		t.Fatalf("void typed again: %q", s)
+	}
+	if s := say("yes"); !strings.Contains(s, "INV-0001 is void") {
+		t.Fatalf("voided: %q", s)
+	}
+	// Paid the invoice: a payment of what is owed.
+	say("invoice Kemi 7,000 for bread")
+	say("08031234568")
+	say("yes")
+	say("no")
+	if s := say("Kemi paid the invoice by cash"); !strings.Contains(s, "₦7,000") {
+		t.Fatalf("paid the invoice: %q", s)
+	}
+}

@@ -4183,6 +4183,41 @@
       "text": "Ẹ kò lè ṣe ìwé owó nínú {org}.",
       "reviewed": false
     },
+    "wa.invoice.void_confirm": {
+      "text": "Ṣé kí a fagi lé {number} sí {name} fún {amount}? A ó pa á mọ́, a ó sàmì sí i pé a fagi lé e, a kò sì ní béèrè nǹkan kan lọ́wọ́ wọn mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "A ti fagi lé {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "A fi {number} sílẹ̀ bí ó ti wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "A kò lè fagi lé {number} níbí: wọ́n ti san nǹkan kan lórí rẹ̀. Yí i padà ní ojú-ìwé rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} kò ní ìwé owó tí ó ṣí sílẹ̀ láti fagi lé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} ní ju ìwé owó kan lọ tí ó ṣí sílẹ̀: {list}. Sọ èwo, bí: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Kò sí ìwé owó {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Ẹ sọ ẹni tí, iye owó àti ohun tí ó jẹ́ fún, báyìí: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false

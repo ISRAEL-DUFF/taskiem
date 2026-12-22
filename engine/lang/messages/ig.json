@@ -4182,6 +4182,41 @@
       "text": "Ị nweghị ike ime akwụkwọ ụgwọ na {org}.",
       "reviewed": false
     },
+    "wa.invoice.void_confirm": {
+      "text": "Kagbuo {number} e zigara {name} maka {amount}? A ga-edebe ya, kaa ya akara na-akagbuola ya, a gaghị arịọkwa ha ihe ọ bụla ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "Akagbuola {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "Edebere {number} otu o si dị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "Enweghị ike ịkagbu {number} ebe a: a kwụọla ụgwọ ụfọdụ na ya. Gbanwee ya na peeji ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} enweghị akwụkwọ ụgwọ mepere emepe a ga-akagbu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} nwere ihe karịrị otu akwụkwọ ụgwọ mepere emepe: {list}. Kwuo nke ọ bụ, dịka: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Enweghị akwụkwọ ụgwọ {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Kwuo onye, ole na ihe ọ bụ maka ya, dị ka nke a: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": false

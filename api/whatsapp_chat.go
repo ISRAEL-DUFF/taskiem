@@ -322,6 +322,8 @@ type chatData struct {
 	// PayWho is a payment to a name no saved account has, waiting for who
 	// they are (payments_who.go).
 	PayWho *chatPayWho `json:"pay_who,omitempty"`
+	// Void is an invoice to void, waiting for Yes (invoice_words.go).
+	Void *chatVoid `json:"void,omitempty"`
 	// NameBack is a Smarto left with one part, waiting for whether the
 	// part takes its name (saved_smart_chat.go).
 	NameBack *chatNameBack `json:"name_back,omitempty"`
@@ -1254,6 +1256,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 		return s.waCollect(ctx, c, text)
 	case stateConfirming:
+		if c.data.Void != nil {
+			return s.waVoidReply(ctx, c, cmd)
+		}
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
 		}
@@ -1398,6 +1403,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			// A linked supplier's bills (bills.go): "bill INV-0042" before the
 			// invoice words, which need a name and an amount.
 			if done, err := s.waBillCommand(ctx, c, text, cmd); done || err != nil {
+				return err
+			}
+			// Sending, paying, voiding and asking about invoices in words
+			// (VC3, invoice_words.go), before a new invoice is read.
+			if done, err := s.waInvoiceWordsCommand(ctx, c, text); done || err != nil {
 				return err
 			}
 			if done, err := s.waInvoiceCommand(ctx, c, text, cmd); done || err != nil {

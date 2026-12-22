@@ -4779,6 +4779,41 @@
       "reviewed": true,
       "context": "invoice without invoice.manage"
     },
+    "wa.invoice.void_confirm": {
+      "text": "Void {number} to {name} for {amount}? It is kept, marked void, and nothing more is asked of them.",
+      "reviewed": true,
+      "context": "an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "{number} is void.",
+      "reviewed": true,
+      "context": "an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "{number} is kept as it was.",
+      "reviewed": true,
+      "context": "an invoice not voided after all"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "{number} can't be voided here: something was paid on it. Change it on its page.",
+      "reviewed": true,
+      "context": "an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} has no open invoice to void.",
+      "reviewed": true,
+      "context": "no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} has more than one open invoice: {list}. Say which, like: void {number}.",
+      "reviewed": true,
+      "context": "which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "There is no invoice {number}.",
+      "reviewed": true,
+      "context": "an invoice number not found"
+    },
     "wa.invoice.how": {
       "text": "Say who, how much and what for, like this: *invoice Ada 25,000 for 5 bags of rice*",
       "reviewed": true,
