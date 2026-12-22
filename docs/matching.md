@@ -116,6 +116,10 @@ A school's families can also say on [their page](schools.md#the-family-page) tha
 
 Under **Invoices > Settings**, **Match strong suggestions automatically** is off by default. When on, a suggestion scoring 85 or more is matched without asking, provided the next suggestion for the same payment scores at least 15 less, whether it is for an invoice or an order. Two invoices or orders of the same amount with nothing else to tell them apart are left for a person. An automatic match is listed as matched automatically, with its reasons, and can be undone like any other.
 
+### A narration that names something else
+
+A payment whose narration names a reference is the payer saying what they paid. Where it names a reference that is not the suggested invoice's or order's, the suggestion is never matched by itself, however well the amount, the name and the day fit: it is kept below the automatic score for a person, and its reasons say which reference the narration names. A reference is found two ways: by its shape, as Taskiem writes its own (one to four letters, a dash and six characters, such as `P-7QX4KD`), and among the business's own documents, its orders, its orders from linked businesses (by the buyer's reference too) and its invoices. So a linked buyer's transfer that names its order, sent before the order's invoice exists, is not matched to another customer's order of the same amount.
+
 ## Undoing a match
 
 **Undo** on an invoice's payment takes the payment out of the invoice: the invoice moves back (to sent, part-paid or overdue), and both the payment and its undoing stay in the invoice's history. The money goes back to be matched. The suggestion that led to the wrong match is not offered again, and the payment's other suggestions are offered again.

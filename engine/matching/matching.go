@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -439,6 +440,18 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e *entry) error
 		}
 		return nil
 	})
+	if err == nil && len(found) > 0 && strings.TrimSpace(e.Reference) != "" {
+		// A document of the business's the narration names, that is not
+		// the one suggested: held for a person (hold).
+		err = db.InTenantTx(ctx, m.Invoices.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			known, err := knownReferencesTx(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			holdOthers(found, namedOf(e.Reference, known))
+			return nil
+		})
+	}
 	if err != nil {
 		return err
 	}
@@ -673,7 +686,87 @@ func score(amount int64, payer, reference string, when time.Time, x candidate) (
 		s.Reasons = append(s.Reasons, fmt.Sprintf("%s after %s was %s", plural(days, "day"), x.number, x.verb))
 	}
 	s.Score = min(s.Score, 100)
+	// The narration names a reference that is not this one's: the payer
+	// said what they were paying, and it was something else.
+	if named := shapedReferences(reference); len(named) > 0 {
+		hold(&s, named)
+	}
 	return s, s.Score >= Suggest
+}
+
+// A narration that names a reference of another document (an order, an
+// invoice, an order from a linked business) is never matched to a
+// different one by itself: the suggestion is held below Auto for a
+// person, and says which reference the narration names. Two ways find a
+// reference: its shape, as Taskiem writes its own (shapedReferences, in
+// score, so every caller has it), and the business's own documents
+// (namedOf, where they are read).
+
+// shapedRef is a reference as Taskiem writes its own: one to four
+// letters, a dash, six characters of the alphabet references are made
+// from (no 0, 1, I or O; a bank's own codes are rarely so).
+var shapedRef = regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9])([A-Z]{1,4}-[2-9A-HJ-NP-Z]{6})(?:$|[^A-Za-z0-9])`)
+
+// shapedReferences are the references of Taskiem's shape in a narration.
+func shapedReferences(narration string) []string {
+	var out []string
+	for _, m := range shapedRef.FindAllStringSubmatch(narration, -1) {
+		out = append(out, strings.ToUpper(m[1]))
+	}
+	return out
+}
+
+// namedOf is which of the business's known references a narration names.
+func namedOf(narration string, known []string) []string {
+	var out []string
+	for _, k := range known {
+		if mentions(narration, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// hold keeps a suggestion below Auto when the narration names references
+// and none of them is the suggestion's own.
+func hold(s *Suggestion, named []string) {
+	if len(named) == 0 {
+		return
+	}
+	for _, n := range named {
+		if mentions(n, s.Number) || mentions(s.Number, n) {
+			return
+		}
+	}
+	why := "the reference names " + named[0] + ", not " + s.Number + ": a person matches it"
+	for _, r := range s.Reasons {
+		if r == why {
+			return
+		}
+	}
+	s.Score = min(s.Score, Auto-1)
+	s.Reasons = append(s.Reasons, why)
+}
+
+// holdOthers holds each suggestion that is not for a reference the
+// narration names.
+func holdOthers(found []Suggestion, named []string) {
+	for i := range found {
+		hold(&found[i], named)
+	}
+}
+
+// knownReferencesTx are the references of the business's documents a
+// narration may name: its orders (a linked buyer's own reference too) and
+// its invoices, the newest first.
+func knownReferencesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]string, error) {
+	rows, err := tx.Query(ctx, `(SELECT reference FROM storefront_orders WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 2000)
+		UNION (SELECT purchase_reference FROM link_orders WHERE tenant_id = $1 ORDER BY updated_at DESC LIMIT 2000)
+		UNION (SELECT number FROM customer_invoices WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 2000)`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func plural(n int, word string) string {
