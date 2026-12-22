@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { KitEmpty, KitField, KitLoading, Pill, SavedTick, Sheet, useSheetStep } from "../kit";
 import {
   billHero,
+  billState,
   billStatus,
   canPay,
   sentLine,
@@ -42,6 +43,9 @@ import { ErrorBox, useAction, useLoad } from "../ui";
 import { initialsOf } from "./ChatAvatar";
 import { useConfirm } from "./ConfirmSheet";
 import { useBillPay } from "./PayByTransfer";
+import { sayPayNow, useBillWallet, useLiveBill } from "./BillPayNow";
+import { afterPayNow, pendingLine, underWay } from "../lib/billPayNow";
+import { WAY_WORDS } from "../lib/paybytransfer";
 import { fromMemory } from "../lib/treat";
 import {
   LineTreatMark,
@@ -56,6 +60,17 @@ import {
   type Choices,
 } from "./TreatLine";
 import { VoiceTextarea } from "../voiceType";
+import {
+  checkoutBody,
+  checkoutMissing,
+  checkoutTotal,
+  deliveryFee,
+  firstChoice,
+  offersWay,
+  type CheckoutChoice,
+  type SellerCheckout,
+} from "../lib/sellercheckout";
+import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
 // The buyer's tools in a conversation with a supplier (docs/spec/chat-tools.md
 // §5, phase 3): an order from their price list (the Buyer design), the
@@ -240,6 +255,22 @@ export function OrderSheet({
   const [done, setDone] = useState<string>();
   const [shut, setShut] = useState(false);
   const bag = bagOf(list?.items ?? [], qty);
+  // Pickup or delivery, from what the seller offers (a seller offering
+  // neither: nothing asked, the order as before). Unread, it offers none.
+  const checkout = useLoad(
+    () =>
+      browse
+        ? Promise.resolve(null)
+        : get<SellerCheckout>(
+            `/v1/supplier-prices/${encodeURIComponent(link)}/checkout`,
+          ).catch((): null => null),
+    [link, browse],
+  );
+  const [chosen, setChosen] = useState<CheckoutChoice>();
+  const way = chosen ?? firstChoice(checkout.data);
+  const asksWay = offersWay(checkout.data);
+  const fee = deliveryFee(checkout.data, way);
+  const wayMissing = checkoutMissing(checkout.data, way);
   // A product's sizes under its minimum, together.
   const short = (list?.items ?? []).find((it) => {
     const n = (it.sizes ?? []).reduce((a, z) => a + (qty[z.item_id] ?? 0), 0);
@@ -378,7 +409,8 @@ export function OrderSheet({
       }
       // The same bag, note and offer is the same order: drafted once.
       const deal = offering ? { offer: true, total_kobo: offerKobo } : {};
-      const what = JSON.stringify([lines, note.trim(), deal]);
+      const how = checkoutBody(checkout.data, way);
+      const what = JSON.stringify([lines, note.trim(), deal, how]);
       let order = m.orders[what];
       if (!order) {
         let out: { purchase: Purchase };
@@ -386,7 +418,7 @@ export function OrderSheet({
           out = await postOnce<{ purchase: Purchase }>(
             `/v1/supplier-prices/${encodeURIComponent(link)}/order`,
             keyOf(`order-${what}`),
-            { lines, note: note.trim(), ...deal },
+            { lines, note: note.trim(), ...deal, ...how },
           );
         } catch (e) {
           // Many to keep track of: asked first (TrackAskBox).
@@ -425,7 +457,7 @@ export function OrderSheet({
       finish(
         offering
           ? `Offer sent to ${business}: ${formatPrice(offerKobo)}`
-          : `Order sent to ${business}: ${formatPrice(bag.total)}`,
+          : `Order sent to ${business}: ${formatPrice(bag.total + fee)}`,
       );
     } catch (e) {
       setError(e);
@@ -453,12 +485,16 @@ export function OrderSheet({
   // No list shared: their storefront, at its prices.
   const storefront = list?.name === STOREFRONT_PRICES;
   // Everything placing reads is here; what still stops it, said.
-  const loaded = !!suppliers.data && !!own.data && !!links.data;
+  const loaded =
+    !!suppliers.data &&
+    !!own.data &&
+    !!links.data &&
+    checkout.data !== undefined;
   const stops = !loaded
     ? undefined
     : stockOff
       ? "Start keeping your stock on Taskiem to place the order."
-      : undefined;
+      : wayMissing || undefined;
   return (
     <Sheet
       title={
@@ -518,6 +554,9 @@ export function OrderSheet({
           </div>
         ) : (
           <div className="tk-review-foot">
+            {!offering && (
+              <OrderSum items={bag.total} fee={fee} zone={way.zone} />
+            )}
             <div className="tk-review-total">
               <span>{offering ? "Your offer" : "Total"}</span>
               <b>
@@ -527,12 +566,14 @@ export function OrderSheet({
                     <s className="tk-was">{formatPrice(bag.total)}</s>
                   </>
                 ) : (
-                  formatPrice(bag.total)
+                  formatPrice(checkoutTotal(bag.total, checkout.data, way))
                 )}
               </b>
             </div>
             {stops && <p className="tk-review-stops">{stops}</p>}
-            <div className="tk-foot-two">
+            <div
+              className={`tk-foot-two${asksWay && !offering ? " stack" : ""}`}
+            >
               {can("chat.trade") && (
                 <button
                   type="button"
@@ -547,11 +588,22 @@ export function OrderSheet({
                 type="button"
                 className="tk-cta"
                 disabled={
-                  busy || !loaded || stockOff || !!offerProblem || !answered
+                  busy ||
+                  !loaded ||
+                  stockOff ||
+                  !!offerProblem ||
+                  !answered ||
+                  !!wayMissing
                 }
                 onClick={() => void place()}
               >
-                {busy ? "Sending…" : offering ? "Send offer" : "Place order"}
+                {busy
+                  ? "Sending…"
+                  : offering
+                    ? "Send offer"
+                    : asksWay && !wayMissing
+                      ? `Place order · ${formatPrice(checkoutTotal(bag.total, checkout.data, way))}`
+                      : "Place order"}
               </button>
             </div>
           </div>
@@ -824,6 +876,14 @@ export function OrderSheet({
               </li>
             ))}
           </ul>
+          {checkout.data && asksWay && (
+            <CheckoutWays
+              checkout={checkout.data}
+              choice={way}
+              onChange={setChosen}
+              seller={business}
+            />
+          )}
           {treatedLines.length > 0 && (
             <div data-testid="treat-lines">
               <p className="tk-form-now">
@@ -933,8 +993,9 @@ export function OrderSheet({
             />
           </KitField>
           <p className="tk-form-now">
-            Delivery and payment as you agree in the chat. The invoice arrives
-            here.
+            {asksWay
+              ? "Payment as you agree in the chat. The invoice arrives here."
+              : "Delivery and payment as you agree in the chat. The invoice arrives here."}
           </p>
           <ErrorBox error={error} />
         </div>
@@ -1258,7 +1319,7 @@ export function PurchaseView({
 /** A bill from a supplier: what is left to pay, Pay (their checkout, or
  * from Taskiem), a question about it, or what was paid outside Taskiem. */
 export function BillView({
-  bill,
+  bill: given,
   onSaved,
   canEdit = true,
 }: {
@@ -1266,6 +1327,10 @@ export function BillView({
   onSaved: (line: string | null) => void;
   canEdit?: boolean;
 }) {
+  // The bill read live: its ways to pay, a payment of it under way
+  // (followed until it lands), read again when a transfer lands.
+  const live = useLiveBill(given.id, given);
+  const bill = live.bill ?? given;
   const settings = useLoad(
     () => get<BillPaySettings>("/v1/bills/pay").catch(() => null),
     [],
@@ -1280,7 +1345,7 @@ export function BillView({
   const [error, setError] = useState<unknown>();
   const hero = billHero(bill);
   const mark = useBillMarks(bill.lines);
-  const st = billStatus(bill.status);
+  const st = billStatus(billState(bill));
   const due = bill.due_on
     ? new Date(bill.due_on).toLocaleDateString("en-GB", {
         weekday: "long",
@@ -1303,10 +1368,32 @@ export function BillView({
   const amountKobo = useMemo(() => nairaKobo(amount), [amount]);
   // Pay (the payments flow, part 1): the ways to pay as a step of this
   // sheet, transfer first; the account number stays here once given.
-  const pay = useBillPay(bill, () =>
-    void run("pay", {}, `Paying ${bill.reference} from Taskiem`),
+  const pay = useBillPay(
+    bill,
+    () => void run("pay", {}, `Paying ${bill.reference} from Taskiem`),
+    () => void live.reread(),
   );
   useSheetStep(pay.step !== null, pay.close);
+  // Pay from wallet (or Ask to, for staff), as the server's ways say: its
+  // confirm a step of this sheet.
+  const wallet = useBillWallet(bill, (out, q) => {
+    sayPayNow(out, q);
+    live.setBill(afterPayNow(bill, out));
+    void live.reread();
+  });
+  useSheetStep(wallet.open, wallet.close);
+  // A number open, or a payment under way: the sheet shows that, never
+  // Pay again.
+  const numberOpen =
+    pay.transfer?.state === "open" || pay.transfer?.state === "asking";
+  const waiting = underWay(bill);
+  const pending = pendingLine(bill);
+  /** Done: the sheet closes, the bill read again for next time. */
+  const finish = () => {
+    pay.close();
+    void live.reread();
+    onSaved(null);
+  };
   return (
     <>
       <div className="tk-sheet-list tk-form-body">
@@ -1332,7 +1419,12 @@ export function BillView({
           )}
         </div>
         {sentLine(bill) && <p className="tk-form-now">{sentLine(bill)}</p>}
-        {canEdit && (pay.content ?? pay.card)}
+        {canEdit && pending && (
+          <p className="tk-form-now" role="status" data-testid="bill-pending">
+            {pending}
+          </p>
+        )}
+        {canEdit && (wallet.view ?? pay.content ?? pay.card)}
         <ul className="tk-lines">
           {bill.lines.map((l, i) => (
             <li key={i}>
@@ -1387,7 +1479,8 @@ export function BillView({
           </>
         )}
         <ErrorBox error={error ?? settings.error} />
-        {canEdit && mode === "" && bill.due_kobo > 0 && (
+        {wallet.said}
+        {canEdit && mode === "" && bill.due_kobo > 0 && !wallet.open && (
           <div className="tk-bill-more">
             <button
               type="button"
@@ -1418,9 +1511,28 @@ export function BillView({
             Not now
           </button>
         )}
-        {pay.step !== null && mode === "" ? (
-          <button type="button" className="tk-cta" onClick={pay.close}>
+        {wallet.open && mode === "" ? (
+          wallet.foot
+        ) : pay.step !== null && mode === "" ? (
+          <button
+            type="button"
+            className="tk-cta"
+            onClick={pay.step === "transfer" ? finish : pay.close}
+          >
             {pay.step === "transfer" ? "Done" : "Not now"}
+          </button>
+        ) : mode === "" &&
+          canEdit &&
+          bill.due_kobo > 0 &&
+          (numberOpen || waiting) ? (
+          // The number is the way now, or the payment is on its way.
+          <button
+            type="button"
+            className="tk-cta"
+            onClick={finish}
+            data-testid="bill-done"
+          >
+            Done
           </button>
         ) : mode === "query" ? (
           <button
@@ -1453,7 +1565,34 @@ export function BillView({
             Tell {bill.supplier_name}
           </button>
         ) : bill.due_kobo > 0 && canEdit && bill.ways_to_pay ? (
-          pay.ways.length === 0 ? (
+          wallet.way ? (
+            <>
+              {pay.ways.length > 0 &&
+                (pay.checkoutOnly ? (
+                  <a
+                    className="tk-btn soft"
+                    href={pay.checkoutOnly}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Pay on their checkout
+                    <span className="sr-only"> (opens a new tab)</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="tk-btn soft"
+                    disabled={busy}
+                    onClick={pay.start}
+                  >
+                    {pay.ways.length === 1 && pay.ways[0]
+                      ? WAY_WORDS[pay.ways[0]]
+                      : "Other ways to pay"}
+                  </button>
+                ))}
+              {wallet.button("tk-cta tk-pay")}
+            </>
+          ) : pay.ways.length === 0 ? (
             <Link
               className="tk-cta"
               to={`/bills/${encodeURIComponent(bill.id)}`}

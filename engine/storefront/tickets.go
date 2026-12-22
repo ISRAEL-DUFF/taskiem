@@ -63,9 +63,17 @@ func (o *Orders) IssueTickets(ctx context.Context, tenant uuid.UUID, reference s
 		for _, l := range ord.Basket {
 			seats += l.Quantity
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO storefront_tickets (id, tenant_id, storefront_id, reference, seat, code)
-			SELECT gen_random_uuid(), $1, $2, $3, n, $3 || '-' || n FROM generate_series(1, $4::int) n
-			ON CONFLICT (reference, seat) DO NOTHING`, tenant, ord.storefront, reference, seats)
+		// Each seat is for its line's event, in the basket's order
+		// (shopping plan P6b).
+		items := make([]string, 0, seats)
+		for _, l := range ord.Basket {
+			for range l.Quantity {
+				items = append(items, l.ID)
+			}
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO storefront_tickets (id, tenant_id, storefront_id, reference, seat, code, item_id)
+			SELECT gen_random_uuid(), $1, $2, $3, n, $3 || '-' || n, ($5::text[])[n] FROM generate_series(1, $4::int) n
+			ON CONFLICT (reference, seat) DO NOTHING`, tenant, ord.storefront, reference, seats, items)
 		if err != nil {
 			return err
 		}
@@ -81,13 +89,23 @@ func (o *Orders) IssueTickets(ctx context.Context, tenant uuid.UUID, reference s
 }
 
 func ticketsOf(ctx context.Context, tx pgx.Tx, ord Order) ([]Ticket, error) {
-	rows, err := tx.Query(ctx, `SELECT code, seat, checked_in_at, COALESCE(checked_in_by, '') FROM storefront_tickets WHERE reference = $1 ORDER BY seat`, ord.Reference)
+	rows, err := tx.Query(ctx, `SELECT code, seat, checked_in_at, COALESCE(checked_in_by, ''), COALESCE(item_id, '') FROM storefront_tickets WHERE reference = $1 ORDER BY seat`, ord.Reference)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ticket, error) {
 		t := Ticket{Reference: ord.Reference, Event: ord.ServiceName, Starts: ord.StartsAt}
-		err := r.Scan(&t.Code, &t.Seat, &t.CheckedInAt, &t.CheckedBy)
+		var item string
+		err := r.Scan(&t.Code, &t.Seat, &t.CheckedInAt, &t.CheckedBy, &item)
+		// A seat of an order of several events is for its line's.
+		for _, l := range ord.Basket {
+			if item != "" && l.ID == item && len(ord.Basket) > 1 {
+				t.Event = l.Name
+				if l.Starts != nil {
+					t.Starts = l.Starts
+				}
+			}
+		}
 		return t, err
 	})
 	for i := range list {
@@ -164,7 +182,7 @@ func TicketsLeft(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string) 
 	rows, err := tx.Query(ctx, `SELECT c.item->>'name', f.name, COALESCE((c.item->>'capacity')::int, 0),
 		  COALESCE((SELECT sum(h.qty) FROM storefront_claims h WHERE h.block_id = b.id AND h.item_id = c.row_id AND (h.expires_at IS NULL OR h.expires_at > now())), 0)::int,
 		  (SELECT count(*) FROM storefront_tickets t JOIN storefront_orders o ON o.reference = t.reference
-		    WHERE o.service_id = c.row_id AND o.front_id = f.id AND t.checked_in_at IS NOT NULL)::int
+		    WHERE COALESCE(t.item_id, o.service_id) = c.row_id AND o.front_id = f.id AND t.checked_in_at IS NOT NULL)::int
 		FROM storefront_fronts f
 		JOIN storefront_actions a ON a.front_id = f.id AND a.kind = $2
 		JOIN LATERAL (SELECT x.id, x.config FROM storefront_blocks x WHERE x.front_id = f.id AND x.kind = 'list' ORDER BY x.position LIMIT 1) b ON true

@@ -570,13 +570,19 @@ func openLink(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, base s
 	return Link(base, s), nil
 }
 
-// MethodOf says how a payment came, from its money log entry's channel and
-// kind and who counted it.
-func MethodOf(channel, kind, by string, walletChannel string) string {
+// MethodOf says how a payment came, from its money log entry's channel,
+// kind and reference and who counted it. Taskiem's wallet channel carries
+// both wallet to wallet transfers and bank transfers into the business's
+// one-time and permanent numbers (16 December 2026): only a wallet to
+// wallet transfer (its reference transfer:<id>, IsWalletTransfer) is the
+// wallet; a credit to a number is a transfer. reference "" (no entry to
+// read) on the wallet channel stays the wallet, as the payer's own wallet
+// paths count it.
+func MethodOf(channel, kind, by, reference string, walletChannel string) string {
 	switch {
 	case by == "system:credit":
 		return Credit
-	case channel == walletChannel && walletChannel != "":
+	case channel == walletChannel && walletChannel != "" && (reference == "" || IsWalletTransfer(reference)):
 		return Wallet
 	case kind == "cash" || channel == "cash" || strings.HasPrefix(channel, "cash/") || channel == "petty-cash":
 		return Cash
@@ -613,4 +619,45 @@ func Naira(kobo int64) string {
 		return fmt.Sprintf("₦%s.%02d", s, k)
 	}
 	return "₦" + s
+}
+
+// walletTransferPrefix starts the money log reference of a wallet to
+// wallet transfer (moneylog.WalletTransferRef).
+const walletTransferPrefix = "transfer:"
+
+// IsWalletTransfer reports whether a money log entry's reference is a
+// Taskiem wallet to wallet transfer's (moneylog.WalletTransferRef).
+func IsWalletTransfer(reference string) bool {
+	return strings.HasPrefix(reference, walletTransferPrefix)
+}
+
+// EntryMethod is how a money log entry's money came (MethodOf) and, for a
+// transfer, the bank of the number it was paid into where Taskiem knows it:
+// a one-time number (customer_invoice_accounts, by the entry's reference),
+// else a customer's permanent number (customer_accounts, by its reference
+// or account number). channel stands in for an entry not found, or one
+// that names no channel.
+func EntryMethod(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, entry *uuid.UUID, channel, by string) (method, bank string, at *time.Time, err error) {
+	var kind, reference, own string
+	if entry != nil {
+		err = tx.QueryRow(ctx, `SELECT COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.reference, ''), COALESCE(e.occurred_at, e.recorded_at),
+				COALESCE((SELECT a.bank_name FROM customer_invoice_accounts a WHERE a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.bank_name <> '' LIMIT 1),
+				         (SELECT c.bank_name FROM customer_accounts c WHERE c.tenant_id = e.tenant_id AND c.channel = e.channel AND c.bank_name <> ''
+				             AND (c.reference = e.reference OR c.account_number = e.account_number) LIMIT 1), '')
+			FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, tenant, *entry).Scan(&own, &kind, &reference, &at, &bank)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = nil
+		}
+		if err != nil {
+			return "", "", nil, err
+		}
+		if own != "" {
+			channel = own
+		}
+	}
+	method = MethodOf(channel, kind, by, reference, WalletChannel)
+	if method != Transfer {
+		bank = ""
+	}
+	return method, bank, at, nil
 }

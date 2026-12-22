@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch, post, postOnce } from "../api";
 import { Icon } from "../icons";
+import { toast } from "../toast";
 import {
   EmptyState,
   ErrorBox,
@@ -65,6 +66,8 @@ import { formatPrice } from "../lib/storefront";
 import { THINGS_PATH, thingsCount, type ThingsView } from "../lib/things";
 import { naira } from "../lib/invoices";
 import { useAuth } from "../auth";
+import { areaOn } from "../lib/areas";
+import { itemPage } from "../lib/madeDaily";
 import { sizesWords } from "../lib/variants";
 import { CountsCard } from "./StockCounts";
 import { PurchasesCard } from "./StockPurchases";
@@ -75,6 +78,10 @@ import { StorefrontTabs } from "./Storefront";
  * ones first, and every change kept as a movement. */
 export function StorefrontStock() {
   const view = useLoad(() => get<StockView>("/v1/stock"), []);
+  // How each product is sold (made daily, to order; out for today), for
+  // those who work the orders while Orders is on.
+  const { can, me } = useAuth();
+  const howSold = can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
   const v = view.data;
   const [show, setShow] = useState<StockShow>("all");
   const counted = useLoad(
@@ -277,7 +284,9 @@ export function StorefrontStock() {
                           </span>
                         }
                         testid="stock-group"
-                      />
+                      >
+                        {howSold && <HowSoldLink id={x.id} name={x.name} />}
+                      </Row>
                     ) : (
                       <Row
                         key={x.row.id}
@@ -324,6 +333,10 @@ export function StorefrontStock() {
                         >
                           History<span className="sr-only"> of {x.row.name}</span>
                         </button>
+                        {howSold &&
+                          soldProducts(x.row).map((p, _, all) => (
+                            <HowSoldLink key={p.product_id} id={p.product_id} name={p.name} named={all.length > 1} />
+                          ))}
                       </Row>
                     ),
                   )}
@@ -426,6 +439,28 @@ export function StorefrontStock() {
         />
       )}
     </>
+  );
+}
+
+/** The products a counted row is sold as, each once (a size's is its
+ * product's, on the product's row). */
+function soldProducts(r: StockItemRow): { product_id: string; name: string }[] {
+  const seen = new Set<string>();
+  return r.sold_as.filter((p) => !p.variant && !seen.has(p.product_id) && !!seen.add(p.product_id));
+}
+
+/** How it is sold: the product's page under Orders, named in the link. */
+function HowSoldLink({ id, name, named = false }: { id: string; name: string; named?: boolean }) {
+  return (
+    <Link className="button small" to={itemPage(id, name)} data-testid="stock-how-sold">
+      {named ? (
+        `How ${name} is sold`
+      ) : (
+        <>
+          How it is sold<span className="sr-only"> for {name}</span>
+        </>
+      )}
+    </Link>
   );
 }
 
@@ -968,16 +1003,15 @@ function ChangeModal({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(
-            async () => (
-              await patch(
-                `/v1/stock/items/${encodeURIComponent(edit.id)}`,
-                changeRequest(before, f),
-              ),
-              onSaved()
-            ),
-            "Saved",
-          );
+          void act.run(async () => {
+            const r = await patch<{ shop_note?: string }>(
+              `/v1/stock/items/${encodeURIComponent(edit.id)}`,
+              changeRequest(before, f),
+            );
+            onSaved();
+            // A price saved that the shop does not show yet: said so.
+            toast(r?.shop_note || "Saved");
+          }, false);
         }}
       >
         <p className="hint">{soldAsLine(row)}.</p>

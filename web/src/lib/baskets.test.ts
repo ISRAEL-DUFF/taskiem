@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { basketCan, basketCardLine, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, shareWords, type Basket } from "./baskets";
+import { basketCan, basketCardLine, basketPickup, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, shareWords, type Basket } from "./baskets";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-NG")}`;
 
@@ -137,5 +137,31 @@ describe("ordering together", () => {
     const src = readFileSync(resolve(__dirname, "..", "pages/Basket.tsx"), "utf8");
     expect(src).not.toMatch(/window\.open\(/);
     expect(src).toContain('data-testid="basket-pay-open"');
+  });
+});
+
+describe("a basket's pick up from", () => {
+  const shop = (n: number) => ({
+    open: true,
+    pickup: true,
+    delivery: true,
+    zones: [],
+    payment: "after_accept",
+    each_offered: false,
+    pickup_places: [
+      { id: "p1", name: "Ikeja kitchen", address: "12 Allen Avenue" },
+      { id: "p2", name: "Lekki shop" },
+    ].slice(0, n),
+  });
+  it("asks only for a pickup, with two or more shops", () => {
+    expect(basketPickup(basket({ fulfilment: "pickup", shop: shop(2) })).choices).toHaveLength(2);
+    expect(basketPickup(basket({ fulfilment: "delivery", shop: shop(2) })).choices).toEqual([]);
+    expect(basketPickup(basket({ fulfilment: "pickup", shop: shop(1) })).choices).toEqual([]);
+    expect(basketPickup(basket({ shop: shop(2) })).choices).toEqual([]);
+  });
+  it("gives the one chosen while it is one of them", () => {
+    expect(basketPickup(basket({ fulfilment: "pickup", pickup_place_id: "p2", shop: shop(2) })).chosen?.name).toBe("Lekki shop");
+    expect(basketPickup(basket({ fulfilment: "pickup", pickup_place_id: "gone", shop: shop(2) })).chosen).toBeUndefined();
+    expect(basketPickup(basket({ fulfilment: "pickup", shop: shop(2) })).chosen).toBeUndefined();
   });
 });

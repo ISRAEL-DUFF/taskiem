@@ -98,7 +98,7 @@ void main() {
     await settle(t);
     await t.pumpAndSettle();
     expect(find.text('Confirm payment'), findsOneWidget);
-    expect(find.text('₦8,000 came into GTBank today, 13:40'), findsNothing);
+    expect(find.text('₦8,000 came into GTBank today, 13:40'), findsOneWidget);
     expect(find.textContaining('₦8,000 came into GTBank'), findsOneWidget);
     expect(find.text('Use this payment'), findsOneWidget);
     expect(find.text('₦17,000 left after this · a receipt goes to Mama Tunde\'s Market'), findsOneWidget);

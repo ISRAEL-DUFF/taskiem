@@ -154,10 +154,11 @@ Future<String?> pickOneOf(
   String? icon,
   Map<String, String> status = const {},
   Map<String, String> icons = const {},
+  int subLines = 1,
 }) => showTkSheet<String>(
   context,
   (context) => TkAppLook(
-    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons),
+    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons, subLines: subLines),
   ),
 );
 
@@ -182,8 +183,12 @@ bool choiceMatches(String words, String typed) {
 /// search box over them (for a long list, such as banks) that keeps the
 /// chosen one.
 class _PickOne extends StatefulWidget {
-  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon, this.status = const {}, this.icons = const {}});
+  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon, this.status = const {}, this.icons = const {}, this.subLines = 1});
   final String title;
+
+  /// How many lines a choice's line may take (a line that says what the
+  /// choice does, whole).
+  final int subLines;
   final Map<String, String> status;
   final Map<String, String> icons;
   final List<(String, String, String)> choices;
@@ -239,6 +244,7 @@ class _PickOneState extends State<_PickOne> {
                     child: TkListRow(
                       title: words,
                       sub: sub,
+                      subLines: widget.subLines,
                       leading: (widget.icons[k] ?? widget.icon) == null ? TkCheckbox(checked: k == widget.value) : null,
                       icon: widget.icons[k] ?? widget.icon,
                       square: (widget.icons[k] ?? widget.icon) == null ? null : TkLook.of(context).teal,

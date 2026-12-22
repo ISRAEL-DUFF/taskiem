@@ -15,6 +15,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:taskiem/kit/api_image.dart' show NetImage;
+import 'package:taskiem/kit/hours.dart' show tkHoursNow;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
@@ -36,7 +38,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
 import 'guidelines.dart';
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, snap;
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class Api {
@@ -157,9 +159,9 @@ Api conversation({Map<String, dynamic>? c}) {
   return api;
 }
 
-Future<MyChatData> openChat(WidgetTester t, Api api, {String? notice, String draft = ''}) async {
+Future<MyChatData> openChat(WidgetTester t, Api api, {String? notice, String draft = '', TkMode mode = TkMode.light}) async {
   final d = MyChatData(api.auth(), 'c1', follow: false, notice: notice, now: () => at);
-  await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyChatScreen(data: d, draft: draft)));
+  await t.pumpWidget(TaskiemApp(mode: mode, home: MyChatScreen(data: d, draft: draft)));
   await settle(t);
   return d;
 }
@@ -468,11 +470,20 @@ void main() {
     await press(t, find.bySemanticsLabel('Check out, ₦5,000'));
     expect(find.text('2 × Jollof rice'), findsOneWidget);
     expect(find.text('You pay once Mama’s Kitchen accepts your order. They’ll send the pay link here.'), findsOneWidget);
-    await press(t, find.text('Deliver it to me'));
+    await press(t, find.text('Delivery'));
     await press(t, find.textContaining('Place order'));
     expect(find.text('Choose where to deliver to.'), findsOneWidget);
-    await press(t, find.text('Yaba · ₦1,000'));
+    // The area from its picker, with its fee; the address in its sheet.
+    await press(t, find.text('Choose an area'));
+    expect(find.text('₦1,000'), findsOneWidget);
+    await press(t, find.text('Yaba'));
+    await press(t, find.text('Add your delivery address'));
     await typeIn(t, find.ancestor(of: find.text('Address'), matching: find.byType(TkKitField)), '12 Herbert Macaulay Way');
+    await press(t, find.text('Use this address'));
+    expect(find.text('12 Herbert Macaulay Way'), findsOneWidget);
+    // The foot: the items, the delivery to its area, the total.
+    expect(find.text('Delivery · Yaba'), findsOneWidget);
+    expect(find.text('₦6,000'), findsOneWidget);
     await press(t, find.text('Place order · ₦6,000'));
     expect(find.text('Too many tries. Wait a moment and try again.'), findsOneWidget);
     await press(t, find.text('Place order · ₦6,000'));
@@ -481,7 +492,7 @@ void main() {
     expect(placed[0].headers['Idempotency-Key'], placed[1].headers['Idempotency-Key'], reason: 'tried again, one key');
     expect(api.body(placed[1]), {
       'lines': [
-        {'item_id': 'i1', 'quantity': 2},
+        {'item_id': 'i1', 'quantity': 2, 'seen_price_kobo': 250000},
       ],
       'fulfilment': 'delivery',
       'zone': 'Yaba',
@@ -494,6 +505,104 @@ void main() {
     expect(find.text('Your bag'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^View bag')), findsNothing);
     expect(ShopBag.of('c1').count, 0);
+    await drain(t);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+  testWidgets('two pickup points: Pick up from is chosen before the order goes, and sent (${mode.name})', (t) async {
+    phone(t);
+    tkHoursNow = () => DateTime.utc(2026, 12, 18, 10); // Friday, 11:00 in Lagos
+    addTearDown(() => tkHoursNow = DateTime.now);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    final week = {
+      'days': [
+        for (var i = 0; i < 6; i++)
+          [
+            {'open': '08:00', 'close': '21:00'},
+          ],
+        <Object>[],
+      ],
+    };
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
+      'open': true,
+      'payment': 'after_accept',
+      'pickup': true,
+      'delivery': true,
+      'zones': [
+        {'name': 'Yaba', 'fee_kobo': 100000},
+      ],
+      'pickup_places': [
+        {'id': 'p1', 'name': 'Ikeja kitchen', 'address': '12 Allen Avenue, Ikeja', 'hours': week},
+        {'id': 'p2', 'name': 'Lekki shop', 'address': '4 Admiralty Way, Lekki Phase 1'},
+      ],
+      'items': [
+        {'id': 'i1', 'name': 'Jollof rice', 'price_kobo': 250000, 'available': true},
+      ],
+    };
+    api.routes['POST /v1/me/chats/c1/orders'] = (r) => answer({
+      'order': {'reference': 'MK-1051', 'kind': 'app', 'status': 'sent', 'summary': '1 × Jollof rice', 'total_kobo': 250000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-11-16T10:30:00Z'},
+    }, 201);
+    await openChat(t, api, mode: mode);
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('Their shop'));
+    await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+    await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+    await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
+    // Pickup is chosen first: where from, with each place's address and
+    // whether it is open now.
+    expect(find.text('Pick up from'), findsOneWidget);
+    expect(find.text('Ikeja kitchen'), findsOneWidget);
+    expect(find.text('12 Allen Avenue, Ikeja · Open until 21:00'), findsOneWidget);
+    expect(find.text('4 Admiralty Way, Lekki Phase 1'), findsOneWidget);
+    await snap(t, 'checkout-pickup-${mode.name}');
+    await press(t, find.textContaining('Place order'));
+    expect(find.text('Choose where you’ll pick it up.'), findsOneWidget);
+    expect(api.sent('POST', '/v1/me/chats/c1/orders'), isEmpty, reason: 'nothing placed without a place');
+    await press(t, find.text('Lekki shop'));
+    await snap(t, 'checkout-pickup-chosen-${mode.name}');
+    // Delivery: no pickup point asked.
+    await press(t, find.text('Delivery'));
+    expect(find.text('Pick up from'), findsNothing);
+    await press(t, find.text('Pickup'));
+    await press(t, find.textContaining('Place order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single), {
+      'lines': [
+        {'item_id': 'i1', 'quantity': 1, 'seen_price_kobo': 250000},
+      ],
+      'fulfilment': 'pickup',
+      'pickup_place_id': 'p2',
+    });
+    await t.pump(const Duration(seconds: 3));
+    await drain(t);
+  });
+  }
+
+  testWidgets('one pickup point: no Pick up from, nothing more sent', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
+      'open': true,
+      'payment': 'after_accept',
+      'pickup': true,
+      'delivery': false,
+      'zones': <Object>[],
+      'items': [
+        {'id': 'i1', 'name': 'Jollof rice', 'price_kobo': 250000, 'available': true},
+      ],
+    };
+    api.routes['POST /v1/me/chats/c1/orders'] = (r) => answer({
+      'order': {'reference': 'MK-1052', 'kind': 'app', 'status': 'sent', 'summary': '1 × Jollof rice', 'total_kobo': 250000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-11-16T10:30:00Z'},
+    }, 201);
+    await openChat(t, api);
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('Their shop'));
+    await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+    await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+    await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
+    expect(find.text('Pick up from'), findsNothing);
+    await press(t, find.textContaining('Place order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single), isNot(contains('pickup_place_id')));
+    await t.pump(const Duration(seconds: 3));
     await drain(t);
   });
 
@@ -682,7 +791,9 @@ void main() {
     await openChat(t, api);
     expect(find.bySemanticsLabel('Phone checked · Payments through Taskiem · Trading 8 months'), findsOneWidget);
     expect(find.textContaining('Business checked'), findsNothing, reason: 'only what is so');
-    expect(find.byType(Image), findsWidgets, reason: 'their photo in the head');
+    // Their photo in the head: read from the web and kept on the phone
+    // (NetImage), its initials until it comes.
+    expect(find.byWidgetPredicate((w) => w is NetImage && w.url == 'https://cdn.example/logo-96.webp'), findsWidgets, reason: 'their photo in the head');
     expect(photoUrl({'96': 'https://cdn.example/logo-96.webp', '256': 'https://cdn.example/logo-256.webp'}, width: 80), 'https://cdn.example/logo-96.webp');
     expect(photoUrl({'96': 'https://cdn.example/logo-96.webp', '256': 'https://cdn.example/logo-256.webp'}, width: 200), 'https://cdn.example/logo-256.webp');
     expect(photoUrl({'96': 'javascript:alert(1)'}), isNull);
@@ -773,6 +884,94 @@ void main() {
     await press(t, find.bySemanticsLabel('Confirm the order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders/confirm').single), {'button': 'oc1.yes.sig', 'client_id': 'confirm:d1:yes'});
     expect(find.text('Mama’s Kitchen changed the order. They’ll get back to you'), findsOneWidget);
+    await drain(t);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('Which shop will you pick up from: a button per shop, pressed with its own button (${mode.name})', (t) async {
+      phone(t);
+      final api = conversation(c: chat(offers: 'no', ask: false));
+      var confirmed = false;
+      api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+        'messages': [
+          ...messages,
+          {
+            'id': 'm5',
+            'mine': false,
+            'kind': 'text',
+            'body': 'Here is your order:\n1 × Zobo  ₦800\n\nWhich shop will you pick up from?',
+            if (!confirmed)
+              'confirm': {
+                'draft_id': 'd1',
+                'button': 'oc1.yes.sig',
+                'places': [
+                  {'id': 'p1', 'name': 'Lekki shop', 'address': '4 Admiralty Way', 'button': 'oc1.p1.sig'},
+                  {'id': 'p2', 'name': 'Ikeja branch', 'button': 'oc1.p2.sig'},
+                ],
+              },
+            'read_at': null,
+            'created_at': '2026-11-16T09:08:00Z',
+          },
+        ],
+        'more': false,
+      };
+      api.routes['POST /v1/me/chats/c1/orders/confirm'] = (_) {
+        confirmed = true;
+        return {
+          'status': 'confirmed',
+          'reference': 'MK-1051',
+          'message': {'id': 'm6', 'mine': true, 'kind': 'text', 'body': 'Ikeja branch', 'read_at': null, 'created_at': '2026-11-16T09:09:00Z'},
+        };
+      };
+      await openChat(t, api, mode: mode);
+      expect(find.bySemanticsLabel('Confirm the order'), findsNothing, reason: 'a shop each in its place');
+      expect(find.bySemanticsLabel('Confirm the order, picked up at Lekki shop, 4 Admiralty Way'), findsOneWidget);
+      await t.ensureVisible(find.byType(OrderConfirmButtons));
+      await settle(t);
+      await snap(t, 'confirm-places-${mode.name}');
+      await press(t, find.bySemanticsLabel('Confirm the order, picked up at Ikeja branch'));
+      expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders/confirm').single), {'button': 'oc1.p2.sig', 'client_id': 'confirm:d1:place:p2'});
+      expect(find.text('Order confirmed. Pick it up at Ikeja branch'), findsOneWidget);
+      expect(find.byType(OrderConfirmButtons), findsNothing);
+      await drain(t);
+    });
+  }
+
+  testWidgets('Confirm answered choose_place: asked which shop, the places shown when read again', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    var asked = false;
+    api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+      'messages': [
+        ...messages,
+        {
+          'id': 'm5',
+          'mine': false,
+          'kind': 'text',
+          'body': 'Here is your order:\n1 × Zobo  ₦800',
+          'confirm': {
+            'draft_id': 'd1',
+            'button': 'oc1.yes.sig',
+            if (asked)
+              'places': [
+                {'id': 'p1', 'name': 'Lekki shop', 'button': 'oc1.p1.sig'},
+                {'id': 'p2', 'name': 'Ikeja branch', 'button': 'oc1.p2.sig'},
+              ],
+          },
+          'read_at': null,
+          'created_at': '2026-11-16T09:08:00Z',
+        },
+      ],
+      'more': false,
+    };
+    api.routes['POST /v1/me/chats/c1/orders/confirm'] = (_) {
+      asked = true;
+      return {'status': 'choose_place', 'message': {'id': 'm6', 'mine': true, 'kind': 'text', 'body': 'Confirm', 'read_at': null, 'created_at': '2026-11-16T09:09:00Z'}};
+    };
+    await openChat(t, api);
+    await press(t, find.bySemanticsLabel('Confirm the order'));
+    expect(find.text('Choose where you’ll pick it up'), findsOneWidget);
+    expect(find.bySemanticsLabel('Confirm the order, picked up at Lekki shop'), findsOneWidget);
     await drain(t);
   });
 

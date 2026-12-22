@@ -324,8 +324,8 @@ personal allow-list (`fingerprint_me.go` needed no change).
   says "Token: …"; the app already did. `plainwords.test.ts` and
   `engine/lang` allow "token" for that alone (Appendix C of
   no-technical-steps.md).
-- A paid purchase of prepaid electricity has its `token`, `units` and
-  `meter` on its receipt, and on the PDF and its public link the token in
+- A paid purchase of prepaid electricity has its `token` and `meter` (and
+  `units`, on rails that say them; iswallet does not) on its receipt, and on the PDF and its public link the token in
   groups of four with "Anyone holding this receipt can load this token on
   meter ••5678."
 

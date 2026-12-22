@@ -121,6 +121,13 @@ export interface Purchase {
   short?: number[];
   /** When the supplier raised the order's invoice (mirrored). */
   invoiced_at?: string;
+  /** How it is had, as chosen from what the seller offers: pickup (at
+   * pickup_place, its name and address, when the seller has several) or
+   * delivery to its area (zone), whose fee is part of total_kobo. */
+  fulfilment?: "pickup" | "delivery";
+  zone?: string;
+  delivery_kobo?: number;
+  pickup_place?: string;
 }
 
 /** An order's status in a word or two, and its badge. */

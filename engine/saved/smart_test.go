@@ -14,7 +14,8 @@ func smartParts() []Part {
 	}
 }
 
-// The part a request needs, by the spec's order (§6.2).
+// The part a request needs: the one said or hinted, the only one; two or
+// more that fit, none said: asked, never the main one taken in silence.
 func TestPick(t *testing.T) {
 	ps := smartParts()
 	for _, c := range []struct {
@@ -22,11 +23,11 @@ func TestPick(t *testing.T) {
 		want        string
 		choices     int
 	}{
-		{NeedAccount, "send 20k to @adeyemi", "a", 0},                  // the main one
-		{NeedAccount, "send 20k to @adeyemi opay", "b", 0},             // a label said
-		{NeedAccount, "send 20k to @adeyemi ending 5485", "b", 0},      // last digits
-		{NeedAccount, "send 20k to @adeyemi for opay charges", "a", 0}, // a label not after the name: the main one
-		{NeedAccount, "send 20k to his opay", "b", 0},                  // after "his"
+		{NeedAccount, "send 20k to @adeyemi", "", 2},                  // two accounts, none said: asked
+		{NeedAccount, "send 20k to @adeyemi opay", "b", 0},            // a label said
+		{NeedAccount, "send 20k to @adeyemi ending 5485", "b", 0},     // last digits
+		{NeedAccount, "send 20k to @adeyemi for opay charges", "", 2}, // a label not after the name names none: asked
+		{NeedAccount, "send 20k to his opay", "b", 0},                 // after "his"
 		{NeedAccount, "send 20k to @adeyemi's opay", "b", 0},
 		{NeedAccount, "send 20k to his opay or his gtb", "", 2}, // two said: asked
 		{NeedPhone, "recharge the 0803 number of @adeyemi", "c", 0},
@@ -52,8 +53,12 @@ func TestPick(t *testing.T) {
 	if got := Pick(two, NeedAccount, "adeyemi", "pay @adeyemi"); got.Part != nil || len(got.Choices) != 2 {
 		t.Errorf("no main: %+v", got)
 	}
-	// What the request points to: an MTN recharge, two phones.
+	// Two phones, none said or hinted: asked, the main one never taken.
 	phones := []Part{ps[2], {ID: "f", Kind: KindProviderAccount, Label: "Glo", Main: true, Details: map[string]any{"type": "phone", "number": "09051234567"}}}
+	if got := Pick(phones, NeedPhone, "adeyemi", "recharge @adeyemi"); got.Part != nil || len(got.Choices) != 2 {
+		t.Errorf("two phones: %+v", got)
+	}
+	// What the request points to: an MTN recharge, two phones.
 	if got := PickFor(phones, Ask{Need: NeedPhone, Name: "adeyemi", Words: "recharge @adeyemi", Prefer: func(p Part) bool { return p.Label == "MTN" }}); got.Part == nil || got.Part.ID != "c" {
 		t.Errorf("prefer: %+v", got)
 	}

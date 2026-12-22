@@ -611,6 +611,55 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .app-card-steps { display: flex; gap: 4px; margin: 10px 0 0; }
 .app-card-steps span { flex: 1; height: 4px; border-radius: 999px; background: var(--border-strong); }
 .app-card-steps span.done { background: var(--accent); }
+/* An order's card as it is now (busy-day.md phase 6): the kicker and the
+   state's pill, the figure, what is in it, the steps as a bar in parts with
+   their names under them (the one it is at in bold), then where it is, what
+   was taken off, the usual time and the rating. */
+.oc-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 12px 12px 0; min-width: 0; }
+/* The reference is kept whole; a long pill goes under it instead. */
+.oc-kicker { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.oc-pill { flex: none; max-width: 100%; }
+.oc-pill .tk-pill { white-space: normal; line-height: 1.25; }
+.oc-body { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 12px; min-width: 0; }
+.oc-figure { font-size: 22px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.oc-line { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.oc-steps { margin-top: 10px; }
+.oc-bar { display: flex; gap: 4px; }
+.oc-bar span { flex: 1; height: 6px; border-radius: 999px; background: var(--border-strong); }
+.oc-bar span.done { background: var(--ok); }
+.oc-names { display: grid; gap: 4px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 11.5px; line-height: 1.3; }
+.oc-names li { min-width: 0; color: var(--muted); overflow-wrap: break-word; }
+/* Names too long for their parts: one line under the bar, a dot between. */
+.oc-names.inline { display: block; font-size: 12px; }
+.oc-names.inline li { display: inline; }
+.oc-names.inline li + li::before { content: "·" / ""; margin: 0 6px; color: var(--muted); font-weight: 400; }
+.oc-names li.done { color: var(--text); }
+.oc-names li.now { font-weight: 700; color: var(--text); }
+.oc-notes { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--text); }
+.oc-notes li { overflow-wrap: anywhere; }
+.oc-where { font-weight: 600; }
+.oc-removed { color: var(--tk-warn-ink); }
+.oc-usual { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.oc-usual svg { flex: none; width: 15px; height: 15px; }
+.oc-rated { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); }
+.oc-stars { display: inline-flex; gap: 2px; }
+.oc-stars svg { width: 15px; height: 15px; color: var(--muted); }
+.oc-stars .on svg, .oc-pick .on svg { color: var(--star); fill: var(--star); }
+/* Rate your order: a row per item and the business, five star buttons each. */
+.oc-rate-list { padding: 0 20px 12px; }
+.oc-rate { display: flex; flex-direction: column; gap: 14px; }
+.oc-rate-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.oc-rate-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.oc-rate-name { font-size: 15px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.oc-rate-sub { font-size: 13px; color: var(--muted); }
+.oc-pick { display: flex; gap: 0; margin: 2px 0 0 -10px; }
+.oc-pick button { width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.oc-pick button svg { width: 28px; height: 28px; }
+.oc-pick button:hover:not(:disabled) { background: var(--panel-2); }
+.oc-pick button:active { transform: none; }
+.oc-rate-hint { margin: 0; font-size: 13px; color: var(--muted); }
+.oc-rate-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.oc-rate-foot .tk-btn { min-height: 44px; padding: 0 20px; }
 .pc-order-delivery { display: flex; flex-direction: column; gap: 2px; }
 .pc-order-delivery .app-card-steps { margin-top: 4px; }
 /* Under a business's message asking for a transfer to an account. */
@@ -951,7 +1000,7 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .shop-card-button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 14px; box-shadow: none; background: var(--panel); color: var(--text); font-weight: 600; font-size: 14px; text-align: left; cursor: pointer; }
 .shop-card-button svg { width: 19px; height: 19px; flex: none; }
 .shop-body > .shop-card-button { margin-top: 14px; width: 100%; }
-.shop-added { margin: 14px 0 0; font-size: 14px; }
+.toast.shop-toast { position: absolute; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 2; width: max-content; max-width: calc(100% - 28px); margin: 0; transform: translateX(-50%); animation: none; }
 /* A business's shop (BusinessShop.tsx): the unit after the price, the
    quantity prices as rows (the one reached marked), what stops the bag. */
 .shop-unit { font-size: 15px; font-weight: 500; color: var(--muted); }
@@ -1012,3 +1061,15 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .tk-approval-said.ok { color: var(--ok); }
 .tk-approval-said svg { width: 16px; height: 16px; }
 .tk-approval-ft { font-size: 11px; color: var(--muted); text-align: right; padding-top: 4px; }
+/* The rider's number on the customer's order card (phase 7). */
+.oc-rider { display: flex; align-items: center; gap: 6px; }
+.oc-rider svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+/* Make the order on a pickup with two or more shops: which shop first. */
+.cv-card-shop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 100%; }
+.cv-card-shop label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.cv-card-shop select { min-width: 0; max-width: 100%; }
+/* A shop's button under an order sent to confirm: its name, its address. */
+.pc-confirm-places { flex-wrap: wrap; }
+.pc-confirm-places .tk-btn { flex-direction: column; align-items: flex-start; gap: 0; height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; border-radius: 14px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.pc-confirm-place-name { font-weight: 600; }
+.pc-confirm-place-line { font-size: 13px; font-weight: 400; }

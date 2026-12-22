@@ -32,7 +32,9 @@ Signup is off by default. Before turning it on for the public:
 
 ## Signup
 
-The sign-in page offers "Create an account" when signup is on. Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)); doing it on the web, and switching between businesses there, is planned in [a second business](spec/new-business.md). The form asks for the organisation's name, the person's name, an email and a password. The person is signed in at once and lands on **Get started**.
+The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to it ([taskiem-for-everyone §5.1](spec/taskiem-for-everyone.md)). With signup on, **Sign up your business with email** beside **Sign in with email** opens the email form (`/signup?with=email`, an address to share too; `web/src/pages/EmailSignup.tsx`), and the app's way in has the same link (`mobile/lib/screens/welcome.dart`, opening `sign_up.dart`). It is how a person makes an account while codes cannot reach phones (WhatsApp's `taskiem_otp` template and the SMS sender ID waiting for approval, [messages](messages.md#phone-codes-test-mode-staging-only)), and for any business that would rather use an email. It always makes a business: a personal account (only buying from or chatting with businesses) is made by phone alone ([decision 0068](decisions/0068-taskiem-for-everyone.md)), and the form says so. `GET /v1/signup` says `enabled` (the email form) and `phone_codes` (whether this server can get a code to a phone). A business's chat link (`?chat=`) asks for the phone as ever.
+
+Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)), or on the web with **Start something**. The form asks for the business's name, the person's name, an email, a password and what the business does (the same choices as Start something). The person is signed in at once and lands on **Get started**.
 
 What signup refuses, all without a third-party service:
 

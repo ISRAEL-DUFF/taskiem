@@ -16,7 +16,7 @@ import {
   useLiveRefresh,
   useLoad,
 } from "../ui";
-import { feeInput, feeKobo } from "../lib/orders";
+import { feeInput, feeKobo, type StorefrontAction } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { bankOf, type Bank } from "../lib/receiveMoney";
 import type { RidersView } from "../lib/riders";
@@ -396,6 +396,55 @@ function ChooseRider({
   );
 }
 
+/** Turning deliveries on (dispatch D6). Riders take orders for delivery,
+ * so the order form must offer delivery first: until it does, this says so
+ * and links to the order form on the page (Storefront, its Orders card),
+ * where the areas and fees are set. */
+function TurnOnDeliveries({ turnOn }: { turnOn: () => Promise<void> }) {
+  const actions = useLoad(() => get<{ actions: StorefrontAction[] }>("/v1/storefront/actions"), []);
+  // The built-in order form, the one Turn on deliveries works on.
+  const order = actions.data?.actions.find((a) => a.kind === "order" && a.builtin);
+  const act = useAction();
+  const noPage = actions.error instanceof ApiError && actions.error.status === 404;
+  const delivers = !!order?.options.delivery;
+  return (
+    <section className="card" aria-labelledby="deliveries-on">
+      <h2 id="deliveries-on" style={{ marginTop: 0 }}>
+        Offer orders to your riders by themselves
+      </h2>
+      <p className="hint">
+        Each order for delivery you confirm then goes to your riders in turn, and the rider's Delivered completes it. Without this, you offer each order from
+        its page.
+      </p>
+      {!actions.data && !actions.error && <Skeleton rows={2} />}
+      {noPage ? (
+        <p className="notice" role="status" data-testid="deliveries-need-page">
+          Set up your page and its order form first: customers order there. <Link to="/storefront">Set up your page</Link>
+        </p>
+      ) : (
+        <ErrorBox error={actions.error} />
+      )}
+      {actions.data && !order && (
+        <p className="notice" role="status" data-testid="deliveries-need-page">
+          Your page has no order form yet. <Link to="/storefront#sf-form-order">Set it up on your page</Link>
+        </p>
+      )}
+      {order && !delivers && (
+        <p className="notice" role="status" data-testid="form-delivery-off">
+          Your order form doesn't offer delivery yet. Tick Delivery on it and add the areas you deliver to, then come back here.{" "}
+          <Link to="/storefront#sf-form-order">Open your order form</Link>
+        </p>
+      )}
+      <ErrorBox error={act.error} />
+      {order && delivers && (
+        <button type="button" className="primary" disabled={act.busy} onClick={() => void act.run(turnOn, "Deliveries are on")}>
+          Turn on deliveries
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** Today's deliveries (or another day's, or those under way), and how
  * orders are offered to riders. */
 export function StorefrontDeliveries() {
@@ -413,7 +462,6 @@ export function StorefrontDeliveries() {
       get<{ on: boolean; workflow_id: string | null }>("/v1/dispatch/workflow"),
     [],
   );
-  const turnOn = useAction();
   // A workflow the business made itself is replaced only once the owner says so.
   const turnOnDeliveries = async () => {
     try {
@@ -456,27 +504,7 @@ export function StorefrontDeliveries() {
         <ErrorBox error={view.error} />
       )}
       {!off && on.data && !on.data.on && (
-        <section className="card" aria-labelledby="deliveries-on">
-          <h2 id="deliveries-on" style={{ marginTop: 0 }}>
-            Offer orders to your riders by themselves
-          </h2>
-          <p className="hint">
-            Each order for delivery you confirm then goes to your riders in
-            turn, and the rider's Delivered completes it. Your order form stays
-            as it is; without this, you offer each order from its page.
-          </p>
-          <ErrorBox error={turnOn.error} />
-          <button
-            type="button"
-            className="primary"
-            disabled={turnOn.busy}
-            onClick={() =>
-              void turnOn.run(turnOnDeliveries, "Deliveries are on")
-            }
-          >
-            Turn on deliveries
-          </button>
-        </section>
+        <TurnOnDeliveries turnOn={turnOnDeliveries} />
       )}
       {!off && (
         <div className="toolbar">

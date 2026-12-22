@@ -46,7 +46,11 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/invoices/{id}/payments/{payment}/undo", s.undoInvoicePayment)
 	r.With(read).Get("/invoice-settings", s.getInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
+	r.With(read).Get("/invoice-settings/bank-account", s.getBankAccount)                 // invoice_bank.go
+	r.With(manage, s.tenantWide).Put("/invoice-settings/bank-account", s.putBankAccount) // owners, with a passkey
+	r.With(manage, s.tenantWide).Delete("/invoice-settings/bank-account", s.deleteBankAccount)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
+	s.debtorRoutes(r) // who owes you (debtors.go)
 	s.matchingRoutes(r)
 	s.paymentClaimRoutes(r) // payments made outside Taskiem, confirmed (payment_claims.go)
 	s.receiptRoutes(r)      // receipts and credit notes (receipts.go)
@@ -182,7 +186,8 @@ func (s *Server) namePaymentsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 }
 
 // getInvoicePDF is an invoice as a PDF (build plan H6): its business, who
-// it is to with their address, its lines and what is due. The customer's
+// it is to with their address, its lines and what is due, and the
+// business's own bank account while nothing else takes its invoices. The customer's
 // details are masked unless the caller holds pii.reveal and asks with
 // ?reveal=true, which is audited, as the invoice itself is.
 func (s *Server) getInvoicePDF(w http.ResponseWriter, r *http.Request) {
@@ -197,6 +202,7 @@ func (s *Server) getInvoicePDF(w http.ResponseWriter, r *http.Request) {
 	}
 	var x invoicing.Invoice
 	var business string
+	var bank *invoicing.BankAccount
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if x, err = s.Invoices.Get(r.Context(), tx, p.TenantID, chi.URLParam(r, "id")); err != nil {
@@ -204,6 +210,15 @@ func (s *Server) getInvoicePDF(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := tx.QueryRow(r.Context(), `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err != nil {
 			return err
+		}
+		// The business's own bank account, printed to pay into while no
+		// payments connection takes its invoices (invoice_bank.go).
+		b, err := s.cardBankAccountTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		if b != nil {
+			bank = &invoicing.BankAccount{BankName: b.BankName, AccountNumber: b.AccountNumber, AccountName: b.AccountName}
 		}
 		if !reveal {
 			return nil
@@ -216,7 +231,7 @@ func (s *Server) getInvoicePDF(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		maskInvoice(&x)
 	}
-	out, err := invoicing.PDF(business, x, time.Now())
+	out, err := invoicing.PDF(business, x, time.Now(), bank)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -488,12 +503,16 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.RunPush(ctx)
 	// Money in on You, told on the person's devices (you_money_push.go).
 	go s.runMoneyInPushes(ctx)
+	// Orders at places that accept by themselves, accepted (order_auto_accept.go).
+	go s.runAutoAccept(ctx)
 	// Approvals waiting, in the bell (whatsapp_approvals.go).
 	go s.RunApprovalBell(ctx)
 	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).
 	go s.runPayrollFunds(ctx)
 	// Monday's weekly money card in the Taskiem chat (chat_money_week.go).
 	go s.runMoneyWeek(ctx)
+	// The day's order card, its record at day end and the busy summaries (order_days.go).
+	go s.runOrderDays(ctx)
 	if s.Invoices == nil {
 		<-ctx.Done()
 		return nil

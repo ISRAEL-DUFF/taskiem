@@ -28,6 +28,7 @@ import 'book_sheet.dart' show dayLabel, lagosDay;
 import 'composer.dart' show Pickers;
 import 'groups.dart' show pickOneOf;
 import 'order_pickers.dart' show BookingsDo, BookingsPickPage, OrdersDo, OrdersPickPage;
+import 'front_items_page.dart' show FrontsPage;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
@@ -36,6 +37,7 @@ import 'product_form.dart' show ProductAdd, ProductForm, listLabel;
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
+import 'owing.dart' show openSomeonePaid;
 
 /// What the page is open for.
 enum ProductsDo { list, hide, price, count }
@@ -43,11 +45,12 @@ enum ProductsDo { list, hide, price, count }
 /// A menu row (chat_actions.go) the app has a screen of its own for,
 /// opened over [context] in place of a form of questions or its web link
 /// in words: Products' (Change a price and Hide or show here, Price lists,
-/// Add product), Record a sale and the handover (their sheets), and any
-/// `Page` the app has (Your bills, Your money…). [values], what Taskiem
-/// took from the person's words ("price jollof rice 2500"): a form with
-/// them (Add product, Record a sale) stays the form. True when opened.
-bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}, String backLabel = 'Back'}) {
+/// Add product), Other pages (a front's items), Record a sale and the
+/// handover (their sheets), and any `Page` the app has (Your bills, Your
+/// money…). [values], what Taskiem took from the person's words ("price
+/// jollof rice 2500"): a form with them (Add product, Record a sale)
+/// stays the form. True when opened.
+bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}, String backLabel = 'Back', bool inChat = false}) {
   final Widget page;
   switch (a.id) {
     case 'products.price':
@@ -56,6 +59,9 @@ bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String,
       page = ProductsPage(auth: auth, does: ProductsDo.hide, name: values['name'], showing: values['do'] == 'show', backLabel: backLabel);
     case 'products.prices':
       page = PriceListsPage(auth: auth);
+    // A storefront's other pages and their items (shopping plan P7).
+    case 'page.fronts':
+      page = FrontsPage(auth: auth, backLabel: backLabel);
     case 'orders.refund':
       page = OrdersPickPage(auth: auth, does: OrdersDo.refund, ref: values['ref'], backLabel: backLabel);
     case 'orders.move':
@@ -80,6 +86,10 @@ bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String,
       return true;
     case 'sales.sell' when values.isEmpty:
       unawaited(showSellSheet(context, auth: auth));
+      return true;
+    // Someone paid: what it pays shown before it is recorded (owing.dart).
+    case 'owe.paid':
+      unawaited(openSomeonePaid(context, auth, inChat: inChat, name: values['who'] ?? '', amount: values['amount'] ?? ''));
       return true;
     case 'sales.handover':
       unawaited(showHandoverSheet(context, auth: auth));
@@ -401,10 +411,13 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   Future<void> _price(Product p, {String? typed}) async {
-    final kobo = await showTkSheet<int>(context, (_) => PriceSheet(auth: widget.auth, product: p, typed: typed));
-    if (kobo == null || !mounted) return;
+    final got = await showTkSheet<PriceSaved>(context, (_) => PriceSheet(auth: widget.auth, product: p, typed: typed));
+    if (got == null || !mounted) return;
+    final kobo = got.kobo;
     setState(() => p.item['price_kobo'] = kobo);
-    showTkToast(context, '${p.name} is now ${naira(kobo)}');
+    // Saved, but not on the shop yet: the server says so (docs/spec/
+    // storefronts.md, "Prices at once").
+    showTkToast(context, got.shopNote ?? '${p.name} is now ${naira(kobo)}');
     unawaited(_load());
   }
 
@@ -637,6 +650,15 @@ class _ProductsPageState extends State<ProductsPage> {
 /// whether it is on the page), its price now large, the price lists it is
 /// on at their own prices, then the new price; the button says what it
 /// does ("Change to ₦2,500"). Pops the new price, saved.
+/// A price the [PriceSheet] saved, and the server's word when the shop
+/// does not show it yet ("Saved, but your shop still shows the old price.
+/// It will update within 15 minutes.").
+class PriceSaved {
+  const PriceSaved(this.kobo, {this.shopNote});
+  final int kobo;
+  final String? shopNote;
+}
+
 class PriceSheet extends StatefulWidget {
   const PriceSheet({super.key, required this.auth, required this.product, this.typed});
   final Auth auth;
@@ -688,8 +710,9 @@ class _PriceSheetState extends State<PriceSheet> {
   Future<void> _save(int kobo) async {
     setState(() => _busy = true);
     try {
-      await widget.auth.transport.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_p.id)}', body: {'price_kobo': kobo});
-      if (mounted) Navigator.of(context).pop(kobo);
+      final r = await widget.auth.transport.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_p.id)}', body: {'price_kobo': kobo});
+      final note = r is Map && r['shop_note'] is String && (r['shop_note'] as String).isNotEmpty ? r['shop_note'] as String : null;
+      if (mounted) Navigator.of(context).pop(PriceSaved(kobo, shopNote: note));
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

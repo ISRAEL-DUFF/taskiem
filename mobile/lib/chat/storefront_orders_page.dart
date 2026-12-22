@@ -38,6 +38,8 @@ import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
 import 'groups.dart' show askSure;
 import 'sales.dart' show SalesWith, invoicedWords, openSales;
+import 'order_take.dart' show OrderTakeRow, orderTakeShows;
+import 'order_places.dart' show OrderPlaceRow;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -164,6 +166,17 @@ String packageLine(Map<String, dynamic> l) {
   final qty = _int(l['package_qty']);
   if (qty <= 0) return '';
   return 'Package of $qty for ${naira(_int(l['package_kobo']))}';
+}
+
+/// orders.ts lineExtras: a line's choices and the buyer's note, as the
+/// order shows them under its name ("Large, Plantain · Note: no pepper";
+/// shopping plan P7); '' for neither.
+String lineExtras(Map<String, dynamic> l) {
+  final choices = [
+    for (final o in _maps(l['options']))
+      if (_str(o['choice']).isNotEmpty) _str(o['choice']),
+  ].join(', ');
+  return [choices, if (_str(l['note']).isNotEmpty) 'Note: ${_str(l['note'])}'].where((x) => x.isNotEmpty).join(' · ');
 }
 
 String orderWhat(Map<String, dynamic> o) {
@@ -558,9 +571,14 @@ void openTradeOrders(BuildContext context, Auth auth) => _push(context, TradeOrd
 /// StorefrontOrder: one order, its customer's details for those who may
 /// see them.
 class StorefrontOrderPage extends StatefulWidget {
-  const StorefrontOrderPage({super.key, required this.auth, required this.reference, this.now, this.backLabel = 'Back'});
+  const StorefrontOrderPage({super.key, required this.auth, required this.reference, this.now, this.backLabel = 'Back', this.placeId = ''});
   final Auth auth;
   final String reference;
+
+  /// The place it is at, as the Orders tab's row said, until the order's
+  /// own `place_id` is read (an older server has none): Move to another
+  /// place leaves it out of the choice.
+  final String placeId;
   final DateTime Function()? now;
 
   /// Where Back goes, said: the list's "Back to Orders", or just Back from
@@ -769,6 +787,12 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     ];
     return [
       _top(t, o),
+      // I'm on it (docs/spec/busy-day.md, "Taking"), while it is open.
+      if (orderTakeShows(o) && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: widget.reference, order: o),
+      // Handed to another place (phase 7), while it is open, with two or
+      // more places.
+      if (orderTakeShows(o) && _str(o['kind']) != 'booking' && _auth.can('storefront.manage|order.handle'))
+        OrderPlaceRow(auth: _auth, reference: widget.reference, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId, onMoved: () => unawaited(_load())),
       if (_actError != null) TkErrorBox(_actError!),
       _customer(t, c),
       ?_salesRow(),
@@ -798,7 +822,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                     name: '${_str(l['name'])}${((l['quantity'] as num?)?.toInt() ?? 1) == 1 ? '' : ' × ${(l['quantity'] as num).toInt()}'}',
                     // A package of a form that sells (forms that sell §5.2):
                     // its price is the package's, not each one's.
-                    sub: packageLine(l),
+                    sub: [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
                     under: null,
                     amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
                   ),
@@ -1108,6 +1132,36 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
               for (final (i, a) in refund.indexed)
                 (label: a.label, semantics: a.semantics, primary: a.primary && refund.indexWhere((x) => x.primary) == i, onTap: a.onTap),
             ]),
+          ],
+          // An order taken that can no longer be fulfilled (no way for the
+          // customer to pay, out of stock): cancelled, the customer told,
+          // never left stuck waiting.
+          // Not once a rider has it, or was offered it: taken back first.
+          if (!booking && o['kind'] != 'trade' && _holder == null && _auth.can('storefront.manage|order.handle') &&
+              const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(status)) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(
+                label: 'Cancel order',
+                semantics: 'Cancel order ${widget.reference}',
+                danger: true,
+                onTap: _busy
+                    ? null
+                    : () async {
+                        if (!await askSure(
+                          context,
+                          title: 'Cancel order ${widget.reference}?',
+                          body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
+                          ok: 'Cancel order',
+                          danger: true,
+                        )) {
+                          return;
+                        }
+                        await _run(() => _auth.transport.send('POST', '/v1/storefront/orders/${widget.reference}/cancel', body: const {}), 'Cancelled. The customer is told');
+                      },
+              ),
+            ),
           ],
           if (booking && canChange(o)) ...[
             const SizedBox(height: 12),

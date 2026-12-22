@@ -4,6 +4,156 @@
   "status": "Source. Every message Taskiem sends people over WhatsApp, USSD and SMS; context says where.",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "Now: {value}. Send *same* to keep it.",
+      "reviewed": true,
+      "context": "Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": true,
+      "context": "the word that keeps a value as it was, when changing what was read back"
+    },
+    "wa.order_paid.denied": {
+      "text": "Only someone who manages {org}'s money can match a transfer to an order. You can mark it paid in cash.",
+      "reviewed": true,
+      "context": "marking an order paid: the person may not match a transfer, or uses a key limited to one environment"
+    },
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nShall I do it?",
+      "reviewed": true,
+      "context": "a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Change",
+      "reviewed": true,
+      "context": "a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Let's change it.",
+      "reviewed": true,
+      "context": "before a change's questions are asked again"
+    },
+    "button.undo": {
+      "text": "Undo",
+      "reviewed": true,
+      "context": "a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "{ref} is already paid.",
+      "reviewed": true,
+      "context": "an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "{ref} can't be marked paid now: it is {status}.",
+      "reviewed": true,
+      "context": "an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "the customer",
+      "reviewed": true,
+      "context": "an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "Mark {ref} paid in cash: {amount} from {name}?",
+      "reviewed": true,
+      "context": "shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "How was {ref} paid ({amount})?",
+      "reviewed": true,
+      "context": "asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Cash",
+      "reviewed": true,
+      "context": "a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Transfer",
+      "reviewed": true,
+      "context": "a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "No transfer of {amount} has come in yet for {ref}. When it comes, it is matched to the order.",
+      "reviewed": true,
+      "context": "no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "Use the {amount} transfer that came in {when} for {ref} ({name})?",
+      "reviewed": true,
+      "context": "a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "It is the latest of {count} transfers of that amount.",
+      "reviewed": true,
+      "context": "more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} changed since, so nothing was done. Look at it again: *order {ref}*",
+      "reviewed": true,
+      "context": "the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "{ref} is paid: {amount} in cash.",
+      "reviewed": true,
+      "context": "an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "Sent for a second OK before {ref} counts as paid.",
+      "reviewed": true,
+      "context": "the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "{ref} is paid: the {amount} transfer is counted for it.",
+      "reviewed": true,
+      "context": "a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "That can't be undone now: {ref} has moved on, or the cash was taken back already.",
+      "reviewed": true,
+      "context": "Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "Undone: {ref} is not paid, and the cash is taken back.",
+      "reviewed": true,
+      "context": "Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Your invoices not paid yet: {count}, {amount} still due.",
+      "reviewed": true,
+      "context": "the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "No invoices are waiting to be paid. To send one: *invoice Ada 25,000 for rice*",
+      "reviewed": true,
+      "context": "no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "late",
+      "reviewed": true,
+      "context": "an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "due {date}",
+      "reviewed": true,
+      "context": "when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "{left} left of {total}",
+      "reviewed": true,
+      "context": "an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "And {count} more on the Invoices page.",
+      "reviewed": true,
+      "context": "more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "All your invoices: {link}",
+      "reviewed": true,
+      "context": "the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Too many wrong codes. Ask the agent for a new code.",
       "reviewed": true,
@@ -314,6 +464,31 @@
       "reviewed": true,
       "context": "SMS to a customer: a paid order was declined"
     },
+    "customer.order_lapsed_refund": {
+      "text": "Your order {reference} was not paid in full in time, so it is cancelled. The {paid} you paid will be sent back to you.",
+      "reviewed": true,
+      "context": "To a customer: an order paid in parts closed before it was paid in full; what they paid comes back"
+    },
+    "order.refund_due.title": {
+      "text": "Send back {paid} for {reference}",
+      "reviewed": true,
+      "context": "Notice to a business at once: an order closed owing money back to its customer"
+    },
+    "order.refund_due.body": {
+      "text": "{customer} paid {paid} but not the whole order in time, so it closed. Send it back, then mark it refunded.",
+      "reviewed": true,
+      "context": "Notice body; {customer} is the customer's name"
+    },
+    "order.refund_due.someone": {
+      "text": "The customer",
+      "reviewed": true,
+      "context": "Stands for the customer in order.refund_due.body when the order has no name"
+    },
+    "order.late_share.body": {
+      "text": "A share of {paid} was paid after {reference} closed, so it could not count. Send it back to whoever paid it; the money log has the payment.",
+      "reviewed": true,
+      "context": "Notice body to a business at once: someone paid their share of an order after the order closed"
+    },
     "customer.order_link_expired": {
       "text": "The payment link for {reference} has expired, so the order is cancelled. You are welcome to order again.",
       "reviewed": true,
@@ -338,6 +513,31 @@
       "text": "{name}: your order {reference} is ready.",
       "reviewed": true,
       "context": "SMS to a customer: the owner said the order is ready"
+    },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} is ready at {place}.",
+      "reviewed": true,
+      "context": "SMS to a customer: the order is ready to collect at one of the business's places; {place} is its name and address"
+    },
+    "invoice.bank_account.changed.title": {
+      "text": "Your bank account for payments changed",
+      "reviewed": true,
+      "context": "Notice to a business's owners: the bank account its customers pay into was set or changed"
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Customers now pay into {account}. If none of your owners did this, change it back and check who can sign in.",
+      "reviewed": true,
+      "context": "Notice body; {account} is the bank and the account's last four digits, e.g. GTBank ••6789"
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "Your bank account for payments was taken off",
+      "reviewed": true,
+      "context": "Notice to a business's owners: the bank account customers paid into was removed"
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Customers can no longer pay into it from your invoices.",
+      "reviewed": true,
+      "context": "Notice body"
     },
     "invoice.pay_unavailable_title": {
       "text": "A customer could not pay online",
@@ -940,7 +1140,7 @@
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "For what?",
+      "text": "For what? Send skip if nothing.",
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -960,7 +1160,7 @@
       "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
     },
     "menu.money.invoices.line": {
-      "text": "Sent, paid, and late",
+      "text": "Not paid yet, the late first",
       "reviewed": true,
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -1023,6 +1223,26 @@
       "text": "{title}: open it in Taskiem on the web.",
       "reviewed": true,
       "context": "A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Mark an order paid",
+      "reviewed": true,
+      "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "In cash, or a transfer that came in",
+      "reviewed": true,
+      "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Which order?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Cash, or transfer?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Mark ready or delivered",
@@ -1548,11 +1768,6 @@
       "text": "By class, with what they owe",
       "reviewed": true,
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nShall I do it?",
-      "reviewed": true,
-      "context": "The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Waiting for your approval",
@@ -7190,7 +7405,7 @@
       "context": "a phone number that cannot be read"
     },
     "wa.debt.applied": {
-      "text": "Done: {count} open debt(s) now follow these terms.",
+      "text": "Done: open debts now follow these terms ({count} changed).",
       "reviewed": true,
       "context": "credit terms applied to open lines"
     },
@@ -7230,7 +7445,7 @@
       "context": "no fixed time: no reminders"
     },
     "wa.debt.ask_apply": {
-      "text": "Apply them to the {count} debt(s) already recorded too, each from the day it was recorded?",
+      "text": "Apply them to the debts already recorded too ({count} open), each from the day it was recorded?",
       "reviewed": true,
       "context": "apply new credit terms to open debts too?"
     },
@@ -7240,12 +7455,12 @@
       "context": "no one owes anything"
     },
     "wa.debt.who_head": {
-      "text": "{count} customer(s) owe you {total}:",
+      "text": "Who owes you: {total} in all, from {count}.",
       "reviewed": true,
       "context": "who owes me: first line"
     },
     "wa.debt.who_line": {
-      "text": "{n}. {name}: {amount} ({lines} line(s))",
+      "text": "{n}. {name}: {amount} ({lines} open)",
       "reviewed": true,
       "context": "who owes me: one customer"
     },
@@ -7310,7 +7525,7 @@
       "context": "send balance: read-back before yes"
     },
     "wa.debt.send_recorded": {
-      "text": "Their {count} notebook line(s) will show as sent.",
+      "text": "Their notebook debts will show as sent ({count}).",
       "reviewed": true,
       "context": "send balance: notebook lines become sent"
     },
@@ -10039,6 +10254,101 @@
       "reviewed": true,
       "context": "That order is paid at the door"
     },
+    "customer.item_removed": {
+      "text": "Sorry, {item} is sold out today, so we took it off your order {reference}. Your order is now {total}.",
+      "reviewed": true,
+      "context": "An item the business ran out of for the day was taken off the customer's order; the rest of the order stays"
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} is on its way back to your card; it reaches you in about 5 to 10 working days.",
+      "reviewed": true,
+      "context": "After an item was taken off a paid order: the difference is being refunded to the card the customer paid with"
+    },
+    "customer.item_removed_hand": {
+      "text": "We will send {amount} back to you.",
+      "reviewed": true,
+      "context": "After an item was taken off a paid order: the business will send the difference back itself"
+    },
+    "customer.part_refunded": {
+      "text": "{amount} for {item} on your order {reference} has been sent back to you.",
+      "reviewed": true,
+      "context": "The business sent back the money for an item taken off the customer's order"
+    },
+    "orders.count_one": {
+      "text": "1 order",
+      "reviewed": true,
+      "context": "How many orders, one (a day's record)"
+    },
+    "orders.count_many": {
+      "text": "{n} orders",
+      "reviewed": true,
+      "context": "How many orders, more than one (a day's record)"
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": true,
+      "context": "A day's orders when the day ends, e.g. Monday: 188 orders"
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} done",
+      "reviewed": true,
+      "context": "A day's record: its takings and how many orders were done"
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} cancelled",
+      "reviewed": true,
+      "context": "A day's record: how many orders were cancelled"
+    },
+    "orders.summary.new_one": {
+      "text": "1 new order",
+      "reviewed": true,
+      "context": "A busy summary: one new order"
+    },
+    "orders.summary.new_many": {
+      "text": "{n} new orders",
+      "reviewed": true,
+      "context": "A busy summary: new orders since the last"
+    },
+    "orders.summary.finish_one": {
+      "text": "1 order to finish",
+      "reviewed": true,
+      "context": "A busy summary: one order waiting to be marked done"
+    },
+    "orders.summary.finish_many": {
+      "text": "{n} orders to finish",
+      "reviewed": true,
+      "context": "A busy summary: orders waiting to be marked done"
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} accepted by themselves",
+      "reviewed": true,
+      "context": "A busy summary: orders a place accepted by itself (auto-accept)"
+    },
+    "orders.summary.waiting": {
+      "text": "{n} waiting",
+      "reviewed": true,
+      "context": "A busy summary: orders waiting to be accepted"
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} to finish",
+      "reviewed": true,
+      "context": "A busy summary: orders waiting to be marked done"
+    },
+    "customer.order_on_way": {
+      "text": "Your order {reference} is on its way.",
+      "reviewed": true,
+      "context": "The business sent the customer's order out for delivery itself (no rider in Taskiem)"
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} is delivered. Thank you.",
+      "reviewed": true,
+      "context": "The business marked the customer's order delivered"
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you for collecting your order {reference}.",
+      "reviewed": true,
+      "context": "The business marked the customer's pickup order collected"
+    },
     "customer.chat_paid": {
       "text": "Paid, thank you: {reference}. We are getting it ready.",
       "reviewed": true,
@@ -10093,6 +10403,21 @@
       "text": "You pick it up",
       "reviewed": true,
       "context": "On an order sent to a customer to confirm: they collect it, no delivery"
+    },
+    "customer.order_pickup_which": {
+      "text": "Which shop will you pick up from?",
+      "reviewed": true,
+      "context": "On an order sent to a customer to confirm, for a business with several shops to collect from: asks where they will collect it, before the shops, numbered"
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop's number to confirm your order, or tell us what to change.",
+      "reviewed": true,
+      "context": "After those shops: how the customer answers (the shop's number, or a button with its name, confirms the order there)"
+    },
+    "customer.order_pickup_at": {
+      "text": "Pickup at {place}",
+      "reviewed": true,
+      "context": "On an order sent to a customer, and on their confirmed order: the shop they collect it from, its name and address"
     },
     "customer.order_note": {
       "text": "Note: {note}",
@@ -12374,6 +12699,16 @@
       "reviewed": true,
       "context": "A meter's address, as the electricity company has it"
     },
+    "wa.bill.fee_on_top": {
+      "text": "Plus the provider's fee, taken from the wallet with it.",
+      "reviewed": false,
+      "context": "Before a light or TV bill is confirmed: the provider's fee, not yet known, is debited on top of the amount"
+    },
+    "wa.bill.fee_of": {
+      "text": "Plus the provider's fee of {amount}, taken from the wallet with it.",
+      "reviewed": false,
+      "context": "Before a light or TV bill is confirmed: the provider's fee, known, debited on top of the amount"
+    },
     "wa.bill.again": {
       "text": "The same was bought for this number in the last day: check it is not bought twice.",
       "reviewed": true,
@@ -12395,9 +12730,9 @@
       "context": "A purchase prepared from the chat was paid"
     },
     "wa.bill.result.token": {
-      "text": "Token: {token} ({units}).",
+      "text": "Token: {token}{units}.",
       "reviewed": true,
-      "context": "A prepaid meter's token and the units it buys, after a light bill was paid"
+      "context": "A prepaid meter's token after a light bill was paid; {units} is empty, or the units it buys in brackets with a space before, on rails that say them"
     },
     "wa.bill.result.failed": {
       "text": "Not bought: {what} for {who}. {reason} The money is back in your wallet.",
@@ -13205,7 +13540,7 @@
       "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
     },
     "receipt.they_paid.wallet": {
-      "text": "{payer} paid {amount} from their wallet",
+      "text": "{payer} paid {amount} from their Taskiem wallet",
       "reviewed": true,
       "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
     },
@@ -13223,6 +13558,86 @@
       "text": "{payer} paid {amount}",
       "reviewed": true,
       "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "wa.approval.closed_accepted": {
+      "text": "Accepted by {who}, {time}.",
+      "reviewed": true,
+      "context": "An order's request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_declined": {
+      "text": "Declined by {who}, {time}.",
+      "reviewed": true,
+      "context": "An order's request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_approved": {
+      "text": "Approved by {who}, {time}.",
+      "reviewed": true,
+      "context": "A request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_rejected": {
+      "text": "Rejected by {who}, {time}.",
+      "reviewed": true,
+      "context": "A request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_now": {
+      "text": "This request is closed.",
+      "reviewed": true,
+      "context": "A request closed with no vote to tell (decided some other way), its buttons taken away"
+    },
+    "wa.approval.closed_expired": {
+      "text": "This request expired.",
+      "reviewed": true,
+      "context": "A request that expired before it was decided, its buttons taken away"
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "This request was cancelled.",
+      "reviewed": true,
+      "context": "A request cancelled before it was decided (the run stopped), its buttons taken away"
+    },
+    "wa.approval.someone": {
+      "text": "someone",
+      "reviewed": true,
+      "context": "Who decided, when not known"
+    },
+    "chat.approval.sent_on": {
+      "text": "Sent to {channel}",
+      "reviewed": true,
+      "context": "In the Taskiem chat: an approval request also sent on a chat app; {channel} is Telegram, WhatsApp or Slack"
+    },
+    "wa.shop.price_late": {
+      "text": "Your shop still shows the old price. It will update within 15 minutes.",
+      "reviewed": true,
+      "context": "After a price change saved that could not reach the shop yet"
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Record that {name} owes {amount}? {due}\n{name} will owe {total} in all. Only your business sees this: {name} is not told.\n\nReply *yes*, *invoice* to send {name} an invoice into their bills instead, or *cancel*.",
+      "reviewed": true,
+      "context": "a private debt of a linked business read back for yes, with the choice to invoice it instead"
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Record that {name} owes {amount}? {due}\n{name} will owe {total} in all. Only your business sees this: {name} is not told.\n\nReply *yes* or *cancel*.",
+      "reviewed": true,
+      "context": "a private debt of a linked business that buys nothing from this one, read back for yes"
+    },
+    "wa.debt.paid_private": {
+      "text": "This is your own record of {name}. Their invoices on Taskiem are not changed: they pay those from their bills.",
+      "reviewed": true,
+      "context": "under a payment read back for a linked business: it counts on the private record only"
+    },
+    "wa.debt.from_link": {
+      "text": "a linked business",
+      "reviewed": true,
+      "context": "in a pick list, after a name: it is a business linked with this one"
+    },
+    "wa.debt.from_chat": {
+      "text": "chatted with you",
+      "reviewed": true,
+      "context": "in a pick list, after a name: a customer who chatted with the business"
+    },
+    "wa.debt.from_saved": {
+      "text": "saved",
+      "reviewed": true,
+      "context": "in a pick list, after a name: someone the business saved"
     }
   }
 }

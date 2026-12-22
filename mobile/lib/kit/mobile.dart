@@ -798,6 +798,7 @@ class TkListRow extends StatelessWidget {
     this.statusAccent,
     this.level,
     this.levelColor,
+    this.levelAfter,
     this.trailing,
     this.face,
     this.chevron = true,
@@ -817,7 +818,12 @@ class TkListRow extends StatelessWidget {
     this.under,
     this.foot,
     this.amountStruck = false,
+    this.accent = false,
   });
+
+  /// The title and icon in the accent: a row that adds what is missing
+  /// (Add your delivery address), as drawn.
+  final bool accent;
 
   /// The amount struck through and grey (a cancelled sale's): what it
   /// came to, no longer owed.
@@ -899,6 +905,11 @@ class TkListRow extends StatelessWidget {
   /// under the line; null for none.
   final double? level;
   final Color? levelColor;
+
+  /// A faint second part after [level] (sold, not made yet), in its
+  /// colour; none when null. Alone (no [level]), the bar is drawn from
+  /// nought.
+  final double? levelAfter;
   final String title;
   final String sub;
   final String? letters;
@@ -944,7 +955,7 @@ class TkListRow extends StatelessWidget {
         CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
         // A thing's icon on a grey round; a person's or business's letters
         // on their own colour, as WhatsApp's.
-        _ when icon != null => (tkFaceGrey(context), danger ? t.danger : look.icon),
+        _ when icon != null => (tkFaceGrey(context), danger ? t.danger : (accent ? look.accent : look.icon)),
         _ => tkFaceTint(context, letters ?? title),
       };
       face = Container(
@@ -1027,7 +1038,7 @@ class TkListRow extends StatelessWidget {
                         // A setting's words wrap beside its switch, as drawn.
                         maxLines: titleLines ?? (trailing is TkSwitch ? 2 : 1),
                         overflow: TextOverflow.ellipsis,
-                        style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: danger ? t.danger : t.text),
+                        style: tkText(size: 16, weight: accent ? 600 : 500, lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.
@@ -1048,7 +1059,7 @@ class TkListRow extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 3),
                           child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shown, maxLines: 1, softWrap: false, style: amountStyle)),
                         ),
-                      if (level != null)
+                      if (level != null || levelAfter != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 6, right: 12),
                           child: ExcludeSemantics(
@@ -1060,9 +1071,15 @@ class TkListRow extends StatelessWidget {
                                   fit: StackFit.expand,
                                   children: [
                                     ColoredBox(color: t.tkSoft),
+                                    if (levelAfter != null && levelAfter! > 0)
+                                      FractionallySizedBox(
+                                        alignment: Alignment.centerLeft,
+                                        widthFactor: ((level ?? 0) + levelAfter!).clamp(0.02, 1.0),
+                                        child: ColoredBox(color: (levelColor ?? look.lime).withValues(alpha: 0.3)),
+                                      ),
                                     FractionallySizedBox(
                                       alignment: Alignment.centerLeft,
-                                      widthFactor: level!.clamp(0.02, 1.0),
+                                      widthFactor: (level ?? 0).clamp(levelAfter == null ? 0.02 : 0.0, 1.0),
                                       child: ColoredBox(color: levelColor ?? look.lime),
                                     ),
                                   ],

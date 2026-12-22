@@ -672,6 +672,199 @@ face, the name, "Group · 6 members" or "Archived", and a round tick at
 its end (`TkRoundTick`); at the bottom the chosen names with what is
 sent ("“Hi”") and a round green Send. More than five says so in a toast.
 
+### The Orders tab queue (16 December 2026)
+
+A busy day, phase 2 (docs/spec/busy-day.md; the drawing's screens "2 · The
+Orders tab", "2b · To accept", "3 · Preparing", "3b · One order"). The
+Orders tab is upgraded in place (`chat/orders_tab.dart`), not replaced:
+
+- **The head**: "Orders" (22), and under it one quiet grey line, the day
+  so far ("214 today · ₦1,284,000", `GET /v1/orders/today`; nothing while
+  it is 0). `TkScreen` has no line of its own under a tab's title, so the
+  line is the first part of its `under:`, fixed with the stages.
+- **The stages** as `TkChips` with their counts ("To accept 12",
+  "Preparing 40"), the business's own names from `GET /v1/orders/queue`'s
+  `tabs`; Cancelled never, Waiting for the customer only with orders. It
+  lands on To accept, or, with nothing to accept, on the first open stage
+  with orders: never an empty page while there is work elsewhere.
+- **Filters** under them (`TkChipRow`): Paid, Pay on delivery (one or
+  neither), Linked businesses, Customers (one or neither), each asked of
+  the server. The old "Show: All/Customers/Businesses/Suppliers" chips,
+  the top card (New, Getting ready, On the way; the longest waiting; Next
+  booking and Busiest) and the "From customers" / "From businesses"
+  sections are gone: the queue is them.
+- **One list** of customers' and linked businesses' orders in the stage,
+  in a section named for it, oldest first, 50 then **Show more**
+  (`TkSmallButton`). A row is flat and grey: the face; who; the one mark,
+  bold, before the reference and items on the line under ("Paid ·
+  AK-0201 · 2 × Parfait, 1 × Jollof rice", two lines at most); the total
+  whole at the end and how long it has waited under it. The mark, one
+  when it applies: **I'm on it** (the accent: the one green), "Cas is on
+  it", "Accepted by itself", "Paid", "Pay on delivery", "Credit", "Note".
+  A tap opens the order's own screen (a linked business's `TradeOrderPage`,
+  a customer's `StorefrontOrderPage`, "Back to Orders").
+- **A swipe right** moves it to its next stage (one ref through
+  `POST /v1/orders/batch`), "Moved to Ready" with **Undo** (the move back,
+  `back: true`); one to accept is accepted, and the toast says it cannot be
+  undone. **A swipe left** opens its actions (`pickAction`): Open, I'm on
+  it or Let go, Accept and Decline or Move to <next>, Delivered. A screen
+  reader has both as the row's actions.
+- **Selecting**: a hold on a row, or **Select** at the section's head;
+  then a round tick at each row's end (`TkRoundTick`), **Select all** in
+  Select's place, and the dark bar at the bottom in the +'s place (the
+  toast's colours, `tkNoticeBox`): "3 selected · ₦45,000" with × to put it
+  away, and the stage's actions under it, the main one a lime pill: To
+  accept Decline (asked first) and **Accept 3**; a working stage Take 3
+  and **Mark Ready**; Ready On the way (deliveries only) and
+  **Delivered**; On the way **Delivered**. In a working stage, out of a
+  selection, **Take 10** at the head takes the first ten nobody is on.
+  Each press has its own key, kept if the same press is sent again; the
+  toast says what moved and why the rest did not ("Accepted 2. 1 not: Cas
+  is on it.").
+- **Under the queue**, as they were: Waiting for the customer, **Buying
+  from suppliers** (the old To suppliers, with See all), then **Older
+  orders**: From customers and From linked businesses, the full
+  histories. The round + and its arc are as they were.
+- **An order's own screen** has one row under its top, while the order is
+  open (`stage`): "Nobody is on it yet" / "Ada is on it" with **I'm on
+  it** in green words, or "You're on it" with **Let go**
+  (`OrderTakeRow`, `chat/order_take.dart`); a refusal is the server's
+  words in a toast ("Ada is on it.").
+- Read again every 30 seconds: the counts and the stage's first page; a
+  selection in progress keeps its rows.
+
+### Orders settings (16 December 2026)
+
+A busy day, phase 3 (docs/spec/busy-day.md; the drawing's "7 · Orders
+settings"). `OrdersSettingsPage` (`chat/orders_settings.dart`), opened by a
+grey gear in the Orders tab's head ("Orders settings"), shown only to those
+who run the shop (`storefront.manage`); a `TkPageScreen` of flat rows in
+three sections, each change saved at once:
+
+- **Auto-accept**: a row per place from `GET /v1/order-settings`'s
+  `places`, a switch at its end, saved with `PUT /v1/order-places/{id}`
+  `{auto_accept}` and a toast "Auto-accept on" / "Auto-accept off"; refused,
+  the switch goes back and the server's words are the toast. A one-place
+  business has one row, "Accept every order by itself", never "Main" or a
+  place's name; with several, each row is the place's name. The line:
+  "Every order is accepted the moment it comes in" or "Every order waits
+  for someone".
+- **Customers** (phase 6, 17 December 2026): a row per place the same way
+  (one place: "Show how long orders usually take", no name), a grey eye, a
+  switch saved at once with `PUT /v1/order-places/{id}` `{show_wait}`; its
+  line "Off: customers see the stage only", or on "Usually ready in about …
+  shows on their order"; the toast "Customers see how long it usually
+  takes" / "Customers see the stage only".
+- **Stages you use**: the working stage (its name, Preparing unless
+  renamed), Ready and On the way, each with a switch for whether it is used
+  and its name changed by a tap on the row (a `TkFormSheet` with one box,
+  1 to 30 letters); "Second step" under the working stage while it is on
+  (None, or its name; Remove takes it away). Saved with
+  `PUT /v1/order-settings`, only the field changed; the server's 400 ("Use
+  at least one stage between accepting and done.") is the toast and the
+  switch goes back.
+- **Your day**: "The day ends at" (10:00 pm; whole hours 6 pm to 3 am in
+  `pickOneOf`) and "Let go of an order after" (15, 30, 45 minutes, 1 hour,
+  90 minutes, 2 hours), the value at the row's end.
+
+To accept's empty line, for those who see the settings, says "Nothing to
+accept. Auto-accept is on." while any place accepts by itself.
+
+
+### Places (17 December 2026)
+
+A busy day, phase 7 (docs/spec/busy-day.md; the drawing "Places for
+businesses with several"). `chat/order_places.dart`:
+
+- **Orders settings** gains a Places row for those who run the shop: "Add a
+  branch or pickup point" with one place, "N places" with more. With two
+  or more places, the Auto-accept and Customers switches move from Orders
+  settings to each place's own page.
+- **Places** (`PlacesPage`): flat rows, a grey shop icon, the name, then
+  "address · Pickup here" or "Delivery only", then its areas · N staff; the
+  main place marked "Main" at the row's end. With two or more, a soft note
+  on where a new order goes and a Staff by place row. A + in the head and
+  one filled Add a place button.
+- **A place's page** (`PlacePage`, also a new place): Name and Address
+  fields; Orders it takes (Customers can pick up here, a switch; Delivery
+  areas it serves, pills from the shop's areas, green when on); How it
+  runs (Opening hours, the Discover hours sheet reused, "Use your shop's
+  hours"; Accept orders by itself; Show customers the usual wait; Staff
+  here); Save; Close this place in red, never for the main place, asked
+  first.
+- **Staff by place** (`StaffByPlacePage`): each member's face, name, role
+  · places; those who run the shop "All places", no tap; others open a
+  sheet of round ticks (All places, each place) and Save.
+- **The place chip** (`TkPickChip`, the kit): "Place: All places ▾" above
+  the Orders tab's stage chips and on To make today (places only), only
+  when the person works two or more places; its sheet shows each place's
+  to accept. Under All places an order's line starts with its place.
+- **Checkout**: with two or more pickup points and pickup chosen, "Pick up
+  from" rows (name, address · whether open now) with a round tick; placing
+  without one says "Choose where you'll pick it up."
+- **Every checkout's pickup or delivery** (18 December 2026, the founder's
+  drawing; `chat/checkout_look.dart`): a business's order review, a
+  person's Check your order and ordering together draw it the same.
+  Pickup | Delivery as a switch with the bag and the bike (only when both
+  are offered); "Pick up from" rows with a round tick; "Deliver to" a soft
+  card (the pin, the address or the saved address's name over its line,
+  Change in green) or, with none, the green row "Add your delivery
+  address"; the area one row with its fee (Free for none) opening "Where
+  should <business> deliver?" with each fee; the foot Items, Delivery ·
+  area, Total over the button. A person's Change lists their saved
+  addresses and Another address; an address is typed in the "Deliver to"
+  sheet (Address, Landmark, Save this address and Name it, Use this
+  address). The basket's Delivery asks its area before anything is saved;
+  its address is typed in the same sheet when placing. What each sends is
+  as before.
+- **Putting places in order** (17 December 2026, review): the list is in
+  its order (the first place that serves an area gets its orders; the
+  note says "the first place that serves the customer's area"). With two
+  or more, **Reorder** in green words at the section's head opens
+  Reorder places: the same rows, each with grey up and down arrows at its
+  end (`TkUpDown`, the kit; 48 px each, the one that cannot move faint),
+  the main place too, "1st/2nd/3rd" under each name; **Done** (`TkCta`)
+  sends the order once (`PUT /v1/order-places {order}`), Cancel or back
+  leaves it as it was.
+- **Move to another place** (an order handed to another branch): on an
+  open order's own page (`StorefrontOrderPage`, a linked business's
+  `TradeOrderPage`), under I'm on it, a row "Move to another place" with
+  "Now at Lekki shop" (`OrderPlaceRow`), only where the business has two
+  or more places; it opens `pickOneOf` of the other places (a grey shop
+  icon each, the address under the name), then
+  `POST /v1/orders/{reference}/place`, "Moved P-… to Ikeja branch" in the
+  toast, and the page reads the order again. The Orders tab's swipe left
+  offers it too, with two or more of the person's places; under All
+  places the row then names its new place.
+- **To make today, All places**: with two or more of the person's places
+  the chip offers All places first (`?place=all`, the counts added up).
+  There nothing made is recorded: no +10 made, no correction on a tap, and
+  one grey line under Made daily, "Pick a place to record what was made."
+- **An item's page at several places**: where the item's day lists two or
+  more of the person's places, a "Place: Main ▾" chip (`TkPickChip`) over
+  "Made today at Main" (a made-daily item: the count, changed on its
+  sheet) and We're out for today / Back on sale today, which then act at
+  that place (`place_id`; Back on sale `?place=`); the first of their
+  places until another is picked. With one, no chip, nothing named sent.
+- **The customer's order card**: while a rider has it, "Call" in green
+  words at the end of "On the way with Bayo" (the card's `rider_phone`,
+  the person's side only), ringing the rider; the business's side never
+  shows it.
+- **A shared basket's Pick up from**: the holder's controls, under
+  Pick-up or delivery, list the shop's pickup places (two or more, with
+  pickup chosen) as the checkout's rows with a tick; a tap saves it
+  (`PUT /v1/me/baskets/{id} {pickup_place_id}`); the basket's problems say
+  "Choose where you'll pick it up." until then.
+- **An order made for a customer, picked up**: on New order, with two or
+  more pickup places, the shops as rows with a tick under "They pick it
+  up" (saved on the draft); They've already agreed asks for one first and
+  sends it with the confirm. The order card in their chat has "Pick up
+  from" with a button (as Delivery area), and its Confirm asks which shop
+  when none is on it. Make the order on a customer's words does the same.
+  The customer's side: under "Which shop will you pick up from?" a button
+  for each shop in place of Confirm (`confirm.places`), each their yes
+  collected there; a plain Confirm answered `choose_place` says "Choose
+  where you'll pick it up" and the chat, read again, shows the shops.
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
@@ -1113,6 +1306,26 @@ A document named in the words (`RefCard`) is as it was. These six chat
 screens no longer match the web's pictures; the parity test still builds and
 drives them.
 
+
+**An order card as it is now** (a busy day, phase 6, 17 December 2026;
+the founder's drawing): an order card with `card.order` (both sides of a
+person's chat with a business) is one card that moves through the
+business's steps, never a message per step. The kicker "Order · P-NT5A5Y"
+(the reference there, not again as a title), the pill the step's name as
+the business calls it (`order.name`: Preparing, Ready, On the way,
+Delivered, Collected, Waiting for them to accept; Declined or Cancelled in
+the app's red, "Cancelled and refunded" and "Not paid in time" grey), the
+figure, the items' line with "· paid" (or "₦4,000 paid") while it goes
+ahead; then the steps as `TkStageBar(now:)` in parts, green as far as it
+went, their names under the parts with the one it is at bold (a word that
+cannot fit under its part puts them all on one line); none once declined or
+cancelled. Under it, each a grey line: where it is ("Ready for pickup", "On
+the way with Bayo"), each item taken off ("Parfait was sold out, ₦3,000
+refunded" / "coming back"), "Usually ready in about 40 minutes"; on the
+person's side once theirs to rate a filled "Rate your order" (the rate
+sheet), then "You rated it" with the stars (`OrderLiveView`,
+`chat/door.dart`). The pay buttons, Invoiced as and View order stay as
+they were. The business's side shows the same card, never Rate.
 ### Cards in the Taskiem chat (10 December 2026)
 
 From the website's chat demos, picked by the founder (eleven of them) and
@@ -1272,6 +1485,25 @@ drawn as a card in place of its raw words ("paid: false", "expires 12 Dec
 
 The chat apps' own text says the expiry in Lagos time too ("This request
 expires 12 Dec 20:59.").
+
+**One card, closed everywhere (16 December 2026).** An approval goes to
+every chat app the approver linked, and each send is kept in their Taskiem
+chat; the card is drawn once: on the first of them their history keeps
+(`attachApprovalCards`, `api/chat_approval_card.go`), and on none where the
+order's page order card already carries it (the decide step). Every other
+send, and any resend ("approvals"), reads as a plain line, "Sent to
+Telegram"; rows kept before this read by the same rule (nothing is
+migrated). The app and the web draw one card per approval too, as a
+guard. Each send is kept with the platform's id of its message
+(`approval_messages`, migration 01505); once the approval is decided
+anywhere (the app, the web, a button on Telegram, WhatsApp or Slack), or
+expires or is cancelled, each message says so, once (`api/approval_closed.go`,
+right after a decision made in Taskiem and on the notifier's tick for the
+rest): on Telegram and Slack it is changed in place to its title and
+"Accepted by Ada, 14:02." (Declined, Approved, Rejected; "This request is
+closed." with no decision), its buttons taken away; on WhatsApp, which
+cannot change a message, a short reply to the request says it (the alert
+template outside the window), except to the person who pressed it there.
 
 ### One order
 
@@ -1595,6 +1827,23 @@ The other pages from Settings:
 - **Invoice settings:** the next invoice's number large, from the prefix
   and the next number. Then Getting paid (the connection, who pays the
   fee, part payments and automatic matching) and Credit terms.
+  Getting paid starts with the row **Your bank account** (18 December
+  2026, the drawing "Invoice bank account fallback";
+  docs/spec/invoice-bank-account.md): "For customers to pay into when
+  nothing else is set up", or once set "GTBank ••6789 · Ada Stores
+  Limited" with "In use" at its end, or "Not in use" and "Your payments
+  connection takes invoices" under it. An owner's tap opens its sheet
+  (`openBankAccountSheet`, `chat/invoice_bank.dart`): Bank (the Send
+  money bank picker, `PayBankPage`), Account number (10 digits), the
+  bank's name in the accent under it where the payments connection can
+  ask it, else Account name ("As your bank shows it"; optional while a
+  check is possible), the note "Shown on your invoices (page, PDF and
+  chat)…", Save with passkey, and Take it off (red, asked first). Both
+  confirm with the passkey, or a code where the server takes one
+  (`withStepUp(auth:)`, `chat/step_up.dart`); the server's refusal is
+  said in the sheet. Anyone else sees the row, read only. A payment
+  counted from a wallet into it reads, on the invoice's page, "From
+  Tolu's Taskiem wallet" over "Into GTBank ••6789 · <when>".
 
 ## Discover and Find a business (11 December 2026)
 
@@ -2174,7 +2423,18 @@ Three server additions, built with the screens:
 As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.md §6.7). An invoice's, a linked bill's or an order's card still due carries its two ways to pay, stacked the card's whole width under its words: "Pay by transfer" (soft, the bank's icon) over "Pay from wallet" (filled), as the server's `ways_to_pay` says (`PayButtons`). No sheet of ways first. Staff whose payment goes for approval read "Ask to pay from wallet"; once sent, a line under the bill says "Sent to Tunde to approve". The card's pill reads live: To pay, Paying, Part paid, Paid; paid, its buttons go.
 
 - **By transfer** puts the account card into the conversation, never a sheet: in a person's chat under the invoice's or order's card, in a linked chat as the bill's own transfer card. Bank, number and name each with Copy; the exact amount; the countdown, amber in the last five minutes; I need longer where offered. Expired: the amount struck through, "This number has expired. Don't send to it." and Get a new number. Closed (paid from the wallet while it was open): the amount struck, the countdown gone, "Closed: paid from your wallet. Don't send to this number." Pay by transfer is off on the card above while a number is open; Pay from wallet stays.
+- **Into the business's own bank account** (`ways_to_pay` has `bank`, with `bank_account`; docs/spec/invoice-bank-account.md): Pay by transfer asks for no number. It puts the account under the invoice's card in the thread (`BankDetailsCard`, `chat/pay_transfer.dart`): "Pay by bank transfer · INV-0042", Send and the amount due, the bank, the number and the name each with Copy, "Put INV-0042 in the transfer's description, so Ada Stores knows it is for this invoice." and that they mark it paid once they see it (from the wallet, at once). Pay by transfer is then off; Pay from wallet stays: a bank transfer into that account, confirmed as any payment, its confirm (the payment's `pays.own_bank`) saying "To Ada Stores Limited" over "GTBank ••6789 · their bank account" and, under the details, "A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through."
 - **From the wallet**, a person confirms as any payment (`payFromWallet`). A business's bill opens the PIN sheet: "Pay ₦1,400 to Kola Supplies", "For bill INV-0008 · From your Taskiem wallet", then "✓ Taskiem wallet to Taskiem wallet · Free · Arrives at once" in the accent, or the bank's words with the fee in a soft box; Wallet now and After paying; the amber warning when a transfer number is open; the dots and the pad, the fingerprint key where the phone has it, "Use passkey" and Forgot PIN? (one under the other with large text). Over the PIN's limit, one button for the passkey. A changed route shows the sheet again, saying so first.
+
+## Who owes you (18 December 2026)
+
+As drawn with the founder (17 December 2026; docs/spec/app-finishing-touches.md, items 2 and 3, drawings 1 to 10). The phone app (`chat/owing.dart`) and the web chat (`ChatOwing.tsx`) draw the same.
+
+- **The customer picker** in Someone owes you and Send a customer their balance (a form field the server marks `picker: customer`): typing searches the customers, a row each with their face, name and "Owes ₦55,000 · 1 debt" (red when late, amber when due soon). A name that is no one's exactly says "No customer is called that. Did you mean" over the close ones, then "No, a new customer “…”" last (Someone owes you only). Picked, the customer sits in a soft box with Change. The form sends the customer's id; what was asked is shown by name. The buttons say what they do: Save debt, Send.
+- **Someone paid** is its own sheet: the customer with what they owe and how late, How much? with ₦, Cash or Transfer (Cash first; a transfer asks which account), then "It pays" (oldest first, Choose to pay one first): each invoice with its due date, how late in red, the amount and "Paid in full" or "₦5,000 of it" in the accent; money over what they owe in a note ("kept as credit for ispend, taken off their next invoice"); "Still owing after this" over the buttons; the button "Record ₦17,000". Recorded from the Taskiem chat, its card lands there.
+- **The Who owes you card** under "who owes me": "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
+- **A row tapped**: the customer's sheet: their face, "Owes ₦55,000", debts, how late, their number masked; What they owe, a row each (what for, the invoice, due, late); Record payment, Send a reminder (asked first), Merge with another customer (the owner).
+- **Payment recorded**: "Payment recorded", the amount, "From ispend · Transfer"; each invoice it paid ("Paid" in the accent, or "Part paid"); "Kept as credit"; "ispend owes nothing now."; Undo (asked first; undone, the figure struck and "Payment undone" in red) and Receipt (the invoice's receipt, to read or share: receipts go to the customer by themselves, so nothing is sent twice).
 
 ## Receipts
 

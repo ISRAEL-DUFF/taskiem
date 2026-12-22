@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approverLine, billHero, billsDue, billStatus, namesWords, payFromLine, roleWords, type Bill } from "./bills";
+import { approverLine, billHero, billsDue, billState, billStatus, namesWords, payFromLine, roleWords, type Bill } from "./bills";
 
 const bill: Bill = {
   id: "b1",
@@ -35,6 +35,12 @@ describe("bills", () => {
     expect(billHero(bill)).toEqual({ label: "To pay", kobo: 32500000, sub: "of ₦425,000 · ₦100,000 paid", paid: 10000000 / 42500000 });
     expect(billHero({ ...bill, status: "paid", paid_kobo: 42500000, due_kobo: 0 })).toEqual({ label: "Paid in full", kobo: 42500000, sub: "Nothing left to pay", paid: 1 });
     expect(billHero({ ...bill, status: "void" }).sub).toBe("Dangote Stores cancelled this invoice");
+    // All of it paid from Taskiem, not counted by the supplier yet: paid, waiting for them.
+    const sent = { ...bill, due_kobo: 0, uncounted_kobo: 32500000 };
+    expect(billState(sent)).toBe("sent");
+    expect(billStatus(billState(sent)).label).toBe("Paid, not confirmed");
+    expect(billHero(sent)).toEqual({ label: "Paid", kobo: 42500000, sub: "Waiting for Dangote Stores to confirm it", paid: 1 });
+    expect(billState({ ...bill, uncounted_kobo: 0 })).toBe(bill.status);
   });
 
   it("say what was sent and not yet counted, and when Pay is offered", async () => {

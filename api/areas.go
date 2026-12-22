@@ -39,6 +39,13 @@ var areaPaths = []struct {
 	{"/v1/customer-sales", areas.Orders}, // a customer's sales with no thread, as their thread's (sales.go)
 	{"/v1/customers", areas.Orders},      // the chat link customers start conversations from (customer_links.go)
 	{"/v1/order-drafts", areas.Orders},
+	{"/v1/orders", areas.Orders}, // the day of orders: the queue, batches, taking (order_queue.go, order_batch.go)
+	{"/v1/order-settings", areas.Orders},
+	{"/v1/order-items", areas.Orders},
+	{"/v1/order-places", areas.Orders},
+	{"/v1/order-notices", areas.Orders},
+	{"/v1/order-staff", areas.Orders},             // who works where (order_places.go)
+	{"/v1/storefront/part-refunds", areas.Orders}, // items taken off paid orders (order_made_daily.go)
 
 	{"/v1/storefront", areas.Storefront},
 	{"/v1/riders", areas.Storefront},

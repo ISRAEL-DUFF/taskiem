@@ -276,7 +276,7 @@ func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) [
 	}
 	var all []near
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)' LIMIT 2000`, j.tenant)
+		rows, err := tx.Query(ctx, `SELECT DISTINCT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)' AND merged_into IS NULL LIMIT 2000`, j.tenant)
 		if err != nil {
 			return err
 		}

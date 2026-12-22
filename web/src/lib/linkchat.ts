@@ -45,10 +45,10 @@ export interface CreditNoteCard {
   link?: string;
 }
 
-/** How a receipt was paid: "Transfer, Wema Bank", "Taskiem wallet". */
+/** How a receipt was paid: "Bank transfer, Wema Bank", "Taskiem wallet". */
 export function receiptMethod(r: Pick<ReceiptCard, "method" | "method_detail">): string {
   const word =
-    { transfer: "Transfer", wallet: "Taskiem wallet", card: "Card", cash: "Cash", credit: "Credit" }[r.method] ?? "Other";
+    { transfer: "Bank transfer", wallet: "Taskiem wallet", card: "Card", cash: "Cash", credit: "Credit" }[r.method] ?? "Other";
   return r.method_detail && r.method !== "wallet" ? `${word}, ${r.method_detail}` : word;
 }
 

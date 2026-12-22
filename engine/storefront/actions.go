@@ -413,10 +413,19 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		if !a.Options.Pickup && !a.Options.Delivery {
 			a.Options.Pickup = true
 		}
+		// Delivered to the business's areas, each with its fee, as an
+		// order is (shopping plan F6).
+		zones, err := CleanZones(a.Options.Zones)
+		if err != nil {
+			return Action{}, err
+		}
+		if !a.Options.Delivery {
+			zones = nil
+		}
 		// A hire takes its deposit once accepted, and the rest later.
 		a.Payment = "after_accept"
 		a.Options = ActionOptions{Connection: a.Options.Connection, DepositPercent: a.Options.DepositPercent, LateFeeKobo: a.Options.LateFeeKobo,
-			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote}
+			Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote, Zones: zones}
 	case "space":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
 			return Action{}, fmt.Errorf("%w: a deposit is 0 (none) to 100 (the full price) per cent of the price", ErrInvalid)
@@ -515,6 +524,17 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 	front, err := ensureFirstFront(ctx, tx, sf)
 	if err != nil {
 		return Action{}, err
+	}
+	if a.Kind == "order" {
+		// The places serving the shop's delivery areas keep up with them
+		// (busy day, phase 7).
+		was, err := Zones(ctx, tx, tenant)
+		if err != nil {
+			return Action{}, err
+		}
+		if err := followZonesTx(ctx, tx, tenant, was, a.Options.Zones); err != nil {
+			return Action{}, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO storefront_actions (storefront_id, kind, tenant_id, enabled, label, payment, options, id, front_id, slug, position, builtin)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $2, $10, true)
@@ -647,4 +667,53 @@ func publicActions(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]PublicAc
 		}
 	}
 	return out, nil
+}
+
+// followZonesTx keeps the delivery areas the business's places serve in
+// step with the shop's: an area renamed where it stands (the list as long
+// as before, the name at its place changed) is renamed for every place
+// serving it; an area no longer offered is taken off them.
+func followZonesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, was, now []Zone) error {
+	if len(was) == 0 {
+		return nil
+	}
+	renamed := map[string]string{}
+	if len(was) == len(now) {
+		for i := range was {
+			if was[i].Name != now[i].Name {
+				renamed[was[i].Name] = now[i].Name
+			}
+		}
+	}
+	keep := map[string]bool{}
+	for _, z := range now {
+		keep[z.Name] = true
+	}
+	if len(renamed) > 0 {
+		var from, to []string
+		for f, t := range renamed {
+			from, to = append(from, f), append(to, t)
+		}
+		// All at once, so two areas swapping names swap on the places too.
+		if _, err := tx.Exec(ctx, `UPDATE business_places SET zones = ARRAY(
+			  SELECT q.x FROM (SELECT COALESCE(m.to_name, u.z) AS x, min(u.o) AS o
+			                     FROM unnest(zones) WITH ORDINALITY u(z, o)
+			                     LEFT JOIN unnest($2::text[], $3::text[]) m(from_name, to_name) ON m.from_name = u.z
+			                    GROUP BY 1) q ORDER BY q.o)
+			WHERE tenant_id = $1 AND zones && $2::text[]`, tenant, from, to); err != nil {
+			return err
+		}
+	}
+	var gone []string
+	for _, z := range was {
+		if _, ok := renamed[z.Name]; !ok && !keep[z.Name] {
+			gone = append(gone, z.Name)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE business_places SET zones = ARRAY(SELECT z FROM unnest(zones) z WHERE NOT z = ANY ($2))
+		WHERE tenant_id = $1 AND zones && $2`, tenant, gone)
+	return err
 }

@@ -241,10 +241,11 @@ func (s *Server) keepHistoryAbout(ctx context.Context, tenant, user uuid.UUID, c
 	// (chat_money_week.go), a leak card (chat_leaks.go), a money-in or
 	// matched card (chat_money_in_card.go), whose amounts and times are digits,
 	// an account card (chat_account_card.go), its number sealed inside, and a
-	// page order card (chat_page_order.go), whose reference is.
+	// page order card (chat_page_order.go), whose reference is, and a Who
+	// owes you card (chat_debtors.go), its amounts.
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
 		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) &&
-		kind != "page_order" {
+		kind != "page_order" && kind != "order_day" && !debtCardKind(kind) {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -925,6 +926,13 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
+		if before == nil {
+			// Today's order card for one who began working the orders
+			// after it was written to the others (order_days.go).
+			if err := s.lateDayCardTx(r.Context(), tx, p); err != nil {
+				return err
+			}
+		}
 		sql := `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
 			voice_path IS NOT NULL, voice_seconds, heard, order_ref, order_step, approval_run, approval_step FROM chat_history
 			WHERE tenant_id = $1 AND user_id = $2 AND expires_at > now()`
@@ -985,6 +993,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if err := attachLeakState(r.Context(), tx, p, out.Messages); err != nil { // chat_leaks.go
+			return err
+		}
+		if err := attachOrderDayState(r.Context(), tx, p, out.Messages); err != nil { // order_days.go
 			return err
 		}
 		if err := s.attachPageOrderState(r.Context(), tx, p, out.Messages); err != nil { // chat_page_order.go
@@ -1061,6 +1072,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		return nil, err
 	}
 	if err := attachLeakState(ctx, tx, p, out); err != nil { // chat_leaks.go
+		return nil, err
+	}
+	if err := attachOrderDayState(ctx, tx, p, out); err != nil { // order_days.go
 		return nil, err
 	}
 	if err := s.attachPageOrderState(ctx, tx, p, out); err != nil { // chat_page_order.go

@@ -172,6 +172,10 @@ type Item struct {
 	// Stock is how many are left (whole sales its stock item covers), when
 	// a stock item counts it: read with the copy, never kept in it.
 	Stock *int64 `json:"stock,omitempty"`
+	// SoldOutToday: sold out for today alone (made daily or to order, at
+	// today's limit, or out for today): back the business's next day. Read
+	// with the counts, never kept on the published copy.
+	SoldOutToday bool `json:"-"`
 	// A service's length, customers at once and time kept free after.
 	DurationMinutes int `json:"duration_minutes,omitempty"`
 	Capacity        int `json:"capacity,omitempty"`
@@ -903,6 +907,11 @@ func SyncCatalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, items []Ite
 			ON CONFLICT (storefront_id, table_name, row_id) DO NOTHING`, s.ID, table, it.ID, tenant, i, raw); err != nil {
 			return err
 		}
+	}
+	// Each price kept with its time, for an order sent at a price shown
+	// before it changed (price_history.go).
+	if err := KeepPrices(ctx, tx, tenant, items); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE storefronts SET catalogue_synced_at = now(), catalogue_error = NULL WHERE tenant_id = $1`, tenant)
 	return err

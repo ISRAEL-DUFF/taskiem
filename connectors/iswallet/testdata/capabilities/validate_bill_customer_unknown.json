@@ -4,7 +4,7 @@
     "api_key": "isw_test_key"
   },
   "input": {
-    "biller_id": "dstv",
+    "biller_id": "BIL121",
     "customer": "7000000000"
   },
   "exchanges": [
@@ -13,11 +13,19 @@
       "request": {
         "method": "POST",
         "path": "/v1/bills/validate",
-        "body": { "biller_id": "dstv", "customer": "7000000000" }
+        "body": {
+          "biller_code": "BIL121",
+          "customer_ref": "7000000000"
+        }
       },
       "response": {
-        "status": 422,
-        "body": { "error": { "code": "INVALID_CUSTOMER", "message": "no such smartcard", "request_id": "req_1" } }
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "customer could not be validated",
+            "request_id": "req_1"
+          }
+        }
       }
     }
   ],

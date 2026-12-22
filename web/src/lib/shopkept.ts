@@ -5,6 +5,7 @@
 // data) leaves them for while the page is open.
 
 import { sizeWords, type BasketLine, type ShopItem, type ShopSize, type TheirShop } from "./personchat";
+import { formatPrice } from "./storefront";
 
 const SAVED = "taskiem-shop-saved";
 const RECENT = "taskiem-shop-recent";
@@ -116,10 +117,13 @@ export function shownItems(items: ShopItem[], filter: string, words: string, sav
  * The shop read again over a bag kept while the page was open: a line it no
  * longer sells, or has sold out, leaves the bag; none stays above how few
  * are left; each takes the shop's own name and price now. `changed` says
- * whether something left or was cut (a price alone is not said).
+ * whether something left or was cut; `repriced` names each line whose price
+ * moved, in words ("Zobo is now ₦900"), to be said (docs/spec/
+ * storefronts.md, "Prices at once").
  */
-export function keepTo(lines: BasketLine[], shop: Pick<TheirShop, "items">): { lines: BasketLine[]; changed: boolean } {
+export function keepTo(lines: BasketLine[], shop: Pick<TheirShop, "items">): { lines: BasketLine[]; changed: boolean; repriced: string[] } {
   let changed = false;
+  const repriced: string[] = [];
   const out: BasketLine[] = [];
   for (const l of lines) {
     const it = shop.items.find((i) => i.id === l.item_id || i.sizes?.some((z) => z.id === l.item_id));
@@ -133,7 +137,18 @@ export function keepTo(lines: BasketLine[], shop: Pick<TheirShop, "items">): { l
     const left = z ? z.few_left : it.few_left;
     const quantity = left && l.quantity > left ? left : l.quantity;
     if (quantity !== l.quantity) changed = true;
-    out.push({ item_id: l.item_id, name: z ? `${it.name} (${sizeWords(z.variant)})` : it.name, price_kobo: price, quantity });
+    const name = z ? `${it.name} (${sizeWords(z.variant)})` : it.name;
+    if (price !== l.price_kobo) repriced.push(`${name} is now ${formatPrice(price)}`);
+    out.push({ item_id: l.item_id, name, price_kobo: price, quantity });
   }
-  return { lines: out, changed };
+  return { lines: out, changed, repriced };
+}
+
+/** What a bag kept says once the shop is read again (keepTo): its prices
+ * that moved, and whether something left it or was cut; "" when nothing. */
+export function bagChangedWords(k: { changed: boolean; repriced: string[] }): string {
+  const said: string[] = [];
+  if (k.repriced.length > 0) said.push(`Prices changed: ${k.repriced.join(", ")}.`);
+  if (k.changed) said.push("Something in your bag is no longer for sale, or fewer are left.");
+  return said.join(" ");
 }

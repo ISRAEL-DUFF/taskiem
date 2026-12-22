@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -112,6 +112,11 @@ export function FormCard({
     JSON.stringify(actionRequest(kind, actionForm(saved)));
   const problem = actionProblem(kind, form);
   const id = `sf-form-${ref}`;
+  // Opened from a link to this form (the Deliveries page's "Open your order
+  // form"): brought into view once it is drawn.
+  useEffect(() => {
+    if (window.location.hash === `#${id}`) document.getElementById(id)?.closest("article")?.scrollIntoView({ block: "start" });
+  }, [id]);
   const canSetup = can("workflow.edit") && can("workflow.publish");
   const set = (patch: Partial<ActionForm>) => {
     setNotice("");
@@ -131,11 +136,9 @@ export function FormCard({
         setSaved(out);
         setForm(actionForm(out));
         setNoWorkflow(false);
-        setNotice(
-          published
-            ? "Saved; your page is updated."
-            : "Saved. It shows on your page once you publish it.",
-        );
+        const saved = published ? "Saved; your page is updated." : "Saved. It shows on your page once you publish it.";
+        // Paid online with no way to take the money yet: said with it.
+        setNotice(out.warning ? `${saved} ${out.warning}` : saved);
       } catch (e) {
         // A 409 is no workflow in prod, unless it says verification is needed
         // (payment when ordering) or the page is suspended.
@@ -291,6 +294,7 @@ export function FormCard({
             <PaymentOptions kind={kind} form={form} set={set} />
           )}
           {kind === "order" && <OrderOptions form={form} set={set} />}
+          {kind === "hire" && <OrderOptions form={form} set={set} hire />}
           {kind === "booking" && (
             <p className="hint sf-links">
               Bookings need your services table and booking hours, set under{" "}
@@ -403,14 +407,18 @@ function PaymentOptions({
 function OrderOptions({
   form,
   set,
+  hire = false,
 }: {
   form: ActionForm;
   set: (p: Partial<ActionForm>) => void;
+  /** A hire's: how the items get to the customer, with no paying at the
+   * door and no line above the button. */
+  hire?: boolean;
 }) {
   return (
     <>
       <fieldset className="sf-choices">
-        <legend>How customers get their order</legend>
+        <legend>{hire ? "How customers get what they hire" : "How customers get their order"}</legend>
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -455,7 +463,7 @@ function OrderOptions({
         </Field>
       )}
       {form.delivery && <DeliveryAreas form={form} set={set} />}
-      {form.delivery && (
+      {form.delivery && !hire && (
         <label className="sf-radio">
           <input
             type="checkbox"
@@ -466,12 +474,14 @@ function OrderOptions({
           number the rider gets for the order, or in cash
         </label>
       )}
+      {!hire && (
       <Field
         label="Line above the button"
         hint={`A warning customers read before they order, such as “Do not order if you are not ready to receive it in 2 to 4 days.” A form selling one product shows “Please order only when you are ready to receive it.” until you write your own; type - for none. ${form.notice.length}/160`}
       >
         <input value={form.notice} maxLength={160} onChange={(e) => set({ notice: e.target.value })} />
       </Field>
+      )}
     </>
   );
 }

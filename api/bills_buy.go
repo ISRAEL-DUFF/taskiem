@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/connectors/iswallet"
 	payconn "github.com/israel-duff/taskiem/connectors/payments"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
@@ -42,8 +43,13 @@ import (
 const (
 	buyBillTemplate = "buy-bill"
 	// billShape is the buy-bill workflow's version a business's is made
-	// from: one made from an older one is made again.
-	billShape = 1
+	// from: one made from an older one is made again. 2: iswallet's real
+	// bills API (a meter's side is its plan, no meter_type; a biller that
+	// checks no customer is not asked; a biller's code up to 60).
+	billShape = 2
+	// billMinKobo is the least bought by amount when the biller says no
+	// least (iswallet's billers say none): ₦100.
+	billMinKobo = 10_000
 )
 
 // billCategories are what is bought.
@@ -75,8 +81,17 @@ type paymentBill struct {
 	Product       *string `json:"product"`
 	MeterType     *string `json:"meter_type"`
 	NetworkGuess  *string `json:"network_guess"`
-	Units         *string `json:"units"`
-	HasToken      bool    `json:"has_token"`
+	// Units are what a token buys, on rails that say them (iswallet does
+	// not): nil otherwise.
+	Units    *string `json:"units"`
+	HasToken bool    `json:"has_token"`
+	// FeeOnTop: the provider takes its fee on top of the amount
+	// (electricity and TV), said before it is confirmed; the payment's
+	// fee_quote_kobo is it when known.
+	FeeOnTop bool `json:"fee_on_top"`
+	// RequiresValidation: the biller checks the customer before it is
+	// paid; false for one that checks none.
+	RequiresValidation bool `json:"requires_validation"`
 	// Customer is the phone, meter or smartcard, masked (as the payment's
 	// account); CustomerName the name the biller found on it.
 	Customer     string  `json:"customer"`
@@ -90,7 +105,9 @@ type paymentBill struct {
 // billCol is a payment's bill, as paymentCols reads it (no sealed field).
 const billCol = `(SELECT jsonb_build_object('category', b.category, 'biller_id', b.biller_id, 'biller', b.biller_name, 'customer_field', b.customer_field,
 	'product_code', b.product_code, 'product', b.product_name, 'meter_type', b.meter_type, 'network_guess', b.network_guess, 'units', b.units,
-	'has_token', b.token_sealed IS NOT NULL) FROM payment_bills b WHERE b.payment_id = payments.id)`
+	'has_token', b.token_sealed IS NOT NULL, 'fee_on_top', b.category IN ('electricity', 'tv') AND payments.fee_quote_kobo IS NOT NULL,
+	'requires_validation', b.requires_validation)
+	FROM payment_bills b WHERE b.payment_id = payments.id)`
 
 // billRail is the payments account bills are bought from: the first that
 // sells them (pay_bill) and checks customers, in the order names are
@@ -120,26 +137,76 @@ func (s *Server) billCall(ctx context.Context, tenant uuid.UUID, rl invoicing.Ra
 	out, err := s.accountRails().Call(ctx, tenant, rl, capability, in, effects.KeyInput{})
 	if err != nil {
 		s.Logger.Warn("bills: asking the payments account", "tenant", tenant, "capability", capability, "err", err)
+		switch iswallet.ErrorCode(err) {
+		case "BILLER_INACTIVE":
+			// Withdrawn by the provider: final, nothing taken.
+			return nil, refusePay(http.StatusConflict, "biller_inactive", "That biller is unavailable right now. Choose another, or try again later.")
+		case "PLAN_REQUIRED":
+			return nil, errPlanRequired
+		}
 		return nil, refusePay(http.StatusBadGateway, "provider_unavailable", railTitle(rl)+" did not answer just now: try again in a moment.")
 	}
 	return out, nil
 }
 
-// biller is one biller, as list_billers answers it.
+// errPlanRequired: the biller sells more than one plan and none was said.
+var errPlanRequired = refusePay(http.StatusConflict, "which_product", "Which plan?")
+
+// isPlanRequired is whether err is errPlanRequired.
+func isPlanRequired(err error) bool {
+	var pr payRefused
+	return errors.As(err, &pr) && pr.code == "which_product" && pr.options == nil
+}
+
+// biller is one biller, as list_billers answers it, with what the server
+// adds: what the number is by the category when the rail does not say,
+// whether it is bought by plan, the least bought by amount, and whether
+// the provider's fee comes on top.
 type biller struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	ShortName     string   `json:"short_name"`
-	Category      string   `json:"category"`
-	CustomerField string   `json:"customer_field"`
-	MeterTypes    []string `json:"meter_types"`
-	MinKobo       int64    `json:"min_amount_kobo"`
-	MaxKobo       int64    `json:"max_amount_kobo"`
-	FixedPrice    bool     `json:"fixed_price"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ShortName     string `json:"short_name"`
+	Category      string `json:"category"`
+	CustomerField string `json:"customer_field"`
+	// CustomerRefLabel is what the biller calls the number ("Meter
+	// number", "IUC number"), to label it with, when it says.
+	CustomerRefLabel string `json:"customer_ref_label,omitempty"`
+	// RequiresValidation is false for a biller that checks no customer
+	// (nil: it does).
+	RequiresValidation *bool `json:"requires_validation,omitempty"`
+	// MeterTypes: a meter's sides when the rail says them; nil asks.
+	MeterTypes []string `json:"meter_types"`
+	MinKobo    int64    `json:"min_amount_kobo"`
+	MaxKobo    int64    `json:"max_amount_kobo"`
+	FixedPrice bool     `json:"fixed_price"`
+	// FeeKobo is the provider's fee on top of the amount, when the rail
+	// says it; FeeOnTop that one is taken (electricity and TV), known or
+	// not.
+	FeeKobo  *int64 `json:"fee_kobo,omitempty"`
+	FeeOnTop bool   `json:"fee_on_top"`
 	// Prefixes are an airtime or data biller's network's phone prefixes
 	// ("0803"), filled by the server from its own table, never the
 	// provider's: the app picks a number's network by them.
 	Prefixes []string `json:"prefixes,omitempty"`
+}
+
+// billerWords are what a biller's name may end with that people do not
+// say: "MTN Airtime", "Glo Data Bundle", "Airtel VTU" are MTN, Glo, Airtel.
+var billerWords = []string{" data bundles", " data bundle", " bundles", " bundle", " airtime", " vtu", " data", " top-up", " topup"}
+
+// shortBiller is a biller's name as people say it, when the rail gives
+// none: the name without the category's words.
+func shortBiller(name string) string {
+	n := strings.TrimSpace(name)
+	for changed := true; changed; {
+		changed = false
+		for _, w := range billerWords {
+			if len(n) > len(w) && strings.HasSuffix(strings.ToLower(n), w) {
+				n, changed = strings.TrimSpace(n[:len(n)-len(w)]), true
+			}
+		}
+	}
+	return n
 }
 
 // short is the biller as people call it.
@@ -150,12 +217,81 @@ func (b biller) short() string {
 	return b.Name
 }
 
-// billProduct is a data plan or a bouquet.
+// billProduct is a data plan, a bouquet, or a meter's prepaid or postpaid
+// plan (bought at any amount: AmountKobo 0).
 type billProduct struct {
 	Code         string `json:"code"`
 	Name         string `json:"name"`
 	AmountKobo   int64  `json:"amount_kobo"`
 	ValidityDays int    `json:"validity_days,omitempty"`
+	FeeKobo      *int64 `json:"fee_kobo,omitempty"`
+	// MeterType is an electricity plan's side, as its name says it.
+	MeterType string `json:"meter_type,omitempty"`
+}
+
+// checks is whether the biller checks a customer before it is paid.
+func (b biller) checks() bool { return b.RequiresValidation == nil || *b.RequiresValidation }
+
+// billCustomerField is what a category's number is.
+var billCustomerField = map[string]string{"airtime": "phone", "data": "phone", "electricity": "meter_number", "tv": "smartcard_number"}
+
+// meterSide is an electricity plan's side, as its name or code says it.
+func meterSide(p billProduct) string {
+	w := strings.ToLower(p.Name + " " + p.Code)
+	switch {
+	case strings.Contains(w, "postpaid") || strings.Contains(w, "post-paid") || strings.Contains(w, "post paid"):
+		return "postpaid"
+	case strings.Contains(w, "prepaid") || strings.Contains(w, "pre-paid") || strings.Contains(w, "pre paid"):
+		return "prepaid"
+	}
+	return ""
+}
+
+// meterPlan is an electricity biller's plan for a purchase: by its code,
+// else the only one, else the side said (prepaid or postpaid). ok false
+// asks which; none when the biller has no plans (iswallet fills it).
+func meterPlan(list []billProduct, code, side string) (*billProduct, bool) {
+	if code != "" {
+		for _, p := range list {
+			if p.Code == code {
+				return &p, true
+			}
+		}
+		return nil, false
+	}
+	switch len(list) {
+	case 0:
+		return nil, true
+	case 1:
+		// The only plan, unless it plainly says the other side.
+		if side != "" && list[0].MeterType != "" && list[0].MeterType != side {
+			return nil, false
+		}
+		return &list[0], true
+	}
+	if side == "" {
+		return nil, false
+	}
+	var fit []billProduct
+	for _, p := range list {
+		if p.MeterType == side {
+			fit = append(fit, p)
+		}
+	}
+	if len(fit) == 1 {
+		return &fit[0], true
+	}
+	return nil, false
+}
+
+// askMeterPlan asks which of an electricity biller's plans; a company
+// whose one plan is the other side than the one said refuses it rather
+// than sell that side.
+func askMeterPlan(b biller, products []billProduct, side string) error {
+	if len(products) == 1 && side != "" && products[0].MeterType != "" && products[0].MeterType != side {
+		return refusePay(http.StatusConflict, "meter_side", fmt.Sprintf("%s sells %s meters only here: check the meter's side, or choose another company.", b.short(), products[0].MeterType))
+	}
+	return billChoices("which_product", "Is it a prepaid or postpaid "+b.short()+" meter?", products)
 }
 
 // decodeInto reads a capability's answer into v.
@@ -178,6 +314,26 @@ func (s *Server) billBillers(ctx context.Context, tenant uuid.UUID, rl invoicing
 	}
 	list = slices.DeleteFunc(list, func(b biller) bool { return !b.sells() })
 	for i := range list {
+		b := &list[i]
+		if b.Category == "" {
+			b.Category = category
+		}
+		if b.CustomerField == "" {
+			b.CustomerField = billCustomerField[category]
+		}
+		// Data and TV are bought by plan, at its price; airtime and
+		// electricity by amount, from ₦100 unless the biller says more.
+		b.FixedPrice = b.FixedPrice || category == "data" || category == "tv"
+		if !b.FixedPrice && b.MinKobo < billMinKobo {
+			b.MinKobo = billMinKobo
+		}
+		// A fee on top only once the provider says it: iswallet charges
+		// none today (21 December 2026), so none is spoken of until it
+		// gives one.
+		b.FeeOnTop = (category == "electricity" || category == "tv") && b.FeeKobo != nil
+		if b.ShortName == "" {
+			b.ShortName = shortBiller(b.Name)
+		}
 		list[i].Prefixes = nil
 		if category == "airtime" || category == "data" {
 			list[i].Prefixes = saved.NetworkPrefixes(list[i].short())
@@ -189,12 +345,12 @@ func (s *Server) billBillers(ctx context.Context, tenant uuid.UUID, rl invoicing
 	return list, nil
 }
 
-// sells is whether something can be bought from b: a biller with neither
-// a minimum nor a maximum that sells no fixed-price plan has no amount to
-// offer (an answer read wrong, docs/integrations/iswallet.md, Bills), so
-// it is not offered at all.
+// sells is whether something can be bought from b: one without an id or
+// a name (an answer read wrong, docs/integrations/iswallet.md, Bills) is
+// not offered at all. iswallet's billers say no least or most amount:
+// Taskiem's own least applies (billMinKobo), and no most.
 func (b biller) sells() bool {
-	return b.ID != "" && b.Name != "" && (b.FixedPrice || b.MinKobo > 0 || b.MaxKobo > 0)
+	return b.ID != "" && b.Name != ""
 }
 
 func (s *Server) billProducts(ctx context.Context, tenant uuid.UUID, rl invoicing.Rail, id string) ([]billProduct, error) {
@@ -205,6 +361,9 @@ func (s *Server) billProducts(ctx context.Context, tenant uuid.UUID, rl invoicin
 	var list []billProduct
 	if err := decodeInto(out["products"], &list); err != nil {
 		return nil, err
+	}
+	for i := range list {
+		list[i].MeterType = meterSide(list[i])
 	}
 	return list, nil
 }
@@ -274,49 +433,84 @@ type billCheck struct {
 	CurrentProduct string `json:"current_product,omitempty"`
 	MinKobo        int64  `json:"min_amount_kobo,omitempty"`
 	OutstandingKob int64  `json:"outstanding_kobo,omitempty"`
-	MeterType      string `json:"meter_type,omitempty"`
+	// MeterType and ProductCode: a meter's side and the plan it was
+	// checked with.
+	MeterType   string `json:"meter_type,omitempty"`
+	ProductCode string `json:"product_code,omitempty"`
 }
 
-// checkBillCustomer asks the biller about a customer; for a meter whose
-// type was not said, prepaid first, then postpaid.
-func (s *Server) checkBillCustomer(ctx context.Context, tenant uuid.UUID, rl invoicing.Rail, b biller, customer, meterType, product string) (billCheck, error) {
-	types := []string{meterType}
-	if b.Category == "electricity" && meterType == "" {
-		types = []string{"prepaid", "postpaid"}
-		if len(b.MeterTypes) > 0 {
-			types = b.MeterTypes
-		}
+// checkBillCustomer asks the biller about a customer, with the plan
+// (product) when one is chosen; a biller that checks no customer is not
+// asked. A TV or data biller that wants a plan for a check (iswallet's
+// PLAN_REQUIRED) is asked with its first: any of its plans names the same
+// customer. A meter is never checked on a side not chosen.
+func (s *Server) checkBillCustomer(ctx context.Context, tenant uuid.UUID, rl invoicing.Rail, b biller, customer, product string) (billCheck, error) {
+	if !b.checks() {
+		return billCheck{Valid: true, ProductCode: product}, nil
 	}
-	var c billCheck
-	for _, mt := range types {
+	ask := func(code string) (billCheck, error) {
 		in := map[string]any{"biller_id": b.ID, "customer": customer}
-		if mt != "" {
-			in["meter_type"] = mt
-		}
-		if product != "" {
-			in["product_code"] = product
+		if code != "" {
+			in["product_code"] = code
 		}
 		out, err := s.billCall(ctx, tenant, rl, "validate_bill_customer", in)
 		if err != nil {
-			return c, err
+			return billCheck{}, err
 		}
-		c = billCheck{}
+		var c billCheck
 		if err := decodeInto(out, &c); err != nil {
 			return c, err
 		}
-		if c.Valid {
-			c.MeterType = mt
-			return c, nil
+		c.ProductCode = code
+		return c, nil
+	}
+	c, err := ask(product)
+	if isPlanRequired(err) && product == "" && b.Category != "electricity" {
+		products, perr := s.billProducts(ctx, tenant, rl, b.ID)
+		if perr != nil {
+			return c, perr
+		}
+		if len(products) == 0 {
+			return c, err
+		}
+		c, err = ask(products[0].Code)
+		c.ProductCode = ""
+	}
+	return c, err
+}
+
+// findBiller is the biller of an id, in the category said, else in each.
+func (s *Server) findBiller(ctx context.Context, tenant uuid.UUID, rl invoicing.Rail, id, category string) (biller, bool, error) {
+	cats := billCategories
+	if slices.Contains(billCategories, category) {
+		cats = []string{category}
+	}
+	for _, cat := range []string{"electricity", "tv", "data", "airtime"} {
+		if !slices.Contains(cats, cat) {
+			continue
+		}
+		list, err := s.billBillers(ctx, tenant, rl, cat)
+		if err != nil {
+			return biller{}, false, err
+		}
+		for _, x := range list {
+			if x.ID == id {
+				return x, true, nil
+			}
 		}
 	}
-	return c, nil
+	return biller{}, false, nil
 }
 
 // validateBillCustomer is POST /v1/bills/validate: the name (and a meter's
 // address) the biller has on a phone, meter or smartcard, before buying.
+// A meter is checked on the side said (meter_type) or the plan chosen
+// (product_code); an electricity company with more than one plan and
+// neither said answers which_product with its plans.
 func (s *Server) validateBillCustomer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		BillerID    string `json:"biller_id"`
+		Category    string `json:"category"`
 		Customer    string `json:"customer"`
 		MeterType   string `json:"meter_type"`
 		ProductCode string `json:"product_code"`
@@ -339,26 +533,42 @@ func (s *Server) validateBillCustomer(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusBadRequest, "customer", "Say the biller and the phone, meter or smartcard number."))
 		return
 	}
-	// The biller's category says whether a meter's type is tried.
-	b := biller{ID: in.BillerID}
-	if in.MeterType == "" {
-		for _, cat := range []string{"electricity"} {
-			list, err := s.billBillers(r.Context(), p.TenantID, *rl, cat)
-			if err != nil {
-				s.payFail(w, r, err)
-				return
-			}
-			for _, x := range list {
-				if x.ID == in.BillerID {
-					b = x
-				}
-			}
-		}
-	}
-	c, err := s.checkBillCustomer(r.Context(), p.TenantID, *rl, b, number, in.MeterType, in.ProductCode)
+	b, found, err := s.findBiller(r.Context(), p.TenantID, *rl, in.BillerID, in.Category)
 	if err != nil {
 		s.payFail(w, r, err)
 		return
+	}
+	if !found {
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "which_biller", "That biller is not sold here just now."))
+		return
+	}
+	code, side := in.ProductCode, in.MeterType
+	if b.Category == "electricity" {
+		products, err := s.billProducts(r.Context(), p.TenantID, *rl, b.ID)
+		if err != nil {
+			s.payFail(w, r, err)
+			return
+		}
+		plan, ok := meterPlan(products, in.ProductCode, in.MeterType)
+		if !ok {
+			s.payFail(w, r, askMeterPlan(b, products, in.MeterType))
+			return
+		}
+		code = ""
+		if plan != nil {
+			code = plan.Code
+			if plan.MeterType != "" {
+				side = plan.MeterType
+			}
+		}
+	}
+	c, err := s.checkBillCustomer(r.Context(), p.TenantID, *rl, b, number, code)
+	if err != nil {
+		s.payFail(w, r, err)
+		return
+	}
+	if b.Category == "electricity" {
+		c.MeterType = side
 	}
 	writeJSON(w, http.StatusOK, c)
 }
@@ -692,7 +902,29 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 	}
 	var product *billProduct
 	amount := in.AmountKobo
-	if b.FixedPrice || in.ProductCode != "" || in.ProductWords != "" {
+	meterType := in.MeterType
+	switch {
+	case b.Category == "electricity":
+		// A meter's prepaid or postpaid side is a plan: the one chosen,
+		// the only one, or the side said; asked otherwise.
+		products, err := s.billProducts(ctx, tenant, *rl, b.ID)
+		if err != nil {
+			return payment{}, err
+		}
+		pr, ok := meterPlan(products, in.ProductCode, in.MeterType)
+		if !ok {
+			return payment{}, askMeterPlan(b, products, in.MeterType)
+		}
+		if pr != nil {
+			product = pr
+			if pr.MeterType != "" {
+				meterType = pr.MeterType
+			}
+			if pr.AmountKobo > 0 {
+				amount = pr.AmountKobo
+			}
+		}
+	case b.FixedPrice || in.ProductCode != "" || in.ProductWords != "":
 		products, err := s.billProducts(ctx, tenant, *rl, b.ID)
 		if err != nil {
 			return payment{}, err
@@ -705,31 +937,64 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 			}
 			return payment{}, billChoices("which_product", "Which "+b.short()+" "+what+"?", products)
 		}
-		product, amount = &pr, pr.AmountKobo
+		product = &pr
+		if pr.AmountKobo > 0 {
+			amount = pr.AmountKobo
+		}
 	}
+	byAmount := product == nil || product.AmountKobo <= 0
 	switch {
 	case amount <= 0:
 		return payment{}, refusePay(http.StatusBadRequest, "amount", "How much "+billWhatShort(in.Category)+"?")
-	case product == nil && (b.MinKobo > 0 && amount < b.MinKobo || b.MaxKobo > 0 && amount > b.MaxKobo):
-		return payment{}, refusePay(http.StatusBadRequest, "amount_range", fmt.Sprintf("%s sells %s to %s at a time.", b.short(), invoicing.Naira(b.MinKobo), invoicing.Naira(b.MaxKobo)))
+	case amount%100 != 0:
+		// Billers sell whole naira only (iswallet's FRACTIONAL_AMOUNT):
+		// refused here, before anything is sent.
+		return payment{}, refusePay(http.StatusBadRequest, "whole_naira", fmt.Sprintf("Bills are bought in whole naira: %s or %s.",
+			invoicing.Naira(amount/100*100), invoicing.Naira((amount/100+1)*100)))
+	case byAmount && b.MinKobo > 0 && amount < b.MinKobo:
+		return payment{}, refusePay(http.StatusBadRequest, "amount_range", fmt.Sprintf("%s sells from %s.", b.short(), invoicing.Naira(b.MinKobo)))
+	case byAmount && b.MaxKobo > 0 && amount > b.MaxKobo:
+		return payment{}, refusePay(http.StatusBadRequest, "amount_range", fmt.Sprintf("%s sells up to %s at a time.", b.short(), invoicing.Naira(b.MaxKobo)))
 	}
 	code := ""
 	if product != nil {
 		code = product.Code
 	}
-	check, err := s.checkBillCustomer(ctx, tenant, *rl, b, who.number, in.MeterType, code)
+	check, err := s.checkBillCustomer(ctx, tenant, *rl, b, who.number, code)
+	if isPlanRequired(err) && b.Category == "electricity" {
+		products, perr := s.billProducts(ctx, tenant, *rl, b.ID)
+		if perr != nil {
+			return payment{}, perr
+		}
+		return payment{}, askMeterPlan(b, products, "")
+	}
 	if err != nil {
 		return payment{}, err
 	}
 	if !check.Valid {
-		thing := map[string]string{"phone": "number", "meter_number": "meter", "smartcard_number": "smartcard"}[b.CustomerField]
-		return payment{}, refusePay(http.StatusBadRequest, "invalid_customer", fmt.Sprintf("%s does not know %s %s: check the number.", b.short(), thing, saved.Masked(who.number)))
+		thing := map[string]string{"phone": "number", "meter_number": "meter number", "smartcard_number": "smartcard number"}[b.CustomerField]
+		return payment{}, refusePay(http.StatusBadRequest, "invalid_customer", fmt.Sprintf("We couldn't find that %s with %s: check it and try again.", thing, b.short()))
+	}
+	// The provider's fee, when it is known: on top of the amount.
+	var fee *int64
+	switch {
+	case product != nil && product.FeeKobo != nil:
+		fee = product.FeeKobo
+	case b.FeeKobo != nil:
+		fee = b.FeeKobo
 	}
 	var balance *int64
 	if n, ok := s.payBalance(ctx, tenant, *rl); ok {
 		balance = &n
-		if amount > n {
-			return payment{}, refusePay(http.StatusConflict, "short", shortWords(n, amount, nil))
+		// Refused only when clearly short: a fee not yet known may be
+		// taken on top, which the provider refuses itself if it is short
+		// (INSUFFICIENT_FUNDS, nothing taken).
+		need := amount
+		if fee != nil {
+			need += *fee
+		}
+		if need > n {
+			return payment{}, refusePay(http.StatusConflict, "short", shortWords(n, need, nil))
 		}
 	}
 	where, err := s.diaryWhere(ctx, tenant, person, in.Where)
@@ -762,26 +1027,26 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 		}
 		id := uuid.Must(uuid.NewV7())
 		if _, err := tx.Exec(ctx, `INSERT INTO payments (id, tenant_id, kind, saved_id, personal, payee_title, bank_name, bank_code, account_sealed, last4, account_name,
-			amount_kobo, purpose, note, started_from, prepared_by, provider_channel, tell_payee, diary_where, smart_id, smart_name, smart_label)
-			VALUES ($1, $2, 'bill', $3, false, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, false, $16, $17, $18, $19)`,
+			amount_kobo, purpose, note, started_from, prepared_by, provider_channel, tell_payee, diary_where, smart_id, smart_name, smart_label, fee_quote_kobo)
+			VALUES ($1, $2, 'bill', $3, false, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, false, $16, $17, $18, $19, $20)`,
 			id, tenant, who.saved, clipRunes(title, 120), clipRunes(b.short(), 120), b.ID, sealed, saved.Last4(who.number), name,
 			amount, billPurpose[in.Category], strings.TrimSpace(in.Note), from, by, rl.Channel(), where,
-			billPayeeSmart(who).smartID(), billPayeeSmart(who).smartName(), billPayeeSmart(who).smartLabel()); err != nil {
+			billPayeeSmart(who).smartID(), billPayeeSmart(who).smartName(), billPayeeSmart(who).smartLabel(), fee); err != nil {
 			return err
 		}
 		var pcode, pname, mtype, nguess *string
 		if product != nil {
 			pcode, pname = &product.Code, &product.Name
 		}
-		if check.MeterType != "" {
-			mtype = &check.MeterType
+		if in.Category == "electricity" && meterType != "" {
+			mtype = &meterType
 		}
 		if guess != "" {
 			nguess = &guess
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO payment_bills (payment_id, tenant_id, category, biller_id, biller_name, customer_field, product_code, product_name,
-			meter_type, network_guess, address_sealed) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			id, tenant, in.Category, b.ID, clipRunes(b.Name, 120), b.CustomerField, pcode, pname, mtype, nguess, address); err != nil {
+			meter_type, network_guess, address_sealed, requires_validation) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			id, tenant, in.Category, b.ID, clipRunes(b.Name, 120), billCustomerField[in.Category], pcode, pname, mtype, nguess, address, b.checks()); err != nil {
 			return err
 		}
 		if x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1`, id)); err != nil {
@@ -841,7 +1106,7 @@ func (s *Server) billBalanceCovers(ctx context.Context, tenant uuid.UUID, x paym
 func billRunInput(x payment, number, needs string) map[string]any {
 	b := x.Bill
 	return map[string]any{"payment_id": x.ID.String(), "what": clipRunes(billWhat(x), 200), "payee": x.Payee, "category": b.Category, "biller_id": x.bankCode,
-		"customer": number, "amount_kobo": x.AmountKobo, "product_code": deref(b.ProductCode), "meter_type": deref(b.MeterType),
+		"customer": number, "amount_kobo": x.AmountKobo, "product_code": deref(b.ProductCode), "requires_validation": b.RequiresValidation,
 		"needs_ok": needs != "", "needs": needs, "account": x.Account}
 }
 

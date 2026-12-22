@@ -102,7 +102,7 @@ func (s *Server) salesRoutes(r chi.Router) {
 	r.With(read).Get("/link-chats/{link}/sales/{sale}/pdf", s.linkSalePDF)
 	r.With(read).Get("/link-chats/{link}/sales/{sale}/order/pdf", s.linkSaleOrderPDF)
 	r.With(read).Get("/link-chats/{link}/sales/{sale}/invoices/{invoice}/pdf", s.linkSaleInvoicePDF)
-	r.With(s.need(PermInvoiceManage), orders, s.tenantWide).Post("/storefront/orders/{reference}/invoice", s.invoiceOrder)
+	r.With(s.need(PermInvoiceManage), orders, s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/invoice", s.invoiceOrder)
 }
 
 // personSaleRoutes are the person's (customerDoorRoutes).
@@ -1019,6 +1019,10 @@ func orderInvoiceLines(o storefront.Order) []invoicing.Line {
 		}
 		if len(ch) > 0 {
 			desc += " (" + strings.Join(ch, ", ") + ")"
+		}
+		// The buyer's note goes on the invoice's line too (shopping plan P7).
+		if b.Note != "" {
+			desc += " (note: " + b.Note + ")"
 		}
 		desc = clipRunes(desc, 200)
 		q := int64(b.Quantity)

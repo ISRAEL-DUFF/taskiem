@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import { areaOn } from "../lib/areas";
+import { itemPage } from "../lib/madeDaily";
 import { useState } from "react";
 import {
   del,
@@ -262,7 +265,7 @@ export function ProductForm({
   const [name, setName] = useState(item.name);
   // Its price on a price list, and who the list is shared with (the
   // DeskSeller board): for those who keep the storefront's prices.
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   // A product sold in sizes and colours is listed once: its trade price is
   // each size's (unless one has its own), its lowest price too.
   const trade = can("storefront.manage");
@@ -331,8 +334,14 @@ export function ProductForm({
     if (shown !== item.available) change.available = shown;
     if (category.trim() !== (item.category ?? ""))
       change.category = category.trim();
+    let shopNote = "";
     if (Object.keys(change).length) {
-      await patch(`/v1/stock/items/${encodeURIComponent(item.id)}`, change);
+      const r = await patch<{ shop_note?: string }>(
+        `/v1/stock/items/${encodeURIComponent(item.id)}`,
+        change,
+      );
+      // A price saved that the shop does not show yet: said so.
+      shopNote = r?.shop_note ?? "";
       said.push("Saved");
     }
     if (
@@ -376,6 +385,7 @@ export function ProductForm({
       });
       said.push("Counted");
     }
+    if (shopNote) return shopNote;
     return said.length ? `${name.trim() || item.name}: saved` : null;
   };
   if (sizesOpen)
@@ -532,6 +542,19 @@ export function ProductForm({
         canEdit={canEdit}
         onOpen={() => setSizesOpen(true)}
       />
+      {can("storefront.manage|order.handle") && areaOn(me?.areas, "orders") && (
+        <div className="tk-form-row">
+          <span>
+            <span className="tk-form-row-title">How it is sold</span>
+            <span className="tk-form-row-sub">
+              Counted, made daily or made to order; out for today
+            </span>
+          </span>
+          <Link className="tk-btn soft" to={itemPage(item.id, item.name)}>
+            Open<span className="sr-only"> how {item.name} is sold</span>
+          </Link>
+        </div>
+      )}
       <Switch
         label="Show on your storefront"
         hint="And on price lists you share"

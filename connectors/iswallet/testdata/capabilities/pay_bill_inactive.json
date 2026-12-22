@@ -1,0 +1,43 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL119",
+    "customer": "45012345678",
+    "amount_kobo": 1000000,
+    "product_code": "UB157",
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_inactive",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "X-Request-ID": "req_inactive"
+        },
+        "body": {
+          "error": {
+            "code": "BILLER_INACTIVE",
+            "message": "biller BIL119 is not active",
+            "request_id": "req_inactive"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "req_inactive",
+    "status": "failed",
+    "reason": "The biller is unavailable right now. Nothing was taken."
+  }
+}

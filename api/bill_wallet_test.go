@@ -168,6 +168,12 @@ func TestBillPaidWalletToWallet(t *testing.T) {
 		t.Fatalf("set up before wallet to wallet: %v", pn)
 	}
 	admin(`UPDATE bill_pay_settings SET shape = 2 WHERE tenant_id = $1`, buyerID)
+	// The supplier's wallet not matched to a bank's code (its bank's name
+	// not in the list) and so never kept as theirs: what is paid into it
+	// is put on their books all the same (01512; it was dropped, both
+	// sides left "to pay").
+	admin(`DELETE FROM wallet_accounts WHERE tenant_id = $1`, sellerID)
+	admin(`UPDATE receive_money SET bank_name = 'Nowhere Wallet Bank', bank_code = NULL WHERE tenant_id = $1`, sellerID)
 
 	// The sheet showed the bank: refused, shown again, nothing paid.
 	b := billOf(x)

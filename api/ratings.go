@@ -578,6 +578,12 @@ func (s *Server) askRating(ctx context.Context, tenant, order uuid.UUID) error {
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
+		// Rated already, from the order's own card (Rate your order,
+		// order_card.go): not asked again.
+		var rated bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_ratings WHERE tenant_id = $1 AND order_id = $2)`, tenant, order).Scan(&rated); err != nil || rated {
+			return err
+		}
 		o, err := rateOrderTx(ctx, tx, tenant, "id", order)
 		if err != nil || o.person == nil {
 			return err

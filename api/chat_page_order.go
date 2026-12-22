@@ -82,7 +82,17 @@ type pageOrderRider struct {
 // orderHandlers are the business's active members who work the orders
 // (storefront.manage or order.handle).
 func orderHandlers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
-	perms := []string{access.StorefrontManage, access.OrderHandle}
+	return holdersOf(ctx, tx, tenant, access.StorefrontManage, access.OrderHandle)
+}
+
+// storefrontManagers are the business's active members who run the
+// storefront: they work every place (phase 7).
+func storefrontManagers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
+	return holdersOf(ctx, tx, tenant, access.StorefrontManage)
+}
+
+// holdersOf are the business's active members holding any of perms.
+func holdersOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, perms ...string) ([]uuid.UUID, error) {
 	var held []string
 	for _, x := range perms {
 		held = append(held, access.Holding(x)...)
@@ -102,8 +112,13 @@ func orderHandlers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUI
 // whose run started gets its card in the Taskiem chat of each person who
 // works the orders, once (page_order_cards), when the business has chat
 // tools on.
+//
+// A busy day of orders (phase 4): no order has a card of its own in the
+// Taskiem chat any more: the chat's pinned bar and the day's card say how
+// many there are, and the Orders tab works them. Cards already written
+// still show; PageOrderCards (tests of the cards) writes them again.
 func (s *Server) pageOrderStarted(ctx context.Context, tenant uuid.UUID, ord storefront.Order) {
-	if !pageOrderKinds[ord.Kind] || s.Store == nil {
+	if !s.PageOrderCards || !pageOrderKinds[ord.Kind] || s.Store == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -154,7 +169,7 @@ func (s *Server) pageOrderStarted(ctx context.Context, tenant uuid.UUID, ord sto
 func pageOrderItems(lines []storefront.Line) string {
 	parts := make([]string, 0, len(lines))
 	for _, l := range lines {
-		name := l.LineName()
+		name := l.LineWords()
 		if l.Unit != "" {
 			unit := l.Unit
 			if l.Quantity != 1 {

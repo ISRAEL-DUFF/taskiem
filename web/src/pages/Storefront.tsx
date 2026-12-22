@@ -1466,7 +1466,7 @@ export function StorefrontTabs() {
       </NavLink>
       <NavLink to="/storefront/look">Look</NavLink>
       <NavLink to="/storefront/fronts">Fronts</NavLink>
-      {orders && <NavLink to="/storefront/orders">Orders</NavLink>}
+      {orders && <NavLink to="/orders">Orders</NavLink>}
       <NavLink to="/storefront/bookings">Bookings</NavLink>
       <NavLink to="/storefront/riders" end>
         Riders

@@ -251,6 +251,10 @@ func (s *Server) billWalletWhy(ctx context.Context, tenant uuid.UUID, b links.Bi
 	if st.Shape < billWalletShape || st.Waiting || st.rejected {
 		return "not_ready", ""
 	}
+	// The supplier's wallet known as theirs, so what is paid into it is
+	// put on their books and counted towards the invoice (01512): kept
+	// here too, whatever its bank's name.
+	s.keepWalletAccount(ctx, b.Supplier)
 	return "", theirs.id
 }
 

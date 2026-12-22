@@ -477,7 +477,7 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	// (the schools' receipts' rule, engine/schools).
 	rows, err := tx.Query(ctx, `SELECT p.id, p.amount_kobo, p.payment_id, COALESCE(p.connection, ''), p.how, p.by, p.reasons, p.undoes, u.id, p.created_at,
 		(SELECT e.fee_kobo FROM money_entries e WHERE e.id = p.entry_id AND e.amount_kobo = p.amount_kobo AND e.fee_kobo > 0 AND e.fee_kobo < e.amount_kobo),
-		p.entry_id, COALESCE(e.channel, ''), COALESCE(e.kind, ''),
+		p.entry_id, COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.reference, ''),
 		EXISTS (SELECT 1 FROM payment_claims c WHERE c.payment_id = p.id AND c.status = 'confirmed'),
 		COALESCE((SELECT r.number FROM customer_receipts r WHERE r.part_id = p.id ORDER BY r.issued_at LIMIT 1), '')
 		FROM customer_invoice_payments p LEFT JOIN customer_invoice_payments u ON u.undoes = p.id LEFT JOIN money_entries e ON e.id = p.entry_id
@@ -488,13 +488,13 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) {
 		var p Payment
 		var reasons []byte
-		var channel, kind string
+		var channel, kind, reference string
 		err := r.Scan(&p.ID, &p.AmountKobo, &p.PaymentID, &p.Connection, &p.How, &p.By, &reasons, &p.Undoes, &p.UndoneBy, &p.CreatedAt, &p.FeeKobo,
-			&p.EntryID, &channel, &kind, &p.Claimed, &p.ReceiptNumber)
+			&p.EntryID, &channel, &kind, &reference, &p.Claimed, &p.ReceiptNumber)
 		if channel == "" {
 			channel = p.Connection
 		}
-		p.Method = receipts.MethodOf(channel, kind, p.By, WalletChannel)
+		p.Method = receipts.MethodOf(channel, kind, p.By, reference, WalletChannel)
 		_ = json.Unmarshal(reasons, &p.Reasons)
 		if p.Reasons == nil {
 			p.Reasons = []string{}
@@ -732,6 +732,11 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return Invoice{}, err
 	}
+	// A customer merged into another: theirs now (merge.go).
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, subject, d.Customer.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	conn, fee, part := st.Connection, st.FeePaidBy, st.AllowPartPayments
 	if d.Connection != "" {
 		conn = d.Connection
@@ -747,7 +752,7 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
 		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(d.Customer.Key), d.Order); err != nil {
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {
@@ -774,6 +779,10 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	if err != nil {
 		return Invoice{}, err
 	}
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, subject, d.Customer.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	conn, fee, part := cur.Connection, cur.FeePaidBy, cur.AllowPartPayments
 	if d.Connection != "" {
 		conn = d.Connection
@@ -788,7 +797,7 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	linesRaw, _ := json.Marshal(lines)
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET customer = $3, subject_id = $4, lines = $5, total_kobo = $6, due_on = $7::date, note = $8,
 		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
-		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(d.Customer.Key)); err != nil {
+		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.updated", cur.Number, map[string]any{"total_kobo": total}); err != nil {

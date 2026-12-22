@@ -87,7 +87,8 @@ void main() {
   setUpAll(loadFonts);
 
   test('words: how it was paid, what it was for, who approves, the Taskiem chat\'s line', () {
-    expect(receiptMethodWords('transfer', 'Wema Bank'), 'Transfer, Wema Bank');
+    expect(receiptMethodWords('transfer', 'Wema Bank'), 'Bank transfer, Wema Bank');
+    expect(receiptMethodWords('transfer'), 'Bank transfer');
     expect(receiptMethodWords('wallet', 'x'), 'Taskiem wallet');
     expect(youPaidWords('wallet', 8500000), 'You paid ₦85,000 from your wallet');
     expect(youPaidWords('transfer', 140000), 'You paid ₦1,400 by transfer');

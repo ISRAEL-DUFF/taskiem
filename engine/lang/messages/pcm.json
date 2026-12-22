@@ -4,6 +4,162 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "menu.now_keep": {
+      "text": "E be: {value}. Send *same* make e remain.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Change: a question asked again shows what was read; {value} like ₦45,000"
+    },
+    "menu.same_word": {
+      "text": "same",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: the word that keeps a value as it was, when changing what was read back"
+    },
+    "wa.order_paid.denied": {
+      "text": "Na only person wey dey manage {org} money fit match transfer to order. You fit mark am as paid for cash.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: marking an order paid: the person may not match a transfer, or uses a key limited to one environment"
+    },
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nMake I do am?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Change am",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Make we change am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: before a change's questions are asked again"
+    },
+    "button.undo": {
+      "text": "Undo",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: take back what was just done"
+    },
+    "wa.order_paid.already": {
+      "text": "{ref} don already pay.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid that was paid already"
+    },
+    "wa.order_paid.cannot": {
+      "text": "{ref} no fit mark as paid now: e dey {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order that cannot take a payment in its state"
+    },
+    "wa.order_paid.the_customer": {
+      "text": "the customer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: an order's customer with no name"
+    },
+    "wa.order_paid.confirm_cash": {
+      "text": "Make I mark {ref} as paid for cash: {amount} from {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: shown before an order is marked paid in cash"
+    },
+    "wa.order_paid.how": {
+      "text": "How dem take pay {ref} ({amount})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: asked when an order is marked paid without how"
+    },
+    "wa.order_paid.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: paid in cash"
+    },
+    "wa.order_paid.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: a button: paid by bank transfer"
+    },
+    "wa.order_paid.no_transfer": {
+      "text": "No transfer of {amount} don enter for {ref} yet. When e enter, we go match am to the order.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no money waiting that fits the order"
+    },
+    "wa.order_paid.confirm_transfer": {
+      "text": "Make I use the {amount} transfer wey enter {when} for {ref} ({name})?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer waiting, offered for the order"
+    },
+    "wa.order_paid.latest_of": {
+      "text": "Na the last one for {count} transfer of that amount.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more than one transfer fits"
+    },
+    "wa.order_paid.changed": {
+      "text": "{ref} don change, so I no do anything. Check am again: *order {ref}*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the order moved on before Yes"
+    },
+    "wa.order_paid.cash_done": {
+      "text": "{ref} don pay: {amount} for cash.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an order marked paid in cash"
+    },
+    "wa.order_paid.held": {
+      "text": "I don send am make another person OK am before {ref} go count as paid.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the match waits for a second person"
+    },
+    "wa.order_paid.transfer_done": {
+      "text": "{ref} don pay: the {amount} transfer don count for am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a transfer matched to the order"
+    },
+    "wa.order_paid.undo_cannot": {
+      "text": "I no fit undo am now: {ref} don move go front, or the cash don already comot.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone": {
+      "text": "I don undo am: {ref} never pay, and the cash don comot.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Undo done"
+    },
+    "wa.invoices.title": {
+      "text": "Your invoice wey dem never pay: {count}, {amount} still remain.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the list of invoices not paid, in the chat"
+    },
+    "wa.invoices.none": {
+      "text": "No invoice dey wait make dem pay. To send one: *invoice Ada 25,000 for rice*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no unpaid invoices"
+    },
+    "wa.invoices.late": {
+      "text": "don pass time",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice past its due date"
+    },
+    "wa.invoices.due_on": {
+      "text": "due {date}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: when an invoice is due; {date} like 20 Dec"
+    },
+    "wa.invoices.left": {
+      "text": "{left} remain for {total}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice part paid"
+    },
+    "wa.invoices.more": {
+      "text": "And {count} more dey for Invoices page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: more invoices than the chat lists"
+    },
+    "wa.invoices.all": {
+      "text": "All your invoice: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the invoices page's link, on WhatsApp"
+    },
     "agent.consent_locked": {
       "text": "Too many wrong codes. Ask the agent make e give you new code.",
       "reviewed": false
@@ -281,6 +437,27 @@
       "text": "Sorry, we no fit take your order {reference}. We go return your {total}.",
       "reviewed": false
     },
+    "customer.order_lapsed_refund": {
+      "text": "Your order {reference} no pay finish on time, so we don cancel am. We go return the {paid} wey you pay.",
+      "reviewed": false
+    },
+    "order.refund_due.title": {
+      "text": "Return {paid} for {reference}",
+      "reviewed": false
+    },
+    "order.refund_due.body": {
+      "text": "{customer} pay {paid} but e no pay the whole order on time, so e don close. Return the money, then mark am as refunded.",
+      "reviewed": false
+    },
+    "order.refund_due.someone": {
+      "text": "The customer",
+      "reviewed": false,
+      "same": true
+    },
+    "order.late_share.body": {
+      "text": "Person pay share of {paid} after {reference} don close, so e no fit count. Return am give whoever pay am; the money log get the payment.",
+      "reviewed": false
+    },
     "customer.order_link_expired": {
       "text": "The payment link for {reference} don expire, so the order don cancel. You fit order again.",
       "reviewed": false
@@ -299,6 +476,26 @@
     },
     "customer.order_ready": {
       "text": "{name}: your order {reference} don ready.",
+      "reviewed": false
+    },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} don ready for {place}.",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.title": {
+      "text": "Your bank account wey customers dey pay enter don change",
+      "reviewed": false
+    },
+    "invoice.bank_account.changed.body": {
+      "text": "Customers go now dey pay enter {account}. If no be any of una owners do am, change am back and check who fit sign in.",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.title": {
+      "text": "Dem don comot your bank account wey customers dey pay enter",
+      "reviewed": false
+    },
+    "invoice.bank_account.removed.body": {
+      "text": "Customers no fit pay enter am from your invoices again.",
       "reviewed": false
     },
     "invoice.pay_unavailable_title": {
@@ -894,7 +1091,7 @@
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.money.invoice.ask.for": {
-      "text": "For wetin?",
+      "text": "For wetin? Send skip if nothing.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -915,7 +1112,7 @@
       "same": true
     },
     "menu.money.invoices.line": {
-      "text": "Don send, don pay, and late",
+      "text": "The ones wey never pay, the late ones first",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
@@ -981,6 +1178,27 @@
       "text": "{title}: open am for Taskiem on the web.",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row with no form or page on this channel"
+    },
+    "menu.orders.paid": {
+      "text": "Mark order as paid",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.orders.paid.line": {
+      "text": "For cash, or transfer wey don enter",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.orders.paid.ask.ref": {
+      "text": "Which order?",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.orders.paid.ask.how": {
+      "text": "Na cash, or transfer?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
     "menu.orders.move": {
       "text": "Mark ready or delivered",
@@ -1527,11 +1745,6 @@
       "text": "By class, with wetin dem owe",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nMake I do am?",
-      "reviewed": false,
-      "context": "Draft, not reviewed: The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Approvals wey dey wait",
@@ -6270,7 +6483,7 @@
       "reviewed": false
     },
     "wa.debt.applied": {
-      "text": "E don do: {count} debt(s) wey still dey now follow these terms.",
+      "text": "E don do: debts wey still dey now follow these terms ({count} don change).",
       "reviewed": false
     },
     "wa.debt.transfer_rail": {
@@ -6302,7 +6515,7 @@
       "reviewed": false
     },
     "wa.debt.ask_apply": {
-      "text": "Make I apply am to the {count} debt(s) wey don dey before, each one from the day dem write am?",
+      "text": "Make I apply am to the debts wey don dey before ({count} still open), each one from the day dem write am?",
       "reviewed": false
     },
     "wa.debt.nobody": {
@@ -6310,11 +6523,11 @@
       "reviewed": false
     },
     "wa.debt.who_head": {
-      "text": "{count} customer(s) dey owe you {total}:",
+      "text": "Who dey owe you: {total} in all, from {count}.",
       "reviewed": false
     },
     "wa.debt.who_line": {
-      "text": "{n}. {name}: {amount} ({lines} line(s))",
+      "text": "{n}. {name}: {amount} ({lines} still open)",
       "reviewed": false,
       "same": true
     },
@@ -6369,7 +6582,7 @@
       "reviewed": false
     },
     "wa.debt.send_recorded": {
-      "text": "Their {count} notebook line(s) go show as sent.",
+      "text": "Their notebook debts go show as sent ({count}).",
       "reviewed": false
     },
     "wa.debt.sent": {
@@ -8677,6 +8890,90 @@
       "text": "You go pay when e reach you.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Sorry, {item} don finish today, so we comot am from your order {reference}. Your order na {total} now.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} dey come back to your card; e go reach you in about 5 to 10 working days.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "We go send {amount} back to you.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "We don send {amount} for {item} for your order {reference} back to you.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "1 order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.count_many": {
+      "text": "{n} orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} don finish",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} cancel",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "1 new order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.new_many": {
+      "text": "{n} new orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_one": {
+      "text": "1 order to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_many": {
+      "text": "{n} orders to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} accept by themself",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} dey wait",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_on_way": {
+      "text": "Your order {reference} don dey road.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} don land. Thank you.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you as you collect your order {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "We don receive your payment, thank you: {reference}. We dey prepare am.",
       "reviewed": false
@@ -8724,6 +9021,18 @@
     },
     "customer.order_pickup": {
       "text": "You go come carry am",
+      "reviewed": false
+    },
+    "customer.order_pickup_which": {
+      "text": "Which shop you go come carry am from?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop number to confirm your order, or tell us wetin to change.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Carry am for {place}",
       "reviewed": false
     },
     "customer.order_note": {
@@ -10967,6 +11276,14 @@
       "reviewed": false,
       "same": true
     },
+    "wa.bill.fee_on_top": {
+      "text": "Plus di provider fee, wey dem go take from di wallet with am.",
+      "reviewed": false
+    },
+    "wa.bill.fee_of": {
+      "text": "Plus di provider fee of {amount}, wey dem go take from di wallet with am.",
+      "reviewed": false
+    },
     "wa.bill.again": {
       "text": "Dem don buy the same thing for this number for the last one day: check say you no go buy am two times.",
       "reviewed": false
@@ -10984,7 +11301,7 @@
       "reviewed": false
     },
     "wa.bill.result.token": {
-      "text": "Token: {token} ({units}).",
+      "text": "Token: {token}{units}.",
       "reviewed": false,
       "same": true
     },
@@ -11701,6 +12018,71 @@
     "receipt.they_paid.other": {
       "text": "{payer} pay {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} don accept am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} no gree am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} don approve am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} don reject am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "This request don close.",
+      "reviewed": false
+    },
+    "wa.approval.closed_expired": {
+      "text": "This request don expire.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "Dem don cancel this request.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "person",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "E don go {channel}",
+      "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Your shop still dey show the old price. E go change inside 15 minutes.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_linked": {
+      "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Na only your business go see am: {name} no go know.\n\nReply *yes*, *invoice* make we send {name} invoice for dem bills instead, or *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.confirm_owes_private": {
+      "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Na only your business go see am: {name} no go know.\n\nReply *yes* or *cancel*.",
+      "reviewed": false
+    },
+    "wa.debt.paid_private": {
+      "text": "Na your own record of {name} be dis. Dem invoices for Taskiem no change: dem dey pay those ones from dem bills.",
+      "reviewed": false
+    },
+    "wa.debt.from_link": {
+      "text": "business wey una link",
+      "reviewed": false
+    },
+    "wa.debt.from_chat": {
+      "text": "don chat with you",
+      "reviewed": false
+    },
+    "wa.debt.from_saved": {
+      "text": "saved",
+      "reviewed": false,
+      "same": true
     }
   }
 }

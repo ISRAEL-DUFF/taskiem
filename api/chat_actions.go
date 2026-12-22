@@ -62,6 +62,11 @@ type chatField struct {
 	// Choices are the fixed choices of a "choice" field.
 	Choices  []string
 	Optional bool
+	// Picker is how a form fills a text field from the business's records:
+	// customer, the customer picker (GET /v1/debtors/search), whose value is
+	// the customer's id (Invoice.CustomerID) or, for someone new, the name
+	// typed. Read as words like any other text (waFindDebtor).
+	Picker string
 }
 
 // chatAction is one thing a person can do (spec §3).
@@ -225,6 +230,11 @@ func atNames(mk func(map[string]string) string, keys ...string) func(map[string]
 
 func opt(fl chatField) chatField { fl.Optional = true; return fl }
 
+// customerPicked is a "who" field a form fills with the customer picker.
+func customerPicked(key, ask string) chatField {
+	return chatField{Key: key, Ask: ask, Kind: "text", Picker: "customer"}
+}
+
 func choice(key, ask string, choices ...string) chatField {
 	return chatField{Key: key, Ask: ask, Kind: "choice", Choices: choices}
 }
@@ -313,6 +323,12 @@ var chatActions = []chatAction{
 		Shortcut: "order TK-A1B2C3 ready",
 		Fields:   []chatField{f("ref", "Which order?", "order"), choice("to", "Ready, or delivered?", "ready", "delivered")},
 		Make:     fill("order {ref} {to}"), may: both(permIn(PermOrders, areas.Storefront), ordersOn)},
+	// An order paid in cash, or by a transfer that came in (chat_order_paid.go):
+	// the command shows it and asks Yes itself.
+	{ID: "orders.paid", Topic: "orders", Title: "Mark an order paid", Line: "In cash, or a transfer that came in", Icon: "orders", Does: doesAsks,
+		Opens: opensQuestions, Shortcut: "order TK-A1B2C3 paid cash",
+		Fields: []chatField{f("ref", "Which order?", "order"), opt(choice("how", "Cash, or transfer?", "cash", "transfer"))},
+		Make:   fill("order {ref} paid[ {how}]"), may: both(permIn(PermOrders, areas.Storefront), ordersOn)},
 	{ID: "orders.refund", Topic: "orders", Title: "Refund an order", Line: "Money back to the customer", Icon: "orders", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "refund TK-A1B2C3", Fields: []chatField{f("ref", "Which order?", "order")},
 		Make: fill("refund {ref}"), may: both(perm(PermStorefrontManage), ordersOn)},
@@ -383,16 +399,19 @@ var chatActions = []chatAction{
 		Make:     fill("spent {amount} on {what}"), may: permIn(PermInvoiceManage, areas.Money)},
 	{ID: "money.invoice", Topic: "money", Title: "Send an invoice", Line: "To a customer, from the chat", Icon: "invoices", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "invoice Ada 25,000 for 5 bags of rice",
-		Fields:   []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"), f("for", "For what?", "text")},
-		Make:     fill("invoice {who} {amount} for {for}"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
+		Fields: []chatField{f("who", "Who is it for? A name, or a saved person like @acme.", "person"), f("amount", "How much?", "money"),
+			opt(f("for", "For what? Send skip if nothing.", "text"))},
+		Make: fill("invoice {who} {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "money.cash", Topic: "money", Title: "Cash in or out", Line: "The till, the safe", Icon: "money", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "cash in 20,000 till",
 		Fields:   []chatField{choice("dir", "Cash in, or cash out?", "cash in", "cash out"), f("amount", "How much?", "money"), opt(f("what", "What for? Send skip if nothing.", "text"))},
 		Make:     fill("{dir} {amount}[ {what}]"), may: permIn(PermInvoiceManage, areas.Money)},
 	{ID: "money.week", Topic: "money", Title: "Your money", Line: "In, out, and what is left", Icon: "money", Does: doesShow, Opens: opensPage,
 		Shortcut: "/money", Tool: "money", Page: "/money", may: permIn(PermInvoiceRead, areas.Money)},
-	{ID: "money.invoices", Topic: "money", Title: "Your invoices", Line: "Sent, paid, and late", Icon: "invoices", Does: doesShow, Opens: opensPage,
-		Shortcut: "/invoices", Tool: "invoices", Page: "/invoices", may: permIn(PermInvoiceRead, areas.Money)},
+	// Shown in the chat, not unpaid first (chat_invoices_list.go); the page
+	// for all of them.
+	{ID: "money.invoices", Topic: "money", Title: "Your invoices", Line: "Not paid yet, the late first", Icon: "invoices", Does: doesShow, Opens: opensShow,
+		Shortcut: "/invoices", Tool: "invoices", Page: "/invoices", may: both(permIn(PermInvoiceRead, areas.Money), invoicesOn)},
 
 	// Pay (P1; docs/spec/chat-pay-people.md): nothing pays without the
 	// person's passkey. Staff pay the business's saved accounts only.
@@ -421,14 +440,14 @@ var chatActions = []chatAction{
 		Shortcut: "who owes me", may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.add", Topic: "owe", Title: "Someone owes you", Line: "Write it in the book", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
 		Shortcut: "Ada owes 5,000",
-		Fields:   []chatField{f("who", "Who owes you?", "text"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text"))},
+		Fields:   []chatField{customerPicked("who", "Who owes you?"), f("amount", "How much?", "money"), opt(f("for", "For what? Send skip if nothing.", "text"))},
 		Make:     fill("{who} owes {amount}[ for {for}]"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.paid", Topic: "owe", Title: "Someone paid", Line: "Counted against what they owe", Icon: "customers", Does: doesChanges, Opens: opensQuestions,
 		Shortcut: "Ada paid 2,000 cash",
-		Fields:   []chatField{f("who", "Who paid?", "text"), f("amount", "How much?", "money"), choice("how", "Cash, or transfer?", "cash", "transfer")},
+		Fields:   []chatField{customerPicked("who", "Who paid?"), f("amount", "How much?", "money"), choice("how", "Cash, or transfer?", "cash", "transfer")},
 		Make:     fill("{who} paid {amount} {how}"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 	{ID: "owe.send", Topic: "owe", Title: "Send a customer their balance", Line: "A friendly reminder", Icon: "customers", Does: doesAsks, Opens: opensQuestions,
-		Shortcut: "send Ada her balance", Fields: []chatField{f("who", "Which customer?", "text")},
+		Shortcut: "send Ada her balance", Fields: []chatField{customerPicked("who", "Which customer?")},
 		Make: fill("send {who} their balance"), may: both(permIn(PermInvoiceManage, areas.Money), invoicesOn)},
 
 	// Staff and tasks
@@ -815,6 +834,7 @@ type chatFieldOut struct {
 	Kind     string   `json:"kind"`
 	Choices  []string `json:"choices,omitempty"`
 	Optional bool     `json:"optional,omitempty"`
+	Picker   string   `json:"picker,omitempty"`
 }
 
 var (
@@ -890,7 +910,7 @@ func actionOut(l lang.Tag, a chatAction) chatActionOut {
 		Shortcut: a.Shortcut, Tool: a.Tool, Add: a.Add, Page: a.Page, Confirm: a.Confirm}
 	for _, f := range a.Fields {
 		label, hint := askLabel(l, a, f)
-		out.Fields = append(out.Fields, chatFieldOut{Key: f.Key, Label: label, Hint: hint, Kind: f.Kind, Choices: f.Choices, Optional: f.Optional})
+		out.Fields = append(out.Fields, chatFieldOut{Key: f.Key, Label: label, Hint: hint, Kind: f.Kind, Choices: f.Choices, Optional: f.Optional, Picker: f.Picker})
 	}
 	return out
 }
@@ -1014,6 +1034,9 @@ func (s *Server) chatActionRun(w http.ResponseWriter, r *http.Request) {
 		var shown []string
 		for _, f := range a.Fields {
 			if v := strings.TrimSpace(in.Values[f.Key]); v != "" {
+				if f.Picker == "customer" && pickedCustomerRe.MatchString(v) {
+					v = s.pickedCustomerName(r.Context(), p.TenantID, v)
+				}
 				shown = append(shown, v)
 			}
 		}

@@ -223,7 +223,11 @@ func (s *Server) billAskWords(c *chat, in billIn, pr payRefused) string {
 		}
 	case []billProduct:
 		for _, p := range v {
-			names = append(names, p.Name+" "+invoicing.Naira(p.AmountKobo))
+			name := p.Name
+			if p.AmountKobo > 0 {
+				name += " " + invoicing.Naira(p.AmountKobo)
+			}
+			names = append(names, name)
 		}
 	}
 	switch pr.code {
@@ -264,8 +268,20 @@ func (s *Server) billPreparedWords(c *chat, x payment) string {
 	if x.Bill != nil && x.Bill.NetworkGuess != nil {
 		lines = append(lines, c.t("wa.airtime.network_guess", "network", *x.Bill.NetworkGuess))
 	}
+	if x.Bill != nil && x.Bill.FeeOnTop {
+		// Electricity and TV: the provider's fee comes on top.
+		// Said only when known: no fee is spoken of until the provider
+		// gives one (iswallet charges none today).
+		if x.FeeQuoteKobo != nil && *x.FeeQuoteKobo > 0 {
+			lines = append(lines, c.t("wa.bill.fee_of", "amount", invoicing.Naira(*x.FeeQuoteKobo)))
+		}
+	}
 	if x.BalanceKobo != nil {
-		lines = append(lines, c.t("wa.pay.balance_after", "amount", invoicing.Naira(*x.BalanceKobo-x.AmountKobo)))
+		after := *x.BalanceKobo - x.AmountKobo
+		if x.FeeQuoteKobo != nil {
+			after -= *x.FeeQuoteKobo
+		}
+		lines = append(lines, c.t("wa.pay.balance_after", "amount", invoicing.Naira(after)))
 	}
 	if x.Again {
 		lines = append(lines, c.t("wa.bill.again"))
@@ -290,7 +306,11 @@ func billEndWords(l lang.Tag, x payment) string {
 	case "paid":
 		out := tr(l, "wa.bill.result.paid", "what", what, "who", who)
 		if x.Bill != nil && x.Bill.Token != nil && *x.Bill.Token != "" {
-			out += " " + tr(l, "wa.bill.result.token", "token", *x.Bill.Token, "units", deref(x.Bill.Units))
+			units := ""
+			if u := strings.TrimSpace(deref(x.Bill.Units)); u != "" {
+				units = " (" + u + ")"
+			}
+			out += " " + tr(l, "wa.bill.result.token", "token", *x.Bill.Token, "units", units)
 		}
 		return out
 	case "rejected":

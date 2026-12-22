@@ -3,6 +3,8 @@ package storefront_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +151,11 @@ func TestSharesLapsedPartPaid(t *testing.T) {
 	if err := w.orders.CheckPayments(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// The business hears at once of money waiting to go back (busy-day.md).
+	var heard []string
+	w.orders.RefundDue = func(_ context.Context, _ uuid.UUID, ord storefront.Order, late int64) {
+		heard = append(heard, fmt.Sprintf("%s %d %d", ord.Reference, ord.RefundKobo(), late))
+	}
 	w.at(storefront.PaymentTTL + time.Minute)
 	if err := w.orders.CheckPayments(ctx); err != nil {
 		t.Fatal(err)
@@ -158,6 +165,19 @@ func TestSharesLapsedPartPaid(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'storefront.order_refund_due' AND target = $2`, w.env.Tenant, ref); n != 1 {
 		t.Fatalf("the business was not told: %d", n)
+	}
+	if want := []string{ref + " 100000 0"}; !slices.Equal(heard, want) {
+		t.Fatalf("the business at once: %v, want %v", heard, want)
+	}
+	// The customer is told what they paid comes back, once.
+	if n := w.count(`SELECT count(*) FROM platform_messages WHERE dedup_key LIKE 'refund_due:'||$1||'%'`, ref); n == 0 {
+		t.Fatal("the customer was not told their money comes back")
+	}
+	if err := w.orders.CheckPayments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 1 {
+		t.Fatalf("told again: %v", heard)
 	}
 	// Bola pays her share after it lapsed: refund due, not paid.
 	w.pay.pay(refOf(b.URL))
@@ -173,6 +193,17 @@ func TestSharesLapsedPartPaid(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'storefront.share_refund_due' AND target = $2`, w.env.Tenant, ref); n != 1 {
 		t.Fatalf("the late share is not in the chain: %d", n)
+	}
+	// The late share too, at once, and once.
+	if want := []string{ref + " 100000 0", ref + " 100000 200000"}; !slices.Equal(heard, want) {
+		t.Fatalf("the late share at once: %v, want %v", heard, want)
+	}
+	w.backOffOver(o.ID)
+	if err := w.orders.CheckPayments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 2 {
+		t.Fatalf("the late share told again: %v", heard)
 	}
 }
 

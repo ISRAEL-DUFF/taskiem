@@ -11,8 +11,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { get } from "../api";
 import { Icon } from "../icons";
 import { KitEmpty, KitLoading } from "../kit";
-import { changeBasket, sizeWords, type BasketLine, type ShopItem, type TheirShop } from "../lib/personchat";
-import { categories, fromPrice, keepTo, pricesDiffer, recentItems, savedItems, shownItems, soldOut, toggleSaved, viewedItem } from "../lib/shopkept";
+import { changeBasket, shopPhotosVia, sizeWords, type BasketLine, type ShopItem, type TheirShop } from "../lib/personchat";
+import { bagChangedWords, categories, fromPrice, keepTo, pricesDiffer, recentItems, savedItems, shownItems, soldOut, toggleSaved, viewedItem } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
 import { inUnits, quantitySteps, type ShopTerms } from "../lib/businessshop";
 import { ErrorBox, useFocusTrap, useLoad } from "../ui";
@@ -90,7 +90,10 @@ export function ShopView({
   /** Check out: the shop's sheet, at its checkout, with the bag. */
   onCheckout: (lines: BasketLine[]) => void;
 }) {
-  const shop = useLoad(() => get<TheirShop>(`/v1/me/chats/${encodeURIComponent(chat)}/shop`), [chat]);
+  const shop = useLoad(
+    () => get<TheirShop>(`/v1/me/chats/${encodeURIComponent(chat)}/shop`).then((s) => shopPhotosVia(s, `/v1/me/chats/${encodeURIComponent(chat)}`)),
+    [chat],
+  );
   return <ShopFrame bagKey={chat} keptKey={businessId} shop={shop} {...rest} />;
 }
 
@@ -148,7 +151,8 @@ export function ShopFrame({
   useFocusTrap(box, true, () => (view.at === "grid" ? onClose() : setView({ at: "grid" })), () => !document.documentElement.classList.contains("tk-sheet-open"));
 
   // The bag kept while the page was open, against the shop read now: what
-  // is no longer for sale leaves it, and that is said.
+  // is no longer for sale leaves it, each line takes its price now, and
+  // that is said.
   const [bagNote, setBagNote] = useState("");
   const kept = useRef(false);
   useEffect(() => {
@@ -157,7 +161,8 @@ export function ShopFrame({
     const was = allBags.get(chat) ?? [];
     const k = keepTo(was, s);
     if (JSON.stringify(k.lines) !== JSON.stringify(was)) setBag(chat, k.lines);
-    if (k.changed) setBagNote("Your bag changed: something in it is no longer for sale, or fewer are left.");
+    const said = bagChangedWords(k);
+    if (said) setBagNote(said);
   }, [s, chat]);
 
   const heart = (id: string) => setSaved(toggleSaved(businessId, id));
@@ -512,7 +517,14 @@ function ShopItemView({
     setSize((it.sizes ?? []).find((z) => z.available)?.id ?? "");
     setN(first());
     setAdded("");
-  }, [it]);
+    // Another item, not the same one drawn again: adding to the bag draws
+    // it again, and what was added must stay said.
+  }, [it.id]);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(""), 4000);
+    return () => clearTimeout(t);
+  }, [added]);
   // A supplier's product sold in sizes: how many of each, typed in its grid.
   const grid = shop.open ? trade?.sizes(it, qty, onSet) : undefined;
   const z = sizes.find((x) => x.id === size);
@@ -620,16 +632,18 @@ function ShopItemView({
               </ul>
             </>
           )}
-          {added && (
-            <p className="shop-added" role="status">
-              {added}.{" "}
-              <button type="button" className="link-button" onClick={onBag}>
-                View bag
-              </button>
-            </p>
-          )}
         </div>
       </div>
+      {/* What was added, said over the button that added it (W1, W2), with
+          the way to the bag; it goes after a few seconds. */}
+      {added && (
+        <p className="toast shop-toast" role="status">
+          <span className="toast-text">{added}</span>
+          <button type="button" className="toast-action" onClick={onBag}>
+            View bag
+          </button>
+        </p>
+      )}
       <footer className="shop-foot">
         {!shop.open ? (
           <p className="hint">{shop.closed || `${business} is not taking orders right now. Ask them in the chat.`}</p>

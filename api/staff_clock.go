@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -104,6 +105,10 @@ func clockOutTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, how stri
 		at = open.In
 	}
 	if _, err := tx.Exec(ctx, `UPDATE staff_clock SET out_at = $2, out_how = $3 WHERE id = $1`, open.ID, at, how); err != nil {
+		return nil, err
+	}
+	// The shift over, the orders they were on are let go (busy day).
+	if _, err := orderqueue.ReleaseAllTx(ctx, tx, tenant, user); err != nil {
 		return nil, err
 	}
 	open.Out, open.OutHow = &at, how

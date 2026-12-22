@@ -1956,7 +1956,7 @@ paths:
       tags:
       - Storefront
       summary: Change a front
-      description: Its name, line, address, place or switch, and a One product front's settings (its promise line, up to six feature chips each an icon of the fixed set and a few words, and whether the stock line shows). On a published page the page is published again with its checks, so a front is turned on only when the page may show it. The home page keeps its address and stays on.
+      description: Its name, line, address, place or switch, and a One product front's settings (its promise line, up to six feature chips each an icon of the fixed set and a few words, and whether the stock line shows) or a Food front's own opening hours. On a published page the page is published again with its checks, so a front is turned on only when the page may show it. The home page keeps its address and stays on.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -1990,7 +1990,11 @@ paths:
                 position:
                   type: integer
                 settings:
-                  $ref: '#/components/schemas/OneProductSettings'
+                  description: A One product front's settings, a Food front's own opening hours and Notes on items, or a Shop front's Notes on items (anyOf, since the same notes setting fits a Food and a Shop front alike)
+                  anyOf:
+                  - $ref: '#/components/schemas/OneProductSettings'
+                  - $ref: '#/components/schemas/FoodSettings'
+                  - $ref: '#/components/schemas/ShopSettings'
       responses:
         '200':
           description: The front
@@ -3505,6 +3509,477 @@ paths:
                       $ref: '#/components/schemas/MoneyPayer'
                   revealed:
                     type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors:
+    get:
+      operationId: listDebtors
+      tags:
+      - Invoices
+      summary: Who owes you
+      description: "Every customer with an open invoice or notebook debt, whoever they are to it (the book's, a phone's, an email's): the late first, the most days late first, then the biggest debt (docs/spec/app-finishing-touches.md, item 2). With what they owe in all and, to the owner, the customers on the list who may be one person (the same phone or email, or a name that is the other's), to merge. Names are shown, as the chat's who owes me shows them; phones and emails are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Who owes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [debtors, total_kobo, merges, can_merge, revealed]
+                properties:
+                  debtors:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Debtor'
+                  total_kobo:
+                    type: integer
+                  merges:
+                    type: array
+                    description: Customers who may be one, for the owner to merge (at most three; none to anyone else)
+                    items:
+                      type: object
+                      required: [a, b, why]
+                      properties:
+                        a:
+                          $ref: '#/components/schemas/Debtor'
+                        b:
+                          $ref: '#/components/schemas/Debtor'
+                        why:
+                          type: string
+                          enum: [phone, email, name]
+                  can_merge:
+                    type: boolean
+                    description: Whether the caller may merge customers (the owner)
+                  revealed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/search:
+    get:
+      operationId: searchDebtors
+      tags:
+      - Invoices
+      summary: Find a customer by name
+      description: "The customers whose names match what was typed, best first (at most eight): exactly, a start of it, its words in any order, a word or two off by a letter or two (ispnd finds ispend). Each with what they owe. exact is false when none is the name typed: the picker asks Did you mean. Masked as GET /v1/debtors."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 120
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matches, exact]
+                properties:
+                  matches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Debtor'
+                  exact:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/accounts:
+    get:
+      operationId: listDebtAccounts
+      tags:
+      - Invoices
+      summary: Where a transfer can be recorded as paid into
+      description: "Connected accounts (reported: their own report records the money; match it from Money in) and the accounts whose statements the business enters (a payment by transfer is recorded as paid into one)."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      responses:
+        '200':
+          description: The accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        reported:
+                          type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/debts:
+    post:
+      operationId: recordDebt
+      tags:
+      - Invoices
+      summary: Record a debt
+      description: "A notebook debt, recorded and not sent, for a customer (customer_id: of the book, or of an invoice sent, who is then kept in the book) or someone new (name, and a phone if known; a name typed in small letters is capitalised). Due on due_on, else after the credit terms. Credit the customer has counts towards it. An Idempotency-Key records it once."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_kobo]
+              properties:
+                customer_id:
+                  type: string
+                name:
+                  type: string
+                phone:
+                  type: string
+                amount_kobo:
+                  type: integer
+                description:
+                  type: string
+                due_on:
+                  type: string
+                  format: date
+      responses:
+        '201':
+          description: The debt recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoice, customer_id]
+                properties:
+                  invoice:
+                    $ref: '#/components/schemas/CustomerInvoice'
+                  customer_id:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payment-plan:
+    post:
+      operationId: planDebtPayment
+      tags:
+      - Invoices
+      summary: Preview a payment
+      description: "What a customer's payment of amount_kobo would pay: the invoices chosen first (first), then the rest oldest first, each in full or in part; what they would still owe; what would be kept as their credit; and the open invoices it does not reach, to choose instead. Nothing is recorded (docs/spec/app-finishing-touches.md, item 3)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtPaymentIn'
+      responses:
+        '200':
+          description: The plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer_id, amount_kobo, owed_kobo, parts, open, left_kobo, credit_kobo]
+                properties:
+                  customer_id:
+                    type: string
+                  amount_kobo:
+                    type: integer
+                  owed_kobo:
+                    type: integer
+                    description: What they owe before the payment
+                  parts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlannedPayment'
+                  open:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlannedPayment'
+                  left_kobo:
+                    type: integer
+                  credit_kobo:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payments:
+    post:
+      operationId: recordDebtPayment
+      tags:
+      - Invoices
+      summary: Record a payment
+      description: "A customer's payment, recorded as the plan showed it: cash, or a transfer into an account whose statements the business enters (money into a connected account is recorded by its own report, and refused here). It is the customer's money, counted towards their open invoices (the ones chosen first, then oldest first); the rest is their credit. An Idempotency-Key records it once: the same key again answers repeated true."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtPaymentIn'
+      responses:
+        '200':
+          description: The payment recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, customer_id, name, amount_kobo, parts, owed_kobo, credit_kobo, repeated]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  customer_id:
+                    type: string
+                  name:
+                    type: string
+                  amount_kobo:
+                    type: integer
+                  parts:
+                    type: array
+                    items:
+                      type: object
+                      required: [invoice_id, number, amount_kobo, paid]
+                      properties:
+                        invoice_id:
+                          type: string
+                          format: uuid
+                        number:
+                          type: string
+                        amount_kobo:
+                          type: integer
+                        paid:
+                          type: boolean
+                          description: The payment paid it in full
+                  owed_kobo:
+                    type: integer
+                    description: What they still owe
+                  credit_kobo:
+                    type: integer
+                    description: Their credit now
+                  repeated:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payments/{entry}/undo:
+    post:
+      operationId: undoDebtPayment
+      tags:
+      - Invoices
+      summary: Undo a payment recorded by hand
+      description: "A customer's payment recorded by hand (POST /v1/debtors/payments, or in the chat) taken back: each invoice it paid owes it again, its receipts are void, and the money is out of the log, so no credit is left of it. Refused (409) once the money counts for anything else, or when undone already."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The payment's entry_id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, customer_id, owed_kobo, credit_kobo]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  customer_id:
+                    type: string
+                  owed_kobo:
+                    type: integer
+                  credit_kobo:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/remind:
+    post:
+      operationId: remindDebtors
+      tags:
+      - Invoices
+      summary: Send a reminder
+      description: "One message to the customer (customer_id), or to each who owes (all), with what they owe and one way to pay it, as the chat's send Ada her balance sends. Each says what went (channels) or why nothing did. An Idempotency-Key sends each once."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customer_id:
+                  type: string
+                all:
+                  type: boolean
+      responses:
+        '200':
+          description: The reminders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reminded, sent]
+                properties:
+                  reminded:
+                    type: array
+                    items:
+                      type: object
+                      required: [customer_id, name, due_kobo, channels]
+                      properties:
+                        customer_id:
+                          type: string
+                        name:
+                          type: string
+                        due_kobo:
+                          type: integer
+                        channels:
+                          type: array
+                          items:
+                            type: string
+                        why:
+                          type: string
+                  sent:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/merges:
+    post:
+      operationId: mergeDebtors
+      tags:
+      - Invoices
+      summary: Merge two customers
+      description: "The owner makes two records of one customer one: everything of from's (their invoices, payments, credit, learnt payers and accounts) becomes into's. Each invoice keeps the name it was sent with. A customer of the book merged leaves the name lookups. Customers known by a key (a school's student, a linked business) are not merged. Undo with POST /v1/debtors/merges/{id}/undo. Owners only (403 to anyone else); audited as invoice.customer.merged."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, into]
+              properties:
+                from:
+                  type: string
+                into:
+                  type: string
+      responses:
+        '201':
+          description: Merged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerMerge'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/merges/{id}/undo:
+    post:
+      operationId: undoDebtorMerge
+      tags:
+      - Invoices
+      summary: Undo a merge
+      description: "Puts back what a merge moved: each invoice, payment, payer and account the merged customer's again, their record in the name lookups. A merge is undone once (409 after). Owners only; audited as invoice.customer.merge_undone."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerMerge'
         default:
           $ref: '#/components/responses/Error'
   /v1/customer-accounts:
@@ -12387,7 +12862,7 @@ paths:
       tags:
       - Payments
       summary: Who sells airtime, data, electricity or TV
-      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name) or has nothing to sell (no minimum, no maximum, not fixed-price) is left out, so the list may be empty: nothing is sold in that category just now. 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
+      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name), or that the provider withdrew, is left out, so the list may be empty: nothing is sold in that category just now. What the number is comes from the category when the provider does not say it, with the biller''s own label for it when it gives one; data and TV are bought by plan; airtime and electricity by amount, in whole naira from ₦100 unless the biller says more; electricity and TV carry the provider''s fee on top (`fee_on_top`, `fee_kobo` once the provider says it). 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -12421,8 +12896,8 @@ paths:
       operationId: listBillProducts
       tags:
       - Payments
-      summary: A biller's data plans or bouquets
-      description: 'What a biller that sells by product sells, each at its price: a network''s data plans, a TV provider''s bouquets. 409 `no_provider`; 502 `provider_unavailable`.'
+      summary: A biller's data plans, bouquets or meter plans
+      description: 'What a biller sells by plan, each at its price: a network''s data plans, a TV provider''s bouquets; an electricity company''s prepaid and postpaid plans, bought at any amount (`amount_kobo` 0, `meter_type` the side). 409 `no_provider`; 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -12456,7 +12931,7 @@ paths:
       tags:
       - Payments
       summary: Check a phone, meter or smartcard with its biller
-      description: 'The name (and a meter''s address) the biller has on a customer, before buying; a meter whose type is not said is tried prepaid, then postpaid, and the type found is said. An unknown number answers `valid` false. 400 `customer` without a biller and a number; 409 `no_provider`; 502 `provider_unavailable`.'
+      description: 'The name (and a meter''s address) the biller has on a customer, before buying. A meter is checked on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); with neither said and more than one, or plans whose names do not say their side, 409 `which_product` with the plans as `options` (then checked with the one picked); 409 `meter_side` when the company''s only plan is the other side than the one said. A smartcard or phone is checked with one of the biller''s plans when the provider wants one. A biller that checks no customer answers `valid` true without asking. An unknown number answers `valid` false. 400 `customer` without a biller and a number, `which_biller` for a biller not sold; 409 `no_provider`, `biller_inactive` for a biller withdrawn; 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -12474,6 +12949,10 @@ paths:
               properties:
                 biller_id:
                   type: string
+                category:
+                  type: string
+                  enum: [airtime, data, electricity, tv]
+                  description: The biller's category, so it is found at once
                 customer:
                   type: string
                   description: The phone, meter or smartcard number
@@ -12482,6 +12961,7 @@ paths:
                   enum: [prepaid, postpaid]
                 product_code:
                   type: string
+                  description: The plan, bouquet or meter plan chosen
       responses:
         '200':
           description: What the biller has on the customer
@@ -12509,7 +12989,10 @@ paths:
                   meter_type:
                     type: string
                     enum: [prepaid, postpaid]
-                    description: The meter's type, as the biller took it
+                    description: The meter's side it was checked on
+                  product_code:
+                    type: string
+                    description: The plan it was checked with
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/purchases:
@@ -12518,7 +13001,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a purchase of airtime, data, electricity or TV
-      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount (in whole naira) within what it sells and the balance. A meter is bought on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); the provider''s fee on electricity and TV comes on top (`fee_quote_kobo` once known, `bill.fee_on_top`). Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans, bouquets or a meter''s plans) to choose from, `biller_inactive` for a biller withdrawn, `meter_side` when an electricity company''s only plan is the other side than the one said, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `whole_naira` for kobo that are not whole naira, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance clearly does not cover it (the amount and a fee known), `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -15722,6 +16205,10 @@ paths:
                         type: integer
                         minimum: 1
                         description: With offer, our own price for the line
+                      seen_price_kobo:
+                        type: integer
+                        minimum: 1
+                        description: The supplier's price we were shown for one; charged when it was their price within the last two hours, unless their price now is lower (the order's note then says what changed)
                       treatment:
                         type: string
                         enum: [record, stock, track]
@@ -15750,6 +16237,30 @@ paths:
                   type: integer
                   minimum: 1
                   description: With offer, a total for the whole order
+                fulfilment:
+                  type: string
+                  enum: [pickup, delivery]
+                  description: 'How it is had, from what the seller offers (GET .../checkout): needed when it offers both; a seller offering neither takes none (delivered to your saved address, else picked up)'
+                zone:
+                  type: string
+                  description: For delivery, one of the seller's areas; its fee is added to the order and its invoice
+                pickup_place_id:
+                  type: string
+                  format: uuid
+                  description: For pickup, one of the seller's pickup places, when it has two or more
+                deliver_to:
+                  type: object
+                  additionalProperties: false
+                  required: [address, phone]
+                  properties:
+                    address:
+                      type: string
+                    phone:
+                      type: string
+                  description: For delivery, where to and the number a rider calls; else your saved address
+                save_deliver_to:
+                  type: boolean
+                  description: Keep deliver_to as your address for next time
       responses:
         '201':
           description: Done
@@ -15762,6 +16273,34 @@ paths:
                 properties:
                   purchase:
                     type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/supplier-prices/{link}/checkout:
+    get:
+      operationId: sellerCheckout
+      tags:
+      - Links
+      summary: How a linked supplier's orders are had
+      description: 'What the seller offers a business ordering from it: pickup, delivery to its areas with their fees (and, with several places, the place each comes from), its pickup places when it has two or more, and where your orders are delivered.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerCheckout'
         default:
           $ref: '#/components/responses/Error'
   /v1/item-links/{link}:
@@ -19366,6 +19905,9 @@ paths:
                 version:
                   type: integer
                   description: The draft's version as shown (suggested_order.version). Sent by the phone and web; without it the draft is made as it stands now.
+                pickup_place_id:
+                  type: string
+                  description: For pickup, the shop it is collected from (one of the business's pickup places), as Confirm takes it; needed when there are two or more and none was chosen on the draft.
       responses:
         '200':
           description: The order made
@@ -20603,6 +21145,21 @@ paths:
                   pay_page:
                     type: boolean
                     description: The business has a page, so a customer can be sent one to pay by transfer or card.
+                  pickup_places:
+                    type: array
+                    description: 'The shops a pickup is collected from, to choose from (pickup_place_id): listed when the business has two or more pickup places, in its order; empty with one (a pickup goes there) or none.'
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        address:
+                          type: string
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -20632,6 +21189,1087 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-places/{id}:
+    put:
+      operationId: putOrderPlace
+      tags:
+      - Storefront
+      summary: Change a place's settings
+      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Off: each waits to be accepted. Answers the business''s places.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                auto_accept:
+                  type: boolean
+                show_wait:
+                  type: boolean
+                  description: Customers see how long the place's orders usually take to be ready on their order card (off unless turned on)
+                name:
+                  type: string
+                  maxLength: 80
+                address:
+                  type: string
+                  maxLength: 200
+                pickup:
+                  type: boolean
+                  description: Customers may collect their orders here
+                zones:
+                  type: array
+                  description: The shop's delivery areas it serves (each one of the shop's own; 400 otherwise)
+                  items:
+                    type: string
+                hours:
+                  description: Its own opening hours, as the shop card's; null for the shop's
+                  oneOf:
+                  - $ref: '#/components/schemas/StorefrontHours'
+                  - type: 'null'
+      responses:
+        '200':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: retireOrderPlace
+      tags:
+      - Storefront
+      summary: Take a place off
+      description: 'Its open orders move to the main place, and those limited to it work every place they have left. 400 for the main place.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-places:
+    post:
+      operationId: addOrderPlace
+      tags:
+      - Storefront
+      summary: Add a place
+      description: 'A branch or pickup point: its name, address, whether customers collect there, the delivery areas it serves and its hours. A delivery goes to the first place (in the business''s order) serving its area, a pickup to the place its customer chose, anything else to the main place. 400 without a name, or for an area the shop does not deliver to; at most 50.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                address:
+                  type: string
+                  maxLength: 200
+                pickup:
+                  type: boolean
+                  description: Customers may collect their orders here
+                zones:
+                  type: array
+                  description: The shop's delivery areas it serves (each one of the shop's own; 400 otherwise)
+                  items:
+                    type: string
+                hours:
+                  description: Its own opening hours, as the shop card's; null for the shop's
+                  oneOf:
+                  - $ref: '#/components/schemas/StorefrontHours'
+                  - type: 'null'
+      responses:
+        '201':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: orderOrderPlaces
+      tags:
+      - Storefront
+      summary: Put the places in order
+      description: An area two places serve goes to the first.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order]
+              properties:
+                order:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-staff:
+    get:
+      operationId: orderStaff
+      tags:
+      - Storefront
+      summary: Who works the orders, and where
+      description: 'Each member who works the orders with their role and the places they work (none: every place). Those who run the shop always work every place.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The staff
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [staff]
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderStaff'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-staff/{user}:
+    put:
+      operationId: putOrderStaff
+      tags:
+      - Storefront
+      summary: Choose the places a member works
+      description: 'They see, count, take and hear of those places'' orders only; none, every place. 400 for one who runs the shop, or a place the business does not have; 404 for one who does not work the orders.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                place_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Where they work
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderStaff'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/today:
+    get:
+      operationId: ordersToday
+      tags:
+      - Storefront
+      summary: The day of orders so far
+      description: 'Each stage the business uses, by the name it gives it, with its orders and their total today (the business day, ending at its day end, 10pm unless it says otherwise), every order not cancelled and their total, and need_you, the orders to accept. Read from counts kept as each order changes, at any volume. places lists the business''s places when it has more than one. A member limited to places counts and lists only theirs; 403 for another place.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+        description: One place's day only
+      - name: day
+        in: query
+        schema:
+          type: string
+          format: date
+        description: An earlier day's (a day card's), not today's; 400 when not a date
+      responses:
+        '200':
+          description: The day
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersToday'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-notices:
+    get:
+      operationId: getOrderNotices
+      tags:
+      - Storefront
+      summary: How the person hears of orders
+      description: 'On the chat apps and the phone: every order, summaries when busy (the default) or only what needs them, at this business.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The choice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderNotices'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putOrderNotices
+      tags:
+      - Storefront
+      summary: Change how the person hears of orders
+      description: 400 when mode is not every, busy or needs.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderNotices'
+      responses:
+        '200':
+          description: The choice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderNotices'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-settings:
+    get:
+      operationId: getOrderSettings
+      tags:
+      - Storefront
+      summary: How the business works its orders
+      description: 'The stages it uses between accepting and done and what it calls them, when its day ends, and how long an order someone is on stays theirs while idle; stages lists the stages in use, in order, with their names.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSettingsView'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putOrderSettings
+      tags:
+      - Storefront
+      summary: Change how the business works its orders
+      description: 'Fields left out stay as they were. A second working step (working2_name) needs the first. A changed day end counts orders from now on. 400 with what is wrong.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderSettings'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSettingsView'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/take:
+    post:
+      operationId: takeOrder
+      tags:
+      - Storefront
+      summary: I'm on it
+      description: 'Puts the caller on the order (or keeps them on it), so two people do not work one order. It stays theirs until they let go, move it to done, sign out or end their shift, or leave it idle for the business''s idle time (30 minutes unless it says otherwise; moving it on starts the time again). 409 code taken, naming who is on it, while someone else is and is not idle.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTaken'
+        '409':
+          description: Someone else is on it (code taken, with taken_by), or the order is done or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTakenError'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/let-go:
+    post:
+      operationId: letGoOrder
+      tags:
+      - Storefront
+      summary: No longer on it
+      description: 'Lets go of an order the caller is on; anyone may then take it. Not on it: nothing changes.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/reassign:
+    post:
+      operationId: reassignOrder
+      tags:
+      - Storefront
+      summary: Put someone else on an order
+      description: 'For owners and managers: puts a member of the business on the order, or nobody with user_id left out. 409 for an order done or cancelled.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderReassign'
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/place:
+    post:
+      operationId: orderToPlace
+      tags:
+      - Storefront
+      summary: Hand an order to another place
+      description: 'An open order moved to another of the business''s places (the wrong branch got it, or the customer will collect elsewhere): its counts go with it, and those who work the new place are told of its requests as of any order there. 400 for a place the business does not have; 403 for an order at a place the caller does not work; 409 once done or cancelled.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [place_id]
+              properties:
+                place_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reference, place_id]
+                properties:
+                  reference:
+                    type: string
+                  place_id:
+                    type: string
+                    format: uuid
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/move:
+    post:
+      operationId: moveOrder
+      tags:
+      - Storefront
+      summary: Move an order on
+      description: 'Moves an accepted order to a working stage, ready, or on the way (one with no rider: a rider''s taps move it themselves); done, cancelled and accepting are the order''s own actions. The stage must be further on than where it is, unless back is set (Undo). The caller stays on it if they were. 409 when it is not accepted yet, is already there or further, is done or cancelled, or someone else is on it (code taken).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderMove'
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderMoved'
+        '409':
+          description: Someone else is on it (code taken, with taken_by), or the order is done or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTakenError'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/holding:
+    get:
+      operationId: ordersHolding
+      tags:
+      - Storefront
+      summary: Who is on how many orders
+      description: 'For owners and managers: each person on open orders now (idle ones left out), with how many and since when, the most first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: Who holds what
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersHolding'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/kind:
+    get:
+      operationId: getItemKind
+      tags:
+      - Storefront
+      summary: How an item is sold
+      description: 'Counted stock, made daily (with a most per place a day), made to order (with a most a day) or not limited. An item never set reads as counted where its stock is on, else not limited, with set false. today is its business day at each place: sold (the orders of the day that have it, not cancelled), made, its limit (daily) or cap (to order), and whether it is out for today.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: How it is sold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemKindToday'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putItemKind
+      tags:
+      - Storefront
+      summary: Say how an item is sold
+      description: 'limits (by place id) are for an item made daily, day_cap for one made to order. 400 with what is wrong.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemKind'
+      responses:
+        '200':
+          description: How it is sold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemKind'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/orders:
+    get:
+      operationId: itemOrders
+      tags:
+      - Storefront
+      summary: The orders not made yet that have an item
+      description: 'At a place (?place=, else the main one): the orders to accept, waiting to be paid or being made that have the item, oldest first (at most 500), each with how many of it, what it costs on the order, whether the order is paid, what taking it off gives back (refund_kobo), and whole when it is all the order has (taking it off declines the order). The customer''s name is masked. count, paid and refund_kobo: how many orders, how many of them get money back if it is taken off (a paid order of nothing else is declined and refunded in full instead), and how much.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, count, paid, refund_kobo]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemOrder'
+                  count:
+                    type: integer
+                  paid:
+                    type: integer
+                  refund_kobo:
+                    type: integer
+                    format: int64
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/out:
+    post:
+      operationId: itemOut
+      tags:
+      - Storefront
+      summary: We're out for today
+      description: 'The item is sold out at the place until the business''s next day: every door refuses it (the shop shows it sold out today). With expect_count or expect_refund_kobo, 409 (count and refund_kobo as they are now, nothing marked or done) when the orders changed since they were shown. remove and decline are refused to a key limited to one environment. orders says what becomes of the orders not made yet that have it: keep (the default), remove (taken off each, the rest of each order stays, its total drops and a paid customer gets the difference back: through Paystack for a card payment, else owed by hand under GET /v1/storefront/part-refunds; an order of nothing else is declined) or decline (each declined, or cancelled once accepted, refunded where paid). Each customer is told. remove and decline are for those who run the storefront. moved and not_moved (with why) say what was done to each order; a second call finds nothing left to do.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                orders:
+                  type: string
+                  enum: [keep, remove, decline]
+                place_id:
+                  type: string
+                  format: uuid
+                expect_count:
+                  type: integer
+                  description: How many orders the person was shown (GET …/orders count); remove or decline is refused with 409 when it differs now
+                expect_refund_kobo:
+                  type: integer
+                  format: int64
+                  description: The refund total the person was shown (GET …/orders refund_kobo); refused with 409 when it differs now
+      responses:
+        '200':
+          description: Out for today
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [out, orders, moved, not_moved, refund_card_kobo, refund_hand_kobo]
+                properties:
+                  out:
+                    type: boolean
+                  orders:
+                    type: string
+                  moved:
+                    type: array
+                    items:
+                      type: string
+                  not_moved:
+                    type: array
+                    items:
+                      type: object
+                      required: [reference, why]
+                      properties:
+                        reference:
+                          type: string
+                        why:
+                          type: string
+                  refund_card_kobo:
+                    type: integer
+                    format: int64
+                    description: Given back through Paystack
+                  refund_hand_kobo:
+                    type: integer
+                    format: int64
+                    description: To send back by hand
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: itemBackOn
+      tags:
+      - Storefront
+      summary: Back on sale today
+      description: The item is on sale again at the place (?place=, else the main one) today. Orders taken off or declined stay so.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: On sale
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [out]
+                properties:
+                  out:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/made:
+    post:
+      operationId: itemMade
+      tags:
+      - Storefront
+      summary: Count what was made today
+      description: 'add more made today at the place (+10 made); a negative add corrects a slip, never below none. 400 for 0 or past 10,000 either way.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [add]
+              properties:
+                add:
+                  type: integer
+                  minimum: -10000
+                  maximum: 10000
+                place_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Made today
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [made]
+                properties:
+                  made:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/to-make:
+    get:
+      operationId: ordersToMake
+      tags:
+      - Storefront
+      summary: To make today
+      description: 'At a place (?place=, else the caller''s first place: the main one for those who work every place; 403 for a place they do not work), or every place the caller works together (?place=all: sold and made added up, a daily limit the places'' limits added up, none when any has none, out only when every one is out), today: each item made daily (sold, made, to_make: sold not made yet, its limit, sold_out once at its limit or out for today), each made to order with its next jobs (the oldest orders not made yet that have it, at most 5), and the counted items sold today with how many are left. Made daily first, then made to order, then counted, each by name.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: To make today
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [day, items]
+                properties:
+                  day:
+                    type: string
+                    format: date
+                  place_id:
+                    type: string
+                    format: uuid
+                    description: The place it is for (one place)
+                  all:
+                    type: boolean
+                    description: Every place the caller works, their counts together (?place=all)
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToMakeItem'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/part-refunds:
+    get:
+      operationId: listPartRefunds
+      tags:
+      - Storefront
+      summary: Money to send back for items taken off paid orders
+      description: 'Those still to send (due, or failed through Paystack), oldest first; ?reference= for one order''s, sent or not.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: reference
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The part refunds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [part_refunds]
+                properties:
+                  part_refunds:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PartRefund'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/part-refunds/{id}/refunded:
+    post:
+      operationId: markPartRefunded
+      tags:
+      - Storefront
+      summary: Mark a part refund sent
+      description: The owner sent it back from their bank; the customer is told. A second call answers the first.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartRefund'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/queue:
+    get:
+      operationId: orderQueue
+      tags:
+      - Storefront
+      summary: The order queue, one stage at a time
+      description: 'Every kind of order (customers'' and linked businesses'') in one list, one stage (tab) at a time, oldest waiting first, 50 a page (next_cursor for the next). An open stage lists every day''s orders; done and cancelled today''s. tabs is what each stage holds, from counts kept as orders change. A customer''s name is masked as in the order list.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: stage
+        in: query
+        schema:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+        description: A stage the business uses; to_accept unless named
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [customer, linked]
+      - name: payment
+        in: query
+        schema:
+          type: string
+          enum: [paid, on_delivery, credit, unpaid]
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: A page of the queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderQueue'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/batch:
+    post:
+      operationId: orderBatch
+      tags:
+      - Storefront
+      summary: One action on many orders
+      description: 'Takes action on up to 500 orders, each as the one-order action takes it (an order''s approval answered, a linked order''s step), each in its own transaction: the customer told, a payment link sent, stock taken and approval cards closed as when the order is handled alone. accept and decline answer orders to accept; take and let_go are I''m on it; working, working2, ready and on_the_way move accepted orders on (ready tells the customer); done marks them delivered or collected. moved lists the orders taken; not_moved each other with why, in a sentence ("Ada is on it.", "It is already ready."). Sent again with the same key it answers what it answered and moves nothing again; 409 while the first is still running.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, references, key]
+              properties:
+                action:
+                  type: string
+                  enum: [accept, decline, take, let_go, working, working2, ready, on_the_way, done]
+                references:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: string
+                key:
+                  type: string
+                  minLength: 8
+                  maxLength: 100
+                  description: The caller's own, the same when the batch is sent again
+                note:
+                  type: string
+                  maxLength: 500
+                  description: A reason, sent with each decline
+      responses:
+        '200':
+          description: What moved and what did not
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderBatchResult'
         default:
           $ref: '#/components/responses/Error'
   /v1/order-drafts:
@@ -20734,6 +22372,9 @@ paths:
                   type: string
                   enum: [transfer, on_delivery, later, cash, bank_transfer, '']
                   description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
+                pickup_place_id:
+                  type: string
+                  description: 'details, on an order they pick up: the shop it is collected from, one of the business''s pickup places (pickup_places); "" takes it off. 400 for a shop that does not take pickups, or on a delivery. Changing the order to a delivery takes it off.'
       responses:
         '200':
           description: The order
@@ -20749,7 +22390,7 @@ paths:
       tags:
       - Customers
       summary: 'Ask the customer the order''s questions'
-      description: 'Its open questions go to the customer as one message from the business''s number; their answer is read onto the order. With no questions, the whole order (its lines, pickup or delivery with where and its fee, the note and the total; past WhatsApp''s 24 hours, an order too long for one line goes as its count and total) goes to them to confirm, when it is ready to be confirmed; their yes ("yes", "ok", "confirm" and the like, in the business''s languages) confirms it, paid as chosen on it, else by its pay link where the business has a page to pay on, else as arranged. A yes to an order changed since it was sent goes back to staff. Either way it is asked until they answer. 409 when the order changed while it was being sent: the customer has it as it was; look at it and send it again.'
+      description: 'Its open questions go to the customer as one message from the business''s number; their answer is read onto the order. With no questions, the whole order (its lines, pickup or delivery with where and its fee, the note and the total; past WhatsApp''s 24 hours, an order too long for one line goes as its count and total) goes to them to confirm, when it is ready to be confirmed; their yes ("yes", "ok", "confirm" and the like, in the business''s languages) confirms it, paid as chosen on it, else by its pay link where the business has a page to pay on, else as arranged. A yes to an order changed since it was sent goes back to staff. An order they pick up, of a business with two or more pickup places and no shop chosen on it, also asks "Which shop will you pick up from?" with the shops numbered (and, up to three on WhatsApp, a button for each; in the app, the message''s confirm.places): the shop''s number, name or button is their yes, collected there; a yes with no shop is asked which again. Either way it is asked until they answer. 409 when the order changed while it was being sent: the customer has it as it was; look at it and send it again.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -20791,7 +22432,7 @@ paths:
       tags:
       - Customers
       summary: Confirm an order
-      description: 'A person confirms it: it becomes an order (kind chat), its stock goes (when it is paid, if it is paid by transfer), and the customer is sent the order, its total and how to pay. told is false, with why, when that send failed; tell sends it again.'
+      description: 'A person confirms it: it becomes an order (kind chat), its stock goes (when it is paid, if it is paid by transfer), and the customer is sent the order, its total and how to pay. told is false, with why, when that send failed; tell sends it again. An order they pick up goes to the shop chosen (pickup_place_id here, else the one on the order), or the business''s only pickup place; 400 when the business has two or more pickup places and none is chosen.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -20818,6 +22459,9 @@ paths:
                 version:
                   type: integer
                   description: The version the card shows; 409 when the order changed since.
+                pickup_place_id:
+                  type: string
+                  description: 'An order they pick up: the shop it is collected from, one of pickup_places (GET /v1/customer-chats/{id}/orders). Needed when the business has two or more pickup places and none is chosen on the order; 400 for a shop that does not take pickups, or on a delivery.'
       responses:
         '200':
           description: The confirmed order
@@ -21818,6 +23462,107 @@ paths:
                 $ref: '#/components/schemas/BusinessProfile'
         default:
           $ref: '#/components/responses/Error'
+  /v1/invoice-settings/bank-account:
+    get:
+      operationId: getBankAccount
+      tags:
+      - Invoices
+      summary: The business's own bank account
+      description: 'Where customers pay an invoice when the business has no Taskiem wallet and no payments connection takes its invoices: shown on the invoice''s page, PDF and the customer''s invoice card, and paid into by bank transfer from a Taskiem wallet. Null when none is set.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccountView'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putBankAccount
+      tags:
+      - Invoices
+      summary: Set the business's own bank account
+      description: 'By an owner who confirms with a passkey or authenticator code (403 `step_up: required` without one): it is where customers'' money goes. The name is the bank''s where a payments connection can ask it; without one, account_name is required and kept as typed. Every owner is told of the change. 400 for a number that is not 10 digits or no bank.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [bank_name, account_number]
+              properties:
+                bank_name:
+                  type: string
+                  maxLength: 100
+                bank_code:
+                  type: string
+                  maxLength: 20
+                account_number:
+                  type: string
+                account_name:
+                  type: string
+                  maxLength: 200
+                  description: The name on the account, as the bank shows it; needed when no payments connection can ask the bank
+                totp:
+                  type: string
+                passkey:
+                  type: object
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccountView'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteBankAccount
+      tags:
+      - Invoices
+      summary: Take off the business's own bank account
+      description: By an owner who confirms with a passkey or authenticator code. Every owner is told.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                totp:
+                  type: string
+                passkey:
+                  type: object
+      responses:
+        '200':
+          description: Taken off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccountView'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/invoice-settings:
     get:
       operationId: getInvoiceSettings
@@ -22137,6 +23882,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderInvoiced'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}/cancel:
+    post:
+      operationId: cancelStorefrontOrder
+      tags:
+      - Storefront
+      summary: Cancel an order the business took
+      description: 'For an order the business accepted and can no longer fulfil (accepted, waiting for its payment, paid, with a rider): it is cancelled (a paid one refund_due, refunded from the order), its workflow stopped, and the customer told. 409 for an order still to accept (decline it from its approval), a linked business''s order (its own steps), a booking (Bookings), or one done or cancelled already.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 300
+                  description: Kept on the order for the business
+      responses:
+        '200':
+          description: The order, cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/StorefrontOrder'
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/refunded:
@@ -23012,6 +24801,9 @@ paths:
                 properties:
                   item:
                     $ref: '#/components/schemas/StockItem'
+                  shop_note:
+                    type: string
+                    description: 'A price changed that could not reach the shop yet: "Saved, but your shop still shows the old price. It will update within 15 minutes." (shown as the toast)'
         default:
           $ref: '#/components/responses/Error'
   /v1/stock/products/{id}/counted-by:
@@ -34231,6 +36023,53 @@ paths:
                     type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/photo:
+    get:
+      operationId: myChatShopPhoto
+      tags:
+      - You
+      summary: A photo of an item in their shop
+      description: 'Through the door (`customer.shop`): the picture of an item in the business''s shop, fetched from its storage and sent from Taskiem''s own address (the web app shows pictures of its own address only), kept by the browser for a day. Its width the nearest the shop has to w (800 when not said). 404 for an item with no photo, or storage that does not answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: w
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 4000
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/shop:
     get:
       operationId: myChatShop
@@ -34282,6 +36121,11 @@ paths:
                           type: string
                         fee_kobo:
                           type: integer
+                  pickup_places:
+                    type: array
+                    description: 'Where an order may be collected, when the business has two or more pickup points: an order for pickup names one as pickup_place_id.'
+                    items:
+                      $ref: '#/components/schemas/PickupPlace'
                   payment:
                     type: string
                     enum: [after_accept, at_order, on_delivery, none]
@@ -34712,6 +36556,10 @@ paths:
                         type: integer
                         minimum: 1
                         maximum: 99
+                      seen_price_kobo:
+                        type: integer
+                        minimum: 1
+                        description: 'The price the app showed for one. Charged when it was the item''s price at some time within the last two hours; else the price now, and price_notes says so ("Jollof rice is now ₦2,500"). A lower price now always wins.'
                 fulfilment:
                   type: string
                   enum: [pickup, delivery]
@@ -34730,6 +36578,10 @@ paths:
                 note:
                   type: string
                   maxLength: 500
+                pickup_place_id:
+                  type: string
+                  format: uuid
+                  description: For pickup, where it is collected, one of the shop's pickup_places; 400 when it is not one of them. Left out, the business's main place.
       responses:
         '201':
           description: Placed
@@ -34990,7 +36842,7 @@ paths:
               properties:
                 button:
                   type: string
-                  description: The message's confirm.button or confirm.pay_button.
+                  description: The message's confirm.button, confirm.pay_button, or a shop's button (confirm.places[].button).
                 client_id:
                   type: string
                   maxLength: 80
@@ -35006,7 +36858,8 @@ paths:
                 properties:
                   status:
                     type: string
-                    enum: [confirmed, already, held]
+                    enum: [confirmed, already, held, choose_place]
+                    description: 'choose_place: Confirm pressed on an order the business asks which shop you pick it up from; you are asked in the chat (press a shop''s button).'
                   reference:
                     type: string
                     description: The order it became (confirmed, already).
@@ -37829,6 +39682,10 @@ paths:
                 zone:
                   type: string
                   maxLength: 120
+                pickup_place_id:
+                  type: string
+                  format: uuid
+                  description: For pickup, where it is collected, one of the shop's pickup_places (checked when it is looked at and placed)
       responses:
         '200':
           description: The basket
@@ -37836,6 +39693,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Basket'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/baskets/{id}/photo:
+    get:
+      operationId: basketShopPhoto
+      tags:
+      - You
+      summary: A photo of an item in the basket's shop
+      description: 'The picture of an item in the shop a basket is filled from, fetched from the business''s storage and sent from Taskiem''s own address, kept by the browser for a day. 404 for an item with no photo, or storage that does not answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/me/baskets/{id}/shop:
@@ -37882,6 +39780,11 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/BasketZone'
+                  pickup_places:
+                    type: array
+                    description: Where an order may be collected, when the business has two or more pickup points
+                    items:
+                      $ref: '#/components/schemas/PickupPlace'
                   payment:
                     type: string
                     enum: [after_accept, at_order, on_delivery, none]
@@ -41208,7 +43111,7 @@ paths:
       tags:
       - Payments
       summary: Who sells airtime, data, electricity or TV
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name) or has nothing to sell (no minimum, no maximum, not fixed-price) is left out, so the list may be empty: nothing is sold in that category just now. 400 `category` for another category; 502 `provider_unavailable` when it did not answer.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name), or that the provider withdrew, is left out, so the list may be empty: nothing is sold in that category just now. What the number is comes from the category when the provider does not say it; data and TV are bought by plan; airtime and electricity by amount, in whole naira from ₦100 unless the biller says more; electricity and TV carry the provider''s fee on top. 400 `category` for another category; 502 `provider_unavailable` when it did not answer.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41242,7 +43145,7 @@ paths:
       tags:
       - Payments
       summary: A biller's data plans or bouquets
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. What a biller that sells by product sells, each at its price: a network''s data plans, a TV provider''s bouquets. 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. What a biller sells by plan, each at its price: a network''s data plans, a TV provider''s bouquets; an electricity company''s prepaid and postpaid plans, bought at any amount (`amount_kobo` 0). 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41275,7 +43178,7 @@ paths:
       tags:
       - Payments
       summary: Check a phone, meter or smartcard with its biller
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The name (and a meter''s address) the biller has on a customer, before buying; a meter whose type is not said is tried prepaid, then postpaid, and the type found is said. An unknown number answers `valid` false. 400 `customer` without a biller and a number; 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The name (and a meter''s address) the biller has on a customer, before buying. A meter is checked on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); with neither said and more than one, or plans whose names do not say their side, 409 `which_product` with the plans as `options` (then checked with the one picked); 409 `meter_side` when the company''s only plan is the other side than the one said. A biller that checks no customer answers `valid` true without asking. An unknown number answers `valid` false. 400 `customer` without a biller and a number, `which_biller` for a biller not sold; 409 `biller_inactive` for a biller withdrawn; 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41292,6 +43195,10 @@ paths:
               properties:
                 biller_id:
                   type: string
+                category:
+                  type: string
+                  enum: [airtime, data, electricity, tv]
+                  description: The biller's category, so it is found at once
                 customer:
                   type: string
                   description: The phone, meter or smartcard number
@@ -41300,6 +43207,7 @@ paths:
                   enum: [prepaid, postpaid]
                 product_code:
                   type: string
+                  description: The plan, bouquet or meter plan chosen
       responses:
         '200':
           description: What the biller has on the customer
@@ -41327,7 +43235,10 @@ paths:
                   meter_type:
                     type: string
                     enum: [prepaid, postpaid]
-                    description: The meter's type, as the biller took it
+                    description: The meter's side it was checked on
+                  product_code:
+                    type: string
+                    description: The plan it was checked with
         default:
           $ref: '#/components/responses/Error'
   /v1/me/bills/purchases:
@@ -41336,7 +43247,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a purchase of airtime, data, electricity or TV
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/me/payments/{id}/confirm, with the PIN, the fingerprint or a passkey; no owner''s OK on You), then paid from the person''s wallet by its managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount (in whole naira) within what it sells and the balance. A meter is bought on its plan: the one chosen (`product_code`), the company''s only one, or the side said (`meter_type`); the provider''s fee on electricity and TV comes on top (`fee_quote_kobo` once known, `bill.fee_on_top`). Nothing is bought: it is confirmed as any payment is (POST /v1/me/payments/{id}/confirm, with the PIN, the fingerprint or a passkey; no owner''s OK on You), then paid from the person''s wallet by its managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans, bouquets or a meter''s plans) to choose from, `biller_inactive` for a biller withdrawn, `meter_side` when an electricity company''s only plan is the other side than the one said, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `whole_naira` for kobo that are not whole naira, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -64628,6 +66539,41 @@ components:
             type: string
             maxLength: 80
           description: The areas a service travels to, where the list maps a travels to column
+        options:
+          type: array
+          maxItems: 5
+          description: Its groups of choices, where the list maps an options column (shopping plan P7); empty for none
+          items:
+            $ref: '#/components/schemas/ItemOption'
+    ItemOption:
+      type: object
+      required: [name, choices]
+      additionalProperties: false
+      description: A group of an item's choices, one of them, or with any up to most (none for all), or none
+      properties:
+        name:
+          type: string
+          maxLength: 40
+        any:
+          type: boolean
+        most:
+          type: integer
+          minimum: 0
+        choices:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                maxLength: 40
+              price_kobo:
+                type: integer
+                minimum: 0
+                description: What the choice adds to the item's price
     FrontItems:
       type: object
       required: [table_id, items, takes]
@@ -64656,6 +66602,10 @@ components:
                 type: object
                 additionalProperties:
                   type: string
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ItemOption'
         takes:
           type: object
           additionalProperties:
@@ -65775,6 +67725,9 @@ components:
         settled:
           type: boolean
           description: 'Once paid: the order or invoice counted it (wallet to wallet), it was paid into its collection account (the business''s matching counts it as it hears of it), or the share card is marked paid.'
+        own_bank:
+          type: boolean
+          description: An invoice paid by bank transfer into the business's own bank account (it has no Taskiem wallet nor payments connection); counted once the transfer goes through
     PaymentBill:
       type: object
       additionalProperties: false
@@ -65810,9 +67763,15 @@ components:
           description: A phone's network as its prefix shows it, when the network bought on was said and differs (shown, never bought on alone)
         units:
           type: [string, 'null']
-          description: What a prepaid token buys (45.2 kWh), once paid
+          description: What a prepaid token buys (45.2 kWh), once paid, on rails that say it (iswallet does not)
         has_token:
           type: boolean
+        fee_on_top:
+          type: boolean
+          description: The provider takes a fee on top of the amount (electricity and TV), only once it gives one; fee_quote_kobo is it. False while no fee is known (none is charged today)
+        requires_validation:
+          type: boolean
+          description: The biller checks the customer before it is paid
         address:
           type: string
           description: A meter's address, as the company has it
@@ -65836,6 +67795,12 @@ components:
         customer_field:
           type: string
           enum: [phone, meter_number, smartcard_number]
+        customer_ref_label:
+          type: string
+          description: What the biller calls the number (Meter number, IUC number), to label it with
+        requires_validation:
+          type: boolean
+          description: False for a biller that checks no customer
         meter_types:
           type: [array, 'null']
           items:
@@ -65848,6 +67813,12 @@ components:
         fixed_price:
           type: boolean
           description: Bought by product (a data plan, a bouquet) at its price
+        fee_kobo:
+          type: integer
+          description: The provider's fee on top of the amount, once the provider says it
+        fee_on_top:
+          type: boolean
+          description: The provider takes a fee on top of the amount (electricity and TV), only once it says its fee (fee_kobo); false while none is known
         prefixes:
           type: array
           items:
@@ -65864,8 +67835,16 @@ components:
           type: string
         amount_kobo:
           type: integer
+          description: Its price; 0 for a plan bought at any amount (a meter's)
         validity_days:
           type: integer
+        fee_kobo:
+          type: integer
+          description: The provider's fee on top, once the provider says it
+        meter_type:
+          type: string
+          enum: [prepaid, postpaid]
+          description: An electricity plan's side
     PayReceipt:
       type: object
       additionalProperties: false
@@ -67322,6 +69301,57 @@ components:
         entry_id:
           type: string
           format: uuid
+    OrderDayCard:
+      type: object
+      description: 'An order_day message''s text (JSON): a day of orders as it stands when the chat is read; closed once the day has ended (its record sent then). gone when the person may no longer work the orders. The counts are those of GET /v1/orders/today?day=.'
+      required: [day]
+      properties:
+        day:
+          type: string
+          format: date
+        gone:
+          type: boolean
+        closed:
+          type: boolean
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, name, orders, total_kobo]
+            properties:
+              stage:
+                type: string
+              name:
+                type: string
+              orders:
+                type: integer
+                format: int64
+              total_kobo:
+                type: integer
+                format: int64
+        orders:
+          type: integer
+          format: int64
+        total_kobo:
+          type: integer
+          format: int64
+        need_you:
+          type: integer
+          format: int64
+        done:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+    OrderNotices:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [every, busy, needs]
+          description: 'every: each order''s request to accept; busy (the default): those, except while the business has more than 5 orders in 5 minutes, when one summary goes every 5 minutes instead (and one more for the orders since once it calms); needs: no requests to accept and no summaries. What only a person can answer goes at once whatever is chosen; the day''s record goes to every and busy.'
     PageOrderCard:
       type: object
       additionalProperties: false
@@ -67393,8 +69423,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day, debtors, debt_paid]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Who owes you card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and `credit_kobo` (what of this payment was kept as their credit).'
         text:
           type: string
         payment:
@@ -67831,6 +69861,10 @@ components:
           type: array
           items: {type: string}
         optional: {type: boolean}
+        picker:
+          type: string
+          enum: [customer]
+          description: 'How a form fills this text field: customer, the customer picker (GET /v1/debtors/search), its value the customer''s customer_id, or the name typed for someone new.'
     ChatRef:
       type: object
       additionalProperties: false
@@ -68605,7 +70639,7 @@ components:
           type: object
           additionalProperties: false
           required: [draft_id, button]
-          description: 'An order the business sent you to confirm, still waiting on your yes: show Confirm (button) and, when given, Confirm and pay (pay_button) under it; POST /v1/me/chats/{id}/orders/confirm.'
+          description: 'An order the business sent you to confirm, still waiting on your yes: show Confirm (button) and, when given, Confirm and pay (pay_button) under it; POST /v1/me/chats/{id}/orders/confirm. With places, the business asks which shop you pick it up from: show a button for each shop instead (its name, and address), each your yes collected there.'
           properties:
             draft_id:
               type: string
@@ -68614,6 +70648,23 @@ components:
               type: string
             pay_button:
               type: string
+            places:
+              type: array
+              description: 'The shops to pick it up from, each with its button: pressed, your yes collected there.'
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name, button]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  address:
+                    type: string
+                  button:
+                    type: string
         warn_transfer:
           type: boolean
           description: 'The business''s message asks for a transfer to an account (ten digits standing alone with a banking word): warn that paying is only ever through Taskiem''s pay links (§15).'
@@ -68628,12 +70679,165 @@ components:
         created_at:
           type: string
           format: date-time
+    OrderCardLive:
+      type: object
+      description: 'An order card''s order as it is when read, never kept (both sides): its stage and what the business calls it (name), where it is in words (line: Ready for pickup at Lekki, Ready. Waiting for a rider, On the way with Bayo), its steps through the business''s stages (Accepted, the working steps, Ready, On the way for delivery, Delivered or Collected; done, now, when reached; none once declined or cancelled), the rider''s first name, the items taken off it with what went back, how long the place''s orders usually take to be ready while it is being made where the place shows that (usual_minutes), and on the person''s side whether they may rate it now (can_rate) or have (rated, stars for the business).'
+      required: [stage, name]
+      properties:
+        stage:
+          type: string
+        name:
+          type: string
+        line:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            required: [stage, name, done]
+            properties:
+              stage:
+                type: string
+              name:
+                type: string
+              done:
+                type: boolean
+              now:
+                type: boolean
+              at:
+                type: string
+                format: date-time
+        rider:
+          type: string
+        rider_phone:
+          type: string
+          description: The rider's number, on the customer's side, while the rider has the order
+        removed:
+          type: array
+          items:
+            type: object
+            required: [name, quantity]
+            properties:
+              name:
+                type: string
+              quantity:
+                type: integer
+              refund_kobo:
+                type: integer
+                format: int64
+              refunded:
+                type: boolean
+        usual_minutes:
+          type: integer
+        can_rate:
+          type: boolean
+        rated:
+          type: boolean
+        stars:
+          type: integer
+    SellerCheckout:
+      type: object
+      additionalProperties: false
+      required: [pickup, delivery, zones, pickup_places, deliver_to]
+      properties:
+        pickup:
+          type: boolean
+        delivery:
+          type: boolean
+        zones:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, fee_kobo]
+            properties:
+              name:
+                type: string
+              fee_kobo:
+                type: integer
+              from:
+                type: string
+                description: The place it is delivered from, when the seller has several
+        pickup_places:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, address, pickup, zones]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              address:
+                type: string
+              hours:
+                type: object
+                additionalProperties: true
+              pickup:
+                type: boolean
+              zones:
+                type: array
+                items:
+                  type: string
+        deliver_to:
+          type: object
+          additionalProperties: false
+          required: [address, phone]
+          properties:
+            address:
+              type: string
+            phone:
+              type: string
+    CardBankAccount:
+      type: object
+      additionalProperties: false
+      description: A business's own bank account, for its customer to pay an invoice into
+      required: [bank_name, account_number, account_name]
+      properties:
+        bank_name:
+          type: string
+        account_number:
+          type: string
+        account_name:
+          type: string
+    BankAccountView:
+      type: object
+      required: [bank_account]
+      properties:
+        bank_account:
+          oneOf:
+          - type: 'null'
+          - type: object
+            additionalProperties: false
+            required: [bank_name, account_number, account_name, name_checked, in_use, set_at]
+            properties:
+              bank_name:
+                type: string
+              bank_code:
+                type: string
+              account_number:
+                type: string
+              account_name:
+                type: string
+              name_checked:
+                type: boolean
+                description: The name is the bank's (asked through a payments connection); else the owner typed it
+              in_use:
+                type: boolean
+                description: Nothing else takes the business's invoices' payments (no payments connection or Taskiem wallet giving account numbers or card links), so the account is shown on them and paid into from wallets
+              set_at:
+                type: string
+                format: date-time
     CustomerCard:
       type: object
       additionalProperties: false
       required: [type, title]
       description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), a delivery (the rider''s progress in `delivery`, as it was when sent), a receipt (`receipt`; `status` paid or voided, read live) or a credit note (`credit`), both written by Taskiem for the business.'
       properties:
+        order:
+          $ref: '#/components/schemas/OrderCardLive'
         type:
           type: string
           enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit, claim]
@@ -68658,10 +70862,12 @@ components:
           description: Live, on invoice, order and pay cards; when it was paid in full
         ways_to_pay:
           type: array
-          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a transfer number is open.'
+          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat), `bank` (an invoice of a business that takes no transfer to a one-time number but has its own bank account: `bank_account` is where to pay, shown on the card) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`; to a business with only its bank account, a bank transfer into it, the invoice counted paid once it goes through). Both stay while a transfer number is open.'
           items:
             type: string
-            enum: [transfer, wallet]
+            enum: [transfer, bank, wallet]
+        bank_account:
+          $ref: '#/components/schemas/CardBankAccount'
         invoice:
           $ref: '#/components/schemas/OrderInvoice'
         rated:
@@ -68712,6 +70918,10 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'On the person''s side only, as messages are read: an order, pay link or invoice card the person''s own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet" where the card offers Pay, POST /v1/me/payments {order} or {invoice}. Never on the business''s side. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+        wallet_paying_kobo:
+          type: integer
+          format: int64
+          description: 'On the person''s side only, as messages are read: what the person''s own Taskiem wallet is paying of this order or invoice now (on its way, or paid and not yet counted by the business). Show "Paying ₦X…" in place of the card''s ways to pay. Absent otherwise.'
     PersonRating:
       type: object
       required: [reference, business, booking, shown_as, can_rate, items, words]
@@ -69683,6 +71893,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BasketZone'
+        pickup_places:
+          type: array
+          description: Where it may be collected, when the business has two or more pickup points
+          items:
+            $ref: '#/components/schemas/PickupPlace'
         payment:
           type: string
           enum: [after_accept, at_order, on_delivery, none]
@@ -69775,6 +71990,10 @@ components:
           enum: [pickup, delivery]
         zone:
           type: string
+        pickup_place_id:
+          type: string
+          format: uuid
+          description: For pickup, where it is collected
         payment:
           type: string
           enum: [all, each]
@@ -69983,6 +72202,11 @@ components:
       properties:
         reference:
           type: string
+        price_notes:
+          type: array
+          items:
+            type: string
+          description: 'On the order just placed: each line charged other than the app showed it ("Jollof rice is now ₦2,500"); none when every line is as shown.'
         kind:
           type: string
           enum: [order, booking]
@@ -71207,6 +73431,13 @@ components:
           type: string
           format: uuid
           description: 'Confirmed paid in cash: the order''s payment, undone (with its cash in the money log) by POST /v1/order-drafts/{id}/cash/undo.'
+        pickup_place_id:
+          type: string
+          format: uuid
+          description: 'An order they pick up: the shop chosen to collect it from (by staff, or by the customer as they said yes). None chosen, for a business with two or more pickup places: staff choose one as they confirm, or the customer when it is sent to them.'
+        pickup_place:
+          type: string
+          description: That shop's name.
         items_kobo:
           type: integer
         total_kobo:
@@ -71671,6 +73902,12 @@ components:
       additionalProperties: false
       required: [id, order_reference, link, buyer, buyer_name, reference, lines, total_kobo, status, order_status, invoice_at, auto_accept, placed_by_seller, created_at, updated_at]
       properties:
+        taken:
+          $ref: '#/components/schemas/OrderOnIt'
+        stage:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+          description: Where the order is in the seller's day (on its own page)
         id:
           type: string
           format: uuid
@@ -71685,6 +73922,12 @@ components:
           type: string
           enum: [pickup, delivery]
           description: delivery when the buyer said where its orders are delivered
+        zone:
+          type: string
+          description: The seller's delivery area the buyer chose
+        delivery_kobo:
+          type: integer
+          description: Its delivery fee, part of total_kobo
         ready_at:
           type: string
           format: date-time
@@ -72227,9 +74470,11 @@ components:
           type: integer
           description: How many items its list shows
         settings:
-          description: A One product front's settings; null for another kind
-          oneOf:
+          description: A One product front's settings, a Food front's own opening hours and Notes on items, or a Shop front's Notes on items; null for another kind (anyOf, since empty settings fit a Food and a Shop front alike)
+          anyOf:
           - $ref: '#/components/schemas/OneProductSettings'
+          - $ref: '#/components/schemas/FoodSettings'
+          - $ref: '#/components/schemas/ShopSettings'
           - type: 'null'
         sells:
           type: object
@@ -72254,6 +74499,25 @@ components:
           items:
             type: string
           description: A new One product front's packages that cost more per item than the product
+    FoodSettings:
+      type: object
+      additionalProperties: false
+      description: A Food front's settings (shopping plan F10)
+      properties:
+        hours:
+          description: Its own opening hours; outside them its page is closed and orders sent then are made when it opens. Unset for the business's hours
+          $ref: '#/components/schemas/StorefrontHours'
+        notes:
+          type: boolean
+          description: Whether a line takes the buyer's note ("no pepper"); on unless false (shopping plan P7)
+    ShopSettings:
+      type: object
+      additionalProperties: false
+      description: A Shop front's settings, the home page's included (shopping plan P7)
+      properties:
+        notes:
+          type: boolean
+          description: Whether a line takes the buyer's note; off unless true
     OneProductSettings:
       type: object
       additionalProperties: false
@@ -72284,6 +74548,9 @@ components:
       type: object
       required: [kind, enabled, label, payment, options, workflow_id]
       properties:
+        warning:
+          type: string
+          description: 'On saving: what stops it working as set (paid online with no way to take the money: no Paystack connected, no Taskiem wallet receiving money)'
         id:
           type: string
           format: uuid
@@ -72326,8 +74593,28 @@ components:
           type: integer
         price_kobo:
           type: integer
+          description: The item's price with the choices it took
         line_kobo:
           type: integer
+        note:
+          type: string
+          maxLength: 80
+          description: The buyer's few words on the line ("no pepper"), where its front takes one (shopping plan P7)
+        options:
+          type: array
+          description: The choices the line took, one per group of one, any number per group of any (shopping plan P7)
+          items:
+            type: object
+            required: [name, choice]
+            properties:
+              name:
+                type: string
+                description: The group
+              choice:
+                type: string
+              price_kobo:
+                type: integer
+                description: What the choice adds
     InvoiceCustomer:
       type: object
       required: [name]
@@ -72488,6 +74775,115 @@ components:
         status:
           type: string
           description: sent, part_paid, overdue or paid.
+    Debtor:
+      type: object
+      description: A customer who owes, as Who owes you shows them
+      required: [customer_id, name, owed_kobo, open, days_late, due_soon, credit_kobo]
+      properties:
+        customer_id:
+          type: string
+          description: Who they are to their invoices (phone:…, email:…, key:book:…); what the other debtors routes take
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        book:
+          type: string
+          description: Their record in the book (book:<id>), when it keeps one
+        owed_kobo:
+          type: integer
+        open:
+          type: integer
+          description: How many open invoices and notebook debts
+        oldest_due:
+          type: string
+          format: date
+        days_late:
+          type: integer
+        due_soon:
+          type: boolean
+          description: The oldest is due within three days, not past
+        credit_kobo:
+          type: integer
+        score:
+          type: integer
+          description: In a search, how well the name matches what was typed (100 the name itself)
+        from:
+          type: string
+          enum: [link, chat, saved]
+          description: "In a search, someone found outside the book and invoices: a linked business, a customer who chatted, or a saved person or account. customer_id is then a ref (link:…, chat:…, saved:…) that a payment takes, making them a customer of the book; a linked business's record is private, never an invoice it sees."
+    DebtPaymentIn:
+      type: object
+      required: [customer_id, amount_kobo]
+      properties:
+        customer_id:
+          type: string
+        amount_kobo:
+          type: integer
+        first:
+          type: array
+          description: Invoices chosen to pay first, in order; the rest oldest first
+          items:
+            type: string
+            format: uuid
+        how:
+          type: string
+          enum: [cash, transfer]
+        channel:
+          type: string
+          description: For a transfer, the account it went into (GET /v1/debtors/accounts)
+        in_chat:
+          type: boolean
+          description: The sheet was opened from the Taskiem chat; recording keeps the payment's card there (a debt_paid message)
+    PlannedPayment:
+      type: object
+      required: [invoice_id, number, description, days_late, due_kobo, pays_kobo, full]
+      properties:
+        invoice_id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        description:
+          type: string
+        due_on:
+          type: string
+          format: date
+        days_late:
+          type: integer
+        due_kobo:
+          type: integer
+          description: What it owes before the payment
+        pays_kobo:
+          type: integer
+        full:
+          type: boolean
+    CustomerMerge:
+      type: object
+      required: [id, from, into, from_name, into_name, invoices, merged_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        from:
+          type: string
+        into:
+          type: string
+        from_name:
+          type: string
+        into_name:
+          type: string
+        invoices:
+          type: integer
+          description: How many invoices moved
+        merged_at:
+          type: string
+          format: date-time
+        undone_at:
+          type: string
+          format: date-time
     CustomerInvoice:
       type: object
       description: An invoice the business sends a customer. Status and paid_kobo come only from the payments counted towards it.
@@ -74897,10 +77293,567 @@ components:
           description: How long a customer has to pay a notebook debt, in days; null for no fixed time (no reminders). Set from chat or with credit_terms; read-only here
         credit_terms_at:
           $ref: '#/components/schemas/NullableTimestamp'
+    OrderQueue:
+      type: object
+      required: [stage, orders, tabs]
+      properties:
+        stage:
+          type: string
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderQueueRow'
+        tabs:
+          type: array
+          items:
+            type: object
+            required: [stage, name, orders, total_kobo]
+            properties:
+              stage:
+                type: string
+                enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+              name:
+                type: string
+              orders:
+                type: integer
+                format: int64
+              total_kobo:
+                type: integer
+                format: int64
+        next_cursor:
+          type: string
+    OrderQueueRow:
+      type: object
+      required: [id, reference, kind, linked, stage, stage_name, who, items, total_kobo, payment, place_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        kind:
+          type: string
+        linked:
+          type: boolean
+          description: A linked business's order
+        stage:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+        stage_name:
+          type: string
+        next:
+          type: string
+          description: The stage a swipe moves it to
+        next_name:
+          type: string
+        who:
+          type: string
+        items:
+          type: string
+          example: 2 × Parfait, 1 × Jollof rice
+        total_kobo:
+          type: integer
+          format: int64
+        payment:
+          type: string
+          enum: [paid, part_paid, on_delivery, credit, unpaid]
+        note:
+          type: boolean
+          description: The customer left a note
+        fulfilment:
+          type: string
+        zone:
+          type: string
+        place_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        accepted_by_itself:
+          type: boolean
+        taken:
+          type: object
+          required: [user_id, name, mine, since]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            mine:
+              type: boolean
+            since:
+              type: string
+              format: date-time
+    OrderBatchResult:
+      type: object
+      required: [action, moved, not_moved]
+      properties:
+        action:
+          type: string
+        moved:
+          type: array
+          items:
+            type: string
+        not_moved:
+          type: array
+          items:
+            type: object
+            required: [reference, why]
+            properties:
+              reference:
+                type: string
+              why:
+                type: string
+    OrdersToday:
+      type: object
+      required: [day, day_end, stages, orders, total_kobo, need_you]
+      properties:
+        day:
+          type: string
+          format: date
+        day_end:
+          type: string
+          example: '22:00'
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, name, orders, total_kobo]
+            properties:
+              stage:
+                type: string
+                enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+              name:
+                type: string
+              orders:
+                type: integer
+                format: int64
+              total_kobo:
+                type: integer
+                format: int64
+        orders:
+          type: integer
+          format: int64
+          description: Every order today not cancelled
+        total_kobo:
+          type: integer
+          format: int64
+        need_you:
+          type: integer
+          format: int64
+          description: Orders to accept
+        closed:
+          type: boolean
+          description: The day has ended (an earlier day's)
+        done:
+          type: integer
+          format: int64
+          description: Orders done (delivered or picked up)
+        cancelled:
+          type: integer
+          format: int64
+          description: Orders cancelled
+        need_rider:
+          type: integer
+          format: int64
+          description: Paid orders for delivery no rider has been asked to take yet, where the business has riders (any day in the last 14)
+        to_make:
+          type: boolean
+          description: The business has items made daily or to order (GET /v1/orders/to-make has something to show)
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusinessPlace'
+    BusinessPlace:
+      type: object
+      required: [id, name, pickup, zones, main]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        pickup:
+          type: boolean
+        zones:
+          type: array
+          items:
+            type: string
+        main:
+          type: boolean
+        auto_accept:
+          type: boolean
+          description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted)
+        show_wait:
+          type: boolean
+          description: Its customers see how long its orders usually take to be ready (off unless turned on)
+        hours:
+          $ref: '#/components/schemas/StorefrontHours'
+    PickupPlace:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        hours:
+          $ref: '#/components/schemas/StorefrontHours'
+    OrderStaff:
+      type: object
+      required: [user_id, name, role, places, every_place]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+        places:
+          type: array
+          description: The places they work; empty, every place
+          items:
+            type: string
+            format: uuid
+        every_place:
+          type: boolean
+          description: They run the shop, so always work every place
+    OrderSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        working_on:
+          type: boolean
+          description: Uses a working stage (Preparing) between accepting and ready
+        working_name:
+          type: string
+          maxLength: 30
+        working2_name:
+          type: string
+          maxLength: 30
+          description: A second working step after the first (Cutting, then Sewing); empty for none
+        ready_on:
+          type: boolean
+        ready_name:
+          type: string
+          maxLength: 30
+        on_the_way_on:
+          type: boolean
+        on_the_way_name:
+          type: string
+          maxLength: 30
+        day_end:
+          type: string
+          description: When the business's day ends, HH:MM in Lagos time (22:00 unless set); an order after it counts on the next day
+        take_idle_minutes:
+          type: integer
+          minimum: 5
+          maximum: 480
+    OrderSettingsView:
+      type: object
+      required: [settings, stages]
+      properties:
+        places:
+          type: array
+          description: The business's places, each with whether it accepts by itself (on GET)
+          items:
+            $ref: '#/components/schemas/BusinessPlace'
+        zones:
+          type: array
+          description: The shop's delivery areas, which a place may serve (on GET)
+          items:
+            type: string
+        my_places:
+          type: array
+          description: The places the caller works, when limited to some (on GET); absent, every place
+          items:
+            type: string
+            format: uuid
+        settings:
+          $ref: '#/components/schemas/OrderSettings'
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, name]
+            properties:
+              stage:
+                type: string
+                enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+              name:
+                type: string
+    OrderTaken:
+      type: object
+      required: [taken]
+      properties:
+        taken:
+          type: object
+          required: [by, since, active_at, let_go_at]
+          properties:
+            by:
+              type: string
+              format: uuid
+            since:
+              type: string
+              format: date-time
+            active_at:
+              type: string
+              format: date-time
+            let_go_at:
+              type: string
+              format: date-time
+              description: When it is let go if left idle; within five minutes of it the one on it is asked "Still on it?"
+    OrderTakenError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        taken_by:
+          type: object
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            since:
+              type: string
+              format: date-time
+    OrderOnIt:
+      type: object
+      description: Who is on the order now ("I'm on it"), on the order's own page; absent when nobody is, or they left it idle.
+      required: [user_id, name, mine, since]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mine:
+          type: boolean
+        since:
+          type: string
+          format: date-time
+    OrderReassign:
+      type: object
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: The member to put on it; left out for nobody
+    OrderMove:
+      type: object
+      additionalProperties: false
+      required: [stage]
+      properties:
+        stage:
+          type: string
+          enum: [working, working2, ready, on_the_way]
+        back:
+          type: boolean
+          description: Back to an earlier stage (Undo)
+    OrderMoved:
+      type: object
+      required: [stage, was]
+      properties:
+        stage:
+          type: string
+        was:
+          type: string
+    OrdersHolding:
+      type: object
+      required: [holding]
+      properties:
+        holding:
+          type: array
+          items:
+            type: object
+            required: [user_id, name, orders, oldest]
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              orders:
+                type: integer
+              oldest:
+                type: string
+                format: date-time
+    ItemKindToday:
+      type: object
+      required: [kind, today]
+      description: ItemKind, with today at each place
+      properties:
+        kind:
+          type: string
+          enum: [counted, daily, to_order, unlimited]
+        day_cap:
+          type: integer
+        limits:
+          type: object
+          additionalProperties:
+            type: integer
+        set:
+          type: boolean
+        today:
+          type: array
+          items:
+            type: object
+            required: [place_id, sold, made, out]
+            properties:
+              place_id:
+                type: string
+                format: uuid
+              sold:
+                type: integer
+              made:
+                type: integer
+              limit:
+                type: integer
+                description: Its daily limit (made daily) or cap (made to order) there
+              out:
+                type: boolean
+                description: Out for today
+              out_at:
+                type: string
+                format: date-time
+    ItemOrder:
+      type: object
+      required: [reference, customer, kind, stage, quantity, line_kobo, paid]
+      properties:
+        reference:
+          type: string
+        customer:
+          type: string
+          description: Masked, "K•••"
+        name:
+          type: string
+          description: The item as the order names it
+        kind:
+          type: string
+        stage:
+          type: string
+        quantity:
+          type: integer
+        line_kobo:
+          type: integer
+          format: int64
+        paid:
+          type: boolean
+        refund_kobo:
+          type: integer
+          format: int64
+        whole:
+          type: boolean
+    ToMakeItem:
+      type: object
+      required: [product_id, name, kind, sold, made, to_make, out, sold_out]
+      properties:
+        product_id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [counted, daily, to_order, unlimited]
+        sold:
+          type: integer
+        made:
+          type: integer
+        limit:
+          type: integer
+        unpaid:
+          type: integer
+          description: How many of sold are on checkouts not paid yet (holding their place under the limit until they lapse; not to make yet)
+        to_make:
+          type: integer
+          description: Sold (less unpaid checkouts) and not made yet
+        out:
+          type: boolean
+        sold_out:
+          type: boolean
+        left:
+          type: integer
+          format: int64
+        next:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemOrder'
+    PartRefund:
+      type: object
+      required: [id, reference, product_id, name, amount_kobo, how, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        product_id:
+          type: string
+        name:
+          type: string
+        amount_kobo:
+          type: integer
+          format: int64
+        how:
+          type: string
+          enum: [card, hand]
+        status:
+          type: string
+          enum: [due, refunded, failed]
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        done_at:
+          type: string
+          format: date-time
+    ItemKind:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [counted, daily, to_order, unlimited]
+        day_cap:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Made to order, the most taken in a day
+        limits:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+          description: Made daily, the most each place (by id) sells in a day
+        set:
+          type: boolean
+          description: The business chose it (read only)
     StorefrontOrder:
       type: object
       required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
       properties:
+        place_id:
+          type: string
+          format: uuid
+          description: The place the order is at (on the order's own page)
         id:
           type: string
           format: uuid
@@ -74919,6 +77872,15 @@ components:
         status:
           type: string
           enum: [received, awaiting_payment, paid, accepted, declined, expired, completed, cancelled, refund_due, no_show, price_changed, refunded, dispatched, on_the_way, arrived, proposed, changed]
+        stage:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+          description: Where the order is in the business's day, the same for every kind of order (awaiting is the customer's turn, to pay or agree a price)
+        taken:
+          $ref: '#/components/schemas/OrderOnIt'
+        accepted_by_itself:
+          type: boolean
+          description: Its place accepts every order, and accepted it so
         customer:
           type: object
           properties:

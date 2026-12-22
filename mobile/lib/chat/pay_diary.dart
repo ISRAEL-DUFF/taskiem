@@ -309,7 +309,7 @@ class _PayReadyCardState extends State<PayReadyCard> {
               BillFor(payment: p),
               const SizedBox(height: 4),
               Text(open ? payFeeWords(p) : (fee == null ? '' : 'Fee $fee'), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-              if (token.isNotEmpty) ...[const SizedBox(height: 8), BillToken(token: token, units: p.bill!.units is String ? p.bill!.units as String : null)],
+              if (token.isNotEmpty) ...[const SizedBox(height: 8), BillToken(token: token)],
             ],
           ),
         ),

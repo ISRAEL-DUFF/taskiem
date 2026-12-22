@@ -1,0 +1,2 @@
+{"request":{"method":"POST","path":"/refund","body":{"transaction":"tsk_ab12cd34ef56gh78ij90kl12mn34op56","amount":150000}},
+ "response":{"status":400,"body":{"status":false,"message":"Transaction has a pending refund"}}}

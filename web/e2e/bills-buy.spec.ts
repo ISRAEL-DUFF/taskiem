@@ -7,10 +7,11 @@ import { axe, describe } from "./a11y";
 import { confirmEmail } from "./confirm";
 
 // Buying airtime, data, electricity and TV (docs/spec/bills-airtime.md),
-// against the real server and the stand-in iswallet (tools/fakeiswallet)
-// on the port serve.sh points Taskiem's own iswallet test client at
-// (TASKIEM_ISWALLET_TEST_URL, 127.0.0.1:12829): a business turns on
-// Receive money (its Taskiem wallet at the stand-in), adds a passkey, and
+// against the real server and the fake iswallet (tools/fakeiswallet, which
+// speaks iswallet's real bills API) on the port serve.sh points Taskiem's
+// own iswallet test client at (TASKIEM_ISWALLET_TEST_URL, 127.0.0.1:12829):
+// a business turns on Receive money (its Taskiem wallet at the fake), adds
+// a passkey, and
 // buys from the Pay sheet's "Airtime, data and bills" and from the chat's
 // words, each confirmed with the passkey and paid by the buy-bill
 // workflow. receive-money.spec.ts stands in on the same port, so this spec
@@ -18,7 +19,7 @@ import { confirmEmail } from "./confirm";
 // both themes. Set BILLS_SHOTS to a folder to keep screenshots.
 test.use({ bypassCSP: true, baseURL: "http://localhost:18080", viewport: { width: 360, height: 780 } });
 
-// One worker for the file: the stand-in holds the port for all its tests.
+// One worker for the file: the fake holds the port for all its tests.
 test.describe.configure({ mode: "serial" });
 
 const port = 12829;
@@ -47,7 +48,7 @@ test.beforeAll(async () => {
     if (await busy(port)) return;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  throw new Error("the stand-in iswallet did not start");
+  throw new Error("the fake iswallet did not start");
 });
 
 test.afterAll(() => {
@@ -92,7 +93,7 @@ async function axeBoth(page: Page, where: string) {
 }
 
 /** A business of its own, signed in; with its Taskiem wallet at the
- * stand-in and a passkey to confirm with, unless `bare`. */
+ * fake iswallet and a passkey to confirm with, unless `bare`. */
 async function business(page: Page, bare = false) {
   const email = `${letters()}-${Math.random().toString(36).slice(2, 8)}@bills-buy.test`;
   const r = await page.request.post("/v1/signup", {
@@ -241,13 +242,18 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   const sheet = await openBills(page);
   await sheet.getByTestId("bill-kind-electricity").click();
   await sheet.getByRole("group", { name: "Which electricity company?" }).getByRole("button", { name: "Ikeja Electric" }).click();
+  // A meter is checked on its side (its company's prepaid or postpaid
+  // plan): nothing is asked before it is said.
   await sheet.getByTestId("bill-number").fill("45012345678");
+  await expect(sheet.getByTestId("bill-found")).toHaveCount(0);
+  await sheet.getByRole("group", { name: "Prepaid or postpaid?" }).getByRole("button", { name: "Postpaid" }).click();
+  // A prepaid meter checked as postpaid: not found on that side.
+  await expect(sheet.getByTestId("bill-not-found")).toHaveText("We couldn't find that number with Ikeja Electric. Check it and type it again.");
+  await sheet.getByRole("group", { name: "Prepaid or postpaid?" }).getByRole("button", { name: "Prepaid" }).click();
   const found = sheet.getByTestId("bill-found");
   await expect(found.getByTestId("bill-found-name")).toHaveText("ADEYEMI STORES");
   await expect(found).toContainText("12 Allen Avenue, Ikeja");
   await expect(found).toContainText("Prepaid meter");
-  // The meter said prepaid: chosen for it.
-  await expect(sheet.getByRole("group", { name: "Prepaid or postpaid?" }).getByRole("button", { name: "Prepaid" })).toHaveAttribute("aria-pressed", "true");
   const quick = sheet.getByRole("group", { name: "Quick amounts" });
   await expect(quick.getByRole("button")).toHaveText(["₦1,000", "₦2,000", "₦5,000", "₦10,000", "₦20,000"]);
   await quick.getByRole("button", { name: "₦10,000" }).click();
@@ -260,12 +266,16 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   await expect(check.getByTestId("pay-name")).toHaveText("ADEYEMI STORES");
   await expect(check.getByTestId("bill-address")).toHaveText("12 Allen Avenue, Ikeja");
   await expect(check.getByTestId("bill-what")).toHaveText("₦10,000 Ikeja Electric prepaid");
+  // No provider's fee spoken of: iswallet charges none today and will say
+  // one before it does.
+  await expect(check.getByTestId("pay-fee")).toHaveText("No fee");
   await shot(page, "6-electricity-to-confirm");
   await sheet.getByTestId("pay-confirm").click();
 
   const code = sheet.getByTestId("bill-token-digits");
   await expect(code).toHaveText(/^\d{4}( \d{4}){4}$/, { timeout: 30_000 });
-  await expect(sheet.getByTestId("bill-token-units")).toContainText("kWh");
+  // iswallet gives no units: none are shown.
+  await expect(sheet.getByTestId("bill-token-units")).toHaveCount(0);
   await axeBoth(page, "electricity bought");
   await shot(page, "7-meter-code-sheet");
 
@@ -276,6 +286,36 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   await expect(page.getByTestId("payment-hero")).toContainText("Bought");
   await axeBoth(page, "the purchase's page");
   await shot(page, "8-meter-code-page");
+});
+
+// A company whose plans do not say which side they are (their names hold
+// neither prepaid nor postpaid): the meter's check answers which_product
+// with them, and they are offered to pick, never left as an error the
+// person cannot get past; the meter is then checked on the plan picked.
+test("electricity: plans that do not say their side are offered, then the meter checked on the one picked", async ({ page }) => {
+  await business(page);
+  const plans = [
+    { code: "IKEDC_TOKEN", name: "Ikeja Electric Token", amount_kobo: 0 },
+    { code: "IKEDC_BILL", name: "Ikeja Electric Bill", amount_kobo: 0 },
+  ];
+  const checked: Record<string, unknown>[] = [];
+  await page.route("**/v1/bills/validate", (r) => {
+    const b = r.request().postDataJSON() as Record<string, unknown>;
+    checked.push(b);
+    if (!b.product_code) {
+      return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Is it a prepaid or postpaid Ikeja Electric meter?", code: "which_product", options: plans }) });
+    }
+    return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ valid: true, customer_name: "ADEYEMI STORES", address: "12 Allen Avenue, Ikeja", product_code: b.product_code }) });
+  });
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-electricity").click();
+  await sheet.getByRole("group", { name: "Which electricity company?" }).getByRole("button", { name: "Ikeja Electric" }).click();
+  await sheet.getByTestId("bill-number").fill("45012345678");
+  await sheet.getByRole("group", { name: "Prepaid or postpaid?" }).getByRole("button", { name: "Prepaid" }).click();
+  const which = sheet.getByRole("group", { name: "Which plan?" });
+  await which.getByRole("button", { name: "Ikeja Electric Token" }).click();
+  await expect(sheet.getByTestId("bill-found").getByTestId("bill-found-name")).toHaveText("ADEYEMI STORES");
+  expect(checked.at(-1)?.product_code).toBe("IKEDC_TOKEN");
 });
 
 test("the chat's card for buy 1GB data for @adeyemi", async ({ page }) => {
@@ -314,7 +354,8 @@ test("a business with nothing that sells bills is told so", async ({ page }) => 
   await axeBoth(page, "no bills");
 });
 
-// iswallet's answer could not be read, so the list came back empty
+// iswallet withdrew every biller, or its answer could not be read, so the
+// list came back empty
 // (docs/integrations/iswallet.md, Bills): said in words, nothing to pick,
 // the button off.
 test("a kind with nothing to buy just now is said so, not shown blank", async ({ page }) => {

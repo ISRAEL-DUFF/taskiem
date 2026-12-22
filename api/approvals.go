@@ -156,7 +156,20 @@ func maskSubjectAccounts(subject any) any {
 // Approvals page, and the bell's Waiting for you), with their sealed
 // subjects.
 func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) ([]approvalItem, [][]byte, error) {
+	return s.openApprovalsExceptTx(ctx, tx, p, false)
+}
+
+// openApprovalsExceptTx is openApprovalsTx, leaving out the shop's own
+// order steps when noShopOrders (the Taskiem chat's alerts on a busy day
+// of orders: those are worked in the Orders tab, and read here only to be
+// left out they would cost a read each).
+func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Principal, noShopOrders bool) ([]approvalItem, [][]byte, error) {
 	var out []approvalItem
+	// One limited to places is asked about their places' orders only.
+	mine, err := myPlacesTx(ctx, tx, p)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The caller's roles, and roles delegated to them now.
 	rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, taskiem_step_name(wv.definition, a.step_id), w.name, r.environment, a.role, a.required,
 			(SELECT count(*) FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.decision = 'approved')::int,
@@ -173,7 +186,10 @@ func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) (
 		    AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 		    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
 		  AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)
-		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide))
+		  AND NOT ($4 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
+		  AND NOT ($5::uuid[] IS NOT NULL AND EXISTS (SELECT 1 FROM storefront_orders o WHERE o.run_id = a.run_id
+		                                                AND o.place_id IS NOT NULL AND NOT o.place_id = ANY ($5)))
+		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide), noShopOrders, mine)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -248,6 +264,21 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A member limited to places decides only their places' orders (phase 7).
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var place *uuid.UUID
+		err := tx.QueryRow(r.Context(), `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND run_id = $2`, p.TenantID, run).Scan(&place)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return orderInMyPlacesTx(r.Context(), tx, p, place)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ref := runtime.RunRef{ID: run, TenantID: p.TenantID}
 	vote := runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(r.Context(), p, run, step), Decision: req.Decision, Channel: "web", IP: clientIP(r)}
 	// Eligibility first: a vote that would be refused anyway does not use
@@ -280,6 +311,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		s.voteRefused(w, r, err)
 		return
 	}
+	s.approvalDecided(r.Context(), p.TenantID, run, step)
 	status := result.Status
 	words, about := s.decisionWords(r, run, step, req.Decision)
 	s.diaryAbout(r.Context(), p, about, words)

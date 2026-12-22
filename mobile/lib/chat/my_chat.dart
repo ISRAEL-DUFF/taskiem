@@ -42,7 +42,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
-import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration, chatCardColor, onChatCard;
+import 'cards.dart' show CardButton, DiaryLine, PayButtons, PayingNote, cardDecoration, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'claims.dart' show openPaidAnotherWay;
 import 'composer.dart';
@@ -53,7 +53,7 @@ import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerPreview;
 import 'rating.dart' show openRateSheet;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
-import 'pay_transfer.dart' show InvoiceTransferSource, OrderTransferSource, TransferLive, TransferNow, TransferSource, payMyInvoice;
+import 'pay_transfer.dart' show BankDetailsCard, InvoiceTransferSource, OrderTransferSource, TransferLive, TransferNow, TransferSource, payMyInvoice;
 import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage, receiptVoidWords, youPaidWords;
 import 'made_tools.dart' show MadeRun;
 import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
@@ -1010,6 +1010,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
 
   @override
   void dispose() {
+    _payingTimer?.cancel();
     _sel.dispose();
     widget.notify?.unshow(this);
     d.onAsk = null;
@@ -1198,9 +1199,36 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   final _shown = <String>{};
   final _open = <String>{};
 
+  /// Pay by transfer pressed on an invoice paid into the business's own
+  /// bank account (`ways_to_pay` has `bank`): its account shown in the
+  /// thread under the card, no number asked for.
+  final _bankShown = <String>{};
+
   /// Bumped after paying from the wallet: the transfer cards read again
   /// at once (a number closed).
   int _liveEpoch = 0;
+
+  /// Paid from the wallet and still on its way (by bank), by pay key: the
+  /// amount. Its card says "Paying ₦X…" with no Pay until it reads paid,
+  /// or the wallet may pay it again (that payment failed).
+  final _payingNow = <String, int>{};
+  Timer? _payingTimer;
+
+  bool _payingOf(String key, CustomerCard c) =>
+      _payingNow.containsKey(key) && c.status != 'paid' && (c.dueKobo ?? c.totalKobo ?? 0) > 0 && c.payFromWallet != true;
+
+  /// While a payment is on its way, the chat is read again every few
+  /// seconds (for two minutes), so its card turns Paid when it lands.
+  void _followPaying([int n = 0]) {
+    _payingTimer?.cancel();
+    if (_payingNow.isEmpty || n > 30) return;
+    _payingTimer = Timer(const Duration(seconds: 4), () async {
+      await d.refresh();
+      if (!mounted) return;
+      setState(() {});
+      _followPaying(n + 1);
+    });
+  }
 
   /// What a card is paid as: `invoice:<id>` or `order:<ref>`.
   String? _payKey(CustomerCard c) {
@@ -1221,20 +1249,63 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     final ways = c.waysToPay;
     final key = _payKey(c);
     if (ways == null || ways.isEmpty || key == null) return null;
-    final transfer = ways.contains('transfer');
-    final wallet = ways.contains('wallet') ? _walletAction(c) ?? _walletOf(c) : null;
+    // Paid from the wallet, on its way: that, no Pay, until it lands.
+    if (_payingOf(key, c)) return PayingNote(amountKobo: _payingNow[key], reference: c.reference ?? '');
+    // The server says so too (`wallet_paying_kobo`), when the chat is
+    // opened again while it is still on its way.
+    final serverPaying = c.walletPayingKobo ?? 0;
+    if (serverPaying > 0 && c.status != 'paid') return PayingNote(amountKobo: serverPaying, reference: c.reference ?? '');
+    // Into the business's own bank account: its account shown, no number.
+    final bank = _bankOf(c) != null;
+    final transfer = ways.contains('transfer') || bank;
+    // Pay from wallet only where the server says this person's wallet can
+    // pay it now (`pay_from_wallet`: their wallet ready, no payment of it
+    // on its way), whatever `ways_to_pay` says.
+    final wallet = ways.contains('wallet') && c.payFromWallet == true ? _walletAction(c) ?? _walletOf(c) : null;
     if (!transfer && wallet == null) return null;
     return PayButtons(
       reference: c.reference ?? '',
       amountKobo: (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo,
-      transferOff: _open.contains(key) || (_askNow.contains(key) && !_shown.contains(key)),
-      onTransfer: transfer
-          ? () => setState(() {
+      transferOff: bank ? _bankShown.contains(key) : _open.contains(key) || (_askNow.contains(key) && !_shown.contains(key)),
+      onTransfer: !transfer
+          ? null
+          : bank
+          ? () => setState(() => _bankShown.add(key))
+          : () => setState(() {
               _askNow.add(key);
               _askCount[key] = (_askCount[key] ?? 0) + 1;
-            })
-          : null,
+            }),
       onWallet: wallet,
+    );
+  }
+
+  /// The business's own bank account to pay [c] into, where the card
+  /// offers it (`ways_to_pay` has `bank`); else null.
+  CardBankAccount? _bankOf(CustomerCard c) {
+    if (!(c.waysToPay ?? const []).contains('bank')) return null;
+    final a = c.bankAccount;
+    return a == null || a.accountNumber.isEmpty ? null : a;
+  }
+
+  /// The account under [c]'s card, once Pay by transfer was pressed.
+  Widget _bankUnder(CustomerCard c, CardBankAccount a) {
+    final due = (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: LayoutBuilder(
+        builder: (context, box) => Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: cardDecoration(context, mine: true, first: true),
+            child: onChatCard(
+              context,
+              BankDetailsCard(bank: a.bankName, number: a.accountNumber, name: a.accountName, reference: c.reference ?? '', amountKobo: due, business: d.name),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1355,23 +1426,30 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// yes; Confirm and pay then opens its pay page. Once at a time.
   bool _confirming = false;
 
-  Future<void> _confirmOrder(PersonMessageConfirm c, {required bool pay}) async {
+  Future<void> _confirmOrder(PersonMessageConfirm c, {required bool pay, PersonMessageConfirmPlacesItem? place}) async {
     if (_confirming) return;
     setState(() => _confirming = true);
     try {
       final r = await d.api.confirmMyChatOrder(
         id: d.id,
-        body: ConfirmMyChatOrderRequest(button: pay ? c.payButton! : c.button, clientId: 'confirm:${c.draftId}:${pay ? 'pay' : 'yes'}'),
+        body: ConfirmMyChatOrderRequest(
+          // A shop's button (phase 7): the yes, collected there.
+          button: place?.button ?? (pay ? c.payButton! : c.button),
+          clientId: 'confirm:${c.draftId}:${place != null ? 'place:${place.id}' : pay ? 'pay' : 'yes'}',
+        ),
       );
       if (!mounted) return;
       final url = r.url;
       switch (r.status) {
+        case 'choose_place':
+          // Several shops to pick up from: asked under the order, read again.
+          showTkToast(context, 'Choose where you’ll pick it up');
         case 'held':
           showTkToast(context, '${d.name} changed the order. They’ll get back to you');
         case _ when url != null && url.isNotEmpty:
           _openUrl(url, 'The pay page didn’t open. Try again.');
         default:
-          showTkToast(context, r.status == 'already' ? 'You confirmed it already' : 'Order confirmed');
+          showTkToast(context, r.status == 'already' ? 'You confirmed it already' : place == null ? 'Order confirmed' : 'Order confirmed. Pick it up at ${place.name}');
       }
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -1390,8 +1468,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// Paid from the wallet (or not): the chat read again, its cards as
   /// they are now, with its orders and the invoice's transfer.
   Future<void> _wallet(WalletPays what, int? amountKobo) async {
-    await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
+    final p = await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
     if (!mounted) return;
+    // Sent and not known to have landed: its card waits, saying so.
+    final key = what.invoice != null ? 'invoice:${what.invoice!.invoiceId}' : what.order != null ? 'order:${what.order!.reference}' : null;
+    if (p != null && key != null && const {'sending', 'unknown', 'paid', 'waiting_ok', 'checking'}.contains(p.status)) {
+      _payingNow[key] = p.amountKobo;
+    }
     await Future.wait([
       d.refresh(),
       d.auth.api.myChatOrders(id: d.id).then((r) {
@@ -1404,6 +1487,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     ]);
     // A number open for it is closed now: its card reads again.
     if (mounted) setState(() => _liveEpoch++);
+    _followPaying();
   }
 
   /// Ratings sent from this chat's rate cards, by the order's reference,
@@ -1652,7 +1736,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                         }
                         final pay = card == null || m.mine || x.local ? null : _payButtons(card);
                         final payKey = card == null || m.mine || x.local ? null : _payKey(card);
-                        final transfer = payKey != null &&
+                        final ownBank = card == null || payKey == null || lastCardOf[payKey] != x.id || !_bankShown.contains(payKey) || card.status == 'paid' ? null : _bankOf(card);
+                        final transfer = ownBank != null
+                            ? _bankUnder(card!, ownBank)
+                            : payKey != null &&
                                 lastCardOf[payKey] == x.id &&
                                 // An invoiced order's number, if one was given, says it is closed.
                                 ((card!.waysToPay ?? const []).contains('transfer') || card.invoice != null || _shown.contains(payKey) || _askNow.contains(payKey))
@@ -1691,7 +1778,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             onPdf: card != null && card.type == 'receipt' && card.receipt != null ? () => openDocPdf(context, d.auth, _receiptPdf(card), card.receipt!.number, from: d.name) : null,
                             onRate: m.card?.type == 'rate' && !m.mine && !x.local ? (n) => unawaited(_rate(m.card!, stars: n)) : null,
                             onRateChange: m.card?.type == 'rate' ? () => unawaited(_rate(m.card!)) : null,
-                            rated: m.card?.type == 'rate' ? _rated[m.card!.reference] : null,
+                            rated: m.card?.type == 'rate' || m.card?.type == 'order' ? _rated[m.card!.reference] : null,
+                            // An order delivered or collected: Rate your order on its card (phase 6).
+                            onRateOrder: m.card?.type == 'order' && m.card?.order?.canRate == true && !x.local ? () => unawaited(_rate(m.card!)) : null,
+                            // While a rider has it: Call beside "On the way with Bayo" (phase 6).
+                            onCallRider: m.card?.type == 'order' && !x.local ? (phone) => unawaited(openOrSay(context, () => callPhone(phone), 'That number could not be called.')) : null,
                             // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
                             claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
                             onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty
@@ -1702,6 +1793,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                                     confirm: m.confirm!,
                                     busy: _confirming,
                                     onConfirm: (pay) => unawaited(_confirmOrder(m.confirm!, pay: pay)),
+                                    onPlace: (p) => unawaited(_confirmOrder(m.confirm!, pay: false, place: p)),
                                   )
                                 : m.offer == true && c?.offers == 'yes'
                                 ? Padding(padding: const EdgeInsets.only(top: 2), child: TkLink(label: 'Stop offers from $name', bold: true, onTap: _stopOffers))

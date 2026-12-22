@@ -1,8 +1,9 @@
 {{/* A shop's own pages, the same in every theme (the theme draws the page
 around them and the colours through its variables): an item's page, and
 an order's two steps, the bag and then the details. Nothing here needs a
-script and nothing is kept in a cookie: the bag is in the address and in
-the form's own fields. */}}
+script: the bag is in the address and in the form's own fields. The cart
+(cart.js, decision 0077) adds in place, and reads the bag these pages
+show (data-cart-line). */}}
 
 {{/* An item's page: its photo, words, price, its choices and a quantity,
      and Add to bag (or why there is nothing to press). */}}
@@ -30,33 +31,41 @@ the form's own fields. */}}
      the kicker above the name itself. Choices are chips; the button says
      what it adds, and the sum as the choices change (item.js). */}}
 {{define "itembody"}}{{$w := .Brand.Words}}{{if not .Brand.Shop}}{{with .Kicker}}<p class="pdp-kicker">{{.}}</p>{{end}}{{end}}
-    {{with .It.Price}}<p class="pdp-price">{{.}}</p>{{end}}
+    {{with .It.Price}}<p class="pdp-price">{{.}}{{with $.It.Unit}}<small class="unit"> {{.}}</small>{{end}}</p>{{end}}{{with .It.When}}<p class="pdp-meta">{{.}}</p>{{end}}
     {{with .It.Description}}<p class="pdp-desc">{{.}}</p>{{end}}
-    {{if .Book}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Book}}">Choose a time</a>{{with .DepositNote}}<p class="pdp-meta">{{.}}</p>{{end}}</div>
-    {{else if .Add}}<form method="get" action="{{.Action}}" class="pdp-form" data-merge data-run{{with .SizeData}} data-sizes="{{.}}"{{end}}>
+    {{if .Buy}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Buy}}">{{.BuyLabel}}</a></div>
+    {{else if .Book}}<div class="pdp-cta"><a class="btn btn-primary btn-brand btn-block pdp-go" href="{{.Book}}">Choose a time</a>{{with .DepositNote}}<p class="pdp-meta">{{.}}</p>{{end}}</div>
+    {{else if .Add}}<form method="get" action="{{.Action}}" class="pdp-form" data-cart data-cart-page data-name="{{.It.Name}}" data-img="{{.It.Small}}" data-run{{with .SizeData}} data-sizes="{{.}}"{{end}}>
       <input type="hidden" name="step" value="bag">
       {{range .Sizes}}{{$in := .Input}}{{$k := .Kind}}<fieldset class="pdp-opt pdp-opt-{{$k}} pdp-size" data-size-choice="{{.Name}}"><legend>{{.Name}}</legend>
       {{range .Values}}<label class="pdp-choice{{if .Out}} is-out{{end}}"><input type="radio" name="{{$in}}" value="{{.Value}}" required{{if .Out}} disabled{{end}}{{with .Large}} data-photo="{{.}}"{{end}}>{{if .Photo}}<img class="sw" src="{{.Photo}}" alt="" width="36" height="36" loading="lazy">{{else if eq $k "colour"}}<i class="sw {{swatch .Value}}" aria-hidden="true"></i>{{end}}<span>{{.Value}}</span>{{if .Out}}<span class="sr"> (none left)</span>{{end}}</label>
       {{end}}</fieldset>
-      {{end}}      {{range .Options}}{{$in := .Input}}{{$k := optkind .Name}}<fieldset class="pdp-opt pdp-opt-{{$k}}"><legend>{{.Name}}</legend>
-      {{range .Choices}}<label class="pdp-choice"><input type="radio" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}>{{if eq $k "colour"}}<i class="sw {{swatch .Name}}" aria-hidden="true"></i>{{end}}<span>{{if eq $k "size"}}{{.Name}}{{else}}{{.Label}}{{end}}</span></label>
+      {{end}}      {{range .Options}}{{$in := .Input}}{{$k := optkind .Name}}{{$any := .Any}}<fieldset class="pdp-opt pdp-opt-{{$k}}"{{if .Any}} data-most="{{.Most}}"{{end}}><legend>{{.Name}}{{if .Any}} <small class="pdp-pick">{{.Pick}}</small>{{end}}</legend>
+      {{range .Choices}}<label class="pdp-choice"><input type="{{if $any}}checkbox{{else}}radio{{end}}" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}>{{if eq $k "colour"}}<i class="sw {{swatch .Name}}" aria-hidden="true"></i>{{end}}<span>{{.Name}}{{with .Plus}}<small class="pdp-plus"> {{.}}</small>{{end}}</span></label>
       {{end}}</fieldset>
-      {{end}}<div class="pdp-qty"><label for="pdp-qty">Quantity</label>
-      <span class="pdp-q"><input id="pdp-qty" class="qty" type="number" name="q.{{.It.ID}}" value="1" min="1" max="{{.Max}}" step="1" inputmode="numeric" data-stepper="{{.It.Name}}"></span></div>
+      {{end}}{{if .NoteOK}}<p class="pdp-note"><label for="pdp-note">A note for {{$.Business}} <span class="hint">(optional)</span></label>
+      <input id="pdp-note" type="text" name="{{.NoteInput}}" maxlength="80" placeholder="No pepper" autocomplete="off"></p>
+      {{end}}<div class="pdp-buy"><div class="pdp-qty"><label for="pdp-qty">Quantity</label>
+      <span class="pdp-q"><input id="pdp-qty" class="qty" type="number" name="q.{{.Key}}" value="1" min="1" max="{{.Max}}" step="1" inputmode="numeric" data-stepper="{{.It.Name}}"></span></div>
       <div class="pdp-cta"><button class="btn btn-primary btn-brand btn-block pdp-go" type="submit" data-price="{{.It.PriceKobo}}">{{$w.Add}}{{with .It.Price}}<span class="pdp-run" data-run-total>· {{.}}</span>{{end}}</button>
-      {{if or .It.ReadyIn .DepositNote}}<p class="pdp-meta">{{if .It.ReadyIn}}Ready in about {{.It.ReadyIn}} minutes. {{end}}{{.DepositNote}}</p>{{end}}</div>
+      </div></div>
+      {{if or .It.ReadyIn .DepositNote}}<p class="pdp-meta">{{if .It.ReadyIn}}Ready in about {{.It.ReadyIn}} minutes. {{end}}{{.DepositNote}}</p>{{end}}
     </form>
     {{else if not .It.Available}}<p class="pdp-note">Unavailable for now.</p>
-    {{else if .It.SoldOut}}<p class="pdp-note">Sold out.</p>
+    {{else if .It.SoldOut}}<p class="pdp-note">{{if .It.SoldOutToday}}Sold out today.{{else}}Sold out.{{end}}</p>
     {{else if .Note}}<p class="pdp-note">{{.Note}}{{with .Whats}} <a href="{{.}}" rel="noopener">Message {{$.Business}} on WhatsApp</a> to order.{{else}}{{with .Phone}} Call <a href="tel:{{.}}">{{.}}</a> to order.{{end}}{{end}}</p>
-    {{end}}{{end}}
+    {{end}}{{with .Others}}<section class="pdp-others" aria-labelledby="pdp-others-h"><h2 id="pdp-others-h">You might like</h2>
+    <ul>{{range .}}<li><a href="{{.Href}}">{{if .Small}}<img src="{{.Small}}" alt="" width="96" height="96" loading="lazy" decoding="async">{{else}}<span class="pdp-others-img" aria-hidden="true"></span>{{end}}<span class="pdp-others-n">{{.Name}}</span><span class="pdp-others-p">{{.Price}}</span></a></li>{{end}}</ul>
+    {{with $.Section}}<p><a class="pdp-others-back" href="{{.}}">{{with $.SectionName}}More {{.}}{{else}}Back to {{$.Business}}{{end}}</a></p>{{end}}</section>{{end}}{{end}}
 
 {{/* The bag, as a step of its own: what is in it, to change or take out,
      then Continue. A GET form, so the bag goes on in the address. */}}
 {{define "bagsplit"}}{{if .Deposit}}<p class="bag-split bag-dep"><span>Deposit today</span> <strong data-deposit>{{.Deposit}}</strong></p>
 <p class="bag-split bag-bal"><span>{{.Brand.Words.Balance}}</span> <span data-balance>{{.Balance}}</span></p>{{end}}{{end}}
 
-{{define "bagmark"}}<span hidden data-bag-count="{{.BagCount}}" data-bag-total="{{.Subtotal}}" data-bag-href="{{.ChangeHref}}"></span>{{end}}
+{{define "bagmark"}}<span hidden data-cart-sync></span>{{end}}
+
+{{define "cartline"}} data-cart-line data-key="{{.Key}}" data-name="{{.Name}}" data-price="{{.UnitKobo}}" data-qty="{{.Qty}}" data-max="{{.Max}}" data-img="{{.Small}}" data-choices="{{.Choices}}" data-opts="{{range .Hidden}}{{.Name}}={{.Value}}&amp;{{end}}{{with .Note}}{{$.NoteInput | urlquery}}={{. | urlquery}}{{end}}"{{end}}
 
 {{define "bagstep"}}{{$w := .Brand.Words}}{{if not .Bag}}<div class="bag bag-empty">
 <span hidden data-bag-clear></span>
@@ -65,11 +74,13 @@ the form's own fields. */}}
 </div>{{else}}<form method="get" action="{{.Action}}" class="bag" data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}>
 {{template "bagmark" .}}
 <input type="hidden" name="step" value="details">
-<ul class="bag-items" aria-label="{{$w.Your}}">{{range .Bag}}<li class="bag-line">
+<ul class="bag-items" aria-label="{{$w.Your}}">{{range .Bag}}<li class="bag-line"{{template "cartline" .}}>
   {{if .Small}}<img class="bag-thumb" src="{{.Small}}" alt="" width="96" height="96" loading="lazy">{{end}}
   <div class="bag-text">
   <div class="bag-top"><label for="q-{{.N}}" class="line-name">{{.Name}}</label><span class="bag-amt">{{.Line}}</span></div>
   {{with .Choices}}<span class="bag-opts">{{.}}</span>{{end}}
+  {{if .NoteOK}}<p class="bag-note"><label for="n-{{.N}}">Note <span class="sr">for {{.Name}}</span><span class="hint">(optional)</span></label>
+  <input id="n-{{.N}}" type="text" name="{{.NoteInput}}" value="{{.Note}}" maxlength="80" placeholder="No pepper" autocomplete="off"></p>{{end}}
   <span class="bag-unit">{{.Unit}} each</span>
   <div class="bag-act"><span class="bag-q"><input id="q-{{.N}}" class="qty" type="number" name="q.{{.Key}}" value="{{.Qty}}" min="0" max="{{.Max}}" step="1" inputmode="numeric" data-price="{{.UnitKobo}}"></span>{{$n := .Name}}{{with .Remove}}<a class="bag-remove" href="{{.}}">Remove<span class="sr"> {{$n}}</span></a>{{end}}</div>
   {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
@@ -86,25 +97,36 @@ the form's own fields. */}}
 </aside>
 </form>{{end}}{{end}}
 
-{{/* The bag on the details step: a summary beside the details, its
-     quantities and choices kept in hidden fields, the server pricing
-     the order from the catalogue as it always did. It ends with the
-     form's button: Pay, and how much, when the order is paid now. */}}
+{{/* The bag on the details step: a summary above the details (beside
+     them on a wide screen), its quantities and choices kept in hidden
+     fields, the server pricing the order from the catalogue as it always
+     did. On a wide screen it ends with the form's button. */}}
 {{define "bagsummary"}}{{$w := .Brand.Words}}<section class="bag-sum" aria-labelledby="bag-sum-h">
 {{template "bagmark" .}}
 <div class="bag-head"><h2 id="bag-sum-h" class="bag-h">{{$w.Your}}</h2>{{with .ChangeHref}}<a href="{{.}}">Change</a>{{end}}</div>
-{{range .Bag}}<div class="bag-row">
+{{range .Bag}}<div class="bag-row"{{template "cartline" .}}>
   {{if .Small}}<img class="bag-thumb bag-thumb-s" src="{{.Small}}" alt="" width="56" height="56" loading="lazy">{{end}}
-  <span class="bag-what">{{.Qty}} × {{.Name}}{{with .Choices}} <span class="bag-opts">{{.}}</span>{{end}}</span><span class="bag-amt">{{.Line}}</span>
-  <input type="hidden" name="q.{{.Key}}" value="{{.Qty}}" max="{{.Max}}" data-price="{{.UnitKobo}}">
+  <span class="bag-what">{{.Qty}} × {{.Name}}{{with .Choices}} <span class="bag-opts">{{.}}</span>{{end}}{{with .Note}} <span class="bag-opts bag-note-said">“{{.}}”</span>{{end}}</span><span class="bag-amt">{{.Line}}</span>
+  <input type="hidden" name="q.{{.Key}}" value="{{.Qty}}" max="{{.Max}}" data-price="{{.UnitKobo}}">{{$ni := .NoteInput}}{{with .Note}}<input type="hidden" name="{{$ni}}" value="{{.}}">{{end}}
   {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
   {{end}}</div>
 {{end}}
+{{if and .Delivery (not .Zones)}}<p class="bag-hint" data-for="delivery">Delivery fee: confirmed by {{.Business}}.</p>{{end}}
 <p class="total" data-total aria-live="polite">Total: {{.Subtotal}}</p>
 {{template "bagsplit" .}}
-<button class="btn btn-primary btn-brand btn-block pdp-go" type="submit">{{if .PayNow}}<span data-pay-now>Pay <span data-pay>{{or .Deposit .Subtotal}}</span>{{if .Deposit}} deposit{{end}}</span>{{if .PayOnDelivery}}<span data-pay-later hidden>Send order</span>{{end}}{{else}}Send order{{end}}</button>
-{{with .Whats}}<p class="bag-hint">We confirm your {{$w.Bag}} on WhatsApp.</p>{{end}}
+<div class="co-side">{{template "cobutton" .}}</div>
+{{with .Whats}}<p class="bag-hint">{{$.Business}} may message you on WhatsApp about your {{$w.Bag}}.</p>{{end}}
 </section>{{end}}
+
+{{/* Checkout's button: Pay, and how much, when the order is paid now. */}}
+{{define "cobutton"}}<button class="btn btn-primary btn-brand btn-block pdp-go" type="submit">{{if .PayNow}}<span data-pay-now>Pay <span data-pay>{{or .Deposit .Subtotal}}</span>{{if .Deposit}} deposit{{end}}</span>{{if .PayOnDelivery}}<span data-pay-later hidden>Send order</span>{{end}}{{else}}Send order{{end}}</button>{{end}}
+
+{{/* On a phone checkout's summary is on top, so the total and the button
+     come again at the foot, after the details (shopping plan C6). */}}
+{{define "cosend"}}<div class="co-send">
+<p class="total" data-total aria-live="polite">Total: {{.Subtotal}}</p>
+{{template "cobutton" .}}
+</div>{{end}}
 
 {{/* The parts of a storefront page every look shows the same way: what
 comes after the catalogue (about, hours, address, more fronts) and the
@@ -124,6 +146,26 @@ notices before it. A look's stylesheet draws them. */}}
 {{end}}</ul></section>{{end}}{{end}}
 
 {{define "sfcontact"}}{{with .M.ChatLink}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-chat"}}Chat with us</a>{{end}}{{with .M.WhatsLink}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-whatsapp"}}WhatsApp</a>{{end}}{{with .Phone}}<a class="btn" href="tel:{{.}}">{{template "i-call"}}Call</a>{{end}}{{end}}
+
+{{/* An order's page as a receipt (shopping plan P5): what was ordered,
+     what it came to and how it is had; then the business, and back to
+     the shop. Nothing of the customer. */}}
+{{define "receipt"}}{{with .Receipt}}<section class="rcpt" aria-labelledby="rcpt-h"><h2 id="rcpt-h">{{with .Title}}{{.}}{{else}}What you ordered{{end}}</h2>
+{{with .Held}}<ul class="rcpt-held">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<ul class="rcpt-lines">{{range .Lines}}<li>{{if .Small}}<img src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="rcpt-img" aria-hidden="true"></span>{{end}}<span class="rcpt-what"><strong>{{.Qty}} × {{.Name}}</strong>{{with .Choices}}<span>{{.}}</span>{{end}}</span><span class="rcpt-amt">{{.Amount}}</span></li>
+{{end}}</ul>
+<dl class="rcpt-sums"><dt>Subtotal</dt><dd>{{.Subtotal}}</dd>{{with .Delivery}}<dt>Delivery</dt><dd>{{.}}</dd>{{end}}<dt class="rcpt-total">Total</dt><dd class="rcpt-total">{{.Total}}</dd></dl>
+{{with .Way}}<p class="rcpt-way">{{.}}</p>{{end}}</section>
+{{with .Tickets}}<section class="rcpt rcpt-tickets" aria-labelledby="rcpt-t-h"><h2 id="rcpt-t-h">Your ticket codes</h2>
+<ol class="rcpt-codes">{{range .}}<li><strong class="rcpt-code">{{.Code}}</strong><span>{{.Event}}{{with .When}} · {{.}}{{end}}</span>{{if .In}}<span class="badge">Let in</span>{{end}}</li>{{end}}</ol>
+<p class="hint">Show a code at the door. Each lets one person in, once.</p></section>{{end}}{{end}}{{end}}
+
+{{define "statuscontact"}}{{if or .Whats .Phone}}<section class="rcpt-contact" aria-labelledby="rcpt-c-h"><h2 id="rcpt-c-h">Questions?</h2>
+<p class="rcpt-btns">{{with .Whats}}<a class="btn" href="{{.}}" rel="noopener">{{template "i-whatsapp"}}WhatsApp</a>{{end}}{{with .Phone}}<a class="btn" href="tel:{{.}}">{{template "i-call"}}Call</a>{{end}}</p></section>{{end}}
+{{with .Shop}}<p class="rcpt-back"><a class="btn btn-block" href="{{.}}">Back to {{$.Business}}</a></p>{{end}}{{end}}
+
+{{/* The cart's button on a wide screen, where the bar is not shown. */}}
+{{define "sfcart"}}{{if .Ordering}}<nav class="sf-cartnav" aria-label="View {{.Brand.Words.Bag}}"><a class="sf-cartpill" href="{{.OrderHref}}" data-bag-link data-bag-show hidden>{{template "i-bag"}}<span>{{.Brand.Words.Your}}</span> <b data-bag-n></b><span class="sr"> items</span></a></nav>{{end}}{{end}}
 
 {{define "sffoot"}}<footer class="foot sf-foot">
 <p class="sf-foot-name">{{.M.Card.Name}}</p>
@@ -148,7 +190,7 @@ notices before it. A look's stylesheet draws them. */}}
 {{/* A form that sells (forms-that-sell §5): the one product at the top,
 its packages, the warning line, and a frame's messages to its website. */}}
 {{define "sfone"}}{{with .One}}<section class="sell-one" aria-labelledby="sell-one-h">{{with .Small}}<img src="{{.}}" alt="" width="84" height="84" decoding="async">{{end}}<div>
-<h2 id="sell-one-h">{{.Name}}</h2>{{with .Line}}<p class="hint">{{.}}</p>{{end}}{{if .SoldOut}}<p class="hint">Sold out right now.</p>{{end}}
+<h2 id="sell-one-h">{{.Name}}</h2>{{with .Line}}<p class="hint">{{.}}</p>{{end}}{{if .SoldOut}}<p class="hint">{{if .SoldOutToday}}Sold out today.{{else}}Sold out right now.{{end}}</p>{{end}}
 {{if .Secure}}<p class="sell-secure">{{template "i-lock"}} Secure checkout</p>{{end}}</div></section>{{end}}{{end}}
 
 {{define "sfpackages"}}{{with .Packages}}<fieldset class="packages" data-packages>
@@ -186,3 +228,23 @@ my order restores the choice once, Stop these messages stops them. */}}
 {{if .Restore}}<form method="post" action="{{.Post}}" class="form back-form"><button class="btn btn-primary btn-block" type="submit">Finish my order</button></form>
 {{end}}{{if .CanStop}}<form method="post" action="{{.Stop}}" class="form back-form"><button class="btn btn-block" type="submit">Stop these messages</button></form>
 {{end}}{{with .Home}}<p><a class="btn btn-block" href="{{.}}">Go to {{$.Business}}</a></p>{{end}}{{end}}
+
+{{/* A day a change asks for: a hire's or a space's move (shopping plan P6d). */}}
+{{define "changedate"}}<p class="change-date"><label for="ch-day">{{.Label}}</label>
+<input id="ch-day" type="date" name="day" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}" required></p>{{end}}
+
+{{/* The services a booking chooses from (shopping plan F17): one or more,
+     each with its photo; several are one visit, back to back. Works
+     without a script: the form asks again with them ticked. */}}
+{{define "svcpick"}}{{with .Services}}<form method="get" action="{{$.Action}}" class="svc-pick">
+<fieldset><legend>Choose one service, or more for one visit</legend>
+<ul class="svc-list">{{range .}}<li><input id="svc-{{.ID}}" type="checkbox" name="service" value="{{.ID}}"{{if .Picked}} checked{{end}}><label for="svc-{{.ID}}">{{if .Small}}<img src="{{.Small}}" alt="" width="56" height="56" loading="lazy" decoding="async">{{else}}<span class="svc-img" aria-hidden="true">{{template "i-clock"}}</span>{{end}}<span class="svc-text"><strong>{{.Name}}</strong><span>{{.Length}} · {{.Price}}</span></span></label></li>
+{{end}}</ul></fieldset>
+<p class="hint">Several are booked back to back, in one visit. For another day, book again after this one.</p>
+<button class="btn btn-primary btn-brand btn-block" type="submit">Choose a time</button></form>
+{{else}}<p class="notice" role="status">{{$.NoTimes}}</p>{{end}}{{end}}
+
+{{/* One group of a dish's choices on the one-page form: one from a list,
+     or ticks for a group of any, up to its most (shopping plan P7). */}}
+{{define "optfield"}}{{if .Any}}<fieldset class="opt opt-any" data-most="{{.Most}}"><legend>{{.Name}} <span class="hint">{{.Pick}}</span></legend>{{$in := .Input}}{{range .Choices}}<label class="opt-tick"><input class="opt" type="checkbox" name="{{$in}}" value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}</fieldset>{{else}}<select class="opt" name="{{.Input}}" aria-label="{{.Name}}">{{range .Choices}}<option value="{{.Value}}" data-add="{{.PriceKobo}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}{{end}}
+{{define "linenote"}}{{if .NoteOK}}<p class="line-note"><label for="n-{{.N}}">Note <span class="sr">for {{.Name}} </span><span class="hint">(optional)</span></label><input id="n-{{.N}}" type="text" name="n.{{.ID}}" value="{{.Note}}" maxlength="80" placeholder="No pepper" autocomplete="off"></p>{{end}}{{end}}

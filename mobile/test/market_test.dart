@@ -283,7 +283,7 @@ void main() {
     await press(t, find.textContaining('Place order'));
     final placed = api.sent('POST', '/v1/me/chats/c1/orders').single;
     expect(api.body(placed)['lines'], [
-      {'item_id': 'p1-b', 'quantity': 1},
+      {'item_id': 'p1-b', 'quantity': 1, 'seen_price_kobo': 600000},
     ]);
     expect(api.body(placed)['fulfilment'], 'pickup');
     expect(placed.headers['Idempotency-Key'], isNotNull);

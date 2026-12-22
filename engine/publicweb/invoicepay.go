@@ -55,8 +55,31 @@ type InvoicePay interface {
 	OwnAccount(ctx context.Context, tokenHash []byte) (number, bank string, err error)
 }
 
+// InvoiceBank is an InvoicePay that also reads the business's own bank
+// account for an invoice's page (docs/spec/invoice-bank-account.md): shown
+// for the customer to pay into when the business has no payments
+// connection or wallet to take the invoice. Customers' pages do not.
+type InvoiceBank interface {
+	// BankAccount is the invoice's business's own account; number "" when
+	// it has none.
+	BankAccount(ctx context.Context, tokenHash []byte) (bank, number, name string, err error)
+}
+
 // DBInvoicePay is InvoicePay over the public role's functions.
 type DBInvoicePay struct{ Pool *pgxpool.Pool }
+
+var _ InvoiceBank = DBInvoicePay{}
+
+// BankAccount implements InvoiceBank, by taskiem_public_invoice_bank_account.
+func (d DBInvoicePay) BankAccount(ctx context.Context, tokenHash []byte) (string, string, string, error) {
+	var bank, number, name string
+	err := d.Pool.QueryRow(ctx, `SELECT bank_name, account_number, account_name FROM taskiem_public_invoice_bank_account($1)`, tokenHash).
+		Scan(&bank, &number, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", "", nil
+	}
+	return bank, number, name, err
+}
 
 // Options implements InvoicePay.
 func (d DBInvoicePay) Options(ctx context.Context, tokenHash []byte) ([]PayOption, error) {
@@ -121,16 +144,58 @@ type payView struct {
 	PartPayments  bool
 	MinPart, Due  string
 	Action        string
+	// Bank: the business's own bank account to pay into by transfer, when
+	// it has no payments connection or wallet to take the invoice.
+	Bank *bankView
 }
 
 type accountView struct {
 	Number, Bank, Name, Amount, Until, Left, Late, Wrong string
 }
 
+// bankView is the business's own bank account as an invoice's page shows
+// it, with the invoice's number to put in the transfer's description.
+type bankView struct {
+	Bank, Name, Number, Amount, Reference, Business string
+}
+
 // payOptions fills an invoice page's payment section and says how often
 // it should refresh itself (0: never).
 func (s *Server) payOptions(ctx context.Context, token string, p InvoicePage) (*payView, int, error) {
-	return s.payWays(ctx, s.InvoicePay, invoicing.TokenHash(token), "/i/"+token+"/pay", "Pay this invoice", "this invoice", p.Business, p.TotalKobo-p.PaidKobo)
+	hash := invoicing.TokenHash(token)
+	v, refresh, err := s.payWays(ctx, s.InvoicePay, hash, "/i/"+token+"/pay", "Pay this invoice", "this invoice", p.Business, p.TotalKobo-p.PaidKobo)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := s.bankFallback(ctx, v, hash, p); err != nil {
+		return nil, 0, err
+	}
+	return v, refresh, nil
+}
+
+// bankFallback puts the business's own bank account on v while it is in
+// use (nothing else takes the business's invoices: the api keeps that on
+// the account, and the page's reader returns it only then), and nothing
+// is open, on its way, or the customer's own. It takes the place of the
+// buttons, which would only say online payment is not set up.
+func (s *Server) bankFallback(ctx context.Context, v *payView, hash []byte, p InvoicePage) error {
+	bp, ok := s.InvoicePay.(InvoiceBank)
+	if !ok || v.Own != nil || v.Account != nil || v.CardURL != "" || v.Waiting != "" {
+		return nil
+	}
+	bank, number, name, err := bp.BankAccount(ctx, hash)
+	if err != nil || number == "" {
+		return err
+	}
+	business := p.Business
+	if business == "" {
+		business = "the business"
+	}
+	v.Bank = &bankView{Bank: bank, Name: name, Number: number, Amount: v.Due, Reference: p.Number, Business: business}
+	// Nothing else takes it (the account is in use only then): no button
+	// that would only say online payment is not set up.
+	v.Note, v.TransferLabel, v.CardLabel = "", "", ""
+	return nil
 }
 
 // payWays fills a page's payment section from pay's options for the page

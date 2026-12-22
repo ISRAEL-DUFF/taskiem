@@ -129,6 +129,9 @@ type Server struct {
 	// Brands read how a business's pages look (look.go); nil draws every
 	// page in the default look.
 	Brands Brands
+	// Pickups read a shop's pickup points (pickups.go); nil offers no
+	// choice of where to collect.
+	Pickups PickupPlaces
 	// PreviewDomain is where storefronts serve as <slug>.<domain> (the
 	// first public domain): a storefront's /qr.png is that address. Without
 	// one, the address the page was asked for.
@@ -147,6 +150,9 @@ type Server struct {
 	// customer's status page.
 	Submit      Submit
 	OrderStatus OrderStatus
+	// Receipt reads an order's lines for its status page (shopping plan
+	// P5); nil shows none.
+	Receipt ReadReceipt
 	// Submissions limits form submissions per client address; nil uses
 	// formguard.SubmissionsPerIP.
 	Submissions *formguard.Limiter
@@ -161,9 +167,15 @@ type Server struct {
 	Busy     BusyTimes
 	Book     Book
 	// Claim takes a hire's claim with its submission (fronts F5).
-	Claim       Claim
-	Booking     BookingStatus
-	Change      Change
+	Claim Claim
+	// Taken counts a list's claims, to show what is free (shopping plan
+	// F8); nil shows none.
+	Taken   Taken
+	Booking BookingStatus
+	Change  Change
+	// ChangeHeld cancels or moves a hire or a space booking from its
+	// status link (shopping plan P6d); nil offers neither.
+	ChangeHeld  ChangeHeld
 	PriceChange PriceChange
 
 	// Hosted forms (S7, docs/spec/forms.md). FormHost is the form host's

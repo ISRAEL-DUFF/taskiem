@@ -78,11 +78,11 @@ func New(o Options) *connector.Connector {
 		"create_wallet":          connector.ActionFunc(c.createWallet),
 		"list_transactions":      connector.ActionFunc(c.listTransactions),
 
-		"list_billers":       connector.ActionFunc(c.listBillers),
-		"list_bill_products": connector.ActionFunc(c.listBillProducts),
-		"validate_bill":      connector.ActionFunc(c.validateBill),
-		"pay_bill":           connector.ActionFunc(c.payBill),
-		"get_bill_payment":   connector.ActionFunc(c.getBillPayment),
+		"list_billers":     connector.ActionFunc(c.listBillers),
+		"list_bill_plans":  connector.ActionFunc(c.listBillPlans),
+		"validate_bill":    connector.ActionFunc(c.validateBill),
+		"pay_bill":         connector.ActionFunc(c.payBill),
+		"get_bill_payment": connector.ActionFunc(c.getBillPayment),
 	}, CheckCredentials: CheckCredentials}
 }
 
@@ -185,19 +185,22 @@ func (c *client) doID(ctx context.Context, req connector.Request, method, path s
 	if code == "KYC_REQUIRED" {
 		desc = fmt.Sprintf("iswallet needs %s before it can issue account numbers (%s: %s%s)", kycField(msg), code, msg, quote)
 	}
-	return id, codeError{code: code, err: c.classify(he, code, desc)}
+	return id, codeError{code: code, status: he.Status, msg: msg, err: c.classify(he, code, desc)}
 }
 
-// codeError carries iswallet's error code with the classified failure.
+// codeError carries iswallet's error code, its HTTP status and message
+// with the classified failure.
 type codeError struct {
-	code string
-	err  error
+	code   string
+	status int
+	msg    string
+	err    error
 }
 
 func (e codeError) Error() string { return e.err.Error() }
 func (e codeError) Unwrap() error { return e.err }
 
-// ErrorCode is iswallet's error code for a failed call ("INVALID_CUSTOMER");
+// ErrorCode is iswallet's error code for a failed call ("BILLER_INACTIVE");
 // "" when err is not iswallet's refusal.
 func ErrorCode(err error) string {
 	var ce codeError

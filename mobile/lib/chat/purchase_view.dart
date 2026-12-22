@@ -157,8 +157,13 @@ class _PurchaseViewState extends State<PurchaseView> {
     final delivery = answersDelivery(_p) && _p['status'] != 'received';
     final change = _maps(_p['change']);
     final lines = steps.acceptChange && change.isNotEmpty ? change : _maps(_p['lines']);
+    // The delivery's fee, part of the total (business-links.md, "Pickup
+    // or delivery"), and where it is picked up from.
+    final fee = _int(_p['delivery_kobo']);
+    final zone = _p['zone'] as String? ?? '';
+    final pickupPlace = _p['pickup_place'] as String? ?? '';
     final total = steps.acceptChange && change.isNotEmpty
-        ? change.fold<int>(0, (n, l) => n + _int(l['quantity']) * _int(l['cost_kobo']))
+        ? change.fold<int>(0, (n, l) => n + _int(l['quantity']) * _int(l['cost_kobo'])) + fee
         : _int(_p['total_kobo']);
     final ordered = _maps(_p['lines']);
     final delivered = DateTime.tryParse(_p['delivered_at'] as String? ?? '')?.toLocal();
@@ -224,8 +229,10 @@ class _PurchaseViewState extends State<PurchaseView> {
                 TkLines([
                   for (final l in lines)
                     ('${_int(l['quantity'])} × ${l['item'] ?? ''}', _int(l['cost_kobo']) != 0 ? naira(_int(l['quantity']) * _int(l['cost_kobo'])) : 'No price'),
+                  if (fee > 0) (zone.isEmpty ? 'Delivery' : 'Delivery · $zone', naira(fee)),
                   ('Total', naira(total)),
                 ]),
+              if (_mode == _Mode.none && pickupPlace.isNotEmpty) note('Pick up from $pickupPlace'),
               if (_mode == _Mode.confirm)
                 if (!_choices.ready)
                   const TkLoading(rows: 2, label: 'Loading your stock items and labels…')

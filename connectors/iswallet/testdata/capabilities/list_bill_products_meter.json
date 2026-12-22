@@ -1,0 +1,47 @@
+{
+  "capability": "list_bill_products",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "BIL119"
+  },
+  "exchanges": [
+    {
+      "name": "plans_ikeja",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/billers/BIL119/plans"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "plans": [
+            {
+              "PlanCode": "UB157",
+              "Name": "Ikeja Electric Prepaid",
+              "Amount": null
+            },
+            {
+              "PlanCode": "UB158",
+              "Name": "Ikeja Electric Postpaid",
+              "Amount": null
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "products": [
+      {
+        "code": "UB157",
+        "name": "Ikeja Electric Prepaid"
+      },
+      {
+        "code": "UB158",
+        "name": "Ikeja Electric Postpaid"
+      }
+    ]
+  }
+}

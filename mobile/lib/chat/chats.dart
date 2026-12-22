@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -177,6 +178,10 @@ class ChatsData extends ChangeNotifier {
   late final ChatFiles files = ChatFiles(auth.transport);
 
   TaskiemApi get api => auth.api;
+
+  /// Opens the Orders tab from a chat over the home (the Taskiem chat's
+  /// pinned bar and day card): set by the home.
+  VoidCallback? openOrders;
 
   bool _area(String key) => auth.me?.areas?[key] != false;
   bool get linksOn => _area('links');
@@ -1323,14 +1328,8 @@ class _AccentAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(color: t.brand, shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: TkTaskiemMark(size: 20, color: t.brandDark),
-    );
+    // Taskiem's mark, the brand's own file, round.
+    return ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 48, height: 48));
   }
 }
 

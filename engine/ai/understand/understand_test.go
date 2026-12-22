@@ -61,3 +61,42 @@ func TestParseRefusesWhatCannotBeUsed(t *testing.T) {
 		t.Error("a refusal was used")
 	}
 }
+
+// The request in three parts (chat-understanding-plan.md, PR 2): the
+// rules and the person's commands, each kept by the provider (the same
+// for every message of a person), then the tools, the earlier messages,
+// what is waiting, Taskiem's own reading and the message, never kept.
+// The earlier messages are bounded, the newest kept.
+func TestRequestWithTheConversation(t *testing.T) {
+	en, _ := lang.Lookup(lang.EN)
+	in := understand.Input{Text: "They paid 17,000", Commands: "- owe.paid: Someone paid", Lang: en,
+		Earlier: "Person: ispend\nTaskiem: What would you like to do for ispend?", Waiting: "Someone paid: ispend; asked: Cash, or transfer?",
+		Hint: "Taskiem's own reading: owe.paid"}
+	req := understand.RequestFor(in, 0)
+	if len(req.System) != 2 || !req.System[0].Cache || !req.System[1].Cache || !strings.Contains(req.System[1].Text, "owe.paid: Someone paid") ||
+		!strings.Contains(req.System[0].Text, "Only the last message is the request") {
+		t.Fatalf("the kept parts: %+v", req.System)
+	}
+	msg := req.Messages[0].Text
+	for _, want := range []string{"<earlier>\nPerson: ispend\nTaskiem: What would you like to do for ispend?\n</earlier>",
+		"<waiting>\nSomeone paid: ispend; asked: Cash, or transfer?\n</waiting>", "Taskiem's own reading: owe.paid", "<message>\nThey paid 17,000\n</message>"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the message part lacks %q: %s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "owe.paid: Someone paid") {
+		t.Errorf("the commands are in the part not kept: %s", msg)
+	}
+	// Without a conversation: no earlier, no waiting; the kept parts the same.
+	alone := understand.RequestFor(understand.Input{Text: "who owes me", Commands: in.Commands, Lang: en}, 0)
+	if strings.Contains(alone.Messages[0].Text, "<earlier>") || strings.Contains(alone.Messages[0].Text, "<waiting>") ||
+		alone.System[0].Text != req.System[0].Text || alone.System[1].Text != req.System[1].Text {
+		t.Errorf("alone: %+v", alone)
+	}
+	// A long conversation: the newest kept, at most MaxEarlier.
+	long := understand.RequestFor(understand.Input{Text: "x", Lang: en, Earlier: strings.Repeat("a", 3000) + "THE END"}, 0)
+	got := long.Messages[0].Text
+	if !strings.Contains(got, "THE END") || strings.Contains(got, strings.Repeat("a", understand.MaxEarlier)) {
+		t.Errorf("long: %d", len(got))
+	}
+}

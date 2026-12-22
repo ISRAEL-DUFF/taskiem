@@ -128,7 +128,8 @@ void main() {
     await t.enterText(boxes.at(0), 'Bisi');
     await t.enterText(boxes.at(1), '6500');
     await t.pump();
-    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Someone owes you')).last);
+    // Its button says what it does (docs/spec/app-finishing-touches.md, 2g).
+    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Save debt')));
     await settle(t);
     expect(ran.last.$1, 'owe.add');
     expect(ran.last.$2, {'link': _bayo, 'values': {'who': 'Bisi', 'amount': '6500'}});

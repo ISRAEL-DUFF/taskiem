@@ -104,7 +104,7 @@ func (s *Invoices) NewBookCustomer(ctx context.Context, tx pgx.Tx, tenant uuid.U
 			return BookCustomer{}, err
 		}
 		subject, _ := env["subject"].(string)
-		return s.bookRecord(ctx, tx, tenant, uuid.New(), subject, subject, name, phone, by, map[string]any{"phone": true})
+		return s.bookRecord(ctx, tx, tenant, uuid.New(), subject, subject, name, phone, "", by, map[string]any{"phone": true})
 	}
 	id := uuid.New()
 	key := BookKeyPrefix + id.String()
@@ -114,13 +114,13 @@ func (s *Invoices) NewBookCustomer(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		return BookCustomer{}, err
 	}
 	subject, _ := env["subject"].(string)
-	return s.bookRecord(ctx, tx, tenant, id, subject, "key:"+key, name, "", by, map[string]any{"phone": false})
+	return s.bookRecord(ctx, tx, tenant, id, subject, "key:"+key, name, "", "", by, map[string]any{"phone": false})
 }
 
 // bookRecord writes a customer's record, its name and phone sealed under
 // subject; a record already kept for customerID (a phone's) is returned
 // instead, unchanged.
-func (s *Invoices) bookRecord(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, subject, customerID, name, phone, by string, detail map[string]any) (BookCustomer, error) {
+func (s *Invoices) bookRecord(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, subject, customerID, name, phone, email, by string, detail map[string]any) (BookCustomer, error) {
 	if c, err := s.bookByCustomer(ctx, tx, tenant, customerID); err == nil || !errors.Is(err, ErrNotFound) {
 		return c, err
 	}
@@ -136,9 +136,17 @@ func (s *Invoices) bookRecord(ctx context.Context, tx pgx.Tx, tenant, id uuid.UU
 		}
 		phoneRaw, _ = json.Marshal(pe)
 	}
+	var emailRaw []byte
+	if email != "" {
+		ee, err := s.Vault.SealUnderTx(ctx, tx, tenant, subject, "email", email)
+		if err != nil {
+			return BookCustomer{}, err
+		}
+		emailRaw, _ = json.Marshal(ee)
+	}
 	nameRaw, _ := json.Marshal(nameEnv)
-	tag, err := tx.Exec(ctx, `INSERT INTO invoice_customers (id, tenant_id, subject_id, customer_id, name, search, phone, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (tenant_id, customer_id) DO NOTHING`, id, tenant, subject, customerID, nameRaw, SearchForm(name), phoneRaw, by)
+	tag, err := tx.Exec(ctx, `INSERT INTO invoice_customers (id, tenant_id, subject_id, customer_id, name, search, phone, email, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (tenant_id, customer_id) DO NOTHING`, id, tenant, subject, customerID, nameRaw, SearchForm(name), phoneRaw, emailRaw, by)
 	if err != nil {
 		return BookCustomer{}, err
 	}
@@ -149,7 +157,7 @@ func (s *Invoices) bookRecord(ctx context.Context, tx pgx.Tx, tenant, id uuid.UU
 	if err := audit(ctx, tx, tenant, by, "invoice.customer.created", key, detail); err != nil {
 		return BookCustomer{}, err
 	}
-	return BookCustomer{ID: id, Key: key, CustomerID: customerID, Name: name, Phone: phone, subject: subject}, nil
+	return BookCustomer{ID: id, Key: key, CustomerID: customerID, Name: name, Phone: phone, Email: email, subject: subject}, nil
 }
 
 const bookCols = `id, customer_id, subject_id, name, phone, email`
@@ -224,6 +232,69 @@ func (s *Invoices) BookCustomerByCustomer(ctx context.Context, tx pgx.Tx, tenant
 	return s.bookByCustomer(ctx, tx, tenant, customerID)
 }
 
+// BookCustomerByLink is the book's private record of a linked business
+// (a debt recorded against it in the chat, never sent to it):
+// ErrNotFound when none was made.
+func (s *Invoices) BookCustomerByLink(ctx context.Context, tx pgx.Tx, tenant, business uuid.UUID) (BookCustomer, error) {
+	c, err := s.scanBook(ctx, tx, tenant, tx.QueryRow(ctx, `SELECT `+bookCols+` FROM invoice_customers
+		WHERE tenant_id = $1 AND link_business = $2 AND merged_into IS NULL`, tenant, business))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return BookCustomer{}, ErrNotFound
+	}
+	return c, err
+}
+
+// LinkBookCustomer is the book's private record of a linked business,
+// made under its name the first time: a customer of the book with no
+// phone, whose debts are the business's own notes, never an invoice the
+// other business sees.
+func (s *Invoices) LinkBookCustomer(ctx context.Context, tx pgx.Tx, tenant, business uuid.UUID, name, by string) (BookCustomer, error) {
+	if c, err := s.BookCustomerByLink(ctx, tx, tenant, business); err == nil || !errors.Is(err, ErrNotFound) {
+		return c, err
+	}
+	c, err := s.NewBookCustomer(ctx, tx, tenant, name, "", by)
+	if err != nil {
+		return c, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE invoice_customers SET link_business = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, c.ID, business)
+	return c, err
+}
+
+// LinkOfBook is the linked business a book record stands for, if any.
+func (s *Invoices) LinkOfBook(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, key string) (uuid.UUID, bool, error) {
+	if !strings.HasPrefix(key, BookKeyPrefix) {
+		return uuid.Nil, false, nil
+	}
+	id, err := uuid.Parse(strings.TrimPrefix(key, BookKeyPrefix))
+	if err != nil {
+		return uuid.Nil, false, ErrNotFound
+	}
+	var b *uuid.UUID
+	err = tx.QueryRow(ctx, `SELECT link_business FROM invoice_customers WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&b)
+	if errors.Is(err, pgx.ErrNoRows) || b == nil {
+		return uuid.Nil, false, nil
+	}
+	return *b, err == nil, err
+}
+
+// LinkedBooks are the linked businesses the book keeps a private record
+// of, each with that record's key.
+func (s *Invoices) LinkedBooks(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[uuid.UUID]string, error) {
+	rows, err := tx.Query(ctx, `SELECT link_business, id FROM invoice_customers WHERE tenant_id = $1 AND link_business IS NOT NULL AND merged_into IS NULL`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]string{}
+	for rows.Next() {
+		var b, id uuid.UUID
+		if err := rows.Scan(&b, &id); err != nil {
+			return nil, err
+		}
+		out[b] = BookKeyPrefix + id.String()
+	}
+	return out, rows.Err()
+}
+
 // BookNames are the names the book keeps for customer ids (phones'
 // subjects), read at once: only the name is opened. One not in the book,
 // or erased, is not in the answer.
@@ -278,8 +349,9 @@ func (s *Invoices) BookCustomerByRef(ctx context.Context, tx pgx.Tx, tenant uuid
 }
 
 // AdoptCustomer puts a customer of a sent invoice in the book, chosen from
-// a name lookup: a record under their phone's subject, with the name and
-// phone of the invoice last sent to them, so lines recorded for them join
+// a name lookup: a record under their phone's subject (else their
+// email's), with the name, phone and email of the invoice last sent to
+// them, so lines recorded for them join
 // the invoices sent to them as one balance. A record kept already is
 // returned as it is.
 func (s *Invoices) AdoptCustomer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customerID, by string) (BookCustomer, error) {
@@ -294,17 +366,18 @@ func (s *Invoices) AdoptCustomer(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		return BookCustomer{}, ErrNotFound
 	}
 	c := sent[0]
-	return s.bookRecord(ctx, tx, tenant, uuid.New(), customerID, customerID, c.Name, c.Phone, by, map[string]any{"phone": true, "from": "invoice"})
+	return s.bookRecord(ctx, tx, tenant, uuid.New(), customerID, customerID, c.Name, c.Phone, c.Email, by, map[string]any{"phone": c.Phone != "", "from": "invoice"})
 }
 
 // sentCustomers opens the customers of sent invoices that the book does
-// not keep: grouped by their phone (no key), each with the name and phone
-// of the invoice last sent to them, the most recently sent first, at most
+// not keep: grouped by their phone, or their email for one sent to an
+// email only (no key), each with the name, phone and email of the invoice
+// last sent to them, the most recently sent first, at most
 // sentLookLimit; only the one customer given, when one is.
 func (s *Invoices) sentCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, only string) ([]BookCustomer, error) {
 	rows, err := tx.Query(ctx, `SELECT customer_id, subject_id, customer FROM (
 		SELECT DISTINCT ON (i.customer_id) i.customer_id, i.subject_id, i.customer, i.sent_at FROM customer_invoices i
-		WHERE i.tenant_id = $1 AND i.customer_key IS NULL AND i.sent_at IS NOT NULL AND i.customer_id LIKE 'phone:%' AND ($2 = '' OR i.customer_id = $2)
+		WHERE i.tenant_id = $1 AND i.customer_key IS NULL AND i.sent_at IS NOT NULL AND (i.customer_id LIKE 'phone:%' OR i.customer_id LIKE 'email:%') AND ($2 = '' OR i.customer_id = $2)
 		  AND NOT EXISTS (SELECT 1 FROM invoice_customers b WHERE b.tenant_id = i.tenant_id AND b.customer_id = i.customer_id)
 		ORDER BY i.customer_id, i.sent_at DESC, i.id) last
 		ORDER BY sent_at DESC, customer_id LIMIT $3`, tenant, only, sentLookLimit)
@@ -331,7 +404,7 @@ func (s *Invoices) sentCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		}
 		raw, _ := json.Marshal(v)
 		var cust Customer
-		if v == nil || json.Unmarshal(raw, &cust) != nil || cust.Phone == "" || strings.TrimSpace(cust.Name) == "" {
+		if v == nil || json.Unmarshal(raw, &cust) != nil || (cust.Phone == "" && cust.Email == "") || strings.TrimSpace(cust.Name) == "" {
 			continue
 		}
 		out = append(out, BookCustomer{CustomerID: x.customer, Name: strings.Join(strings.Fields(cust.Name), " "), Phone: cust.Phone, Email: cust.Email, subject: x.subject})
@@ -364,7 +437,7 @@ func (s *Invoices) FindBookCustomers(ctx context.Context, tx pgx.Tx, tenant uuid
 		{`search LIKE $2 || '%'`, like, func(n string) bool { return strings.HasPrefix(n, q) }},
 		{`search LIKE '%' || $2 || '%'`, like, func(n string) bool { return strings.Contains(n, q) }},
 	} {
-		rows, err := tx.Query(ctx, `SELECT id FROM invoice_customers WHERE tenant_id = $1 AND `+cond.where+` ORDER BY created_at, id LIMIT 9`, tenant, cond.arg)
+		rows, err := tx.Query(ctx, `SELECT id FROM invoice_customers WHERE tenant_id = $1 AND merged_into IS NULL AND `+cond.where+` ORDER BY created_at, id LIMIT 9`, tenant, cond.arg)
 		if err != nil {
 			return nil, err
 		}
@@ -472,11 +545,16 @@ func (s *Invoices) RecordCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	}
 	custRaw, _ := json.Marshal(sealed)
 	linesRaw, _ := json.Marshal(lines)
+	// A customer merged into another: theirs now (merge.go).
+	subject, ckey, err := s.redirectMerged(ctx, tx, tenant, c.subject, cust.Key)
+	if err != nil {
+		return Invoice{}, err
+	}
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on,
 		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, kind, recorded_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, true, $11, $12, $13, 'credit', now())`,
-		id, tenant, number, custRaw, c.subject, linesRaw, total, nullable(due), nst.Connection, nst.FeePaidBy, by, nullable(key), nullable(cust.Key)); err != nil {
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(due), nst.Connection, nst.FeePaidBy, by, nullable(key), nullable(ckey)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.recorded", number, map[string]any{"total_kobo": total, "due_on": due}); err != nil {

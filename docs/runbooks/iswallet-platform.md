@@ -33,13 +33,25 @@ Without a mode's key, receiving money with Taskiem is not offered in that mode, 
    taskiem iswallet subscribe -mode live
    ```
 
-   It subscribes every event the routed triggers send (`wallet.credit.*`, `wallet.outflow.*`, `wallet.transfer.*`) to the platform URL and prints the subscription's id and its signing secret. **The secret is shown once.** Store it as `TASKIEM_ISWALLET_WEBHOOK_SECRET` (or `_TEST_WEBHOOK_SECRET`) and roll the processes. Until then, deliveries to the platform URL answer 404 and iswallet retries them (10 times, then dead-letters).
+   It subscribes every event (`event_types: ["*"]`, as iswallet advises since 7 December 2026: it covers events iswallet adds later, and its documented list of names missed `wallet.bill.completed` and `wallet.bill.failed`) to the platform URL and prints the subscription's id and its signing secret. Events no trigger sends are acknowledged as ignored. **The secret is shown once.** Store it as `TASKIEM_ISWALLET_WEBHOOK_SECRET` (or `_TEST_WEBHOOK_SECRET`) and roll the processes. Until then, deliveries to the platform URL answer 404 and iswallet retries them (10 times, then dead-letters).
 3. Check it: `taskiem iswallet status -mode live sub_…` says whether the subscription is active and, when iswallet's last delivery got anything but a 2xx from us, what we answered.
 
 ## Rotating the key or the secret
 
 - **The key**: ask iswallet for a new key, set it, roll the processes, then ask iswallet to revoke the old one. Connections hold no key, so nothing else changes.
 - **The secret**: iswallet cannot rotate a subscription's secret. Make a new subscription (`subscribe`), set its secret, roll the processes, then remove the old one (`taskiem iswallet unsubscribe -mode live sub_old`). Between setting the new secret and removing the old subscription, deliveries signed by the old one are refused (401) and iswallet retries them; the new subscription delivers the same events, which are deduplicated.
+
+## Remaking the subscription for bills (once, after 18 December 2026)
+
+A subscription made before Taskiem moved to iswallet's real bills API names the event types exactly (`wallet.credit.*`, `wallet.outflow.*`, `wallet.transfer.*`, and the stand-in's `bill_payment.*`, which iswallet never sends), so `wallet.bill.completed` and `wallet.bill.failed` never reach Taskiem: a pending purchase then waits until its 72-hour look up. Remake it, in each mode:
+
+1. `taskiem iswallet subscribe -mode live` (now `["*"]`); store the new secret as `TASKIEM_ISWALLET_WEBHOOK_SECRET` and roll the processes.
+2. `taskiem iswallet status -mode live sub_new`: active.
+3. `taskiem iswallet unsubscribe -mode live sub_old`.
+
+Between the steps the old and new subscriptions may both deliver; repeats are deduplicated, and deliveries signed by the old secret after the roll are refused and retried until it is removed (as when rotating the secret, below). A business's own iswallet connection (not under Taskiem's client) subscribes itself per trigger with the exact names, which are now `wallet.bill.completed` and `wallet.bill.failed`. Its existing bills subscription is not changed by itself (the names come from the connector, not the stored subscription): remove it at iswallet, then check the connection, which makes it again with the new names.
+
+Before live bills traffic, also confirm with iswallet that its bills aggregator keys are set and its float is funded and watched (on Flutterwave the float is the same pool as payouts): an empty float fails every bill while the rest looks healthy ([iswallet's answers §6](../integrations/iswallet-answers-2026-12-05-bills.md)).
 
 ## Events for a wallet no business holds
 

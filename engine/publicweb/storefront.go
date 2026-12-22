@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -194,6 +195,27 @@ func productLeft(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, item
 		return err
 	}
 	storefront.WithLeft(items, left)
+	// What is sold out for today alone says so (back tomorrow).
+	var out []string
+	for _, it := range items {
+		if it.SoldOut() {
+			out = append(out, it.ID)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	rows, err = pool.Query(ctx, `SELECT product_id FROM taskiem_product_out_today($1, $2)`, tenant, out)
+	if err != nil {
+		return err
+	}
+	today, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].SoldOutToday = items[i].SoldOut() && slices.Contains(today, items[i].ID)
+	}
 	return nil
 }
 
@@ -257,6 +279,16 @@ type storefrontData struct {
 	// matched: the catalogue is narrowed to them.
 	Search string
 	Found  int
+	// Buy is a front's form for what it lists when it sells no bag (hire,
+	// a space, tickets, a class, a quote; fronts F1-F4); SeeLabel and
+	// ListTitle its words for the link down to its list and the list's
+	// heading ("" for the look's own).
+	Buy                 *buyView
+	SeeLabel, ListTitle string
+	// OrderHref is the order form the page's bag belongs to: its own, or
+	// on a Food or Shop front the shop's, whose one order takes the
+	// front's items too (shopping plan P6c).
+	OrderHref string
 }
 
 // searchTerm is the visitor's search from ?q=, trimmed and kept short.
@@ -292,6 +324,31 @@ func (d *storefrontData) search(q string) {
 	d.Sections = out
 }
 
+// cart gives a page that takes orders its cart (decision 0077): the order
+// it belongs to.
+func (d *storefrontData) cart() {
+	if d.OrderHref == "" {
+		d.OrderHref = d.Base + "/a/order"
+	}
+	if d.Ordering {
+		d.BagHref = d.OrderHref
+	}
+}
+
+// joinShop makes a Food or Shop front's bag the shop's (shopping plan
+// P6c): its items go in the shop's one order, keyed by the front.
+func (d *storefrontData) joinShop(p StorefrontPage, f storefront.PublicFront) {
+	if _, ok := jointFront(p, f.Slug); !ok || !d.Ordering {
+		return
+	}
+	d.OrderHref = homeOrder
+	for i := range d.Sections {
+		for j := range d.Sections[i].Items {
+			d.Sections[i].Items[j].Joint = f.Slug
+		}
+	}
+}
+
 // frontCard is another front as the home page lists it.
 type frontCard struct {
 	Name, Tagline, Href, Small string
@@ -315,6 +372,21 @@ type item struct {
 	// Max is the most one order may take (the stock left, or the cap), for
 	// a card's own quantity.
 	Max int
+	// Unit is what the price is for on a front's list ("a day"); When is
+	// when and where an event or class is (fronts F9).
+	Unit, When string
+	// Joint is the front whose item goes in the shop's one order
+	// (shopping plan P6c), "" for the page's own.
+	Joint string
+}
+
+// Key is the item's key in its bag: its id, or the front's and its id in
+// the shop's one order.
+func (x item) Key() string {
+	if x.Joint == "" {
+		return x.ID
+	}
+	return jointKey(x.Joint, x.ID)
 }
 
 // pic is one photo of an item's gallery.
@@ -384,6 +456,7 @@ func (s *Server) serveStorefront(w http.ResponseWriter, r *http.Request, site Si
 			}
 		}
 	}
+	d.cart()
 	if q != "" {
 		s.renderPrivate(w, r, http.StatusOK, "storefront.html", d)
 		return
@@ -426,6 +499,11 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 	front := p
 	front.Items = p.Lists[f.ListTable()]
 	front.Model.HasServices = false
+	// A Food front's own hours (shopping plan F10): its page is open and
+	// closed by them, not the business's.
+	if f.Hours != nil {
+		front.Model.Card.Hours = *f.Hours
+	}
 	d := storefrontView(front, s.now())
 	d.Title = f.Name + " · " + p.Model.Card.Name
 	d.Front, d.Base, d.Home = &f, "/"+f.Slug, "/"
@@ -446,6 +524,17 @@ func (s *Server) serveFront(w http.ResponseWriter, r *http.Request, site Site, s
 	if !s.formsOpen() {
 		d.Forms, d.Ordering = nil, false
 	}
+	if d.Forms != nil {
+		d.buyFront(f)
+	}
+	// The other fronts, and the home page's link (fronts F15).
+	for _, o := range p.Model.Fronts {
+		if o.Slug != "" && o.Slug != f.Slug {
+			d.Fronts = append(d.Fronts, frontCard{Name: o.Name, Tagline: o.Tagline, Href: "/" + o.Slug})
+		}
+	}
+	d.joinShop(p, f)
+	d.cart()
 	if q != "" {
 		s.renderPrivate(w, r, http.StatusOK, "storefront.html", d)
 		return

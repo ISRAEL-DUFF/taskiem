@@ -149,8 +149,14 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Fronts (F3): a front's list, by its table.
 		"taskiem_public_storefront_list(uuid,text)": true,
 		// How many are left of a page's counted products, and nothing else of its stock (what a business buys §4.1, 00502).
-		"taskiem_product_left(uuid,text[])":                       true,
+		"taskiem_product_left(uuid,text[])": true,
+		// Which of those are sold out for today alone ("Sold out today", busy day phase 5), gated the same.
+		"taskiem_product_out_today(uuid,text[])": true,
+		// A published shop's pickup places, for its customers to choose where they collect (busy day phase 7).
+		"taskiem_public_pickup_places(uuid)":                      true,
 		"taskiem_public_submit(uuid,text,text,bytea,bytea,bytea)": true, "taskiem_public_order_status(text,bytea)": true, "taskiem_public_order_money(text,bytea)": true,
+		// An order's lines, how it is had and its front, for its status page; nothing of the customer (shopping plan P5).
+		"taskiem_public_order_receipt(text,bytea)": true,
 		// Bookings (S4): the services and free time, holding a slot, a booking's status and the customer's changes.
 		"taskiem_public_storefront_services(uuid)": true, "taskiem_public_busy(uuid,timestamp with time zone,timestamp with time zone)": true,
 		"taskiem_public_book(uuid,text,bytea,bytea,bytea,text,timestamp with time zone,timestamp with time zone,integer)": true,
@@ -162,6 +168,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Hire (F5): a claim on a list's item for dates, and what is taken between two times.
 		"taskiem_public_claim(uuid,text,bytea,bytea,bytea,text,integer,timestamp with time zone,timestamp with time zone)": true,
 		"taskiem_public_taken(uuid,timestamp with time zone,timestamp with time zone)":                                     true,
+		// A hire's or a space's cancel or move from its status link (shopping plan P6d).
+		"taskiem_public_change_held(text,bytea,text,timestamp with time zone,timestamp with time zone)": true,
+		// Several items in one hire, ticket or class order, all or none (shopping plan P6b).
+		"taskiem_public_claim_lines(uuid,text,bytea,bytea,bytea,text[],integer[],timestamp with time zone,timestamp with time zone)": true,
 		// Hosted forms (S7): a form, a one-time link, a form step's request, a submission and its files, codes and status links.
 		"taskiem_public_form(text)": true, "taskiem_public_form_link(bytea)": true, "taskiem_public_form_request(bytea)": true,
 		"taskiem_public_form_submit(uuid,uuid,uuid,bytea,text,bytea,bytea,bytea)": true, "taskiem_public_form_upload(uuid,text,bytea)": true,
@@ -186,6 +196,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		"taskiem_public_order_rate(text,bytea,integer)": true, "taskiem_public_order_delivery(text,bytea)": true,
 		// The customer's own account number on their invoice's page (W3): the number and bank only.
 		"taskiem_public_invoice_own_account(bytea)": true,
+		// The business's own bank account on its invoice's page (01524): the bank, number and name it prints.
+		"taskiem_public_invoice_bank_account(bytea)": true,
 		// A school receipt's verification page (B5): Valid or Voided, the school, the amount and the date, by the receipt's token.
 		"taskiem_public_school_receipt(bytea)": true,
 		// Any business's receipt or credit note, and a school's, by its token (01496).

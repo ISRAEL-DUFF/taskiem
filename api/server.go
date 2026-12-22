@@ -67,6 +67,10 @@ import (
 
 // Server serves the API.
 type Server struct {
+	// PageOrderCards writes an order from the page its own card in the
+	// Taskiem chat, as before the busy day's phase 4 (chat_page_order.go):
+	// off, the day's card and the pinned bar say how many there are.
+	PageOrderCards bool
 	// ChatCodes finds the business a chat link's code names
 	// (taskiem-for-everyone §8.2; stream B's customer_chat_codes); nil
 	// knows no code (customer_app.go).
@@ -191,6 +195,11 @@ type Server struct {
 	// PublicHosts are the public host's own domains (the preview domain):
 	// never an embed site. The first is where storefronts are previewed.
 	PublicHosts []string
+	// OwnSites are Taskiem's own websites by exact host
+	// (TASKIEM_OWN_SITES: taskiem.ng, www.taskiem.ng): they may be added
+	// as an embed site although they carry Taskiem's protected name, still
+	// with their proof (embedsites.NormaliseOrigin).
+	OwnSites []string
 	// DomainTarget is where businesses point their own domains
 	// (TASKIEM_PUBLIC_CNAME, TASKIEM_PUBLIC_ADDRESSES; storefront_domains.go).
 	DomainTarget storefront.DomainTarget
@@ -415,6 +424,9 @@ type Server struct {
 	previewAnyPort bool
 	bg             sync.WaitGroup
 	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
+	// failShopRefresh makes every refresh of a shop's copy fail (tests:
+	// FailShopRefresh).
+	failShopRefresh bool
 	// groupPushing: group messages' pushes being queued after their send
 	// committed (people_group_messages.go); groupTickRuns: the live
 	// connection's recomputing of a group's ticks (people_group_live.go).
@@ -742,6 +754,10 @@ func (s *Server) Handler() http.Handler {
 			s.billBuyRoutes(r)       // buying airtime, data, electricity and TV (bills_buy.go)
 			s.paymentBatchRoutes(r)  // paying several (payment_batches.go)
 			s.linkOrderRoutes(r)     // their orders (link_orders.go)
+			s.orderQueueRoutes(r)    // the day of orders: stages, taking, counts (order_queue.go)
+			s.orderBatchRoutes(r)    // the queue and actions on many orders (order_batch.go)
+			s.orderPlaceRoutes(r)    // a place's settings: auto-accept (order_auto_accept.go)
+			s.madeDailyRoutes(r)     // what is made daily: out for today, made, To make today (order_made_daily.go)
 			s.tradeDealRoutes(r)     // their price deliberation (trade_deals.go)
 			s.linkChatRoutes(r)      // their conversations (link_chat.go)
 			s.linkBookingRoutes(r)   // booking their services from it (link_bookings.go)
@@ -754,8 +770,9 @@ func (s *Server) Handler() http.Handler {
 			s.priceListRoutes(r)     // price lists and item links (price_lists.go)
 			s.schoolRoutes(r)        // the Schools area (schools.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)
-			r.With(s.need(PermOrders)).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
-			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)
+			r.With(s.need(PermOrders), s.inMyPlaces("reference")).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
+			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)
+			r.With(s.need(PermOrders), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/cancel", s.cancelStorefrontOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refund", s.refundStorefrontOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/refunded", s.markStorefrontRefunded)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/quote", s.quoteStorefrontOrder)
@@ -824,9 +841,9 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermTableEdit), s.tenantWide).Patch("/things/{id}", s.patchThing)
 			// Deliveries with riders (dispatch.go, D2 to D4).
 			r.With(s.need(PermOrders)).Get("/deliveries", s.listDeliveries)
-			r.With(s.need(PermOrders)).Get("/storefront/orders/{reference}/deliveries", s.orderDeliveries)
-			r.With(s.need(PermOrders), s.tenantWide).Post("/storefront/orders/{reference}/offer", s.offerOrder)
-			r.With(s.need(PermOrders), s.tenantWide).Post("/storefront/orders/{reference}/release", s.releaseOrder)
+			r.With(s.need(PermOrders), s.inMyPlaces("reference")).Get("/storefront/orders/{reference}/deliveries", s.orderDeliveries)
+			r.With(s.need(PermOrders), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/offer", s.offerOrder)
+			r.With(s.need(PermOrders), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/release", s.releaseOrder)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/orders/{reference}/confirm", s.confirmOrder) // the rider's fee (dispatch_confirm.go)
 			r.With(s.need(PermStorefrontManage)).Get("/dispatch/settings", s.getDispatchSettings)
 			r.With(s.need(PermStorefrontManage)).Get("/dispatch/workflow", s.getDeliveriesOn)

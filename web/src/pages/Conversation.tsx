@@ -6,6 +6,7 @@ import { SavedCardView } from "./SavedCard";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { docMentions, refSources, type ChatRef } from "../lib/refs";
 import { RefCard } from "./ChatRefCard";
+import { BillCardPay } from "./BillPayNow";
 import { BillTransferLive } from "./PayByTransfer";
 import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import {
@@ -392,25 +393,39 @@ function CardActions({
       break;
     case "bill:bill":
       if (can("invoice.manage"))
-        buttons = onOpenDoc ? (
-          // Chat tools: the bill opens in place, Pay leads to their checkout.
-          <button
-            type="button"
-            className="small primary"
-            onClick={(e) =>
-              onOpenDoc(card, e.currentTarget.getBoundingClientRect())
+        // The bill read live: Pay from wallet beside Pay where the server
+        // offers it; a payment under way in words, no Pay (BillPayNow.tsx).
+        buttons = (
+          <BillCardPay
+            id={card.id ?? card.reference}
+            reference={card.reference}
+            pay={(primary) =>
+              onOpenDoc ? (
+                // Chat tools: the bill opens in place, Pay leads to their
+                // checkout.
+                <button
+                  type="button"
+                  className={primary ? "small primary" : "small"}
+                  onClick={(e) =>
+                    onOpenDoc(card, e.currentTarget.getBoundingClientRect())
+                  }
+                >
+                  Pay
+                  {card.amount_kobo !== undefined
+                    ? ` ${formatPrice(card.amount_kobo)}`
+                    : ""}
+                  {who}
+                </button>
+              ) : (
+                <Link
+                  className={primary ? "button small primary" : "button small"}
+                  to={cardHref(card)}
+                >
+                  Pay{who}
+                </Link>
+              )
             }
-          >
-            Pay
-            {card.amount_kobo !== undefined
-              ? ` ${formatPrice(card.amount_kobo)}`
-              : ""}
-            {who}
-          </button>
-        ) : (
-          <Link className="button small primary" to={cardHref(card)}>
-            Pay{who}
-          </Link>
+          />
         );
       break;
   }
