@@ -187,6 +187,23 @@ func InPersonTx(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID, fn fu
 	})
 }
 
+// PersonPhone is a person's own phone number, nil when they have none or
+// person is no one: read in their own scope, as taskiem_auth_phone_of
+// asks (migration 01674). It is for the person's own requests and for
+// what Taskiem does for them; a business reads a customer's number in
+// its own transaction, where the function answers only for a person it
+// already has a conversation with.
+func PersonPhone(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID) (*string, error) {
+	if person == uuid.Nil {
+		return nil, nil
+	}
+	var phone *string
+	err := InPersonTx(ctx, pool, person, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, person).Scan(&phone)
+	})
+	return phone, err
+}
+
 // hookTx is the transaction InTenantTx hands out: a transaction that also
 // holds what to do once its commit has succeeded.
 type hookTx struct {

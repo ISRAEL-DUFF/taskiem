@@ -480,8 +480,8 @@ type phoneChangeNeeds struct {
 
 func (s *Server) phoneChangeNeedsOf(r *http.Request, p *Principal) (phoneChangeNeeds, error) {
 	var n phoneChangeNeeds
-	var old *string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_phone_of($1)`, p.UserID).Scan(&old); err != nil {
+	old, err := db.PersonPhone(r.Context(), s.Store.Pool, p.UserID)
+	if err != nil {
 		return n, err
 	}
 	if old != nil {

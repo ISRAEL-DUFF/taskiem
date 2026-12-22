@@ -509,8 +509,8 @@ func secondProofOut(st proofState, inBusiness bool) map[string]any {
 
 // phoneOf is the person's phone, "" when they have none.
 func (s *Server) phoneOf(ctx context.Context, user uuid.UUID) any {
-	var n *string
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, user).Scan(&n); err != nil || n == nil {
+	n, err := db.PersonPhone(ctx, s.Store.Pool, user)
+	if err != nil || n == nil {
 		return nil
 	}
 	return *n

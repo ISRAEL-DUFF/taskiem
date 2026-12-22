@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -542,8 +543,8 @@ func (s *Server) doorPlaceOrder(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Orders cannot be placed here yet.", "code": "orders_closed"})
 		return
 	}
-	var phone *string
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, person).Scan(&phone); err != nil {
+	phone, err := db.PersonPhone(ctx, s.Store.Pool, person)
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -786,8 +787,8 @@ func (s *Server) doorBook(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Bookings cannot be made here yet.", "code": "bookings_closed"})
 		return
 	}
-	var phone *string
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, person).Scan(&phone); err != nil {
+	phone, err := db.PersonPhone(ctx, s.Store.Pool, person)
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}

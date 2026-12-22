@@ -73,8 +73,8 @@ func (s *Server) placeBasket(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Orders cannot be placed here yet.", "code": "orders_closed"})
 		return
 	}
-	var phone *string
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, person).Scan(&phone); err != nil {
+	phone, err := db.PersonPhone(ctx, s.Store.Pool, person)
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}

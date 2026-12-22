@@ -427,8 +427,8 @@ func (s *Server) startPersonChat(w http.ResponseWriter, r *http.Request) {
 // (fresh) through the door, within their limits on new chats: the
 // handler's, and ordering together's when the placer has none yet.
 func (s *Server) openBusinessChat(ctx context.Context, person, tenant uuid.UUID, via string, detail map[string]any) (personChat, bool, error) {
-	var phone *string
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, person).Scan(&phone); err != nil {
+	phone, err := db.PersonPhone(ctx, s.Store.Pool, person)
+	if err != nil {
 		return personChat{}, false, err
 	}
 	var out personChat
@@ -522,7 +522,7 @@ func (s *Server) openBusinessChat(ctx context.Context, person, tenant uuid.UUID,
 		out.Notice = bname + " will see your name and phone number, for your orders and deliveries. Messages with businesses can be read by Taskiem to help with your orders."
 		return nil
 	}
-	err := db.InPersonTx(ctx, s.Store.Pool, person, start)
+	err = db.InPersonTx(ctx, s.Store.Pool, person, start)
 	if isUnique(err) {
 		// Started twice at once: the other start made it; answer it.
 		fresh = false

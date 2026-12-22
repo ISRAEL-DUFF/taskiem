@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/db"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/saved"
 )
@@ -628,10 +629,22 @@ func (s *Server) ownContact(r *http.Request, email, phone string) (bool, error) 
 		return false, nil
 	}
 	p := principalFrom(r.Context())
+	// Their own phone is read in their own scope (db.PersonPhone).
+	if phone != "" {
+		mine, err := db.PersonPhone(r.Context(), s.Store.Pool, p.UserID)
+		if err != nil {
+			return false, err
+		}
+		if mine != nil && *mine == phone {
+			return true, nil
+		}
+	}
+	if email == "" {
+		return false, nil
+	}
 	var own bool
 	err := s.tx(r, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND $2 <> '' AND lower(u.email) = lower($2))
-			OR ($3 <> '' AND COALESCE(taskiem_auth_phone_of($1), '') = $3)`, p.UserID, email, phone).Scan(&own)
+		return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND lower(u.email) = lower($2))`, p.UserID, email).Scan(&own)
 	})
 	return own, err
 }
