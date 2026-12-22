@@ -23,3 +23,16 @@ Phase 3 (milestone B1) adds an AI workflow builder (spec 12). It must work with 
 - Recording each interaction before acting on it means a database outage stops AI building (not runs).
 - A JSON-in-a-string definition costs some output tokens in escaping and loses token-level schema enforcement for the definition itself; correction rounds make up for it. If structured outputs gain recursive schemas, the envelope's `workflow` can become a typed object.
 - Token budgets do not price cache reads lower than fresh input; a currency budget can replace them once plans are priced (AI3).
+
+## Amendment, 2026-12-22: what customers' words may spend
+
+The budget above is one sum for the month, and every model call draws on it. One kind of call is made on the word of a person with no account: a customer's message read for an order. Anyone who can write to the business's number could have spent the whole month there, and so stopped the business's own AI, or on a plan with overage run up its bill.
+
+Calls made on a customer's word are now bounded apart ([AI](../ai.md#what-customers-may-spend)):
+
+- no message over 2,000 characters is sent to the model;
+- the model reads at most 15 of one conversation's messages per UTC day;
+- a business's customers together spend at most `customer_ai_daily_tokens` per UTC day, a plan limit, 50,000 by default and a fortieth of the month's budget on the plans;
+- the counts are in the database, not in a server's memory.
+
+Past a bound the message is read without the model, and nothing else changes. The business's own people's AI is held to the month's budget alone, as before. The numbers are first values, for the founder to confirm.

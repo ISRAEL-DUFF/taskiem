@@ -126,6 +126,7 @@ plans:
       max_steps_per_run: 10000
       max_retention_days: 7
       ai_monthly_tokens: 500000
+      customer_ai_daily_tokens: 12500
       whatsapp_templates_monthly: 500
       container_minutes_monthly: 0   # PLACEHOLDER (CS3): 0 = container steps off
       max_data_tables: 10
@@ -158,6 +159,7 @@ plans:
       max_steps_per_run: 50000
       max_retention_days: 30
       ai_monthly_tokens: 2000000
+      customer_ai_daily_tokens: 50000
       whatsapp_templates_monthly: 2000
       container_minutes_monthly: 0   # PLACEHOLDER (CS3): 0 = container steps off
       max_data_tables: 50
@@ -190,6 +192,7 @@ plans:
       max_steps_per_run: 100000
       max_retention_days: 90
       ai_monthly_tokens: 10000000
+      customer_ai_daily_tokens: 250000
       whatsapp_templates_monthly: 10000
       container_minutes_monthly: 600   # PLACEHOLDER (CS3): 0 = container steps off
       max_data_tables: 0
@@ -224,6 +227,7 @@ plans:
       max_workflows: 0
       max_retention_days: 2555   # up to 7 years (spec 16.1)
       ai_monthly_tokens: 50000000
+      customer_ai_daily_tokens: 1250000
       whatsapp_templates_monthly: 100000
       container_minutes_monthly: 3000   # PLACEHOLDER (CS3): 0 = container steps off
       max_saved_objects: 100000

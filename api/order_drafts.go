@@ -30,7 +30,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -346,6 +348,45 @@ func (s *Server) ordersReadable(ctx context.Context, tenant uuid.UUID) bool {
 	return true
 }
 
+// maxCustomerModelRunes is the longest customer's message the model
+// reads: a longer one is left to the engine and to staff.
+const maxCustomerModelRunes = 2000
+
+// reserveCustomerAI reserves a model call made on a customer's word in
+// chat: within the conversation's reads a day, the business's daily
+// ceiling for its customers (customer_ai_daily_tokens) and the month's
+// budget, all counted in the database (runtime.ReserveCustomerAI). The
+// daily ceiling holds on a plan that bills tokens beyond the month's
+// budget too. ok is false when a bound holds the call back.
+func (s *Server) reserveCustomerAI(ctx context.Context, tenant, chat uuid.UUID, purpose string, estimate int64) (release func(), ok bool, err error) {
+	lim, err := s.Store.LimitsFor(ctx, tenant)
+	if err != nil {
+		return func() {}, false, err
+	}
+	monthly := lim.AIMonthlyTokens
+	if monthly > 0 && s.Billing != nil {
+		if rate, err := s.Billing.AIOverage(ctx, tenant); err != nil {
+			return func() {}, false, err
+		} else if rate > 0 {
+			monthly = 0
+		}
+	}
+	release, held, err := runtime.ReserveCustomerAI(ctx, s.Store.Pool, s.Logger, tenant, chat, purpose, monthly, lim.CustomerAIDailyTokens, estimate, chatAIReservation)
+	if err != nil {
+		return release, false, err
+	}
+	switch held {
+	case "":
+		return release, true, nil
+	case runtime.CustomerAIHeldConversation:
+		telemetry.LimitHits.WithLabelValues("customer_ai_reads").Inc()
+	default:
+		// Told to the owner with the other limits reached (GET /v1/limits).
+		s.Store.LimitHit(ctx, tenant, held)
+	}
+	return release, false, nil
+}
+
 // customerReadable reports whether the model may read a business's
 // customers' messages for orders: Orders on, a model, the plan's AI and
 // budget left.
@@ -416,13 +457,14 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 		said = engineSaid
 	} else {
 		model, readable := s.customerReadable(ctx, tenant)
-		if !readable {
-			// No model here (none, AI not on the plan, or its budget spent):
-			// only what the engine reads plainly is read.
+		if !readable || utf8.RuneCountInString(text) > maxCustomerModelRunes {
+			// No model here (none, AI not on the plan, or its budget spent),
+			// or a message too long for it: only what the engine reads
+			// plainly is read.
 			return nil
 		}
 		var ok bool
-		if said, askedIDs, ok, err = s.readOrderByModel(ctx, tenant, model, text, items, open); !ok || err != nil {
+		if said, askedIDs, ok, err = s.readOrderByModel(ctx, tenant, chat, model, text, items, open); !ok || err != nil {
 			return err
 		}
 	}
@@ -432,7 +474,7 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 // readOrderByModel reads a customer's message with the model: an order,
 // or answers to the questions the open draft asked. ok is false when the
 // model's answer is not one.
-func (s *Server) readOrderByModel(ctx context.Context, tenant uuid.UUID, model ai.Provider, text string, items []storefront.Item, open *draftRow) (read.Said, []string, bool, error) {
+func (s *Server) readOrderByModel(ctx context.Context, tenant, chat uuid.UUID, model ai.Provider, text string, items []storefront.Item, open *draftRow) (read.Said, []string, bool, error) {
 	// The questions as numbered for the model, by the lines they wait on:
 	// an answer goes to its own line, whatever staff change meanwhile.
 	var asked []read.Question
@@ -445,10 +487,11 @@ func (s *Server) readOrderByModel(ctx context.Context, tenant uuid.UUID, model a
 		}
 	}
 	req := read.Request(text, items, asked)
-	release, err := s.reserveAI(ctx, tenant, "order_read", req.Estimate(), chatAIReservation)
-	if err != nil {
-		// Over the business's AI budget: the message is not read, and that
-		// is not a failure to log.
+	release, ok, err := s.reserveCustomerAI(ctx, tenant, chat, "order_read", req.Estimate())
+	if err != nil || !ok {
+		// Over what customers may spend of the business's AI budget, or
+		// over the budget: the message is not read by the model, and that
+		// is not a failure to log. Staff see the message as it is.
 		return read.Said{}, nil, false, nil //nolint:nilerr // no budget left is not an error here
 	}
 	resp, err := model.Complete(ctx, req)
