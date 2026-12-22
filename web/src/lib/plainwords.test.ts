@@ -372,3 +372,33 @@ describe("paying people says Pay, never payout", () => {
     });
   }
 });
+
+// The desk's figures (ecommerce §10.2): how fast, the average order, the
+// extra, the codes and the cash with riders, as the owner reads them; never
+// "median", "remittance" or "AOV".
+describe("the desk's figures say it plainly", () => {
+  it("in the words the pages show", async () => {
+    const p = await import("./profit");
+    const a = await import("./agents");
+    const times = { first_call: { minutes: 25, of: 36 }, confirm: { minutes: 80, of: 30 }, delivery: { minutes: 55, of: 12 } };
+    const fig = { orders: 54, confirmed: 36, delivered: 31, sales_kobo: 650000, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, times, average_kobo: 20968, discount_kobo: 130000, rates: { delivery: 0.5 }, extra: { took: 3, of: 12, share: 0.25, added_kobo: 900000 } };
+    const row = { ...fig, key: "SAVE10", name: "SAVE10" };
+    const cash = { rider_id: "r", under_day_kobo: 650000, days_kobo: 650000, over_days_kobo: 650000, oldest: "2026-12-18T09:00:00Z", late: true };
+    const words = [
+      ...p.speedTiles(fig).flatMap((t) => [t.name, t.value, t.of]),
+      p.timeWords(fig, "people"),
+      p.timeWords(fig, "agents"),
+      p.extraWords(fig),
+      p.codeLine(row, 30),
+      p.firstCallLine(fig),
+      p.moneyWords(fig, true, "people"),
+      a.cashAgeWords(cash),
+      a.lateDaysWords(2),
+      a.lateWords(2),
+      a.lateDaysProblem("0"),
+    ];
+    expect(words.every((w) => w !== "")).toBe(true);
+    const bad = words.filter((t) => GLOSSARY.some((g) => g.test(t)) || /\bmedian\b|\bremittances?\b|\bAOV\b|\bpercentile\b/i.test(t));
+    expect(bad).toEqual([]);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLines, cancelWords, confirmLine, countWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { adLines, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -129,5 +129,59 @@ describe("how the desk is doing", () => {
     expect(confirmLine(f({ came, rates }), 7)).toBe("Last 7 days: 72% of the orders answered were confirmed (36 of 50)");
     expect(confirmLine(f({ came: { ...came, answered: 0 } }), 7)).toBe("");
     expect(confirmLine(f(), 7)).toBe("");
+  });
+});
+
+describe("how fast, the average order, the extra and the codes", () => {
+  it("says a time as an owner reads it", () => {
+    expect(duration(0)).toBe("under 1m");
+    expect(duration(0.4)).toBe("under 1m");
+    expect(duration(25)).toBe("25m");
+    expect(duration(60)).toBe("1h");
+    expect(duration(80)).toBe("1h 20m");
+    expect(duration(23 * 60 + 59)).toBe("23h 59m");
+    expect(duration(24 * 60)).toBe("1d");
+    expect(duration(27 * 60 + 10)).toBe("1d 3h");
+    expect(duration(47 * 60 + 50)).toBe("2d");
+  });
+  it("shows how fast, leaving out what has nothing behind it", () => {
+    const times = { first_call: { minutes: 25, of: 36 }, confirm: { minutes: 80, of: 30 } };
+    expect(speedTiles(f({ times, average_kobo: 1585400 }))).toEqual([
+      { name: "First call", value: "25m", of: "the middle of 36 orders, 8am to 8pm" },
+      { name: "Confirmed in", value: "1h 20m", of: "the middle of 30 orders, 8am to 8pm" },
+      { name: "Average order", value: "₦15,854", of: "Sales over 41 orders delivered" },
+    ]);
+    expect(speedTiles(f())).toEqual([]);
+    expect(speedTiles(f({ times: { confirm: { minutes: 5, of: 1 } } })).map((t) => t.name)).toEqual(["Confirmed in"]);
+  });
+  it("says a row's times", () => {
+    const times = { first_call: { minutes: 12, of: 9 }, confirm: { minutes: 95, of: 7 }, delivery: { minutes: 55, of: 12 } };
+    expect(timeWords(f({ times }), "people")).toBe("First call 12m · Confirmed in 1h 35m (8am to 8pm)");
+    expect(timeWords(f({ times }), "agents")).toBe("Delivers in 55m from taking it (the middle of 12 deliveries)");
+    expect(riderTimeWords(f({ times: { delivery: { minutes: 30, of: 1 } } }))).toBe("Delivers in 30m from taking it (the middle of 1 delivery)");
+    expect(timeWords(f({ times }), "products")).toBe("");
+    expect(timeWords(f(), "people")).toBe("");
+    expect(timeWords(f(), "agents")).toBe("");
+  });
+  it("puts the average order after the sales", () => {
+    expect(moneyWords(f({ average_kobo: 325000, commission_kobo: 0 }), true, "people")).toBe("Sales ₦6,500 · Average order ₦3,250 · Goods ₦4,000 · Delivery ₦2,000");
+    expect(moneyWords(f({ average_kobo: 325000 }), false, "states")).toBe("Sales ₦6,500 · Average order ₦3,250");
+  });
+  it("says how a product's orders took the extra", () => {
+    expect(extraWords(f({ extra: { took: 3, of: 12, share: 0.25, added_kobo: 900000 } }))).toBe("Took the extra: 3 of 12 orders (25%), ₦9,000 more");
+    expect(extraWords(f())).toBe("");
+  });
+  it("says a code's figures", () => {
+    const code = { ...row("SAVE10", "SAVE10"), orders: 12, discount_kobo: 1800000, rates: { delivery: 0.75 } };
+    expect(codeWords(code)).toBe("₦18,000 off · 75% delivered");
+    expect(codeLine(code, 30)).toBe("Last 30 days: 12 orders · ₦18,000 off · 75% delivered");
+    expect(codeLine({ ...code, rates: {} }, 30)).toBe("Last 30 days: 12 orders · ₦18,000 off");
+    expect(codeLine(undefined, 30)).toBe("");
+    expect(codeLine({ ...code, orders: 0 }, 30)).toBe("");
+    expect(rowName("codes", row("SAVE10"))).toBe("SAVE10");
+  });
+  it("says the desk's first call line", () => {
+    expect(firstCallLine(f({ times: { first_call: { minutes: 25, of: 36 } } }))).toBe("First call in 25m, the middle of 36 orders (8am to 8pm)");
+    expect(firstCallLine(f())).toBe("");
   });
 });

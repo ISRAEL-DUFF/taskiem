@@ -1,8 +1,35 @@
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
-import { get, patch, post, postOnce } from "../api";
-import { agentAway, agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentMoney, type AgentsView, type StockSending } from "../lib/agents";
-import { riderRateWords, topFailWords, type ProfitRow, type ProfitView } from "../lib/profit";
+import { get, patch, post, postOnce, put } from "../api";
+import {
+  agentAway,
+  agentSub,
+  agentsFirst,
+  cashAgeWords,
+  cashProblem,
+  cashWithRiders,
+  holdingWords,
+  lateDaysProblem,
+  lateDaysWords,
+  lateWords,
+  nairaShort,
+  owedNow,
+  owedWords,
+  quantityWords,
+  sendProblem,
+  sendingWords,
+  sendingsFor,
+  statementLines,
+  typedKobo,
+  type Agent,
+  type AgentHolding,
+  type AgentMoney,
+  type AgentsView,
+  type RiderCash,
+  type StockSending,
+} from "../lib/agents";
+import { riderRateWords, riderTimeWords, topFailWords, type ProfitRow, type ProfitView } from "../lib/profit";
+import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 // E-commerce > Agents (docs/ecommerce.md): the riders who hold some of
@@ -22,8 +49,10 @@ export function DeskAgentsPage() {
   const [arriving, setArriving] = useState<StockSending | null>(null);
   const [changing, setChanging] = useState<{ agent: Agent; holding: AgentHolding; what: "count" | "return" } | null>(null);
   const [money, setMoney] = useState<Agent | null>(null);
+  const [limit, setLimit] = useState(false);
   const act = useAction();
   const data = view.data;
+  const cashOf = (id: string) => data?.cash?.riders.find((c) => c.rider_id === id);
   const name = (id: string) => data?.agents.find((a) => a.id === id)?.name ?? "";
   // What can be said of a sending: it all came, or how many did. Shown on
   // the sending and on the holding it is on its way to.
@@ -97,6 +126,7 @@ export function DeskAgentsPage() {
         </section>
       )}
       <ErrorBox error={act.error} />
+      {data && data.agents.length > 0 && data.cash && <CashWithRiders cash={data.cash} onChange={() => setLimit(true)} />}
       {data && data.agents.length > 0 && (
         <section aria-labelledby="agents-h" className="desk-forms">
           <h2 id="agents-h">Your riders</h2>
@@ -116,6 +146,12 @@ export function DeskAgentsPage() {
                       {owedWords(a.owed_kobo)}
                       {a.keeps_fee ? " · Keeps their fee from the cash" : ""}
                     </span>
+                    {cashAgeWords(cashOf(a.id)) && (
+                      <span className={cashOf(a.id)?.late ? "sub agent-cash-late" : "sub"} data-testid="agent-cash-age">
+                        {cashAgeWords(cashOf(a.id))}
+                        {cashOf(a.id)?.late && data.cash ? ` · ${lateWords(data.cash.late_days)}` : ""}
+                      </span>
+                    )}
                     <RiderWent row={riderRow(a.id)} />
                   </>
                 }
@@ -154,6 +190,16 @@ export function DeskAgentsPage() {
       {sending && data && <SendStock view={data} onClose={() => setSending(false)} onDone={done} />}
       {arriving && <HowManyCame sending={arriving} rider={name(arriving.rider_id)} onClose={() => setArriving(null)} onDone={done} />}
       {changing && <ChangeHolding {...changing} onClose={() => setChanging(null)} onDone={done} />}
+      {limit && data?.cash && (
+        <LateCashLimit
+          days={data.cash.late_days}
+          onClose={() => setLimit(false)}
+          onDone={() => {
+            setLimit(false);
+            view.reload();
+          }}
+        />
+      )}
       {money && (
         <RiderMoney
           agent={money}
@@ -167,16 +213,88 @@ export function DeskAgentsPage() {
   );
 }
 
-/** A rider's last 30 days: delivered and refused of what they took, and why theirs failed most. */
+/** The cash with riders now: what came back today, what is still out, and when you are told. */
+function CashWithRiders({ cash, onChange }: { cash: RiderCash; onChange: () => void }) {
+  const { can } = useAuth();
+  const late = cash.riders.filter((c) => c.late).length;
+  return (
+    <section aria-labelledby="agents-cash-h" className="desk-forms">
+      <h2 id="agents-cash-h">Cash with riders</h2>
+      <div className="stats profit-rates" role="group" aria-label="Cash with riders" data-testid="agents-cash">
+        <div className="stat">
+          <span className="stat-label">Back today</span>
+          <span className="stat-value">{nairaShort(cash.in_today_kobo)}</span>
+          <span className="stat-hint">Cash handed in and transfers counted</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Still with riders</span>
+          <span className="stat-value">{nairaShort(cashWithRiders(cash))}</span>
+          <span className="stat-hint">{late > 0 ? `${late === 1 ? "1 rider has" : `${late} riders have`} held some too long` : "None held too long"}</span>
+        </div>
+      </div>
+      <p className="sub" data-testid="agents-late-days">
+        {lateDaysWords(cash.late_days)}{" "}
+        {can("desk.manage") && (
+          <button type="button" className="small" onClick={onChange}>
+            Change
+          </button>
+        )}
+      </p>
+    </section>
+  );
+}
+
+function LateCashLimit({ days, onClose, onDone }: { days: number; onClose: () => void; onDone: () => void }) {
+  const [raw, setRaw] = useState(String(days));
+  const act = useAction();
+  const problem = lateDaysProblem(raw);
+  return (
+    <Modal title="When to tell you of cash held too long" onClose={onClose}>
+      <p>When a rider has not sent back cash they collected at the door for this long, you get a notice here and in your chat, once.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => {
+            await put("/v1/desk/agents/late-cash", { days: Number(raw) });
+            onDone();
+          }, "Saved.");
+        }}
+      >
+        <Field label="Days a rider may hold cash" hint={problem || "From 1 to 30 days."}>
+          <input type="text" inputMode="numeric" value={raw} onChange={(e) => setRaw(e.target.value)} required />
+        </Field>
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={act.busy || !!problem || raw.trim() === ""}>
+            Save
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** A rider's last 30 days: delivered and refused of what they took, how long they take to deliver, and why theirs failed most. */
 function RiderWent({ row }: { row?: ProfitRow }) {
   const rates = row ? riderRateWords(row) : "";
-  if (!row || !rates) return null;
+  const time = row ? riderTimeWords(row) : "";
+  if (!row || (!rates && !time)) return null;
   const fails = topFailWords(row);
   return (
     <>
-      <span className="sub" data-testid="agent-rates">
-        Last 30 days: {rates}
-      </span>
+      {rates && (
+        <span className="sub" data-testid="agent-rates">
+          Last 30 days: {rates}
+        </span>
+      )}
+      {time && (
+        <span className="sub" data-testid="agent-time">
+          {time}
+        </span>
+      )}
       {fails && (
         <span className="sub" data-testid="agent-fails">
           {fails}

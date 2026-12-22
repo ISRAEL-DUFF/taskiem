@@ -84,10 +84,60 @@ export interface AgentItem {
   shelf: number;
 }
 
+/** The cash one rider collected and has not sent back, by how long ago they took it. */
+export interface RiderCashAges {
+  rider_id: string;
+  under_day_kobo: number;
+  days_kobo: number;
+  over_days_kobo: number;
+  oldest: string;
+  /** Their oldest cash has been with them longer than the business's limit. */
+  late: boolean;
+}
+
+export interface RiderCash {
+  riders: RiderCashAges[];
+  /** What riders sent back today: cash handed in and transfers counted. */
+  in_today_kobo: number;
+  /** How many days a rider may hold cash before you are told. */
+  late_days: number;
+}
+
 export interface AgentsView {
   agents: Agent[];
   sendings: StockSending[];
   items: AgentItem[];
+  cash?: RiderCash;
+}
+
+const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
+
+/** A rider's cash by its age, leaving out what is nothing: "₦6,500 under a day · ₦13,000 for 1 to 3 days · ₦6,500 over 3 days". */
+export function cashAgeWords(c: RiderCashAges | undefined): string {
+  if (!c) return "";
+  const parts: string[] = [];
+  if (c.under_day_kobo > 0) parts.push(`${nairaShort(c.under_day_kobo)} under a day`);
+  if (c.days_kobo > 0) parts.push(`${nairaShort(c.days_kobo)} for 1 to 3 days`);
+  if (c.over_days_kobo > 0) parts.push(`${nairaShort(c.over_days_kobo)} over 3 days`);
+  return parts.join(" · ");
+}
+
+/** All the cash with riders now. */
+export const cashWithRiders = (cash: RiderCash) => cash.riders.reduce((n, c) => n + c.under_day_kobo + c.days_kobo + c.over_days_kobo, 0);
+
+/** The limit in a sentence. */
+export const lateDaysWords = (n: number) => `You are told when a rider has held cash for more than ${days(n)}.`;
+
+/** A rider past the limit, for their row. */
+export const lateWords = (n: number) => `Held past your ${days(n)}`;
+
+/** Why a limit typed in cannot be kept, or "". */
+export function lateDaysProblem(raw: string): string {
+  const t = raw.trim();
+  if (t === "") return "";
+  const n = Number(t);
+  if (!Number.isInteger(n) || n < 1 || n > 30) return "Enter a whole number of days, 1 to 30.";
+  return "";
 }
 
 /** "20 packs" or "20": a quantity with its unit when it has one. */

@@ -6,7 +6,9 @@ import {
   PROFIT_DIMS,
   adLines,
   cancelWords,
+  codeWords,
   countWords,
+  extraWords,
   failWords,
   madeWords,
   moneyLines,
@@ -16,11 +18,13 @@ import {
   rateWords,
   reasonRows,
   rowName,
+  speedTiles,
   ruleTyped,
   ruleValue,
   ruleWords,
   sourceLink,
   spendWords,
+  timeWords,
   topFailWords,
   type CommissionRule,
   type DeskSource,
@@ -94,6 +98,17 @@ export function DeskProfitPage() {
                 </div>
               </>
             )}
+            {speedTiles(p.total).length > 0 && (
+              <div className="stats profit-rates" role="group" aria-label="How fast" data-testid="profit-speed">
+                {speedTiles(p.total).map((t) => (
+                  <div key={t.name} className="stat">
+                    <span className="stat-label">{t.name}</span>
+                    <span className="stat-value">{t.value}</span>
+                    <span className="stat-hint">{t.of}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <dl className="agent-statement" data-testid="profit-total">
               {moneyLines(p.total, data.costs).map(([name, value]) => (
                 <div key={name}>
@@ -126,11 +141,11 @@ export function DeskProfitPage() {
             <EmptyState icon="reports">No order reached your desk in this period, only what was spent on adverts.</EmptyState>
           ) : (
             PROFIT_DIMS.map(([dim, title]) =>
-              p[dim].length === 0 ? null : (
+              (p[dim] ?? []).length === 0 ? null : (
                 <section key={dim} aria-labelledby={`profit-by-${dim}-h`} className="desk-forms">
                   <h2 id={`profit-by-${dim}-h`}>{title}</h2>
                   <Items label={title}>
-                    {p[dim].map((r) => (
+                    {(p[dim] ?? []).map((r) => (
                       <Row
                         key={r.key || "none"}
                         letter={rowName(dim, r).charAt(0).toUpperCase()}
@@ -158,15 +173,33 @@ function RowLines({ dim, r, costs }: { dim: ProfitDim; r: ProfitRow; costs: bool
   const rates = rateWords(r, dim);
   const fails = dim === "agents" || dim === "states" ? topFailWords(r) : "";
   const money = moneyWords(r, costs, dim);
+  const times = timeWords(r, dim);
+  const extra = dim === "products" ? extraWords(r) : "";
   return (
     <>
       <span className="sub">
         {countWords(r, dim)}
         {r.marketer ? " · A marketer" : ""}
       </span>
-      {rates && (
-        <span className="sub profit-row-rates" data-testid="profit-row-rates">
-          {rates}
+      {dim === "codes" ? (
+        <span className="sub profit-row-rates" data-testid="profit-code">
+          {codeWords(r)}
+        </span>
+      ) : (
+        rates && (
+          <span className="sub profit-row-rates" data-testid="profit-row-rates">
+            {rates}
+          </span>
+        )
+      )}
+      {times && (
+        <span className="sub" data-testid="profit-times">
+          {times}
+        </span>
+      )}
+      {extra && (
+        <span className="sub" data-testid="profit-extra">
+          {extra}
         </span>
       )}
       {fails && <span className="sub">{fails}</span>}

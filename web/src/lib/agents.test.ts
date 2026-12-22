@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentAway, agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentStatement, type StockSending } from "./agents";
+import { agentAway, agentSub, agentsFirst, cashAgeWords, cashProblem, cashWithRiders, lateDaysProblem, lateDaysWords, lateWords, type RiderCashAges, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, sendingsFor, statementLines, typedKobo, type Agent, type AgentHolding, type AgentStatement, type StockSending } from "./agents";
 
 const holding = (over: Partial<AgentHolding>): AgentHolding => ({ rider_id: "r", stock_item_id: "i", item: "Ear cleaner", count: 0, on_way: 0, lost: 0, ...over });
 const agent = (name: string, holdings: AgentHolding[] = [], zones: string[] = []): Agent => ({ id: name, name, zones, active: true, holdings, keeps_fee: false, owed_kobo: 0 });
@@ -79,5 +79,26 @@ describe("stock with agents", () => {
     expect(cashProblem("0", 550000)).toBe("Enter an amount in naira.");
     expect(cashProblem("6000", 550000)).toBe("That is more than they owe (₦5,500).");
     expect(typedKobo("₦5,500.50")).toBe(550050);
+  });
+});
+
+describe("cash with riders", () => {
+  const c = (over: Partial<RiderCashAges> = {}): RiderCashAges => ({ rider_id: "r", under_day_kobo: 650000, days_kobo: 1300000, over_days_kobo: 650000, oldest: "2026-12-18T09:00:00Z", late: true, ...over });
+  it("says a rider's cash by its age, leaving out what is nothing", () => {
+    expect(cashAgeWords(c())).toBe("₦6,500 under a day · ₦13,000 for 1 to 3 days · ₦6,500 over 3 days");
+    expect(cashAgeWords(c({ days_kobo: 0, over_days_kobo: 0 }))).toBe("₦6,500 under a day");
+    expect(cashAgeWords(undefined)).toBe("");
+  });
+  it("adds up the cash with riders", () => {
+    expect(cashWithRiders({ riders: [c(), c({ under_day_kobo: 100, days_kobo: 0, over_days_kobo: 0 })], in_today_kobo: 0, late_days: 2 })).toBe(2600100);
+    expect(cashWithRiders({ riders: [], in_today_kobo: 0, late_days: 2 })).toBe(0);
+  });
+  it("says the limit, and why one typed cannot be kept", () => {
+    expect(lateDaysWords(2)).toBe("You are told when a rider has held cash for more than 2 days.");
+    expect(lateDaysWords(1)).toBe("You are told when a rider has held cash for more than 1 day.");
+    expect(lateWords(3)).toBe("Held past your 3 days");
+    expect(lateDaysProblem("3")).toBe("");
+    expect(lateDaysProblem("")).toBe("");
+    for (const bad of ["0", "31", "1.5", "two", "-1"]) expect(lateDaysProblem(bad)).toBe("Enter a whole number of days, 1 to 30.");
   });
 });

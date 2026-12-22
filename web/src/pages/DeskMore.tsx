@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { del, get, post, put, uploadFile } from "../api";
 import { sourceNames, type DeskForm, type SourceNames } from "../lib/desk";
-import type { SourcesView } from "../lib/profit";
+import { codeLine, type ProfitView, type SourcesView } from "../lib/profit";
 import {
   codeProblem,
   codeState,
@@ -120,6 +120,9 @@ export function FormMoreSheet({ form, onClose, onDone }: { form: DeskForm; onClo
 /** The business's discount codes. */
 export function DeskCodes() {
   const view = useLoad(() => get<{ codes: DiscountCode[] }>("/v1/desk/codes"), []);
+  // How each code's orders went in the last 30 days (the Profit page's figures).
+  const went = useLoad(() => get<ProfitView>("/v1/desk/profit?days=30").catch(() => null), []);
+  const codeRow = (code: string) => went.data?.profit.codes?.find((r) => r.key === code);
   const names = useSourceNames(true);
   const [adding, setAdding] = useState(false);
   const act = useAction();
@@ -140,7 +143,16 @@ export function DeskCodes() {
           {codes.map((c) => {
             const state = codeState(c);
             return (
-              <Row key={c.code} icon="tag" title={c.code} tone={state.tone === "ok" ? "ok" : "muted"} testid="desk-code" side={<span className={`badge sf-status ${state.tone}`}>{state.label}</span>} sub={<span className="sub">{codeWords(c, undefined, names)}</span>}>
+              <Row key={c.code} icon="tag" title={c.code} tone={state.tone === "ok" ? "ok" : "muted"} testid="desk-code" side={<span className={`badge sf-status ${state.tone}`}>{state.label}</span>} sub={
+                  <>
+                    <span className="sub">{codeWords(c, undefined, names)}</span>
+                    {codeLine(codeRow(c.code), 30) && (
+                      <span className="sub" data-testid="desk-code-went">
+                        {codeLine(codeRow(c.code), 30)}
+                      </span>
+                    )}
+                  </>
+                }>
                 <button type="button" className="small" disabled={act.busy} aria-label={c.active ? `Switch off ${c.code}` : `Switch on ${c.code}`} onClick={() => save(c, !c.active)}>
                   {c.active ? "Switch off" : "Switch on"}
                 </button>

@@ -4,7 +4,7 @@ import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
 import { del } from "../api";
-import { confirmLine, mineWords, type MyFigures, type ProfitView } from "../lib/profit";
+import { confirmLine, firstCallLine, mineWords, type MyFigures, type ProfitView } from "../lib/profit";
 import { moreWords } from "../lib/deskMore";
 import { DeskCodes, DeskInbound, FormMoreSheet, useSourceNames } from "./DeskMore";
 import { Telegram, WhatsApp } from "./Account";
@@ -505,14 +505,17 @@ function DeskMine() {
   );
 }
 
-/** A manager's line: how many of the last week's orders, once answered, were confirmed. */
+/** A manager's line: how many of the last week's orders, once answered, were confirmed, and how soon they were first called. */
 function DeskRate() {
   const view = useLoad(() => get<ProfitView>("/v1/desk/profit?days=7").catch(() => null), []);
   const line = view.data ? confirmLine(view.data.profit.total, 7) : "";
-  if (!line) return null;
+  const call = view.data ? firstCallLine(view.data.profit.total) : "";
+  if (!line && !call) return null;
   return (
     <p className="sub desk-mine" data-testid="desk-rate">
       {line}
+      {line && call && <br />}
+      {call && <span data-testid="desk-first-call">{line ? call : `Last 7 days: ${call.charAt(0).toLowerCase()}${call.slice(1)}`}</span>}
     </p>
   );
 }

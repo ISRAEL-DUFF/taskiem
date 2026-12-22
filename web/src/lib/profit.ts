@@ -31,6 +31,27 @@ export interface ProfitAds {
   made_per_naira_kobo: number;
 }
 
+/** The middle of some times, in whole minutes, and how many it is the middle of. */
+export interface ProfitMedian {
+  minutes: number;
+  of: number;
+}
+
+/** The desk's times, in its working hours (8am to 8pm), and a rider's, by the clock; one is absent with nothing to measure. */
+export interface ProfitTimes {
+  first_call?: ProfitMedian;
+  confirm?: ProfitMedian;
+  delivery?: ProfitMedian;
+}
+
+/** Of a product's orders, how many took the form's extra and what the extras came to. */
+export interface ProfitExtra {
+  took: number;
+  of: number;
+  share: number;
+  added_kobo: number;
+}
+
 /** A reason and its share of all the reasons given. */
 export interface ReasonShare {
   reason: string;
@@ -52,6 +73,12 @@ export interface ProfitFigures {
   came?: ProfitCame;
   rates?: ProfitRates;
   ads?: ProfitAds;
+  times?: ProfitTimes;
+  /** Sales over the orders delivered; absent with none delivered. */
+  average_kobo?: number;
+  /** What discount codes took off the orders that came. */
+  discount_kobo?: number;
+  extra?: ProfitExtra;
 }
 
 export interface ProfitRow extends ProfitFigures {
@@ -72,6 +99,7 @@ export interface Profit {
   states: ProfitRow[];
   agents: ProfitRow[];
   sources: ProfitRow[];
+  codes?: ProfitRow[];
   no_cost: number;
   cancel_reasons?: ReasonShare[];
   fail_reasons?: ReasonShare[];
@@ -82,7 +110,7 @@ export interface ProfitView {
   costs: boolean;
 }
 
-export type ProfitDim = "products" | "people" | "states" | "agents" | "sources";
+export type ProfitDim = "products" | "people" | "states" | "agents" | "sources" | "codes";
 
 export const PROFIT_DIMS: [ProfitDim, string][] = [
   ["products", "By product"],
@@ -90,6 +118,7 @@ export const PROFIT_DIMS: [ProfitDim, string][] = [
   ["states", "By area"],
   ["agents", "By rider"],
   ["sources", "By source"],
+  ["codes", "By discount code"],
 ];
 
 export interface CommissionRule {
@@ -184,6 +213,9 @@ export function riderRateWords(f: ProfitFigures): string {
   return parts.join(" · ");
 }
 
+/** A rider's delivery time, for the Agents page: "Delivers in 55m from taking it (the middle of 12 deliveries)"; "" with none. */
+export const riderTimeWords = (f: ProfitFigures) => timeWords(f, "agents");
+
 /** Why an order was cancelled, or a delivery failed, in words. */
 export const cancelWords = (reason: string) => (reason ? (REASON_WORDS[reason] ?? reason) : "No reason given");
 export const failWords = (reason: string) => FAIL_WORDS[reason] ?? (reason || "No reason given");
@@ -228,7 +260,7 @@ export function confirmLine(f: ProfitFigures, days: number): string {
 export function rowName(dim: ProfitDim, r: ProfitRow): string {
   if (r.name) return r.name;
   if (r.key) return dim === "people" ? "Someone who has left" : dim === "agents" ? "A rider who has left" : r.key;
-  return { products: "No product", people: "Nobody yet", states: "No area", agents: "No rider", sources: "No source" }[dim];
+  return { products: "No product", people: "Nobody yet", states: "No area", agents: "No rider", sources: "No source", codes: "No code" }[dim];
 }
 
 /** The money of a row, each a name and a value; only sales for one who may not see costs. */
@@ -244,10 +276,81 @@ export function moneyLines(f: ProfitFigures, costs: boolean, dim?: ProfitDim): [
   return lines;
 }
 
-/** A row's money in a line, leaving out what is nothing. */
+/** A row's money in a line, leaving out what is nothing; the average order after the sales. */
 export function moneyWords(f: ProfitFigures, costs: boolean, dim: ProfitDim): string {
   const units = dim === "products" && f.units ? [`${f.units} sold`] : [];
-  return [...units, ...moneyLines(f, costs, dim).filter(([, v]) => v !== "₦0").map(([n, v]) => `${n} ${v}`)].join(" · ");
+  const lines = moneyLines(f, costs, dim)
+    .filter(([, v]) => v !== "₦0")
+    .map(([n, v]) => `${n} ${v}`);
+  if (f.average_kobo !== undefined && lines[0]?.startsWith("Sales")) lines.splice(1, 0, `Average order ${nairaShort(f.average_kobo)}`);
+  return [...units, ...lines].join(" · ");
+}
+
+/** A time in minutes as an owner reads it: "25m", "1h 20m", "2h", "1d 3h"; "under 1m" for nothing. */
+export function duration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 1) return "under 1m";
+  if (m < 60) return `${m}m`;
+  if (m < 24 * 60) {
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return r === 0 ? `${h}h` : `${h}h ${r}m`;
+  }
+  const d = Math.floor(m / (24 * 60));
+  const h = Math.round((m - d * 24 * 60) / 60);
+  if (h === 24) return `${d + 1}d`;
+  return h === 0 ? `${d}d` : `${d}d ${h}h`;
+}
+
+/** "the middle of 36 orders": what a median is of. */
+const middleOf = (m: ProfitMedian, one: string, more = `${one}s`) => `the middle of ${many(m.of, one, more)}`;
+
+/** How fast the desk was, and the average order, for the top of the page; one with nothing behind it is left out. */
+export function speedTiles(f: ProfitFigures): { name: string; value: string; of: string }[] {
+  const t = f.times ?? {};
+  const tiles: { name: string; value: string; of: string }[] = [];
+  if (t.first_call) tiles.push({ name: "First call", value: duration(t.first_call.minutes), of: `${middleOf(t.first_call, "order")}, 8am to 8pm` });
+  if (t.confirm) tiles.push({ name: "Confirmed in", value: duration(t.confirm.minutes), of: `${middleOf(t.confirm, "order")}, 8am to 8pm` });
+  if (f.average_kobo !== undefined) tiles.push({ name: "Average order", value: nairaShort(f.average_kobo), of: `Sales over ${many(f.delivered, "order")} delivered` });
+  return tiles;
+}
+
+/** A row's times in a line: a sales person's first call and time to confirm, a rider's delivery time; "" with none. */
+export function timeWords(f: ProfitFigures, dim: ProfitDim): string {
+  const t = f.times ?? {};
+  if (dim === "agents") return t.delivery ? `Delivers in ${duration(t.delivery.minutes)} from taking it (${middleOf(t.delivery, "delivery", "deliveries")})` : "";
+  if (dim !== "people") return "";
+  const parts: string[] = [];
+  if (t.first_call) parts.push(`First call ${duration(t.first_call.minutes)}`);
+  if (t.confirm) parts.push(`Confirmed in ${duration(t.confirm.minutes)}`);
+  return parts.length > 0 ? `${parts.join(" · ")} (8am to 8pm)` : "";
+}
+
+/** How a product's orders took the form's extra: "Took the extra: 3 of 12 orders (25%), ₦9,000 more"; "" when none took it. */
+export function extraWords(f: ProfitFigures): string {
+  const x = f.extra;
+  if (!x || x.took === 0) return "";
+  return `Took the extra: ${x.took} of ${many(x.of, "order")} (${pct(x.share)}), ${nairaShort(x.added_kobo)} more`;
+}
+
+/** A code's row: what came off and how its orders went: "₦1,300 off · 50% delivered". */
+export function codeWords(f: ProfitFigures): string {
+  const parts = [`${nairaShort(f.discount_kobo ?? 0)} off`];
+  if (f.rates?.delivery !== undefined) parts.push(`${pct(f.rates.delivery)} delivered`);
+  return parts.join(" · ");
+}
+
+/** A code on the Desk: "Last 30 days: 12 orders · ₦18,000 off · 75% delivered"; "" when no order used it. */
+export function codeLine(r: ProfitRow | undefined, days: number): string {
+  if (!r || r.orders === 0) return "";
+  return `Last ${days} days: ${many(r.orders, "order")} · ${codeWords(r)}`;
+}
+
+/** The desk's first call for a manager: "First call in 25m, the middle of 36 orders (8am to 8pm)"; "" with none. */
+export function firstCallLine(f: ProfitFigures): string {
+  const m = f.times?.first_call;
+  if (!m) return "";
+  return `First call in ${duration(m.minutes)}, ${middleOf(m, "order")} (8am to 8pm)`;
 }
 
 /** What a row made, for its side: "Made ₦17,500" or "Lost ₦1,325". */
