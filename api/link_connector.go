@@ -41,8 +41,14 @@ func (s *Server) LinkAction(ctx context.Context, c linkconn.Call) (map[string]an
 	p := &Principal{TenantID: c.Tenant, Run: c.Run, Permissions: map[string]bool{}}
 	var out map[string]any
 	var err error
-	if linkWrites[c.Action] && c.Environment != "" && c.Environment != "prod" {
-		return nil, fmt.Errorf("link@1 %s acts only in prod: a %s run reads linked businesses but does not write to them: %w", c.Action, c.Environment, effects.ErrFatal)
+	// A caller whose environment is not said is not in prod, as for every
+	// other connector on the business's own records (connector.ProdOnly).
+	if linkWrites[c.Action] && c.Environment != "prod" {
+		env := c.Environment
+		if env == "" {
+			env = "test"
+		}
+		return nil, fmt.Errorf("link@1 %s acts only in prod: a %s run reads linked businesses but does not write to them: %w", c.Action, env, effects.ErrFatal)
 	}
 	switch c.Action {
 	case "get_bill":
