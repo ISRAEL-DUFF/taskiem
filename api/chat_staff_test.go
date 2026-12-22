@@ -82,6 +82,9 @@ func TestCashierShift(t *testing.T) {
 	buyer.must(200, "PUT", "/v1/stock/suppliers/"+sup+"/link", map[string]any{"link_id": link})
 	po := buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": sup, "lines": []any{map[string]any{"item_id": bRice, "quantity": 5}}},
 		"Idempotency-Key", "po")["purchase"].(map[string]any)["id"].(string)
+	// The seller's prices have reached the buyer: the order names no
+	// price, so it asks for the price the buyer is shown for Rice.
+	drainLinked(t, w.world)
 	before := len(w.graph.Sent(cashOn))
 	ref := buyer.must(200, "POST", "/v1/stock/purchases/"+po+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
 	drainLinked(t, w.world)

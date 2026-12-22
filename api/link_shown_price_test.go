@@ -118,3 +118,45 @@ func TestListRaisedWhileAnOrderWithNoPriceIsOnItsWay(t *testing.T) {
 		})
 	}
 }
+
+// A line written by hand, for an item of the buyer's own that it has not
+// said is one of the seller's, is shown the price of the seller's one
+// item of that name, as the seller's side matches it by name. A line
+// whose name is no item of the seller's is shown none: whatever price
+// the seller gives it is the seller's change.
+func TestLineByHandIsShownThePriceOfTheSellersItemOfItsName(t *testing.T) {
+	x := newSellersItemWorld(t, 1, true)
+	x.seller.must(200, "PUT", "/v1/links/"+x.sellerLink+"/trade", map[string]any{"auto_accept": false})
+	drainLinked(t, x.w.world)
+	byHand := func(key, name string) string {
+		item := x.buyer.must(201, "POST", "/v1/stock/items", map[string]any{"name": name, "quantity": 0, "unit": "sachet"},
+			"Idempotency-Key", "own-"+key)["item"].(map[string]any)["id"].(string)
+		po := x.buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": x.sup,
+			"lines": []any{map[string]any{"item_id": item, "quantity": 3}}}, "Idempotency-Key", key)["purchase"].(map[string]any)["id"].(string)
+		return x.buyer.must(200, "POST", "/v1/stock/purchases/"+po+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+	}
+	named := byHand("named", "sachet  WATER")
+	if l := x.purchase(t, named)["lines"].([]any)[0].(map[string]any); l["shown_kobo"] != float64(2000) {
+		t.Fatalf("a line with the name of the seller's item is shown %v", l["shown_kobo"])
+	}
+	drainLinked(t, x.w.world)
+	x.seller.must(200, "POST", "/v1/trade-orders/"+named+"/accept", map[string]any{})
+	drainLinked(t, x.w.world)
+	if o, p := x.order(t, named), x.purchase(t, named); o["status"] != "accepted" || p["status"] != "confirmed" || p["total_kobo"] != float64(6000) {
+		t.Errorf("accepted at the price shown: seller's %v, buyer's %v at %v", o["status"], p["status"], p["total_kobo"])
+	}
+
+	other := byHand("other", "Cement 50kg")
+	if l := x.purchase(t, other)["lines"].([]any)[0].(map[string]any); l["shown_kobo"] != nil {
+		t.Fatalf("a line that is no item of the seller's is shown %v", l["shown_kobo"])
+	}
+	drainLinked(t, x.w.world)
+	// The seller says it is its water: priced by the list, at a price the
+	// buyer was not shown for this line.
+	x.seller.must(200, "PUT", "/v1/trade-orders/"+other+"/lines/0/item", map[string]any{"item_id": x.water})
+	x.seller.must(200, "POST", "/v1/trade-orders/"+other+"/accept", map[string]any{})
+	drainLinked(t, x.w.world)
+	if o, p := x.order(t, other), x.purchase(t, other); o["status"] != "changed" || p["status"] != "sent" {
+		t.Errorf("a price for a line shown none: seller's %v, buyer's %v", o["status"], p["status"])
+	}
+}

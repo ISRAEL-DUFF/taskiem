@@ -210,8 +210,13 @@ func priced(items []PriceItem) map[string]PriceItem {
 // link's prices, else its storefront; MirrorPricesTx), on the list's own
 // terms as the supplier's side prices an order when it arrives
 // (priceLine): the item available, at least its minimum, its quantity
-// price counting a product's sizes together. 0 is a line shown no price:
-// one that is no item of the supplier's, or outside those terms.
+// price counting a product's sizes together.
+//
+// A line said to be one of the supplier's items is shown that item's
+// price. A line written by hand is shown the price of the one item in
+// that copy with its name, as the supplier's side would match it by name
+// (MatchItemsTx); two of that name, or none, show it no price. 0 is a
+// line shown no price: no item of the supplier's, or outside those terms.
 //
 // It is what an order that names no price asks for (stock.Purchases.Shown).
 func ShownPricesTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, lines []stock.PurchaseLine) ([]int64, error) {
@@ -226,9 +231,21 @@ func ShownPricesTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID, lines 
 		return nil, err
 	}
 	list := priced(items)
+	byName := map[string]string{}
+	for id, it := range list {
+		k := nameKey(it.Name)
+		if _, twice := byName[k]; twice {
+			byName[k] = "" // two of that name: neither is the one
+			continue
+		}
+		byName[k] = id
+	}
 	want := make([]OrderLine, len(lines))
 	for i, l := range lines {
 		want[i] = OrderLine{ItemID: l.SellerItemID, Quantity: l.Quantity}
+		if want[i].ItemID == "" {
+			want[i].ItemID = byName[nameKey(l.Item)]
+		}
 	}
 	qty := together(want, list)
 	for i := range want {
