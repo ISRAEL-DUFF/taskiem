@@ -1119,12 +1119,27 @@ func (s *Server) realIP(next http.Handler) http.Handler {
 	})
 }
 
+// methodLabel is a request's method as metrics and spans name it: one of
+// the standard methods, or "other". The method is whatever the caller
+// sent, and each new label value is a series kept for the life of the
+// process.
+func methodLabel(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete,
+		http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return m
+	}
+	return "other"
+}
+
 // observe records a span and metrics per request, labelled by route
-// pattern (never by raw path, which carries ids).
+// pattern (never by raw path, which carries ids) and by method, a
+// made-up one as "other".
 func observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		ctx, span := telemetry.Tracer().Start(r.Context(), "http "+r.Method)
+		method := methodLabel(r.Method)
+		ctx, span := telemetry.Tracer().Start(r.Context(), "http "+method)
 		defer span.End()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r.WithContext(ctx))
@@ -1132,9 +1147,9 @@ func observe(next http.Handler) http.Handler {
 		if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
 			route = rc.RoutePattern()
 		}
-		span.SetName(r.Method + " " + route)
+		span.SetName(method + " " + route)
 		span.SetAttributes(attribute.Int("http.status_code", ww.Status()))
-		telemetry.HTTPRequests.WithLabelValues(route, r.Method, strconv.Itoa(ww.Status())).Inc()
+		telemetry.HTTPRequests.WithLabelValues(route, method, strconv.Itoa(ww.Status())).Inc()
 		telemetry.HTTPSeconds.WithLabelValues(route).Observe(time.Since(start).Seconds())
 	})
 }
