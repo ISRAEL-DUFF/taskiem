@@ -664,6 +664,21 @@ order named.
 A saved thing in a form is picked from the list of them (`pickOneOf`
 with a search), not a row of chips.
 
+**The review of every screen, built (21–22 December 2026).** The cards in
+the Taskiem chat (Needs you, money in, an order, a leak) draw their icon
+grey on a soft round (`alertTile`) and their actions as green words at
+the card's end over a hairline (`AlertPill`), never a stack of filled
+pills. A list's error is a quiet line with Try again, never the server's
+words in a pink box. Setting a thing up is rows that open their own
+sheets (Bookings, a kind's fields, Discover's area), never a long form of
+every switch at once; a day is picked from a calendar, never typed as
+2026-11-11. Steps to link an app are numbered rows (Telegram, Slack). A
+person to pay is one row with the amount at its end; where people come
+from is rows. Slash commands and renamings are not shown as content
+(page starters, ready-made tools). A bank's capitals are shown in a
+person's case (`bankNameCase`). A far-off time is in days or a date,
+never hundreds of thousands of hours.
+
 **Bookings (21 December 2026).** What is to come large, This week or
 Next 30 days, then each booking by day: the customer's face, who and the
 service, the time and its state (amber when it waits on you), a call

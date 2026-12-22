@@ -775,6 +775,29 @@ class _PayManySheetState extends State<PayManySheet> {
     final look = TkLook.of(context);
     final problem = _problem;
     final purposes = {for (final r in _rows) r.purpose};
+    // Where people come from: over an empty list, under the people once
+    // there are some.
+    final sources =
+TkSection(
+            title: _rows.isEmpty ? 'Add the people to pay' : 'Add more',
+            children: [
+              for (final (icon, title, sub, said, go) in <(String, String, String, String, VoidCallback?)>[
+                ('b-bank', 'Saved accounts', '', 'Add saved accounts', _picking || _busy ? null : () => unawaited(_pickSaved())),
+                ('b-bike', 'Riders', 'With what each is due', 'Add riders, with what each is due', _picking || _busy ? null : () => unawaited(_pickRiders())),
+                ('b-people', 'Staff', 'To the account linked to each', 'Add staff, to the account linked to each', _picking || _busy ? null : () => unawaited(_pickStaff())),
+                ('b-note', 'Paste a list', 'One person a line', 'Paste a list', _busy ? null : () => setState(() => _pasting = !_pasting)),
+                ('b-camera', 'From a photo of a list', 'Read on this phone, not sent', 'Add people from a photo of a list. Read on this phone, not sent', _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo())),
+              ])
+                Semantics(
+                  button: true,
+                  label: said,
+                  enabled: go != null,
+                  onTap: go,
+                  excludeSemantics: true,
+                  child: TkListRow(title: title, sub: sub, icon: icon, chevron: false, onTap: go),
+                ),
+            ],
+          );
     return TkFormSheet(
       title: 'Pay several people',
       crumb: _collected ? 'Your list from messages' : 'Each checked with the bank before you pay',
@@ -808,26 +831,7 @@ class _PayManySheetState extends State<PayManySheet> {
         if (!_collected) ...[
           // As the app's lists (21 December 2026): where people come from as
           // rows, not five big grey buttons.
-          TkSection(
-            title: _rows.isEmpty ? 'Add the people to pay' : 'Add more',
-            children: [
-              for (final (icon, title, sub, said, go) in <(String, String, String, String, VoidCallback?)>[
-                ('b-bank', 'Saved accounts', '', 'Add saved accounts', _picking || _busy ? null : () => unawaited(_pickSaved())),
-                ('b-bike', 'Riders', 'With what each is due', 'Add riders, with what each is due', _picking || _busy ? null : () => unawaited(_pickRiders())),
-                ('b-people', 'Staff', 'To the account linked to each', 'Add staff, to the account linked to each', _picking || _busy ? null : () => unawaited(_pickStaff())),
-                ('b-note', 'Paste a list', 'One person a line', 'Paste a list', _busy ? null : () => setState(() => _pasting = !_pasting)),
-                ('b-camera', 'From a photo of a list', 'Read on this phone, not sent', 'Add people from a photo of a list. Read on this phone, not sent', _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo())),
-              ])
-                Semantics(
-                  button: true,
-                  label: said,
-                  enabled: go != null,
-                  onTap: go,
-                  excludeSemantics: true,
-                  child: TkListRow(title: title, sub: sub, icon: icon, chevron: false, onTap: go),
-                ),
-            ],
-          ),
+          if (_rows.isEmpty) sources,
           if (_unreadPhoto case final photo?)
             PhotoAICallout(
               title: photo.words.isEmpty ? 'No words found' : 'No line of the list read',
@@ -879,6 +883,7 @@ class _PayManySheetState extends State<PayManySheet> {
             ],
           ),
         for (final r in _rows) KeyedSubtree(key: ObjectKey(r), child: _rowCard(r)),
+        if (_rows.isNotEmpty && !_collected) sources,
         if (problem != null && problem.isNotEmpty && (_collected || _rows.every((r) => r.amount.text.trim().isNotEmpty)))
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
