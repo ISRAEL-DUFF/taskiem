@@ -315,7 +315,7 @@ func (s *Server) agentNewBusiness(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: %w", errBadRequest, err))
 		return
 	}
-	if !s.limiter("agent-biz:"+a.ID.String(), 30*time.Minute, 20).Allow() || !s.limiter("agent-owner:"+number, 20*time.Minute, 3).Allow() {
+	if !s.attempt(r.Context(), "agent-biz:"+a.ID.String(), 30*time.Minute, 20) || !s.attempt(r.Context(), "agent-owner:"+number, 20*time.Minute, 3) {
 		writeErr(w, http.StatusTooManyRequests, "too many businesses signed up at once; wait a while")
 		return
 	}
@@ -370,7 +370,7 @@ func (s *Server) agentNewCode(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: only an onboarding waiting for the owner takes a new code", errConflict))
 		return
 	}
-	if !s.limiter("agent-code:"+x.ID.String(), 10*time.Minute, 3).Allow() {
+	if !s.attempt(r.Context(), "agent-code:"+x.ID.String(), 10*time.Minute, 3) {
 		writeErr(w, http.StatusTooManyRequests, "too many new codes; wait a few minutes")
 		return
 	}

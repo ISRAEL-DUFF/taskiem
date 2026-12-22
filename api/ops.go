@@ -367,7 +367,7 @@ func (s *Server) opsVerifyPasskey(ctx context.Context, c credentialJSON, purpose
 }
 
 func (s *Server) opsLimit(w http.ResponseWriter, r *http.Request) bool {
-	if !s.loginLimiter("ops-login:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "ops-login:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many sign-in attempts")
 		return false
 	}

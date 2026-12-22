@@ -162,7 +162,7 @@ func (s *Server) askCustomerTransfer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !s.limiter("customer-transfer:"+person.String(), time.Minute/6, 6).Allow() {
+	if !s.attempt(r.Context(), "customer-transfer:"+person.String(), time.Minute/6, 6) {
 		s.personFail(w, r, customerSendErr{http.StatusTooManyRequests, "You asked for numbers very fast. Wait a moment, or pay on the invoice's page."})
 		return
 	}

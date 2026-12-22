@@ -29,7 +29,7 @@ var errInvitationLink = errors.New("invitation link not valid")
 // checkInvitationLink reads a link's token, within the per-address and
 // per-link rates. It answers the request itself when the token is no good.
 func (s *Server) checkInvitationLink(w http.ResponseWriter, r *http.Request, token string) (user, tenant uuid.UUID, email string, ok bool) {
-	if !s.loginLimiter("invitation:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "invitation:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -38,7 +38,7 @@ func (s *Server) checkInvitationLink(w http.ResponseWriter, r *http.Request, tok
 		writeErr(w, http.StatusBadRequest, invitationLinkBadMsg)
 		return
 	}
-	if !s.limiter("invitation-token:"+hex.EncodeToString(selector), 6*time.Second, 10).Allow() {
+	if !s.attempt(r.Context(), "invitation-token:"+hex.EncodeToString(selector), 6*time.Second, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}

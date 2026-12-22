@@ -677,7 +677,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("login:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "login:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -692,7 +692,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Per account too, so guesses spread over many addresses still meet a
 	// limit.
-	if !s.loginLimiter("login-email:" + strings.ToLower(strings.TrimSpace(req.Email))).Allow() {
+	if !s.loginAttempt(r.Context(), "login-email:"+strings.ToLower(strings.TrimSpace(req.Email))) {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -1092,7 +1092,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if created && s.limiter("member-welcome:"+p.TenantID.String(), 2*time.Minute, 30).Allow() {
+	if created && s.attempt(r.Context(), "member-welcome:"+p.TenantID.String(), 2*time.Minute, 30) {
 		email, ip := req.Email, clientIP(r)
 		s.background(r.Context(), "member welcome", func(ctx context.Context) { s.sendMemberWelcome(ctx, user, email, business, ip) })
 	}

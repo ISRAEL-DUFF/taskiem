@@ -745,7 +745,7 @@ func (s *Server) putPayoutAccount(w http.ResponseWriter, r *http.Request) {
 	if in.BankCode != "" {
 		bank, err := s.bankFromList(ctx, person, in.BankCode)
 		if err == nil {
-			if !s.limiter("you-names-day:"+person.String(), 24*time.Hour/bankDailyChecks, bankDailyChecks).Allow() {
+			if !s.attempt(r.Context(), "you-names-day:"+person.String(), 24*time.Hour/bankDailyChecks, bankDailyChecks) {
 				s.payFail(w, r, refusePay(http.StatusTooManyRequests, "slow_down", "Too many bank accounts looked up today: try again tomorrow."))
 				return
 			}

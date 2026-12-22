@@ -215,7 +215,7 @@ func (s *Server) askTransferTx(ctx context.Context, tx pgx.Tx, p *Principal, ref
 			return out, coming, err
 		}
 	}
-	if !s.limiter("bill-transfer:"+b.ID.String(), time.Minute/6, 6).Allow() {
+	if !s.attempt(ctx, "bill-transfer:"+b.ID.String(), time.Minute/6, 6) {
 		return out, false, refusePay(http.StatusTooManyRequests, "too_many", "Too many numbers asked for this bill. Try again in a while, or pay on their checkout.")
 	}
 	var source uuid.UUID

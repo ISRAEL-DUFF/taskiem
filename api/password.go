@@ -106,7 +106,7 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
-	if !s.loginLimiter("forgot:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "forgot:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -124,7 +124,7 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// Per address: five links, then one every ten minutes. Over the limit
 	// the answer is the same, so it tells nothing either.
-	if s.limiter("forgot-email:"+strings.ToLower(email), 10*time.Minute, 5).Allow() {
+	if s.attempt(r.Context(), "forgot-email:"+strings.ToLower(email), 10*time.Minute, 5) {
 		ip := clientIP(r)
 		s.background(r.Context(), "password reset", func(ctx context.Context) { s.sendPasswordReset(ctx, email, ip) })
 	}
@@ -237,7 +237,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if !s.loginLimiter("reset:" + limitIP(r)).Allow() {
+	if !s.loginAttempt(r.Context(), "reset:"+limitIP(r)) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -259,7 +259,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Per link too; the database locks a link after five wrong secrets.
-	if !s.limiter("reset-token:"+hex.EncodeToString(selector), 6*time.Second, 10).Allow() {
+	if !s.attempt(r.Context(), "reset-token:"+hex.EncodeToString(selector), 6*time.Second, 10) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts")
 		return
 	}
@@ -499,7 +499,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case f.Password:
-		if !s.loginLimiter("reauth:" + p.UserID.String()).Allow() {
+		if !s.loginAttempt(r.Context(), "reauth:"+p.UserID.String()) {
 			writeErr(w, http.StatusTooManyRequests, "too many attempts")
 			return
 		}

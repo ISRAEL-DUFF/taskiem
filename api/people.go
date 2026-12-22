@@ -462,8 +462,8 @@ func (s *Server) lookupPerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := limitIP(r)
-	if !s.limiter("people-lookup:"+viewer.String(), 3*time.Second, 10).Allow() || !s.limiter("people-lookup-ip:"+ip, 2*time.Second, 30).Allow() ||
-		!s.limiter("people-lookup-ip-day:"+ip, 24*time.Hour/300, 300).Allow() {
+	if !s.attempt(r.Context(), "people-lookup:"+viewer.String(), 3*time.Second, 10) || !s.attempt(r.Context(), "people-lookup-ip:"+ip, 2*time.Second, 30) ||
+		!s.attempt(r.Context(), "people-lookup-ip-day:"+ip, 24*time.Hour/300, 300) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Too many lookups. Wait a while, then try again.", "limit": "rate"})
 		return
 	}
@@ -554,7 +554,7 @@ func (s *Server) matchContacts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !s.limiter("people-match-ip:"+limitIP(r), 2*time.Minute, 30).Allow() {
+	if !s.attempt(r.Context(), "people-match-ip:"+limitIP(r), 2*time.Minute, 30) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Too many at once. Try again later.", "limit": "rate"})
 		return
 	}

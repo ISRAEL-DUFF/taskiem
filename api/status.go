@@ -83,10 +83,9 @@ func (s *Server) statusAdmin(next http.Handler) http.Handler {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		lim := s.limiter("status-admin:"+limitIP(r), 6*time.Second, 10)
 		name := s.operator(r)
 		if name == "" {
-			if !lim.Allow() {
+			if !s.attempt(r.Context(), "status-admin:"+limitIP(r), 6*time.Second, 10) {
 				writeErr(w, http.StatusTooManyRequests, "too many attempts")
 				return
 			}

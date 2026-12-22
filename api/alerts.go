@@ -245,7 +245,7 @@ func (s *Server) testAlertChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	// A test message goes out on demand: paced per tenant, so the button
 	// cannot be used to flood a mailbox or a webhook (R2).
-	if !s.limiter("alert-test:"+principalFrom(r.Context()).TenantID.String(), alertTestEvery, alertTestBurst).Allow() {
+	if !s.attempt(r.Context(), "alert-test:"+principalFrom(r.Context()).TenantID.String(), alertTestEvery, alertTestBurst) {
 		w.Header().Set("Retry-After", "360")
 		writeErr(w, http.StatusTooManyRequests, "too many test messages: try again in a few minutes")
 		return

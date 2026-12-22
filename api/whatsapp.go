@@ -123,7 +123,7 @@ func (s *Server) startWhatsAppBinding(w http.ResponseWriter, r *http.Request) {
 	}
 	// Codes cost money and land on someone's phone: paced per person and
 	// per number, on top of the hourly cap kept in the database.
-	if !s.limiter("wa-otp:"+p.UserID.String(), 5*time.Minute, 3).Allow() || !s.limiter("wa-otp-number:"+number, 10*time.Minute, 3).Allow() {
+	if !s.attempt(r.Context(), "wa-otp:"+p.UserID.String(), 5*time.Minute, 3) || !s.attempt(r.Context(), "wa-otp-number:"+number, 10*time.Minute, 3) {
 		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; wait a few minutes")
 		return
 	}
