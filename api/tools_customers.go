@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/expansion"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -245,6 +246,14 @@ func (s *Server) customersChild(ctx context.Context, tx pgx.Tx, tenant, workflow
 		return false, err
 	}
 	return s.customersChildrenCare(ctx, tx, reg, uuid.Nil, env)(workflow.String(), version) == wdcheck.CareAnswers, nil
+}
+
+// CustomersChild is the engine's check of what a customers' tool's run
+// may run (runtime.Store.CustomersChild), for the runs of store with the
+// connectors of reg: set on the store wherever it is built, so a process
+// that serves no API (a worker, the orchestrator) has it too.
+func CustomersChild(store *runtime.Store, reg *connector.Registry) func(ctx context.Context, tx pgx.Tx, tenant, workflow uuid.UUID, version int, env string) (bool, error) {
+	return (&Server{Store: store, Registry: reg}).customersChild
 }
 
 // customerStart is a customer's run, to be started.

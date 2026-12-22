@@ -915,6 +915,10 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// A business's saved things its workflows read, at each run's start
 	// (saved objects S3).
 	e.store.Saved = api.SavedResolver(e.store)
+	// What a customers' tool's run may run, asked when a subflow step
+	// starts a workflow. Set here, with the store, so every role that
+	// runs steps has it: the API's handler is not built in all of them.
+	e.store.CustomersChild = api.CustomersChild(e.store, reg)
 	e.stock = &stock.Stock{Pool: pool, Catalogue: &storefront.XenibaseCatalogue{Pool: pool, Registry: reg, Vault: vault, Guard: &egress.Guard{Logger: log}},
 		MoneyLog: &moneylog.Log{Pool: pool, PII: vault}}
 	stockOps.Set(e.stock)
