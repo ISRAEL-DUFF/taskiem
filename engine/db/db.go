@@ -189,10 +189,10 @@ func InPersonTx(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID, fn fu
 
 // PersonPhone is a person's own phone number, nil when they have none or
 // person is no one: read in their own scope, as taskiem_auth_phone_of
-// asks (migration 01674). It is for the person's own requests and for
-// what Taskiem does for them; a business reads a customer's number in
-// its own transaction, where the function answers only for a person it
-// already has a conversation with.
+// asks (migrations 01674, 01693). It is for the person's own requests
+// and for what Taskiem does for them. A business never reads it: it
+// holds the number its customer gave it, on their conversation and
+// their orders.
 func PersonPhone(ctx context.Context, pool *pgxpool.Pool, person uuid.UUID) (*string, error) {
 	if person == uuid.Nil {
 		return nil, nil

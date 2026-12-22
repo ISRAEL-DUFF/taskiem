@@ -13,9 +13,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 )
 
-// A person's phone number is read in their own scope, or by a business
-// that already has them as a customer: never by a business with no
-// conversation with them, and never with no scope at all.
+// A person's phone number is read in their own scope: never by a
+// business, whether or not they are its customer, never by another
+// person, and never with no scope at all.
 func TestAPersonsPhoneIsReadOnlyInScope(t *testing.T) {
 	ctx := context.Background()
 	w := newDoorShopWorld(t)
@@ -54,8 +54,12 @@ func TestAPersonsPhoneIsReadOnlyInScope(t *testing.T) {
 	if err := db.InPersonTx(ctx, w.env.DB.App, person, func(tx pgx.Tx) (err error) { got, err = read(tx); return err }); err != nil || got != number {
 		t.Errorf("the person's own read: %q (%v)", got, err)
 	}
-	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) (err error) { got, err = read(tx); return err }); err != nil || got != number {
-		t.Errorf("the business they are a customer of: %q (%v)", got, err)
+	// A business they are a customer of holds the number they gave it,
+	// sealed on their conversation and their orders: it does not read
+	// the account's.
+	err = db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) (err error) { got, err = read(tx); return err })
+	if !refused(err) {
+		t.Errorf("the business they are a customer of read the account's phone %q (%v)", got, err)
 	}
 	// The person's own pages still show it.
 	if me := tolu.must(200, "GET", "/v1/me", nil); !strings.Contains(toJSON(me), number) {
@@ -99,4 +103,55 @@ func TestAppThreadForAnOrderIsOpenedUnderTheOrdersPhone(t *testing.T) {
 	if !same {
 		t.Error("the thread was opened under the person's current phone, which the business was never given, not the phone on the order")
 	}
+}
+
+// A conversation names a person only when that person opened it, or
+// ordered from the business in the app. A business cannot write itself a
+// conversation with someone who did neither, nor put their name on one
+// it has: the way back into a person's copy opens on that row.
+func TestABusinessCannotNameAPersonOnAConversationOfItsOwnMaking(t *testing.T) {
+	ctx := context.Background()
+	w := newDoorShopWorld(t)
+	tolu, _ := w.personIn(t, "+2348031110001")
+	person := personID(t, tolu)
+	w.tenant(t, "Other Shop", "owner@other.test")
+	other := tenantIDNamed(t, w.world, "Other Shop")
+	refused := func(err error) bool {
+		var pe *pgconn.PgError
+		return errors.As(err, &pe) && pe.Code == "42501"
+	}
+	id := uuid.Must(uuid.NewV7())
+	err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{other}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO customer_conversations (id, tenant_id, phone_number_id, subject_id, who, line, person_id)
+			VALUES ($1, $2, 'app', 'made-up', '{}', 'app', $3)`, uuid.Must(uuid.NewV7()), other, person)
+		return err
+	})
+	if !refused(err) {
+		t.Errorf("a business wrote itself a conversation with a person who never wrote to it: %v", err)
+	}
+	// One with no person is its own to write; naming the person on it
+	// afterwards is refused the same way.
+	err = db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{other}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO customer_conversations (id, tenant_id, phone_number_id, subject_id, who) VALUES ($1, $2, '1234', 'made-up', '{}')`, id, other)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("a conversation with no person: %v", err)
+	}
+	err = db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{other}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE customer_conversations SET line = 'app', person_id = $2 WHERE id = $1`, id, person)
+		return err
+	})
+	if !refused(err) {
+		t.Errorf("a business put a person on a conversation it has: %v", err)
+	}
+	err = db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{other}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT taskiem_customer_reach($1, $2, 'customer.read', NULL)`, other, person)
+		return err
+	})
+	if err == nil {
+		t.Error("the way back into the person's copy opened for a business they never wrote to")
+	}
+	// The person opening a chat with the business themself still works.
+	tolu.must(201, "POST", "/v1/me/chats", map[string]any{"business_id": w.biz, "from": "shop"})
 }
