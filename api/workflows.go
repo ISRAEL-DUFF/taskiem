@@ -90,7 +90,7 @@ func (s *Server) checkVersion(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UU
 	if p := usesItself(wf, doc); p != nil {
 		return []problem{*p}
 	}
-	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, runtime.Callables(ctx, tx, templates.Default()))
+	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, templates.Default())
 	if err != nil {
 		return []problem{{Path: "/", Message: "the version's templates could not be loaded: " + err.Error()}}
 	}
@@ -500,6 +500,22 @@ func insertMadeVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v
 	return runtime.PinTemplates(ctx, tx, tenant, wf, v, doc, runtime.Callables(ctx, tx, templates.Default()))
 }
 
+// pinForPublish keeps with a draft, as it is published, each workflow its
+// template steps use that it did not keep when it was saved (the
+// workflow had no published version then), as the workflow is published
+// now. From here the version runs that copy: a later publication of the
+// workflow is offered to the next version saved, never taken.
+func pinForPublish(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte) error {
+	if !strings.Contains(string(doc), `"template"`) || usesItself(wf, doc) != nil {
+		return nil
+	}
+	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, templates.Default())
+	if err != nil {
+		return err
+	}
+	return runtime.PinTemplates(ctx, tx, tenant, wf, v, doc, find)
+}
+
 func (s *Server) createVersion(w http.ResponseWriter, r *http.Request) {
 	wf, err := uuid.Parse(chi.URLParam(r, "wf"))
 	if err != nil {
@@ -635,7 +651,7 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 		// The templates the latest version's template steps pinned that
 		// the library has changed since: the next version saved takes them.
 		callables := runtime.Callables(ctx, tx, templates.Default())
-		_, pinned, err := runtime.PinnedTemplates(ctx, tx, wf, sum.LatestVersion, callables)
+		_, pinned, err := runtime.PinnedTemplates(ctx, tx, wf, sum.LatestVersion, templates.Default())
 		if err != nil {
 			return err
 		}
@@ -935,6 +951,9 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 	}
 	// Of a workflow Taskiem keeps, only the newest version Taskiem wrote.
 	if err := managedPublishable(ctx, tx, wf, v); err != nil {
+		return nil, "", false, err
+	}
+	if err := pinForPublish(ctx, tx, tenant, wf, v, def); err != nil {
 		return nil, "", false, err
 	}
 	if probs = s.checkVersion(ctx, tx, tenant, wf, v, def); len(probs) > 0 {

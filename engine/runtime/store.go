@@ -237,6 +237,7 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 		if err != nil {
 			return err
 		}
+		trigger := def.Trigger
 		var fork *forkPlan
 		if req.Fork != nil {
 			if fork, err = s.planFork(ctx, tx, req.TenantID, req.Fork.Parent); err != nil {
@@ -311,9 +312,25 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 				return err
 			}
 		}
+		// Whether the start came from the public (customerai.go): by who
+		// started it, or as the run it comes from was (a subflow step's
+		// child its parent's, a fork the failed run's).
+		public := PublicStart(req.StartedBy, trigger)
+		from := uuid.Nil
+		switch {
+		case fork != nil:
+			from = fork.parent
+		case req.Parent != nil:
+			from = req.Parent.Run
+		}
+		if from != uuid.Nil {
+			if err := tx.QueryRow(ctx, `SELECT from_public FROM runs WHERE id = $1`, from).Scan(&public); err != nil {
+				return err
+			}
+		}
 		var startedAt time.Time
-		if err := tx.QueryRow(ctx, `INSERT INTO runs (id, tenant_id, workflow_id, version, environment, started_at, started_by, expansion) VALUES ($1, $2, $3, $4, $5, now(), NULLIF($6, ''), $7) RETURNING started_at`,
-			ref.ID, req.TenantID, req.WorkflowID, req.Version, req.Environment, req.StartedBy, digest).Scan(&startedAt); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO runs (id, tenant_id, workflow_id, version, environment, started_at, started_by, expansion, from_public) VALUES ($1, $2, $3, $4, $5, now(), NULLIF($6, ''), $7, $8) RETURNING started_at`,
+			ref.ID, req.TenantID, req.WorkflowID, req.Version, req.Environment, req.StartedBy, digest, public).Scan(&startedAt); err != nil {
 			return err
 		}
 		if p := req.Parent; p != nil {

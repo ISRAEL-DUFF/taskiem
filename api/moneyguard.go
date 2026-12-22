@@ -97,7 +97,7 @@ func (s *Server) moneySteps(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID
 		return nil, nil, nil, nil // not a definition: its check says so
 	}
 	if def.HasTemplates() {
-		find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, runtime.Callables(ctx, tx, templates.Default()))
+		find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, templates.Default())
 		if err != nil {
 			return nil, nil, nil, err
 		}

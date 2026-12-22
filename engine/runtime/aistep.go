@@ -84,14 +84,19 @@ func (w *Worker) aiEvent(ctx context.Context, p *plan, in any) history.Event {
 		return fail("disabled", "AI steps are not set up on this deployment: it has no AI model")
 	}
 	cfg := p.step.AI
-	var allowed bool
-	var limit int64
+	var allowed, public bool
+	var limit, daily int64
 	err := db.InTenantTx(ctx, w.Store.Pool, []uuid.UUID{p.c.tenant}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT ai_steps FROM governance_settings), true)`).Scan(&allowed); err != nil {
 			return err
 		}
+		// A run started from the public spends its starter nothing: its
+		// model calls are held to the customers' day as well (customerai.go).
+		if err := tx.QueryRow(ctx, `SELECT from_public FROM runs WHERE id = $1`, p.c.run).Scan(&public); err != nil {
+			return err
+		}
 		lim, err := w.Store.limitsTx(ctx, tx, p.c.tenant)
-		limit = lim.AIMonthlyTokens
+		limit, daily = lim.AIMonthlyTokens, lim.CustomerAIDailyTokens
 		return err
 	})
 	if err != nil {
@@ -171,8 +176,46 @@ func (w *Worker) aiEvent(ctx context.Context, p *plan, in any) history.Event {
 	// not be recorded keeps the reservation until it lapses: the provider
 	// billed it, so the retry must not spend outside the budget.
 	unrecorded := false
-	if limit > 0 {
-		estimate := int64(2 * (len(aiStepSystem)/4 + len(question)/4 + maxTokens))
+	estimate := int64(2 * (len(aiStepSystem)/4 + len(question)/4 + maxTokens))
+	// A plan with AI overage bills tokens beyond the month's budget.
+	billedBeyond := func() bool {
+		if w.AI.Overage == nil {
+			return false
+		}
+		rate, err := w.AI.Overage(ctx, p.c.tenant)
+		return err == nil && rate > 0
+	}
+	overMonth := func() history.Event {
+		return fail("limit", "this month's AI budget is used up (%d tokens); the step is not tried again (the budget starts afresh next month, UTC)", limit)
+	}
+	switch {
+	case public:
+		// The day's ceiling holds on a plan that bills beyond the month
+		// too, so strangers cannot run up a bill.
+		monthly := limit
+		if monthly > 0 && billedBeyond() {
+			monthly = 0
+		}
+		release, held, err := ReservePublicRunAI(ctx, w.Store.Pool, w.Logger, p.c.tenant, Reservation{Run: &p.c.run, Step: p.c.step, Purpose: "step"},
+			monthly, daily, estimate, 2*timeout+time.Minute)
+		if err != nil {
+			return failed(p.c, "retryable", "reserving the business's AI budget: "+err.Error(), "retry")
+		}
+		defer func() {
+			if !unrecorded {
+				release()
+			}
+		}()
+		switch held {
+		case "":
+		case CustomerAIHeldMonth:
+			return overMonth()
+		default:
+			// Told to the owner with the other limits reached (GET /v1/limits).
+			w.Store.LimitHit(ctx, p.c.tenant, held)
+			return fail("limit", "today's AI allowance for people outside the business is used up (%d tokens a day for customers' messages and the runs they start); the step is not tried again (the allowance starts afresh tomorrow, UTC)", customerAIDaily(daily))
+		}
+	case limit > 0:
 		release, over, err := w.reserveAI(ctx, p, limit, estimate, 2*timeout+time.Minute)
 		if err != nil {
 			return failed(p.c, "retryable", "reserving the business's AI budget: "+err.Error(), "retry")
@@ -182,13 +225,8 @@ func (w *Worker) aiEvent(ctx context.Context, p *plan, in any) history.Event {
 				release()
 			}
 		}()
-		if over && w.AI.Overage != nil {
-			if rate, err := w.AI.Overage(ctx, p.c.tenant); err == nil && rate > 0 {
-				over = false // a plan with AI overage bills tokens beyond the budget
-			}
-		}
-		if over {
-			return fail("limit", "this month's AI budget is used up (%d tokens); the step is not tried again (the budget starts afresh next month, UTC)", limit)
+		if over && !billedBeyond() {
+			return overMonth()
 		}
 	}
 	req := ai.Request{

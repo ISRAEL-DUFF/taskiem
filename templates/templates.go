@@ -156,6 +156,10 @@ type Template struct {
 	// the business when the template is used if they do not exist.
 	Tables     []Table         `json:"tables,omitempty"`
 	Definition json.RawMessage `json:"definition"`
+	// Version is the version of the business's workflow this template is
+	// (decision 0048), 0 for a library template. A pin keeps it beside the
+	// copy, not in it.
+	Version int `json:"-"`
 	// SupersededBy names the template that replaces this one: it is no
 	// longer offered, but workflows made from it keep working and are
 	// offered the upgrade.

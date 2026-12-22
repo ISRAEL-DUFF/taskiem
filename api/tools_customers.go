@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/expansion"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -103,15 +104,22 @@ var errCustomerForm = errors.New("this tool's details cannot be asked in a form 
 // it: a customer holds no roles, so it is never theirs.
 var errCustomerRoles = errors.New("this tool is for some of the business's own people only")
 
+// errCustomerWrites is a customers' tool that runs a workflow which, as
+// prod runs it now, writes or may pay: the tool was saved while that
+// workflow only read, and the workflow has been published again since.
+var errCustomerWrites = errors.New("this tool runs a workflow that writes, so it is not offered to customers")
+
 // notOffered reports whether err says a tool is not one a customer may
-// start (money, its form, its roles).
+// start (money, a workflow it runs that writes, its form, its roles).
 func notOffered(err error) bool {
-	return errors.Is(err, errCustomerMoney) || errors.Is(err, errCustomerForm) || errors.Is(err, errCustomerRoles)
+	return errors.Is(err, errCustomerMoney) || errors.Is(err, errCustomerWrites) || errors.Is(err, errCustomerForm) || errors.Is(err, errCustomerRoles)
 }
 
 // customerFit is what a version's steps, inputs and roles say about it for
 // customers, kept by workflow and version (a published version does not
-// change), so a menu or a list does not work it out on every message.
+// change), so a menu or a list does not work it out on every message. A
+// version with subflow steps is not kept: the workflows it runs are
+// published on their own, so its verdict is worked out each time.
 var customerFit sync.Map // fitKey -> error (nil: fit)
 
 type fitKey struct {
@@ -147,9 +155,15 @@ func (s *Server) customerDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.
 		}
 		return def, d, nil
 	}
-	verdict, err := s.customerVerdict(ctx, tx, tenant, t, def, d)
+	verdict, fixed, err := s.customerVerdict(ctx, tx, tenant, t, def, d)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !fixed {
+		if verdict != nil {
+			return nil, nil, verdict
+		}
+		return def, d, nil
 	}
 	if customerFitN.Add(1) > customerFitMax {
 		customerFit.Clear()
@@ -164,35 +178,59 @@ func (s *Server) customerDefinition(ctx context.Context, tx pgx.Tx, tenant uuid.
 }
 
 // customerVerdict works out whether a version is fit for customers: nil,
-// or why not (its roles, its steps moving money, its form).
-func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow, def []byte, d *wd.Definition) (error, error) { //nolint:revive // a verdict, then a failure
+// or why not (its roles, its steps moving money, a workflow it runs that
+// writes, its form). fixed reports whether the verdict holds for as long
+// as the version does: not when it has subflow steps, since what those
+// run is whatever prod runs of another workflow at the time.
+func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t toolRow, def []byte, d *wd.Definition) (verdict error, fixed bool, err error) {
 	if len(d.Roles) > 0 {
-		return errCustomerRoles, nil
+		return errCustomerRoles, true, nil
 	}
 	reg, err := s.tenantLookup(ctx, tx, tenant, "")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	find, _, err := runtime.PinnedTemplates(ctx, tx, t.Workflow, t.Version, runtime.Callables(ctx, tx, templates.Default()))
+	find, _, err := runtime.PinnedTemplates(ctx, tx, t.Workflow, t.Version, templates.Default())
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// A customers' tool runs in prod, and so do the workflows it runs.
-	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, t.Workflow, "prod"))
+	children := s.childrenCare(ctx, tx, reg, t.Workflow, "prod")
+	care, err := wdcheck.ToolCare(def, reg, find, children)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	// Its subflow steps, and those of the templates it pinned.
+	steps := d
+	if d.HasTemplates() {
+		if steps, err = expansion.ExpandDefinition(d, find); err != nil {
+			return nil, false, err
+		}
+	}
+	fixed = !steps.HasSubflows()
 	if care.Level == wdcheck.CareStepUp {
-		return errCustomerMoney, nil
+		return errCustomerMoney, fixed, nil
+	}
+	// A tool for customers runs only a workflow that reads (subflows.go):
+	// held here against each workflow as prod runs it now, since it may
+	// have been published again after the tool was saved.
+	writes := false
+	steps.Walk(func(st *wd.Step) {
+		if st.Type == "subflow" && st.Subflow != nil && children(st.Subflow.Workflow, st.Subflow.Version) != wdcheck.CareAnswers {
+			writes = true
+		}
+	})
+	if writes {
+		return errCustomerWrites, fixed, nil
 	}
 	var raw json.RawMessage
 	if d.RawInputs != nil {
 		raw = d.RawInputs.Schema
 	}
 	if fields, err := whatsapp.InputFields(raw, d.RawTypes); err != nil || len(fields) > whatsapp.FlowSlots {
-		return errCustomerForm, nil
+		return errCustomerForm, fixed, nil
 	}
-	return nil, nil
+	return nil, fixed, nil
 }
 
 // customerStart is a customer's run, to be started.

@@ -35,3 +35,19 @@
 ## Provenance
 
 From the review of 0047 as built (2026-10-24): the founder asked for the two items left undone there that could be done without `subflow`, the read-back of what a template step does and a business's own workflows as callable components.
+
+## Amendment, 2026-12-22: a version runs a workflow only as it pinned it
+
+Point 3 said a calling version pins the published version when it is saved, and that a draft naming a workflow with no published version carries the problem until there is one. It did not say what pins that draft once the workflow is published. Nothing did: the checks and every run found the workflow's newest published version instead. In an environment that takes versions by promotion, a new publication of the called workflow then ran without a promotion.
+
+1. **Pinned at publish.** Publishing a version pins each of the business's workflows its template steps use that it did not pin when saved, as the workflow is published at that moment. A pin already written stays.
+2. **No pin, no run.** A version that is not a draft finds one of the business's workflows only among its pins. Without one its checks, its promotion, its deploys and its runs are refused in plain words. A draft's checks still read the workflow as published now, which is what publishing would pin.
+3. **The library is Taskiem's.** A library template with no pin is still read from the library the release ships. Only a release of Taskiem changes it, never a member of the business, so it stays outside this rule.
+4. **A pin names its version.** `workflow_template_pins.source_version` is the version of the workflow a pin keeps. Migration 01670 fills it for pins already written, and pins every version that is not a draft and lacked a pin to the workflow's published version as it was then: what it would have run next. A step whose workflow is gone, has no published version or declares no outputs cannot be pinned. Its runs were refused before and still are. The migration reports their number as a notice.
+
+## Amendment, 2026-12-22: the authors of a pinned workflow are authors of the calling version
+
+Four-eyes publishing asks for a second person: not the version's author. A calling version carries the workflows it pins into every environment it reaches, whoever wrote them. So a member could write a workflow's next version, wait for a colleague to save the workflow that calls it, and promote the colleague's version themselves.
+
+1. **Authors.** For publish approval and for promotion, the authors of a version are whoever wrote it, the members behind its Git commits, and the same for each version of the business's workflows it pins, at any depth (`workflow_template_pins.source_version`).
+2. **Saving still takes the newest.** The next version saved pins the workflow's published version, as point 3 says and the update offer shows. Keeping the earlier pin unless the author asks for the newer one was considered. It needs a new field on every save, in the editor, the SDK and Git, and it leaves a business running old steps without knowing. Counting the authors closes the gap without changing what a save does.

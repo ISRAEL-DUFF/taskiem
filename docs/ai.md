@@ -190,12 +190,14 @@ That reading is held to bounds the business's own people's AI is not, all counte
 
 - **A message.** A message of more than 2,000 characters is not sent to the model.
 - **A conversation.** The model reads at most 15 of one conversation's messages per UTC day (`customer_ai_reads`). A conversation is one customer at one of the business's numbers, so this is the bound per address too.
-- **The business's day.** All its customers together may have the model spend `customer_ai_daily_tokens` per UTC day (50,000 by default; plans set a fortieth of the month's budget; 0 means no limit). Calls still running count by what they reserved. Set it like any limit: `taskiem tenants limits <tenant> --set customer_ai_daily_tokens=100000`.
+- **The business's day.** All its customers together may have the model spend `customer_ai_daily_tokens` per UTC day (50,000 by default; plans set a fortieth of the month's budget). 0 is the default too, never no limit: nothing takes this ceiling away, and a business that needs more is given a larger number. Calls still running count by what they reserved. Set it like any limit: `taskiem tenants limits <tenant> --set customer_ai_daily_tokens=100000`.
 - **The month.** The month's budget, as every call.
 
 Past any of them the message is read without the model: a plain order is still read by the engine into a draft, and every message stays in the thread for staff. Nothing is said to the customer, as nothing is said when the model reads. The business's own people's AI (building, repair, chat, steps) goes on within the month's budget.
 
 The owner sees it in `GET /v1/limits`: `limits.customer_ai_daily_tokens`, `usage.customer_ai_tokens_today`, and the limit among `recent_hits` on a day it was reached. The Billing page shows the day's use beside the month's. The ceiling holds on a plan that bills tokens beyond the month's budget too, so strangers cannot run up a bill.
+
+**Runs that people outside the business start.** A workflow with an [AI step](#ai-steps) can be started by someone who is not one of the business's people and proved nothing: a customer starting a customers' [tool](tools.md#customers-tools), anyone filling in a public form, an order or enquiry on the storefront, a call to a webhook whose trigger asks for no proof (`auth: none`). The run records it (`runs.from_public`), and a run that a subflow step starts takes its parent's. The AI steps of such a run draw on the same daily ceiling as customers' messages, and on the month. Past the ceiling the step fails with *today's AI allowance for people outside the business is used up*; the workflow's `on_error` can catch it, and the owner sees the limit among `recent_hits`. A members' form, a signed webhook, a schedule, a member's own start and an API key are held to the month alone, as before.
 
 Two faster bounds stay in each server's memory, to pace a burst: six reads a minute for a conversation and thirty at once for a business.
 

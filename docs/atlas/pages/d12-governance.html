@@ -36,8 +36,8 @@
 <div class="table-wrap"><table>
   <thead><tr><th>Where</th><th>Rule</th></tr></thead>
   <tbody>
-    <tr><td>Publishing, when four-eyes is on for the environment</td><td>A person other than the requester and the version's author (<x-ref path="api/governance.go" symbol="if requester == approver || (author != nil &amp;&amp; *author == approver.String()) {">governance.go</x-ref>)</td></tr>
-    <tr><td>Promoting into a gated environment</td><td>Not the version's author, nor whoever deployed it to the source</td></tr>
+    <tr><td>Publishing, when four-eyes is on for the environment</td><td>A person other than the requester and the version's authors: whoever wrote it, the members behind its Git commits, and the same for each version of the business's workflows it runs as a step (<x-ref path="api/governance.go" symbol="func versionAuthors("><code>versionAuthors</code></x-ref>)</td></tr>
+    <tr><td>Promoting into a gated environment</td><td>Not one of the version's authors, counted the same way, nor whoever deployed it to the source</td></tr>
     <tr><td>A new approval policy version, when four-eyes covers policies</td><td>Not its author, and not an API key</td></tr>
     <tr><td>Connecting Git to a governed environment</td><td>A second person</td></tr>
     <tr><td>Catalogue review</td><td>A reviewer outside the publisher's tenant</td></tr>

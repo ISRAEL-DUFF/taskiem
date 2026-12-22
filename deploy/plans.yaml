@@ -62,6 +62,7 @@ plans:
       max_data_tables: 3
       max_pages: 10
       voice_minutes_monthly: 300
+      customer_voice_daily_minutes: 8
       storefront_items: 50
       storefront_orders_monthly: 300
       storefront_bookings_monthly: 300
@@ -97,6 +98,7 @@ plans:
       max_data_tables: 5
       max_pages: 10
       voice_minutes_monthly: 600
+      customer_voice_daily_minutes: 15
       storefront_items: 500
       storefront_orders_monthly: 1500
       storefront_bookings_monthly: 1500
@@ -132,6 +134,7 @@ plans:
       max_data_tables: 10
       max_pages: 10
       voice_minutes_monthly: 600
+      customer_voice_daily_minutes: 15
       storefront_items: 2000
       sms_monthly: 1000
       form_followups: 1000
@@ -165,6 +168,7 @@ plans:
       max_data_tables: 50
       max_pages: 50
       voice_minutes_monthly: 1500
+      customer_voice_daily_minutes: 38
       storefront_items: 2000
       sms_monthly: 1000
       form_followups: 1000
@@ -198,6 +202,7 @@ plans:
       max_data_tables: 0
       max_pages: 0
       voice_minutes_monthly: 5000
+      customer_voice_daily_minutes: 125
       storefront_items: 2000
       sms_monthly: 1000
       form_followups: 0
@@ -233,6 +238,7 @@ plans:
       max_saved_objects: 100000
       max_pages: 0
       voice_minutes_monthly: 0
+      customer_voice_daily_minutes: 250
     features: {receive_money: true, storefront_pay_on_order: true, ai: true, git: true, sso: true, scim: true, custom_roles: true, white_label: true, byok: true, embedded: true}
     partner:
       max_subtenants: 0

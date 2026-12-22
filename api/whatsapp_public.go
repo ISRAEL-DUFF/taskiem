@@ -265,7 +265,7 @@ func (s *Server) waPublicChoose(ctx context.Context, wa *whatsapp.Platform, numb
 		return nil
 	})
 	switch {
-	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerRoles):
+	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerWrites), errors.Is(err, errCustomerRoles):
 		return say(tr(l, "wa.public.not_offered", "label", label))
 	case errors.Is(err, errCustomerForm), errors.Is(err, whatsapp.ErrInputsUnsupported):
 		return say(tr(l, "wa.public.not_here", "label", label))
@@ -420,7 +420,7 @@ func (s *Server) waPublicStart(ctx context.Context, wa *whatsapp.Platform, numbe
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return say(tr(l, "wa.public.changed", "label", data.Label))
-	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerRoles):
+	case errors.Is(err, errCustomerMoney), errors.Is(err, errCustomerWrites), errors.Is(err, errCustomerRoles):
 		return say(tr(l, "wa.public.not_offered", "label", data.Label))
 	case errors.Is(err, errCustomerForm):
 		return say(tr(l, "wa.public.not_here", "label", data.Label))

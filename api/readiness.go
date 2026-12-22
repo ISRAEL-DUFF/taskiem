@@ -537,7 +537,7 @@ func (s *Server) checkReady(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID
 	if err != nil {
 		return err
 	}
-	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, runtime.Callables(ctx, tx, templates.Default()))
+	find, _, err := runtime.PinnedTemplates(ctx, tx, wf, v, templates.Default())
 	if err != nil {
 		return err
 	}
@@ -569,7 +569,7 @@ func (s *Server) versionReadiness(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		find, _, err := runtime.PinnedTemplates(r.Context(), tx, wf, v, runtime.Callables(r.Context(), tx, templates.Default()))
+		find, _, err := runtime.PinnedTemplates(r.Context(), tx, wf, v, templates.Default())
 		if err != nil {
 			return err
 		}

@@ -851,6 +851,28 @@ type publishDecision struct {
 	published bool
 }
 
+// versionAuthors are the people behind a version, for four-eyes: whoever
+// wrote it and the members behind its Git commits, and the same for each
+// version of the business's own workflows that its template steps keep
+// (workflow_template_pins), at any depth. What a version runs as a step
+// is part of what it does, so whoever wrote that step's workflow is no
+// second person for it. An author is the person behind any API key.
+func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, v int) ([]string, error) {
+	rows, err := tx.Query(ctx, `WITH parts AS (
+		  SELECT v.created_by, v.makers FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version = $2
+		  UNION ALL
+		  SELECT c.created_by, c.makers FROM workflow_template_pins p
+		    JOIN workflow_versions c ON c.workflow_id = CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AND c.version = p.source_version
+		   WHERE p.workflow_id = $1 AND p.version = $2)
+		SELECT taskiem_actor_human(created_by)::text FROM parts WHERE taskiem_actor_human(created_by) IS NOT NULL
+		UNION
+		SELECT m::text FROM parts, unnest(makers) AS m`, wf, v)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // decidePublishTx decides the pending request to publish version v of wf
 // in tenant (in scope in tx) as approver, a person; audit records each
 // step in the tenant's chain.
@@ -860,17 +882,28 @@ func (s *Server) decidePublishTx(r *http.Request, tx pgx.Tx, tenant, wf uuid.UUI
 	var d publishDecision
 	var requester uuid.UUID
 	var status string
-	var author *string
-	if err := tx.QueryRow(ctx, `SELECT q.requested_by, q.status, taskiem_actor_human(v.created_by) FROM publish_requests q
+	var def []byte
+	if err := tx.QueryRow(ctx, `SELECT q.requested_by, q.status, v.definition FROM publish_requests q
 		JOIN workflow_versions v ON v.workflow_id = q.workflow_id AND v.version = q.version
-		WHERE q.workflow_id = $1 AND q.version = $2 FOR UPDATE OF q`, wf, v).Scan(&requester, &status, &author); err != nil {
+		WHERE q.workflow_id = $1 AND q.version = $2 FOR UPDATE OF q`, wf, v).Scan(&requester, &status, &def); err != nil {
 		return d, err
 	}
 	if status != "pending" {
 		return d, fmt.Errorf("%w: the request is %s", errConflict, status)
 	}
-	if requester == approver || (author != nil && *author == approver.String()) {
-		return d, fmt.Errorf("%w: publishing needs a second person: not whoever asked, nor the version's author", errForbidden)
+	if approve {
+		// What publishing would keep of the business's workflows is kept
+		// now, so their authors are counted below.
+		if err := pinForPublish(ctx, tx, tenant, wf, v, def); err != nil {
+			return d, err
+		}
+	}
+	authors, err := versionAuthors(ctx, tx, wf, v)
+	if err != nil {
+		return d, err
+	}
+	if requester == approver || slices.Contains(authors, approver.String()) {
+		return d, fmt.Errorf("%w: publishing needs a second person: not whoever asked, nor an author of the version or of a workflow it runs as a step", errForbidden)
 	}
 	next := "rejected"
 	if approve {

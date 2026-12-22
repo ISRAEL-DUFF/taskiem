@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // Customers' messages and the business's AI budget. A customer has no
@@ -28,6 +30,35 @@ import (
 //
 // Past any of them the message is read without the model. The business's
 // own people's AI is held to the month's budget alone.
+//
+// The same holds for the ai steps of a run started from the public
+// (PublicStart: a customers' tool, a public form, a storefront action, a
+// webhook with no proof): its starter proved nothing and pays nothing,
+// so its model calls come out of the same daily ceiling and the month
+// (ReservePublicRunAI). Past either the step fails, saying which.
+
+// PublicStart reports whether a start came from someone who is not one
+// of the business's people and proved nothing, by who started it (the
+// run's started_by, as each way in writes it) and the workflow's
+// trigger. A customer starting a customers' tool on the business's
+// WhatsApp number or in the app; a form that is not a members' form; a
+// storefront action; a webhook whose trigger asks for no proof (auth
+// none). A signed webhook, a schedule, a member, an API key and a
+// connector's event are not.
+func PublicStart(startedBy string, trigger wd.Trigger) bool {
+	who, _, named := strings.Cut(startedBy, ":")
+	if !named {
+		return false
+	}
+	switch who {
+	case "whatsapp_public", "customer", "form", "storefront":
+		return true
+	case "webhook":
+		auth, _ := trigger.Config["auth"].(string)
+		return trigger.Type == "webhook" && auth == "none"
+	}
+	return false
+}
 
 // CustomerAIKinds are the kinds of model call (ai_interactions.kind, and
 // a reservation's purpose) made on a customer's word.
@@ -52,20 +83,55 @@ const (
 // customers' words this UTC day.
 func CustomerAITokensToday(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (int64, error) {
 	var n int64
-	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(total_tokens), 0)::bigint FROM ai_interactions
-		WHERE tenant_id = $1 AND kind = ANY ($2) AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`, tenant, CustomerAIKinds).Scan(&n)
+	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(i.total_tokens), 0)::bigint FROM ai_interactions i
+		WHERE i.tenant_id = $1 AND i.created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+		  AND (i.kind = ANY ($2) OR EXISTS (SELECT 1 FROM runs r WHERE r.id = i.run_id AND r.from_public))`, tenant, CustomerAIKinds).Scan(&n)
 	return n, err
+}
+
+// customerAIReserved is what the model calls running now on customers'
+// words, and in runs started from the public, have reserved.
+func customerAIReserved(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (int64, error) {
+	var n int64
+	err := tx.QueryRow(ctx, `SELECT COALESCE(sum(a.tokens), 0)::bigint FROM ai_reservations a WHERE a.tenant_id = $1 AND a.expires_at > now()
+		AND (a.purpose = ANY ($2) OR EXISTS (SELECT 1 FROM runs r WHERE r.id = a.run_id AND r.from_public))`, tenant, CustomerAIKinds).Scan(&n)
+	return n, err
+}
+
+// customerAIDaily is a business's daily ceiling for its customers: the
+// platform default when none is set, so that no value takes it away.
+func customerAIDaily(daily int64) int64 {
+	if daily <= 0 {
+		return DefaultCustomerAIDailyTokens
+	}
+	return daily
 }
 
 // ReserveCustomerAI reserves estimate tokens for one model call made on a
 // customer's word in conversation, as ReserveAI does, within the bounds
-// above. monthly and daily are the business's budgets (0: none). held
-// names the bound that refused the call ("" when it may be made); nothing
-// is reserved or counted then. The call is counted against the
-// conversation when it is reserved, whatever it then uses.
+// above. monthly and daily are the business's budgets (monthly 0: none;
+// daily 0: the platform default). held names the bound that refused the
+// call ("" when it may be made); nothing is reserved or counted then.
+// The call is counted against the conversation when it is reserved,
+// whatever it then uses.
 func ReserveCustomerAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, tenant, conversation uuid.UUID, purpose string,
 	monthly, daily, estimate int64, ttl time.Duration) (release func(), held string, err error) {
+	return reserveCustomerAI(ctx, pool, logger, tenant, &conversation, Reservation{Purpose: purpose}, monthly, daily, estimate, ttl)
+}
+
+// ReservePublicRunAI reserves estimate tokens for an ai step of a run
+// started from the public (runs.from_public), within the business's
+// daily ceiling for its customers and the month's budget. There is no
+// conversation to count. held is as ReserveCustomerAI's.
+func ReservePublicRunAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, tenant uuid.UUID, who Reservation,
+	monthly, daily, estimate int64, ttl time.Duration) (release func(), held string, err error) {
+	return reserveCustomerAI(ctx, pool, logger, tenant, nil, who, monthly, daily, estimate, ttl)
+}
+
+func reserveCustomerAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, tenant uuid.UUID, conversation *uuid.UUID, who Reservation,
+	monthly, daily, estimate int64, ttl time.Duration) (release func(), held string, err error) {
 	id := uuid.Must(uuid.NewV7())
+	daily = customerAIDaily(daily)
 	release = func() {}
 	err = db.InTenantTx(ctx, pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		held = ""
@@ -74,31 +140,30 @@ func ReserveCustomerAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Log
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem ai budget ' || $1::text, 0))`, tenant); err != nil {
 			return err
 		}
-		var reads int
-		switch err := tx.QueryRow(ctx, `SELECT reads FROM customer_ai_reads WHERE tenant_id = $1 AND conversation_id = $2 AND day = (now() AT TIME ZONE 'UTC')::date`,
-			tenant, conversation).Scan(&reads); {
-		case errors.Is(err, pgx.ErrNoRows):
-		case err != nil:
-			return err
-		}
-		if reads >= CustomerAIReadsPerDay {
-			held = CustomerAIHeldConversation
-			return nil
-		}
-		if daily > 0 {
-			used, err := CustomerAITokensToday(ctx, tx, tenant)
-			if err != nil {
+		if conversation != nil {
+			var reads int
+			switch err := tx.QueryRow(ctx, `SELECT reads FROM customer_ai_reads WHERE tenant_id = $1 AND conversation_id = $2 AND day = (now() AT TIME ZONE 'UTC')::date`,
+				tenant, *conversation).Scan(&reads); {
+			case errors.Is(err, pgx.ErrNoRows):
+			case err != nil:
 				return err
 			}
-			var reserved int64
-			if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(tokens), 0)::bigint FROM ai_reservations WHERE tenant_id = $1 AND purpose = ANY ($2) AND expires_at > now()`,
-				tenant, CustomerAIKinds).Scan(&reserved); err != nil {
-				return err
-			}
-			if used+reserved >= daily {
-				held = CustomerAIHeldDay
+			if reads >= CustomerAIReadsPerDay {
+				held = CustomerAIHeldConversation
 				return nil
 			}
+		}
+		used, err := CustomerAITokensToday(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		reserved, err := customerAIReserved(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		if used+reserved >= daily {
+			held = CustomerAIHeldDay
+			return nil
 		}
 		if monthly > 0 {
 			used, err := AITokensThisMonth(ctx, tx, tenant)
@@ -114,16 +179,19 @@ func ReserveCustomerAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Log
 				return nil
 			}
 		}
-		// Earlier days' counts are of no more use.
-		if _, err := tx.Exec(ctx, `DELETE FROM customer_ai_reads WHERE tenant_id = $1 AND day < (now() AT TIME ZONE 'UTC')::date`, tenant); err != nil {
-			return err
+		if conversation != nil {
+			// Earlier days' counts are of no more use.
+			if _, err := tx.Exec(ctx, `DELETE FROM customer_ai_reads WHERE tenant_id = $1 AND day < (now() AT TIME ZONE 'UTC')::date`, tenant); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO customer_ai_reads (tenant_id, conversation_id, day, reads) VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date, 1)
+				ON CONFLICT (tenant_id, conversation_id, day) DO UPDATE SET reads = customer_ai_reads.reads + 1`, tenant, *conversation); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO customer_ai_reads (tenant_id, conversation_id, day, reads) VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date, 1)
-			ON CONFLICT (tenant_id, conversation_id, day) DO UPDATE SET reads = customer_ai_reads.reads + 1`, tenant, conversation); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO ai_reservations (id, tenant_id, purpose, tokens, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))`,
-			id, tenant, purpose, estimate, ttl.Seconds())
+		_, err = tx.Exec(ctx, `INSERT INTO ai_reservations (id, tenant_id, run_id, step_id, purpose, tokens, expires_at)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, now() + make_interval(secs => $7))`,
+			id, tenant, who.Run, who.Step, who.Purpose, estimate, ttl.Seconds())
 		return err
 	})
 	if err != nil || held != "" {
@@ -135,7 +203,7 @@ func ReserveCustomerAI(ctx context.Context, pool *pgxpool.Pool, logger *slog.Log
 			_, err := tx.Exec(ctx, `DELETE FROM ai_reservations WHERE id = $1 OR (tenant_id = $2 AND expires_at <= now())`, id, tenant)
 			return err
 		}); err != nil && logger != nil {
-			logger.Error("releasing an AI budget reservation", "tenant", tenant, "purpose", purpose, "err", err)
+			logger.Error("releasing an AI budget reservation", "tenant", tenant, "purpose", who.Purpose, "err", err)
 		}
 	}, "", nil
 }

@@ -96,8 +96,10 @@ export interface BillingOverview {
     secrets: number;
     connections: number;
     ai_tokens_this_month: number;
-    /** Spent reading customers' messages this UTC day, of customer_ai_daily_tokens. */
+    /** Spent this UTC day on customers' messages and on runs people outside the business started, of customer_ai_daily_tokens. */
     customer_ai_tokens_today?: number;
+    /** Seconds of customers' voice notes put in words this UTC day, of customer_voice_daily_minutes. */
+    customer_voice_seconds_today?: number;
     whatsapp_templates_this_month?: { sent: number; overage: number };
   };
   history: Snapshot[];
@@ -136,7 +138,8 @@ const meterDefs: [key: string, label: string, used: (u: BillingOverview["usage"]
   ["max_queued_runs", "Runs queued", (u) => u.queued_runs],
   ["runs_per_month", "Runs this month", (u) => u.runs_this_month],
   ["ai_monthly_tokens", "AI tokens this month", (u) => u.ai_tokens_this_month],
-  ["customer_ai_daily_tokens", "AI tokens for customers' messages today", (u) => u.customer_ai_tokens_today ?? 0],
+  ["customer_ai_daily_tokens", "AI tokens for customers today", (u) => u.customer_ai_tokens_today ?? 0],
+  ["customer_voice_daily_minutes", "Voice minutes for customers today", (u) => Math.ceil((u.customer_voice_seconds_today ?? 0) / 60)],
   ["whatsapp_templates_monthly", "WhatsApp templates this month", (u) => u.whatsapp_templates_this_month?.sent ?? 0],
   ["max_secrets", "Secrets", (u) => u.secrets],
   ["max_connections", "Connections", (u) => u.connections],

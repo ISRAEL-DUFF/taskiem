@@ -183,8 +183,9 @@ func (t *Tell) TellAnswered(ctx context.Context, a Answer) error {
 	if link == "" {
 		return nil
 	}
-	var number *string
-	if err := t.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, a.Person).Scan(&number); err != nil {
+	// Told for the person, at their own number: read in their own scope.
+	number, err := db.PersonPhone(ctx, t.Pool, a.Person)
+	if err != nil {
 		return err
 	}
 	if number == nil {

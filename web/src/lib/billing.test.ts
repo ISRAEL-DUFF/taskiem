@@ -46,6 +46,13 @@ describe("billing", () => {
     ).find((x) => x.key === "customer_ai_daily_tokens");
     expect(day?.used).toBe(50_000);
     expect(day?.level).toBe("full");
+    // Customers' voice for the day, counted in seconds and shown in minutes.
+    const voice = meters(
+      { customer_voice_daily_minutes: 8 },
+      { runs_today: 0, runs_this_month: 0, running_runs: 0, queued_runs: 0, workflows: 0, secrets: 0, connections: 0, ai_tokens_this_month: 0, customer_voice_seconds_today: 421 },
+    ).find((x) => x.key === "customer_voice_daily_minutes");
+    expect(voice?.used).toBe(8);
+    expect(voice?.level).toBe("full");
   });
   it("reads downgrade blockers", () => {
     expect(blockerLines({ code: "downgrade_blocked", blockers: [{ limit: "max_workflows", used: 26, allowed: 20, remove: "remove 6 workflows (26 of 20 allowed)" }] })).toEqual([

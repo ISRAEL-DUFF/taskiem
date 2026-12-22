@@ -1019,14 +1019,13 @@ func (s *Server) openAppCustomerChat(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		var phone *string
-		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_of($1)`, *person).Scan(&phone); err != nil {
-			return err
+		// Under the phone on the order, which the person gave this
+		// business: never the phone their account has now, which it may
+		// not have been given.
+		if ord.Customer.Phone == "" {
+			return customerSendErr{http.StatusConflict, "This order has no phone number, so there is no app conversation to open."}
 		}
-		if phone == nil {
-			phone = &ord.Customer.Phone
-		}
-		thread, _, err := s.appThreadTx(ctx, tx, p.TenantID, *person, *phone, ord.Customer.Name)
+		thread, _, err := s.appThreadTx(ctx, tx, p.TenantID, *person, ord.Customer.Phone, ord.Customer.Name)
 		if err != nil {
 			return err
 		}
