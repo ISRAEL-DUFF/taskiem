@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -13,16 +14,57 @@ import (
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // decodes WebP uploads; they are re-encoded as JPEG
+	"golang.org/x/sync/semaphore"
 )
 
 // Image limits. An upload is decoded only after its header says it is at
 // most MaxPixels, so a small file claiming a huge image (a decompression
-// bomb) is refused before it can take the memory.
+// bomb) is refused before it can take the memory; and only so many pixels
+// are read at once (PixelsAtOnce).
 const (
 	MaxImageBytes = 10 << 20
 	MaxPixels     = 25_000_000
 	jpegQuality   = 82
 )
+
+// PixelsAtOnce is how many pixels of pictures one server reads at once:
+// two of the largest allowed, or many small ones. Reading a picture takes
+// some 25 bytes of memory a pixel while it is decoded, turned and drawn
+// at each width, whatever the size of the file (a few bytes can declare
+// the largest picture allowed), so pictures sent together wait their
+// turn instead of each taking that memory at the same moment.
+const PixelsAtOnce = 2 * MaxPixels
+
+// pixelGate holds pictures to a number of pixels read at once, first
+// come first served.
+type pixelGate struct {
+	sem  *semaphore.Weighted
+	room int64
+}
+
+func newPixelGate(room int) *pixelGate {
+	return &pixelGate{sem: semaphore.NewWeighted(int64(room)), room: int64(room)}
+}
+
+var imageGate = newPixelGate(PixelsAtOnce)
+
+// whileReading runs while a picture holds its place (tests).
+var whileReading func(pixels int)
+
+// readingImage waits for room to read a picture of so many pixels, and
+// answers what gives the room back. It is called once the picture's own
+// header has passed the limits and before it is decoded; a picture of
+// more pixels than all the room is read alone.
+func readingImage(pixels int) func() {
+	g := imageGate
+	n := min(int64(max(pixels, 1)), g.room)
+	// With a context never done, Acquire only waits.
+	_ = g.sem.Acquire(context.Background(), n)
+	if whileReading != nil {
+		whileReading(pixels)
+	}
+	return func() { g.sem.Release(n) }
+}
 
 // Widths every image is stored at: the full size for a page opened large,
 // and two for lists and cards on small screens (storefronts 6.7).
@@ -59,6 +101,8 @@ func processImage(data []byte) ([]rendition, error) {
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > MaxPixels {
 		return nil, fmt.Errorf("%w: %d by %d pixels is more than %d million", ErrImage, cfg.Width, cfg.Height, MaxPixels/1_000_000)
 	}
+	leave := readingImage(cfg.Width * cfg.Height)
+	defer leave()
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrImage, err)
@@ -143,6 +187,8 @@ func CleanLinkImage(data []byte) (LinkImage, error) {
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > MaxPixels {
 		return LinkImage{}, fmt.Errorf("%w: %d by %d pixels", ErrImage, cfg.Width, cfg.Height)
 	}
+	leave := readingImage(cfg.Width * cfg.Height)
+	defer leave()
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return LinkImage{}, fmt.Errorf("%w: %w", ErrImage, err)
