@@ -184,7 +184,9 @@ func PersonTx(ctx context.Context, tx pgx.Tx, ref string, by Actor) (Leave, erro
 // UnattendedTx answers whether an order of the seller in scope may be
 // accepted now with no person at the seller, and gives the leave to. It
 // locks the order and holds the link's credit lock (LockCreditTx) until
-// tx ends, so the acceptance it allows is counted by the next check.
+// tx ends, so the acceptance it allows is counted by the next check, and
+// the link itself as it is (LockLinkTx), so it is not ended or set not
+// to accept by itself between the check and the accept.
 //
 // It requires all of:
 //
@@ -224,6 +226,17 @@ func unattended(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, ask A
 		return none, fmt.Errorf("%w: %s is a delivery, not an order", ErrState, o.Reference)
 	}
 	if err := LockCreditTx(ctx, tx, seller, o.LinkID); err != nil {
+		return none, err
+	}
+	// The link as it is now, held until tx ends: one being ended, or set
+	// not to accept by itself, at this moment is waited for and then read
+	// (LockLinkTx). The order was read before the wait, so whether the
+	// link accepts by itself is read again.
+	if err := LockLinkTx(ctx, tx, o.LinkID, true); err != nil {
+		return none, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT auto_accept FROM trade_settings WHERE tenant_id = $1 AND link_id = $2), false)`,
+		seller, o.LinkID).Scan(&o.AutoAccept); err != nil {
 		return none, err
 	}
 	// What is to be accepted: the order's lines, or the seller's change.

@@ -151,29 +151,31 @@ func dealCheck(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, lines []links.O
 	return links.BelowFloor(lines, floors, parents, set), nil
 }
 
-// errOwnerAsked: an accept below the floor, waiting for the owner.
-type errOwnerAsked struct{ why []string }
+// errOwnerAsked: an accept below the floor, waiting for the owner. asked
+// is whether this asking is new (the owner is then told); order is the
+// order as it was read.
+type errOwnerAsked struct {
+	why   []string
+	asked bool
+	order links.Order
+}
 
 func (e errOwnerAsked) Error() string { return "waiting for the owner: " + strings.Join(e.why, "; ") }
 
-// dealGate is the floor's rule for a step on an offer by those without
-// the storefront's say over prices: an accept below the floor is put to
-// the owner (errOwnerAsked, after it is noted and they are told); a
-// counter below it is refused. Others' steps, and orders that are no
-// deal, pass.
-func (s *Server) dealGate(ctx context.Context, p *Principal, ref, step string, in links.StepIn) error {
+// dealFloor is the floor's rule for a step on an offer by those without
+// the storefront's say over prices, as a check for sellerStep to make in
+// the transaction that takes the step, on the order as that transaction
+// holds it: so the offer weighed against the floor is the offer
+// accepted, never one read a moment before. An accept below the floor is
+// put to the owner (errOwnerAsked: the asking is kept and the step not
+// taken; ownerAsked tells them after); a counter below it is refused.
+// Others' steps, and orders that are no deal, pass.
+func (s *Server) dealFloor(ctx context.Context, p *Principal, step string, in links.StepIn) func(tx pgx.Tx, o links.Order) error {
 	if p.Can(PermStorefrontManage) || (step != links.StepAccept && step != links.StepChange) {
-		return nil
+		return func(pgx.Tx, links.Order) error { return nil }
 	}
-	var o links.Order
-	var why []string
-	asked := false
 	parents := s.sizeParents(ctx, p.TenantID)
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		var err error
-		if o, err = links.GetOrderTx(ctx, tx, ref, true); err != nil {
-			return err
-		}
+	return func(tx pgx.Tx, o links.Order) error {
 		if !links.IsOffer(o.Lines) {
 			return nil
 		}
@@ -188,25 +190,28 @@ func (s *Server) dealGate(ctx context.Context, p *Principal, ref, step string, i
 				lines[i] = l
 			}
 		}
-		if why, err = dealCheck(ctx, tx, p.TenantID, lines, parents); err != nil || len(why) == 0 {
+		why, err := dealCheck(ctx, tx, p.TenantID, lines, parents)
+		if err != nil || len(why) == 0 {
 			return err
 		}
 		if step == links.StepChange {
-			return nil
+			return fmt.Errorf("%w: %s; the owner can go lower", errForbidden, strings.Join(why, "; "))
 		}
-		asked, err = links.AskOwnerTx(ctx, tx, o.ID, personName(ctx, tx, p))
-		return err
-	})
-	if err != nil || len(why) == 0 {
-		return err
+		asked, err := links.AskOwnerTx(ctx, tx, o.ID, personName(ctx, tx, p))
+		if err != nil {
+			return err
+		}
+		return errOwnerAsked{why: why, asked: asked, order: o}
 	}
-	if step == links.StepChange {
-		return fmt.Errorf("%w: %s; the owner can go lower", errForbidden, strings.Join(why, "; "))
+}
+
+// ownerAsked tells the owner of an accept put to them a moment ago
+// (errOwnerAsked), once its asking is kept.
+func (s *Server) ownerAsked(ctx context.Context, p *Principal, err error) {
+	var e errOwnerAsked
+	if errors.As(err, &e) && e.asked {
+		s.tellDealOwner(ctx, p, e.order, e.why)
 	}
-	if asked {
-		s.tellDealOwner(ctx, p, o, why)
-	}
-	return errOwnerAsked{why: why}
 }
 
 // tellDealOwner tells those who set the storefront's prices that staff
@@ -519,11 +524,12 @@ func (s *Server) waDealCounter(ctx context.Context, c *chat, cmd string) (bool, 
 	if err != nil {
 		return true, s.dealSayErr(ctx, c, err)
 	}
-	if err := s.dealGate(ctx, c.p, o.ID.String(), links.StepChange, in); err != nil {
-		return true, s.dealSayErr(ctx, c, err)
-	}
 	_ = chatTx(ctx, s, c, func(tx pgx.Tx) error { in.Who = personName(ctx, tx, c.p); return nil })
+	floor := s.dealFloor(ctx, c.p, links.StepChange, in)
 	if _, _, err := s.sellerStep(ctx, c.tenant.ID, o.ID.String(), links.StepChange, in, actorOf(c.p), c.p.Actor(), func(tx pgx.Tx, x links.Order) error {
+		if err := floor(tx, x); err != nil {
+			return err
+		}
 		if err := orderStepAllowed(c.p, links.StepChange, x); err != nil {
 			return err
 		}

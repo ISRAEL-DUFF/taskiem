@@ -25,7 +25,9 @@ var acceptedOrderStatuses = []string{"accepted", "paid", "dispatched", "on_the_w
 
 // OpenBalanceTx is what a linked buyer owes the seller in scope: its open
 // invoices' dues, and its accepted orders not yet invoiced (raised on
-// delivery, they are owed already).
+// delivery, they are owed already). An order whose invoice is raised and
+// not yet sent (a draft: between the two, or for as long as sending it
+// fails) is owed as an order still: its invoice counts once it is sent.
 func OpenBalanceTx(ctx context.Context, tx pgx.Tx, seller, buyer, link uuid.UUID) (int64, error) {
 	var invoices, orders int64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(total_kobo - paid_kobo), 0)::bigint FROM customer_invoices
@@ -33,7 +35,9 @@ func OpenBalanceTx(ctx context.Context, tx pgx.Tx, seller, buyer, link uuid.UUID
 		return 0, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(s.total_kobo), 0)::bigint FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
-		WHERE o.tenant_id = $1 AND o.link_id = $2 AND o.invoice_id IS NULL AND s.status = ANY ($3)`, seller, link, acceptedOrderStatuses).Scan(&orders); err != nil {
+		WHERE o.tenant_id = $1 AND o.link_id = $2 AND s.status = ANY ($3)
+		  AND (o.invoice_id IS NULL OR EXISTS (SELECT 1 FROM customer_invoices i WHERE i.tenant_id = o.tenant_id AND i.id = o.invoice_id AND i.status = 'draft'))`,
+		seller, link, acceptedOrderStatuses).Scan(&orders); err != nil {
 		return 0, err
 	}
 	return invoices + orders, nil
@@ -56,6 +60,23 @@ type Credit struct {
 // after the order's own row lock, by every path that accepts.
 func LockCreditTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem link credit ' || $1::text || ' ' || $2::text, 0))`, seller, link)
+	return err
+}
+
+// LockLinkTx holds a link as it is until tx ends, for what an accept
+// with no person reads of it: whether it is active, whether it accepts
+// by itself, its credit limit. Whoever changes one of those (ending or
+// blocking the link, AnswerTx; its trade settings, SetTradeTx) takes it
+// whole; an accept shares it (shared). So a change made at the same
+// moment as an accept is either finished and read by the accept, or
+// waits for the accept to end: no order is accepted on what the link was
+// a moment before.
+func LockLinkTx(ctx context.Context, tx pgx.Tx, link uuid.UUID, shared bool) error {
+	q := `SELECT pg_advisory_xact_lock(hashtextextended('taskiem link state ' || $1::text, 0))`
+	if shared {
+		q = `SELECT pg_advisory_xact_lock_shared(hashtextextended('taskiem link state ' || $1::text, 0))`
+	}
+	_, err := tx.Exec(ctx, q, link)
 	return err
 }
 

@@ -506,6 +506,11 @@ func SetTradeTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, t Trade,
 	if t.CreditLimitKobo != nil && (*t.CreditLimitKobo <= 0 || *t.CreditLimitKobo > 100000000000) {
 		return fmt.Errorf("%w: a credit limit is more than ₦0", ErrInvalid)
 	}
+	// An accept with no person that reads these at this moment ends
+	// first, or waits and reads them as set here (LockLinkTx).
+	if err := LockLinkTx(ctx, tx, link, false); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO trade_settings (tenant_id, link_id, invoice_at, auto_accept, terms_days, credit_limit_kobo, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (tenant_id, link_id) DO UPDATE SET invoice_at = EXCLUDED.invoice_at, auto_accept = EXCLUDED.auto_accept,
 			terms_days = EXCLUDED.terms_days, credit_limit_kobo = EXCLUDED.credit_limit_kobo, updated_by = EXCLUDED.updated_by, updated_at = now()`,

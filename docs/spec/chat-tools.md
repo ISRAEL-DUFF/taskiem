@@ -505,7 +505,9 @@ offer: a counter under the floor is refused ("…; the owner can go lower"); an
 accept under it is not taken but waits for the owner (`202 {waiting:
 "owner", why}`), as a **Needs your OK** card (kind `deal`: "Tunde would agree
 ₦740,000 with Ada's Kitchen", "was ₦790,000 · under your lowest price") with
-**Agree**. The owner is not limited.
+**Agree**. The owner is not limited. The offer is weighed against the floor
+in the transaction that takes the step, with the order locked: the offer
+weighed is the offer accepted.
 
 **Keep this price for them.** Accepting, those who set prices choose how long
 the agreed prices stay the buyer's own: this order only (the default), 7, 14

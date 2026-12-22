@@ -367,6 +367,11 @@ func AnswerTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, answer string, by Ac
 	default:
 		return uuid.Nil, fmt.Errorf("%w: %q is not an answer to a link", ErrInvalid, answer)
 	}
+	// An accept with no person that reads the link at this moment ends
+	// first, or waits and reads the answer (LockLinkTx).
+	if err := LockLinkTx(ctx, tx, id, false); err != nil {
+		return uuid.Nil, err
+	}
 	var other uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT taskiem_link_answer($1, $2, $3, $4)`, id, answer, by.Type, by.ID).Scan(&other); err != nil {
 		return uuid.Nil, pgErr(err)

@@ -304,7 +304,10 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 	if err != nil {
 		return nil, err
 	}
-	if o.Status != OrderChanged || o.Change == nil {
+	// The prices are one for each line of the answer as the buyer's own
+	// order has it. The seller's answer is read here, and may be another:
+	// then nothing is countered.
+	if o.Status != OrderChanged || o.Change == nil || len(o.Change) != len(prices) {
 		return nil, fmt.Errorf("%w: %s changed its answer; look again", ErrState, o.BuyerName)
 	}
 	var next []OrderLine

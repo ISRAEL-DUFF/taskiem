@@ -215,26 +215,28 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 		}
 		in = spread
 	}
-	// The floor (phase 7): staff below it wait for the owner, or are told.
-	if err := s.dealGate(r.Context(), p, chi.URLParam(r, "id"), step, in); err != nil {
-		if why, ok := isOwnerAsked(err); ok {
-			writeJSON(w, http.StatusAccepted, map[string]any{"waiting": "owner", "why": why})
-			return
-		}
-		s.fail(w, r, orderErr(err))
-		return
-	}
 	var who string
 	_ = s.tx(r, func(tx pgx.Tx) error { who = personName(r.Context(), tx, p); return nil })
 	in.Who = who
 	offer := false
+	// The floor (phase 7): staff below it wait for the owner, or are
+	// told. Weighed in the step's own transaction (dealFloor).
+	floor := s.dealFloor(r.Context(), p, step, in)
 	o, short, err := s.sellerStep(r.Context(), p.TenantID, chi.URLParam(r, "id"), step, in, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
+		if err := floor(tx, o); err != nil {
+			return err
+		}
 		if err := orderStepAllowed(p, step, o); err != nil {
 			return err
 		}
 		offer = links.IsOffer(o.Lines)
 		return auditTx(r, tx, "trade_order."+step, o.Reference, map[string]any{"order_id": o.ID, "buyer": o.Buyer})
 	}, personLeave(r.Context(), actorOf(p)))
+	if why, ok := isOwnerAsked(err); ok {
+		s.ownerAsked(r.Context(), p, err)
+		writeJSON(w, http.StatusAccepted, map[string]any{"waiting": "owner", "why": why})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, orderErr(err))
 		return
@@ -274,6 +276,7 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 	}
 	var o links.Order
 	var decide string
+	var waits error
 	became := false
 	var amended invoicing.Invoice
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -291,6 +294,12 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 		}
 		if audit != nil {
 			if err := audit(tx, cur); err != nil {
+				if _, ok := isOwnerAsked(err); ok {
+					// Put to the owner (dealFloor): the asking is kept
+					// and the step not taken.
+					o, waits = cur, err
+					return nil
+				}
 				return err
 			}
 		}
@@ -339,6 +348,9 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 	})
 	if err != nil {
 		return o, nil, err
+	}
+	if waits != nil {
+		return o, nil, waits
 	}
 	if became {
 		if err := s.Invoices.Paid(ctx, tenant, amended); err != nil {
@@ -1335,18 +1347,21 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 			})
 		default:
 			// The floor (phase 7): an accept below it waits for the owner.
-			if err := s.dealGate(ctx, p, id.String(), step, links.StepIn{}); err != nil {
-				if _, ok := isOwnerAsked(err); ok {
-					return c.say(ctx, s, c.t("deal.owner_asked", "reference", ref))
-				}
-				return err
-			}
+			// Weighed in the step's own transaction (dealFloor).
+			floor := s.dealFloor(ctx, p, step, links.StepIn{})
 			_, _, err = s.sellerStep(ctx, t.ID, id.String(), step, links.StepIn{}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
+				if err := floor(tx, o); err != nil {
+					return err
+				}
 				if err := orderStepAllowed(p, step, o); err != nil {
 					return err
 				}
 				return waAudit(ctx, tx, c.ch.Name(), p, "trade_order."+step, o.Reference, map[string]any{"order_id": id})
 			}, personLeave(ctx, actorOf(p)))
+		}
+		if _, ok := isOwnerAsked(err); ok {
+			s.ownerAsked(ctx, p, err)
+			return c.say(ctx, s, c.t("deal.owner_asked", "reference", ref))
 		}
 		switch {
 		case errors.Is(err, errForbidden):
