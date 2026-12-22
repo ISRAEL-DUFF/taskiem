@@ -76,20 +76,25 @@ func (s *Server) operator(r *http.Request) string {
 type operatorKey struct{}
 
 // statusAdmin admits operators with a token; anything else is 401, and
-// failures are rate limited per address.
+// an address with ten wrong tries is refused (429) until it has waited.
 func (s *Server) statusAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Status == nil || len(s.Status.Tokens) == 0 {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
+		// An address that has used up its wrong tries is refused before
+		// any token is compared, so trying more learns nothing; one try
+		// comes back every six seconds.
 		lim := s.limiter("status-admin:"+limitIP(r), 6*time.Second, 10)
+		if lim.Tokens() < 1 {
+			w.Header().Set("Retry-After", "6")
+			writeErr(w, http.StatusTooManyRequests, "too many attempts")
+			return
+		}
 		name := s.operator(r)
 		if name == "" {
-			if !lim.Allow() {
-				writeErr(w, http.StatusTooManyRequests, "too many attempts")
-				return
-			}
+			lim.Allow()
 			writeErr(w, http.StatusUnauthorized, "an operator token is required")
 			return
 		}
