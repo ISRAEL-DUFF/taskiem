@@ -4,12 +4,16 @@
 // one (a field for each; sensitive ones masked and kept unless typed
 // again), and a thing's hidden values once shown with a passkey.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../kit/forms.dart' show TkSwitchRow;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
+import '../kit/tap_area.dart' show TapArea;
 import '../kit/mobile.dart';
 import '../kit/look.dart';
 import '../kit/sheet.dart';
@@ -158,6 +162,73 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
     if (v != null && mounted) setState(() => f.type = v);
   }
 
+  /// A field's row line: what it is, and its marks.
+  String _fieldLine(_FieldDraft f) => [
+    [for (final (k, w) in savedFieldTypes) if (k == f.type) w].firstOrNull ?? 'Words',
+    if (f.required) 'required',
+    if (f.type != 'file' && (f.sensitive || f.neverShare || f.type == 'bank_account')) 'sealed',
+    if (f.neverShare) 'never shared',
+  ].join(' · ');
+
+  /// One field on its own sheet: its label, what it is, its switches, and
+  /// Up; the kind's sheet draws again with it.
+  Future<void> _editField(_FieldDraft f) async {
+    await showTkSheet<void>(
+      context,
+      (sheet) => StatefulBuilder(
+        builder: (ctx, set) {
+          void both(VoidCallback fn) {
+            set(fn);
+            setState(() {});
+          }
+
+          final i = _fields.indexOf(f);
+          return TkFormSheet(
+            title: f.label.text.trim().isEmpty ? 'A field' : f.label.text.trim(),
+            action: 'Done',
+            onAction: () => Navigator.of(sheet).pop(),
+            children: [
+              TkKitField(label: 'Label', child: TkTextBox(controller: f.label, max: 60, hint: 'Plate number')),
+              TkKitField(
+                label: 'What it is',
+                field: false,
+                child: TkPickBox(
+                  label: 'What it is',
+                  shown: [for (final (k, w) in savedFieldTypes) if (k == f.type) w].firstOrNull ?? 'Words',
+                  onTap: () async {
+                    await _pickType(f);
+                    if (sheet.mounted) set(() {});
+                  },
+                ),
+              ),
+              if (f.type == 'choice') TkKitField(label: 'Its choices', hint: 'One on each line', child: TkTextBox(controller: f.options, lines: 3, max: 600, voice: false)),
+              TkSwitchRow(label: 'Required', on: f.required, onChanged: (v) => both(() => f.required = v)),
+              // A file is kept apart, never sealed; an account is always sensitive.
+              if (f.type != 'file')
+                TkSwitchRow(
+                  label: 'Sensitive',
+                  hint: f.type == 'bank_account' ? 'An account is always sealed' : 'Shown in full only with your passkey',
+                  on: f.sensitive || f.neverShare || f.type == 'bank_account',
+                  onChanged: f.neverShare || f.type == 'bank_account' ? null : (v) => both(() => f.sensitive = v),
+                ),
+              TkSwitchRow(label: 'Never share', hint: 'Kept out of anything you share', on: f.neverShare, onChanged: (v) => both(() => f.neverShare = v)),
+              if (i > 0)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TkTextButton(
+                    label: 'Move it up',
+                    semantics: 'Move ${f.label.text.trim().isEmpty ? 'field ${i + 1}' : f.label.text.trim()} up',
+                    onTap: () => both(() => _fields.insert(i - 1, _fields.removeAt(i))),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _save() async {
     final fields = [for (final f in _fields) f.field];
     final problem = savedKindProblem(_name.text, fields);
@@ -197,52 +268,57 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
         TkFormGroup(
           children: [TkKitField(label: 'Name of the kind', hint: 'Such as Car, Generator or Tenant', child: TkTextBox(controller: _name, max: 40))],
         ),
-        for (var i = 0; i < _fields.length; i++)
-          () {
-            final f = _fields[i];
-            return TkFormGroup(
-              key: ObjectKey(f),
-              title: 'Field ${i + 1}',
-              children: [
-                TkKitField(label: 'Label', hint: 'Such as Plate number', child: TkTextBox(controller: f.label, max: 60)),
-                TkKitField(
-                  label: 'What it is',
-                  field: false,
-                  child: TkPickBox(label: 'What it is', shown: [for (final (k, w) in savedFieldTypes) if (k == f.type) w].firstOrNull ?? 'Words', onTap: () => _pickType(f)),
-                ),
-                if (f.type == 'choice') TkKitField(label: 'Its choices', hint: 'One on each line', child: TkTextBox(controller: f.options, lines: 3, max: 600, voice: false)),
-                TkSwitchRow(label: 'Required', on: f.required, onChanged: (v) => setState(() => f.required = v)),
-                // A file is kept apart, never sealed; an account is always sensitive.
-                if (f.type != 'file')
-                  TkSwitchRow(
-                    label: 'Sensitive',
-                    hint: f.type == 'bank_account' ? 'An account is always sealed' : 'Sealed, shown in full only with your passkey',
-                    on: f.sensitive || f.neverShare || f.type == 'bank_account',
-                    onChanged: f.neverShare || f.type == 'bank_account' ? null : (v) => setState(() => f.sensitive = v),
+        // As drawn (21 December 2026): the fields as short rows, each
+        // changed on its own sheet; never every switch of every field at once.
+        TkSection(
+          title: 'Fields',
+          children: [
+            for (var i = 0; i < _fields.length; i++)
+              () {
+                final f = _fields[i];
+                final name = f.label.text.trim().isEmpty ? 'Field ${i + 1}' : f.label.text.trim();
+                return TkListRow(
+                  key: ObjectKey(f),
+                  title: name,
+                  sub: _fieldLine(f),
+                  icon: 'b-note',
+                  chevron: false,
+                  merge: false,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TkTextButton(label: 'Change', semantics: 'Change $name', onTap: () => unawaited(_editField(f))),
+                      if (_fields.length > 1)
+                        TapArea(
+                          child: Semantics(
+                            button: true,
+                            label: 'Remove $name',
+                            onTap: () => setState(() => _gone.add(_fields.removeAt(_fields.indexOf(f)))),
+                            excludeSemantics: true,
+                            child: TkPress(
+                              onTap: () => setState(() => _gone.add(_fields.removeAt(_fields.indexOf(f)))),
+                              child: SizedBox(width: 36, height: 44, child: Center(child: TkIcon('b-x', size: 18, color: look.icon))),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                TkSwitchRow(label: 'Never share', hint: 'Kept out of anything you share', on: f.neverShare, onChanged: (v) => setState(() => f.neverShare = v)),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    if (i > 0)
-                      TkSmallButton(
-                        label: 'Up',
-                        semantics: 'Move ${f.label.text.trim().isEmpty ? 'field ${i + 1}' : f.label.text.trim()} up',
-                        onPressed: () => setState(() => _fields.insert(i - 1, _fields.removeAt(i))),
-                      ),
-                    if (_fields.length > 1)
-                      TkSmallButton(
-                        label: 'Remove',
-                        danger: true,
-                        semantics: 'Remove ${f.label.text.trim().isEmpty ? 'field ${i + 1}' : f.label.text.trim()}',
-                        onPressed: () => setState(() => _gone.add(_fields.removeAt(i))),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          }(),
-        if (_fields.length < 30) TkSmallButton(label: 'Add a field', icon: 'b-plus', onPressed: () => setState(() => _fields.add(_FieldDraft(const SavedKindField(label: '', type: 'text'))))),
+                );
+              }(),
+            if (_fields.length < 30)
+              TkListRow(
+                title: 'Add a field',
+                icon: 'b-plus',
+                accent: true,
+                chevron: false,
+                onTap: () {
+                  final f = _FieldDraft(const SavedKindField(label: '', type: 'text'));
+                  setState(() => _fields.add(f));
+                  unawaited(_editField(f));
+                },
+              ),
+          ],
+        ),
         if (_goneLabels.isNotEmpty)
           TkCallout(
             leading: TkSquare('b-warn', color: look.orange),

@@ -446,7 +446,9 @@ void main() {
     await press(t, find.text('A bank account').last);
     await press(t, find.text('A photo or document'));
     expect(find.text('An account is always sealed'), findsNothing);
-    expect(find.text('Sensitive'), findsNWidgets(2), reason: 'the two text fields only');
+    expect(find.text('Sensitive'), findsNothing, reason: 'a file is never sealed');
+    await press(t, find.text('Done'));
+    expect(find.text('A photo or document'), findsOneWidget, reason: 'its row says what it is');
     await looks(t, 'saved-kind-change');
     await press(t, find.text('Save'));
     expect(puts, 2, reason: 'asked again with the passkey');

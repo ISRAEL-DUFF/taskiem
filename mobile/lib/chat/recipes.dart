@@ -58,8 +58,8 @@ List<String> recipeWords(TemplateTool t) => [
 /// What installing a recipe says: its command, the next free one when the
 /// one asked for was taken.
 String installedWords(TemplateInstantiatedTool r) {
-  final said = r.changed ? '/${r.asked} is taken, so it is called with /${r.command}.' : 'It is called with /${r.command}.';
-  return r.companion == null ? said : '$said Its schedule, ${r.companion!.name}, was saved as a draft too.';
+  // Calm (21 December 2026): no slash words or renamings in what it says.
+  return r.companion == null ? '' : 'Its schedule, ${r.companion!.name}, was saved as a draft too.';
 }
 
 /// A recipe's icon among the app's.
@@ -126,7 +126,7 @@ class _RecipesPageState extends State<RecipesPage> {
           TkCallout(
             leading: TkSquare('b-check', color: look.teal),
             title: '${d.title}: saved as a draft',
-            sub: installedWords(d.tool),
+            sub: installedWords(d.tool).isEmpty ? null : installedWords(d.tool),
             subLines: 4,
             color: look.teal,
           ),
@@ -147,7 +147,7 @@ class _RecipesPageState extends State<RecipesPage> {
                     title: t.title,
                     titleLines: 2,
                     // Short, so the line fits; the sheet says why (it only reads).
-                    sub: '/${tool.command} · ${tool.care == 'answers' ? 'Answers at once' : recipeWords(tool)[1]}',
+                    sub: tool.care == 'answers' ? 'Answers at once' : recipeWords(tool)[1],
                     icon: recipeIcon(tool),
                     square: tool.care == 'answers' ? look.teal : look.violet,
                     semanticsLabel: '${t.title}, /${tool.command}. ${recipeWords(tool).join('. ')}. Add it',
@@ -258,7 +258,7 @@ class _InstallSheetState extends State<_InstallSheet> {
             for (final p in _asked)
               TkKitField(
                 label: switch (p.type) {
-                  'command' => 'Its word, after /',
+                  'command' => 'The word to type in the chat',
                   'roles' => 'Who can use it',
                   _ => p.title,
                 },
