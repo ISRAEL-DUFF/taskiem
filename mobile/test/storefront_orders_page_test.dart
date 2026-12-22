@@ -218,7 +218,7 @@ void main() {
     await settle(t);
     expect(r.sent.single, 'POST /v1/money/order-payments/P1/undo {}');
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.bySemanticsLabel('Show customer’s details'));
+    await t.tap(find.bySemanticsLabel(RegExp('^Show customer’s details')));
     await settle(t);
     expect(find.text('Ngozi Eze'), findsOneWidget);
     expect(find.bySemanticsLabel('Call 08031234567'), findsOneWidget);
@@ -634,7 +634,7 @@ void main() {
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: _order(more: {'run_id': 'R1'}));
     expect(find.text('Workflow'), findsOneWidget);
     expect(find.text('Started'), findsOneWidget);
-    expect(find.text(decideWhere), findsOneWidget);
+    expect(find.text(decideWhere), findsNothing, reason: 'under the head\'s About, not at the page\'s foot');
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
     expect(find.text('Not started yet'), findsOneWidget);
   });

@@ -421,7 +421,7 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPayMany(c, api.auth()))));
     await settle(t);
-    expect(find.text('Read on this phone, not sent.'), findsOneWidget);
+    expect(find.text('Read on this phone, not sent'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Add people from a photo of a list')));
     await settle(t);
     await t.tap(find.text('Take a photo'));

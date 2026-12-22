@@ -37,7 +37,7 @@ import 'groups.dart' show pickOneOf;
 import 'pay_collect.dart' show PayList, collectedRow, toPayWords;
 import 'pay_confirm.dart' show confirmPaymentInApp, severalNeedPasskey;
 import 'pay_sheet.dart';
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
 import 'saved_fill.dart' show readSaved;
 import 'words.dart' show CardTone, naira;
 
@@ -790,13 +790,6 @@ class _PayManySheetState extends State<PayManySheet> {
             title: 'Your list is empty',
             sub: 'Add someone with Add to the list under a message.',
             color: look.teal,
-          )
-        else if (_rows.isEmpty && !_pasting)
-          TkCallout(
-            leading: TkSquare('b-people', color: look.teal),
-            title: 'Add the people to pay',
-            sub: 'Pick saved accounts, riders or staff, or paste a list or read one from a photo: one person a line.',
-            color: look.teal,
           ),
         if (widget.note != null)
           TkCallout(
@@ -813,29 +806,27 @@ class _PayManySheetState extends State<PayManySheet> {
             onPressed: _picking || _busy ? null : () => unawaited(_fromList()),
           ),
         if (!_collected) ...[
-          TkButtonRow([
-            TkSmallButton(label: 'Saved', icon: 'b-bank', semantics: 'Add saved accounts', onPressed: _picking || _busy ? null : () => unawaited(_pickSaved())),
-            TkSmallButton(
-              label: 'Riders',
-              icon: 'b-bike',
-              semantics: 'Add riders, with what each is due',
-              onPressed: _picking || _busy ? null : () => unawaited(_pickRiders()),
-            ),
-          ]),
-          // Four side by side do not fit a phone: two rows of two.
-          TkButtonRow([
-            TkSmallButton(
-              label: 'Staff',
-              icon: 'b-people',
-              semantics: 'Add staff, to the account linked to each',
-              onPressed: _picking || _busy ? null : () => unawaited(_pickStaff()),
-            ),
-            TkSmallButton(label: 'Paste', icon: 'b-note', semantics: 'Paste a list', onPressed: _busy ? null : () => setState(() => _pasting = !_pasting)),
-          ]),
-          PhotoReadButton(
-            label: 'From a photo of a list',
-            semantics: 'Add people from a photo of a list. Read on this phone, not sent',
-            onPressed: _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo()),
+          // As the app's lists (21 December 2026): where people come from as
+          // rows, not five big grey buttons.
+          TkSection(
+            title: _rows.isEmpty ? 'Add the people to pay' : 'Add more',
+            children: [
+              for (final (icon, title, sub, said, go) in <(String, String, String, String, VoidCallback?)>[
+                ('b-bank', 'Saved accounts', '', 'Add saved accounts', _picking || _busy ? null : () => unawaited(_pickSaved())),
+                ('b-bike', 'Riders', 'With what each is due', 'Add riders, with what each is due', _picking || _busy ? null : () => unawaited(_pickRiders())),
+                ('b-people', 'Staff', 'To the account linked to each', 'Add staff, to the account linked to each', _picking || _busy ? null : () => unawaited(_pickStaff())),
+                ('b-note', 'Paste a list', 'One person a line', 'Paste a list', _busy ? null : () => setState(() => _pasting = !_pasting)),
+                ('b-camera', 'From a photo of a list', 'Read on this phone, not sent', 'Add people from a photo of a list. Read on this phone, not sent', _busy || _reading || _aiBusy || readingPhoto ? null : () => unawaited(_photo())),
+              ])
+                Semantics(
+                  button: true,
+                  label: said,
+                  enabled: go != null,
+                  onTap: go,
+                  excludeSemantics: true,
+                  child: TkListRow(title: title, sub: sub, icon: icon, chevron: false, onTap: go),
+                ),
+            ],
           ),
           if (_unreadPhoto case final photo?)
             PhotoAICallout(

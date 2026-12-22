@@ -155,7 +155,12 @@ String timeLeft(String iso, DateTime now) {
   if (m <= 0) return 'now';
   if (m < 60) return 'in $m min';
   final h = m ~/ 60;
-  return h == 1 ? 'in 1 hour' : 'in $h hours';
+  if (h < 48) return h == 1 ? 'in 1 hour' : 'in $h hours';
+  // Further off: in days, then the date (never "in 639957 hours").
+  final d = h ~/ 24;
+  if (d < 14) return 'in $d days';
+  final l = t.toUtc().add(const Duration(hours: 1));
+  return 'on ${l.day} ${_months[l.month - 1]} ${l.year}';
 }
 
 /// orders.ts itemsSummary and orderWhat: the basket, or a booking's
@@ -739,6 +744,9 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       titleSize: 22,
       backLabel: widget.backLabel,
       onRefresh: _load,
+      // Where it is decided: under the head's About, not a paragraph at
+      // the page's foot (21 December 2026).
+      description: decideWhere,
       action: _holder == null && !_invoiceable ? null : TkHeadButton(icon: 'b-more', label: 'More about this order', onTap: _more),
       children: [
         if (_error != null) TkErrorBox(_error!),
@@ -842,7 +850,6 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
         ),
       ?_money(t),
       TkSection(inset: 56, children: details),
-      Text(decideWhere, style: tkHint(t)),
     ];
   }
 
@@ -1276,6 +1283,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
             alignment: Alignment.centerLeft,
             child: TkTextButton(
               label: 'Show customer’s details',
+              semantics: 'Show customer’s details. It is recorded in the audit log',
               onTap: _busy
                   ? null
                   : () => _run(() async {
@@ -1284,7 +1292,6 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                     }, ''),
             ),
           ),
-          Text('Showing them is recorded in the audit log.', style: tkText(size: 12.5, color: t.muted)),
         ],
         if (hidden && !_auth.can('pii.reveal'))
           Padding(
@@ -1324,7 +1331,8 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
               ),
               if (manage && !r.undone && r.p['undoable'] == true)
                 Padding(
-                  padding: const EdgeInsets.only(left: 42),
+                  // Under the row's words, lined up with them.
+                  padding: const EdgeInsets.only(left: 54),
                   child: TkTextButton(
                     label: 'Undo the match',
                     onTap: _busy

@@ -26,6 +26,7 @@ import '../kit/page.dart';
 import '../kit/sheet.dart';
 import '../screens/sign_in.dart' show CodeBoxes;
 import '../theme/look.dart';
+import 'pay_diary.dart' show bankNameCase;
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickAction, pickOneOf;
@@ -160,7 +161,7 @@ class _AccountFieldsState extends State<_AccountFields> {
       if (c != null) ...[
         const SizedBox(height: 10),
         c.checked
-            ? TkCallout(leading: TkSquare('b-check', color: look.lime), title: c.accountName ?? '', sub: 'The bank’s name for this account', color: look.lime)
+            ? TkCallout(leading: TkSquare('b-check', color: look.lime), title: bankNameCase(c.accountName ?? ''), sub: 'The bank’s name for this account', color: look.lime)
             : TkCallout(leading: TkSquare('b-query', color: look.teal), title: 'Checked when you save', sub: c.words, subLines: 3, color: look.teal),
       ],
       if (_problem != null) ...[const SizedBox(height: 10), TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red)],

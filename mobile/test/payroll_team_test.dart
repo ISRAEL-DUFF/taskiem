@@ -188,7 +188,7 @@ void main() {
     await t.ensureVisible(find.text('Check the account'));
     await t.tap(find.text('Check the account'));
     await settle(t);
-    expect(find.text('MUSA I. ALI'), findsOneWidget);
+    expect(find.text('Musa I. Ali'), findsOneWidget);
     await snap(t, 'payroll-add-sheet');
     await t.tap(find.text('Add to payroll').last);
     await settle(t);
@@ -282,7 +282,7 @@ void main() {
     await t.ensureVisible(find.text('Check the account'));
     await t.tap(find.text('Check the account'));
     await settle(t);
-    expect(find.text('MUSA I. ALI'), findsOneWidget);
+    expect(find.text('Musa I. Ali'), findsOneWidget);
     await looks(t, 'payroll-add-sheet');
     await t.tap(find.text('Add to payroll').last);
     await settle(t);
