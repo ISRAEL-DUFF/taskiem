@@ -876,21 +876,45 @@ func changeFloor(ctx context.Context, tx pgx.Tx, wf uuid.UUID, env string, v int
 	return floor, err
 }
 
-// versionAuthors are the people behind the versions of wf above floor, up
-// to and including v (changeFloor), for four-eyes: whoever wrote each and
-// the members behind its Git commits, and the same for each version of
-// the business's own workflows that its template steps keep
-// (workflow_template_pins), at any depth. What a version runs as a step
-// is part of what it does, so whoever wrote that step's workflow is no
-// second person for it. An author is the person behind any API key.
+// changeSpans is, in SQL, every version a deploy of wf's versions above
+// floor ($2), up to and including v ($3), brings to an environment:
+// those versions of wf ($1) itself, and for each of the business's own
+// workflows one of them runs as a step (workflow_template_pins, which
+// name every such workflow at any depth), every version of that workflow
+// above the one wf's floor version kept, up to and including the one
+// kept now. With no floor, or where the floor version kept none of it,
+// that is every version of it up to the one kept now. The version kept
+// now always counts, though the floor kept the same.
+//
+// A later small edit by someone else does not make an earlier change
+// theirs, in the workflow or in one it runs as a step: prod has neither
+// until this deploy.
+const changeSpans = `WITH kept AS (
+	  SELECT DISTINCT CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AS workflow_id, p.source_version AS upto
+	    FROM workflow_template_pins p
+	   WHERE p.workflow_id = $1 AND p.version > $2 AND p.version <= $3 AND p.source_version IS NOT NULL
+	     AND p.template_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+	), spans AS (
+	  SELECT $1::uuid AS workflow_id, $2::int AS above, $3::int AS upto
+	  UNION ALL
+	  SELECT k.workflow_id, LEAST(COALESCE((SELECT b.source_version FROM workflow_template_pins b
+	            WHERE b.workflow_id = $1 AND b.version = $2 AND b.template_id = k.workflow_id::text), 0), k.upto - 1), k.upto
+	    FROM kept k
+	), parts AS (
+	  SELECT c.workflow_id, c.version, c.created_by, c.makers, c.maker_unknown
+	    FROM spans s JOIN workflow_versions c ON c.workflow_id = s.workflow_id AND c.version > s.above AND c.version <= s.upto
+	) `
+
+// versionAuthors are the people behind the versions a deploy of wf's
+// versions above floor, up to and including v, brings (changeSpans), for
+// four-eyes: whoever wrote each and the members behind its Git commits,
+// in wf itself and in each of the business's own workflows it runs as a
+// step. What a version runs as a step is part of what it does, so
+// whoever wrote any of that step's workflow since the environment last
+// took it is no second person. An author is the person behind any API
+// key.
 func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, floor, v int) ([]string, error) {
-	rows, err := tx.Query(ctx, `WITH parts AS (
-		  SELECT v.created_by, v.makers FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version > $2 AND v.version <= $3
-		  UNION ALL
-		  SELECT c.created_by, c.makers FROM workflow_template_pins p
-		    JOIN workflow_versions c ON c.workflow_id = CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AND c.version = p.source_version
-		   WHERE p.workflow_id = $1 AND p.version > $2 AND p.version <= $3)
-		SELECT taskiem_actor_human(created_by)::text FROM parts WHERE taskiem_actor_human(created_by) IS NOT NULL
+	rows, err := tx.Query(ctx, changeSpans+`SELECT taskiem_actor_human(created_by)::text FROM parts WHERE taskiem_actor_human(created_by) IS NOT NULL
 		UNION
 		SELECT m::text FROM parts, unnest(makers) AS m`, wf, floor, v)
 	if err != nil {
@@ -900,21 +924,22 @@ func versionAuthors(ctx context.Context, tx pgx.Tx, wf uuid.UUID, floor, v int) 
 }
 
 // versionMakerUnknown reports whether Taskiem cannot tell everyone who
-// made the versions of wf above floor, up to and including v: one of
-// them, or a version of the business's workflows it keeps as a step,
-// came from Git with a maker who is no member (maker_unknown), or keeps
-// one of the business's workflows as a copy with no version (a pin
-// written before pins named versions), whose authors are not recorded.
-// Naming no author is not having none: one person alone is then no
-// second person (promote). A publish request already takes two different
-// people, whoever asked and whoever approves.
+// made the versions a deploy of wf's versions above floor, up to and
+// including v, brings (changeSpans): one of them came from Git with a
+// maker who is no member (maker_unknown); or a version of wf keeps one of
+// the business's workflows as a copy with no version (a pin written
+// before pins named versions), or as a version that is gone, whose
+// authors are not recorded. Naming no author is not having none: one
+// person alone is then no second person (promote). A publish request
+// already takes two different people, whoever asked and whoever
+// approves.
 func versionMakerUnknown(ctx context.Context, tx pgx.Tx, wf uuid.UUID, floor, v int) (bool, error) {
 	var unknown bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflow_versions v WHERE v.workflow_id = $1 AND v.version > $2 AND v.version <= $3 AND v.maker_unknown)
+	err := tx.QueryRow(ctx, changeSpans+`SELECT EXISTS (SELECT 1 FROM parts WHERE maker_unknown)
+		OR EXISTS (SELECT 1 FROM kept k WHERE NOT EXISTS (SELECT 1 FROM workflow_versions c WHERE c.workflow_id = k.workflow_id AND c.version = k.upto))
 		OR EXISTS (SELECT 1 FROM workflow_template_pins p
-		    LEFT JOIN workflow_versions c ON c.workflow_id = CASE WHEN p.source_version IS NOT NULL THEN p.template_id::uuid END AND c.version = p.source_version
-		   WHERE p.workflow_id = $1 AND p.version > $2 AND p.version <= $3 AND p.template_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-		     AND (p.source_version IS NULL OR COALESCE(c.maker_unknown, true)))`, wf, floor, v).Scan(&unknown)
+		   WHERE p.workflow_id = $1 AND p.version > $2 AND p.version <= $3 AND p.source_version IS NULL
+		     AND p.template_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')`, wf, floor, v).Scan(&unknown)
 	return unknown, err
 }
 

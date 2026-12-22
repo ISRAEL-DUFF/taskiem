@@ -51,3 +51,11 @@ Four-eyes publishing asks for a second person: not the version's author. A calli
 
 1. **Authors.** For publish approval and for promotion, the authors of a version are whoever wrote it, the members behind its Git commits, and the same for each version of the business's workflows it pins, at any depth (`workflow_template_pins.source_version`).
 2. **Saving still takes the newest.** The next version saved pins the workflow's published version, as point 3 says and the update offer shows. Keeping the earlier pin unless the author asks for the newer one was considered. It needs a new field on every save, in the editor, the SDK and Git, and it leaves a business running old steps without knowing. Counting the authors closes the gap without changing what a save does.
+
+## Amendment, 2026-12-22: every version of a pinned workflow since the one pinned before
+
+The amendment above counted the authors of the one version a pin keeps. A promotion counts every version of the calling workflow since the one the environment runs, so that a later small edit by someone else does not make an earlier change theirs. The same edit, made to a workflow run as a step, did: Xavier writes its next version, a colleague saves it again with a word more and publishes that, and the calling workflow's next version pins the colleague's. Xavier was then a second person for his own change.
+
+1. **Every version since.** For each of the business's workflows a deploy's versions pin, the authors (and the makers Taskiem cannot tell) are those of every version of it above the one pinned by the calling version the environment has now, up to and including the one pinned now. Where the environment has no version of the calling workflow, or that version pinned none of it, that is every version up to the one pinned now. The version pinned now always counts.
+2. **At any depth.** A calling version's pins already name every workflow it runs, at any depth, so the same rule covers a workflow that runs a workflow.
+3. **Publish approval and promotion alike** (`changeSpans`, `api/governance.go`).
