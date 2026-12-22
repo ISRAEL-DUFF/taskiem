@@ -25,9 +25,12 @@ import (
 var (
 	airtimeWords = regexp.MustCompile(`(?i)\b(airtime|recharge|credit|data|top\s*-?\s*up)\b`)
 	airtimeTo    = regexp.MustCompile(`(?i)\b(?:to|for|on)\s+(@[a-z0-9][a-z0-9_-]{0,31}|\+?\d[\d\s-]{9,15}\d)`)
-	airtimeLast  = regexp.MustCompile(`\s(\+?\d[\d\s-]{9,15}\d)\s*[.!]?\s*$`)
-	airtimeData  = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*(gb|mb)\b`)
-	airtimeNet   = regexp.MustCompile(`(?i)\b(mtn|airtel|glo|9mobile|etisalat)\b`)
+	// A phone number said last: a Nigerian number's shape (0 or +234, then
+	// ten digits, spaced or not), so a figure said before it is never taken
+	// into it ("recharge airtime 500 08031234567").
+	airtimeLast = regexp.MustCompile(`(?:^|\s)((?:\+?234[\s-]?|0)[789][01](?:[\s-]?\d){8})\s*[.!]?\s*$`)
+	airtimeData = regexp.MustCompile(`(?i)\b(\d+(?:\.\d+)?)\s*(gb|mb)\b`)
+	airtimeNet  = regexp.MustCompile(`(?i)\b(mtn|airtel|glo|9mobile|etisalat)\b`)
 )
 
 // airtimeAsk is what the words ask to buy.
