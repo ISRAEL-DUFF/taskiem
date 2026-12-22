@@ -8,6 +8,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/runtime"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 // The model reads for a business's customers within bounds counted in
@@ -101,7 +102,8 @@ func TestCustomerAIBounds(t *testing.T) {
 	if err := e.DB.Admin.QueryRow(ctx, `SELECT reads FROM customer_ai_reads WHERE conversation_id = $1`, c).Scan(&reads); err != nil || reads != 3 {
 		t.Errorf("reads counted against the conversation: %d %v", reads, err)
 	}
-	// No ceiling for the day: the month's budget still holds.
+	// The day's ceiling at the platform default, well above what was
+	// spent: the month's budget still holds.
 	if _, held := reserve(c, 6000, 0, 600); held != runtime.CustomerAIHeldMonth {
 		t.Errorf("the month's budget spent: held by %q", held)
 	}
@@ -109,5 +111,85 @@ func TestCustomerAIBounds(t *testing.T) {
 		t.Errorf("under the month's budget: held by %q", held)
 	} else {
 		release()
+	}
+}
+
+// A daily ceiling of 0 is the platform default, never no ceiling: once
+// customers have spent the default, the model reads no more for them,
+// and a business whose limit was set to 0 has the default.
+func TestCustomerAICeilingOfZeroIsTheDefault(t *testing.T) {
+	e := rt.New(t)
+	conv := uuid.Must(uuid.NewV7())
+	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO customer_conversations (id, tenant_id, phone_number_id, subject_id, who) VALUES ($1, $2, 'pn1', 'a', '{}')`, conv, e.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO ai_interactions (id, tenant_id, round, kind, actor, provider, model, system_digest, messages, outcome, total_tokens)
+		VALUES ($1, $2, 1, 'order_read', 'system:orders', 'fake', 'fake', 'd', '[]', 'valid', $3)`, uuid.Must(uuid.NewV7()), e.Tenant, runtime.DefaultCustomerAIDailyTokens); err != nil {
+		t.Fatal(err)
+	}
+	if _, held, err := runtime.ReserveCustomerAI(ctx, e.DB.App, nil, e.Tenant, conv, "order_read", 0, 0, 10, time.Minute); err != nil || held != runtime.CustomerAIHeldDay {
+		t.Errorf("with the default spent and a ceiling of 0: held by %q (%v)", held, err)
+	}
+	if err := e.Store.SetLimits(ctx, e.Tenant, map[string]any{"customer_ai_daily_tokens": int64(0)}, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	e.Store.ForgetLimits(e.Tenant)
+	lim, err := e.Store.LimitsFor(ctx, e.Tenant)
+	if err != nil || lim.CustomerAIDailyTokens != runtime.DefaultCustomerAIDailyTokens {
+		t.Errorf("a limit set to 0 reads as %d, want the default %d (%v)", lim.CustomerAIDailyTokens, runtime.DefaultCustomerAIDailyTokens, err)
+	}
+}
+
+// Which starts come from the public: someone who is not one of the
+// business's people and proved nothing.
+func TestPublicStart(t *testing.T) {
+	webhook := func(auth string) wd.Trigger {
+		return wd.Trigger{Type: "webhook", Config: map[string]any{"path": "/in", "auth": auth}}
+	}
+	for _, c := range []struct {
+		by      string
+		trigger wd.Trigger
+		want    bool
+	}{
+		{"whatsapp_public:+2348031110000", wd.Trigger{Type: "manual"}, true},
+		{"customer:0193b7a0-0000-7000-8000-000000000001", wd.Trigger{Type: "manual"}, true},
+		{"form:FRM-1", wd.Trigger{Type: "form"}, true},
+		{"storefront:ORD-1", wd.Trigger{Type: "storefront"}, true},
+		{"webhook:/in", webhook("none"), true},
+		{"webhook:/in", webhook("hmac"), false},
+		{"webhook:/in", webhook("bearer"), false},
+		{"webhook:/in", webhook(""), false},
+		{"0193b7a0-0000-7000-8000-000000000002", wd.Trigger{Type: "form"}, false}, // a member's form, or a member's own start
+		{"schedule", wd.Trigger{Type: "schedule"}, false},
+		{"connector:paystack", wd.Trigger{Type: "event"}, false},
+		{"customer", wd.Trigger{Type: "manual"}, false},
+		{"", wd.Trigger{Type: "manual"}, false},
+	} {
+		if got := runtime.PublicStart(c.by, c.trigger); got != c.want {
+			t.Errorf("a %s start by %q: from the public %v, want %v", c.trigger.Type, c.by, got, c.want)
+		}
+	}
+}
+
+// A run a subflow step starts is from the public when its parent is: what
+// a stranger's start runs in turn is held to the same ceiling.
+func TestSubflowChildTakesItsParentsStart(t *testing.T) {
+	e := rt.New(t)
+	child := e.Publish(t, doubleIt)
+	parent := e.Publish(t, wfDoc(`{"id":"sub","type":"subflow","config":{"workflow":"`+child.String()+`"},"input":{"amount_kobo":"=trigger.amount"}}`, ""))
+	for by, want := range map[string]bool{"storefront:ORD-1": true, "schedule": false} {
+		st, err := e.Store.Start(ctx, runtime.StartRequest{TenantID: e.Tenant, WorkflowID: parent, Version: 1, Environment: "prod",
+			Trigger: map[string]any{"amount": 21}, StartedBy: by})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Drain(t)
+		var mine, childs bool
+		if err := e.DB.Admin.QueryRow(ctx, `SELECT p.from_public, c.from_public FROM runs p JOIN runs c ON c.parent_run_id = p.id WHERE p.id = $1`, st.Ref.ID).Scan(&mine, &childs); err != nil {
+			t.Fatal(err)
+		}
+		if mine != want || childs != want {
+			t.Errorf("started by %q: the run is from the public %v, its child %v, want %v", by, mine, childs, want)
+		}
 	}
 }

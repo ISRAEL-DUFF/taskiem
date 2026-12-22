@@ -36,3 +36,13 @@ Calls made on a customer's word are now bounded apart ([AI](../ai.md#what-custom
 - the counts are in the database, not in a server's memory.
 
 Past a bound the message is read without the model, and nothing else changes. The business's own people's AI is held to the month's budget alone, as before. The numbers are first values, for the founder to confirm.
+
+## Amendment, 2026-12-22: runs that people outside the business start
+
+The bounds above covered one kind of call made on a stranger's word, a customer's message read for an order. An AI step is another when the run was started by someone who is not one of the business's people and proved nothing: a customers' tool, a public form, a storefront action, a webhook that asks for no proof. Those steps drew on the month alone.
+
+1. **A run records how it was started** (`runs.from_public`, migration 01671), worked out where every run starts from who started it and the workflow's trigger. A subflow step's child and a fork take their parent's.
+2. **Its AI steps draw on the customers' day** as well as the month (`runtime.ReservePublicRunAI`). Past the ceiling the step fails with a plain message, which `on_error` can catch. A members' form, a signed webhook, a schedule, a member and an API key are unchanged.
+3. **Zero is the default.** Migration 01640 said a ceiling of 0 or unset is the platform default; the server read 0 as no limit. The server now reads it as the default, so no value takes the ceiling away.
+
+Inbound email and USSD also start runs on a stranger's word. They are left as they were, for the founder to decide: reading an inbound email with an AI step is what many such workflows are for, and the day's default would hold them to a few calls.

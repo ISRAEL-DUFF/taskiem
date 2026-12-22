@@ -110,9 +110,12 @@ type Limits struct {
 	VoiceMinutesMonthly int `json:"voice_minutes_monthly"`
 
 	// CustomerAIDailyTokens: the tokens the model may spend reading a
-	// business's customers' messages per UTC day (customerai.go). Reached,
-	// customers' messages are read without the model until the next day;
-	// the business's own people's AI is not touched. 0: no limit.
+	// business's customers' messages, and in the runs people outside the
+	// business start, per UTC day (customerai.go). Reached, customers'
+	// messages are read without the model until the next day and such
+	// runs' ai steps fail; the business's own people's AI is not touched.
+	// 0 is the platform default, never no limit: nothing takes this
+	// ceiling away (effective).
 	CustomerAIDailyTokens int64 `json:"customer_ai_daily_tokens"`
 
 	// The plan (when billing is on) and its subscription status: a
@@ -221,7 +224,7 @@ var LimitKeys = []struct{ Key, Help string }{
 	{"max_saved_objects", "saved things a business keeps (accounts, people, places, texts, files); more are refused (0: no limit)"},
 	{"max_pages", "pages a business makes, drafts counted; more are refused (0: no limit)"},
 	{"voice_minutes_monthly", "minutes of voice commands per UTC month; beyond it recordings are kept to sort by hand (0: no limit)"},
-	{"customer_ai_daily_tokens", "tokens the model may spend reading customers' messages per UTC day; beyond it they are read without the model (0: no limit)"},
+	{"customer_ai_daily_tokens", "tokens the model may spend per UTC day on customers' messages and on runs people outside the business start; beyond it messages are read without the model and those runs' AI steps fail (0: the platform default)"},
 }
 
 // DefaultEmbedSites is the platform's default number of websites that
@@ -456,6 +459,14 @@ func overrides(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]any
 // defaults, or for a sub-tenant its partner's effective limits, which its
 // own can only lower (spec 13.1).
 func (s *Store) effective(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, over map[string]any) (Limits, error) {
+	l, err := s.effectiveOf(ctx, tx, tenant, over)
+	// The customers' daily ceiling is never off: 0, from a plan, an
+	// override or the deployment's defaults, is the platform default.
+	l.CustomerAIDailyTokens = customerAIDaily(l.CustomerAIDailyTokens)
+	return l, err
+}
+
+func (s *Store) effectiveOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, over map[string]any) (Limits, error) {
 	plan, err := s.planOf(ctx, tx, tenant)
 	if err != nil {
 		return Limits{}, err
