@@ -290,10 +290,10 @@ func (c *Came) took(o outcome, rider string) {
 	c.SentOut++
 	delivered, refused := false, o.closed && last == rider
 	for _, a := range mine {
-		switch {
-		case a.Status == "delivered":
+		switch a.Status {
+		case "delivered":
 			delivered = true
-		case a.Status == "failed":
+		case "failed":
 			c.Failed++
 			if a.Reason == "refused" {
 				refused = true
