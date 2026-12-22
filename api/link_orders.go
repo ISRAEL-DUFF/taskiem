@@ -411,6 +411,63 @@ func (s *Server) lowerLinkedStockLater(ctx context.Context, seller, id uuid.UUID
 	})
 }
 
+// shopStockTries is how often the worker tries to take an accepted shop
+// order's stock before it stops holding that stock for it.
+const shopStockTries = 6
+
+// alertShopStock is the alert when an accepted order's stock could not
+// be lowered.
+const alertShopStock = "stock.order_not_taken"
+
+// lowerShopStockLater is the worker's: the stock of an accepted order
+// from the business's own shop, chat or app that its accept did not
+// lower. Until it is taken the order holds its stock against linked
+// orders accepted with no person (links' check of what is left). A
+// failure is tried again; after the last try the order is marked taken,
+// with a note, and the business alerted to count the items, so an order
+// whose stock cannot be lowered does not hold it for ever.
+func (s *Server) lowerShopStockLater(ctx context.Context, tenant, id uuid.UUID) error {
+	if s.Orders == nil {
+		return errors.New("storefront orders are not configured")
+	}
+	var reference, status string
+	var taken bool
+	var tries int
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT o.reference, o.status, o.stock_taken_at IS NOT NULL,
+			COALESCE((SELECT d.tries FROM link_orders_due d WHERE d.tenant_id = o.tenant_id AND d.kind = 'shop_stock' AND d.object_id = o.id), 0)
+			FROM storefront_orders o WHERE o.tenant_id = $1 AND o.id = $2`, tenant, id).Scan(&reference, &status, &taken, &tries)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && (taken || status != "accepted" && status != "paid") {
+			reference = ""
+			return links.Undue(ctx, tx, tenant, "shop_stock", id)
+		}
+		return err
+	})
+	if err != nil || reference == "" {
+		return err
+	}
+	_, lowerErr := s.Orders.LowerStock(ctx, tenant, reference)
+	if lowerErr != nil && tries < shopStockTries {
+		return lowerErr
+	}
+	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if lowerErr != nil {
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET stock_taken_at = COALESCE(stock_taken_at, now()),
+				note = 'Its stock could not be lowered: count the items.', updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, id); err != nil {
+				return err
+			}
+			if _, err := alerts.Notify(ctx, tx, tenant, alerts.Alert{Kind: alertShopStock, Dedup: id.String(),
+				Title: "Stock not lowered for order " + reference,
+				Body:  "Order " + reference + " was accepted, and its stock could not be lowered after several tries. Count its items and correct your stock.",
+				Link:  "/storefront/orders"}); err != nil {
+				return err
+			}
+			s.Logger.Error("stock: an accepted order's stock could not be lowered", "tenant", tenant, "order", id, "err", lowerErr)
+		}
+		return links.Undue(ctx, tx, tenant, "shop_stock", id)
+	})
+}
+
 // mirrorLinkedOrder mirrors a seller's order to its buyer's purchase order
 // now (the worker would, in a few seconds), tells the buyer, and answers
 // the order as it now is.
@@ -896,6 +953,8 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 			err = s.startLinkRun(ctx, d.Tenant, d.ID)
 		case "stock":
 			err = s.lowerLinkedStockLater(ctx, d.Tenant, d.ID)
+		case "shop_stock":
+			err = s.lowerShopStockLater(ctx, d.Tenant, d.ID)
 		case "adjust":
 			err = s.adjustShort(ctx, d.Tenant, d.ID)
 		}

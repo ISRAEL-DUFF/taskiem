@@ -71,7 +71,11 @@ func (o *Orders) lowerStock(ctx context.Context, tenant uuid.UUID, ord Order) ([
 		ord.Basket = mine
 	}
 	if o.Moves == nil || (ord.Kind != "order" && ord.Kind != "trade" && ord.Kind != "chat" && ord.Kind != "app") || len(ord.Basket) == 0 {
-		return short, nil
+		// Nothing of it is counted: it holds no stock either.
+		return short, db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE storefront_orders SET stock_taken_at = COALESCE(stock_taken_at, now()) WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID)
+			return err
+		})
 	}
 	more, err := o.Moves.OrderLines(ctx, tenant, ord.ID, ord.Reference, ord.Basket)
 	if err != nil {

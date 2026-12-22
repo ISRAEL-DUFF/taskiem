@@ -51,7 +51,11 @@ func (s *Stock) OrderLines(ctx context.Context, tenant, order uuid.UUID, referen
 				short = append(short, r.name)
 			}
 		}
-		return nil
+		// The order's stock is taken, with the movements that took it: from
+		// here it is in the count, and no longer held beside it
+		// (storefront_orders.stock_taken_at; links' check of what is left).
+		_, err := tx.Exec(ctx, `UPDATE storefront_orders SET stock_taken_at = COALESCE(stock_taken_at, now()) WHERE tenant_id = $1 AND id = $2`, tenant, order)
+		return err
 	})
 	if err != nil {
 		return nil, err
