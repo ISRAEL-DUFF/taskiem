@@ -39,10 +39,10 @@ func withLinkedOrders(w *world) {
 	}
 	w.srv.Orders.TradeNotify = w.srv.TradeNotify
 	// The catalogue's table as it is now, read when an order is accepted
-	// with no person.
-	w.srv.Orders.Live = &storefront.XenibaseCatalogue{Pool: w.env.DB.App, Registry: w.env.Registry, Vault: w.env.Vault,
-		Guard: w.env.Egress}
-	w.srv.Orders.TradeGate, w.srv.Orders.TradePrepare = links.TradeGate, links.TradePrepare(w.srv.Orders)
+	// with no person. The storefront's own price check before a run stays
+	// off in this world (Orders.Live), as it was.
+	w.srv.CatalogueNow = &storefront.XenibaseCatalogue{Pool: w.env.DB.App, Registry: w.env.Registry, Vault: w.env.Vault, Guard: w.env.Egress}
+	w.srv.Orders.TradeGate, w.srv.Orders.TradePrepare = links.TradeGate, links.TradePrepare(w.env.DB.App, w.srv.TableNow)
 	w.srv.Invoices.DueFor, w.srv.Invoices.Reminded = w.srv.InvoiceDueFor, w.srv.InvoiceReminded
 }
 

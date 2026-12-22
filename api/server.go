@@ -208,6 +208,11 @@ type Server struct {
 	Moderator storefront.Moderator
 	// Orders are the storefront's orders (S3); nil: none are shown.
 	Orders *storefront.Orders
+	// CatalogueNow reads a business's catalogue table as it is now, for
+	// the prices a linked order is accepted at with no person
+	// (links.ReadTablePrices). Nil: the storefront orders' own reader
+	// (Orders.Live).
+	CatalogueNow storefront.Live
 	// Invoices are the business's invoices to its customers (decision
 	// 0045); nil: their routes answer that they are not available.
 	Invoices *invoicing.Invoices

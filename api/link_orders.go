@@ -468,11 +468,18 @@ func personLeave(ctx context.Context, by links.Actor) func(tx pgx.Tx, o links.Or
 // (links.ReadTablePrices): nil where this deployment cannot read it, and
 // such an order waits.
 func (s *Server) tableNow() storefront.Live {
+	if s.CatalogueNow != nil {
+		return s.CatalogueNow
+	}
 	if s.Orders == nil {
 		return nil
 	}
 	return s.Orders.Live
 }
+
+// TableNow is tableNow, for what is wired beside the server
+// (links.TradePrepare).
+func (s *Server) TableNow() storefront.Live { return s.tableNow() }
 
 // unattendedLeave is the leave to accept an order with no person at the
 // seller (links.UnattendedTx), for sellerStep.

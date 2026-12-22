@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -381,13 +382,21 @@ func TradeGate(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, decision
 // of an order the catalogue priced, the seller's catalogue table as it
 // is now. Anything else needs nothing. What it answers is given to
 // TradeGate.
-func TradePrepare(orders *storefront.Orders) func(ctx context.Context, tenant uuid.UUID, reference, decision, actor string) any {
+//
+// pool reads the order; live is asked for the reader of the seller's
+// table at each decision (nil, or answering nil: nothing is read, and
+// such an accept waits).
+func TradePrepare(pool *pgxpool.Pool, live func() storefront.Live) func(ctx context.Context, tenant uuid.UUID, reference, decision, actor string) any {
 	return func(ctx context.Context, tenant uuid.UUID, reference, decision, actor string) any {
-		if orders == nil || orders.Live == nil || decision != DecideAccept || !strings.HasPrefix(actor, "workflow:") {
+		if pool == nil || live == nil || decision != DecideAccept || !strings.HasPrefix(actor, "workflow:") {
+			return nil
+		}
+		reader := live()
+		if reader == nil {
 			return nil
 		}
 		var ids []string
-		err := db.InTenantTx(ctx, orders.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		err := db.InTenantTx(ctx, pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 			var raw []byte
 			err := tx.QueryRow(ctx, `SELECT o.lines FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
 				WHERE s.tenant_id = $1 AND s.reference = $2 AND s.kind = 'trade' AND s.status = 'received'`, tenant, reference).Scan(&raw)
@@ -407,7 +416,7 @@ func TradePrepare(orders *storefront.Orders) func(ctx context.Context, tenant uu
 		if err != nil || len(ids) == 0 {
 			return nil // nothing read: the gate says what it needs
 		}
-		return ReadTablePrices(ctx, orders.Live, tenant, ids)
+		return ReadTablePrices(ctx, reader, tenant, ids)
 	}
 }
 
