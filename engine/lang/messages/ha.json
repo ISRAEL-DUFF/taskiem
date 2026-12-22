@@ -7758,6 +7758,10 @@
       "text": "An karɓi {reference}. An sanar da su.",
       "reviewed": false
     },
+    "order.link.done_accept_changed": {
+      "text": "{reference} ba ta kan farashin da suka bayar ba, don haka an mayar musu da ita a farashinka don su karɓa. An sanar da su.",
+      "reviewed": false
+    },
     "order.link.done_decline": {
       "text": "An ƙi {reference}. An sanar da su.",
       "reviewed": false

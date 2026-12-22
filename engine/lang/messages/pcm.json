@@ -7992,6 +7992,10 @@
       "text": "You don accept {reference}. We don tell dem.",
       "reviewed": false
     },
+    "order.link.done_accept_changed": {
+      "text": "{reference} no dey for the prices wey dem put, so we send am back with your own prices make dem accept. We don tell dem.",
+      "reviewed": false
+    },
     "order.link.done_decline": {
       "text": "You don decline {reference}. We don tell dem.",
       "reviewed": false

@@ -1349,7 +1349,8 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 			// The floor (phase 7): an accept below it waits for the owner.
 			// Weighed in the step's own transaction (dealFloor).
 			floor := s.dealFloor(ctx, p, step, links.StepIn{})
-			_, _, err = s.sellerStep(ctx, t.ID, id.String(), step, links.StepIn{}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
+			var now links.Order
+			now, _, err = s.sellerStep(ctx, t.ID, id.String(), step, links.StepIn{}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
 				if err := floor(tx, o); err != nil {
 					return err
 				}
@@ -1358,6 +1359,11 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 				}
 				return waAudit(ctx, tx, c.ch.Name(), p, "trade_order."+step, o.Reference, map[string]any{"order_id": id})
 			}, personLeave(ctx, actorOf(p)))
+			if err == nil && step == links.StepAccept && now.Status == links.OrderChanged {
+				// At prices the buyer did not propose, the accept went to
+				// the buyer as the seller's change (links.AcceptTx).
+				return c.say(ctx, s, c.t("order.link.done_accept_changed", "reference", ref))
+			}
 		}
 		if _, ok := isOwnerAsked(err); ok {
 			s.ownerAsked(ctx, p, err)

@@ -7759,6 +7759,10 @@
       "text": "A ti gba {reference}. A ti sọ fun wọn.",
       "reviewed": false
     },
+    "order.link.done_accept_changed": {
+      "text": "{reference} kò sí ní iye owó tí wọ́n dábàá, nítorí náà a dá a padà ní iye owó yín kí wọ́n gbà á. A ti sọ fun wọn.",
+      "reviewed": false
+    },
     "order.link.done_decline": {
       "text": "A ti kọ {reference}. A ti sọ fun wọn.",
       "reviewed": false

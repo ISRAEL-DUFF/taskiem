@@ -9204,6 +9204,11 @@
       "reviewed": true,
       "context": "A linked business's order accepted from chat"
     },
+    "order.link.done_accept_changed": {
+      "text": "{reference} is not at the prices they proposed, so it is sent back at yours for them to accept. They are told.",
+      "reviewed": true,
+      "context": "The seller pressed Accept on a linked order whose prices are not the ones the buyer proposed: it went to the buyer as the seller's change instead"
+    },
     "order.link.done_decline": {
       "text": "Declined {reference}. They are told.",
       "reviewed": true,

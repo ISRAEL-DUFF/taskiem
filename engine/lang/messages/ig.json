@@ -7757,6 +7757,10 @@
       "text": "A nabatala {reference}. A gwala ha.",
       "reviewed": false
     },
+    "order.link.done_accept_changed": {
+      "text": "{reference} anọghị n'ọnụahịa ha tụrụ aro, ya mere e zighachiri ya n'ọnụahịa gị ka ha nabata. A gwala ha.",
+      "reviewed": false
+    },
     "order.link.done_decline": {
       "text": "A jụla {reference}. A gwala ha.",
       "reviewed": false
