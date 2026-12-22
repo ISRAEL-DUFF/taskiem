@@ -429,7 +429,7 @@ class _BookingsPageState extends State<BookingsPage> {
       title: 'Bookings',
       backLabel: 'Back to Services',
       onRefresh: () => Future.wait([_loadServices(), _loadBookings()]),
-      description: 'Appointments customers book on your storefront, and the services and hours they book from. Times are in Lagos time. You confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram.',
+      description: 'Appointments customers book on your storefront, and the services and hours they book from. Tap a booking to move or cancel it.\n\nTimes are in Lagos time, offered in steps of each service’s duration plus its buffer. Days off are dates with no bookings, such as public holidays. Notice is the earliest a booking may start, from now; customers may move or cancel up to the cut-off before the start (2 hours each when left empty).\n\nYou confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram, unless bookings confirm by themselves.',
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_noStorefront) Text('You have no storefront yet. Create your storefront first, then set up bookings here.', style: tkHint(t)),

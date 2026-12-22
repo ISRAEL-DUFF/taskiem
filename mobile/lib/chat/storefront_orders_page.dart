@@ -1862,7 +1862,7 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
     final today = lagosDay((widget.now ?? DateTime.now)().toUtc().toIso8601String());
     return TkPageScreen(
       title: 'Deliveries',
-      description: 'Your riders’ deliveries: who has each order, how far it got, and how it was paid at the door.',
+      description: 'Your riders’ deliveries: who has each order, how far it got, and how it was paid at the door.\n\nOffered to your riders by themselves, each order for delivery you confirm goes to your riders in turn, and the rider’s Delivered completes it. Your order form stays as it is; without this, you offer each order from its page.',
       onRefresh: _load,
       // How orders are offered is the owner's (storefront.manage).
       action: _off || !_auth.can('storefront.manage')

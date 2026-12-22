@@ -128,7 +128,7 @@ void main() {
     expect(recipeWords(tool), ['Your customers use it', 'Asks yes first', 'Says back a list', 'Comes with “Daily report”, a schedule whose button opens it']);
     expect(
       installedWords(const TemplateInstantiatedTool(asked: 'add-sale', command: 'add-sale-2', changed: true)),
-      '',
+      'Called with /add-sale-2: /add-sale was taken.',
     );
   });
 
@@ -139,8 +139,8 @@ void main() {
     await settle(t);
     expect(find.text('Ready-made tools'), findsWidgets);
     expect(find.text('Look something up from the chat'), findsOneWidget);
-    expect(find.text('Answers at once'), findsWidgets);
-    expect(find.text('Asks yes first'), findsWidgets);
+    expect(find.textContaining('Answers at once'), findsWidgets);
+    expect(find.textContaining('Asks yes first'), findsWidgets);
     await looks(t, 'recipes');
 
     await t.tap(find.text('Look something up from the chat'));

@@ -1103,11 +1103,15 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 ),
             ],
           ),
-        if (d != null && d.history.length > 1)
+        if (d != null)
           TkSection(
             title: 'What happened',
             inset: 56,
             children: [
+              // When and how Taskiem heard of it (the review, 22 December
+              // 2026: kept as a step here, not a line in the panel).
+              TkListRow(title: 'Taskiem heard of it', sub: '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}', subLines: 3, icon: 'b-bell', chevron: false),
+              if (d.history.length > 1)
               for (final h in d.history)
                 TkListRow(
                   title: _statusWords[h.status] ?? h.status,

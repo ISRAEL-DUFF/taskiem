@@ -528,7 +528,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
       title: 'To match',
       titleSize: 30,
       description:
-          'Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one.',
+          'Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one.\n\nCould be owed: it may be for an invoice or order. Match it, or say what it was.\n\nNot explained yet: it fits no invoice or order. Say what it was, or match it if you know.',
       backLabel: 'Back to Invoices',
       onRefresh: _load,
       children: [

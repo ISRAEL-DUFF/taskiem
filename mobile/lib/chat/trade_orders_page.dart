@@ -331,6 +331,9 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     return TkPageScreen(
       title: o == null ? 'Order' : '${_str(o['reference'])} from ${_str(o['buyer_name'])}',
       titleSize: 22,
+      description: o == null
+          ? null
+          : 'Your items: which of your items each line is. Your price applies, accepting takes it off your stock, and Taskiem remembers it for ${_str(o['buyer_name'])}’s next orders.',
       backLabel: 'Back to Orders from linked businesses',
       onRefresh: _load,
       children: [
@@ -416,6 +419,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
                 TkPageScreen(
                   title: '$buyer’s orders',
                   backLabel: 'Back to ${_str(o['reference'])}',
+                  description: 'Each order’s invoice is raised by itself and becomes their bill on Taskiem.',
                   children: [_TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement)],
                 ),
               ),

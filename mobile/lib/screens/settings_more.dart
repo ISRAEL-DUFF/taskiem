@@ -846,7 +846,7 @@ class _TelegramCardState extends _Section<TelegramCard> {
     return SettingsCard(
       title: 'Telegram',
       children: [
-        Text('Approve requests and run workflows from Telegram${b.botUsername != null ? ' with @${b.botUsername}' : ''}.', style: tkHint(t)),
+        Text('Approve requests and run workflows from Telegram${b.botUsername != null ? ' with @${b.botUsername}' : ''}. Your roles and approval rules apply as here; some approvals still ask for your passkey or code.', style: tkHint(t)),
         if (b.linked) ...[
           TkListRow(
             title: 'Linked: ${b.username != null ? '@${b.username}' : 'your Telegram account'}',
@@ -963,7 +963,7 @@ class _SlackCardState extends _Section<SlackCard> {
     return SettingsCard(
       title: 'Slack',
       children: [
-        Text('Approve requests in Slack, from your business’s Slack app.', style: tkHint(t)),
+        Text('Approve requests in Slack, from your business’s Slack app. Your roles and approval rules apply as here; some approvals still ask for your passkey or code.', style: tkHint(t)),
         if (b.linked)
           TkListRow(
             title: 'Linked in your workspace',

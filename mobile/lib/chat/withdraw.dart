@@ -406,6 +406,7 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
     return TkPageScreen(
       title: 'Confirm',
       backLabel: 'Back',
+      description: 'The withdrawal goes to the account as soon as it is approved: by an owner, or by two owners over the business’s limit.',
       foot: TkCta(label: _busy ? 'Withdrawing…' : 'Withdraw $amount', onTap: _busy ? null : _withdraw),
       children: [
         Semantics(

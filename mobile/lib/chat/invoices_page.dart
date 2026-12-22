@@ -601,6 +601,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
       title: x == null ? widget.id : _str(x['number']),
       titleSize: 22,
       backLabel: widget.backLabel,
+      description: 'A sent invoice is not edited: it is amended, with a reason, and each amendment shows as its own line to the customer. The total never goes below what was paid; a paid invoice whose total rises is part-paid again.',
       onRefresh: _load,
       action: x == null
           ? null

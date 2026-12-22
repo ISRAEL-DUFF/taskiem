@@ -51,20 +51,26 @@ String partsWords(List<String> parts) {
 
 /// What a starter brings, for people (21 December 2026): "/new-ticket
 /// (New ticket): adds a row to Tickets, asking for …" as "New ticket" over
-/// "Adds a row to Tickets, asking for …"; "The table Tickets: Title, …" as
-/// "A Tickets table" over its columns. Never the slash word as content.
+/// "/new-ticket · Adds a row to Tickets, asking for …"; "The table Tickets:
+/// Title, …" as "A Tickets table" over its columns.
 ({String title, String sub}) starterMakeWords(String m) {
   final tool = RegExp(r'^/\S+ \(([^)]+)\): (.*)$').firstMatch(m);
-  if (tool != null) return (title: tool[1]!, sub: '${tool[2]![0].toUpperCase()}${tool[2]!.substring(1)}');
+  // The word it is called with stays, first on its line (the review, 22
+  // December 2026: people need it to use the tool).
+  if (tool != null) return (title: tool[1]!, sub: '${m.split(' ').first} · ${tool[2]![0].toUpperCase()}${tool[2]!.substring(1)}');
   final table = RegExp(r'^The table ([^:]+): (.*)$').firstMatch(m);
   if (table != null) return (title: 'A ${table[1]} table', sub: table[2]!);
   return (title: m, sub: '');
 }
 
-/// What was made, and why it is not in use yet (a name taken is the
-/// page's business, not said).
+/// What was made, and why it is not in use yet; a name that was taken
+/// says what it is called instead, short.
 List<String> madeWords(PageBundleMade m) => [
   if (m.published) '${m.title} is ready, with its tools.' else (m.waiting ?? '${m.title} is saved as a draft.'),
+  for (final t in m.tables)
+    if (t.changed) 'The ${t.asked} table is called ${t.name}: ${t.asked} was taken.',
+  for (final t in m.tools)
+    if (t.changed) 'Called with /${t.command}: /${t.asked} was taken.',
 ];
 
 class PageStartersPage extends StatefulWidget {

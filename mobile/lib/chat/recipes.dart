@@ -58,8 +58,10 @@ List<String> recipeWords(TemplateTool t) => [
 /// What installing a recipe says: its command, the next free one when the
 /// one asked for was taken.
 String installedWords(TemplateInstantiatedTool r) {
-  // Calm (21 December 2026): no slash words or renamings in what it says.
-  return r.companion == null ? '' : 'Its schedule, ${r.companion!.name}, was saved as a draft too.';
+  // The word it is called with, and a name taken, short (the review, 22
+  // December 2026: people need the word to use it).
+  final said = r.changed ? 'Called with /${r.command}: /${r.asked} was taken.' : 'Called with /${r.command}.';
+  return r.companion == null ? said : '$said Its schedule, ${r.companion!.name}, was saved as a draft too.';
 }
 
 /// A recipe's icon among the app's.
@@ -147,7 +149,7 @@ class _RecipesPageState extends State<RecipesPage> {
                     title: t.title,
                     titleLines: 2,
                     // Short, so the line fits; the sheet says why (it only reads).
-                    sub: tool.care == 'answers' ? 'Answers at once' : recipeWords(tool)[1],
+                    sub: '/${tool.command} · ${tool.care == 'answers' ? 'Answers at once' : recipeWords(tool)[1]}',
                     icon: recipeIcon(tool),
                     square: tool.care == 'answers' ? look.teal : look.violet,
                     semanticsLabel: '${t.title}, /${tool.command}. ${recipeWords(tool).join('. ')}. Add it',
