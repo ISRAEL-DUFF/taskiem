@@ -2114,3 +2114,8 @@ business_places.created_at
 business_places.name
 business_places.address
 business_places.hours
+form_visits.tenant_id
+form_visits.action_id
+form_visits.day
+form_visits.source
+form_visits.visits
