@@ -82,8 +82,11 @@ func (s *Server) deskBriefingTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 // summary off, or with nothing to say.
 func (s *Server) deskBriefingLines(ctx context.Context, tx pgx.Tx, l lang.Tag, tenant, user uuid.UUID, day, now time.Time, money bool) ([]string, error) {
 	p, err := s.principalOf(ctx, tenant, user)
-	if err != nil {
+	if errors.Is(err, errNotMember) {
 		return nil, nil // no longer a member: nothing of the desk
+	}
+	if err != nil {
+		return nil, err
 	}
 	a := desk.Audience{Manage: p.Can(access.DeskManage), Work: p.Can(access.DeskWork), Money: p.Can(PermInvoiceRead), Me: user}
 	if a.Manage || a.Work {
