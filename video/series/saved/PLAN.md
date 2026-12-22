@@ -2,10 +2,10 @@
 
 Checked against the code on the branch **after merging main (d795e4c4)**: Go `engine/saved`, `api/saved*.go`; phone `mobile/lib/chat/saved_*.dart`.
 The write-up is right on the points that matter on current main (a group with two parts that fit is always asked, never the
-main one in silence; Taskiem no longer offers to make a part main). One thing to keep out of the films:
-
-- **Airtime and data by @name are refused today**: "Airtime and data aren't available on Taskiem yet: nothing was bought."
-  Not filmed, not mentioned.
+main one in silence; Taskiem no longer offers to make a part main). Airtime and data by @name **work** (corrected after the founder's note; I misread the fallback line). The code
+(`api/airtime_chat.go`) buys them as a bill purchase when the business's payments account sells airtime; the line
+"Airtime and data aren't available on Taskiem yet: nothing was bought" appears only when no connected account does. They are
+filmed in full in the pay episode (airtime 1k for @mum, data, the prepared card, confirm, receipt).
 
 Also in the code and not in the write-up: 30 bank name checks a minute per business; group labels up to 20 characters;
 `send P-XXXXXX to @place` works like `deliver`; the reminder trigger words (due, birthday, expires, ends, renew, anniversary).
@@ -33,7 +33,7 @@ Also in the code and not in the write-up: 30 bank name checks a minute per busin
 3. Save it from the app: You › Settings › Saved things › Save something; the six kinds; names and titles; edit and remove.
 4. Save without typing: Save as… on a message, a photo of account details, Read it with AI, the @ picker's Save "@name"…, offers after a payment or order.
 5. Call it up: `@mum`, `mum?`, `what is @mum's phone`, `where is @warehouse`; yours first, then the business's, "Which @mum?".
-6. Use it to pay and invoice: pay card (PIN or passkey), invoice @acme, deliver to @warehouse. 
+6. Use it to pay and invoice: pay card (PIN or passkey), airtime and data for @mum, bills for @home-meter, invoice @acme, deliver to @warehouse. 
 7. Use it on forms: the Saved button on invoices, orders, bills, riders, staff, students, bookings.
 8. Keep it safe: encrypted accounts, ••6789, Show the number with a passkey, who can see and change what, bank name check states.
 9. One name, many parts: groups (Smartos), main part, "Which account for @ade?", rename label, ungroup, name back.
