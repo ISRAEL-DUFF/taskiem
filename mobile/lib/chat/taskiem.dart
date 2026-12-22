@@ -26,6 +26,7 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart' show Polling;
 import '../theme/theme.dart';
+import '../theme/look.dart' show TkLook;
 import 'alerts.dart';
 import 'attachments.dart';
 import 'cards.dart';
@@ -2054,8 +2055,9 @@ class ChartCard extends StatelessWidget {
                                 height: ((heights[i] * 100).round() / 100 * 120).clamp(0.0, 102.0),
                                 decoration: BoxDecoration(
                                   color: i == chart.highlight || chart.highlight < 0
-                                      ? (dark ? t.text : t.brand)
-                                      : cssMix(dark ? t.text : t.brand, const Color(0x00000000), 0.25),
+                                      // The accent: lime in the dark, not white.
+                                      ? (dark ? TkLook.of(context).lime : t.brand)
+                                      : cssMix(dark ? TkLook.of(context).lime : t.brand, const Color(0x00000000), 0.25),
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(3)),
                                 ),
                               ),

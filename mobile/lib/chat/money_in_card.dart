@@ -291,7 +291,8 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
     final off = _busy;
     Widget buttons(List<Widget> both) => Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Row(children: [both[0], const SizedBox(width: 8), Expanded(child: both[1])]),
+      // As the alert cards: green words at the card's end.
+      child: Wrap(alignment: WrapAlignment.end, spacing: 18, children: both),
     );
     return Align(
       alignment: Alignment.centerLeft,
@@ -365,13 +366,16 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
                 if (may && c.state == 'more')
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: TapArea(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: TapArea(
                       child: AlertPill(
                         label: 'See them in To match',
                         named: title,
                         height: 44,
                         onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => InvoiceMatchPage(auth: widget.auth))),
                       ),
+                    ),
                     ),
                   ),
               ],

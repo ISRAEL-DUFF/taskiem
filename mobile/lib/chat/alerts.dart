@@ -645,24 +645,18 @@ BoxDecoration alertCardLook(TkTokens t, bool dark) => _cardLook(t, dark);
 /// The alert cards' pill, for a card drawn beside them (stock_card.dart).
 typedef AlertPill = _Pill;
 
-/// An alert card's solid square in its kind's colour, with its icon.
+/// An alert card's icon: grey on a soft round, as the app's rows (calm,
+/// 21 December 2026; it was a square in the kind's colour).
 Widget alertTile(BuildContext context, String kind) {
   final look = alertLook[kind] ?? (icon: 'info', tone: CardTone.plain);
   final colours = TkLook.of(context);
-  final t = TkTheme.tokens(context);
-  final (tileBg, tileInk) = switch (look.tone) {
-    CardTone.warn => (colours.orange, const Color(0xFFFFFFFF)),
-    CardTone.danger => (colours.red, const Color(0xFFFFFFFF)),
-    CardTone.lime => (t.brandDark, t.brandDarkText),
-    _ => (colours.teal, const Color(0xFFFFFFFF)),
-  };
   return Container(
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     margin: const EdgeInsets.only(top: 2),
-    decoration: BoxDecoration(color: tileBg, borderRadius: BorderRadius.circular(10)),
+    decoration: BoxDecoration(color: colours.soft, shape: BoxShape.circle),
     alignment: Alignment.center,
-    child: TkIcon(look.icon, size: 18, stroke: 2, color: tileInk),
+    child: TkIcon(look.icon, size: 18, stroke: 1.9, color: colours.icon),
   );
 }
 
@@ -683,13 +677,10 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = switch (kind) {
-      'soft' => (dark ? const Color(0xFF000000) : t.tkSoft, t.text),
-      'approve' => (t.brandDark, t.brand),
-      _ => dark ? (t.brandDark, t.brandDarkText) : (t.brand, t.tkOnPine),
-    };
+    // Calm (21 December 2026): the cards' actions are green words, never
+    // a stack of filled pills (nor a black slab in the dark).
+    final ink = dark ? TkLook.of(context).lime : TkLook.of(context).accent;
     return Semantics(
       container: true,
       button: true,
@@ -700,17 +691,22 @@ class _Pill extends StatelessWidget {
       child: TkPress(
         scale: 0.97,
         onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: height),
-          padding: EdgeInsets.symmetric(horizontal: kind == 'go' ? 16 : (kind == 'soft' ? 22 : 18)),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[TkIcon(icon!, size: 20, color: ink), const SizedBox(width: 8)],
-              Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: ink))),
-            ],
+        child: Opacity(
+          opacity: onTap == null ? 0.45 : 1,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            // As wide as its words, so several sit side by side.
+            child: Center(
+              widthFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[TkIcon(icon!, size: 18, color: ink), const SizedBox(width: 6)],
+                  Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 600, lineHeight: 1.2, color: ink))),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -860,7 +856,7 @@ class _AlertCardState extends State<_AlertCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(a.title, style: tkText(size: 15.5, weight: 700, lineHeight: 1.3, color: t.text)),
+                      Text(a.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
                       const SizedBox(height: 2),
                       Text(a.line, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
                     ],
@@ -895,27 +891,21 @@ class _AlertCardState extends State<_AlertCard> {
                 child: MayBeFor(auth: widget.auth, entry: a.id ?? '', title: a.title, amountKobo: a.amountKobo, options: widget.maybe, onMatched: widget.onMatched!),
               ),
             ],
-            if (step != null || give != null) ...[
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.only(left: 48, right: 4),
-                child: Row(
+            if (step != null || give != null || notForInvoice != null) ...[
+              const SizedBox(height: 10),
+              // As drawn: the actions as green words at the card's end, over
+              // a hairline; Give this to… a person's grey icon at the start.
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(left: 48),
+                padding: const EdgeInsets.only(top: 4),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 18,
                   children: [
-                    if (step != null)
-                      Expanded(
-                        child: TapArea(
-                          child: _Pill(
-                            label: step.short ?? step.words,
-                            said: step.words,
-                            named: a.title,
-                            kind: widget.maybe.isNotEmpty ? 'soft' : 'go',
-                            height: 34,
-                            onTap: _busy ? null : step.go,
-                          ),
-                        ),
-                      ),
-                    if (give != null) ...[
-                      const SizedBox(width: 8),
+                    if (give != null)
                       TapArea(
                         child: Semantics(
                           button: true,
@@ -924,29 +914,23 @@ class _AlertCardState extends State<_AlertCard> {
                           excludeSemantics: true,
                           child: TkPress(
                             onTap: _busy ? null : give,
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(color: t.tkSoft, shape: BoxShape.circle),
-                              child: TkIcon('b-people', size: 17, color: t.text),
-                            ),
+                            child: SizedBox(width: 40, height: 40, child: Center(child: TkIcon('b-people', size: 18, color: TkLook.of(context).icon))),
                           ),
                         ),
                       ),
-                    ],
+                    if (notForInvoice != null) TapArea(child: _Pill(label: notForInvoiceWords, named: a.title, kind: 'soft', height: 40, onTap: _busy ? null : notForInvoice)),
+                    if (step != null)
+                      TapArea(
+                        child: _Pill(
+                          label: step.short ?? step.words,
+                          said: step.words,
+                          named: a.title,
+                          kind: widget.maybe.isNotEmpty ? 'soft' : 'go',
+                          height: 40,
+                          onTap: _busy ? null : step.go,
+                        ),
+                      ),
                   ],
-                ),
-              ),
-            ],
-            if (notForInvoice != null) ...[
-              // Under the next step, its own row: room for both words at
-              // any text size, and a finger's room between them.
-              SizedBox(height: step != null || give != null ? 14 : 12),
-              Padding(
-                padding: const EdgeInsets.only(left: 48, right: 4),
-                child: TapArea(
-                  child: _Pill(label: notForInvoiceWords, named: a.title, kind: 'soft', height: 34, onTap: _busy ? null : notForInvoice),
                 ),
               ),
             ],
@@ -1003,12 +987,10 @@ class DeliveryProof extends StatelessWidget {
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
+          SizedBox(
             width: 24,
             height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: tone, borderRadius: BorderRadius.circular(7)),
-            child: TkIcon(icon, size: 14, stroke: 2, color: const Color(0xFFFFFFFF)),
+            child: Center(child: TkIcon(icon, size: 17, stroke: 1.9, color: look.icon)),
           ),
           const SizedBox(width: 8),
           Expanded(
