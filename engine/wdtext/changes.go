@@ -6,9 +6,11 @@ import (
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wddiff"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // Changes says in plain words what changed from one version of a workflow
@@ -27,7 +29,7 @@ func Changes(oldDoc, newDoc json.RawMessage, reg connector.Lookup, t lang.Tag) [
 	if o == nil || n == nil {
 		return []string{}
 	}
-	d := describer{reg: reg, lang: t}
+	d := describer{reg: reg, lang: t, find: expansion.Library(templates.Default())}
 	out := []string{}
 	if o.Name != n.Name && n.Name != "" {
 		out = append(out, d.t("wd.change.name", "name", plain(n.Name)))

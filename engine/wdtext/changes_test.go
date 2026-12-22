@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/wd"
 )
 
 const changesV1 = `{"schema":"wd/v1","id":"wf_fuel","version":1,"name":"Log fuel","trigger":{"type":"manual"},
@@ -61,5 +62,26 @@ func TestChanges(t *testing.T) {
 	// In Pidgin (a draft): the business's words kept as written.
 	if got := strings.Join(Changes(json.RawMessage(changesV1), json.RawMessage(v2), nil, lang.PCM), "\n"); !strings.Contains(got, "'spent'") || !strings.Contains(got, "Customers fit use am now") {
 		t.Errorf("pidgin: %s", got)
+	}
+}
+
+// A version whose template step names another workflow than the version
+// before: the change is said in words, the workflow by its id when no one
+// can find it.
+func TestChangesWhenAStepNamesAnotherWorkflow(t *testing.T) {
+	def := func(wf string) json.RawMessage {
+		return json.RawMessage(`{"schema":"wd/v1","id":"wf_use","version":1,"name":"Use it","description":"x","trigger":{"type":"manual"},
+		"inputs":{"schema":{"type":"object","properties":{"amount_kobo":{"type":"integer"}}}},
+		"steps":[{"id":"sub","type":"template","workflow":"` + wf + `","input":{"amount_kobo":"=trigger.body.amount_kobo"}},
+		{"id":"after","type":"transform","needs":["sub"],"config":{"output":{"kobo":"=steps.sub.output.kobo"}}}]}`)
+	}
+	got := Changes(def("01a29d28-5515-746b-9dcd-43394a8cb520"), def("01a29d28-5515-746b-9dcd-43394a8cb521"), nil, lang.EN)
+	if len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "01a29d28-5515-746b-9dcd-43394a8cb521") {
+		t.Errorf("the change is not said: %v", got)
+	}
+	// A describer with no finder at all finds nothing; it does not stop.
+	st := &wd.Step{ID: "sub", Type: "template", Workflow: "01a29d28-5515-746b-9dcd-43394a8cb521"}
+	if words := (describer{lang: lang.EN}).template(st); !strings.Contains(words, st.Workflow) {
+		t.Errorf("with no finder: %q", words)
 	}
 }

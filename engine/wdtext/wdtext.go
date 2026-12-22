@@ -595,6 +595,15 @@ func ordinal(n int, t lang.Tag) string {
 	return strconv.Itoa(n) + suf
 }
 
+// found is the template or callable workflow an id names; with no finder
+// nothing is found.
+func (d describer) found(id string) (*templates.Template, error) {
+	if d.find == nil {
+		return nil, fmt.Errorf("no template %q", id)
+	}
+	return d.find(id)
+}
+
 // template reads a template step as what it uses and what that does
 // (decision 0047, open question 4): "Use the template: Run payroll, which
 // moves money and waits for a person to approve or answer".
@@ -605,7 +614,7 @@ func (d describer) template(st *wd.Step) string {
 	}
 	title := id
 	var does []string
-	if t, err := d.find(id); err == nil {
+	if t, err := d.found(id); err == nil && t != nil {
 		title = t.Title
 		if doc, err := t.Instantiate(t.Examples(), ""); err == nil {
 			if def, err := wd.Load(doc); err == nil {
@@ -638,7 +647,7 @@ func (d describer) subflow(st *wd.Step) string {
 		return d.t("wd.subflow", "workflow", "?")
 	}
 	name := c.Workflow
-	if t, err := d.find(c.Workflow); err == nil && t != nil {
+	if t, err := d.found(c.Workflow); err == nil && t != nil {
 		name = t.Title
 	}
 	if !c.Waits() {
