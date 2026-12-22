@@ -123,12 +123,22 @@ func (s *Server) getDeskProfit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out desk.Profit
+	var funnel desk.Funnel
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if out, err = desk.ProfitTx(r.Context(), tx, p.TenantID, from, to, lagosTZ); err != nil {
 			return err
 		}
-		return s.deskNamesTx(r.Context(), tx, p.TenantID, &out)
+		if err := s.deskNamesTx(r.Context(), tx, p.TenantID, &out); err != nil {
+			return err
+		}
+		// From a visit to delivered (§10.5): counts only, no money.
+		forms, err := deskFormIDsTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		funnel, err = desk.FunnelTx(r.Context(), tx, p.TenantID, from, to, lagosTZ, forms)
+		return err
 	}); err != nil {
 		s.fail(w, r, deskErr(err))
 		return
@@ -143,7 +153,37 @@ func (s *Server) getDeskProfit(w http.ResponseWriter, r *http.Request) {
 		}
 		out.NoCost = 0
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profit": out, "costs": costs})
+	writeJSON(w, http.StatusOK, map[string]any{"profit": out, "costs": costs, "funnel": funnel})
+}
+
+// deskFormIDsTx are the ids of the order forms on the desk now, the shop's
+// own form among them by its action's id.
+func deskFormIDsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
+	forms, err := deskFormsTx(ctx, tx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var out []uuid.UUID
+	for _, f := range forms {
+		if !f.OnDesk {
+			continue
+		}
+		if f.ActionID != nil {
+			out = append(out, *f.ActionID)
+			continue
+		}
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT a.id FROM storefront_actions a JOIN storefronts s ON s.id = a.storefront_id
+			WHERE s.tenant_id = $1 AND a.tenant_id = $1 AND a.kind = 'order' AND a.builtin LIMIT 1`, tenant).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 // getDeskProfitMine is GET /v1/desk/profit/mine?days=: a sales person's
