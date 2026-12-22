@@ -98,13 +98,18 @@ type Handler struct {
 	// reaction that calls out (the provider's API) does so off the request
 	// (api.TeamHeard). Nil: none.
 	Heard func(ctx context.Context, e HeardEvent)
+	// TrustProxy takes the caller's address from the last X-Forwarded-For
+	// entry (the one the proxy in front added), as the API does. Without
+	// it behind a proxy every caller looks like the proxy.
+	TrustProxy bool
 
-	apps    appGate
-	once    sync.Once
-	router  http.Handler
-	tenants tenantGate
-	exprs   *expr.Engine // connector manifest expressions: body, headers, query
-	wdExprs *expr.Engine // WD expressions: trigger
+	apps       appGate
+	unverified unverifiedGate
+	once       sync.Once
+	router     http.Handler
+	tenants    tenantGate
+	exprs      *expr.Engine // connector manifest expressions: body, headers, query
+	wdExprs    *expr.Engine // WD expressions: trigger
 }
 
 const (
@@ -183,15 +188,29 @@ type delivery struct {
 	body   []byte
 	// throttled: the tenant is above its soft ingest rate, so runs this
 	// delivery starts wait as queued (spec 8.3). Signals are not held back.
+	// Set by admitVerified.
 	throttled bool
+	// from keys the caller's address at this business, for requests that
+	// do not verify (unverified.go).
+	from string
+	gate gateEntry
 }
 
-// receive does the checks shared by both routes: tenant, ceiling, soft
-// limit, body size.
+// receive does the checks shared by every route before a delivery is
+// verified: the caller's pace, the tenant, the body's size. It spends
+// none of the tenant's rates: admitVerified does, once the handler knows
+// the delivery is the tenant's own.
 func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, ok bool) {
 	tenant, err := uuid.Parse(chi.URLParam(r, "tenant"))
+	d.from = h.caller(r) + "|"
+	if err == nil {
+		d.from += tenant.String()
+	}
+	if h.paced(w, d.from) {
+		return
+	}
 	if err != nil {
-		replyErr(w, http.StatusNotFound, "not found")
+		h.notFound(w, d.from)
 		return
 	}
 	g, err := h.gate(r.Context(), tenant)
@@ -204,27 +223,17 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 		h.unavailable(w, r, err)
 		return
 	case g.hard == nil:
-		replyErr(w, http.StatusNotFound, "not found")
-		return
-	case g.suspended:
-		h.suspended(w, r, tenant)
+		h.notFound(w, d.from)
 		return
 	}
-	if !g.hard.Allow() {
-		h.Store.LimitHit(r.Context(), tenant, "ingest_ceiling")
-		w.Header().Set("Retry-After", "1")
-		reply(w, http.StatusTooManyRequests, map[string]string{"error": "ingest rate exceeded", "code": "rate_limited"})
-		return
-	}
-	d.throttled = !g.soft.Allow()
 	max := int64(g.maxBody)
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
 	if err != nil {
 		h.Store.LimitHit(r.Context(), tenant, "max_payload_bytes")
-		replyErr(w, http.StatusRequestEntityTooLarge, "body too large")
+		h.refuse(w, d.from, http.StatusRequestEntityTooLarge, "body too large")
 		return
 	}
-	d.tenant, d.body = tenant, body
+	d.tenant, d.body, d.gate = tenant, body, g
 	d.env = r.URL.Query().Get("env")
 	if e := chi.URLParam(r, "env"); e != "" {
 		d.env = e // the path form of a connector event
@@ -233,6 +242,25 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) (d delivery, o
 		d.env = "prod"
 	}
 	return d, true
+}
+
+// admitVerified charges a delivery the handler has verified (or that
+// reached a real webhook that asks for no proof) to the tenant: its
+// suspension (423), its ceiling (429) and its soft rate. False means the
+// delivery has been answered.
+func (h *Handler) admitVerified(w http.ResponseWriter, r *http.Request, d *delivery) bool {
+	if d.gate.suspended {
+		h.suspended(w, r, d.tenant)
+		return false
+	}
+	if !d.gate.hard.Allow() {
+		h.Store.LimitHit(r.Context(), d.tenant, "ingest_ceiling")
+		w.Header().Set("Retry-After", "1")
+		reply(w, http.StatusTooManyRequests, map[string]string{"error": "ingest rate exceeded", "code": "rate_limited"})
+		return false
+	}
+	d.throttled = !d.gate.soft.Allow()
+	return true
 }
 
 // suspended refuses a delivery to a suspended tenant with 423 Locked, so
@@ -520,13 +548,16 @@ func (h *Handler) webhookPreflight(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := h.lookupWebhook(ctx, d.tenant, d.env, "/"+chi.URLParam(r, "*"))
 	if errors.Is(err, pgx.ErrNoRows) {
-		replyErr(w, http.StatusNotFound, "no webhook at this path")
+		h.notFound(w, d.from)
 		return
 	}
 	if err != nil {
 		h.unavailable(w, r, err)
 		return
 	}
+	// A browser's question proves nothing, so it is paced as a caller
+	// that has not verified, never charged to the tenant.
+	h.unverified.miss(d.from)
 	t.options.preflight(w, r)
 }
 
@@ -542,7 +573,7 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 	path := "/" + chi.URLParam(r, "*")
 	t, err := h.lookupWebhook(ctx, tenant, env, path)
 	if errors.Is(err, pgx.ErrNoRows) {
-		replyErr(w, http.StatusNotFound, "no webhook at this path")
+		h.notFound(w, d.from)
 		return
 	}
 	if err != nil {
@@ -551,11 +582,11 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if !slices.Contains(t.options.Methods, r.Method) {
 		w.Header().Set("Allow", strings.Join(t.options.Methods, ", "))
-		replyErr(w, http.StatusMethodNotAllowed, "this webhook takes "+strings.Join(t.options.Methods, ", "))
+		h.refuse(w, d.from, http.StatusMethodNotAllowed, "this webhook takes "+strings.Join(t.options.Methods, ", "))
 		return
 	}
 	if !t.options.corsHeaders(w, r.Header.Get("Origin")) {
-		replyErr(w, http.StatusForbidden, "this webhook does not take calls from web pages at this origin")
+		h.refuse(w, d.from, http.StatusForbidden, "this webhook does not take calls from web pages at this origin")
 		return
 	}
 	if err := h.verifyCall(ctx, tenant, env, t.auth, t.secret, t.options, r.Header, body); err != nil {
@@ -566,7 +597,10 @@ func (h *Handler) webhook(w http.ResponseWriter, r *http.Request) {
 		if t.auth == "basic" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="taskiem", charset="UTF-8"`)
 		}
-		replyErr(w, http.StatusUnauthorized, "signature or token invalid")
+		h.refuse(w, d.from, http.StatusUnauthorized, "signature or token invalid")
+		return
+	}
+	if !h.admitVerified(w, r, &d) {
 		return
 	}
 	p := parseWebhookCall(r, body)
@@ -778,17 +812,17 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := uuid.Parse(chi.URLParam(r, "run"))
 	if err != nil {
-		replyErr(w, http.StatusNotFound, "not found")
+		h.notFound(w, d.from)
 		return
 	}
 	inst, err := url.PathUnescape(chi.URLParam(r, "inst"))
 	if err != nil {
-		replyErr(w, http.StatusNotFound, "not found")
+		h.notFound(w, d.from)
 		return
 	}
 	cr, err := h.Store.Callback(ctx, d.tenant, run)
 	if errors.Is(err, runtime.ErrNotFound) {
-		replyErr(w, http.StatusNotFound, "no run waits at this address")
+		h.refuse(w, d.from, http.StatusNotFound, "no run waits at this address")
 		return
 	}
 	if err != nil {
@@ -797,7 +831,10 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	want, got := history.CallbackToken(cr.Key, inst), chi.URLParam(r, "token")
 	if subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
-		replyErr(w, http.StatusUnauthorized, "the callback token does not match")
+		h.refuse(w, d.from, http.StatusUnauthorized, "the callback token does not match")
+		return
+	}
+	if !h.admitVerified(w, r, &d) {
 		return
 	}
 	switch cr.Status {
@@ -842,7 +879,7 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 		spec, ok = conn.Manifest.Triggers[name]
 	}
 	if !ok {
-		replyErr(w, http.StatusNotFound, "no such connector trigger")
+		h.refuse(w, d.from, http.StatusNotFound, "no such connector trigger")
 		return
 	}
 	connection := r.URL.Query().Get("connection")
@@ -850,7 +887,7 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 	if pathToken != "" {
 		// The path form exists only for triggers verified by the token in it.
 		if spec.Verify == nil || spec.Verify.Scheme != "path_secret" {
-			replyErr(w, http.StatusNotFound, "no such connector trigger")
+			h.refuse(w, d.from, http.StatusNotFound, "no such connector trigger")
 			return
 		}
 		connection = chi.URLParam(r, "connection")
@@ -878,12 +915,12 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if sub == nil || sub.Connector != ref || sub.Trigger != name || sub.Environment != env {
-			replyErr(w, http.StatusNotFound, "no such subscription")
+			h.refuse(w, d.from, http.StatusNotFound, "no such subscription")
 			return
 		}
 		if !sub.Present {
 			// Being deleted at the provider: refuse for good, not for retry.
-			replyErr(w, http.StatusGone, "this subscription was removed")
+			h.refuse(w, d.from, http.StatusGone, "this subscription was removed")
 			return
 		}
 		connection = sub.Connection
@@ -897,7 +934,7 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 		use := secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindConnection, Purpose: secrets.PurposeIngestVerify})
 		creds, err := h.Connections.Credentials(use, tenant, env, conn.Manifest.ID, connection)
 		if errors.Is(err, secrets.ErrAmbiguous) {
-			replyErr(w, http.StatusUnauthorized, "several connections match; name one with ?connection=")
+			h.refuse(w, d.from, http.StatusUnauthorized, "several connections match; name one with ?connection=")
 			return
 		}
 		if err != nil && !errors.Is(err, secrets.ErrNotFound) {
@@ -925,7 +962,10 @@ func (h *Handler) connectorEvent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := verify(); err != nil {
-		replyErr(w, http.StatusUnauthorized, "signature invalid")
+		h.refuse(w, d.from, http.StatusUnauthorized, "signature invalid")
+		return
+	}
+	if !h.admitVerified(w, r, &d) {
 		return
 	}
 	hide := []string{}
@@ -1129,11 +1169,13 @@ func (h *Handler) connectorHandshake(w http.ResponseWriter, r *http.Request) {
 		hs = conn.Manifest.Triggers[name].Handshake
 	}
 	if hs == nil || hs.Method != "GET" {
-		replyErr(w, http.StatusNotFound, "no such connector trigger")
+		h.refuse(w, d.from, http.StatusNotFound, "no such connector trigger")
 		return
 	}
 	if hs.Open {
-		// Only whether the address answers: nothing is read or started.
+		// Only whether the address answers: nothing is read or started,
+		// and it is paced as a caller that has not verified.
+		h.unverified.miss(d.from)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		return
@@ -1145,7 +1187,10 @@ func (h *Handler) connectorHandshake(w http.ResponseWriter, r *http.Request) {
 	}
 	want, got := creds[hs.SecretField], r.URL.Query().Get(hs.TokenQuery)
 	if want == "" || subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
-		replyErr(w, http.StatusForbidden, "verification token does not match")
+		h.refuse(w, d.from, http.StatusForbidden, "verification token does not match")
+		return
+	}
+	if !h.admitVerified(w, r, &d) {
 		return
 	}
 	answer, err := evalString(h.exprs, hs.Respond, parse(r, nil).activation())

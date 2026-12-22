@@ -94,14 +94,13 @@ func (h *Handler) appEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref, name := conn.Ref(), chi.URLParam(r, "trigger")
-	if !h.apps.allow(conn.Manifest.ClientName()) {
-		w.Header().Set("Retry-After", "1")
-		replyErr(w, http.StatusTooManyRequests, "ingest rate exceeded")
+	from := h.caller(r) + "|app:" + conn.Manifest.ClientName()
+	if h.paced(w, from) {
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, appMaxBody))
 	if err != nil {
-		replyErr(w, http.StatusRequestEntityTooLarge, "body too large")
+		h.refuse(w, from, http.StatusRequestEntityTooLarge, "body too large")
 		return
 	}
 	verify := func(secret string) error { return connector.VerifyWebhook(spec.Verify, secret, r.Header, body) }
@@ -121,7 +120,14 @@ func (h *Handler) appEvent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		replyErr(w, http.StatusUnauthorized, "signature invalid")
+		h.refuse(w, from, http.StatusUnauthorized, "signature invalid")
+		return
+	}
+	// Counted once verified: unsigned requests cannot spend the rate the
+	// provider's own deliveries need.
+	if !h.apps.allow(conn.Manifest.ClientName()) {
+		w.Header().Set("Retry-After", "1")
+		replyErr(w, http.StatusTooManyRequests, "ingest rate exceeded")
 		return
 	}
 	p := parse(r, body, strings.ToLower(spec.Verify.Header))
@@ -221,11 +227,15 @@ func (h *Handler) appHandshake(w http.ResponseWriter, r *http.Request) {
 		replyErr(w, http.StatusNotFound, "no such app trigger")
 		return
 	}
+	from := h.caller(r) + "|app:" + conn.Manifest.ClientName()
+	if h.paced(w, from) {
+		return
+	}
 	got := r.URL.Query().Get(hs.TokenQuery)
 	if !slices.ContainsFunc(apps, func(a App) bool {
 		return a.VerifyToken != "" && subtle.ConstantTimeCompare([]byte(got), []byte(a.VerifyToken)) == 1
 	}) {
-		replyErr(w, http.StatusForbidden, "verification token does not match")
+		h.refuse(w, from, http.StatusForbidden, "verification token does not match")
 		return
 	}
 	answer, err := evalString(h.exprs, hs.Respond, parse(r, nil).activation())

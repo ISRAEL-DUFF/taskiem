@@ -126,7 +126,7 @@ func (h *Handler) listen(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "listen"))
 	if err != nil {
-		replyErr(w, http.StatusNotFound, "not found")
+		h.notFound(w, d.from)
 		return
 	}
 	var row struct {
@@ -141,11 +141,15 @@ func (h *Handler) listen(w http.ResponseWriter, r *http.Request) {
 	})
 	got := sha256.Sum256([]byte(chi.URLParam(r, "token")))
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && subtle.ConstantTimeCompare(got[:], row.hash) != 1) {
-		replyErr(w, http.StatusNotFound, "no test address here")
+		h.refuse(w, d.from, http.StatusNotFound, "no test address here")
 		return
 	}
 	if err != nil {
 		h.unavailable(w, r, err)
+		return
+	}
+	// The token is the proof: from here the call is the tenant's own.
+	if !h.admitVerified(w, r, &d) {
 		return
 	}
 	var config map[string]any

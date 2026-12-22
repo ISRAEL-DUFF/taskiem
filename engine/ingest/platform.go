@@ -60,9 +60,13 @@ func (h *Handler) platformEvent(w http.ResponseWriter, r *http.Request) {
 		replyErr(w, http.StatusNotFound, "no such platform client")
 		return
 	}
+	from := h.caller(r) + "|platform:" + ref
+	if h.paced(w, from) {
+		return
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, appMaxBody))
 	if err != nil {
-		replyErr(w, http.StatusRequestEntityTooLarge, "body too large")
+		h.refuse(w, from, http.StatusRequestEntityTooLarge, "body too large")
 		return
 	}
 	// The trigger that sends this event; the first when none does (it is
@@ -80,7 +84,7 @@ func (h *Handler) platformEvent(w http.ResponseWriter, r *http.Request) {
 		break
 	}
 	if err := connector.VerifyWebhook(spec.Verify, secret, r.Header, body); err != nil {
-		replyErr(w, http.StatusUnauthorized, "signature invalid")
+		h.refuse(w, from, http.StatusUnauthorized, "signature invalid")
 		return
 	}
 	// Counted once verified: unsigned requests cannot spend the rate the
