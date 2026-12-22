@@ -37,7 +37,7 @@ const (
 	deskPassAfter = 30 * time.Minute
 	// Orders pass on only in the working day, in Lagos time: nobody is
 	// expected to open one at night.
-	deskDayStarts, deskDayEnds = 8, 20
+	deskDayStarts, deskDayEnds = desk.DayStarts, desk.DayEnds
 	// deskBtn starts the id of every button on an order's card:
 	// dsk:<verb>[:<arg>]:<reference>.
 	deskBtn = "dsk:"
