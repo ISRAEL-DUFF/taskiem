@@ -2,9 +2,13 @@ package api
 
 import (
 	"crypto/sha256"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/israel-duff/taskiem/engine/db/dbtest"
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 // Wrong operator tokens from one address use up its tries; after that
@@ -12,7 +16,7 @@ import (
 // one does not pass until it has waited. Another address is not held back.
 func TestStatusAdminStopsComparingAfterTooManyWrongTokens(t *testing.T) {
 	const good = "tsk_ops_right"
-	s := &Server{Status: &StatusSettings{Tokens: []OperatorToken{{Name: "ada", Hash: sha256.Sum256([]byte(good))}}}}
+	s := &Server{Store: &runtime.Store{Pool: dbtest.New(t).App}, Logger: slog.New(slog.DiscardHandler), Status: &StatusSettings{Tokens: []OperatorToken{{Name: "ada", Hash: sha256.Sum256([]byte(good))}}}}
 	h := s.statusAdmin(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	try := func(addr, token string) int {
 		r := httptest.NewRequest(http.MethodGet, "/incidents", nil)
