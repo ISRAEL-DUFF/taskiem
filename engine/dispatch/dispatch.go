@@ -1272,7 +1272,7 @@ func (d *Dispatch) Release(ctx context.Context, tenant uuid.UUID, reference, act
 
 // Sweep passes offers not answered in their window (on to the next
 // rider), marks riders not answering after three in a day, and raises
-// quiet riders and low ratings to the owner.
+// quiet riders, low ratings and cash held too long to the owner.
 func (d *Dispatch) Sweep(ctx context.Context) error {
 	rows, err := d.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_dispatch_tenants()`)
 	if err != nil {
@@ -1362,6 +1362,12 @@ func (d *Dispatch) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 		func(tx pgx.Tx) error {
 			_, err := d.MatchRemittances(ctx, tx, tenant)
 			return err
+		},
+		func(tx pgx.Tx) error {
+			if !shopOn {
+				return nil
+			}
+			return d.lateCash(ctx, tx, tenant)
 		},
 		func(tx pgx.Tx) error {
 			if !shopOn {
