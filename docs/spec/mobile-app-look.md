@@ -183,6 +183,16 @@ step in What happened; a tool shows the word it is called with, and a
 name that was taken says what it is called instead; the sentences taken
 off a page are in its ⋯ About.
 
+**The review, School (22 December 2026).** A class to show is one pick
+over a page's chips (`TkPickChip` opening `pickOneOf`: Debtors,
+Clearance), never a second row of chips. Families to remind are chosen by
+a round tick at the row's end (`TkRoundTick`), the face first, never a
+square box. Withdrawing a clearance is red words under its row
+("Withdraw the clearance"). A class is a group: a grey icon (`b-group`),
+never letters that look like a face. The payments rail an account number
+is issued on is "the bank" (`bankWords`). A page's + in the head is a
+plain grey icon.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on

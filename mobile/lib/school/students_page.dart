@@ -708,7 +708,7 @@ class _StudentPageState extends State<StudentPage> {
             ]),
           ] else ...[
             Text(
-              a == null ? 'Not issued yet' : (str(a['status']) == 'failed' ? 'Not issued: ${str(a['error'])}' : (str(a['status']) == 'unknown' ? 'Check with the rail' : 'Being issued…')),
+              a == null ? 'Not issued yet' : (str(a['status']) == 'failed' ? 'Not issued: ${str(a['error'])}' : (str(a['status']) == 'unknown' ? 'Check with the bank' : 'Being issued…')),
               style: tkText(size: 15, weight: 600, color: t.text),
             ),
             if (manage && (a == null || str(a['status']) != 'issuing')) ...[

@@ -20,6 +20,8 @@ import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/page.dart';
+import '../kit/market.dart' show TkPickChip;
+import '../chat/groups.dart' show pickOneOf;
 import '../kit/sheet.dart' show TkKitField, TkCta;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -121,16 +123,21 @@ class _ClearancePageState extends State<ClearancePage> {
               ],
             ),
           ),
+        // The class: one pick over the chips (the review, 22 December 2026).
         if (_classes.isNotEmpty)
-          TkChips<String>(
-            label: 'Class',
-            padding: EdgeInsets.zero,
-            chips: [('', 'All classes'), for (final c in _classes) (str(c['id']), str(c['label']))],
-            on: _class,
-            onPick: (v) {
-              setState(() => _class = v);
-              _load();
-            },
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TkPickChip(
+              padding: const EdgeInsets.only(top: 8),
+              words: _class.isEmpty ? 'All classes' : str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label']),
+              said: 'Class: ${_class.isEmpty ? 'all classes' : str(_classes.firstWhere((c) => str(c['id']) == _class, orElse: () => const {})['label'])}. Change the class',
+              onTap: () async {
+                final v = await pickOneOf(context, title: 'Class', value: _class, choices: [('', 'All classes', ''), for (final c in _classes) (str(c['id']), str(c['label']), '')]);
+                if (v == null || !mounted) return;
+                setState(() => _class = v);
+                _load();
+              },
+            ),
           ),
         TkChips<String>(label: 'Show', padding: EdgeInsets.zero, chips: const [('not', 'Not cleared'), ('yes', 'Cleared'), ('all', 'Everyone')], on: _show, onPick: (v) => setState(() => _show = v)),
         if (r != null)
@@ -159,12 +166,13 @@ class _ClearancePageState extends State<ClearancePage> {
     return TkListRow(
       title: nameOr(s),
       sub: sub,
-      // An override's reason and end, beside Withdraw, take more lines
-      // rather than be cut.
-      subLines: o == null ? 3 : 5,
+      subLines: 3,
       status: clearanceWords[st] ?? st,
       statusTone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
-      trailing: o != null && o['in_force'] == true && _auth.schoolApprove ? TkTextButton(danger: true, label: 'Withdraw', semantics: 'Withdraw the override', onTap: () => _withdraw(o)) : null,
+      // Withdraw in red words under the row, never in the middle of it.
+      foot: o != null && o['in_force'] == true && _auth.schoolApprove
+          ? TkTextButton(danger: true, label: 'Withdraw the clearance', semantics: 'Withdraw the override', onTap: () => _withdraw(o))
+          : null,
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );
   }
