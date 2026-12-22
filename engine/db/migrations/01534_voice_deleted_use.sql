@@ -16,6 +16,10 @@ CREATE TABLE voice_deleted_use (
   -- 1: it counted as a voice note of the day (the first of a recording,
   -- not kept over the allowance); 0: its seconds only.
   commands     int NOT NULL DEFAULT 0 CHECK (commands IN (0, 1)),
+  -- over: it was kept over the allowance (not read): no seconds, but its
+  -- place in the day's recordings kept over it, so deleting never frees
+  -- that cap either.
+  over         boolean NOT NULL DEFAULT false,
   deleted_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX voice_deleted_use_tenant ON voice_deleted_use (tenant_id, received_at);

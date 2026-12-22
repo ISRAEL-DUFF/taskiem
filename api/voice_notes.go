@@ -479,6 +479,13 @@ func (s *Server) voiceDeleteNote(w http.ResponseWriter, r *http.Request) {
 					p.TenantID, user, received, min(max(seconds, 0), 600), counted); err != nil {
 					return err
 				}
+			} else if over && partOf == nil {
+				// Kept over the allowance: its place in the day's recordings
+				// kept over it stays taken (review of VF2).
+				if _, err := tx.Exec(r.Context(), `INSERT INTO voice_deleted_use (tenant_id, user_id, received_at, seconds, commands, over) VALUES ($1, $2, $3, 0, 0, true)`,
+					p.TenantID, user, received); err != nil {
+					return err
+				}
 			}
 		case err != nil:
 			return err

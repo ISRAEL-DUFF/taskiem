@@ -727,6 +727,17 @@ func TestVoiceDeletedNoteStaysUsed(t *testing.T) {
 	if code, got := owner.voiceSay(t, next, voice.TestOgg(2, 82), time.Now()); code != 202 || got["state"] != "unsorted" || !strings.Contains(got["reason"].(string), "this month's voice") {
 		t.Fatalf("the next one, over the month: %d %v", code, got)
 	}
+	// Review of VF2: one kept over, then deleted, still holds its place in
+	// the day's recordings kept over the allowance.
+	user := userID(t, owner)
+	if n, err := w.srv.VoiceOverToday(ctx, tenant, user); err != nil || n != 1 {
+		t.Fatalf("kept over today: %d %v", n, err)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+next.String()+"/nothing", nil)
+	owner.must(204, "DELETE", "/v1/voice/commands/"+next.String(), nil)
+	if n, err := w.srv.VoiceOverToday(ctx, tenant, user); err != nil || n != 1 {
+		t.Fatalf("kept over today, after deleting it: %d %v", n, err)
+	}
 }
 
 // VF2 vf-made-count: a record made from a note (Make it into something)
