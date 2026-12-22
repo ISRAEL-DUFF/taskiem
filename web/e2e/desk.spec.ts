@@ -152,6 +152,9 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   // The one order so far is the one the file brought in.
   await expect(page.getByTestId("profit-counts")).toContainText("1 order · 0 confirmed · 0 delivered");
   await expect(page.getByTestId("profit-total")).toContainText("Made");
+  // From visit to delivered (§10.5): no visit yet (the file's order never
+  // visited a form), and from which day visits are counted.
+  await expect(page.getByTestId("funnel-counted-from")).toContainText("No visit to your order forms has been counted in these days yet. Visits are counted from");
   await check(page, "profit with nothing delivered yet");
   await page.getByRole("button", { name: "Add a source" }).click();
   const addSource = page.getByRole("dialog", { name: "Add a source" });
@@ -543,6 +546,25 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await buyer.waitForTimeout(3500); // a person takes a few seconds
   await buyer.getByRole("button", { name: "Send order" }).click();
   await expect(buyer.getByRole("heading", { name: /We have your order/ })).toBeVisible();
+  // A link preview fetching the same link is not a visit.
+  const preview = execFileSync("curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", "--resolve", `${slug}.e2e.test:${PUBLIC_PORT}:127.0.0.1`, "-A", "WhatsApp/2.23.20.0 A", `http://${slug}.e2e.test:${PUBLIC_PORT}/a/order?src=ig-ad1`], { encoding: "utf8" });
+  expect(preview).toBe("200");
+  // The buyer's visit, counted on the server, shows on Profit under the
+  // link's word (written every second in this test server).
+  const funnel = page.getByTestId("profit-funnel");
+  await expect
+    .poll(async () => {
+      await page.goto("/desk/profit");
+      await funnel.getByTestId("funnel-by-source").click();
+      return (await funnel.getByTestId("funnel-source").filter({ hasText: "ig-ad1" }).textContent().catch(() => "")) ?? "";
+    }, { timeout: 20_000 })
+    .toContain("1 visit,");
+  await expect(funnel.getByTestId("funnel-total")).toContainText("1 visit,");
+  await check(page, "from visit to delivered, by source");
+  await funnel.getByTestId("funnel-by-form").click();
+  await expect(funnel.getByTestId("funnel-form")).toContainText("Your shop");
+  await expect(funnel.getByTestId("funnel-form")).toContainText("1 visit,");
+  await check(page, "from visit to delivered, by form");
 
   // The sales person: one screen at any address, and the order.
   const desk = await (await browser.newContext({ viewport: { width: 390, height: 900 } })).newPage();

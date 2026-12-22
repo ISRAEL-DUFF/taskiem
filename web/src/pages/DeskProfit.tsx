@@ -14,6 +14,7 @@ import {
   moneyLines,
   moneyWords,
   nothingIn,
+  pct,
   rateTiles,
   rateWords,
   reasonRows,
@@ -28,8 +29,16 @@ import {
   spendWords,
   timeWords,
   topFailWords,
+  countedFromWords,
+  funnelFormName,
+  funnelSourceName,
+  funnelSteps,
+  funnelWords,
+  overWords,
   type CommissionRule,
   type DeskSource,
+  type Funnel,
+  type FunnelStep,
   type ProfitDim,
   type ProfitRow,
   type ProfitView,
@@ -165,9 +174,92 @@ export function DeskProfitPage() {
           )}
         </>
       )}
+      {p && data?.funnel && <VisitFunnel funnel={data.funnel} periodFrom={p.from} />}
       {money && <Commission onSet={view.reload} />}
       <Sources money={money} onChange={view.reload} />
     </>
+  );
+}
+
+/** From a visit to delivered (ecommerce §10.5): in all, then by form or by source. */
+function VisitFunnel({ funnel, periodFrom }: { funnel: Funnel; periodFrom: string }) {
+  const [by, setBy] = useState<"forms" | "sources">("forms");
+  const note = countedFromWords(funnel, periodFrom);
+  const empty = funnel.total.visits === 0 && funnel.total.orders === 0;
+  const rows = funnel[by].filter((s) => by === "forms" || s.visits > 0 || s.orders > 0);
+  return (
+    <section aria-labelledby="profit-funnel-h" className="desk-forms" data-testid="profit-funnel">
+      <h2 id="profit-funnel-h">From visit to delivered</h2>
+      <p className="sub">
+        Each time a person opens one of your order forms from its link. Counted on our server as totals only: no cookie, nothing about the person is kept. Orders from other tools are left out.
+      </p>
+      {note && (
+        <p className="hint funnel-note" role="note" data-testid="funnel-counted-from">
+          {note}
+        </p>
+      )}
+      {!empty && (
+        <>
+          <FunnelBars step={funnel.total} label="In all" testid="funnel-total" />
+          <div className="segmented funnel-by" role="group" aria-label="Show the way">
+            <button type="button" aria-pressed={by === "forms"} onClick={() => setBy("forms")} data-testid="funnel-by-form">
+              By form
+            </button>
+            <button type="button" aria-pressed={by === "sources"} onClick={() => setBy("sources")} data-testid="funnel-by-source">
+              By source
+            </button>
+          </div>
+          <Items label={by === "forms" ? "By form" : "By source"}>
+            {rows.map((s) => {
+              const title = by === "forms" ? funnelFormName(s) : funnelSourceName(s);
+              return (
+                <Row
+                  key={s.key || "none"}
+                  icon={by === "forms" ? "forms" : undefined}
+                  letter={by === "sources" ? title.charAt(0).toUpperCase() : undefined}
+                  title={title}
+                  testid={by === "forms" ? "funnel-form" : "funnel-source"}
+                  side={<span className="profit-side">{s.over ? "—" : pct(s.rates.ordered)}</span>}
+                  sub={
+                    <>
+                      {by === "forms" && s.label && <span className="sub">{s.label}</span>}
+                      {by === "sources" && s.marketer && <span className="sub">A marketer</span>}
+                      <FunnelBars step={s} />
+                    </>
+                  }
+                />
+              );
+            })}
+          </Items>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** A funnel's four steps as bars, the figures beside them; read as one line by a screen reader. */
+function FunnelBars({ step, label, testid }: { step: FunnelStep; label?: string; testid?: string }) {
+  const over = overWords(step);
+  return (
+    <div className={label ? "funnel funnel-total" : "funnel"} data-testid={testid}>
+      {label && <h3 className="funnel-h">{label}</h3>}
+      <p className="sr-only">{funnelWords(step)}</p>
+      <dl className="funnel-steps" aria-hidden="true">
+        {funnelSteps(step).map((x) => (
+          <div key={x.name} className="funnel-step">
+            <dt>{x.name}</dt>
+            <dd className="funnel-bar">
+              <span style={{ width: `${x.width}%` }} />
+            </dd>
+            <dd className="funnel-figure">
+              {x.count}
+              {x.share && <span className="funnel-share"> · {x.share}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {over && <span className="sub funnel-over">{over}</span>}
+    </div>
   );
 }
 

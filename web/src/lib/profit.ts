@@ -117,6 +117,32 @@ export interface Profit {
 export interface ProfitView {
   profit: Profit;
   costs: boolean;
+  funnel?: Funnel;
+}
+
+/** One form's or one source's way from a visit to delivered (ecommerce §10.5). */
+export interface FunnelStep {
+  key: string;
+  name?: string;
+  front?: string;
+  label?: string;
+  marketer?: boolean;
+  visits: number;
+  orders: number;
+  answered: number;
+  confirmed: number;
+  delivered: number;
+  over?: boolean;
+  rates: { ordered?: number; confirmation?: number; success?: number };
+}
+
+export interface Funnel {
+  from: string;
+  to: string;
+  began: string;
+  total: FunnelStep;
+  forms: FunnelStep[];
+  sources: FunnelStep[];
 }
 
 export type ProfitDim = "products" | "people" | "states" | "agents" | "sources" | "codes";
@@ -423,4 +449,56 @@ export function repeatWords(f: ProfitFigures): string {
   const r = f.repeat;
   if (!r || r.of === 0) return "";
   return `Repeat buyers ${pct(r.share)} (${r.buyers} of ${r.of} delivered)`;
+}
+
+/** The steps of a funnel, each a name, a count, its share and what of, and how wide its bar is (of the widest, 0 to 100). */
+export function funnelSteps(s: FunnelStep): { name: string; count: number; share: string; of: string; width: number }[] {
+  const top = Math.max(s.visits, s.orders, 1);
+  const width = (n: number) => (n > 0 ? Math.max(2, Math.round((n / top) * 100)) : 0);
+  return [
+    { name: "Visits", count: s.visits, share: "", of: "", width: width(s.visits) },
+    { name: "Ordered", count: s.orders, share: s.over ? "—" : pct(s.rates.ordered), of: "of visits", width: width(s.orders) },
+    { name: "Confirmed", count: s.confirmed, share: pct(s.rates.confirmation), of: "of those answered", width: width(s.confirmed) },
+    { name: "Delivered", count: s.delivered, share: pct(s.rates.success), of: "of orders", width: width(s.delivered) },
+  ];
+}
+
+/** A step in a line, for a screen reader and a row: "120 visits, 14 ordered (12% of visits), 9 confirmed (75% of those answered), 6 delivered (43% of orders)". */
+export function funnelWords(s: FunnelStep): string {
+  return funnelSteps(s)
+    .map((x, i) => {
+      const n = i === 0 ? many(x.count, "visit") : `${x.count} ${x.name.toLowerCase()}`;
+      return x.share && x.share !== "—" ? `${n} (${x.share} ${x.of})` : n;
+    })
+    .join(", ");
+}
+
+/** A form's name: its page's, or the shop's own; and what the form is called. */
+export function funnelFormName(s: FunnelStep): string {
+  return s.front || "Your shop";
+}
+
+/** A source's name: its own, its word, or none. */
+export function funnelSourceName(s: FunnelStep): string {
+  if (s.key === "~") return "Other links";
+  return s.name || s.key || "No link word";
+}
+
+/** When more orders came than visits were counted: why there is no share. */
+export function overWords(s: FunnelStep): string {
+  if (!s.over) return "";
+  return s.visits === 0 ? "Orders came with no visit counted, so there is no share of visits." : "More orders than visits counted, so there is no share of visits.";
+}
+
+/** Since when visits are counted, when it matters: before any visit, or when the period starts before it. "" otherwise. */
+export function countedFromWords(f: Funnel, periodFrom: string): string {
+  const day = dateLabel(f.began);
+  if (!day) return "";
+  if (f.total.visits === 0 && f.total.orders === 0) {
+    return `No visit to your order forms has been counted in these days yet. Visits are counted from ${day}, the day this was turned on.`;
+  }
+  if (periodFrom && f.from.slice(0, 10) > periodFrom.slice(0, 10)) {
+    return `Visits are counted from ${day}, the day this was turned on, so these figures start that day.`;
+  }
+  return "";
 }

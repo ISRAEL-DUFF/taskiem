@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adLines, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
+import { adLines, countedFromWords, funnelFormName, funnelSourceName, funnelSteps, funnelWords, overWords, type Funnel, type FunnelStep, cancelWords, codeLine, codeWords, confirmLine, countWords, duration, extraWords, firstCallLine, riderTimeWords, speedTiles, timeWords, failWords, madeWords, pct, rateTiles, rateWords, reasonRows, repeatTile, repeatWords, riderRateWords, topFailWords, mineWords, moneyLines, moneyWords, nothingIn, percentText, rowName, ruleTyped, ruleValue, ruleWords, sourceLink, spendWords, type ProfitFigures, type ProfitRow, type SourceSpend } from "./profit";
 
 const f = (over: Partial<ProfitFigures> = {}): ProfitFigures => ({
   orders: 100, confirmed: 62, delivered: 41, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: -132500, ...over,
@@ -199,5 +199,54 @@ describe("repeat buyers", () => {
     expect(repeatTile(f())).toBeUndefined();
     expect(repeatTile(f({ buyers: 0, of: 0, share: 0 }))).toBeUndefined();
     expect(repeatWords(f())).toBe("");
+  });
+});
+
+describe("from visit to delivered", () => {
+  const step = (x: Partial<FunnelStep>): FunnelStep => ({ key: "a", visits: 0, orders: 0, answered: 0, confirmed: 0, delivered: 0, rates: {}, ...x });
+  const s = step({ visits: 120, orders: 14, answered: 12, confirmed: 9, delivered: 6, rates: { ordered: 14 / 120, confirmation: 0.75, success: 6 / 14 } });
+
+  it("draws four steps against the visits", () => {
+    expect(funnelSteps(s)).toEqual([
+      { name: "Visits", count: 120, share: "", of: "", width: 100 },
+      { name: "Ordered", count: 14, share: "12%", of: "of visits", width: 12 },
+      { name: "Confirmed", count: 9, share: "75%", of: "of those answered", width: 8 },
+      { name: "Delivered", count: 6, share: "43%", of: "of orders", width: 5 },
+    ]);
+    expect(funnelWords(s)).toBe("120 visits, 14 ordered (12% of visits), 9 confirmed (75% of those answered), 6 delivered (43% of orders)");
+  });
+
+  it("never says over 100%: more orders than visits has no share, and the bars stay inside", () => {
+    const over = step({ visits: 2, orders: 3, answered: 3, confirmed: 3, over: true, rates: { confirmation: 1 } });
+    const steps = funnelSteps(over);
+    expect(steps[1]?.share).toBe("—");
+    expect(Math.max(...steps.map((x) => x.width))).toBe(100);
+    expect(funnelWords(over)).toBe("2 visits, 3 ordered, 3 confirmed (100% of those answered), 0 delivered");
+    expect(overWords(over)).toBe("More orders than visits counted, so there is no share of visits.");
+    expect(overWords(step({ orders: 1, over: true }))).toBe("Orders came with no visit counted, so there is no share of visits.");
+    expect(overWords(s)).toBe("");
+  });
+
+  it("an empty step has no bars and no shares, never 0%", () => {
+    expect(funnelSteps(step({})).map((x) => [x.width, x.share])).toEqual([[0, ""], [0, "—"], [0, "—"], [0, "—"]]);
+    expect(funnelWords(step({ visits: 1 }))).toBe("1 visit, 0 ordered, 0 confirmed, 0 delivered");
+  });
+
+  it("names forms and sources", () => {
+    expect(funnelFormName(step({ front: "Ear cleaner" }))).toBe("Ear cleaner");
+    expect(funnelFormName(step({}))).toBe("Your shop");
+    expect(funnelSourceName(step({ key: "ig-ad1", name: "IG advert" }))).toBe("IG advert");
+    expect(funnelSourceName(step({ key: "ig-ad1" }))).toBe("ig-ad1");
+    expect(funnelSourceName(step({ key: "" }))).toBe("No link word");
+    expect(funnelSourceName(step({ key: "~" }))).toBe("Other links");
+  });
+
+  it("says from when visits are counted, when it matters", () => {
+    const f = (total: FunnelStep, from: string): Funnel => ({ from, to: "2026-12-22T15:00:00+01:00", began: "2026-12-20", total, forms: [], sources: [] });
+    expect(countedFromWords(f(step({}), "2026-12-20T00:00:00+01:00"), "2026-12-16T00:00:00+01:00")).toBe(
+      "No visit to your order forms has been counted in these days yet. Visits are counted from 20 Dec 2026, the day this was turned on.",
+    );
+    expect(countedFromWords(f(s, "2026-12-20T00:00:00+01:00"), "2026-12-16T00:00:00+01:00")).toBe("Visits are counted from 20 Dec 2026, the day this was turned on, so these figures start that day.");
+    expect(countedFromWords(f(s, "2026-12-16T00:00:00+01:00"), "2026-12-16T00:00:00+01:00")).toBe("");
   });
 });

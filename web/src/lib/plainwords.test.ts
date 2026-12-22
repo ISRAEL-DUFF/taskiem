@@ -386,6 +386,7 @@ describe("the desk's figures say it plainly", () => {
     const times = { first_call: { minutes: 25, of: 36 }, confirm: { minutes: 80, of: 30 }, delivery: { minutes: 55, of: 12 } };
     const fig = { orders: 54, confirmed: 36, delivered: 31, sales_kobo: 650000, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, times, average_kobo: 20968, discount_kobo: 130000, rates: { delivery: 0.5 }, extra: { took: 3, of: 12, share: 0.25, added_kobo: 900000 } };
     const row = { ...fig, key: "SAVE10", name: "SAVE10" };
+    const step = { key: "a", visits: 120, orders: 14, answered: 12, confirmed: 9, delivered: 6, rates: { ordered: 0.12, confirmation: 0.75, success: 0.43 } };
     const cash = { rider_id: "r", under_day_kobo: 650000, days_kobo: 650000, over_days_kobo: 650000, oldest: "2026-12-18T09:00:00Z", late: true };
     const words = [
       ...p.speedTiles(fig).flatMap((t) => [t.name, t.value, t.of]),
@@ -408,9 +409,16 @@ describe("the desk's figures say it plainly", () => {
       d.lowDaysProblem("0"),
       d.heldDaysWords({ stock_item_id: "i", item: "Hair Growth Oil", count: 6, delivered: 28, days: 3 }),
       d.lostWords({ on_way: 1, at_counts: 2, units: 3, value_kobo: 450000 }),
+      // Phase 4 (§10.5): from visit to delivered.
+      ...p.funnelSteps(step).flatMap((x) => [x.name, x.share, x.of]).filter((x) => x !== ""),
+      p.funnelWords(step),
+      p.overWords({ ...step, over: true }),
+      p.funnelFormName(step),
+      p.funnelSourceName({ ...step, key: "~" }),
+      p.countedFromWords({ from: "2026-12-20T00:00:00+01:00", to: "2026-12-22T00:00:00+01:00", began: "2026-12-20", total: { ...step, visits: 0, orders: 0 }, forms: [], sources: [] }, "2026-12-16"),
     ];
     expect(words.every((w) => w !== "")).toBe(true);
-    const bad = words.filter((t) => GLOSSARY.some((g) => g.test(t)) || /\bmedian\b|\bremittances?\b|\bAOV\b|\bpercentile\b/i.test(t));
+    const bad = words.filter((t) => GLOSSARY.some((g) => g.test(t)) || /\bmedian\b|\bremittances?\b|\bAOV\b|\bpercentile\b|\bfunnel\b|\bconversion\b|\bsessions?\b|\bpage ?views?\b|\btracking\b/i.test(t));
     expect(bad).toEqual([]);
   });
 });
