@@ -721,19 +721,18 @@ class ItemOrdersPage extends StatelessWidget {
   );
 }
 
-/// To make today's words for a made-daily item: "177 made · 23 to make ·
-/// 200 of 200 sold", with Sold out or Out for today.
+/// To make today's words for a made-daily item, one short line that adds
+/// up: "177 of 200 made · sold out", "10 of 40 made · 40 sold"; how many
+/// sold said when not all of them, Out for today when it is.
 String madeLine(Map<String, dynamic> it) {
+  final made = _int(it['made']);
   final limit = _int(it['limit']);
   final sold = _int(it['sold']);
+  final allSold = it['sold_out'] == true && limit > 0 && sold >= limit;
   return [
-    '${_int(it['made'])} made',
-    '${_int(it['to_make'])} to make',
-    limit > 0 ? '$sold of $limit sold' : '$sold sold',
-    if (it['out'] == true)
-      'Out for today'
-    else if (it['sold_out'] == true)
-      'Sold out',
+    '$made of ${made + _int(it['to_make'])} made',
+    if (allSold) 'sold out' else limit > 0 ? '$sold of $limit sold' : '$sold sold',
+    if (it['out'] == true) 'out for today' else if (it['sold_out'] == true && !allSold) 'sold out',
   ].join(' · ');
 }
 

@@ -143,6 +143,15 @@ void main() {
     return sent;
   }
 
+  Future<void> openTerms(WidgetTester t) async {
+    final row = find.text('Rivers Foods’s orders');
+    await t.ensureVisible(row);
+    await t.pumpAndSettle();
+    expect(find.textContaining('days to pay'), findsOneWidget, reason: 'the row says their terms');
+    await t.tap(row);
+    await settle(t);
+  }
+
   testWidgets('a new order: what it needs, its lines; an item matched; accepted', (t) async {
     final sent = await open(t, _order('received'));
     await looks(t, 'trade-order');
@@ -157,7 +166,7 @@ void main() {
     await settle(t);
     expect(sent.single, 'PUT /v1/trade-orders/T1/lines/0/item {"item_id":"rice"}');
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Their Beans: Not one of mine'));
+    await t.tap(find.bySemanticsLabel(RegExp('^Their Beans: Not one of mine')));
     await t.pumpAndSettle();
     await t.tap(find.text('Beans, oloyin'));
     await settle(t);
@@ -232,6 +241,7 @@ void main() {
 
   testWidgets('their terms: days to pay checked, saved; invoice raised when accepted; accepted by themselves', (t) async {
     final sent = await open(t, _order('accepted'));
+    await openTerms(t);
     final days = find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText));
     expect(find.text('30'), findsOneWidget);
     await t.enterText(days, '400');
@@ -318,6 +328,7 @@ void main() {
 
   testWidgets('their terms typed and not saved stay through another change', (t) async {
     final sent = await open(t, _order('accepted'));
+    await openTerms(t);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText)), '14');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);

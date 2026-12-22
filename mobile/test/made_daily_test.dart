@@ -256,9 +256,9 @@ void main() {
     expect(removeFoot(n: 14, paid: 0, refundKobo: 0), 'The rest of each order stays · each is told');
     expect(removeFoot(n: 1, paid: 1, refundKobo: 200000), 'The rest of the order stays · ₦2,000 back to the customer · the customer is told');
     expect(removeFoot(n: 1, paid: 0, refundKobo: 0), 'The rest of the order stays · the customer is told');
-    expect(madeLine({'made': 177, 'to_make': 23, 'sold': 200, 'limit': 200, 'sold_out': true}), '177 made · 23 to make · 200 of 200 sold · Sold out');
-    expect(madeLine({'made': 10, 'to_make': 30, 'sold': 40}), '10 made · 30 to make · 40 sold');
-    expect(madeLine({'made': 0, 'to_make': 0, 'sold': 0, 'out': true, 'sold_out': true}), '0 made · 0 to make · 0 sold · Out for today');
+    expect(madeLine({'made': 177, 'to_make': 23, 'sold': 200, 'limit': 200, 'sold_out': true}), '177 of 200 made · sold out');
+    expect(madeLine({'made': 10, 'to_make': 30, 'sold': 40}), '10 of 40 made · 40 sold');
+    expect(madeLine({'made': 0, 'to_make': 0, 'sold': 0, 'out': true, 'sold_out': true}), '0 of 0 made · 0 sold · out for today');
     expect(outDoneWords('Parfait', {'orders': 'remove', 'moved': List.filled(12, 'x'), 'not_moved': []}), 'Taken off 12 orders');
     expect(
       outDoneWords('Parfait', {
@@ -524,15 +524,15 @@ void main() {
     expect(find.text('Made daily'), findsOneWidget);
     expect(find.text('Made to order'), findsOneWidget);
     expect(find.text('Counted stock'), findsOneWidget);
-    expect(find.text('177 made · 23 to make · 200 of 200 sold · Sold out'), findsOneWidget);
-    expect(find.text('10 made · 30 to make · 40 sold'), findsOneWidget);
+    expect(find.text('177 of 200 made · sold out'), findsOneWidget);
+    expect(find.text('10 of 40 made · 40 sold'), findsOneWidget);
     expect(find.text('4 of 5 today'), findsOneWidget);
     expect(find.text('Next: K••• · P-ABC123'), findsOneWidget);
     expect(find.text('212 left'), findsOneWidget);
     await looks(t, 'to-make-today');
     await tap(t, find.bySemanticsLabel('10 more Parfait made'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":10}');
-    expect(find.text('187 made · 13 to make · 200 of 200 sold · Sold out'), findsOneWidget);
+    expect(find.text('187 of 200 made · sold out'), findsOneWidget);
     // Corrected with a number: 186, from the 187 shown.
     await tap(t, find.bySemanticsLabel(RegExp('^Correct how many Parfait were made')));
     await tap(t, find.bySemanticsLabel('One fewer'));
@@ -541,7 +541,7 @@ void main() {
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":-11}');
     expect(s.made, 186);
-    expect(find.text('186 made · 14 to make · 200 of 200 sold · Sold out'), findsOneWidget, reason: "the server's count");
+    expect(find.text('186 of 200 made · sold out'), findsOneWidget, reason: "the server's count");
     expect(find.text('Parfait: 186 made today'), findsOneWidget);
   });
 
@@ -572,7 +572,7 @@ void main() {
       await tap(t, find.text('All places'));
       expect(s.toMakePlaces.last, 'all');
       expect(find.text('Place: All places'), findsOneWidget);
-      expect(find.text('177 made · 23 to make · 200 of 200 sold · Sold out'), findsOneWidget, reason: 'the counts, added up by the server');
+      expect(find.text('177 of 200 made · sold out'), findsOneWidget, reason: 'the counts, added up by the server');
       expect(find.text('+10 made'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('^Correct how many')), findsNothing);
       expect(find.text(toMakeAllLine), findsOneWidget);

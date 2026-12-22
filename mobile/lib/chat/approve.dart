@@ -267,8 +267,13 @@ class TkTextBox extends StatefulWidget {
     this.prefix,
     this.voice = true,
     this.autofocus = false,
+    this.grip = true,
   });
   final TextEditingController controller;
+
+  /// The resize grip in a long box's corner; false where the page drew
+  /// none (New order, the review of 22 December 2026).
+  final bool grip;
   final int lines;
 
   /// Focused as it is first drawn (the next student's box, opened by Next).
@@ -555,7 +560,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
                       Positioned(right: -8, bottom: -6, child: VoiceTypeMic(onTap: () => unawaited(_speak())))
                     else if (mic)
                       Positioned(right: -10, top: 0, bottom: 0, child: Center(child: VoiceTypeMic(onTap: () => unawaited(_speak()))))
-                    else if (area)
+                    else if (area && widget.grip)
                       Positioned(
                         right: -14,
                         bottom: -12,

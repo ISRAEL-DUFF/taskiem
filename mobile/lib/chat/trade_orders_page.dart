@@ -4,6 +4,8 @@
 // total, what it needs from us, its lines, which of our items each is, and
 // the steps its status allows; how this business's orders are handled.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../kit/polling.dart';
@@ -399,9 +401,40 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
       if (manage && status == 'received' && _own.isNotEmpty) _OwnItems(auth: _auth, order: o, own: _own, onDone: _load),
       if (change.isNotEmpty) TkSection(title: 'Your change', children: [_bill(t, change)]),
       if (rows.isNotEmpty) TkSection(inset: 56, children: rows),
-      // TradeOrders.tsx DocThread: the order's thread, under its steps.
-      DocThread(key: ValueKey('thread ${o['reference']}'), auth: _auth, doc: 'order', reference: _str(o['reference']), follow: widget.follow),
-      if (_auth.can('link.manage')) _TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement),
+      // Its messages and their terms as rows, each its own page (the
+      // review, 22 December 2026), never the thread and a form under it.
+      TkSection(
+        title: 'With $buyer',
+        inset: 56,
+        children: [
+          if (_auth.can('link.manage'))
+            _TermsRow(
+              auth: _auth,
+              order: o,
+              open: () => _push(
+                context,
+                TkPageScreen(
+                  title: '$buyer’s orders',
+                  backLabel: 'Back to ${_str(o['reference'])}',
+                  children: [_TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement)],
+                ),
+              ),
+            ),
+          TkListRow(
+            title: 'Messages about it',
+            sub: 'About ${_str(o['reference'])}, with $buyer',
+            icon: 'b-chat',
+            onTap: () => _push(
+              context,
+              TkPageScreen(
+                title: 'Messages about ${_str(o['reference'])}',
+                backLabel: 'Back to ${_str(o['reference'])}',
+                children: [DocThread(key: ValueKey('thread ${o['reference']}'), auth: _auth, doc: 'order', reference: _str(o['reference']), follow: widget.follow)],
+              ),
+            ),
+          ),
+        ],
+      ),
     ];
   }
 
@@ -595,16 +628,12 @@ class _OwnItemsState extends State<_OwnItems> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final lines = _maps(widget.order['lines']);
-    return TkPageCard(
+    return TkSection(
       title: 'Your items',
+      inset: 56,
       children: [
-        Text(
-          'Which of your items each is. Your price applies, accepting takes it off your stock, and Taskiem remembers it for ${_str(widget.order['buyer_name'])}’s next orders.',
-          style: tkHint(t),
-        ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
+        if (_error != null) TkErrorBox(_error!),
         for (var i = 0; i < lines.length; i++)
           () {
             final l = lines[i];
@@ -621,23 +650,19 @@ class _OwnItemsState extends State<_OwnItems> {
                     );
                     if (pick != null && pick.isNotEmpty) await _set(i, pick);
                   };
-            return Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TkKitField(
-                    field: false,
-                    label: 'Their ${_str(l['item'])}',
-                    child: TkPickBox(label: 'Their ${_str(l['item'])}: ${name ?? 'Not one of mine'}', shown: name ?? 'Not one of mine', onTap: pickIt ?? () {}),
-                  ),
-                  if (l['matched'] == 'name' && id.isNotEmpty)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TkTextButton(label: 'Yes, that is it', semantics: 'Yes, that is it for ${_str(l['item'])}', onTap: _busy ? null : () => _set(i, id)),
-                    ),
-                ],
-              ),
+            // Which of yours it is: a row that opens the choice; Yes, that
+            // is it under one Taskiem matched by its name.
+            return TkListRow(
+              title: 'Their ${_str(l['item'])}',
+              sub: name == null ? 'Not one of yours' : 'Your $name',
+              icon: 'b-box',
+              amountSub: 'Choose',
+              amountSubColor: TkLook.of(context).accent,
+              semanticsLabel: 'Their ${_str(l['item'])}: ${name ?? 'Not one of mine'}',
+              onTap: pickIt,
+              foot: l['matched'] == 'name' && id.isNotEmpty
+                  ? TkTextButton(label: 'Yes, that is it', semantics: 'Yes, that is it for ${_str(l['item'])}', onTap: _busy ? null : () => _set(i, id))
+                  : null,
             );
           }(),
       ],
@@ -838,6 +863,51 @@ class _DeliveredFormState extends State<_DeliveredForm> with _Sends {
   }
 }
 
+/// Their terms as a row on the order: when the invoice is raised and the
+/// days to pay ("Invoice once delivered · 30 days to pay"), opening them.
+class _TermsRow extends StatefulWidget {
+  const _TermsRow({required this.auth, required this.order, required this.open});
+  final Auth auth;
+  final Map<String, dynamic> order;
+  final VoidCallback open;
+
+  @override
+  State<_TermsRow> createState() => _TermsRowState();
+}
+
+class _TermsRowState extends State<_TermsRow> {
+  int? _days;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final r = (await widget.auth.transport.send('GET', '/v1/links/${_str(widget.order['link'])}/trade') as Map).cast<String, dynamic>();
+      if (mounted && r['terms_days'] is num) setState(() => _days = (r['terms_days'] as num).toInt());
+    } on Object {
+      // The row says what it can without them.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    return TkListRow(
+      title: '${_str(o['buyer_name'])}’s orders',
+      sub: [
+        o['invoice_at'] == 'accepted' ? 'Invoice when you accept' : 'Invoice once delivered',
+        if (_days != null) _days == 1 ? '1 day to pay' : '$_days days to pay',
+      ].join(' · '),
+      icon: 'b-receipt',
+      onTap: widget.open,
+    );
+  }
+}
+
 /// TradeSettings: how this linked business's orders are handled: when
 /// their invoice is raised, whether they are accepted by themselves, days
 /// to pay and a credit limit.
@@ -910,7 +980,6 @@ class _TradeSettingsState extends State<_TradeSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final o = widget.order;
     final days = daysValue(_days.text);
     final limit = _limit.text.trim().isEmpty ? null : (nairaKobo(_limit.text) ?? -1);
@@ -920,9 +989,8 @@ class _TradeSettingsState extends State<_TradeSettings> {
     return TkPageCard(
       title: '${_str(o['buyer_name'])}’s orders',
       children: [
-        Text('Each order’s invoice is raised by itself and becomes their bill on Taskiem.', style: tkHint(t)),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         TkKitField(
           field: false,
           label: 'Raise the invoice',

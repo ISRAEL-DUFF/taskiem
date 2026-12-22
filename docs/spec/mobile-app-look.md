@@ -156,6 +156,16 @@ same amount · strong", Match and Not this one), then Split it, Another
 invoice and Not for an invoice as green words, never rows repeated under
 every payment, and no sentence under each heading.
 
+**The review, Orders (22 December 2026).** A trade order: the order to
+answer, then Your items as rows ("Their Beans · Not one of yours",
+Choose; Yes, that is it under one matched by name), then "With <them>":
+their terms as a row ("Invoice once delivered · 30 days to pay") and
+Messages about it as a row, each its own page, never the form and the
+thread under the order. New order: a green round + on a product
+(`TkAddRound`), Saved places as green words over the address, no resize
+grip (`TkTextBox(grip: false)`). To make today: "177 of 200 made · sold
+out". Waiting for the customer: Send again under the total.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on
