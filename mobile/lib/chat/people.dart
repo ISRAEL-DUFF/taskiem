@@ -14,8 +14,8 @@ import '../app/session.dart' show uuid4;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection;
-import '../kit/modal.dart' show showTkModal;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/kit.dart' show TkAppLook;
+import '../kit/sheet.dart' show TkKitField, TkSheet, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -38,7 +38,16 @@ class ChatsKeptRow extends StatelessWidget {
             sub: 'Sealed on Taskiem’s servers, not end-to-end encrypted',
             subLines: 2,
             icon: 'b-lock',
-            onTap: () => showTkModal<void>(context, title: title, builder: (context) => Text(words, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text))),
+            onTap: () => showTkSheet<void>(
+              context,
+              (context) => TkAppLook(
+                child: TkSheet(
+                  title: title,
+                  fit: true,
+                  body: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), child: Text(words, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text))),
+                ),
+              ),
+            ),
           ),
         ],
       );
