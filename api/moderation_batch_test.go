@@ -130,8 +130,10 @@ func TestModerationRefreshAsksInBatchesOutsideTransactions(t *testing.T) {
 	}
 
 	// 30 new items, 60 new pieces: two requests, none inside a transaction.
-	catalogueRows(t, owner, table, "Fried rice", 30, nil)
+	// Writing the catalogue's rows refreshes the page's copy at once, so
+	// the asking is counted from before the rows are written.
 	calls.Store(0)
+	catalogueRows(t, owner, table, "Fried rice", 30, nil)
 	if err := w.srv.SyncStorefront(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +147,12 @@ func TestModerationRefreshAsksInBatchesOutsideTransactions(t *testing.T) {
 	}
 	// With the model down, a refresh waits on it once, not once per item,
 	// and the items stay (the words and prices still apply).
-	catalogueRows(t, owner, table, "Pepper soup", 30, nil)
 	down.Store(true)
+	calls.Store(0)
+	catalogueRows(t, owner, table, "Pepper soup", 30, nil)
+	if c, n := calls.Load(), inTx.Load(); c != 1 || n != 0 {
+		t.Fatalf("model down as the rows were written: %d model requests (want 1), %d inside a transaction", c, n)
+	}
 	for range 2 {
 		calls.Store(0)
 		if err := w.srv.SyncStorefront(ctx, tenant); err != nil {
