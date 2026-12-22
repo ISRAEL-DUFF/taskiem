@@ -262,7 +262,7 @@ Under Storefront > Bookings:
 ### How a booking travels
 
 1. **The customer picks** a service, a day and a free time, and gives their name and phone. Free times are the booking hours cut into the service's length plus its buffer, less what is taken; a class shares a time until its capacity is reached.
-2. **The time is held** the moment they send the form, in the same database transaction that records it, so two customers can never take the same time. The hold lasts 10 minutes while the booking is recorded, until payment when paying on booking (30 minutes), and then for as long as the booking lives.
+2. **The time is held** the moment they send the form, in the same database transaction that records it, so two customers can never take the same time. The hold lasts 10 minutes while the booking is recorded, until payment when paying on booking (30 minutes), then until its time while you have not answered it, and once accepted or paid for as long as the booking lives.
 3. **The workflow runs.** The default one:
    - asks the owner to accept or decline in WhatsApp, Telegram or Approvals (or confirms at once); no answer within a day declines it, and a booking still unanswered when its time comes expires;
    - texts the customer that it is booked, with their link to move or cancel it, and a payment link when they pay after the owner confirms (not paid within a day, the booking is cancelled and the time freed);
@@ -290,6 +290,13 @@ A storefront can have more pages beside its home page: **fronts** ([plan](spec/f
 - **Classes**: a course or workshop, with a `classes` table (when it starts, places, the fee) and an **Enrol** form: pay in full, or in up to four instalments (the first when enrolling, the rest asked for on their dates). A full class can keep a waiting list: you are asked to offer a place when one frees.
 - **Quotes**: tailoring, catering, printing, anything made to order, with no table and a **Request a quote** form: what they need and by when. You are told what was asked; reply `quote AK-7QX4KD 45000` in chat to send a price. The customer accepts it on their order page and pays the deposit (half, by default); when you approve that the work is ready, they are asked for the balance. A quote stands for seven days.
 - **Questions** and **Call-backs**: a page with that one form.
+
+**What a request holds, and for how long.** A booking, a hire, a space, a ticket and a place each hold what they ask for from the moment the form is sent, so two customers never get the same thing. What is held without being paid for or confirmed is limited:
+
+- A hire or a space you have not answered is held for 48 hours. After that the items or the space are free again, the request shows as expired with the note "not answered in time", its workflow ends and the customer is told. Accept it in time and it keeps what it holds for as long as it lives; nothing you accepted, and nothing paid for, is ever released this way. An answer that comes after the time ran out is refused, since someone else may have taken the items. Change the time with the form's `hold_hours` (1 to 720). A booking holds its slot until its time, as before, unless you set `hold_hours` on the booking form.
+- A request paid when sent is held for 30 minutes while the payment is made, as before.
+- One phone number can have 3 requests waiting at a storefront at once (neither paid for nor confirmed), and one connection 9. For tickets and places there is also a count: one number can hold two orders' worth unpaid (20 with the usual 10 per order), one connection six orders' worth. Past that the form says to finish one or try again later. Only keyed hashes of the number and the address are kept with the claim, never the values.
+- An order takes at most 10 tickets or places unless the form's `max_per_order` says otherwise.
 - **Custom**: nothing to start with. Add forms to it (or to any front) through the API: a blank form whose questions you write, a question, a call-back or a quote request.
 
 A front is made off. Add its items in its table (**Add your first item**), set up its forms (**Set up** makes each one's workflow), then **Turn on**: the page is published again, with its checks. A front's address is its name (`/small-chops`), changeable on its page, and its forms are at `/small-chops/a/order`. The home page lists the other fronts. Each front's list is copied for the page as the catalogue is, and its orders start its own forms' workflows; Orders can be filtered by front. A front with no orders or workflow can be removed; otherwise turn it off.

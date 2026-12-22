@@ -266,7 +266,8 @@ func (o *Orders) OwnerMove(ctx context.Context, tenant uuid.UUID, reference stri
 			return ErrSlotTaken
 		}
 		from := *ord.StartsAt
-		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET starts_at = $2, until_at = $3 WHERE reference = $1`, reference, start, until); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET starts_at = $2, until_at = $3,
+			expires_at = CASE WHEN expires_at = starts_at THEN $2 ELSE expires_at END WHERE reference = $1`, reference, start, until); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET starts_at = $3, ends_at = $4, version = version + 1, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
@@ -446,7 +447,18 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return err
 	}
 	if ord.Kind == "booking" {
-		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = $2 WHERE reference = $1`, ord.Reference, expires); err != nil {
+		// Waiting for the owner again: held only so long, as when new.
+		held := expires
+		if status == "received" {
+			var err error
+			if held, err = o.holdTx(ctx, tx, ord.ID, ord.Kind); err != nil {
+				return err
+			}
+			if held == nil {
+				held = ord.StartsAt
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = $2 WHERE reference = $1`, ord.Reference, held); err != nil {
 			return err
 		}
 	}
@@ -490,6 +502,8 @@ func (o *Orders) CheckBookings(ctx context.Context) error {
 type stale struct {
 	reference, kind string
 	run             *uuid.UUID
+	// lapsed: it held something and the owner did not answer in time.
+	lapsed bool
 }
 
 func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
@@ -498,15 +512,19 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 	send := false
 	now := o.now()
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `UPDATE storefront_orders SET status = 'expired', updated_at = now()
-			WHERE tenant_id = $1 AND ((kind = 'booking' AND status = 'received' AND starts_at < $2) OR (status = 'price_changed' AND expires_at < $2))
-			RETURNING reference, kind, run_id`, tenant, now)
+		// Never one the owner answered or that took any money: those hold
+		// what they hold for as long as they live.
+		rows, err := tx.Query(ctx, `UPDATE storefront_orders SET status = 'expired', updated_at = now(),
+			  note = CASE WHEN status = 'received' AND hold_until < $2 THEN 'not answered in time' ELSE note END
+			WHERE tenant_id = $1 AND ((kind = 'booking' AND status = 'received' AND starts_at < $2) OR (status = 'price_changed' AND expires_at < $2)
+			  OR (status = 'received' AND hold_until < $2 AND decided_at IS NULL AND paid_at IS NULL AND paid_kobo = 0))
+			RETURNING reference, kind, run_id, hold_until IS NOT NULL AND hold_until < $2`, tenant, now)
 		if err != nil {
 			return err
 		}
 		if gone, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (stale, error) {
 			var s stale
-			return s, r.Scan(&s.reference, &s.kind, &s.run)
+			return s, r.Scan(&s.reference, &s.kind, &s.run, &s.lapsed)
 		}); err != nil {
 			return err
 		}
@@ -514,7 +532,11 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 			if _, err := tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, g.reference); err != nil {
 				return err
 			}
-			if err := audit(ctx, tx, tenant, "storefront.order_expired", g.reference, nil); err != nil {
+			var why map[string]any
+			if g.lapsed {
+				why = map[string]any{"reason": "not answered in time"}
+			}
+			if err := audit(ctx, tx, tenant, "storefront.order_expired", g.reference, why); err != nil {
 				return err
 			}
 		}
@@ -537,10 +559,16 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 	}
 	var errs []error
 	for _, g := range gone {
-		if g.kind != "booking" {
+		text := "Sorry, your booking " + g.reference + " could not be confirmed in time. You are welcome to book another time."
+		switch {
+		case g.kind == "booking":
+		case g.lapsed:
+			// A hire or a space the owner never answered: its run ends too.
+			text = "Sorry, your request " + g.reference + " could not be confirmed in time, so it is no longer held. You are welcome to send it again."
+		default:
 			continue
 		}
-		if err := o.endBooking(ctx, tenant, g.reference, g.run, "Sorry, your booking "+g.reference+" could not be confirmed in time. You are welcome to book another time.", "unanswered:"+g.reference); err != nil {
+		if err := o.endBooking(ctx, tenant, g.reference, g.run, text, "unanswered:"+g.reference); err != nil {
 			errs = append(errs, err)
 		}
 	}

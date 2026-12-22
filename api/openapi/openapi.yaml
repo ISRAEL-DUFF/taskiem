@@ -62551,6 +62551,11 @@ components:
           minimum: 0
           maximum: 60
           description: How long a quote stands for the customer to accept (fronts F7; 7 by default)
+        hold_hours:
+          type: integer
+          minimum: 0
+          maximum: 720
+          description: How long a booking, a hire or a space request holds what it asks for while it waits for the owner's answer. Unanswered by then it lapses (expired) and what it held is free again. Unset, a hire or a space is held 48 hours and a booking until its time
         notice:
           type: string
           maxLength: 160

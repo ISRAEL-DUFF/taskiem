@@ -26,6 +26,7 @@ import (
 // Messages a booking form answers with.
 const (
 	msgSlotTaken  = "That time was just taken. Please choose another."
+	msgHeld       = "You already have requests here that are waiting to be paid for or confirmed. Finish one of them, or try again later."
 	msgPickSlot   = "Please choose one of the times shown."
 	msgNoServices = "No services can be booked online right now."
 )
@@ -398,8 +399,14 @@ func (s *Server) submitBooking(w http.ResponseWriter, r *http.Request, site Site
 		sub.Channel = "embed"
 	}
 	sub.Submitted = s.now().UTC()
-	ref, ok, err := s.recordBooking(r.Context(), site.ID, p.Model.Slug, act.ID, idem, sub)
+	ref, ok, err := s.recordBooking(r.Context(), site.ID, p.Model.Slug, act.ID, idem, sub, s.holder(r, sub.Customer.Phone, act))
 	switch {
+	case errors.Is(err, ErrHeld):
+		w.Header().Set("Retry-After", "600")
+		d.Error = msgHeld
+		d.check(v.Get("start"))
+		s.showBooking(w, r, http.StatusTooManyRequests, d, v.Get(tokenField))
+		return
 	case errors.Is(err, ErrSlotTaken):
 		// Fresh times, keeping what was typed; a new token, since the
 		// next send is another booking.
@@ -439,7 +446,7 @@ func (s *Server) submitBooking(w http.ResponseWriter, r *http.Request, site Site
 
 // recordBooking seals a booking and holds its slot, as record does for
 // the other forms.
-func (s *Server) recordBooking(ctx context.Context, sf uuid.UUID, slug string, action *uuid.UUID, idem [32]byte, sub storefront.Submission) (string, bool, error) {
+func (s *Server) recordBooking(ctx context.Context, sf uuid.UUID, slug string, action *uuid.UUID, idem [32]byte, sub storefront.Submission, who Holder) (string, bool, error) {
 	hash := storefront.StatusHash(sub.StatusKey)
 	for range 3 {
 		ref := storefront.NewReference(slug)
@@ -447,7 +454,7 @@ func (s *Server) recordBooking(ctx context.Context, sf uuid.UUID, slug string, a
 		if err != nil {
 			return "", false, err
 		}
-		got, ok, err := s.Book(ctx, sf, action, ref, idem[:], hash, payload, *sub.Booking)
+		got, ok, err := s.Book(ctx, sf, action, ref, idem[:], hash, payload, *sub.Booking, who)
 		if errors.Is(err, ErrReferenceTaken) {
 			continue
 		}

@@ -29,6 +29,36 @@ import (
 // before it expires (storefronts 6.4).
 const PaymentTTL = 30 * time.Minute
 
+// HoldHours is how long a hire or a space request that waits for the
+// owner's answer holds what it asks for, unless the action says
+// otherwise (ActionOptions.HoldHours): two days. Unanswered by then,
+// what it held is free again and the request has lapsed (expired).
+// Paying or the owner's acceptance ends the count for good. A booking
+// holds its slot until its time, as it always has, unless its action
+// sets hold_hours.
+const HoldHours = 48
+
+// holds reports whether a kind's requests hold something while they wait
+// for the owner. Tickets and places are paid for when taken, or are free
+// and issued at once, so they never wait.
+func holds(kind string) bool { return kind == "booking" || kind == "hire" || kind == "space" }
+
+// holdTx gives an order that waits for the owner's answer the end of its
+// hold, from its action's hold_hours; nil for a booking whose action
+// sets none.
+func (o *Orders) holdTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, kind string) (*time.Time, error) {
+	usual := HoldHours
+	if kind == "booking" {
+		usual = 0
+	}
+	var until *time.Time
+	err := tx.QueryRow(ctx, `UPDATE storefront_orders o SET hold_until = $2::timestamptz + make_interval(hours => h.hours)
+		FROM (SELECT NULLIF(COALESCE(NULLIF((SELECT (a.options->>'hold_hours')::int FROM storefront_actions a, storefront_orders x
+			WHERE x.id = $1 AND a.id = x.action_id), 0), $3), 0) AS hours) h
+		WHERE o.id = $1 RETURNING o.hold_until`, id, o.now(), usual).Scan(&until)
+	return until, err
+}
+
 // ShareTTL is how long an order paid in shares (people ordering together,
 // each paying their own share: Submission.InShares) waits for its shares
 // before it lapses: a day, so each member has time to pay (people-chatting
@@ -757,39 +787,51 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 			return Order{}, err
 		}
 	}
+	// What it holds while it waits for the owner is held only so long.
+	held := expires
+	if holds(sub.Kind) && status == "received" && !sub.Waitlist && (b != nil || h != nil) {
+		if held, err = o.holdTx(ctx, tx, id, sub.Kind); err != nil {
+			return Order{}, err
+		}
+		if held == nil && b != nil {
+			// Until its time, when an unanswered booking lapses.
+			held = &b.Start
+		}
+	}
 	if b != nil {
 		kept := true
 		if status == "cancelled" {
 			_, err = tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, x.reference)
 		} else {
-			kept, err = keepHold(ctx, tx, x.tenant, x.storefront, x.reference, *b, expires)
+			kept, err = keepHold(ctx, tx, x.tenant, x.storefront, x.reference, *b, held)
 		}
 		if err != nil {
 			return Order{}, err
 		}
 		if !kept {
 			status, note = "expired", "that time was taken before the booking was recorded; please book another"
-			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, note = $3, expires_at = NULL WHERE id = $1`, id, status, note); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, note = $3, expires_at = NULL, hold_until = NULL WHERE id = $1`, id, status, note); err != nil {
 				return Order{}, err
 			}
 		}
 	}
 	if h != nil && !sub.Waitlist {
 		// The claim taken with the submission is kept until the order's
-		// payment is due, or for as long as the hire lives; one that lapsed
+		// payment is due, until the owner's answer is due, or, once paid
+		// or accepted, for as long as the hire lives; one that lapsed
 		// before the hire was recorded is not taken again.
 		var tag pgconn.CommandTag
 		if status == "cancelled" {
 			_, err = tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, x.reference)
 		} else {
-			tag, err = tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = $2 WHERE reference = $1 AND (expires_at IS NULL OR expires_at > now())`, x.reference, expires)
+			tag, err = tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = $2 WHERE reference = $1 AND (expires_at IS NULL OR expires_at > now())`, x.reference, held)
 		}
 		if err != nil {
 			return Order{}, err
 		}
 		if status != "cancelled" && tag.RowsAffected() == 0 {
 			status, note = "expired", "those dates were taken before the hire was recorded; please choose others"
-			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, note = $3, expires_at = NULL WHERE id = $1`, id, status, note); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, note = $3, expires_at = NULL, hold_until = NULL WHERE id = $1`, id, status, note); err != nil {
 				return Order{}, err
 			}
 		}
@@ -1380,6 +1422,17 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 		if next == "" {
 			return fmt.Errorf("%w: %s cannot be %sed while %s", ErrDecision, reference, strings.TrimSuffix(decision, "e"), ord.Status)
 		}
+		// A request answered after its hold ran out is not taken up: what
+		// it held may be someone else's by now. The sweep marks it lapsed.
+		var hold *time.Time
+		if ord.Status == "received" {
+			if err := tx.QueryRow(ctx, `SELECT hold_until FROM storefront_orders WHERE id = $1`, ord.ID).Scan(&hold); err != nil {
+				return err
+			}
+			if hold != nil && !o.now().Before(*hold) && (next == "accepted" || next == "completed") {
+				return fmt.Errorf("%w: %s was not answered in time and has lapsed; ask the customer to send it again", ErrDecision, reference)
+			}
+		}
 		if ord.Kind == "trade" && next == "accepted" && next != ord.Status {
 			// A linked business's order is accepted only with every line
 			// priced (business links §16.3), by whichever path accepts it:
@@ -1395,8 +1448,14 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 		}
 		if next != ord.Status {
 			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $3, note = COALESCE(NULLIF($4, ''), note), decided_by = COALESCE(decided_by, $5),
-				decided_at = COALESCE(decided_at, now()), updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, next, note, actor); err != nil {
+				decided_at = COALESCE(decided_at, now()), hold_until = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, next, note, actor); err != nil {
 				return err
+			}
+			// Accepted in time: what it holds is its own for as long as it lives.
+			if ord.Status == "received" && holds(ord.Kind) && (next == "accepted" || next == "completed") {
+				if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = NULL WHERE reference = $1`, reference); err != nil {
+					return err
+				}
 			}
 			if err := audit(ctx, tx, tenant, "storefront.order_"+next, reference, map[string]any{"by": actor}); err != nil {
 				return err
