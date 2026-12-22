@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -314,7 +315,7 @@ func TestFormRefusals(t *testing.T) {
 		gone   string // a value the refusal must not show again
 	}{
 		{"honeypot", func(v url.Values) { v.Set("website", "http://spam.test") }, true, 400, "could not be sent", ""},
-		{"too fast", func(url.Values) {}, false, 422, "Please check your details and send again.", ""},
+		{"too fast", func(url.Values) {}, false, 422, "Just a moment, then send again.", ""},
 		{"bad phone", func(v url.Values) { v.Set("phone", "12345") }, true, 422, "Nigerian mobile number", `value="12345"`},
 		{"no name", func(v url.Values) { v.Set("name", " ") }, true, 422, "your name", ""},
 		{"bad email", func(v url.Values) { v.Set("email", "ada@") }, true, 422, "email address", `value="ada@"`},
@@ -430,6 +431,14 @@ func TestStatusPage(t *testing.T) {
 			[]string{"Paid ₦2,000 of ₦4,502.", "₦2,502 is due now.", `href="https://checkout.paystack.test/bal" rel="noopener noreferrer">Pay the balance, ₦2,502</a>`}, false},
 		{OrderState{Status: "accepted", Kind: "order", TotalKobo: 450200, DueKobo: 450200, PaidKobo: 200000, AskedKobo: 100000, PaymentURL: "https://checkout.paystack.test/part"},
 			[]string{"₦1,000 is due now.", `>Pay ₦1,000</a>`}, false},
+		// A deposit said as one, with the rest (shopping plan D4).
+		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, DueKobo: 450200, AskedKobo: 135060, PaymentURL: "https://checkout.paystack.test/dep"},
+			[]string{`>Pay ₦1,350.60 deposit</a>`, "The rest, ₦3,151.40 of ₦4,502, is paid when it is ready."}, false},
+		// A class's first instalment is not a deposit.
+		{OrderState{Status: "awaiting_payment", Kind: "class", TotalKobo: 300000, DueKobo: 300000, AskedKobo: 100000, PaymentURL: "https://checkout.paystack.test/i1"},
+			[]string{`>Pay ₦1,000, the first instalment</a>`, "is paid in your later instalments."}, false},
+		// A quote is paid as a quote, not an order (D3).
+		{OrderState{Status: "awaiting_payment", Kind: "quote", TotalKobo: 450200, PaymentURL: "https://checkout.paystack.test/q"}, []string{"Pay for your quote "}, false},
 	} {
 		e.inbox.states[ref] = c.state
 		w := get(e.h, "GET", sfHost, loc)
@@ -536,13 +545,21 @@ func TestStorefrontOffersForms(t *testing.T) {
 	e := formServer(t, orderPage())
 	body := get(e.h, "GET", sfHost, "/").Body.String()
 	for _, want := range []string{`href="/a/order">Order now</a>`, `href="/a/enquiry">Ask a question</a>`,
-		`href="/a/callback"`, `href="/a/order?item=2"`, `href="https://wa.me/`} {
+		`href="/a/callback"`, `<input type="hidden" name="q.2" value="1">`, `href="https://wa.me/`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q", want)
 		}
 	}
-	if strings.Contains(body, `href="/a/order?item=1"`) {
+	if strings.Contains(body, `name="q.1"`) {
 		t.Error("an unavailable item can be added")
+	}
+	// + adds to the cart in place (decision 0077); without a script it
+	// opens the bag with the item in it, not the one-page form.
+	if !strings.Contains(body, `<form class="buy" method="get" action="/a/order" data-cart data-name="Dish number 2"`) || strings.Contains(body, "?item=") {
+		t.Error("+ is not the cart's")
+	}
+	if !strings.Contains(body, `data-cart-order="/a/order"`) || !strings.Contains(body, "/_static/cart.") {
+		t.Error("the page does not load the cart")
 	}
 }
 
@@ -866,25 +883,62 @@ func TestFrontPages(t *testing.T) {
 	if page := get(e.h, "GET", sfHost, "/").Body.String(); !strings.Contains(page, `<a href="/snacks">Snacks</a>`) || !strings.Contains(page, "Fried fresh") {
 		t.Fatalf("the home page's other fronts: %s", page)
 	}
+	// One order across the shop and its fronts (shopping plan P6c): the
+	// front's items go in the shop's bag, keyed by the front.
 	w := get(e.h, "GET", sfHost, "/snacks")
 	page := w.Body.String()
 	if w.Code != 200 || !strings.Contains(page, `<h2 id="front-h">Snacks</h2>`) || !strings.Contains(page, "Puff puff") || strings.Contains(page, "Dish number") ||
-		!strings.Contains(page, `href="/snacks/a/order"`) || !strings.Contains(page, `href="/snacks/a/order?item=1"`) || strings.Contains(page, `href="/a/enquiry"`) {
+		!strings.Contains(page, `action="/a/order"`) || !strings.Contains(page, `<input type="hidden" name="q.snacks:1" value="1">`) || strings.Contains(page, `href="/a/enquiry"`) ||
+		!strings.Contains(page, `data-cart-order="/a/order"`) {
 		t.Fatalf("the front's page: %d %s", w.Code, page)
 	}
-	body, tok := e.form(t, "/snacks/a/order")
-	if !strings.Contains(body, `action="/snacks/a/order"`) || !strings.Contains(body, `name="q.1"`) || strings.Contains(body, `name="q.2"`) {
-		t.Fatal("the front's order form")
+	// The front's own bag link lands in the shop's, its lines kept.
+	if w := get(e.h, "GET", sfHost, "/snacks/a/order?step=bag&q.1=2"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/a/order?q.snacks%3A1=2&step=bag" {
+		t.Fatalf("the front's bag: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	body, tok := e.form(t, "/a/order")
+	if !strings.Contains(body, `name="q.snacks:1"`) || !strings.Contains(body, "Puff puff") || !strings.Contains(body, `name="q.2"`) {
+		t.Fatalf("the shop's order form: %s", body)
 	}
 	*e.now = e.now.Add(20 * time.Second)
-	v := url.Values{"token": {tok}, "website": {""}, "name": {"Ada Obi"}, "phone": {"0803 123 4567"}, "q.1": {"3"}}
-	if w = e.post("/snacks/a/order", v); w.Code != http.StatusSeeOther {
+	v := goodOrder(tok)
+	v.Set("q.snacks:1", "3")
+	if w = e.post("/a/order", v); w.Code != http.StatusSeeOther {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	ref := regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
 	row := e.inbox.rows[ref]
 	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, row.payload)
-	if err != nil || row.action == nil || *row.action != order || sub.TotalKobo != 150000 || sub.Basket[0].Name != "Puff puff" {
+	var puff storefront.Line
+	for _, l := range sub.Basket {
+		if l.Name == "Puff puff" {
+			puff = l
+		}
+	}
+	if err != nil || row.kind != "order" || len(sub.Basket) != 3 || puff.Front != "snacks" || puff.ID != "1" || puff.Key() != "snacks:1" || puff.LineKobo != 150000 {
+		t.Fatalf("sent: %+v %+v %v", row, sub, err)
+	}
+
+	// Without the shop's order form open, the front sells on its own.
+	home.Actions = nil
+	p.Model.Fronts = []storefront.PublicFront{home, snacks}
+	e = formServer(t, p)
+	if page := get(e.h, "GET", sfHost, "/snacks").Body.String(); !strings.Contains(page, `href="/snacks/a/order"`) || !strings.Contains(page, `<input type="hidden" name="q.1" value="1">`) {
+		t.Fatalf("the front on its own: %s", page)
+	}
+	body, tok = e.form(t, "/snacks/a/order")
+	if !strings.Contains(body, `action="/snacks/a/order"`) || !strings.Contains(body, `name="q.1"`) || strings.Contains(body, `name="q.2"`) {
+		t.Fatal("the front's order form")
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	v = url.Values{"token": {tok}, "website": {""}, "name": {"Ada Obi"}, "phone": {"0803 123 4567"}, "q.1": {"3"}}
+	if w = e.post("/snacks/a/order", v); w.Code != http.StatusSeeOther {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	ref = regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	row = e.inbox.rows[ref]
+	sub, err = storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, row.payload)
+	if err != nil || row.action == nil || *row.action != order || sub.TotalKobo != 150000 || sub.Basket[0].Name != "Puff puff" || sub.Basket[0].Front != "" {
 		t.Fatalf("sent: %+v %+v %v", row, sub, err)
 	}
 	for _, path := range []string{"/nothing", "/snacks/a/enquiry", "/nothing/a/order"} {
@@ -928,7 +982,7 @@ func TestFoodOptionsOnTheForm(t *testing.T) {
 		t.Fatal("the dish's time")
 	}
 	body, tok := e.form(t, "/food/a/order")
-	if !strings.Contains(body, `<select class="opt" name="o.1.0" aria-label="Size">`) || !strings.Contains(body, `<option value="1">Large (&#43;₦500)</option>`) {
+	if !strings.Contains(body, `<select class="opt" name="o.1.0" aria-label="Size">`) || !strings.Contains(body, `<option value="1" data-add="50000">Large (&#43;₦500)</option>`) {
 		t.Fatalf("the dish's choices: %s", body)
 	}
 	*e.now = e.now.Add(20 * time.Second)
@@ -1021,10 +1075,10 @@ func TestItemsOpenAndSayWhenOrdersAreNotOpen(t *testing.T) {
 		if !strings.Contains(page, `class="item-open" href="/snacks/i/1"`) {
 			t.Errorf("%s: with the order form on, the item's page is not linked", theme)
 		}
-		// A card adds: by the order form (the older looks), or straight to
-		// the bag (the shop looks: a form with the item's quantity).
-		toBag := strings.Contains(page, `action="/snacks/a/order"`) && strings.Contains(page, `name="q.1"`) && strings.Contains(page, `name="step" value="bag"`)
-		if !strings.Contains(page, `href="/snacks/a/order?item=1"`) && !toBag {
+		// A card adds to the cart in every look (decision 0077): a form
+		// with the item's quantity, the bag without a script.
+		toBag := strings.Contains(page, `action="/snacks/a/order" data-cart`) && strings.Contains(page, `name="q.1"`) && strings.Contains(page, `name="step" value="bag"`)
+		if !toBag || strings.Contains(page, "?item=") || !strings.Contains(page, `data-cart-order="/snacks/a/order"`) {
 			t.Errorf("%s: with the order form on, a card does not add the item", theme)
 		}
 		if strings.Contains(page, `id="i-1"`) {
@@ -1242,7 +1296,7 @@ func TestShopPagesAsDesigned(t *testing.T) {
 	}
 	pics := get(e.h, "GET", sfHost, "/studio/i/2").Body.String()
 	for _, want := range []string{`data-pic="/l0.jpg" aria-current="true"`, `alt="Photo 1 of 2"`, `data-pic="/l1.jpg"`, `alt="Photo 2 of 2"`, "Add to booking", `data-run-total>· ₦8,000</span>`, "Pay a 50% deposit now.",
-		`class="sf-pill" href="/studio/a/order?step=bag" data-bag-link`, "/_static/item."} {
+		`class="sf-pill" href="/studio/a/order?step=bag" data-cart-open data-bag-link`, "/_static/item."} {
 		if !strings.Contains(pics, want) {
 			t.Errorf("the item's page is missing %q", want)
 		}
@@ -1259,5 +1313,433 @@ func TestShopPagesAsDesigned(t *testing.T) {
 	}
 	if bag := get(e.h, "GET", sfHost, "/studio/a/order?step=bag&q.2=1").Body.String(); !strings.Contains(bag, "<h1>Your booking</h1>") || !strings.Contains(bag, ">Add another service</a>") {
 		t.Errorf("the bag step: %s", bag)
+	}
+}
+
+// Checkout (shopping plan P3): the summary first, the total and the button
+// again at the foot for a phone, the fields for delivery marked so a script
+// puts them away when pickup is chosen, the fee said when the business set
+// no areas, and the one-page form's lines with their photos and the price
+// of each choice.
+func TestCheckoutAsDesigned(t *testing.T) {
+	p := orderPage()
+	p.Items[2].Photo = storefront.Image{"320": "https://img.test/2.jpg"}
+	e := formServer(t, p)
+	body, _ := e.form(t, "/a/order?step=details&q.2=2")
+	for _, want := range []string{`class="bag-sum"`, `<div class="co-side">`, `<div class="co-send">`, `data-for="delivery">Delivery fee: confirmed by`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("checkout: no %q", want)
+		}
+	}
+	// Each look names its field boxes its own way (field, box, ln).
+	if !regexp.MustCompile(`<div class="[a-z]+" data-for="delivery"><label for="f-address">`).MatchString(body) {
+		t.Error("checkout: the address is not marked as delivery's")
+	}
+	if strings.Index(body, `class="bag-sum"`) > strings.Index(body, `name="name"`) {
+		t.Error("checkout: the summary comes after the details")
+	}
+	one, _ := e.form(t, "/a/order")
+	if !strings.Contains(one, `<img class="line-img" src="https://img.test/2.jpg"`) {
+		t.Error("the one-page form: no photo on the line")
+	}
+}
+
+// The item page (shopping plan P4): a choice says what it adds; one that
+// cannot be ordered offers others, its section's first, and the way back
+// to its section.
+func TestItemPageOffersOthers(t *testing.T) {
+	p := orderPage() // item 1 is unavailable
+	p.Items[1].Options = storefront.ParseOptions(`[{"name": "Size", "choices": ["Regular", {"name": "Large", "price": 500}]}]`)
+	e := formServer(t, p)
+	if body := get(e.h, "GET", sfHost, "/i/2").Body.String(); !strings.Contains(body, `<small class="pdp-plus"> &#43;₦500</small>`) {
+		t.Error("a choice does not say what it adds")
+	}
+	if body := get(e.h, "GET", sfHost, "/i/2").Body.String(); strings.Contains(body, "You might like") {
+		t.Error("an item that can be ordered offers others")
+	}
+	body := get(e.h, "GET", sfHost, "/i/1").Body.String()
+	if !strings.Contains(body, "You might like") || !strings.Contains(body, `href="/i/2"`) || strings.Contains(body, `<a href="/i/1">`) {
+		t.Errorf("an unavailable item's page does not offer others: %s", body)
+	}
+	// A shop not taking orders offers nothing it cannot sell either.
+	p.Status = "closed"
+	e = formServer(t, p)
+	if body := get(e.h, "GET", sfHost, "/i/1").Body.String(); strings.Contains(body, "You might like") {
+		t.Error("a closed shop offers others")
+	}
+}
+
+// An order's page as a receipt (shopping plan P5): its lines with their
+// photos, the sums, how it is had, the business to ask and the way back to
+// the shop; none while the order is still in the inbox.
+func TestStatusReceipt(t *testing.T) {
+	p := orderPage()
+	p.Items[1].Photo = storefront.Image{"320": "https://img.test/2.jpg"}
+	p.Model.Actions[0].Zones = []storefront.Zone{{Name: "Yaba", FeeKobo: 0}}
+	e := formServer(t, p)
+	_, tok := e.form(t, "/a/order")
+	*e.now = e.now.Add(10 * time.Second)
+	v := goodOrder(tok)
+	v.Set("zone", "Yaba")
+	loc := e.post("/a/order", v).Header().Get("Location")
+	ref := strings.TrimPrefix(strings.Split(loc, "?")[0], "/o/")
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{Basket: []storefront.Line{{ID: "2", Name: "Dish number 2", Quantity: 2, PriceKobo: 150050, LineKobo: 300100,
+			Options: []storefront.LineOption{{Name: "Size", Choice: "Large"}}}}, Fulfilment: "delivery", Zone: "Yaba"}, true, nil
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "order", TotalKobo: 300100}
+	body := get(e.h, "GET", sfHost, loc).Body.String()
+	for _, want := range []string{"What you ordered", `<img src="https://img.test/2.jpg"`, "2 × Dish number 2", "<span>Large</span>", "₦3,001",
+		"<dt>Delivery</dt><dd>Free</dd>", "Delivery to Yaba", "Questions?", `href="tel:`, `class="btn btn-block" href="/">Back to`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("receipt: no %q", want)
+		}
+	}
+	if strings.Contains(body, "Total: ₦3,001") {
+		t.Error("the total is said twice")
+	}
+	for _, st := range []string{"processing", "price_changed"} {
+		e.inbox.states[ref] = OrderState{Status: st, Kind: "order"}
+		if body := get(e.h, "GET", sfHost, loc).Body.String(); strings.Contains(body, "What you ordered") {
+			t.Errorf("a receipt while %s", st)
+		}
+	}
+	// An area the customer typed (no areas on the form) is theirs: not
+	// named on a link that may be passed on.
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{Basket: []storefront.Line{{ID: "2", Name: "Dish number 2", Quantity: 1, LineKobo: 150050}}, Fulfilment: "delivery", Zone: "12 Adeola St"}, true, nil
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "order", TotalKobo: 150050}
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); strings.Contains(body, "Adeola") || !strings.Contains(body, `<p class="rcpt-way">Delivery</p>`) {
+		t.Error("the customer's typed area is on the page")
+	}
+	// A receipt that cannot be read leaves the page, and its Pay, as it was.
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{}, false, errors.New("the database is away")
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 150050, PaymentURL: "https://checkout.paystack.test/x"}
+	if w := get(e.h, "GET", sfHost, loc); w.Code != 200 || !strings.Contains(w.Body.String(), "Pay ₦1,500.50") {
+		t.Errorf("a receipt that cannot be read: %d", w.Code)
+	}
+}
+
+// A front that sells no bag (shopping plan P6, fronts F1-F4, F9): its
+// cards and header lead to its own form, the item chosen; its prices say
+// what they are for; its item pages offer the form, not "Orders are not
+// open"; and the form opens with the item chosen. In every look.
+func TestHireFrontSells(t *testing.T) {
+	for _, theme := range brand.Themes {
+		hire := uuid.New()
+		p := orderPage()
+		home := storefront.PublicFront{Slug: "", Kind: "shop", Name: "Home"}
+		for _, a := range p.Model.Actions {
+			a.Slug, a.Form = a.Kind, storefront.BuiltinForm(a.Kind)
+			home.Actions = append(home.Actions, a)
+		}
+		tools := storefront.PublicFront{Slug: "tools", Kind: "hire", Name: "Party hire",
+			Blocks:  []storefront.PublicBlock{{Kind: "list", Config: json.RawMessage(`{"table": "00000000-0000-0000-0000-000000000002", "table_name": "kit", "columns": {"name": "name"}}`)}},
+			Actions: []storefront.PublicAction{{ID: &hire, Slug: "hire", Kind: "hire", Label: "Hire", Payment: "after_accept", Form: storefront.BuiltinForm("hire")}}}
+		p.Model.Fronts = []storefront.PublicFront{home, tools}
+		p.Lists = map[string][]storefront.Item{"kit": {{ID: "c1", Name: "Canopy", PriceKobo: kobo(1500000), Available: true, Capacity: 4},
+			{ID: "c2", Name: "Chairs", PriceKobo: kobo(20000), Available: true, Capacity: 200}}}
+		e := formServer(t, p)
+		withBrand(e.s, brand.Brand{Theme: theme})
+		e.h = e.s.Handler()
+		page := get(e.h, "GET", sfHost, "/tools").Body.String()
+		for _, want := range []string{`href="/tools/a/hire?item=c1">Hire<span class="sr"> Canopy</span></a>`, `<small class="unit"> a day</small>`} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: the front's page: no %q", theme, want)
+			}
+		}
+		if theme != "clean" && theme != "bold" && theme != "editorial" && !strings.Contains(page, `class="btn btn-primary" href="/tools/a/hire">Hire</a>`) && !strings.Contains(page, `href="/tools/a/hire">Hire</a>`) {
+			t.Errorf("%s: no Hire in the header", theme)
+		}
+		item := get(e.h, "GET", sfHost, "/tools/i/c1").Body.String()
+		if !strings.Contains(item, `href="/tools/a/hire?item=c1">Hire</a>`) || strings.Contains(item, "Orders are not open") {
+			t.Errorf("%s: the item's page does not offer the front's form", theme)
+		}
+		form, _ := e.form(t, "/tools/a/hire?item=c1")
+		if !regexp.MustCompile(`name="h\.c1" value="1"`).MatchString(form) {
+			t.Errorf("%s: the form does not open with the item chosen", theme)
+		}
+	}
+}
+
+// What an order holds, on its page (shopping plan P6d): a hire's days and
+// the day it is due back; a paid ticket order's codes, each with its
+// event and when it starts, one let in said so.
+func TestStatusHeld(t *testing.T) {
+	e := formServer(t, orderPage())
+	_, tok := e.form(t, "/a/order")
+	*e.now = e.now.Add(10 * time.Second)
+	loc := e.post("/a/order", goodOrder(tok)).Header().Get("Location")
+	ref := strings.TrimPrefix(strings.Split(loc, "?")[0], "/o/")
+	from := time.Date(2027, 1, 8, 0, 0, 0, 0, storefront.Lagos)
+	until := from.AddDate(0, 0, 3)
+	show := func(kind string, r OrderReceipt) string {
+		t.Helper()
+		e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) { return r, true, nil }
+		e.h = e.s.Handler()
+		e.inbox.states[ref] = OrderState{Status: "received", Kind: kind, TotalKobo: 3000000}
+		return get(e.h, "GET", sfHost, loc).Body.String()
+	}
+	body := show("hire", OrderReceipt{Basket: []storefront.Line{{ID: "1", Name: "Canopy", Quantity: 6, PriceKobo: 500000, LineKobo: 3000000}}, Starts: &from, Ends: &until})
+	for _, want := range []string{"What you are hiring", "From " + storefront.Day(from) + " to " + storefront.Day(until.Add(-time.Minute)) + ", 3 days",
+		"Due back by the end of " + storefront.Day(until.Add(-time.Minute)), "<strong>2 × Canopy</strong>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the hire's page lacks %q", want)
+		}
+	}
+	starts := time.Date(2027, 1, 9, 18, 0, 0, 0, storefront.Lagos)
+	body = show("tickets", OrderReceipt{Basket: []storefront.Line{{ID: "1", Name: "Concert", Quantity: 2, PriceKobo: 500000, LineKobo: 1000000, Starts: &starts}},
+		Starts: &starts, Tickets: []ReceiptTicket{{Code: "AD-TICK01-1", Seat: 1, ItemID: "1", In: true}, {Code: "AD-TICK01-2", Seat: 2, ItemID: "1"}}})
+	for _, want := range []string{"Your tickets", "Your ticket codes", `<strong class="rcpt-code">AD-TICK01-1</strong><span>Concert · ` + storefront.When(starts) + `</span><span class="badge">Let in</span>`,
+		`<strong class="rcpt-code">AD-TICK01-2</strong><span>Concert · ` + storefront.When(starts) + `</span></li>`, "Show a code at the door"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the tickets' page lacks %q", want)
+		}
+	}
+}
+
+// A hire's page offers its change links before it starts (shopping plan
+// P6d): Move while the business has not answered it, Cancel until it
+// starts; the move page asks a new first day and keeps the length.
+func TestHireChangePages(t *testing.T) {
+	e := formServer(t, orderPage())
+	_, tok := e.form(t, "/a/order")
+	*e.now = e.now.Add(10 * time.Second)
+	loc := e.post("/a/order", goodOrder(tok)).Header().Get("Location")
+	ref := strings.TrimPrefix(strings.Split(loc, "?")[0], "/o/")
+	key := strings.TrimPrefix(strings.Split(loc, "?")[1], "k=")
+	now := e.now.In(storefront.Lagos)
+	from := time.Date(now.Year(), now.Month(), now.Day()+5, 0, 0, 0, 0, storefront.Lagos)
+	until := from.AddDate(0, 0, 2)
+	e.s.Receipt = func(context.Context, string, []byte) (OrderReceipt, bool, error) {
+		return OrderReceipt{Basket: []storefront.Line{{ID: "1", Name: "Canopy", Quantity: 4, PriceKobo: 500000, LineKobo: 2000000}}, Starts: &from, Ends: &until}, true, nil
+	}
+	var asked []string
+	answer := ChangeOK
+	e.s.ChangeHeld = func(_ context.Context, _ string, _ []byte, action string, start, end *time.Time) (string, error) {
+		w := action
+		if start != nil {
+			w += " " + start.In(storefront.Lagos).Format(time.DateOnly) + " " + end.In(storefront.Lagos).Format(time.DateOnly)
+		}
+		asked = append(asked, w)
+		return answer, nil
+	}
+	e.h = e.s.Handler()
+	e.inbox.states[ref] = OrderState{Status: "received", Kind: "hire", TotalKobo: 2000000}
+	body := get(e.h, "GET", sfHost, loc).Body.String()
+	if !strings.Contains(body, ">Move to other days</a>") || !strings.Contains(body, ">Cancel hire</a>") {
+		t.Fatalf("the hire's links: %s", body)
+	}
+	movePath := "/o/" + ref + "/move?k=" + key
+	w := get(e.h, "GET", sfHost, movePath)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="day" value="`+from.Format(time.DateOnly)+`"`) || !strings.Contains(w.Body.String(), "It stays 2 days, at the same price.") {
+		t.Fatalf("the move page: %d %s", w.Code, w.Body.String())
+	}
+	token := regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(w.Body.String())[1]
+	*e.now = e.now.Add(10 * time.Second)
+	newDay := from.AddDate(0, 0, 7)
+	answer = ChangeTaken
+	w = e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {newDay.Format(time.DateOnly)}})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Not everything is free on those days") {
+		t.Fatalf("taken: %d", w.Code)
+	}
+	token = regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(w.Body.String())[1]
+	*e.now = e.now.Add(10 * time.Second)
+	answer = ChangeOK
+	if w = e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {newDay.Format(time.DateOnly)}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("moved: %d %s", w.Code, w.Body.String())
+	}
+	// No further ahead than a hire may start.
+	token = regexp.MustCompile(`name="token" value="([^"]+)"`).FindStringSubmatch(w.Body.String() + get(e.h, "GET", sfHost, movePath).Body.String())[1]
+	*e.now = e.now.Add(10 * time.Second)
+	if w := e.post(movePath, url.Values{"token": {token}, "website": {""}, "day": {from.AddDate(0, 0, HireAheadDays+5).Format(time.DateOnly)}}); w.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(w.Body.String(), "That is too far ahead") {
+		t.Fatalf("too far ahead: %d", w.Code)
+	}
+	want := "move " + newDay.Format(time.DateOnly) + " " + newDay.AddDate(0, 0, 2).Format(time.DateOnly)
+	if len(asked) != 2 || asked[1] != want {
+		t.Fatalf("asked: %q", asked)
+	}
+	// Accepted: Cancel only.
+	e.inbox.states[ref] = OrderState{Status: "accepted", Kind: "hire", TotalKobo: 2000000}
+	body = get(e.h, "GET", sfHost, loc).Body.String()
+	if strings.Contains(body, "Move to other days") || !strings.Contains(body, ">Cancel hire</a>") {
+		t.Fatalf("an accepted hire's links: %s", body)
+	}
+	if w := get(e.h, "GET", sfHost, movePath); w.Code != http.StatusConflict {
+		t.Fatalf("an accepted hire's move page: %d", w.Code)
+	}
+}
+
+// A Food front's own hours (shopping plan F10): its page is closed by
+// them, not the business's, and its order form says when orders sent now
+// are made.
+func TestFoodHours(t *testing.T) {
+	order := uuid.New()
+	p := orderPage()
+	home := storefront.PublicFront{Slug: "", Kind: "shop", Name: "Ada's <Kitchen>"}
+	span := []storefront.Span{{Open: "11:00", Close: "20:00"}}
+	hours := storefront.Hours{Days: [7][]storefront.Span{span, span, span, span, span, span, span}}
+	food := storefront.PublicFront{Slug: "food", Kind: "food", Name: "Food", Hours: &hours,
+		Blocks:  []storefront.PublicBlock{{Kind: "list", Config: json.RawMessage(`{"table": "00000000-0000-0000-0000-000000000001", "table_name": "menu", "columns": {"name": "name"}}`)}},
+		Actions: []storefront.PublicAction{{ID: &order, Slug: "order", Kind: "order", Label: "Order food", Payment: "after_accept", Pickup: true, Form: storefront.BuiltinForm("order")}}}
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	p.Lists = map[string][]storefront.Item{"menu": {{ID: "1", Name: "Jollof rice", PriceKobo: kobo(150000), Available: true}}}
+	e := formServer(t, p)
+	n := e.now.In(storefront.Lagos)
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 8, 0, 0, 0, storefront.Lagos)
+	page := get(e.h, "GET", sfHost, "/food").Body.String()
+	if !strings.Contains(page, "Closed now") || !strings.Contains(page, "11:00–20:00") {
+		t.Fatalf("the food front's hours: %s", page)
+	}
+	body, _ := e.form(t, "/food/a/order")
+	if !strings.Contains(body, "We are closed now. Orders sent now are made when we open, today at 11:00.") {
+		t.Fatalf("the food form: %s", body)
+	}
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 21, 0, 0, 0, storefront.Lagos)
+	if body, _ = e.form(t, "/food/a/order"); !strings.Contains(body, "made when we open, tomorrow at 11:00.") {
+		t.Fatal("after closing: not tomorrow")
+	}
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 12, 0, 0, 0, storefront.Lagos)
+	if body, _ = e.form(t, "/food/a/order"); strings.Contains(body, "We are closed now") {
+		t.Fatal("open: said closed")
+	}
+	if page = get(e.h, "GET", sfHost, "/food").Body.String(); !strings.Contains(page, "Open now") {
+		t.Fatal("open: not said")
+	}
+	// In the shop's one order (P6c), the bag holding a Food item says so.
+	for _, a := range p.Model.Actions {
+		a.Slug, a.Form = a.Kind, storefront.BuiltinForm(a.Kind)
+		home.Actions = append(home.Actions, a)
+	}
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	e = formServer(t, p)
+	*e.now = time.Date(n.Year(), n.Month(), n.Day(), 8, 0, 0, 0, storefront.Lagos)
+	if body := get(e.h, "GET", sfHost, "/a/order?step=details&q.food%3A1=1").Body.String(); !strings.Contains(body, "Food: we are closed now. Orders sent now are made when we open, today at 11:00.") {
+		t.Fatalf("the shop's bag: %s", body)
+	}
+	if body := get(e.h, "GET", sfHost, "/a/order?step=details&q.2=1").Body.String(); strings.Contains(body, "we are closed now") {
+		t.Fatal("said without Food in the bag")
+	}
+}
+
+// Review fixes (P5, P6): a ticket order takes at most its limit of all
+// its events together; a full class's waiting list sent and shown again
+// stays the waiting list; the shop's one order says when a closed Food
+// front's items are made.
+func TestCountsAndWaitlistKept(t *testing.T) {
+	now := time.Date(2027, 1, 4, 9, 0, 0, 0, storefront.Lagos)
+	later := now.Add(72 * time.Hour)
+	items := []storefront.Item{{ID: "1", Name: "Concert", PriceKobo: kobo(500000), Available: true, Capacity: 10, Starts: &later},
+		{ID: "2", Name: "Play", PriceKobo: kobo(300000), Available: true, Capacity: 10, Starts: &later}}
+	act := storefront.PublicAction{Kind: "tickets", MaxPerOrder: 2}
+	var sub storefront.Submission
+	if msg := checkCount(url.Values{"h.1": {"2"}, "h.2": {"1"}}, items, act, now, &sub); msg != "At most 2 in one order." {
+		t.Fatalf("over the order's limit across events: %q", msg)
+	}
+	if msg := checkCount(url.Values{"h.1": {"1"}, "h.2": {"1"}}, items, act, now, &sub); msg != "" {
+		t.Fatalf("within it: %q", msg)
+	}
+
+	class := storefront.PublicAction{Kind: "class", WaitingList: true}
+	f := formData{Hire: countField(items, class, now, map[string]int{"2": 10}, "/courses/a/class"), PayFirst: true}
+	f.keep(url.Values{"waitlist": {"1"}, "h.2": {"1"}, "name": {"Bola"}})
+	if !f.Hire.Waitlist || len(f.Hire.Items) != 1 || f.Hire.Items[0].ID != "2" || f.Hire.Items[0].Full || f.PayFirst {
+		t.Fatalf("the waiting list again: %+v %v", f.Hire, f.PayFirst)
+	}
+
+	g := formData{later: map[string]string{"food": "Food: we are closed now. Orders sent now are made when we open, today at 11:00."},
+		Items: []formItem{{Key: "2", Qty: 1}, {Key: "food:1", Qty: 0}}}
+	g.laterNotice()
+	if g.Notice != "" {
+		t.Fatal("said with no Food in the bag")
+	}
+	g.Items[1].Qty = 1
+	g.laterNotice()
+	if !strings.HasPrefix(g.Notice, "Food: we are closed now.") {
+		t.Fatalf("the shop's order: %q", g.Notice)
+	}
+}
+
+// Extras that take several or none, and a note on each line (shopping plan
+// P7): the item page ticks the extras up to their most and asks the note
+// where its front takes one; the order takes the extras and the note, and
+// refuses more than the group takes; the bag carries both to checkout.
+func TestExtrasAndNotes(t *testing.T) {
+	order := uuid.New()
+	p := orderPage()
+	home := storefront.PublicFront{Slug: "", Kind: "shop", Name: "Ada's <Kitchen>"}
+	food := storefront.PublicFront{Slug: "food", Kind: "food", Name: "Food", Notes: true,
+		Blocks:  []storefront.PublicBlock{{Kind: "list", Config: json.RawMessage(`{"table": "00000000-0000-0000-0000-000000000001", "table_name": "menu", "columns": {"name": "name"}}`)}},
+		Actions: []storefront.PublicAction{{ID: &order, Slug: "order", Kind: "order", Label: "Order food", Payment: "after_accept", Pickup: true, Form: storefront.BuiltinForm("order")}}}
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	rice := storefront.Item{ID: "1", Name: "Jollof rice", PriceKobo: kobo(150000), Available: true,
+		Options: storefront.ParseOptions(`[{"name": "Size", "choices": ["Regular", {"name": "Large", "price": 500}]},
+			{"name": "Extras", "any": true, "most": 2, "choices": [{"name": "Plantain", "price": 300}, {"name": "Egg", "price": 200}, {"name": "Chicken", "price": 1000}]}]`)}
+	p.Lists = map[string][]storefront.Item{"menu": {rice}}
+	e := formServer(t, p)
+
+	page := get(e.h, "GET", sfHost, "/food/i/1").Body.String()
+	for _, want := range []string{`<fieldset class="pdp-opt pdp-opt-other" data-most="2"><legend>Extras <small class="pdp-pick">Choose up to 2</small></legend>`,
+		`<input type="checkbox" name="o.1.1" value="0" data-add="30000">`, `name="n.1" maxlength="80"`, `<input type="radio" name="o.1.0" value="0" data-add="0" checked>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the item page lacks %q", want)
+		}
+	}
+	body, tok := e.form(t, "/food/a/order")
+	if !strings.Contains(body, `<fieldset class="opt opt-any" data-most="2">`) || !strings.Contains(body, `<input class="opt" type="checkbox" name="o.1.1" value="2" data-add="100000">`) {
+		t.Fatalf("the one-page form's extras: %s", body)
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	v := url.Values{"token": {tok}, "website": {""}, "name": {"Ada Obi"}, "phone": {"0803 123 4567"}, "q.1": {"2"}, "o.1.0": {"1"}, "o.1.1": {"0", "1"}, "n.1": {"No pepper"}}
+	w := e.post("/food/a/order", v)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	ref := regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+	if err != nil || len(sub.Basket) != 1 || len(sub.Basket[0].Options) != 3 || sub.Basket[0].Note != "No pepper" || sub.Basket[0].PriceKobo != 150000+50000+30000+20000 ||
+		sub.TotalKobo != 2*250000 {
+		t.Fatalf("sent: %+v %v", sub, err)
+	}
+	// Three extras where two are taken: refused, saying so. None: taken.
+	_, tok = e.form(t, "/food/a/order")
+	*e.now = e.now.Add(20 * time.Second)
+	v.Set("token", tok)
+	v.Set("o.1.1", "0,1,2")
+	if w := e.post("/food/a/order", v); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Please choose up to 2 of extras for Jollof rice.") {
+		t.Fatalf("three extras: %d", w.Code)
+	}
+	// The bag carries the extras and the note to checkout.
+	bag := get(e.h, "GET", sfHost, "/food/a/order?step=bag&q.1=1&o.1.1=0%2C1&n.1=No+pepper").Body.String()
+	if !strings.Contains(bag, "Regular, Plantain, Egg") || !strings.Contains(bag, `name="n.1" value="No pepper"`) || !strings.Contains(bag, `name="o.1.1" value="0,1"`) {
+		t.Fatalf("the bag: %s", bag)
+	}
+	details := get(e.h, "GET", sfHost, "/food/a/order?step=details&q.1=1&o.1.1=0%2C1&n.1=No+pepper").Body.String()
+	if !strings.Contains(details, "“No pepper”") || !strings.Contains(details, `<input type="hidden" name="n.1" value="No pepper">`) {
+		t.Fatalf("checkout: %s", details)
+	}
+
+	// A front that takes no notes asks none and keeps none.
+	food.Notes = false
+	p.Model.Fronts = []storefront.PublicFront{home, food}
+	e = formServer(t, p)
+	if page := get(e.h, "GET", sfHost, "/food/i/1").Body.String(); strings.Contains(page, `name="n.1"`) {
+		t.Fatal("a note asked where the front takes none")
+	}
+	_, tok = e.form(t, "/food/a/order")
+	*e.now = e.now.Add(20 * time.Second)
+	v.Set("token", tok)
+	v.Set("o.1.1", "0")
+	w = e.post("/food/a/order", v)
+	ref = regexp.MustCompile(`^/o/(AD-[A-Z2-9]{6})`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	if sub, _ = storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload); sub.Basket[0].Note != "" {
+		t.Fatalf("a note kept: %+v", sub.Basket)
 	}
 }

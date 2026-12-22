@@ -36,9 +36,14 @@ type bagLine struct {
 	// this line (the way home when it was the last).
 	Small  string
 	Remove string
-	// Hidden are the line's choices, carried as fields.
-	Hidden   []bagField
-	lineKobo int64
+	// Hidden are the line's choices, carried as fields: a group of any as
+	// one field of its choices ("0,2"; shopping plan P7).
+	Hidden []bagField
+	// NoteOK is whether the line takes the buyer's note, Note the note and
+	// NoteInput its field (shopping plan P7).
+	NoteOK          bool
+	Note, NoteInput string
+	lineKobo        int64
 }
 
 type bagField struct{ Name, Value string }
@@ -78,17 +83,22 @@ func (it formItem) line() bagLine {
 	var names []string
 	var hidden []bagField
 	for _, o := range it.Options {
+		var vals []string
 		for _, c := range o.Choices {
 			if c.Selected {
 				unit += c.PriceKobo
 				names = append(names, c.Name)
-				hidden = append(hidden, bagField{Name: o.Input, Value: c.Value})
+				vals = append(vals, c.Value)
 			}
+		}
+		if len(vals) > 0 {
+			hidden = append(hidden, bagField{Name: o.Input, Value: strings.Join(vals, ",")})
 		}
 	}
 	line := unit * int64(it.Qty)
 	return bagLine{ID: it.ID, Key: it.Key, Name: it.Name, Qty: it.Qty, Max: it.Max, Choices: strings.Join(names, ", "),
-		Unit: storefront.FormatNaira(unit), Line: storefront.FormatNaira(line), UnitKobo: unit, lineKobo: line, Small: it.Small, Hidden: hidden}
+		Unit: storefront.FormatNaira(unit), Line: storefront.FormatNaira(line), UnitKobo: unit, lineKobo: line, Small: it.Small, Hidden: hidden,
+		NoteOK: it.NoteOK, Note: it.Note, NoteInput: noteField + it.Key}
 }
 
 // bagQuery is the bag as an address's query, for a step to go back to.
@@ -98,6 +108,9 @@ func (f *formData) bagQuery(step string) string {
 		v.Set(quantityField+l.Key, strconv.Itoa(l.Qty))
 		for _, h := range l.Hidden {
 			v.Set(h.Name, h.Value)
+		}
+		if l.Note != "" {
+			v.Set(l.NoteInput, l.Note)
 		}
 	}
 	return v.Encode()
@@ -146,6 +159,9 @@ func (f *formData) removeHref(key string) string {
 		v.Set(quantityField+l.Key, strconv.Itoa(l.Qty))
 		for _, h := range l.Hidden {
 			v.Set(h.Name, h.Value)
+		}
+		if l.Note != "" {
+			v.Set(l.NoteInput, l.Note)
 		}
 	}
 	return f.Action + "?" + v.Encode()

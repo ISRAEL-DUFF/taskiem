@@ -181,6 +181,11 @@ for (const [size, viewport] of [
     if (phone) await shots(buyer, "item");
     await shop.getByTestId("shop-add").click();
     await expect(shop.getByTestId("shop-bag-button").first()).toHaveAccessibleName("Your bag, 10 items");
+    // Said over the button, with the way to the bag (W1, W2).
+    const added = shop.locator(".shop-toast");
+    await expect(added).toContainText("8 × Ofada rice, 50kg is in your bag");
+    await expect(added.getByRole("button", { name: "View bag" })).toBeVisible();
+    await axeBoth(buyer, "an item added to the bag, said over the button");
 
     // A product sold in sizes: how many of each, typed in the Order sheet's grid.
     await shop.getByRole("button", { name: "Back to the shop" }).click();

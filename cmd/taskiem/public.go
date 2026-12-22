@@ -42,6 +42,11 @@ type publicConfig struct {
 	// the form host (TASKIEM_PUBLIC_DOMAINS, comma-separated). They can
 	// never be added as an embed site.
 	Domains []string
+	// OwnSites are Taskiem's own websites, by exact host
+	// (TASKIEM_OWN_SITES, comma-separated: taskiem.ng,www.taskiem.ng). The
+	// platform's own business may add them as an embed site although they
+	// carry Taskiem's protected name; they still need their proof.
+	OwnSites []string
 	// PoolSize caps its connections (TASKIEM_PUBLIC_DATABASE_POOL, 5), so
 	// a flood of page views cannot exhaust Postgres for everything else.
 	PoolSize int32
@@ -92,6 +97,11 @@ func publicConfigFromEnv() (publicConfig, error) {
 	for _, d := range strings.Split(os.Getenv("TASKIEM_PUBLIC_DOMAINS"), ",") {
 		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
 			c.Domains = append(c.Domains, d)
+		}
+	}
+	for _, d := range strings.Split(os.Getenv("TASKIEM_OWN_SITES"), ",") {
+		if d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), "."); d != "" {
+			c.OwnSites = append(c.OwnSites, d)
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("TASKIEM_PUBLIC_KEY")); v != "" {
@@ -203,9 +213,9 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 		return nil, nil, nil, err
 	}
 	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool, cfg.Public.WALanguage), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool), Pickups: publicweb.DBPickupPlaces(pool),
-		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool),
-		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Booking: publicweb.DBBookingStatus(pool),
-		Change: publicweb.DBChange(pool), PriceChange: publicweb.DBPriceChange(pool),
+		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool), Receipt: publicweb.DBOrderReceipt(pool),
+		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Taken: publicweb.DBTaken(pool), Booking: publicweb.DBBookingStatus(pool),
+		Change: publicweb.DBChange(pool), ChangeHeld: publicweb.DBChangeHeld(pool), PriceChange: publicweb.DBPriceChange(pool),
 		Forms: publicweb.DBForms(pool), Invoices: publicweb.DBInvoices(pool), InvoicePay: publicweb.DBInvoicePay{Pool: pool}, Customers: publicweb.DBCustomers(pool), CustomerPay: publicweb.DBCustomerPay{Pool: pool}, OrderPay: publicweb.DBOrderPay{Pool: pool}, OrderRate: publicweb.DBOrderRate{Pool: pool}, Receipts: publicweb.DBReceipts(pool), ReportCards: publicweb.DBReportCards(pool), Families: publicweb.DBFamilies{Pool: pool}, OrdersLinks: publicweb.DBOrdersLinks{Pool: pool}, Reach: publicweb.DBReach(pool), Keeps: publicweb.DBKeeps(pool), FormHost: cfg.Public.FormHost, AppURL: cfg.Public.AppURL,
 		Logger: log.With("server", "public"), TrustProxy: cfg.TrustProxy}
 	if len(cfg.Public.Domains) > 0 {

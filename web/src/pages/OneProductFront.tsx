@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch } from "../api";
 import { ErrorBox, Field, useAction, useLoad } from "../ui";
-import type { Front } from "../lib/fronts";
+import type { Front, OneProductSettings } from "../lib/fronts";
 import { formatPrice } from "../lib/storefront";
 import {
   MAX_PACKAGES,
@@ -167,7 +167,7 @@ export function OneProductSettingsCard({
   front: Front;
   onSaved: () => void;
 }) {
-  const [rows, setRows] = useState(() => settingsRows(front.settings));
+  const [rows, setRows] = useState(() => settingsRows(front.settings as OneProductSettings | null | undefined));
   const act = useAction();
   const read = readSettings(rows);
   const setChip = (i: number, c: Partial<ChipRow>) =>

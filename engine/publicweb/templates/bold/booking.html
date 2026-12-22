@@ -1,8 +1,8 @@
-{{template "fhead" .}}{{template "fbody" .}}
+{{template "fhead" .}}{{if .Days}}<script src="{{asset "booking.js"}}" defer></script>{{end}}{{template "fbody" .}}
 <h1>{{.Label}}</h1>
 {{with .Service}}<div class="hero-card">
 <div><strong>{{.Name}}</strong><span>{{.Length}} · {{.Price}}</span></div>
-{{with $.Others}}<a href="{{.}}">Choose another</a>{{end}}
+{{with $.Others}}<a href="{{.}}">Change services</a>{{end}}
 </div>
 {{with $.Current}}<p class="lede">Booked for {{.}}</p>{{end}}{{end}}
 {{template "fmain" .}}
@@ -44,11 +44,7 @@
 </form>
 {{end}}
 {{else}}
-{{with .Services}}<p>Choose a service.</p>
-<div class="grid">
-{{range .}}<a class="tile tile-link" href="{{.Href}}"><span class="tile-img tile-icon">{{template "i-clock"}}</span><strong>{{.Name}}</strong><span class="tile-sub">{{.Length}} · {{.Price}}</span></a>
-{{end}}</div>
-{{else}}<p class="notice" role="status">{{$.NoTimes}}</p>{{end}}
+{{template "svcpick" .}}
 {{end}}
 {{with .Back}}<p><a href="{{.}}">Keep my booking as it is</a></p>{{end}}
 {{template "ffoot" .}}
