@@ -396,9 +396,14 @@ func (s *Server) linkOrderStep(ctx context.Context, p *Principal, c linkconn.Cal
 	if step == links.StepAccept {
 		leave = unattendedLeave(ctx, p.TenantID, links.Ask{Way: links.ByRun, Run: p.Run})
 	}
-	o, _, err := s.sellerStep(ctx, p.TenantID, cur.ID.String(), step, links.StepIn{Note: inStr(c.Input, "note")}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
-		return wfAudit(ctx, tx, p, "trade_order."+step, o.Reference, map[string]any{"order_id": o.ID, "buyer": o.Buyer})
-	}, leave)
+	var o links.Order
+	err := s.onceFresh(ctx, func() error {
+		var err error
+		o, _, err = s.sellerStep(ctx, p.TenantID, cur.ID.String(), step, links.StepIn{Note: inStr(c.Input, "note")}, actorOf(p), p.Actor(), func(tx pgx.Tx, o links.Order) error {
+			return wfAudit(ctx, tx, p, "trade_order."+step, o.Reference, map[string]any{"order_id": o.ID, "buyer": o.Buyer})
+		}, leave)
+		return err
+	})
 	var w *links.WaitsError
 	if errors.As(err, &w) && w.Why == links.WaitsCredit {
 		// The flag is set on its own (the refused step undid its

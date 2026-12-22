@@ -658,15 +658,17 @@ func (s *Server) acceptPurchaseChange(w http.ResponseWriter, r *http.Request) {
 // buyer's order says why, and the refusal is answered.
 func (s *Server) acceptChange(ctx context.Context, buyer, id uuid.UUID, by links.Actor, audit func(tx pgx.Tx) error) (*links.Told, error) {
 	var told *links.Told
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
-		if audit != nil {
-			if err := audit(tx); err != nil {
-				return err
+	err := s.onceFresh(ctx, func() error {
+		return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+			if audit != nil {
+				if err := audit(tx); err != nil {
+					return err
+				}
 			}
-		}
-		var err error
-		told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by)
-		return err
+			var err error
+			told, err = links.AcceptChangeTx(ctx, tx, buyer, id, by)
+			return err
+		})
 	})
 	var w *links.WaitsError
 	if errors.As(err, &w) && w.Withdrawn {
@@ -932,6 +934,20 @@ func (s *Server) acceptOrOffer(ctx context.Context, seller uuid.UUID, o links.Or
 		return ""
 	}
 	return "auto_changed"
+}
+
+// onceFresh runs accept, and once more when it was refused only because
+// the seller's copy of its catalogue is behind the catalogue's table:
+// the copy is read again first (freshCatalogue). Refused again, the
+// order waits for a person.
+func (s *Server) onceFresh(ctx context.Context, accept func() error) error {
+	err := accept()
+	var w *links.WaitsError
+	if errors.As(err, &w) && w.Why == links.WaitsCatalogue {
+		s.freshCatalogue(ctx, w.Seller)
+		err = accept()
+	}
+	return err
 }
 
 // freshCatalogue refreshes the seller's copy of its catalogue when it is

@@ -525,3 +525,27 @@ func TestNoOrderIsAcceptedWithoutTheLeaveTo(t *testing.T) {
 		t.Errorf("a person's accept: %v", o["status"])
 	}
 }
+
+// A copy that is only behind is read again before the buyer's accept is
+// refused: a row a workflow wrote a moment ago does not withdraw an
+// answer that still stands.
+func TestBuyersAcceptReadsTheCatalogueAgainWhenItsCopyIsBehind(t *testing.T) {
+	ctx := context.Background()
+	x, _ := offeredWorld(t, false)
+	ref := x.handOrder(t, "a", "Sachet water", 3, 1500)
+	drainLinked(t, x.w.world)
+	if o := x.order(t, ref); o["status"] != "changed" {
+		t.Fatalf("setup: status %v", o["status"])
+	}
+	if _, err := x.w.env.DB.Admin.Exec(ctx, `INSERT INTO table_row_changes (tenant_id, table_name, changed_at)
+		SELECT s.tenant_id, d.name, clock_timestamp() FROM storefronts s JOIN data_tables d ON d.id = s.catalogue_table WHERE s.tenant_id = $1
+		ON CONFLICT (tenant_id, table_name) DO UPDATE SET changed_at = EXCLUDED.changed_at`, tenantOf(t, x.seller)); err != nil {
+		t.Fatal(err)
+	}
+	if st, body := x.acceptChange(t, ref); st != 200 {
+		t.Fatalf("the price still stands once the copy is read again: %d %v", st, body)
+	}
+	if o := x.order(t, ref); o["status"] != "accepted" {
+		t.Errorf("status %v", o["status"])
+	}
+}
