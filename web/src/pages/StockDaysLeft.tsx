@@ -38,7 +38,7 @@ export function DaysLeftCard() {
                   letter={x.item}
                   title={x.item}
                   tone={x.low ? "warn" : undefined}
-                  side={<span className={`badge ${x.low ? "warn" : "ok"}`}>{daysLeftWords(x)}</span>}
+                  side={<span className={`badge sf-status ${x.low ? "warn" : "ok"}`}>{daysLeftWords(x)}</span>}
                   sub={<span className="sub">{paceWords(x, v.window_days)}</span>}
                   testid="days-left-item"
                 />
