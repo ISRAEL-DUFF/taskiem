@@ -1,11 +1,13 @@
 package runtime_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -159,6 +161,19 @@ func TestPublicStart(t *testing.T) {
 		{"webhook:/in", webhook("hmac"), false},
 		{"webhook:/in", webhook("bearer"), false},
 		{"webhook:/in", webhook(""), false},
+		{"webhook:/in", wd.Trigger{Type: "webhook", Config: map[string]any{"path": "/in", "auth": "jwt"}}, false},
+		{"webhook:/in", wd.Trigger{Type: "webhook", Config: map[string]any{"path": "/in", "auth": "jwt", "cors": map[string]any{"origins": []any{"https://app.example.test"}}}}, true},
+		{"webhook:/in", wd.Trigger{Type: "webhook", Config: map[string]any{"path": "/in", "auth": "hmac", "cors": map[string]any{"origins": []any{"*"}}}}, false},
+		{"end_user:0193b7a0-0000-7000-8000-000000000003/alice", wd.Trigger{Type: "manual"}, true},
+		{"link:order.received", wd.Trigger{Type: "link"}, true},
+		{"link:bill.received", wd.Trigger{Type: "link"}, true},
+		{"link:order.delivered", wd.Trigger{Type: "link"}, true},
+		{"link:thread.message", wd.Trigger{Type: "link"}, true},
+		{"link:bill.paid", wd.Trigger{Type: "link"}, false},
+		{"link:link.accepted", wd.Trigger{Type: "link"}, false},
+		{"invoice:INV-0001", wd.Trigger{Type: "invoice"}, false}, // by its number alone: the way in says who paid (StartRequest.Public)
+		{"ussd:234803", wd.Trigger{Type: "ussd"}, false},
+		{"email:example.test", wd.Trigger{Type: "email"}, false},
 		{"0193b7a0-0000-7000-8000-000000000002", wd.Trigger{Type: "form"}, false}, // a member's form, or a member's own start
 		{"schedule", wd.Trigger{Type: "schedule"}, false},
 		{"connector:paystack", wd.Trigger{Type: "event"}, false},
@@ -191,5 +206,76 @@ func TestSubflowChildTakesItsParentsStart(t *testing.T) {
 		if mine != want || childs != want {
 			t.Errorf("started by %q: the run is from the public %v, its child %v, want %v", by, mine, childs, want)
 		}
+	}
+}
+
+// The ai steps of a run someone outside the business started come out of
+// the business's daily ceiling for its customers, whichever way in they
+// used: an embed app's end user, a linked business's event, a web page
+// holding a webhook's token, an invoice its customer paid. Past the
+// ceiling the step fails, saying so. The business's own start of the
+// same workflow is held to the month alone.
+func TestOutsideStartsDrawOnTheCustomersCeiling(t *testing.T) {
+	flow := func(trigger string) string {
+		return `{"schema":"wd/v1","id":"wf_ai","version":1,"name":"ai","trigger":` + trigger + `,
+		  "steps":[{"id":"ask","type":"ai","config":{"prompt":"Say what this is about.",
+		    "output_schema":{"type":"object","required":["greeting","priority"],"properties":{"greeting":{"type":"string"},"priority":{"enum":["low","high"]}}}},
+		    "input":{"note":"=trigger.body.note"}}]}`
+	}
+	for name, c := range map[string]struct {
+		trigger string
+		by      string
+		public  bool // what the way in says (StartRequest.Public)
+		held    bool
+	}{
+		"an embed app's end user":           {`{"type":"manual"}`, "end_user:0193b7a0-0000-7000-8000-000000000003/alice", false, true},
+		"a linked business's order":         {`{"type":"link","config":{"event":"order.received"}}`, "link:order.received", false, true},
+		"a linked business's message":       {`{"type":"link","config":{"event":"thread.message"}}`, "link:thread.message", false, true},
+		"a web page with a webhook's token": {`{"type":"webhook","config":{"path":"/in","auth":"jwt","cors":{"origins":["https://app.example.test"]}}}`, "webhook:/in", false, true},
+		"an invoice its customer paid":      {`{"type":"manual"}`, "invoice:INV-0001", true, true},
+		"an invoice a member marked paid":   {`{"type":"manual"}`, "invoice:INV-0001", false, false},
+		"a bill the business paid":          {`{"type":"link","config":{"event":"bill.paid"}}`, "link:bill.paid", false, false},
+		"a server with a webhook's token":   {`{"type":"webhook","config":{"path":"/in","auth":"jwt"}}`, "webhook:/in", false, false},
+		"one of the business's people":      {`{"type":"manual"}`, "0193b7a0-0000-7000-8000-000000000002", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := rt.New(t)
+			wf := e.Publish(t, flow(c.trigger))
+			fake := &ai.Fake{Respond: func(ai.Request) (*ai.Response, error) {
+				r := aiAnswer(`{"greeting":"Hi","priority":"low"}`)
+				r.Usage = ai.Usage{InputTokens: 3000, OutputTokens: 1000}
+				return &r, nil
+			}}
+			e.AI = fake
+			if err := e.Store.SetLimits(ctx, e.Tenant, map[string]any{"customer_ai_daily_tokens": int64(3000)}, "test"); err != nil {
+				t.Fatal(err)
+			}
+			e.Store.ForgetLimits(e.Tenant)
+			start := func() runtime.RunRef {
+				st, err := e.Store.Start(ctx, runtime.StartRequest{TenantID: e.Tenant, WorkflowID: wf, Version: 1, Environment: "prod",
+					Trigger: map[string]any{"body": map[string]any{"note": "hello"}}, StartedBy: c.by, Public: c.public})
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.Drain(t)
+				return st.Ref
+			}
+			if st := e.Status(t, start()); st != "completed" {
+				t.Fatalf("the first run, under the ceiling: %s", st)
+			}
+			second := start()
+			if !c.held {
+				if st := e.Status(t, second); st != "completed" || len(fake.Requests()) != 2 {
+					t.Errorf("the business's own start was held to the customers' ceiling: %s, %d calls", st, len(fake.Requests()))
+				}
+				return
+			}
+			if st := e.Status(t, second); st != "failed" || len(fake.Requests()) != 1 {
+				t.Fatalf("past the customers' ceiling: the run is %s and the model was asked %d times, want failed and 1", st, len(fake.Requests()))
+			}
+			if f := failureOf(t, e, second, "ask"); !strings.Contains(f["message"].(string), "people outside the business") {
+				t.Errorf("the step failed with: %v", f)
+			}
+		})
 	}
 }

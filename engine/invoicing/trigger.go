@@ -3,6 +3,7 @@ package invoicing
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -115,7 +116,8 @@ func (s *Invoices) startPaid(ctx context.Context, tenant, invoice, workflow uuid
 		return uuid.Nil, noLongerPaid, nil
 	}
 	st, err := s.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: workflow, Version: version, Environment: "prod",
-		Trigger: PaidTrigger(x, link), StartedBy: "invoice:" + x.Number, TriggerID: "invoice/" + workflow.String(), DedupKey: x.ID.String()})
+		Trigger: PaidTrigger(x, link), StartedBy: "invoice:" + x.Number, TriggerID: "invoice/" + workflow.String(), DedupKey: x.ID.String(),
+		Public: paidFromOutside(x)})
 	if le, ok := runtime.IsLimit(err); ok {
 		return uuid.Nil, "Not started: the plan's limit " + le.Limit + " was reached.", nil
 	}
@@ -162,4 +164,28 @@ func PaidTrigger(x Invoice, link string) map[string]any {
 		body["received_kobo"], body["received"] = sent-fee, Naira(sent-fee)
 	}
 	return map[string]any{"type": TriggerType, "event": "paid", "body": body}
+}
+
+// countedFromOutside reports whether a payment was counted with nobody at
+// the business acting: Taskiem matched the payer's transfer by itself
+// (by "system:<channel>"). A member who records a payment or confirms a
+// match is named instead. The run such a payment starts was started by
+// the payer, who is not one of the business's people
+// (runtime.StartRequest.Public).
+func countedFromOutside(p Payment) bool { return strings.HasPrefix(p.By, "system:") }
+
+// paidFromOutside reports whether the payment that made an invoice paid,
+// the latest one standing, was counted from outside.
+func paidFromOutside(x Invoice) bool {
+	var last *Payment
+	for i := range x.Payments {
+		p := &x.Payments[i]
+		if p.Undoes != nil || p.UndoneBy != nil {
+			continue
+		}
+		if last == nil || p.CreatedAt.After(last.CreatedAt) {
+			last = p
+		}
+	}
+	return last != nil && countedFromOutside(*last)
 }

@@ -173,7 +173,8 @@ func (s *Invoices) startPayment(ctx context.Context, tenant, part, invoice, work
 		return uuid.Nil, noLongerCounted, nil
 	}
 	st, err := s.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: workflow, Version: version, Environment: "prod",
-		Trigger: PaymentTrigger(x, *p, receipt, link, familyLink), StartedBy: "invoice:" + x.Number, TriggerID: "invoice/" + workflow.String(), DedupKey: "payment:" + part.String()})
+		Trigger: PaymentTrigger(x, *p, receipt, link, familyLink), StartedBy: "invoice:" + x.Number, TriggerID: "invoice/" + workflow.String(), DedupKey: "payment:" + part.String(),
+		Public: countedFromOutside(*p)})
 	if le, ok := runtime.IsLimit(err); ok {
 		return uuid.Nil, "Not started: the plan's limit " + le.Limit + " was reached.", nil
 	}

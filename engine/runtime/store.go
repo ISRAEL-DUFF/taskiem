@@ -145,6 +145,10 @@ type StartRequest struct {
 	StartedBy   string         // user, API key, or trigger that started the run (separation of duties)
 	TriggerID   string         // with DedupKey, makes starting idempotent (spec 8.2)
 	DedupKey    string
+	// Public says the start came from someone outside the business where
+	// StartedBy alone does not (customerai.go: an invoice its customer
+	// paid, with nobody at the business acting).
+	Public bool
 	// Throttled marks a delivery above its tenant's soft ingest rate: the
 	// run is recorded but queued, and the scheduler admits it at the
 	// tenant's rate (spec 8.3).
@@ -320,7 +324,7 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 		// Whether the start came from the public (customerai.go): by who
 		// started it, or as the run it comes from was (a subflow step's
 		// child its parent's, a fork the failed run's).
-		public := PublicStart(req.StartedBy, trigger)
+		public := req.Public || PublicStart(req.StartedBy, trigger)
 		from := uuid.Nil
 		switch {
 		case fork != nil:

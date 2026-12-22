@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,33 +33,65 @@ import (
 // own people's AI is held to the month's budget alone.
 //
 // The same holds for the ai steps of a run started from the public
-// (PublicStart: a customers' tool, a public form, a storefront action, a
-// webhook with no proof): its starter proved nothing and pays nothing,
+// (PublicStart: a customers' tool, a public form, a storefront action, an
+// embed app's end user, a webhook with no proof or with a token a web
+// page holds, a linked business's event, an invoice its customer paid):
+// its starter proved nothing and pays nothing,
 // so its model calls come out of the same daily ceiling and the month
 // (ReservePublicRunAI). Past either the step fails, saying which.
 
 // PublicStart reports whether a start came from someone who is not one
 // of the business's people and proved nothing, by who started it (the
 // run's started_by, as each way in writes it) and the workflow's
-// trigger. A customer starting a customers' tool on the business's
-// WhatsApp number or in the app; a form that is not a members' form; a
-// storefront action; a webhook whose trigger asks for no proof (auth
-// none). A signed webhook, a schedule, a member, an API key and a
-// connector's event are not.
+// trigger:
+//
+//   - a customer starting a customers' tool on the business's WhatsApp
+//     number or in the app;
+//   - a form that is not a members' form;
+//   - a storefront action;
+//   - an embed app's end user (end_user: the partner's customer, with no
+//     account of the business's);
+//   - a webhook whose trigger asks for no proof (auth none), or asks for
+//     a signed token and lets web pages call it (auth jwt with cors
+//     origins): the token is then held by whoever uses the page;
+//   - a link event the other business causes (PublicLinkEvents).
+//
+// A signed webhook, a schedule, a member, an API key and a connector's
+// event are not: a connector's manifest does not say which of its events
+// carry a stranger's message, so those are not told apart here. A way in
+// that knows more than started_by says sets StartRequest.Public (an
+// invoice its customer paid).
 func PublicStart(startedBy string, trigger wd.Trigger) bool {
-	who, _, named := strings.Cut(startedBy, ":")
+	who, rest, named := strings.Cut(startedBy, ":")
 	if !named {
 		return false
 	}
 	switch who {
-	case "whatsapp_public", "customer", "form", "storefront":
+	case "whatsapp_public", "customer", "form", "storefront", "end_user":
 		return true
 	case "webhook":
-		auth, _ := trigger.Config["auth"].(string)
-		return trigger.Type == "webhook" && auth == "none"
+		if trigger.Type != "webhook" {
+			return false
+		}
+		switch auth, _ := trigger.Config["auth"].(string); auth {
+		case "none":
+			return true
+		case "jwt":
+			cors, _ := trigger.Config["cors"].(map[string]any)
+			origins, _ := cors["origins"].([]any)
+			return len(origins) > 0
+		}
+	case "link":
+		return slices.Contains(PublicLinkEvents, rest)
 	}
 	return false
 }
+
+// PublicLinkEvents are the link trigger's events (engine/links) that the
+// other business causes: its invoice reaching us, its order, its
+// delivery, its message. Its people are not ours. A bill we paid is our
+// own doing, and a link becoming active takes both sides, once.
+var PublicLinkEvents = []string{"bill.received", "order.received", "order.delivered", "thread.message"}
 
 // CustomerAIKinds are the kinds of model call (ai_interactions.kind, and
 // a reservation's purpose) made on a customer's word.

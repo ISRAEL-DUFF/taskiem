@@ -46,3 +46,14 @@ The bounds above covered one kind of call made on a stranger's word, a customer'
 3. **Zero is the default.** Migration 01640 said a ceiling of 0 or unset is the platform default; the server read 0 as no limit. The server now reads it as the default, so no value takes the ceiling away.
 
 Inbound email and USSD also start runs on a stranger's word. They are left as they were, for the founder to decide: reading an inbound email with an AI step is what many such workflows are for, and the day's default would hold them to a few calls.
+
+## Amendment, 2026-12-22: more ways in from outside
+
+Four more starts are made by someone who is not one of the business's people, and are now recorded as from the public (`runtime.PublicStart`, `StartRequest.Public`), so their AI steps draw on the customers' day:
+
+1. **An embed app's end user** (`end_user:`): the partner's customer, with no account of the business's.
+2. **A webhook with `auth: jwt` that web pages may call** (`cors` origins set): the token is in the browser of whoever uses the page. A `jwt` webhook with no `cors` is a server's, and is unchanged.
+3. **What a linked business does**: the link trigger's `bill.received`, `order.received`, `order.delivered` and `thread.message`. `bill.paid` is the business's own payment and `link.accepted` takes both sides, once; both are unchanged.
+4. **An invoice paid by its customer's transfer** that Taskiem counted by itself (the payment is by `system:<channel>`). A payment a member recorded or confirmed is unchanged.
+
+A connector's event is unchanged. Some carry a stranger's message (an inbound chat message to a bot or a number) and some are the provider's own, and a manifest does not say which, so they cannot be told apart without guessing. Inbound email and USSD stay as they were, for the founder.
