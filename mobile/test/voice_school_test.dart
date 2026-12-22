@@ -396,14 +396,13 @@ void main() {
     expect(find.text('“Chinedu”: not in SS 1 Science'), findsOneWidget);
     expect(find.text('12?'), findsOneWidget);
     expect(find.text('6?'), findsOneWidget, reason: 'the name in doubt shown on the one not said');
-    expect(cta(t, 'Submit 3 scores').onTap, isNull, reason: 'Submit waits while anything is in doubt');
-    expect(find.textContaining('Submit waits until both are settled'), findsOneWidget);
+    expect(cta(t, 'Settle 2 to submit').onTap, isNull, reason: 'Submit waits while anything is in doubt, and says so');
     await looks(t, 'voice-school-check');
     // Settled by a tap each.
     await t.tap(find.text('10'));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/doubts/max-b')).single.body, {'value': '10'});
-    expect(cta(t, 'Submit 3 scores').onTap, isNull, reason: 'one still in doubt');
+    expect(cta(t, 'Settle 1 to submit').onTap, isNull, reason: 'one still in doubt');
     await t.tap(find.text('Kelechi Umeh').first);
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/doubts/n1')).single.body, {'value': 'k'});
@@ -678,7 +677,7 @@ void main() {
       },
     );
     expect(find.text('School words'), findsOneWidget);
-    expect(find.text('sent'), findsOneWidget);
+    expect(find.text('Sent with each voice note'), findsOneWidget);
     expect(find.text('SS 1 Science'), findsOneWidget);
     expect(find.text('+12'), findsOneWidget);
     expect(find.text('Students’ and families’ names'), findsOneWidget);

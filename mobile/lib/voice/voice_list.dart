@@ -20,7 +20,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkSheet, showTkSheet;
 import '../kit/icon.dart';
 import '../kit/look.dart' show TkCallout;
 import '../theme/look.dart';
@@ -167,6 +167,23 @@ class _VoiceListPageState extends State<VoiceListPage> {
 
   /// One row of the list, as drawn (premium): what it became, the words
   /// heard on one line, the time at its end.
+  /// The voice notes waiting on this phone, each with its own time.
+  Future<void> _waitingSheet(List<VoiceCommand> phone, DateTime now) => showTkSheet<void>(
+    context,
+    (sheet) => TkAppLook(
+      child: TkSheet(
+        title: phone.length == 1 ? '1 voice note to send' : '${phone.length} voice notes to send',
+        crumb: 'Safe on this phone, recorded at the time you said them',
+        fit: true,
+        body: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [for (final c in phone) _row(c, now)],
+        ),
+      ),
+    ),
+  );
+
   Widget _row(VoiceCommand c, DateTime now, {int times = 1, bool clockOnly = false}) =>
       voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c), times: times, mine: _mine(c), clockOnly: clockOnly);
 
@@ -335,7 +352,9 @@ class _VoiceListPageState extends State<VoiceListPage> {
         if (_error != null) TkErrorBox(_error!),
         // Waiting to send (drawing 7): safe on the phone, sent by
         // themselves, and Try sending now.
-        if (_tab == VoiceTab.phone && phone.isNotEmpty) ...[
+        // Not taken by Taskiem: each says why, as before. Waiting on the
+        // network: one row for them all (the review, 22 December 2026).
+        if (_tab == VoiceTab.phone && phone.isNotEmpty && refused) ...[
           TkCallout(
             leading: TkIcon('b-cloud-off', size: 20, color: TkLook.of(context).orangeInk),
             title: q.auth.transport.offline.value ? 'No network' : (refused ? 'Taskiem did not take them yet' : 'Not sent yet'),
@@ -347,7 +366,24 @@ class _VoiceListPageState extends State<VoiceListPage> {
           ),
         ],
         if ((_tab == VoiceTab.all || _tab == VoiceTab.notes) && rows.isNotEmpty) ..._byDay(rows, now),
-        if (_tab == VoiceTab.phone || rows.isEmpty || _tab == VoiceTab.toSort && sendOrPay)
+        if (_tab == VoiceTab.phone && phone.isNotEmpty && !refused)
+          TkSection(
+            title: 'On this phone',
+            inset: 56,
+            children: [
+              TkListRow(
+                title: phone.length == 1 ? '1 voice note to send' : '${phone.length} voice notes to send',
+                sub: voiceWaitingLine([for (final c in phone) c.saidAt], offline: q.auth.transport.offline.value),
+                subLines: 3,
+                icon: 'b-cloud-off',
+                merge: false,
+                semanticsLabel: '${phone.length == 1 ? '1 voice note' : '${phone.length} voice notes'} to send, safe on this phone. Open them',
+                onTap: () => unawaited(_waitingSheet(phone, now)),
+                trailing: TkTextButton(label: 'Try now', semantics: 'Try sending now', onTap: () => unawaited(_sendNow())),
+              ),
+            ],
+          ),
+        if ((_tab == VoiceTab.phone && (phone.isEmpty || refused)) || (_tab != VoiceTab.phone && rows.isEmpty) || _tab == VoiceTab.toSort && sendOrPay)
           TkSection(
             title: _tab == VoiceTab.phone && phone.isNotEmpty ? 'On this phone' : (_tab == VoiceTab.toSort && sendOrPay ? 'Send or pay' : null),
             inset: 56,
@@ -385,10 +421,11 @@ class _VoiceListPageState extends State<VoiceListPage> {
               style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'Try sending now', onTap: () => unawaited(_sendNow()))),
-          ),
+          if (refused)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'Try sending now', onTap: () => unawaited(_sendNow()))),
+            ),
         ],
         if (_tab != VoiceTab.phone && _more) ...[
           const SizedBox(height: 12),
@@ -573,4 +610,18 @@ String voiceWeekWords(Object? about) {
       if (((about[k] as num?) ?? 0) > 0) '${(about[k] as num).toInt()} about ${kinds[k]}',
   ];
   return parts.isEmpty ? 'Your notes, kept' : parts.join(' · ');
+}
+
+
+/// The line under the voice notes waiting on the phone: when they were
+/// recorded ("Recorded 13:04", "Recorded 13:04 to 13:20"), and that they
+/// go by themselves.
+String voiceWaitingLine(List<DateTime> at, {bool offline = false}) {
+  final sorted = [...at]..sort();
+  final from = clock(sorted.first);
+  final to = clock(sorted.last);
+  return [
+    from == to ? 'Recorded $from' : 'Recorded $from to $to',
+    offline ? 'no network: sent once it is back' : 'sent once online',
+  ].join(' · ');
 }

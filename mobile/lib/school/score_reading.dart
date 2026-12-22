@@ -990,7 +990,9 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (waiting > 0) ...[Center(child: VoiceCounter(words: 'Waiting to send ($waiting)', icon: 'b-cloud-off')), const SizedBox(height: 12)],
-            TkCta(label: _busy ? 'Submitting…' : 'Submit ${count(r.scores, 'score')}', onTap: r.canSubmit && doubts.isEmpty && !_busy && waiting == 0 ? () => unawaited(_submit()) : null),
+            // While some are in doubt, the button says what it waits for
+            // (the review, 22 December 2026); what Submit does is in About.
+            TkCta(label: _busy ? 'Submitting…' : (doubts.isNotEmpty ? 'Settle ${doubts.length} to submit' : 'Submit ${count(r.scores, 'score')}'), onTap: r.canSubmit && doubts.isEmpty && !_busy && waiting == 0 ? () => unawaited(_submit()) : null),
             const SizedBox(height: 6),
             Wrap(
               alignment: WrapAlignment.start,
@@ -1005,11 +1007,6 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
                   ),
               ],
             ),
-            if (doubts.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                child: Text(readingWaitsWords(doubts.length), textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-              ),
           ],
         ),
       ],

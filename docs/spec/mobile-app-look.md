@@ -166,6 +166,23 @@ thread under the order. New order: a green round + on a product
 grip (`TkTextBox(grip: false)`). To make today: "177 of 200 made · sold
 out". Waiting for the customer: Send again under the total.
 
+**The review, Voice (22 December 2026).** An answer says its figure once
+(`answerFigureLine`: "came in today · 14 sales" under ₦38,000) and its
+parts as rows with their figures at the end (`answerPart`). An answer not
+sent is one amber line. What a held voice note made is a row (what, who,
+its amount: `voiceLineParts`), its note in About. Voice notes waiting on
+the phone for the network are one row ("3 voice notes to send · Recorded
+13:04 to 13:20 · sent once online", `voiceWaitingLine`) with Try now,
+opening each with its own time; those Taskiem refused keep a row each,
+with why. Names sent with a voice note say so in grey, never a green
+"sent". A class's scores in doubt: the button says "Settle 2 to submit".
+
+**Nothing a page shows is left out, again (22 December 2026).** What the
+review took off a page has a place: when Taskiem heard of a payment is a
+step in What happened; a tool shows the word it is called with, and a
+name that was taken says what it is called instead; the sentences taken
+off a page are in its ⋯ About.
+
 ### Premium: fewer words (8 December 2026)
 
 The founder: the pages felt dense with text, not yet premium. Drawn on
