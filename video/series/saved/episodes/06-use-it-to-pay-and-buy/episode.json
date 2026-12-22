@@ -1,0 +1,59 @@
+{
+ "number": 6,
+ "slug": "use-it-to-pay-and-buy",
+ "title": "Use it to pay and buy",
+ "headline": "Use it *to pay and buy*",
+ "sub": "Pay an account by name, buy airtime and data, pay a bill, send an invoice, deliver an order.",
+ "mood": "build",
+ "films": [
+  "saved-pay-by-name",
+  "saved-airtime-and-bills",
+  "saved-invoice-and-deliver"
+ ],
+ "recap": {
+  "en": "One name is enough to pay.",
+  "pcm": "One name na all you need to pay."
+ },
+ "bridge": {
+  "en": "The same names fill the forms too.",
+  "pcm": "Same names dey fill the forms too."
+ },
+ "next": {
+  "number": 7,
+  "title": "Use it on forms",
+  "headline": "Use it *on forms*"
+ },
+ "flow": [
+  {
+   "id": "E6-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "she pays her mother's rent top-up",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Checks the clock above the shelves, thumbs her phone, and nods as she reads a short message, then taps once",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "medium close-up, locked-off"
+  },
+  {
+   "id": "E6-C2",
+   "who": "Kunle",
+   "purpose": "Kunle collects a delivery",
+   "seconds": 4,
+   "goes": "bridge, after the footage",
+   "action": "Pulls up on a small motorbike, hands a helmet to Bisi, and loads a boxed cake into his rear case",
+   "setting": "outside Bisi's Bakes: a motorbike on the kerb, a stack of cake boxes, afternoon light",
+   "camera": "medium shot, handheld"
+  },
+  {
+   "id": "E6-C3",
+   "who": "Tolu Bankole",
+   "purpose": "Tolu receives his invoice",
+   "seconds": 4,
+   "goes": "bridge, after the footage",
+   "action": "At his desk in a small office, reads his phone, smiles and gives a small thumbs-up",
+   "setting": "a small office in Yaba: a desk, a laptop, a window onto the street",
+   "camera": "medium close-up, locked-off"
+  }
+ ],
+ "narration": {}
+}

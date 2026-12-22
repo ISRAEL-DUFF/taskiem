@@ -1,0 +1,38 @@
+{
+ "number": 2,
+ "slug": "save-it-in-words",
+ "title": "Save it in words",
+ "headline": "Save it *in words*",
+ "sub": "Type save, a name and the details. Taskiem reads them and asks before it keeps them.",
+ "mood": "sparse",
+ "films": [
+  "saved-save-in-words",
+  "saved-save-more-words"
+ ],
+ "recap": {
+  "en": "Bisi saves her mum's account in the chat.",
+  "pcm": "Bisi save her mama account for chat."
+ },
+ "bridge": {
+  "en": "Now the same thing, from the app.",
+  "pcm": "Now the same thing, from the app."
+ },
+ "next": {
+  "number": 3,
+  "title": "Save it from the app",
+  "headline": "Save it *from the app*"
+ },
+ "flow": [
+  {
+   "id": "E2-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "she types her first save",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Leans on the counter, thumbs her phone, reads the message she typed, nods and presses send without showing the screen",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "medium close-up, locked-off"
+  }
+ ],
+ "narration": {}
+}

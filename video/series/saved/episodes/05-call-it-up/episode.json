@@ -1,0 +1,38 @@
+{
+ "number": 5,
+ "slug": "call-it-up",
+ "title": "Call it up",
+ "headline": "Call it *up*",
+ "sub": "Say @mum or ask a question: Taskiem shows what you saved, yours first, then the business's.",
+ "mood": "sparse",
+ "films": [
+  "saved-call-it-up",
+  "saved-which-one"
+ ],
+ "recap": {
+  "en": "Saved things come back by their names.",
+  "pcm": "Saved things dey come back with their names."
+ },
+ "bridge": {
+  "en": "Now to pay and buy with a name.",
+  "pcm": "Now to pay and buy with name."
+ },
+ "next": {
+  "number": 6,
+  "title": "Use it to pay and buy",
+  "headline": "Use it *to pay and buy*"
+ },
+ "flow": [
+  {
+   "id": "E5-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "she needs a number she saved",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Stops mid-delivery on the pavement outside the bakery, shifts a cake box to one hip, thumbs her phone, reads, and smiles",
+   "setting": "the pavement outside Bisi's Bakes in Yaba: a painted shopfront, a bicycle, morning traffic blurred behind",
+   "camera": "medium shot, handheld"
+  }
+ ],
+ "narration": {}
+}

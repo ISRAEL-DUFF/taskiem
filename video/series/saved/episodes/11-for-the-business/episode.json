@@ -1,0 +1,50 @@
+{
+ "number": 11,
+ "slug": "for-the-business",
+ "title": "For the business",
+ "headline": "For the *business*",
+ "sub": "The bakery's own list, checked with the bank, imported from a file, shared as a card, and read by a workflow.",
+ "mood": "build",
+ "films": [
+  "saved-business-list",
+  "saved-import-csv",
+  "saved-share-card",
+  "saved-runs"
+ ],
+ "recap": {
+  "en": "The bakery keeps its own list, for the whole team.",
+  "pcm": "The bakery get her own list, for the whole team."
+ },
+ "bridge": {
+  "en": "Last, the rules in one minute.",
+  "pcm": "Last, the rules for one minute."
+ },
+ "next": {
+  "number": 12,
+  "title": "The rules in a minute",
+  "headline": "The rules *in a minute*"
+ },
+ "flow": [
+  {
+   "id": "E11-C1",
+   "who": "Alhaji Musa",
+   "purpose": "the flour supplier is paid on time",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Stands among stacked sacks of flour in his store, nods slowly at his phone and gives a warm smile",
+   "setting": "Alhaji Musa's flour store: tall stacks of flour sacks, a wooden counter, a ceiling fan",
+   "camera": "medium close-up, locked-off"
+  },
+  {
+   "id": "E11-C2",
+   "who": "Bisi Oladipo",
+   "purpose": "she shares an account with a customer",
+   "seconds": 4,
+   "goes": "bridge, after the footage",
+   "action": "Hands her phone gently to Tolu across the counter, then folds her arms with a proud smile",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "over-the-shoulder, medium"
+  }
+ ],
+ "narration": {}
+}

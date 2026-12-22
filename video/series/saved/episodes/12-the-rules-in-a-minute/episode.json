@@ -1,0 +1,36 @@
+{
+ "number": 12,
+ "slug": "the-rules-in-a-minute",
+ "title": "The rules in a minute",
+ "headline": "The rules *in a minute*",
+ "sub": "Yours or the business's, checked, protected, and never money on the words alone.",
+ "mood": "sparse",
+ "films": [],
+ "recap": {
+  "en": "The week is done and the details are saved.",
+  "pcm": "The week don finish and the details don save."
+ },
+ "flow": [
+  {
+   "id": "E12-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "the close of the week",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Turns the bakery sign to Closed, leans on the door frame, and lets out a satisfied breath as the evening light comes in",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "slow pull-back, medium shot"
+  },
+  {
+   "id": "E12-C2",
+   "who": "Mama Bisi",
+   "purpose": "her mother's call-back",
+   "seconds": 4,
+   "goes": "after the footage",
+   "action": "Smiles at her phone on her front step, then puts it down and picks up a wooden spoon",
+   "setting": "Mama Bisi's front step in Surulere: a green gate, potted plants, golden evening light",
+   "camera": "medium close-up, locked-off"
+  }
+ ],
+ "narration": {}
+}

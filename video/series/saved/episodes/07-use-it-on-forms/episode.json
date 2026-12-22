@@ -1,0 +1,38 @@
+{
+ "number": 7,
+ "slug": "use-it-on-forms",
+ "title": "Use it on forms",
+ "headline": "Use it *on forms*",
+ "sub": "The Saved button fills a customer, an address or an account in one tap.",
+ "mood": "sparse",
+ "films": [
+  "saved-forms-fill",
+  "saved-forms-account"
+ ],
+ "recap": {
+  "en": "Forms fill from what she saved.",
+  "pcm": "Forms dey fill from wetin she save."
+ },
+ "bridge": {
+  "en": "Saved does not mean open to everyone.",
+  "pcm": "To save no mean say everybody fit see am."
+ },
+ "next": {
+  "number": 8,
+  "title": "Keep it safe",
+  "headline": "Keep it *safe*"
+ },
+ "flow": [
+  {
+   "id": "E7-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "she bills a customer without typing his details",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Sits at the flour-dusted table with an open order book, glances at her phone and nods as if something filled in by itself",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "over-the-shoulder, then close-up"
+  }
+ ],
+ "narration": {}
+}

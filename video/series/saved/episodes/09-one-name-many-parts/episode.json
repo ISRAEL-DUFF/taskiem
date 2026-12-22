@@ -1,0 +1,39 @@
+{
+ "number": 9,
+ "slug": "one-name-many-parts",
+ "title": "One name, many parts",
+ "headline": "One name, *many parts*",
+ "sub": "Group Ade's two accounts, phone and address under @ade; Taskiem asks which one you mean.",
+ "mood": "sparse",
+ "films": [
+  "saved-group-offer",
+  "saved-smarto-sheet",
+  "saved-which-account"
+ ],
+ "recap": {
+  "en": "Some people have more than one account.",
+  "pcm": "Some people get more than one account."
+ },
+ "bridge": {
+  "en": "And you can make your own kinds.",
+  "pcm": "And you fit make your own kinds."
+ },
+ "next": {
+  "number": 10,
+  "title": "Your own kinds",
+  "headline": "Your own *kinds*"
+ },
+ "flow": [
+  {
+   "id": "E9-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "she has two accounts for one friend",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Looks at two handwritten notes side by side, taps her chin, then pins both to a corkboard with a satisfied nod",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "medium close-up, locked-off"
+  }
+ ],
+ "narration": {}
+}

@@ -1,0 +1,48 @@
+{
+ "number": 3,
+ "slug": "save-it-from-the-app",
+ "title": "Save it from the app",
+ "headline": "Save it *from the app*",
+ "sub": "The Saved page: save an account and a place, change one, remove one.",
+ "mood": "sparse",
+ "films": [
+  "saved-save-from-app",
+  "saved-six-kinds"
+ ],
+ "recap": {
+  "en": "The app has a page for everything she saves.",
+  "pcm": "The app get one page for everything wey she save."
+ },
+ "bridge": {
+  "en": "Next, saving without typing at all.",
+  "pcm": "Next, to save without typing at all."
+ },
+ "next": {
+  "number": 4,
+  "title": "Save without typing",
+  "headline": "Save *without typing*"
+ },
+ "flow": [
+  {
+   "id": "E3-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "she opens her list on a quiet afternoon",
+   "seconds": 4,
+   "goes": "before the footage",
+   "action": "Sits at the flour-dusted table with a cup of tea, scrolls her phone with one thumb, smiles at what she finds",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "over-the-shoulder, then close-up"
+  },
+  {
+   "id": "E3-C2",
+   "who": "Dami Eze",
+   "purpose": "Dami asks how Bisi keeps it all",
+   "seconds": 4,
+   "goes": "bridge, after the footage",
+   "action": "Wipes a rack, glances at Bisi's phone and asks something with raised eyebrows; Bisi laughs and shows her without the screen being seen",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "two-shot, medium"
+  }
+ ],
+ "narration": {}
+}

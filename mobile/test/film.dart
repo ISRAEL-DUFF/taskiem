@@ -116,6 +116,19 @@ class Film {
     if (then > 0) await play(then);
   }
 
+  /// A finger touches [target] and stays there for [seconds] (a long press, to
+  /// hold a message): a ring grows at the touch, the app takes it at once, and
+  /// it lets go after the time. [then] plays on afterwards.
+  Future<void> press(Finder target, {double seconds = 0.9, double then = 0.0}) async {
+    if (_kbUp && _kbTyped) await _slideKeyboard(false);
+    final at = t.getCenter(target.first);
+    _cues.add({'kind': 'tap', 't': now, 'x': at.dx, 'y': at.dy});
+    final g = await t.startGesture(at);
+    await play(seconds);
+    await g.up();
+    if (then > 0) await play(then);
+  }
+
   /// A finger drags on [target] by [by] over [seconds] (to scroll).
   Future<void> drag(Finder target, Offset by, {double seconds = 0.6}) async {
     if (_kbUp && _kbTyped) await _slideKeyboard(false);

@@ -1,0 +1,45 @@
+{
+ "number": 0,
+ "slug": "nothing-typed-twice",
+ "title": "Nothing typed twice",
+ "headline": "Nothing typed *twice*",
+ "sub": "One week of Bisi's life, and every detail she saves once and calls by name.",
+ "mood": "build",
+ "films": [],
+ "recap": {
+  "en": "Bisi has a week of small jobs.",
+  "pcm": "Bisi get one week full of small jobs."
+ },
+ "bridge": {
+  "en": "It starts with the things she keeps typing.",
+  "pcm": "E start with the things wey she dey type again and again."
+ },
+ "next": {
+  "number": 1,
+  "title": "Why saved things",
+  "headline": "Why *saved things*"
+ },
+ "flow": [
+  {
+   "id": "E0-C1",
+   "who": "Bisi Oladipo",
+   "purpose": "cold open: a flour-dusted morning and a repeated chore",
+   "seconds": 4,
+   "goes": "before the title card",
+   "action": "Wipes her hands on her apron, opens a notebook full of crossed-out account numbers, sighs and smiles, then picks up her phone without showing the screen",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "slow push-in, medium shot"
+  },
+  {
+   "id": "E0-C2",
+   "who": "Bisi Oladipo",
+   "purpose": "close: everything is one name away",
+   "seconds": 4,
+   "goes": "after the footage",
+   "action": "Slides the phone into her apron pocket, picks up a tray of warm loaves and walks to the counter, relaxed and pleased",
+   "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+   "camera": "medium shot, locked-off"
+  }
+ ],
+ "narration": {}
+}
