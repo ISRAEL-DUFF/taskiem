@@ -751,6 +751,12 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	}
 	ctx := r.Context()
 	ch, addr, _, fromChat := s.voiceFromChat(ctx, j.tenant, j.id)
+	if fromChat && ch.Name() == "whatsapp" && time.Since(j.saidAt) > whatsapp.Window-time.Hour {
+		// WhatsApp's 24 hours may have passed: what Taskiem says there
+		// would not arrive. The Taskiem chat has no such window (review of
+		// VC0).
+		fromChat = false
+	}
 	where := "web"
 	if fromChat {
 		where = ch.Name()
@@ -761,6 +767,7 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	if fromChat {
 		line = "Continued in this chat"
 	}
+	// Still to sort, and the chat free: checked before anything is said.
 	err := s.tx(r, func(tx pgx.Tx) error {
 		if _, err := s.voiceSortable(r, tx, j.id, "unsorted", "waiting"); err != nil {
 			return err
@@ -773,16 +780,14 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 		if busy {
 			return fmt.Errorf("%w: your chat with Taskiem is waiting on another question: answer or cancel it there first", errConflict)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'answered', ask = NULL, sorted_by = $3, sorted_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
-			j.tenant, j.id, p.UserID); err != nil {
-			return err
-		}
-		return s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: line, Continued: where})
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	// Said in the chat first; the command marked continued only once it
+	// is there, so a failure leaves it to sort, to continue again.
 	in := whatsapp.Inbound{Type: "text", Text: understanding.SpokenNumbers(j.words)}
 	if fromChat {
 		err = s.converse(context.WithoutCancel(ctx), &chat{ch: ch, addr: addr, in: in}, j.user)
@@ -791,6 +796,18 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	}
 	if err != nil {
 		s.Logger.Warn("voice: going on in the chat", "err", err)
+		s.fail(w, r, fmt.Errorf("%w: it could not go on in the chat just now: try again", errConflict))
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'answered', ask = NULL, sorted_by = $3, sorted_at = now(), updated_at = now()
+			WHERE tenant_id = $1 AND id = $2 AND state IN ('unsorted', 'waiting')`, j.tenant, j.id, p.UserID); err != nil {
+			return err
+		}
+		return s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: line, Continued: where})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	v, err := s.voiceLoad(ctx, j.tenant, j.id)
 	if err != nil {
