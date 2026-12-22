@@ -30,6 +30,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -1485,13 +1486,45 @@ func TestDeskProfit(t *testing.T) {
 		t.Fatal("spending shown to one who may not see money")
 	}
 
-	// The morning's line, for the day.
-	line := w.srv.DeskDailyLine(ctx, w.biz, time.Now().In(lagosTZ(t)))
-	if !strings.HasPrefix(line, "Order desk: 4 orders came, 3 confirmed, 2 delivered. They made ") {
-		t.Fatalf("the morning's line: %q", line)
+	// The morning briefing (§10.3), for the day: the owner's whole, the
+	// manager's without money, Bisi's own; nothing of the day for a day
+	// with nothing. (A Sunday is a weekly report, each figure against an
+	// empty week before.)
+	id := func(c *client) uuid.UUID {
+		return uuid.MustParse(c.must(200, "GET", "/v1/me", nil)["user"].(map[string]any)["id"].(string))
 	}
-	if got := w.srv.DeskDailyLine(ctx, w.biz, time.Now().In(lagosTZ(t)).AddDate(0, 0, -3)); got != "" {
-		t.Fatalf("a day with nothing: %q", got)
+	now := time.Now()
+	day := now.In(lagosTZ(t))
+	label, was, wasMoney := "*Yesterday:* ", "", ""
+	if day.Weekday() == time.Sunday {
+		label, was, wasMoney = "*Last week:* ", " (was 0)", " (was ₦0)"
+	}
+	brief := func(c *client, money bool, d time.Time) []string {
+		t.Helper()
+		lines, err := w.srv.DeskBriefing(ctx, lang.EN, w.biz, id(c), d, now, money)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lines
+	}
+	counts := "4 orders" + was + " · 3 confirmed (75%)" + was + " · 2 delivered" + was
+	owner := brief(ada, true, day)
+	if len(owner) < 2 || !strings.HasPrefix(owner[0], label+counts+" · ₦6,500 sales"+wasMoney+" · ") || !strings.HasPrefix(owner[1], "*Adverts:* ₦1,500 spent") {
+		t.Fatalf("the owner's briefing: %q", owner)
+	}
+	if got := brief(chidi, false, day); len(got) == 0 || got[0] != label+counts || strings.Contains(strings.Join(got, "\n"), "₦") {
+		t.Fatalf("the manager's briefing: %q", got)
+	}
+	if got := brief(bisi, false, day); !slices.Equal(got, []string{strings.Replace(label, ":*", ", yours:*", 1) +
+		"4 orders given to you" + was + " · 3 confirmed" + was + " · 2 delivered" + was + " · ₦500 commission" + wasMoney}) {
+		t.Fatalf("Bisi's briefing: %q", got)
+	}
+	if day.Weekday() != time.Wednesday { // three days before is not a Sunday
+		for _, line := range brief(ada, true, day.AddDate(0, 0, -3)) {
+			if strings.HasPrefix(line, "*Yesterday:*") {
+				t.Fatalf("a day with nothing: %q", line)
+			}
+		}
 	}
 
 	// A source taken away: its spending goes, its orders keep their word.

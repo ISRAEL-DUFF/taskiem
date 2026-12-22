@@ -13,10 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/israel-duff/taskiem/engine/areas"
-	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
-	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -408,34 +405,6 @@ func (s *Server) removeDeskSpend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// deskDailyLine is the desk's line in the morning's summary: the orders
-// that came, were confirmed and were delivered on the day, and what they
-// made. "" with the area off or a day with nothing.
-func (s *Server) deskDailyLine(ctx context.Context, l lang.Tag, tenant uuid.UUID, day time.Time) string {
-	from := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, lagosTZ)
-	var out desk.Profit
-	var on bool
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		var err error
-		if on, err = areas.Enabled(ctx, tx, tenant, areas.Ecommerce); err != nil || !on {
-			return err
-		}
-		out, err = desk.ProfitTx(ctx, tx, tenant, from, from.AddDate(0, 0, 1), lagosTZ)
-		return err
-	}); err != nil || !on {
-		return ""
-	}
-	t := out.Total
-	if t.Orders == 0 && t.Confirmed == 0 && t.Delivered == 0 {
-		return ""
-	}
-	line := tr(l, "money.daily.desk", "orders", fmt.Sprint(t.Orders), "confirmed", fmt.Sprint(t.Confirmed), "delivered", fmt.Sprint(t.Delivered))
-	if t.Delivered > 0 {
-		line += " " + tr(l, "money.daily.desk_made", "amount", storefront.FormatNaira(t.MadeKobo))
-	}
-	return line
 }
 
 // listDeskCodes is GET /v1/desk/codes: the business's discount codes with

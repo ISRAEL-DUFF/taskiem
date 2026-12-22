@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -133,7 +135,14 @@ func (s *Server) VoiceCloseNames(ctx context.Context, tenant, user uuid.UUID, na
 	return s.voiceCloseNames(ctx, voiceJob{tenant: tenant, user: user}, name)
 }
 
-// DeskDailyLine is the order desk's line in the morning's summary (E5).
-func (s *Server) DeskDailyLine(ctx context.Context, tenant uuid.UUID, day time.Time) string {
-	return s.deskDailyLine(ctx, lang.EN, tenant, day)
+// DeskBriefing is the morning briefing's lines (ecommerce §10.3) for a
+// person, in l, for the day (the week to it, a Sunday), as the morning's
+// summary sends them; money: they get the money summary.
+func (s *Server) DeskBriefing(ctx context.Context, l lang.Tag, tenant, user uuid.UUID, day, now time.Time, money bool) ([]string, error) {
+	var out []string
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		out, err = s.deskBriefingLines(ctx, tx, l, tenant, user, day, now, money)
+		return err
+	})
+	return out, err
 }
