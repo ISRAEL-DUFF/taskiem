@@ -3,9 +3,12 @@ package api_test
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +46,14 @@ type realCase struct {
 	Open string `json:"open,omitempty"`
 	// RulesOpen is open with no model, when that differs.
 	RulesOpen string `json:"rules_open,omitempty"`
+	// Scripted cases test the chat's own handling of a given answer (its
+	// window, a number only Taskiem said): skipped with the real model.
+	Scripted bool `json:"scripted,omitempty"`
+	// RealOnly cases have no recorded answer: run with the real model
+	// only (TASKIEM_REAL_MODEL), what it does with everyday words checked.
+	RealOnly bool `json:"real_only,omitempty"`
+	// RealOpen is open with the real model only, when that differs.
+	RealOpen string `json:"real_open,omitempty"`
 	// Role is the sender's (admin when not said): "owner" for what only
 	// those who may pay can do (airtime, a payment).
 	Role  string     `json:"role,omitempty"`
@@ -123,6 +134,9 @@ type realWorld struct {
 // realFake answers the chat's question about a message with the turn's
 // recorded answer, and notes that it was asked.
 type realFake struct {
+	// real, when set (TASKIEM_REAL_MODEL), answers instead of the recorded
+	// answer: the whole chat with the real model (realModelProvider).
+	real  ai.Provider
 	turn  *realTurn
 	asked []string
 	// earlier is what the last request held as earlier messages.
@@ -139,6 +153,9 @@ func (f *realFake) respond(req ai.Request) (*ai.Response, error) {
 	f.earlier = ""
 	if i, j := strings.Index(p, "<earlier>\n"), strings.Index(p, "\n</earlier>"); i >= 0 && j > i {
 		f.earlier = p[i+len("<earlier>\n") : j]
+	}
+	if f.real != nil {
+		return f.real.Complete(context.Background(), req)
 	}
 	m := f.turn.Model
 	if m == nil {
@@ -157,6 +174,28 @@ func (f *realFake) respond(req ai.Request) (*ai.Response, error) {
 	return &ai.Response{Text: string(b)}, nil
 }
 
+// realModelProvider is the real model, when TASKIEM_REAL_MODEL is set:
+// the provider TASKIEM_AI_* describe (for OpenRouter, TASKIEM_AI_PROVIDER
+// selfhosted, TASKIEM_AI_BASE_URL https://openrouter.ai/api/v1,
+// TASKIEM_AI_MODEL anthropic/claude-opus-5.5). Its answers are not
+// recorded: each case's wants are checked against what the model does.
+// nil otherwise: the recorded answers.
+func realModelProvider(t *testing.T) ai.Provider {
+	t.Helper()
+	if os.Getenv("TASKIEM_REAL_MODEL") == "" {
+		return nil
+	}
+	cfg, err := ai.ConfigFromEnv(os.LookupEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ai.New(cfg)
+	if err != nil || p == nil {
+		t.Fatalf("TASKIEM_REAL_MODEL: no provider (%v)", err)
+	}
+	return p
+}
+
 func newRealWorld(t *testing.T, withModel bool) *realWorld {
 	t.Helper()
 	w := newBillsWorld(t, "Ada Foods")
@@ -173,7 +212,7 @@ func newRealWorld(t *testing.T, withModel bool) *realWorld {
 		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
 	rw := &realWorld{billsWorld: w}
 	if withModel {
-		rw.model = &realFake{}
+		rw.model = &realFake{real: realModelProvider(t)}
 		w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}, Model: &ai.Fake{Respond: rw.model.respond}}
 	} else {
 		w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}}
@@ -191,6 +230,13 @@ func newRealWorld(t *testing.T, withModel bool) *realWorld {
 	owner.must(201, "POST", "/v1/saved", map[string]any{"kind": "person", "name": "israel", "title": "Israel", "details": map[string]any{"phone": "08035550123"}})
 	owner.must(201, "POST", "/v1/saved/group", map[string]any{"name": "israel",
 		"saved": map[string]any{"kind": "place", "name": "israel", "title": "Israel's shop", "details": map[string]any{"line": "4 Allen Avenue", "area": "Ikeja"}}})
+	// Payees: @chidi, one account; @mum, a group of two (asked which).
+	w.srv.BillBanks = func(context.Context, uuid.UUID, string) ([]map[string]any, error) {
+		return []map[string]any{{"name": "Guaranty Trust Bank", "code": "058"}, {"name": "Access Bank", "code": "044"}, {"name": "OPay", "code": "999992"}}, nil
+	}
+	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "chidi", "title": "Chidi Okeke", "bank_name": "Guaranty Trust Bank", "account_number": "0123456789"})
+	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "mum", "title": "Mum", "bank_name": "OPay", "account_number": "8012345678"})
+	owner.must(201, "POST", "/v1/saved/group", map[string]any{"name": "mum", "saved": map[string]any{"name": "mum", "title": "Mum", "bank_name": "Access Bank", "account_number": "2222222222"}})
 	// The tester's: ispend sent an invoice by email only.
 	x := owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "ispend", "email": "pay@ispend.test"},
 		"amount_kobo": 1680000, "description": "Ear cleaner"})
@@ -237,13 +283,19 @@ func (want *realWant) check(got realSaid, asked bool, earlier string) string {
 			wrong = append(wrong, fmt.Sprintf("earlier has %q", l))
 		}
 	}
+	// With the real model, words are matched whatever their capitals: it
+	// keeps the person's ("fried rice"), the recorded answers capitalise.
+	contains := strings.Contains
+	if os.Getenv("TASKIEM_REAL_MODEL") != "" {
+		contains = func(a, b string) bool { return strings.Contains(strings.ToLower(a), strings.ToLower(b)) }
+	}
 	for _, h := range want.Has {
-		if !strings.Contains(got.words, h) {
+		if !contains(got.words, h) {
 			wrong = append(wrong, fmt.Sprintf("lacks %q", h))
 		}
 	}
 	for _, l := range want.Lacks {
-		if strings.Contains(got.words, l) {
+		if contains(got.words, l) {
 			wrong = append(wrong, fmt.Sprintf("has %q", l))
 		}
 	}
@@ -278,7 +330,16 @@ func TestChatRealMessages(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			w := newRealWorld(t, mode.model)
 			passed, opened := 0, 0
+			real := mode.model && os.Getenv("TASKIEM_REAL_MODEL") != ""
 			for i, c := range cases {
+				if real && c.Scripted || !real && c.RealOnly {
+					continue
+				}
+				// TASKIEM_REAL_CASES: only the cases whose ids start so
+				// (a comma list), to look at one again.
+				if only := os.Getenv("TASKIEM_REAL_CASES"); only != "" && !slices.ContainsFunc(strings.Split(only, ","), func(p string) bool { return strings.HasPrefix(c.ID, p) }) {
+					continue
+				}
 				// Each case in a chat of its own: a member of its own, so
 				// one case's waiting question or the chat's hourly limit
 				// never reaches the next.
@@ -321,6 +382,9 @@ func TestChatRealMessages(t *testing.T) {
 				open := c.Open
 				if !mode.model && c.RulesOpen != "" {
 					open = c.RulesOpen
+				}
+				if real && c.RealOpen != "" {
+					open = c.RealOpen
 				}
 				switch {
 				case !checked:
