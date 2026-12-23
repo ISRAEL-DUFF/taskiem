@@ -21130,6 +21130,11 @@ paths:
                         product_name:
                           type: string
                           description: A size's product's name.
+                        options:
+                          type: array
+                          description: Its groups of choices (a dish's size, extras), each choice's price in kobo; a line picks of them (op options)
+                          items:
+                            $ref: '#/components/schemas/ItemOption'
                   orders:
                     type: array
                     items:
@@ -22345,7 +22350,7 @@ paths:
                   type: integer
                 op:
                   type: string
-                  enum: [choose, quantity, price, remove, add, own, details, not_sold, new_product]
+                  enum: [choose, quantity, price, remove, add, own, details, not_sold, new_product, options]
                 name:
                   type: string
                   maxLength: 120
@@ -22375,6 +22380,15 @@ paths:
                   type: string
                   enum: [transfer, on_delivery, later, cash, bank_transfer, '']
                   description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
+                options:
+                  type: array
+                  maxItems: 5
+                  description: 'add or options: the line''s choices picked (an item with options, items[].options), a list of choice numbers per group; one in a group of one (its first when none is given), extras up to their most. The line''s price is then one with them. 400 for choices the item has not.'
+                  items:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: integer
                 pickup_place_id:
                   type: string
                   description: 'details, on an order they pick up: the shop it is collected from, one of the business''s pickup places (pickup_places); "" takes it off. 400 for a shop that does not take pickups, or on a delivery. Changing the order to a delivery takes it off.'
@@ -24786,6 +24800,12 @@ paths:
                   type: string
                   maxLength: 60
                   description: The kind of thing it is ("Sneakers"); empty for none. The catalogue gets a category column the first time one is set
+                options:
+                  type: array
+                  maxItems: 5
+                  description: Its groups of choices to pick when ordering (shopping plan P7), each choice's price in kobo; [] clears them. The catalogue gets an options column the first time any are set (409 no_options_column when it cannot). Not for something not sold
+                  items:
+                    $ref: '#/components/schemas/ItemOption'
                 code:
                   type: string
                   maxLength: 64
@@ -38979,6 +38999,15 @@ paths:
                         type: integer
                         minimum: 1
                         description: 'The price the app showed for one. Charged when it was the item''s price at some time within the last two hours; else the price now, and price_notes says so ("Jollof rice is now ₦2,500"). A lower price now always wins.'
+                      options:
+                        type: array
+                        maxItems: 5
+                        description: The choices picked, a list of choice numbers per group as the shop's item lists its options (shopping plan P7); seen_price_kobo is then one with them
+                        items:
+                          type: array
+                          maxItems: 10
+                          items:
+                            type: integer
                 fulfilment:
                   type: string
                   enum: [pickup, delivery]
@@ -69183,6 +69212,9 @@ components:
         choices:
           type: string
           description: A product's choices and their values, as JSON
+        options:
+          type: string
+          description: A product's groups of choices to pick when ordering (a size, extras that take several or none; shopping plan P7), json or text
         sort:
           type: string
         duration:
@@ -75170,6 +75202,11 @@ components:
         few_left:
           type: integer
           description: How many are left, when 5 or fewer (as the page says).
+        options:
+          type: array
+          description: Its groups of choices to pick when ordering (a size, extras that take any number, up to a number, or none); a line names its picks
+          items:
+            $ref: '#/components/schemas/ItemOption'
         sizes:
           type: array
           items:
@@ -76504,6 +76541,27 @@ components:
           type: integer
         ask:
           $ref: '#/components/schemas/OrderQuestion'
+        picks:
+          type: array
+          description: The choices picked of an item that has some, by group then by number (as items[].options lists them); none picked is as the shop takes it, each group of one its first
+          items:
+            type: array
+            items:
+              type: integer
+        options:
+          type: array
+          description: The line's choices as the order keeps them; price_kobo is one with them
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, choice, price_kobo]
+            properties:
+              name:
+                type: string
+              choice:
+                type: string
+              price_kobo:
+                type: integer
     OrderQuestion:
       type: object
       additionalProperties: false
@@ -77216,6 +77274,11 @@ components:
         description:
           type: string
           description: Its words on the storefront, when the catalogue maps them
+        options:
+          type: array
+          description: Its groups of choices to pick when ordering (a size, extras that take several or none), when the catalogue has an options column; a size or colour's are its product's
+          items:
+            $ref: '#/components/schemas/ItemOption'
         variant_of:
           type: string
           description: The product this is a size or colour of

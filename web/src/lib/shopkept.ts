@@ -4,7 +4,7 @@
 // Storage that cannot be read or written (a private window, blocked site
 // data) leaves them for while the page is open.
 
-import { sizeWords, type BasketLine, type ShopItem, type ShopSize, type TheirShop } from "./personchat";
+import { picked, picksFit, sizeWords, type BasketLine, type ShopItem, type ShopSize, type TheirShop } from "./personchat";
 import { formatPrice } from "./storefront";
 
 const SAVED = "taskiem-shop-saved";
@@ -134,12 +134,21 @@ export function keepTo(lines: BasketLine[], shop: Pick<TheirShop, "items">): { l
       changed = true;
       continue;
     }
+    // Its choices, kept and priced as the shop has them now; ones it no
+    // longer has take the line out.
+    if (l.options?.length && !picksFit(it.options, l.options)) {
+      changed = true;
+      continue;
+    }
+    const chose = l.options?.length ? picked(it.options, l.options) : { add: 0, words: "" };
     const left = z ? z.few_left : it.few_left;
     const quantity = left && l.quantity > left ? left : l.quantity;
     if (quantity !== l.quantity) changed = true;
-    const name = z ? `${it.name} (${sizeWords(z.variant)})` : it.name;
-    if (price !== l.price_kobo) repriced.push(`${name} is now ${formatPrice(price)}`);
-    out.push({ item_id: l.item_id, name, price_kobo: price, quantity });
+    const said = [z ? sizeWords(z.variant) : "", chose.words].filter(Boolean).join(", ");
+    const name = said ? `${it.name} (${said})` : it.name;
+    const each = price + chose.add;
+    if (each !== l.price_kobo) repriced.push(`${name} is now ${formatPrice(each)}`);
+    out.push({ item_id: l.item_id, name, price_kobo: each, quantity, ...(l.options?.length ? { options: l.options } : {}) });
   }
   return { lines: out, changed, repriced };
 }

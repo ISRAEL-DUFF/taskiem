@@ -39,7 +39,7 @@ import 'people_cards.dart' show shareWithPeople;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show pickPayWay;
 import 'sales.dart' show SalesWith, openSaleOf;
-import 'shop.dart' show openShop;
+import 'shop.dart' show ShopThing, bagItemOf, bagPicksOf, openShop, thingOfLine, thingsOf;
 import 'words.dart';
 
 /// The tools button: what a customer can do with the business.
@@ -249,8 +249,20 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   }
 
   int get _count => _bag.values.fold(0, (a, b) => a + b);
+
+  /// Each bag line as the shop has it: its name with its size and choices,
+  /// one's price with them (shop.dart, thingOfLine).
+  Map<String, _Thing> get _lines {
+    final things = thingsOf(_shop?.items ?? const []);
+    return {
+      for (final k in _bag.keys)
+        if (thingOfLine(things, k) case final ShopThing x)
+          k: (id: k, name: x.sizeWords.isEmpty ? x.item.name : '${x.item.name} (${x.sizeWords})', price: x.price, left: x.left, available: x.available),
+    };
+  }
+
   int get _subtotal {
-    final th = _things;
+    final th = _lines;
     return _bag.entries.fold(0, (a, e) => a + (th[e.key]?.price ?? 0) * e.value);
   }
 
@@ -279,10 +291,15 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
     setState(() => (_busy = true, _error = null));
     // Each line with the price shown: charged when it was the item's in
     // the last two hours (docs/spec/storefronts.md, "Prices at once").
-    final th = _things;
+    final th = _lines;
     final lines = [
       for (final e in _bag.entries)
-        PlaceMyChatOrderRequestLinesItem(itemId: e.key, quantity: e.value, seenPriceKobo: (th[e.key]?.price ?? 0) > 0 ? th[e.key]!.price : null),
+        PlaceMyChatOrderRequestLinesItem(
+          itemId: bagItemOf(e.key),
+          quantity: e.value,
+          options: bagPicksOf(e.key),
+          seenPriceKobo: (th[e.key]?.price ?? 0) > 0 ? th[e.key]!.price : null,
+        ),
     ];
     final shape = '${_bag.entries.map((e) => '${e.key}:${e.value}').join(',')}|$_fulfilment|$_zone|$_pickupPlace|$saved|${_address.text.trim()}|${_landmark.text.trim()}|${_note.text.trim()}';
     if (shape != _keyFor) {
@@ -391,6 +408,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
     final look = TkLook.of(context);
     Widget item(ShopItem i) {
       final sizes = i.sizes ?? const <ShopItemSizesItem>[];
+      final choices = (i.options ?? const []).isNotEmpty;
       return Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         child: Column(
@@ -423,9 +441,14 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
                     ],
                   ),
                 ),
-                if (sizes.isEmpty) stepper(things[i.id]!),
+                // Choices are picked on the item's page in the shop.
+                if (choices && i.available && s.open)
+                  TkSmallButton(label: 'Choose', semantics: 'Choose for ${i.name} in the shop', onPressed: () => openShop(context, d, item: i.id))
+                else if (sizes.isEmpty)
+                  stepper(things[i.id]!),
               ],
             ),
+            if (!choices)
             for (final z in sizes)
               Padding(
                 padding: const EdgeInsets.only(left: 12, top: 8),
@@ -510,7 +533,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   }
 
   Widget _checkoutBody(TkTokens t, MyChatShopResponse s) {
-    final th = _things;
+    final th = _lines;
     final zone = s.zones.where((z) => z.name == _zone).firstOrNull;
     final area = s.zones.isEmpty
         ? null

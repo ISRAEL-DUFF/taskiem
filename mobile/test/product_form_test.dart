@@ -19,6 +19,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'stock_items_fixture.dart';
 import 'support.dart';
 
@@ -151,6 +152,47 @@ void main() {
     expect(r.said.single, 'Rice: saved');
   });
 
+  testWidgets('a product’s choices: read, a group added, sent once right', (t) async {
+    final cake = {
+      ...rice,
+      'options': [
+        {
+          'name': 'Extras',
+          'any': true,
+          'most': 1,
+          'choices': [
+            {'name': 'Candles', 'price_kobo': 50000},
+            {'name': 'Gift wrap', 'price_kobo': 0},
+          ],
+        },
+      ],
+    };
+    final r = await open(t, (chats, said) => ProductForm(auth: chats.auth, item: cake, onSaved: said.add, onCancel: () {}));
+    expect(find.text('Up to a number, or none'), findsOneWidget);
+    await looks(t, 'product-choices');
+    await t.tap(find.text('Add another group of choices'));
+    await t.pump();
+    // A group with no name: not sent, said why.
+    expect(find.text('Give each group of choices a name, such as Size or Extras.'), findsOneWidget);
+    final boxes = find.byType(EditableText);
+    final n = boxes.evaluate().length;
+    // The new group: its name, then two choices (name, adds) each.
+    await t.enterText(boxes.at(n - 5), 'Size');
+    await t.enterText(boxes.at(n - 4), 'Small');
+    await t.enterText(boxes.at(n - 2), 'Large');
+    await t.enterText(boxes.at(n - 1), '1,000');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save changes'));
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump();
+    }
+    expect(r.sent, [
+      'PATCH /v1/stock/items/rice {"options":[{"name":"Extras","any":true,"most":1,"choices":[{"name":"Candles","price_kobo":50000},{"name":"Gift wrap"}]},'
+          '{"name":"Size","choices":[{"name":"Small"},{"name":"Large","price_kobo":100000}]}]}',
+    ]);
+  });
+
   testWidgets('add product: its category from the ones used; the line it posts', (t) async {
     final r = await open(t, (chats, said) => ProductAdd(auth: chats.auth, onSaved: said.add));
     expect(find.bySemanticsLabel('Add product'), findsOneWidget);
@@ -199,6 +241,31 @@ void main() {
     expect(find.byType(TkStepper), findsOneWidget);
     expect(find.bySemanticsLabel('Change what counts Rice'), findsNothing, reason: 'Counted by shown, not changed');
     expect(find.text('Rice · 1 bag a sale · 20 bags now'), findsOneWidget);
+  });
+
+  testWidgets('someone who may only look sees its choices, not the editor (PR 307)', (t) async {
+    final cake = {
+      ...rice,
+      'options': [
+        {
+          'name': 'Extras',
+          'any': true,
+          'most': 1,
+          'choices': [
+            {'name': 'Candles', 'price_kobo': 50000},
+            {'name': 'Gift wrap'},
+          ],
+        },
+      ],
+    };
+    await open(t, (chats, said) => ProductForm(auth: chats.auth, item: cake, onSaved: said.add, canEdit: false));
+    expect(find.text('Extras'), findsOneWidget);
+    expect(find.text('Up to 1 · Candles +₦500 · Gift wrap'), findsOneWidget);
+    expect(find.text('Add another group of choices'), findsNothing);
+    await t.ensureVisible(find.text('Extras'));
+    await t.pump();
+    await looks(t, 'product-choices-view');
+    expect(find.byType(EditableText).evaluate().where((e) => (e.widget as EditableText).controller.text == 'Candles'), isEmpty);
   });
 
   Future<void> sheetUp(WidgetTester t) async {
