@@ -87,10 +87,35 @@ class TkBalanceCard extends StatelessWidget {
 
   static const _white = Color(0xFFFFFFFF);
 
-  /// The card's figures, the same in both looks (the founder's choice, 23
-  /// December 2026): Inter, bold, the ₦ and the kobo as the rest.
+  /// The card's figures (the founder's choice, 23 December 2026): Inter,
+  /// bold, the ₦ and the kobo as the rest; the balance 31 in the open look.
   static final _balanceStyle = tkDisplay(size: 30, weight: 700, lineHeight: 1.15, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  static final _openBalanceStyle = _balanceStyle.copyWith(fontSize: 31);
+
+  /// The account number in the open look: its last group quieter, as the
+  /// kobo of Today's money; still easy to read, and read out whole.
+  static TextSpan _number(String n) {
+    final words = tkSpacedNumber(n);
+    final at = words.lastIndexOf(' ');
+    return TextSpan(
+      style: _numberStyle,
+      children: [
+        TextSpan(text: at < 0 ? words : words.substring(0, at)),
+        if (at >= 0) TextSpan(text: words.substring(at), style: TextStyle(color: _white.withValues(alpha: 0.62))),
+      ],
+    );
+  }
+
   static final _numberStyle = tkText(size: 19, weight: 700, letterSpacing: 0.6, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// Colours as they are; seen by how much red they hold (the mark's
+  /// ground has almost none, its lime and white plenty).
+  static const _brightOnly = ColorFilter.matrix([
+    1, 0, 0, 0, 0, //
+    0, 1, 0, 0, 0, //
+    0, 0, 1, 0, 0, //
+    1.6, 0, 0, 0, -45, //
+  ]);
 
   /// The eye beside the caption.
   Widget _eye(Color ink) => TapArea(
@@ -153,7 +178,7 @@ class TkBalanceCard extends StatelessWidget {
                 Semantics(
                   label: 'Account number ${a.number.split('').join(' ')}',
                   excludeSemantics: true,
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tkSpacedNumber(a.number), style: _numberStyle)),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text.rich(_number(a.number))),
                 ),
               ],
             );
@@ -170,12 +195,18 @@ class TkBalanceCard extends StatelessWidget {
           }();
     return Stack(
       children: [
-        // The mark's own file, nothing redrawn: its ground is the pine it
-        // sits on, so only the "t" and its dot show.
+        // The mark's own file, nothing redrawn. Its ground is dark where the
+        // "t" and its dot are bright: the filter lets only the bright
+        // through, so no edge of the ground shows on the green's light.
         Positioned(
           right: -104,
           top: -28,
-          child: ExcludeSemantics(child: Opacity(opacity: 0.1, child: SvgPicture.asset('assets/brand/mark.svg', width: 330, height: 330))),
+          child: ExcludeSemantics(
+            child: Opacity(
+              opacity: 0.1,
+              child: ColorFiltered(colorFilter: _brightOnly, child: SvgPicture.asset('assets/brand/mark.svg', width: 330, height: 330)),
+            ),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
@@ -196,7 +227,7 @@ class TkBalanceCard extends StatelessWidget {
               Semantics(
                 label: hidden ? '$caption hidden' : '$caption $amount',
                 excludeSemantics: true,
-                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(hidden ? tkHiddenAmount : amount, maxLines: 1, style: _balanceStyle)),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(hidden ? tkHiddenAmount : amount, maxLines: 1, style: _openBalanceStyle)),
               ),
               if (this.line != null && this.line!.isNotEmpty) ...[const SizedBox(height: 6), Text(this.line!, style: tkText(size: 14, lineHeight: 1.35, color: soft))],
               if (holds != null) ...[const SizedBox(height: 24), line, const SizedBox(height: 14), holds],
