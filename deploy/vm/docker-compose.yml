@@ -50,7 +50,7 @@ services:
   # the Compose network.
   openbao:
     <<: *hardening
-    image: ${OPENBAO_IMAGE:-openbao/openbao:2.7.1@sha256:6d2b93856e3fcf7b18ad855a0b51eaba474dc8b79cf554379ea32034797d2acf}
+    image: ${OPENBAO_IMAGE:-openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908}
     command: ["server"]
     mem_limit: 512m
     pids_limit: 256
@@ -73,7 +73,7 @@ services:
   # not renew it, and an expired token makes every secret unreadable.
   openbao-renew:
     <<: *hardening
-    image: ${OPENBAO_IMAGE:-openbao/openbao:2.7.1@sha256:6d2b93856e3fcf7b18ad855a0b51eaba474dc8b79cf554379ea32034797d2acf}
+    image: ${OPENBAO_IMAGE:-openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908}
     entrypoint: ["sh", "-c"]
     mem_limit: 64m
     pids_limit: 32
