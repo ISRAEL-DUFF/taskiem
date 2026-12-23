@@ -1796,6 +1796,9 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Voice notes in its chats follow this switch (tenantChannel): read
+	// again at once.
+	s.chanSettings.Delete(p.TenantID)
 	if customerKeep != in.Customers.KeepDays {
 		// The people's own copies say the business's new time.
 		s.keptUntilMoved(context.WithoutCancel(r.Context()), p.TenantID)

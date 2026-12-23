@@ -36552,7 +36552,7 @@ paths:
       tags:
       - Languages
       summary: Turn languages and voice notes on or off
-      description: '`languages` lists the draft languages (pcm, yo, ha, ig) turned on for this tenant; `default_language` must be on; `voice_notes` needs a transcription provider on the deployment (409 otherwise). Audited.'
+      description: '`languages` lists the draft languages (pcm, yo, ha, ig) turned on for this tenant; `default_language` must be on; `voice_notes` is taken and ignored (voice notes follow Settings › Voice, `voice_on`). Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -63625,6 +63625,7 @@ components:
           $ref: '#/components/schemas/LanguageTag'
         voice_notes:
           type: boolean
+          description: Whether voice notes are put in words in this business's chats (the Taskiem chat, WhatsApp, Telegram); the same as Settings › Voice (`voice_on`), no longer a setting of its own.
         voice_available:
           type: boolean
           description: A transcription provider is configured on the deployment.
@@ -63652,6 +63653,8 @@ components:
           description: '`en` or a language that is on.'
         voice_notes:
           type: boolean
+          deprecated: true
+          description: Ignored. Voice notes follow Settings › Voice (`voice_on`).
     Transcript:
       type: object
       required:

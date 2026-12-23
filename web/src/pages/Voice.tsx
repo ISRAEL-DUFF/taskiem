@@ -2275,8 +2275,9 @@ interface LanguagesView {
 }
 
 /** Settings › Voice › Hearing › Languages (voice.md §15, V3): each
- * language on or off with its state, the one Taskiem answers in, and voice
- * notes on WhatsApp. */
+ * language on or off with its state, and the one Taskiem answers in.
+ * Voice notes follow Voice's own switch (no "on WhatsApp" switch of their
+ * own, 23 December 2026). */
 export function VoiceLanguagesPage() {
   const load = useLoad(() => get<LanguagesView>("/v1/languages"), []);
   const [saved, setSaved] = useState<LanguagesView | null>(null);
@@ -2284,7 +2285,7 @@ export function VoiceLanguagesPage() {
   const l = saved ?? load.data;
   const save = (
     change: Partial<
-      Pick<LanguagesView, "languages" | "default_language" | "voice_notes">
+      Pick<LanguagesView, "languages" | "default_language">
     >,
   ) => {
     if (!l) return;
@@ -2292,7 +2293,6 @@ export function VoiceLanguagesPage() {
       const res = await put<LanguagesView>("/v1/languages", {
         languages: l.languages,
         default_language: l.default_language,
-        voice_notes: l.voice_notes,
         ...change,
       });
       setSaved(res);
@@ -2361,9 +2361,9 @@ export function VoiceLanguagesPage() {
               })}
             </Items>
           </section>
-          <section aria-label="Answers and voice notes">
-            <h2>Answers and voice notes</h2>
-            <Items label="Answers and voice notes">
+          <section aria-label="Answers">
+            <h2>Answers</h2>
+            <Items label="Answers">
               <Row
                 icon="reply"
                 title="I answer in"
@@ -2385,27 +2385,6 @@ export function VoiceLanguagesPage() {
                     </option>
                   ))}
                 </select>
-              </Row>
-              <Row
-                icon="mic"
-                title="Voice notes on WhatsApp"
-                sub={
-                  <span className="sub">
-                    {l.voice_available
-                      ? "Read as you say them"
-                      : "Not offered here yet"}
-                  </span>
-                }
-              >
-                <label className="switch-line">
-                  <input
-                    type="checkbox"
-                    checked={l.voice_notes}
-                    disabled={act.busy || !l.voice_available}
-                    onChange={(e) => save({ voice_notes: e.target.checked })}
-                  />
-                  <span>Voice notes on WhatsApp</span>
-                </label>
               </Row>
             </Items>
           </section>
