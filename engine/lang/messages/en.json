@@ -4129,6 +4129,21 @@
       "reviewed": true,
       "context": "A tapped button's token did not parse"
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* last ran at {time}: {status}.",
+      "reviewed": true,
+      "context": "an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* has not run yet.",
+      "reviewed": true,
+      "context": "an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "No automation is called {name}.",
+      "reviewed": true,
+      "context": "no automation by that name"
+    },
     "wa.cancelled": {
       "text": "Cancelled.",
       "reviewed": true,
@@ -4778,6 +4793,46 @@
       "text": "You cannot make invoices in {org}.",
       "reviewed": true,
       "context": "invoice without invoice.manage"
+    },
+    "wa.invoice.void_confirm": {
+      "text": "Void {number} to {name} for {amount}? It is kept, marked void, and nothing more is asked of them.",
+      "reviewed": true,
+      "context": "an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "{number} is void.",
+      "reviewed": true,
+      "context": "an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "{number} is kept as it was.",
+      "reviewed": true,
+      "context": "an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "{number} is already void.",
+      "reviewed": true,
+      "context": "an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "{number} can't be voided here: something was paid on it. Change it on its page.",
+      "reviewed": true,
+      "context": "an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} has no open invoice to void.",
+      "reviewed": true,
+      "context": "no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} has more than one open invoice: {list}. Say which, like: void {number}.",
+      "reviewed": true,
+      "context": "which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "There is no invoice {number}.",
+      "reviewed": true,
+      "context": "an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Say who, how much and what for, like this: *invoice Ada 25,000 for 5 bags of rice*",
@@ -6149,6 +6204,21 @@
       "reviewed": true,
       "context": "stock <item> for an item with no count in the table"
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} a {unit}.",
+      "reviewed": true,
+      "context": "what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} in stock.",
+      "reviewed": true,
+      "context": "after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Keep count of your stock too? Send *{example}* to start, and every sale takes it off.",
+      "reviewed": true,
+      "context": "said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": true,
@@ -6885,7 +6955,7 @@
       "context": "status: list of failures"
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} at {time} UTC",
+      "text": "• {workflow} ({env}) {what} at {time}",
       "reviewed": true,
       "context": "status: one failure; {what} is run.status.failed or run.status.needs_reconciliation"
     },
@@ -7293,6 +7363,11 @@
       "text": "{name} is new. Send {name}'s phone number so receipts and reminders can reach them, or *skip*.",
       "reviewed": true,
       "context": "a new customer of the debtor book: their phone, or skip"
+    },
+    "wa.debt.paid_how_much": {
+      "text": "{name} has more than one open invoice, so I don't know which was paid. Say the amount, like: {name} paid 5,000 transfer.",
+      "reviewed": true,
+      "context": "paid the invoice, said of a customer with several open invoices"
     },
     "wa.debt.which": {
       "text": "Which {name}?\n{list}\n\nSend a number.",

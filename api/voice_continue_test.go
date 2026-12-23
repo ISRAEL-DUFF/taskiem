@@ -32,7 +32,7 @@ func TestVoiceAsksWhatTheChatAsks(t *testing.T) {
 	}
 
 	// The chat's own choices, as taps; a tap is pressed as its button is.
-	v = g.say(t, owner, "we counted 18 bags of rice")
+	v = g.say(t, owner, "do something with stock")
 	var count string
 	for _, c := range anyList(v["choices"]) {
 		if c.(map[string]any)["label"] == "Count the shelf" {
@@ -94,7 +94,7 @@ func TestVoiceAsksWhatTheChatAsks(t *testing.T) {
 // Review of VC0: an answer presses only a button its question offered.
 func TestVoiceChatAnswerOnlyOffered(t *testing.T) {
 	g := newVoiceRig(t, "Ada's Kitchen", "ada@vc0b.test")
-	v := g.say(t, g.owner, "we counted 18 bags of rice")
+	v := g.say(t, g.owner, "do something with stock")
 	if v["ask"] != "chat" {
 		t.Fatalf("asked: %v", v)
 	}

@@ -239,10 +239,27 @@ func (v *voiceChannel) takeTaps() *voiceQuestion {
 	return q
 }
 
+// voiceKeepsStock reports whether the business keeps stock in Taskiem:
+// stock words are only counts and losses where it does.
+func (s *Server) voiceKeepsStock(ctx context.Context, tenant uuid.UUID) bool {
+	if s.Stock == nil || !s.Stock.Ready() {
+		return false
+	}
+	_, err := s.stockShopOf(ctx, tenant)
+	return err == nil
+}
+
+// voiceAsksPerson reports whether the chat waits on a question only the
+// person can answer, not a Yes to what was said: whether something new
+// counted in is sold, or only used (VC4).
+func voiceAsksPerson(c *chat) bool {
+	return c != nil && c.data.Shop != nil && c.data.Shop.Action == "stock_new"
+}
+
 // voiceActionLead are words that start with what to do (VC0
 // vc-not-note): never kept as a note; read by the chat, and asked about
 // or continued in the chat when it does not do them.
-var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
+var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|void|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
 
 // voicePayroll are words that pay staff ("pay salaries", "run payroll").
 var voicePayroll = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:pay|run|do)\s+(?:the\s+|my\s+|our\s+|this\s+month'?s\s+)?(?:staff\s+)?(?:salaries|salary|payroll|wages)\b`)
@@ -1059,7 +1076,8 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		// What waits to be sorted: only what this person may sort.
 		where, args := voiceVisible(p)
 		where += voiceSortableBy(p, &args)
-		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
+		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = 'held' AND v.action = 'auto.run' THEN 'to_run'
+				WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
 			FROM voice_commands v WHERE `+where+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
 		if err != nil {
 			return err
@@ -2217,14 +2235,23 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// Salaries are paid through payroll's runs, not as one payment (VC2):
 	// asked as payroll.
-	if kind == "" && voicePayroll.MatchString(j.words) {
+	if kind == "" && voicePaysStaff(j.words) {
 		asked = "payroll"
 	}
 	c, err := say(asked)
+	// The person answered a question only they answer ("Do you sell
+	// it?", VC4): what the chat then says is what it came to.
+	personAnswered := false
 	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
+		personAnswered = voiceConfirming(c) && voiceAsksPerson(c)
 		// The tap on the chat's question (VC0): its button pressed again,
 		// or its menu's number typed.
 		if id, ok := strings.CutPrefix(reply, "r:"); ok {
+			if strings.HasPrefix(id, yesPrefix) {
+				// A Yes names the question it was shown under: the same
+				// question, asked again on this reading.
+				id = yesPrefix + c.data.Ask
+			}
 			in := whatsapp.Inbound{Type: "interactive", Reply: id, Forwarded: j.forwarded}
 			pc := &chat{ch: ch, addr: addr, in: in, holdSend: hold, ownApp: j.ownApp}
 			pc.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
@@ -2294,6 +2321,16 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		}
 	}
 	switch {
+	case personAnswered && c.state == stateIdle && len(said) > 0 && !notUnderstood():
+		end.state, end.line = "recorded", last()
+	case voiceConfirming(c) && voiceAsksPerson(c):
+		// A question only the person answers ("Do you sell it?", VC4):
+		// asked with its own taps, never a Yes said for them.
+		end.state, end.reason = "unsorted", last()
+		if taps := ch.takeTaps(); taps != nil {
+			// Asked with its own taps (after the question is built).
+			voiceAsk(c, voiceQuestion{ask: "chat", text: taps.text, choices: taps.choices})
+		}
 	case voiceConfirming(c) && (kind == "at_once" || kind == "pay" || j.yes):
 		// Yes, for the person: at once, or because Send was tapped.
 		for range voiceYesMax {
@@ -2340,6 +2377,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		default:
 			end.state, end.reason = "unsorted", "Not made: check it and fill it in"
 		}
+	case voiceConfirming(c) && kind == "held" && action == "auto.run":
+		end.state, end.line, end.reason = "held", last(), "Not run yet: Run, or Don't run"
 	case voiceConfirming(c) && kind == "held":
 		end.state, end.line, end.reason = "held", last(), "Not sent yet: Send, or Don't send"
 	case voiceConfirming(c):
@@ -2477,6 +2516,44 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	// the PIN on the person's device.
 	if a, ok := readAirtime(j.words); ok {
 		return "pay", "bills.buy", a.AmountKobo, voiceReading{}
+	}
+	// Automations (VC5, automation_words.go): what ran, answered; "run
+	// <name>" held for Run (VD4), never started by the words alone.
+	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!."))
+	if m := didRunRe.FindStringSubmatch(t); ranTodayRe.MatchString(t) || m != nil && s.automationCalled(ctx, c, m[1]+m[2], false) {
+		return "read", "auto.status", 0, voiceReading{}
+	} else if m := runAutoRe.FindStringSubmatch(t); m != nil && !voicePaysStaff(t) && s.automationCalled(ctx, c, m[1], true) {
+		return "held", "auto.run", 0, voiceReading{}
+	}
+	// Invoices in words (VC3, invoice_words.go): sending or reminding is
+	// held for Send; voiding waits for a tap; paid the invoice is recorded
+	// as a payment is; who owes and how much are answers.
+	if t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(j.words), "?!.")); s.Invoices != nil {
+		switch {
+		case sendInvoiceRe.MatchString(t):
+			return "held", "owe.send", 0, voiceReading{}
+		case voidInvoiceRe.MatchString(t):
+			return "waiting", "invoice.void", 0, voiceReading{}
+		case paidInvoiceRe.MatchString(t):
+			return "at_once", "owe.paid", 0, voiceReading{}
+		case notPaidRe.MatchString(t), owingRe.MatchString(t):
+			return "read", "owe.list", 0, voiceReading{}
+		}
+	}
+	// Stock in people's words (VC4, stock_words.go): counts and losses of
+	// what the business stocks are recorded at once, as counts are; prices
+	// and what is low, answers.
+	if s.voiceKeepsStock(ctx, j.tenant) {
+		switch said, _, _ := s.stockSaid(ctx, c, j.words); said {
+		case "low":
+			return "read", "stock.low", 0, voiceReading{}
+		case "price":
+			return "read", "stock.one", 0, voiceReading{}
+		case "count":
+			return "at_once", "stock.count", 0, voiceReading{}
+		case "adjust":
+			return "at_once", "stock.adjust", 0, voiceReading{}
+		}
 	}
 	// A payment the chat reads by its own words ("pay Tunde 5k", "send
 	// 5k to Chidi Okeke"): money out, whoever it is to (VC2).

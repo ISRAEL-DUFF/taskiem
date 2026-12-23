@@ -17420,7 +17420,7 @@ paths:
                     description: How many wait that this person may sort.
                   to_sort_by:
                     type: object
-                    description: How many wait, by what they wait for (held, ready_to_pay, unsorted, waiting, twice).
+                    description: How many wait, by what they wait for (held, a message for Send; to_run, an automation's run held for Run (VC5); ready_to_pay, unsorted, waiting, twice).
                     additionalProperties:
                       type: integer
                   sales_by_voice_today:
