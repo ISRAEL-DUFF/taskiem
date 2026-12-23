@@ -48,6 +48,7 @@ import 'bookings_page.dart' show BookingsPage;
 import 'made_daily.dart' show PartRefundsCallout, PartRefundsPage, ToMakePage, partRefundsWords;
 import 'new_order.dart';
 import 'orders_settings.dart' show OrdersSettingsPage, anyAutoAccept, orderSettingsApi;
+import 'order_decide.dart';
 import 'order_places.dart' show moveOrderToPlace, pickOrderPlace, toAcceptWords;
 import 'order_take.dart' show openOrderStages;
 import 'sell_sheet.dart' show showSellSheet;
@@ -602,17 +603,18 @@ class _OrdersTabState extends State<_Orders> with Polling {
     if (mounted) await _load();
   }
 
+  /// Orders as the sheet that asks shows them.
+  List<DecideOrder> _toAsk(List<Map<String, dynamic>> rows) => [
+    for (final r in rows)
+      () {
+        final mark = queueMark(r);
+        return (who: _who(r), items: _str(r['items']), kobo: _int(r['total_kobo']), mark: mark?.words, paid: mark?.words == 'Paid');
+      }(),
+  ];
+
   /// Decline, asked first.
   Future<void> _decline(List<String> refs) async {
-    final n = refs.length;
-    final sure = await askSure(
-      context,
-      title: n == 1 ? 'Decline order ${refs.single}?' : 'Decline $n orders?',
-      body: n == 1 ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.',
-      ok: n == 1 ? 'Decline' : 'Decline $n',
-      danger: true,
-      fit: true,
-    );
+    final sure = await askOrders(context, _toAsk([for (final r in _rows) if (refs.contains(_str(r['reference']))) r]), decline: true);
     if (sure && mounted) await _batch('decline', refs);
   }
 
@@ -621,16 +623,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
   Future<void> _accept(List<Map<String, dynamic>> rows) async {
     if (rows.isEmpty || _busy) return;
     final one = rows.length == 1 ? rows.single : null;
-    final total = naira(rows.fold(0, (n, r) => n + _int(r['total_kobo'])));
-    final sure = await askSure(
-      context,
-      title: one != null ? 'Accept this order?' : 'Accept ${rows.length} orders?',
-      body: one != null
-          ? '${['${_who(one)} · $total', _str(one['items'])].where((x) => x.isNotEmpty).join('\n')}\n\nAccepting can’t be undone.'
-          : '$total in all.\n\nAccepting can’t be undone.',
-      ok: one != null ? 'Accept' : 'Accept ${rows.length}',
-      fit: true,
-    );
+    final sure = await askOrders(context, _toAsk(rows));
     if (!sure || !mounted) return;
     if (one != null && !_selecting) {
       await _single('accept', one, said: 'Accepted ${_str(one['reference'])}');

@@ -594,13 +594,12 @@ Timer soonOnce(Timer? was, VoidCallback f, [Duration d = const Duration(millisec
 // --- asking first, and a few actions, in the app's look ---
 
 /// Asks first, in a sheet of the app's own look; true when the person
-/// agrees. [fit]: the sheet only as tall as its words.
-Future<bool> askSure(BuildContext context, {required String title, String? body, required String ok, String cancel = 'Cancel', bool danger = false, bool fit = false}) async {
+/// agrees.
+Future<bool> askSure(BuildContext context, {required String title, String? body, required String ok, String cancel = 'Cancel', bool danger = false}) async {
   final yes = await showTkSheet<bool>(
     context,
     (context) => TkAppLook(
       child: TkSheet(
-        fit: fit,
         title: title,
         bareFooter: true,
         footer: Row(
