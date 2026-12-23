@@ -29,10 +29,11 @@ pushed from an open screen is not under its `TkOpen`.
 | | |
 | --- | --- |
 | The page | Its own surface, white or near-black. Size, space and thin lines set parts apart: no card, no tile, no pill behind a filter, no round behind an icon. What may be filled: a button, a field, a count, a face, a photo |
-| Its green (`TkPine`, `hero:`) | A page about money has its green from the top of the phone, edge to edge, its head on it and the figure as its headline, and a rounded foot where the page begins. It is part of the page, one to a page: Today's money in, the Wallet's balance |
+| Its green (`TkPine`, `hero:`) | A page about money has its green from the top of the phone, edge to edge, its head on it its figure on it, and a rounded foot where the page begins. It is part of the page, one to a page: Today's money in, the Wallet's balance |
 | Colours (`tkLookOpenLight`, `tkLookOpenDark`, `tkLookOpenPine`) | One family of green: pine, its lighter accent for words that act, a pale tint. Lime on the green, for the microphone, and for what acts in the dark. Amber waits, red failed |
-| Type | Titles and figures in **Geologica**, medium and tight (`tkOpenType`): a tab's title 34, a section 22, the green's figure 60 to 72, a row's amount 18. Everything else, and every person's name in a row, in Inter. Geologica cannot write ṣ, ṅ, ɓ, ɗ or ƙ: a title with one of them is set in Inter whole |
-| Money on the green (`TkHeroMoney`) | The ₦ small and lime at the figure's shoulder, the kobo quiet; whole, shrunk before it is ever cut |
+| Type | Titles and figures in **Geologica**, medium and tight (`tkOpenType`): a tab's title 34, a section 22, Today's figure on the green 72, a row's amount 18. Everything else, and every person's name in a row, in Inter. Geologica cannot write ṣ, ṅ, ɓ, ɗ or ƙ: a title with one of them is set in Inter whole |
+| Today's money on the green (`TkHeroMoney`) | The ₦ small and lime at the figure's shoulder, the kobo quiet; whole, shrunk before it is ever cut |
+| The Wallet's figures | Not as Today's: the balance (30) and the account number (19) are Inter in bold, all one size and white, as before the open look. The founder tried the large ones and kept these (23 December 2026) |
 | Tabs and filters | Words over a thin line, a mark under the chosen one (`TkChips`, `TkTabRow`); the Orders stages their counts large (`TkFigureTabs`). A second row of filters goes behind **Filter**, which says how many are on |
 | Rows | A bare line icon, its closed shapes faintly tinted (`TkIcon(duo:)`); faces 46, in Chats 54; the hairline from the words to the gutter |
 | Figures that belong together | Two across with a thin cross between them (`TkFigureCross`, which `TkStatTiles` becomes) |

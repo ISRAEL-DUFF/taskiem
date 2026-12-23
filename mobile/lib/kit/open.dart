@@ -131,14 +131,7 @@ class _RenderPine extends RenderProxyBox {
 
 /// What a page is about, in money, on the green: the ₦ small and lime at
 /// its shoulder, the kobo quiet. Whole, always: too wide, it shrinks.
-class TkHeroMoney extends StatelessWidget {
-  const TkHeroMoney(this.words, {super.key, this.size = 60});
-  final String words;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text.rich(span(words, size), maxLines: 1, softWrap: false));
-
+abstract final class TkHeroMoney {
   /// The figure's parts, for one that counts up.
   static TextSpan span(String words, double size) {
     final style = tkOpenType(words, size: size, lineHeight: 1.1, color: TkPine.white);

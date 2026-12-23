@@ -87,6 +87,11 @@ class TkBalanceCard extends StatelessWidget {
 
   static const _white = Color(0xFFFFFFFF);
 
+  /// The card's figures, the same in both looks (the founder's choice, 23
+  /// December 2026): Inter, bold, the ₦ and the kobo as the rest.
+  static final _balanceStyle = tkDisplay(size: 30, weight: 700, lineHeight: 1.15, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  static final _numberStyle = tkText(size: 19, weight: 700, letterSpacing: 0.6, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
   /// The eye beside the caption.
   Widget _eye(Color ink) => TapArea(
     child: Semantics(
@@ -148,7 +153,7 @@ class TkBalanceCard extends StatelessWidget {
                 Semantics(
                   label: 'Account number ${a.number.split('').join(' ')}',
                   excludeSemantics: true,
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tkSpacedNumber(a.number), style: tkOpenType(a.number, size: 23, letterSpacing: 0.2, color: _white))),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tkSpacedNumber(a.number), style: _numberStyle)),
                 ),
               ],
             );
@@ -191,7 +196,7 @@ class TkBalanceCard extends StatelessWidget {
               Semantics(
                 label: hidden ? '$caption hidden' : '$caption $amount',
                 excludeSemantics: true,
-                child: Align(alignment: Alignment.centerLeft, child: TkHeroMoney(hidden ? tkHiddenAmount : amount)),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(hidden ? tkHiddenAmount : amount, maxLines: 1, style: _balanceStyle)),
               ),
               if (this.line != null && this.line!.isNotEmpty) ...[const SizedBox(height: 6), Text(this.line!, style: tkText(size: 14, lineHeight: 1.35, color: soft))],
               if (holds != null) ...[const SizedBox(height: 24), line, const SizedBox(height: 14), holds],
@@ -275,7 +280,7 @@ class TkBalanceCard extends StatelessWidget {
               child: Text(
                 hidden ? tkHiddenAmount : amount,
                 maxLines: 1,
-                style: tkDisplay(size: 30, weight: 700, lineHeight: 1.15, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                style: _balanceStyle,
               ),
             ),
           ),
@@ -295,7 +300,7 @@ class TkBalanceCard extends StatelessWidget {
                           Semantics(
                             label: 'Account number ${a.number.split('').join(' ')}',
                             excludeSemantics: true,
-                            child: Text(tkSpacedNumber(a.number), style: tkText(size: 19, weight: 700, letterSpacing: 0.6, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                            child: Text(tkSpacedNumber(a.number), style: _numberStyle),
                           ),
                         ],
                       );
