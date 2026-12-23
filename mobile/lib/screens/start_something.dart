@@ -115,7 +115,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
                   title: k.short,
                   icon: k.icon,
                   chevron: false,
-                  semanticsLabel: k.label,
+                  semanticsLabel: '${k.label}${_does == k.id ? ', chosen' : ''}',
                   trailing: TkRoundTick(_does == k.id),
                   onTap: () => setState(() => _does = k.id),
                 ),

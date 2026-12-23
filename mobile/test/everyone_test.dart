@@ -381,6 +381,8 @@ void main() {
     await looks(t, 'start-something');
     server.answers['POST /v1/me/start'] = () => _json({'error': 'Five a day. Try again tomorrow.'}, 429);
     await press(t, 'I sell things');
+    expect(find.bySemanticsLabel(RegExp(r'^I sell things, chosen')), findsOneWidget, reason: 'the kind picked is said');
+    expect(find.bySemanticsLabel(RegExp(r'^I run a school, chosen')), findsNothing, reason: 'the others are not');
     await press(t, 'Start the business');
     expect(server.calls.last.body, {'kind': 'business', 'kinds': ['shop'], 'name': 'Tolu Prints'});
     expect(find.text('Five a day. Try again tomorrow.'), findsOneWidget);

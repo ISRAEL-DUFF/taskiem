@@ -91,9 +91,14 @@ String blockHead(PageBlock b) => '${b.title ?? ''}${b.error == null ? '${b.title
 /// The one block whose name goes under the page's title: the page's only
 /// list or board (the review, 22 December 2026).
 PageBlock? soleRowsBlock(List<PageBlock> blocks) {
-  final rows = blocks.where((b) => b.type == 'board' || (b.type == 'list' && groupedRows(b).length > 1)).toList();
+  final rows = blocks.where((b) => b.type == 'board' || (b.type == 'list' && groupsNamed(b))).toList();
   return rows.length == 1 ? rows.single : null;
 }
+
+/// Whether a list's sections are headed by its groups' names (Open, Done),
+/// so its own name is said over them: even when one group is left (a
+/// filter chose it).
+bool groupsNamed(PageBlock b) => groupedRows(b).any((g) => g.label.isNotEmpty);
 
 /// A list's rows under their groups, in the server's order; empty groups
 /// left out.
@@ -1065,7 +1070,7 @@ class _PageScreenState extends State<PageScreen> {
         ),
       ));
     }
-    if (b.type == 'list' && groupedRows(b).length > 1 && _subOf != b.id) out.insert(0, head);
+    if (b.type == 'list' && groupsNamed(b) && _subOf != b.id) out.insert(0, head);
     if (b.more is String) out.insert(out.length - 1, const SizedBox(height: 8));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
   }
