@@ -48,6 +48,9 @@ async function check(page: Page, where: string) {
 }
 
 test("an owner turns on E-commerce, a sales person confirms an order from the desk", async ({ page, browser }) => {
+  // The whole desk, from turning it on to the funnel: about 40 seconds
+  // here, more on a busy CI runner, past the default minute.
+  test.setTimeout(180_000);
   const n = `${Date.now()}${Math.floor(Math.random() * 1e4)}`;
   const email = `desk-${n}@desk.test`;
   const slug = `desk-${n}`;
