@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -41,8 +42,8 @@ var (
 	lowRe = regexp.MustCompile(`(?i)^(?:what(?:'s|\s+is|\s+are)\s+(?:running\s+)?low|(?:what\s+is\s+|what's\s+)?running\s+(?:low|out)|what\s+do\s+(?:we|i)\s+need\s+to\s+(?:buy|restock|order)|what\s+should\s+(?:we|i)\s+(?:buy|restock|order))$`)
 )
 
-// stockSaid is what stock words are: "low", "price", "count" or
-// "adjust", with the words the chat's own command takes ("rice 18",
+// stockSaid is what stock words are: "low", "price", "reprice", "count"
+// or "adjust", with the words the chat's own command takes ("rice 18",
 // "3 bags of rice used"); "" for words that are not about stock. A count
 // or a loss is only about something the business stocks: "we used 5,000
 // for fuel" and "we have 2 days left" are not.
@@ -86,8 +87,21 @@ func (s *Server) stockSaid(ctx context.Context, c *chat, text string) (kind, arg
 		// "rice is 18 bags now"; "rice is 45,000 now" with no unit is
 		// more likely its price than a count: not taken.
 		n, _ := strconv.ParseInt(strings.ReplaceAll(m[2], ",", ""), 10, 64)
-		if unit := strings.ToLower(m[3]); (unit == "" || unit == "now") && n >= 1000 {
+		switch unit := strings.ToLower(m[3]); {
+		case (unit == "" || unit == "now") && n >= 1000:
 			return "", "", nil
+		case nairaUnits[unit]:
+			// "rice is now 48,000 naira": its price, never a count.
+			if ok, err := has(m[1]); err != nil || !ok {
+				return "", "", err
+			}
+			return "reprice", "price " + m[1] + " " + strconv.FormatInt(n, 10), nil
+		case unit != "" && unit != "now" && understanding.UnitOne(unit) == "":
+			// "rice is 2 days old": a word that counts no stock, unless it
+			// is the business's own unit for it ("cloth is 6 wrappers now").
+			if ok, err := s.stockCountedIn(ctx, c, m[1], unit); err != nil || !ok {
+				return "", "", err
+			}
 		}
 		if ok, err := has(m[1]); err != nil || !ok {
 			return "", "", err
@@ -114,6 +128,9 @@ func (s *Server) stockCountFits(ctx context.Context, c *chat, what, n string) (s
 	return "count", args, nil
 }
 
+// nairaUnits say a figure is money.
+var nairaUnits = map[string]bool{"naira": true, "n": true, "ngn": true, "bucks": true}
+
 // waStockWords answers those words; false for any other.
 func (s *Server) waStockWords(ctx context.Context, c *chat, text string) (bool, error) {
 	kind, args, err := s.stockSaid(ctx, c, text)
@@ -127,6 +144,9 @@ func (s *Server) waStockWords(ctx context.Context, c *chat, text string) (bool, 
 		return true, s.waStockCount(ctx, c, args)
 	case "adjust":
 		return true, s.waStockAdjust(ctx, c, args)
+	case "reprice":
+		// The storefront's own word, with its right and its Yes.
+		return s.waShopCommand(ctx, c, args, strings.ToLower(args))
 	}
 	return true, s.waStockPrice(ctx, c, args)
 }
@@ -148,6 +168,22 @@ func (s *Server) stockHas(ctx context.Context, c *chat, name string) (bool, erro
 		return false, nil
 	}
 	return len(matchStock(items, name)) > 0, err
+}
+
+// stockCountedIn reports whether something stocked called name is counted
+// in unit, one or many of it.
+func (s *Server) stockCountedIn(ctx context.Context, c *chat, name, unit string) (bool, error) {
+	_, items, err := s.stockItems(s.waTablesCtx(ctx, c), c.tenant.ID)
+	if errors.Is(err, errStockOff) {
+		return false, nil
+	}
+	one := func(u string) string { return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(u)), "s") }
+	for _, it := range matchStock(items, name) {
+		if it.Unit != "" && one(it.Unit) == one(unit) {
+			return true, err
+		}
+	}
+	return false, err
 }
 
 // waStockPrice answers what something costs, and how many there are.

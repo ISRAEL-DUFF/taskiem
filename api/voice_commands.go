@@ -261,6 +261,29 @@ func voiceAsksPerson(c *chat) bool {
 // or continued in the chat when it does not do them.
 var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|void|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
 
+// voiceHesitation is a sound made while thinking, never a word of what is
+// said: "um so I sold 2 bags" sells no "um".
+var voiceHesitation = regexp.MustCompile(`(?i)(^|[\s,.])(?:u+m+|u+h+|u+h+m+|e+r+m+|h+m+)(?:[,.]+)?(?:\s+so\b,?)?(\s|$)`)
+
+// voiceTidy is what was said without its hesitations, to read; what is
+// kept and shown is as it was said. Words that are only hesitation are
+// left as they are.
+func voiceTidy(words string) string {
+	out := words
+	for {
+		next := voiceHesitation.ReplaceAllString(out, "$1$2")
+		if next == out {
+			break
+		}
+		out = next
+	}
+	out = strings.TrimLeft(strings.Join(strings.Fields(out), " "), ",. ")
+	if out == "" {
+		return words
+	}
+	return out
+}
+
 // voicePayroll are words that pay staff ("pay salaries", "run payroll").
 var voicePayroll = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:pay|run|do)\s+(?:the\s+|my\s+|our\s+|this\s+month'?s\s+)?(?:staff\s+)?(?:salaries|salary|payroll|wages)\b`)
 
@@ -2180,7 +2203,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// The words kept are the ones read (put right by hand, or heard); the
 	// numbers said in words are read as figures (§9.1).
 	end := voiceEnd{words: j.words}
-	j.words = understanding.SpokenNumbers(j.words)
+	j.words = understanding.SpokenNumbers(voiceTidy(j.words))
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
 	var madeKind string
@@ -2553,6 +2576,9 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 			return "at_once", "stock.count", 0, voiceReading{}
 		case "adjust":
 			return "at_once", "stock.adjust", 0, voiceReading{}
+		case "reprice":
+			// A price is changed on a tap, never at once.
+			return "waiting", "products.price", 0, voiceReading{}
 		}
 	}
 	// A payment the chat reads by its own words ("pay Tunde 5k", "send
