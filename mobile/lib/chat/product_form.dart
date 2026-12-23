@@ -33,6 +33,7 @@ import 'composer.dart' show Pickers;
 import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
 import 'made_daily.dart' show HowItIsSold;
+import 'option_groups.dart';
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
@@ -842,6 +843,12 @@ class _ProductFormState extends State<ProductForm> {
   late int? _countWas = _int(_it['stock']);
   late bool _shown = _it['available'] == true;
 
+  /// Its groups of choices (a size, extras; shopping plan P7), as read, to
+  /// send them only once changed.
+  late final List<OptionGroupForm> _groups = OptionGroupForm.of(_it['options']);
+  late final String _groupsWas = jsonEncode(optionsRequest(_groups));
+  bool get _groupsChanged => jsonEncode(optionsRequest(_groups)) != _groupsWas;
+
   List<Map<String, dynamic>>? _lists;
   List<Map<String, dynamic>>? _linked;
   Map<String, dynamic>? _floors;
@@ -898,6 +905,9 @@ class _ProductFormState extends State<ProductForm> {
     for (final c in [_name, _price, _category, _tradePrice, _floor]) {
       c.dispose();
     }
+    for (final g in _groups) {
+      g.dispose();
+    }
     super.dispose();
   }
 
@@ -921,6 +931,7 @@ class _ProductFormState extends State<ProductForm> {
     if (name.isNotEmpty && name != _it['name']) change['name'] = name;
     if (_shown != (_it['available'] == true)) change['available'] = _shown;
     if (_category.text.trim() != (_it['category'] as String? ?? '')) change['category'] = _category.text.trim();
+    if (_groupsChanged) change['options'] = optionsRequest(_groups);
     String? shopNote;
     if (change.isNotEmpty) {
       final r = await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_id)}', body: change);
@@ -985,6 +996,7 @@ class _ProductFormState extends State<ProductForm> {
       onCancel: widget.onCancel,
       ready:
           _name.text.trim().isNotEmpty &&
+          (!_groupsChanged || optionsProblem(_groups) == null) &&
           (_price.text.trim().isEmpty || kobo != null) &&
           (_tradePrice.text.trim().isEmpty || tradeKobo != null) &&
           floorKobo != null,
@@ -1160,6 +1172,15 @@ class _ProductFormState extends State<ProductForm> {
         ),
         CategoryField(transport: _t, controller: _category),
         ]),
+        // Its choices to pick when ordering (shopping plan P7): a size, or
+        // extras that add to the price; the shop's page asks them.
+        if (widget.canEdit && _it['material'] != true) ...[
+          OptionGroupsEditor(groups: _groups, onChanged: () => setState(() {})),
+          if (_groupsChanged && optionsProblem(_groups) != null)
+            Semantics(liveRegion: true, child: Text(optionsProblem(_groups)!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
+        ],
+        // Seen, not changed, by one who may not change them.
+        if (!widget.canEdit && _it['material'] != true) OptionGroupsView(groups: _groups),
         if (chosen != null)
           // `.tk-share-note`: dashed, on the green tone.
           Container(

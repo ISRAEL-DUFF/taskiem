@@ -149,7 +149,7 @@ func (s *Server) waInvite(ctx context.Context, c *chat, text string) error {
 	})
 	switch {
 	case errors.Is(err, errInviteRole):
-		return c.say(ctx, s, c.t("invite.role_unknown", "role", role, "roles", "cashier, shift_manager, viewer, operator, approver, builder, auditor, admin"))
+		return c.say(ctx, s, c.t("invite.role_unknown", "role", role, "roles", "cashier, shift_manager, sales, viewer, operator, approver, builder, auditor, admin"))
 	case errors.Is(err, errForbidden):
 		return c.say(ctx, s, c.t("invite.cannot_grant", "role", role))
 	case err != nil:

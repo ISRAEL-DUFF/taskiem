@@ -23,3 +23,8 @@
 .packages .field select { width: 100%; }
 .sell-notice { margin: 1rem 0; padding: .75rem 1rem; border-radius: var(--r, 12px); border: 1px solid #b45309; background: #fff7ed; color: #7c2d12; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .sell-notice { background: #431407; color: #fed7aa; border-color: #fb923c; } }
+/* The form's extra: a tick box under the packages, added to the order. */
+.pkg-extra label { border-style: dashed; }
+.pkg-extra label strong::before { content: "+ "; }
+.pkg-extra input:checked + label { border-style: solid; }
+.pkg-extra input:focus-visible + label { outline: 2px solid var(--brand, #1d1b18); outline-offset: 2px; }

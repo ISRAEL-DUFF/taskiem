@@ -197,6 +197,10 @@ func (s *Server) serveOneProduct(w http.ResponseWriter, r *http.Request, site Si
 		return true
 	}
 	d.Packages.choose(r.URL.Query())
+	// The link's source word, sent back with the form so the order keeps
+	// it (ecommerce §11), and the visit counted under it (§10.5).
+	d.Src = storefront.CleanSource(r.URL.Query().Get("src"))
+	s.countVisit(r, site, act, d.Src)
 	t, err := s.guard.Issue(d.form, s.now(), 0)
 	if err != nil {
 		s.Logger.Error("public host: form token", "err", err)

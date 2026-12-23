@@ -2124,12 +2124,48 @@
       "text": "Mo ti fi lé e",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Mi ò lè fi jíṣẹ́",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Kò ṣe é kàn sí",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Kò sí nílé",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Kò sí owó",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ó kọ ọjà náà",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Ó fẹ́ ọjọ́ mìíràn",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Àdírẹ́sì kò tọ́",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Nọ́mbà tuntun",
       "reviewed": false
     },
     "rider.btn.picked_up": {
       "text": "Mo ti gbé e",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "Ó ti dé",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Kì í ṣe gbogbo rẹ̀",
       "reviewed": false
     },
     "rider.busy": {
@@ -2158,6 +2194,18 @@
     },
     "rider.done": {
       "text": "O ṣé: a ti fi {reference} jíṣẹ́.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: kí ló dé tí o kò fi lè fi jíṣẹ́?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Tàbí ọ̀kan nínú ìwọ̀nyí, fún {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "A ti sàmì sí {reference} pé a kò fi jíṣẹ́. Dá a padà sí {business}; wọn yóò sọ fún ọ bí yóò bá tún jáde.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2287,6 +2335,54 @@
     },
     "rider.released": {
       "text": "{business} ti gba {reference} padà: o kò nílò láti fi jíṣẹ́ mọ́.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Ọjọ́ {days} tó kọjá rẹ:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "O fi {delivered} jíṣẹ́. Owó tí o gbà: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "O pa mọ́ gẹ́gẹ́ bí owó iṣẹ́ rẹ: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "O dá padà: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Èyí tó kù láti dá padà: {owed}, fún ọjà {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "O kò jẹ gbèsè kankan. A dúpẹ́.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Ọjà tó wà lọ́wọ́ rẹ: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ti fi {quantity} × {item} ránṣẹ́ sí ọ láti mú dání kí o sì máa fi jíṣẹ́. Tẹ Ó ti dé nígbà tí gbogbo rẹ̀ bá dé ọwọ́ rẹ.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "A fi {carrier} ránṣẹ́, nọ́mbà waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "A dúpẹ́. {quantity} × {item} wà lọ́wọ́ rẹ báyìí.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "A dúpẹ́. {business} yóò ṣàyẹ̀wò iye tó dé.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "A ti dáhùn nípa ọjà yẹn tẹ́lẹ̀.",
       "reviewed": false
     },
     "rider.unpaid": {
@@ -11927,6 +12023,166 @@
     },
     "wa.debt.from_saved": {
       "text": "tí ẹ fi pamọ́",
+      "reviewed": false
+    },
+    "brief.yesterday": {
+      "text": "*Ọ̀já àná:* {figures}",
+      "reviewed": false
+    },
+    "brief.last_week": {
+      "text": "*Ọ̀já ọ̀sẹ̀ tó kọjá:* {figures}",
+      "reviewed": false
+    },
+    "brief.orders": {
+      "text": "ọ̀já {n} wọlé",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "ọ̀já 1 wọlé",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "{n} ti fìdí múlẹ̀",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "{n} ti fìdí múlẹ̀ ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "{n} ti dé ọ̀dọ̀ oníbàárà",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "{amount} tí wọ́n san",
+      "reviewed": false
+    },
+    "brief.made": {
+      "text": "èrè {amount}",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "ó jẹ́ {value} tẹ́lẹ̀",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Ìpolówó:* {figures}",
+      "reviewed": false
+    },
+    "brief.spent": {
+      "text": "a ná {amount}",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} fún ọ̀já kọ̀ọ̀kan tó dé",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} pàdánù {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Tábìlì ọ̀já:* {figures}",
+      "reviewed": false
+    },
+    "brief.to_call": {
+      "text": "{n} ṣì ń dúró de ìpè",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "ìpè àkọ́kọ́ tó lọ́ra jù: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Àwọn olùgbé-ẹrù:* {figures}",
+      "reviewed": false
+    },
+    "brief.cash_out": {
+      "text": "owó {amount} ṣì wà lọ́wọ́ wọn",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} ti di {amount} mú fún {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "ọjọ́ {n}",
+      "reviewed": false
+    },
+    "brief.days_one": {
+      "text": "ọjọ́ 1",
+      "reviewed": false
+    },
+    "brief.people": {
+      "text": "*Àwọn olùtajà:* {figures}",
+      "reviewed": false
+    },
+    "brief.person_best": {
+      "text": "ẹni tó dára jù ni {name}, {rate}% nínú ọ̀já {n} ló dé",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "ẹni tó kéré jù ni {name}, {rate}% nínú {n} ló dé",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Ibi tí àwọn oníbàárà ti wá:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "èyí tó dára jù ni {name}, èrè {amount} fún ₦1 ìpolówó kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "èyí tó burú jù ni {name}, {amount} fún ₦1 kọ̀ọ̀kan",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Àná, tìrẹ:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Ọ̀sẹ̀ tó kọjá, tìrẹ:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "ọ̀já {n} tí wọ́n fún ọ",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "ọ̀já 1 tí wọ́n fún ọ",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "kọmíṣọ̀n {amount}",
+      "reviewed": false
+    },
+    "brief.link": {
+      "text": "Tábìlì rẹ: {link}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} ti fìdí múlẹ̀ ({rate}%, {change})",
+      "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Ọjà:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} yóò tán ní {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} yóò tán lónìí",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} ti tán",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "àti {n} mìíràn",
       "reviewed": false
     },
     "voice.over_day": {

@@ -98,14 +98,16 @@ class BasketCan {
 }
 
 /// A shop's item as a line can name it: the item, or one of its sizes.
-typedef BasketPick = ({String id, String name, int? price, bool available, int? fewLeft});
+/// [choices]: it has choices to pick (a dish's size, extras), which a
+/// basket's line cannot hold: picked in their shop, ordered on its own.
+typedef BasketPick = ({String id, String name, int? price, bool available, int? fewLeft, bool choices});
 
 /// Each orderable thing of a shop: a plain item, or each size and colour of
 /// one with sizes ("Shirt (Red, 42)").
 List<BasketPick> basketPicks(List<ShopItem> items) => [
   for (final it in items)
     if ((it.sizes ?? const []).isEmpty)
-      (id: it.id, name: it.name, price: it.priceKobo, available: it.available, fewLeft: it.fewLeft)
+      (id: it.id, name: it.name, price: it.priceKobo, available: it.available, fewLeft: it.fewLeft, choices: (it.options ?? const []).isNotEmpty)
     else
       for (final s in it.sizes!)
         (
@@ -114,6 +116,7 @@ List<BasketPick> basketPicks(List<ShopItem> items) => [
           price: s.priceKobo ?? it.priceKobo,
           available: it.available && s.available,
           fewLeft: s.fewLeft,
+          choices: (it.options ?? const []).isNotEmpty,
         ),
 ];
 
@@ -589,10 +592,14 @@ class _MineStepState extends State<_MineStep> {
                     for (final p in picks)
                       TkListRow(
                         title: p.name,
-                        sub: [p.price == null ? 'Price on asking' : naira(p.price!), if (!p.available) 'Sold out', if (p.fewLeft != null) 'Only ${p.fewLeft} left'].join(' · '),
+                        sub: [
+                          p.price == null ? 'Price on asking' : naira(p.price!),
+                          if (!p.available) 'Sold out' else if (p.choices) 'Choices: in their shop',
+                          if (p.fewLeft != null) 'Only ${p.fewLeft} left',
+                        ].join(' · '),
                         icon: 'b-bag',
                         square: look.orange,
-                        trailing: p.available && p.price != null
+                        trailing: p.available && p.price != null && !p.choices
                             ? TkStepper(label: 'How many ${p.name}', value: _qty[p.id] ?? 0, onChanged: (v) => setState(() => _qty[p.id] = v))
                             : null,
                       ),
