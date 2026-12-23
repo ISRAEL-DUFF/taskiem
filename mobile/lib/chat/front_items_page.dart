@@ -507,7 +507,7 @@ class _FrontItemPageState extends State<FrontItemPage> {
 
   Future<void> _remove() async {
     final name = _str(_it['name']);
-    final yes = await askSure(context, title: 'Remove $name?', body: 'It goes from ${_str(widget.front['name'])}.', ok: 'Remove', danger: true);
+    final yes = await askSure(context, title: 'Remove $name?', body: 'It goes from ${_str(widget.front['name'])}.', ok: 'Remove', danger: true, icon: 'b-trash', cancel: 'Keep it');
     if (!yes || !mounted) return;
     setState(() => _busy = true);
     try {

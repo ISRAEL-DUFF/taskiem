@@ -680,8 +680,8 @@ demo world's data (recorded answers, the clock stopped: `mobile/README.md`).
   the answer quoting it, as a swipe to the right also does; Copy says
   Copied; Forward picks other linked businesses; Star marks it by its time;
   Message info says when it was sent, delivered and read and who reacted;
-  Delete for me asks first, in the web's confirmation (`showTkConfirm`, the
-  web's Modal from the bottom), then says so in the web's toast. To a
+  Delete for me asks first, in the app's asking sheet (`askSure`, a
+  sheet from the bottom), then says so in the web's toast. To a
   screen reader a bubble is one node with its own labels kept and a long
   press for the menu. Parity: the menu open, replying, and the
   confirmation, light and dark, two sizes. Found on the way: a reaction

@@ -108,6 +108,7 @@ Future<PickedSheet?> takeSheet(BuildContext context) async {
       title: 'A sheet from WhatsApp',
       body: android ? 'In WhatsApp, hold the sheet, tap Share and choose Taskiem: it opens here, ready to check. Or choose it in Files: WhatsApp keeps the sheets it gets under WhatsApp Documents.' : 'In WhatsApp, open the sheet, tap Share and Save to Files, then choose it in Files. A sheet sent to the school’s WhatsApp number is in its chat here: hold it and tap Upload as a results sheet.',
       ok: 'Choose from Files',
+      icon: 'b-whatsapp',
     );
     if (!go || !context.mounted) return null;
   }

@@ -20,6 +20,7 @@ import '../app/lock.dart';
 import '../app/prefs.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../chat/groups.dart' show askSure;
 import '../app/phone.dart' show showPhone;
 import '../kit/look.dart' show TkEyebrow, TkFace, TkTopCard, tkFigure;
 import '../kit/forms.dart' show TkSwitch;
@@ -663,7 +664,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
                     ? null
                     : () async {
                         final placeholder = RegExp(r'^owner\+.*@phone\.taskiem\.invalid$').hasMatch(widget.auth.me?.user?.email ?? '');
-                        final yes = await showTkConfirm(
+                        final yes = await askSure(
                           context,
                           title: 'Unlink this number?',
                           body: placeholder
@@ -671,6 +672,8 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
                               : null,
                           ok: 'Unlink',
                           danger: true,
+                          icon: 'b-whatsapp',
+                          cancel: 'Keep it',
                         );
                         if (yes) {
                           await run(() async {
@@ -871,7 +874,7 @@ class _TelegramCardState extends _Section<TelegramCard> {
                   ? null
                   : () async {
                       final placeholder = RegExp(r'^owner\+.*@telegram\.taskiem\.invalid$').hasMatch(widget.auth.me?.user?.email ?? '');
-                      final yes = await showTkConfirm(
+                      final yes = await askSure(
                         context,
                         title: 'Unlink Telegram?',
                         body: placeholder
@@ -879,6 +882,8 @@ class _TelegramCardState extends _Section<TelegramCard> {
                             : null,
                         ok: 'Unlink',
                         danger: true,
+                        icon: 'b-telegram',
+                        cancel: 'Keep it',
                       );
                       if (yes) {
                         await run(() async {
@@ -987,7 +992,7 @@ class _SlackCardState extends _Section<SlackCard> {
               onTap: busy
                   ? null
                   : () async {
-                      if (await showTkConfirm(context, title: 'Unlink Slack?', ok: 'Unlink', danger: true)) {
+                      if (await askSure(context, title: 'Unlink Slack?', ok: 'Unlink', danger: true, icon: 'link', cancel: 'Keep it')) {
                         await run(() async {
                           await api.unlinkSlack();
                           await _load();

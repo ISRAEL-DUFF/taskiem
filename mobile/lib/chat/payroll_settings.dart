@@ -123,7 +123,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
 
   Future<void> _unlink(PayrollApprover a) async {
     final sure = await askSure(context,
-        title: a.me ? 'Unlink your Payrolla account?' : 'Unlink ${_linkedName(a)}?', body: 'Approving from Taskiem then needs the account linked again, with a code.', ok: 'Unlink', danger: true);
+        title: a.me ? 'Unlink your Payrolla account?' : 'Unlink ${_linkedName(a)}?', body: 'Approving from Taskiem then needs the account linked again, with a code.', ok: 'Unlink', danger: true, face: _linkedName(a), icon: 'link', cancel: 'Keep it');
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {

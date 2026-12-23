@@ -173,6 +173,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
       ok: 'Stop the rule',
       cancel: 'Keep it',
       danger: true,
+      icon: 'b-money-in',
     );
     if (!yes || !mounted) return;
     if (await stopInRule(context, _auth, _str(rule['id']))) await _load();

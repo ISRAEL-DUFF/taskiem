@@ -53,10 +53,10 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
 import '../kit/polling.dart';
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show showTkConfirm, showTkToast;
+import '../kit/modal.dart' show showTkToast;
 import '../kit/look.dart';
 import '../kit/page.dart';
-import '../chat/groups.dart' show pickAction;
+import '../chat/groups.dart' show askSure, pickAction;
 import '../kit/sheet.dart' show TkKitField, TkCta;
 import 'sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
@@ -228,12 +228,13 @@ class _YouHomeState extends State<YouHome> with Polling {
   }
 
   Future<void> _askOnce(PhoneNotifications notify) async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Get a notification when a business or a person messages you?',
       body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
       ok: 'Yes',
       cancel: 'Not now',
+      icon: 'b-bell',
     );
     if (yes) {
       await notify.turnOn();

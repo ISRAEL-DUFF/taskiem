@@ -82,7 +82,8 @@ import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
-import 'kit/modal.dart' show showTkConfirm, showTkToast;
+import 'kit/modal.dart' show showTkToast;
+import 'chat/groups.dart' show askSure;
 
 /// A results sheet shared while on a personal account, kept for the school's.
 SharedFile? _sharedWaiting;
@@ -691,12 +692,13 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   Future<void> _askOnce(PhoneNotifications notify) async {
     _asking = true;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Get a notification when a business or customer writes?',
       body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
       ok: 'Yes',
       cancel: 'Not now',
+      icon: 'b-bell',
     );
     if (yes) {
       await notify.turnOn();

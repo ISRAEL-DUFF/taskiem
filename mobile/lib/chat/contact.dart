@@ -12,6 +12,7 @@ import '../kit/tap_area.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'chats.dart' show ChatAvatar;
@@ -68,12 +69,14 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
   }
 
   Future<void> _end(BusinessLink link) async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'End the link with ${link.name}?',
       body: 'What passed between you stays on both sides.',
       ok: 'End link',
       danger: true,
+      face: link.name,
+      cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
     setState(() => _busy = true);

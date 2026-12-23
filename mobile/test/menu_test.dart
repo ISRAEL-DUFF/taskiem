@@ -197,7 +197,7 @@ void main() {
     await chooseHeld(t, 'Delete');
     await t.pumpAndSettle();
     expect(find.text('Delete this message?'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Keep it'));
     await t.pumpAndSettle();
     expect(calls, isEmpty);
     await hold(t);

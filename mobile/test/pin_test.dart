@@ -246,7 +246,7 @@ void main() {
     await _page(t, api);
     await press(t, find.text('Remove my PIN'));
     expect(find.text('Remove your PIN?'), findsOneWidget);
-    await press(t, find.text('Remove'));
+    await press(t, find.text('Remove PIN'));
     expect(api.sent('DELETE', '/v1/me/pin'), hasLength(1));
     expect(find.text('Set your PIN'), findsWidgets);
     await drain(t);

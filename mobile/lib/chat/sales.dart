@@ -569,12 +569,15 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   /// The invoice's number, from the sale's steps.
   String _numberOf(String invoice) => _page?.steps.where((s) => s.doc?.type == 'invoice' && s.doc?.id == invoice).lastOrNull?.doc?.number ?? 'the invoice';
 
+  /// What is left to pay, on a line of its own where a sheet asks first.
+  (String, String)? get _leftSum => (_page?.leftKobo ?? 0) > 0 ? ('Left to pay', naira(_page!.leftKobo)) : null;
+
   /// Remind them: asked first, then the invoice sent again.
   Future<void> _remind(SalePageActionsRemind r) async {
     if (_busy) return;
     final who = _page?.titleParty ?? 'them';
     final number = _numberOf(r.invoiceId);
-    final yes = await askSure(context, title: 'Send $number to $who again?', ok: 'Send again');
+    final yes = await askSure(context, title: 'Send $number to $who again?', ok: 'Send again', face: _page?.titleParty, icon: 'b-receipt', sum: _leftSum);
     if (!yes || !mounted) return;
     await _sendInvoice(r.path, r.invoiceId, 'Sent again to $who');
   }
@@ -584,7 +587,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     if (_busy) return;
     final who = _page?.titleParty ?? 'them';
     final number = _numberOf(a.invoiceId);
-    final yes = await askSure(context, title: 'Send $number to $who?', ok: 'Send invoice');
+    final yes = await askSure(context, title: 'Send $number to $who?', ok: 'Send invoice', face: _page?.titleParty, icon: 'b-receipt', sum: _leftSum);
     if (!yes || !mounted) return;
     await _sendInvoice(a.path, a.invoiceId, '$number sent to $who');
   }
@@ -595,8 +598,11 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final yes = await askSure(
       context,
       title: 'Invoice order ${o.orderReference}?',
-      body: 'An invoice of what is left to pay${p == null ? '' : ', ${naira(p.leftKobo)}'}, sent to ${p?.titleParty ?? 'the customer'}.',
+      body: 'An invoice of what is left to pay, sent to ${p?.titleParty ?? 'the customer'}.',
       ok: 'Send the invoice',
+      face: _page?.titleParty,
+      icon: 'b-receipt',
+      sum: _leftSum,
     );
     if (!yes || !mounted) return;
     await _run(() async {

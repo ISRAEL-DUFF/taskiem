@@ -676,8 +676,8 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   /// server's words, and the ⋯ row stays as Send invoice.
   Future<void> _invoice() async {
     final yes = _unsent
-        ? await askSure(context, title: 'Send the invoice of order ${widget.reference}?', body: 'It was made but not sent to the customer.', ok: 'Send invoice')
-        : await askSure(context, title: 'Invoice order ${widget.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice');
+        ? await askSure(context, title: 'Send the invoice of order ${widget.reference}?', body: 'It was made but not sent to the customer.', ok: 'Send invoice', icon: 'b-receipt')
+        : await askSure(context, title: 'Invoice order ${widget.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice', icon: 'b-receipt');
     if (!yes || !mounted) return;
     setState(() => (_busy = true, _actError = null));
     try {
@@ -1030,12 +1030,14 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
           onTap: _busy
               ? null
               : () async {
-                  if (!await showTkConfirm(
+                  if (!await askSure(
                     context,
-                    title: 'Refund ${naira(refundKobo)} to the customer now?',
+                    title: 'Refund the customer now?',
                     body: 'It comes from your Paystack balance.',
-                    ok: 'Refund',
+                    ok: 'Refund now',
                     cancel: 'Not now',
+                    icon: 'b-refund',
+                    sum: ('Refund', naira(refundKobo)),
                   )) {
                     return;
                   }
@@ -1069,12 +1071,14 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
         onTap: _busy
             ? null
             : () async {
-                if (!await showTkConfirm(
+                if (!await askSure(
                   context,
                   title: 'Mark ${o['reference']} refunded?',
-                  body: 'Only once you have sent ${naira(refundKobo)} back to the customer. They will be told.',
+                  body: 'Only once you have sent the money back to the customer. They will be told.',
                   ok: 'Mark refunded',
                   cancel: 'Not yet',
+                  icon: 'b-refund',
+                  sum: ('Sent back', naira(refundKobo)),
                 )) {
                   return;
                 }
@@ -1171,6 +1175,10 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                           body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
                           ok: 'Cancel order',
                           danger: true,
+                          face: _str(_map(o['customer'])['name']),
+                          icon: 'b-bag',
+                          sum: _int(o['total_kobo']) > 0 ? ('Order total', naira(_int(o['total_kobo']))) : null,
+                          cancel: 'Keep it',
                         )) {
                           return;
                         }
@@ -1339,13 +1347,14 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                     onTap: _busy
                         ? null
                         : () async {
-                            if (!await showTkConfirm(
+                            if (!await askSure(
                               context,
                               title: 'Undo this match?',
                               body: 'The order goes back to unpaid, and the money waits to be matched again.',
                               ok: 'Undo the match',
                               cancel: 'Keep it',
                               danger: true,
+                              icon: 'undo',
                             )) {
                               return;
                             }
@@ -1450,13 +1459,15 @@ class OrderDeliveryState extends State<OrderDelivery> {
 
   /// Takes the order back from its rider, after yes (the page's ⋯).
   Future<void> takeBack(String rider) async {
-    if (!await showTkConfirm(
+    if (!await askSure(
       context,
       title: 'Take ${widget.reference} back from $rider?',
       body: 'They are told, and you can offer it again.',
       ok: 'Take it back',
       cancel: 'Leave it with them',
       danger: true,
+      face: rider == 'the rider' ? null : rider,
+      icon: 'b-bike',
     )) {
       return;
     }
@@ -1832,12 +1843,13 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
       } on ApiError catch (e) {
         if (e.body['code'] != 'replaces_workflow') rethrow;
         if (!mounted) return;
-        final yes = await showTkConfirm(
+        final yes = await askSure(
           context,
           title: 'Turn on deliveries?',
           body: 'Your order form starts your own workflow “${e.body['workflow'] ?? ''}”. Turning on deliveries takes it out of use.',
           ok: 'Go ahead',
           cancel: 'Not now',
+          icon: 'b-truck',
         );
         if (!yes) return;
         await _auth.transport.send('POST', '/v1/dispatch/workflow', body: {'replace': true});

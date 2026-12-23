@@ -82,7 +82,7 @@ class _ScanOffersScreenState extends State<ScanOffersScreen> {
       return;
     }
     if (o.asks.isNotEmpty) return;
-    final yes = await askSure(context, title: 'Start ${o.name}?', body: 'With the code ${widget.code.text}. It runs as you.', ok: 'Start');
+    final yes = await askSure(context, title: 'Start ${o.name}?', body: 'With the code ${widget.code.text}. It runs as you.', ok: 'Start', icon: 'b-start');
     if (!yes || !mounted) return;
     setState(() => _starting = o.workflowId);
     try {

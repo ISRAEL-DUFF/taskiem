@@ -75,7 +75,7 @@ void main() {
     expect(find.text('Your photo is saved'), findsOneWidget);
     expect(find.text('Change photo'), findsOneWidget);
     await press(t, find.text('Remove'));
-    await press(t, find.text('Remove').last);
+    await press(t, find.text('Remove photo'));
     expect(api.sent('DELETE', '/v1/me/photo'), hasLength(1));
     expect(find.text('Add a photo'), findsOneWidget);
     await drain(t);

@@ -109,7 +109,7 @@ void main() {
     await press(t, find.text('MTN'));
     await press(t, find.text('Remove from @adeyemi'));
     expect(find.text('Only @adeyemi-opay is left in @adeyemi'), findsOneWidget);
-    await press(t, find.text('Yes'));
+    await press(t, find.text('Yes, give it back'));
     expect(api.body(api.sent('POST', '/v1/saved/m1/ungroup').single), {'name_to': 'a2'});
     expect(find.text('@adeyemi-opay is @adeyemi again'), findsOneWidget);
     await drain(t);

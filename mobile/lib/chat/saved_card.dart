@@ -193,4 +193,4 @@ Future<T?> sendSaved<T>(Future<T> Function(bool confirm) send, Future<bool> Func
 
 /// The sender asked, in a sheet, before sharing what is sensitive.
 Future<bool> Function(String question) askShare(BuildContext context) =>
-    (question) async => context.mounted && await askSure(context, title: question, ok: 'Share');
+    (question) async => context.mounted && await askSure(context, title: question, ok: 'Share', icon: 'b-shield');

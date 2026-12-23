@@ -22,7 +22,8 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/tap_area.dart';
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show showTkConfirm, showTkModalChoices;
+import '../kit/modal.dart' show showTkModalChoices;
+import '../chat/groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, TkLines, TkCta, showTkSheet;
 import '../theme/look.dart';
@@ -67,12 +68,13 @@ class _TermsPageState extends State<TermsPage> {
   }
 
   Future<void> _start(Map<String, dynamic> term) async {
-    final ok = await showTkConfirm(
+    final ok = await askSure(
       context,
       title: 'Start ${str(term['name'])} now?',
       body: 'Every active student is enrolled in their class for it, and it becomes the current term.',
       ok: 'Start it',
       cancel: 'Not now',
+      icon: 'b-calendar',
     );
     if (!ok) return;
     try {
@@ -507,7 +509,7 @@ class _ClassFeesSheetState extends State<ClassFeesSheet> {
   Future<void> _pick(String id) async {
     if (id == _class) return;
     if (_changed) {
-      final go = await showTkConfirm(context, title: 'Leave ${str(_c?['class'])}’s changes?', body: 'They are not saved.', ok: 'Leave them', cancel: 'Stay');
+      final go = await askSure(context, title: 'Leave ${str(_c?['class'])}’s changes?', body: 'They are not saved.', ok: 'Leave them', cancel: 'Stay', icon: 'b-note');
       if (!go) return;
     }
     setState(() {
@@ -1257,7 +1259,7 @@ class _PromotionPageState extends State<PromotionPage> {
   }
 
   Future<void> _promote() async {
-    final ok = await showTkConfirm(context, title: 'Promote ${str(widget.session['label'])} now?', body: 'Every class moves up once, with the exceptions you chose. It happens once.', ok: 'Promote', cancel: 'Not now');
+    final ok = await askSure(context, title: 'Promote ${str(widget.session['label'])} now?', body: 'Every class moves up once, with the exceptions you chose. It happens once.', ok: 'Promote', cancel: 'Not now', icon: 'b-school');
     if (!ok) return;
     setState(() => (_busy = true, _error = null));
     try {

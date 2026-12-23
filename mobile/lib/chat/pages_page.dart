@@ -584,7 +584,7 @@ class _PageScreenState extends State<PageScreen> {
         case 'tool':
           await _openTool(r.tool!);
         case 'signal':
-          final yes = await askSure(context, title: r.asks ?? '${a.label}?', ok: 'Yes, ${a.label.toLowerCase()}');
+          final yes = await askSure(context, title: r.asks ?? '${a.label}?', ok: 'Yes, ${a.label.toLowerCase()}', icon: 'b-bolt');
           if (!yes || !mounted) return;
           final sent = await api.actOnPage(name: widget.name, filters: filters, body: PageActRequest(block: block, row: row, action: a.index, yes: true));
           if (mounted) showTkToast(context, sent.words ?? 'Done.');

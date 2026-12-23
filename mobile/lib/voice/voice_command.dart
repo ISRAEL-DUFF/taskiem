@@ -330,7 +330,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   /// without a word.
   Future<void> _leave() async {
     if (_spoken == null) return Navigator.of(context).pop();
-    final go = await askSure(context, title: 'Leave without sending your answer?', body: 'Your answer by voice has not been sent. It goes if you leave.', ok: 'Leave', danger: true);
+    final go = await askSure(context, title: 'Leave without sending your answer?', body: 'Your answer by voice has not been sent. It goes if you leave.', ok: 'Leave', danger: true, icon: 'b-mic', cancel: 'Stay');
     if (go && mounted) {
       setState(() => _spoken = null);
       Navigator.of(context).pop();
@@ -378,13 +378,13 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
 
   Future<void> _undo() async {
     final kind = _c.j['made_kind'] as String?;
-    if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true)) return;
+    if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true, icon: 'undo', cancel: 'Keep it')) return;
     await _post('undo');
   }
 
   Future<void> _deleteNote() async {
     final what = _c.state == 'note' ? 'the note' : 'it';
-    if (!await askSure(context, title: 'Delete $what?', body: 'Its words and its recording go, for everyone.', ok: 'Delete', danger: true)) return;
+    if (!await askSure(context, title: 'Delete $what?', body: 'Its words and its recording go, for everyone.', ok: 'Delete', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
       await widget.auth.transport.send('DELETE', '$voiceApi/${_c.id}');
       if (!mounted) return;
@@ -410,7 +410,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   Future<void> _about(VoiceLink l) => tkPush<void>(context, VoiceAboutPage(auth: widget.auth, link: l, onOpenPath: widget.onOpenPath, now: widget.now));
 
   Future<void> _deleteRecording() async {
-    if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete', danger: true)) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: 'Its words stay, and what it recorded.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
       await widget.auth.transport.send('DELETE', '$voiceApi/${_c.id}/recording');
       if (!mounted) return;

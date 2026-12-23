@@ -280,6 +280,10 @@ class _PageOrderChatCardState extends State<PageOrderChatCard> {
       body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
       ok: 'Cancel order',
       danger: true,
+      face: c.customer,
+      icon: 'b-bag',
+      sum: c.totalKobo > 0 ? ('Order total', naira(c.totalKobo)) : null,
+      cancel: 'Keep it',
     );
     if (!sure || !mounted) return;
     setState(() => _busy = true);

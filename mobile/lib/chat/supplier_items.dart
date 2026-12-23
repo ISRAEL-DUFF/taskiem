@@ -186,6 +186,8 @@ class _ItemSheetState extends State<_ItemSheet> {
       body: 'Its next order from ${widget.supplier} asks how to treat it again. Orders already made keep theirs.',
       ok: 'Forget it',
       danger: true,
+      icon: 'b-box',
+      cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
     setState(() => _busy = true);

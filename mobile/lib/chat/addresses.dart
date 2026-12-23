@@ -14,7 +14,7 @@ import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
-import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../screens/settings_more.dart' show SettingsNote, SettingsPage;
 import '../theme/look.dart';
@@ -176,7 +176,7 @@ class _AddressSheetState extends State<AddressSheet> {
 
   Future<void> _delete() async {
     final a = _a!;
-    final yes = await showTkConfirm(context, title: 'Delete ${a.label}?', body: addressLine(a), ok: 'Delete', danger: true);
+    final yes = await askSure(context, title: 'Delete ${a.label}?', body: addressLine(a), ok: 'Delete address', danger: true, icon: 'b-pin', cancel: 'Keep it');
     if (!yes || !mounted) return;
     setState(() => (_busy = true, _error = null));
     try {

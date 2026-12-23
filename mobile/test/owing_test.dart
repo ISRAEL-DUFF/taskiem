@@ -269,7 +269,7 @@ void main() {
     await settle(t);
     expect(find.text('Send to 4 customers?'), findsOneWidget);
     expect(api.sent('POST', '/v1/debtors/remind'), isEmpty);
-    await t.tap(find.text('Send').last);
+    await t.tap(find.text('Send reminders'));
     await settle(t);
     final r = api.sent('POST', '/v1/debtors/remind').single;
     expect(api.body(r), {'all': true});
@@ -281,7 +281,7 @@ void main() {
     await t.tap(find.text('Undo'));
     await settle(t);
     expect(find.text('Undo this payment?'), findsOneWidget);
-    await t.tap(find.text('Undo').last);
+    await t.tap(find.text('Undo payment'));
     await settle(t);
     expect(api.sent('POST', '/v1/debtors/payments/e-9/undo'), hasLength(1));
     expect(find.text('Payment undone'), findsWidgets);
@@ -516,7 +516,7 @@ void main() {
     await t.tap(find.text('Send a reminder'));
     await settle(t);
     expect(find.text('Send Xenos cloud technologies a reminder?'), findsOneWidget);
-    await t.tap(find.text('Send').last);
+    await t.tap(find.text('Send reminder'));
     await settle(t);
     expect(api.body(api.sent('POST', '/v1/debtors/remind').single), {'customer_id': 'phone:x'});
   });

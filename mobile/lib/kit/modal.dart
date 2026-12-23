@@ -1,9 +1,8 @@
 // The web's confirmation and its toasts, as a phone shows them
 // (web/src/pages/ConfirmSheet.tsx useConfirm, ui.tsx Modal, toast.tsx;
 // styles.css .modal, .modal-backdrop, .toast; motion.css .modal-grab): a
-// sheet from the bottom over a dimmed, blurred page asking first — a
-// title, what it means, Cancel and the button that agrees (red for what
-// cannot be undone) — and a short word after something is done.
+// sheet from the bottom over a dimmed, blurred page, and a short word after
+// something is done. Asking first is `askSure` (chat/groups.dart).
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -36,40 +35,6 @@ Future<T?> showTkModal<T>(BuildContext context, {required String title, required
       ),
     ),
   );
-}
-
-/// Asks first; true when the person agrees.
-Future<bool> showTkConfirm(
-  BuildContext context, {
-  required String title,
-  String? body,
-  required String ok,
-  String cancel = 'Cancel',
-  bool danger = false,
-}) async {
-  final yes = await showTkModal<bool>(
-    context,
-    title: title,
-    builder: (context) {
-      final t = TkTheme.tokens(context);
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (body != null) ...[Text(body, style: tkText(size: 14, color: t.text)), const SizedBox(height: 12)],
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              TkPlainButton(label: cancel, onTap: () => Navigator.of(context).pop(false)),
-              TkPlainButton(label: ok, danger: danger, primary: !danger, onTap: () => Navigator.of(context).pop(true)),
-            ],
-          ),
-        ],
-      );
-    },
-  );
-  return yes ?? false;
 }
 
 /// ui.tsx Modal, as a phone shows it.

@@ -209,8 +209,9 @@ Future<bool> offerNameBack(BuildContext context, SavedApi api, {required String 
     context,
     title: 'Only @$partName is left in @$name',
     body: 'Give it the name @$name back? @$name then stops being a $smartoOne.',
-    ok: 'Yes',
+    ok: 'Yes, give it back',
     cancel: 'Not now',
+    icon: 'b-tag',
   );
   if (!yes || !context.mounted) return false;
   try {
@@ -334,6 +335,8 @@ class _SmartoSheetState extends State<SmartoSheet> {
       body: 'Its ${_parts.length} things stay saved under their own names, and @${_x.name} is free again.',
       ok: 'Ungroup',
       danger: true,
+      icon: 'split',
+      cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
     try {

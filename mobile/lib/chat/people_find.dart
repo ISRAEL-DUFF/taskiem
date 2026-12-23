@@ -446,12 +446,14 @@ class _MyPersonLinkScreenState extends State<MyPersonLinkScreen> {
   }
 
   Future<void> _replace() async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Replace your link?',
       body: 'Your old link and QR code stop working. People who already chat with you are not affected.',
-      ok: 'Replace',
+      ok: 'Replace link',
       danger: true,
+      icon: 'link',
+      cancel: 'Keep it',
     );
     if (!yes) return;
     setState(() => _busy = true);

@@ -384,8 +384,9 @@ class _PeopleContactsScreenState extends State<PeopleContactsScreen> {
       context,
       title: 'Remove ${_shown(c)} from your contacts?',
       body: 'Your chat with them stays. They are not told.',
-      ok: 'Remove',
+      ok: 'Remove contact',
       danger: true,
+      mark: PersonFace(name: _shown(c), transport: widget.auth.transport, photo: c.photo, size: 68),
     );
     if (!yes) return;
     try {

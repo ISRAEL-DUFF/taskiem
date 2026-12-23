@@ -243,6 +243,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
       body: 'Taskiem did not take it: ${c.reason}. It is deleted from this phone. Say it again, or fill it in by hand.',
       ok: 'Let it go',
       danger: true,
+      icon: 'b-mic',
+      cancel: 'Keep it',
     );
     if (yes && mounted) widget.queue.letGo(c.id);
   }

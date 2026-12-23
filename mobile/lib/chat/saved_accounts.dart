@@ -399,7 +399,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       case 'change':
         await _editKind(k);
       case 'remove':
-        final yes = await askSure(context, title: 'Remove the kind ${k.name}?', body: 'It is only removed once nothing saved is of it.', ok: 'Remove', danger: true);
+        final yes = await askSure(context, title: 'Remove the kind ${k.name}?', body: 'It is only removed once nothing saved is of it.', ok: 'Remove kind', danger: true, icon: 'b-trash', cancel: 'Keep it');
         if (!yes || !mounted) return;
         try {
           await _api.removeKind(k.id);
@@ -501,7 +501,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   }
 
   Future<void> _remove(SavedObject x) async {
-    final yes = await askSure(context, title: 'Remove @${x.name}?', body: 'Its name is free to use again.', ok: 'Remove', danger: true);
+    final yes = await askSure(context, title: 'Remove @${x.name}?', body: 'Its name is free to use again.', ok: 'Remove', danger: true, icon: 'b-trash', cancel: 'Keep it');
     if (!yes || !mounted) return;
     try {
       final back = await _api.remove(x.id);

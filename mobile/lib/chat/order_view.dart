@@ -10,7 +10,8 @@ import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
-import '../kit/modal.dart' show openOrSay, showTkConfirm;
+import '../kit/modal.dart' show openOrSay;
+import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import '../kit/look.dart';
@@ -137,7 +138,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
   String get _ref => _str(_o['order_reference']);
 
   Future<void> _act(String step) async {
-    if (step == 'decline' && !await showTkConfirm(context, title: 'Decline $_ref?', ok: 'Decline', cancel: 'Keep it', danger: true)) return;
+    if (step == 'decline' && !await askSure(context, title: 'Decline $_ref?', ok: 'Decline order', cancel: 'Keep it', danger: true, icon: 'b-bag')) return;
     if (!mounted) return;
     setState(() => (_busy = true, _error = null));
     try {
@@ -265,7 +266,7 @@ class _DeliveryViewState extends State<DeliveryView> {
 
   Future<void> _act(String step) async {
     if (step == 'cant' &&
-        !await showTkConfirm(context, title: 'Pass on $_ref?', body: 'It goes to another rider.', ok: 'Can’t take it', cancel: 'Keep it', danger: true)) {
+        !await askSure(context, title: 'Pass on $_ref?', body: 'It goes to another rider.', ok: 'Can’t take it', cancel: 'Keep it', danger: true, icon: 'b-bike')) {
       return;
     }
     if (!mounted) return;

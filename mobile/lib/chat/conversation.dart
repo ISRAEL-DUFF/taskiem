@@ -20,6 +20,7 @@ import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/mobile.dart' show afterSlideIn, tkInitials;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -996,7 +997,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     bills: _bills,
     onTransfer: widget.onOpenDoc == null ? (card) => unawaited(_askTransfer(card.id ?? card.reference)) : null,
     onWallet: widget.onOpenDoc == null ? (card) => unawaited(_payWallet(card.id ?? card.reference)) : null,
-    ask: (title, ok) => showTkConfirm(context, title: title, ok: ok, danger: true),
+    ask: (title, ok) => askSure(context, title: title, ok: ok, danger: true, icon: 'b-alert'),
     said: (words) {
       if (mounted) showTkToast(context, words);
     },
@@ -1725,12 +1726,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> _hide(List<LinkMessage> all) async {
     if (all.isEmpty) return;
     final one = all.length == 1;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: one ? 'Delete this message?' : 'Delete ${all.length} messages?',
       body: one ? 'It goes from your business\'s side. They keep theirs.' : 'They go from your business\'s side. They keep theirs.',
       ok: 'Delete for me',
       danger: true,
+      icon: 'b-trash',
+      cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
     var done = true;

@@ -16,7 +16,7 @@ Future<void> signOutAsking(BuildContext context, Auth auth) async {
   final n = await auth.voiceUnsentAll();
   if (!context.mounted) return;
   if (n > 0) {
-    final go = await askSure(context, title: voiceSignOutWords(n), body: 'They are only on this phone, and go when you sign out. Connect first to send them.', ok: 'Sign out', danger: true);
+    final go = await askSure(context, title: voiceSignOutWords(n), body: 'They are only on this phone, and go when you sign out. Connect first to send them.', ok: 'Sign out', danger: true, icon: 'b-out', cancel: 'Stay signed in');
     if (!go) return;
   }
   await auth.signOut();
@@ -38,5 +38,6 @@ Future<bool> switchAsking(BuildContext context, Auth auth) async {
     title: voiceSwitchWords(n),
     body: 'They stay on this phone with ${here.isEmpty ? 'this business' : here} and are sent when you open it again. They are never sent to another business.',
     ok: 'Switch',
+    icon: 'b-swap',
   );
 }

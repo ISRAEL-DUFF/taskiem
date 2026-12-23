@@ -111,6 +111,7 @@ class _ResultsPageState extends State<ResultsPage> {
       title: 'Publish ${count(n, 'approved class', 'approved classes')}?',
       body: '${namesLine(names, show: 6)}: each class’s report cards are made and its families told, as each class’s own Publish does.',
       ok: 'Publish',
+      icon: 'b-school',
     );
     if (!yes || !mounted) return;
     setState(() => _busy = true);
@@ -299,7 +300,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   }
 
   Future<void> _publish(Map<String, dynamic> c) async {
-    final yes = await askSure(context, title: 'Publish ${str(c['class'])}?', body: 'The report cards are made and the families told now. A change after this needs a second person.', ok: 'Publish');
+    final yes = await askSure(context, title: 'Publish ${str(c['class'])}?', body: 'The report cards are made and the families told now. A change after this needs a second person.', ok: 'Publish', icon: 'b-school');
     if (!yes || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -620,7 +621,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   Future<void> _undoUpload(Map<String, dynamic> u) async {
     final assessment = str(u['file_name']).split(',').first.trim();
     final what = assessment.isEmpty ? 'these scores' : assessment;
-    final yes = await askSure(context, title: 'Undo $what?', body: 'The scores read aloud come out: $what goes back to what it was before for those students.', ok: 'Undo');
+    final yes = await askSure(context, title: 'Undo $what?', body: 'The scores read aloud come out: $what goes back to what it was before for those students.', ok: 'Undo scores', icon: 'undo');
     if (!yes || !mounted) return;
     await _undo(str(u['reading_id']), assessment.isEmpty ? 'It' : assessment);
   }

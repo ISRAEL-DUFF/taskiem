@@ -19,6 +19,7 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
@@ -553,13 +554,14 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
               onTap: _busy
                   ? null
                   : () async {
-                      final yes = await showTkConfirm(
+                      final yes = await askSure(
                         context,
                         title: asking ? 'Ask $supplier to cancel $ref?' : 'Cancel $ref?',
                         body: '$supplier is told.',
                         ok: asking ? 'Ask to cancel' : 'Cancel the order',
                         cancel: 'Keep it',
                         danger: true,
+                        icon: 'b-box',
                       );
                       if (yes) await _go('cancel', 'Done, and the supplier is told');
                     },
@@ -980,7 +982,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
           onPressed: _busy
               ? null
               : () async {
-                  final yes = await showTkConfirm(context, title: 'Cancel $ref to $supplier?', body: '$supplier is told.', ok: 'Cancel it', cancel: 'Keep it', danger: true);
+                  final yes = await askSure(context, title: 'Cancel $ref to $supplier?', body: '$supplier is told.', ok: 'Cancel the order', cancel: 'Keep it', danger: true, icon: 'b-box');
                   if (yes) _step(p, 'cancel', '$ref cancelled');
                 },
         ),
@@ -1541,7 +1543,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
       case 'invite':
         await _run(() => _auth.transport.send('POST', '/v1/stock/suppliers/${Uri.encodeComponent(_str(s['id']))}/invite', body: const {}), 'Link sent to $name');
       case 'retire':
-        final yes = await showTkConfirm(context, title: 'Retire $name?', body: 'Their orders stay, and you can add them again.', ok: 'Retire', cancel: 'Keep them', danger: true);
+        final yes = await askSure(context, title: 'Retire $name?', body: 'Their orders stay, and you can add them again.', ok: 'Retire', cancel: 'Keep them', danger: true, face: name);
         if (!yes) return;
         await _run(() => _auth.transport.send('POST', '/v1/stock/suppliers/${Uri.encodeComponent(_str(s['id']))}/retire', body: const {}), '$name retired');
     }

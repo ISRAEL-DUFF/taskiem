@@ -556,6 +556,7 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
         body: n == 1 ? 'It is declined or cancelled, refunded if paid, and the customer is told.' : 'Each is declined or cancelled, refunded where paid, and told.',
         ok: n == 1 ? 'Decline the order' : 'Decline all $n',
         danger: true,
+        icon: 'b-bag',
       );
       if (!sure || !mounted || _doing != null) return;
     }
@@ -1065,9 +1066,13 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
     setState(() {});
     final sure = await askSure(
       context,
-      title: 'Sent ${naira(_int(x['amount_kobo']))} back?',
+      title: 'Sent the money back?',
       body: 'For ${_str(x['name'])} on ${_str(x['reference'])}. It leaves this list.',
       ok: 'Yes, it’s sent',
+      face: _str(x['name']),
+      icon: 'b-refund',
+      sum: ('Sent back', naira(_int(x['amount_kobo']))),
+      cancel: 'Not yet',
     );
     if (!sure || !mounted) {
       _sending.remove(id);

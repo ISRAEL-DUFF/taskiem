@@ -665,7 +665,7 @@ class _SubjectSheetState extends State<_SubjectSheet> {
       onSecond: x == null
           ? () => Navigator.of(context).pop()
           : () async {
-              final yes = await askSure(context, title: 'Remove ${str(x['name'])}?', body: 'Only a subject no class has, with no scores, can be removed.', ok: 'Remove', danger: true);
+              final yes = await askSure(context, title: 'Remove ${str(x['name'])}?', body: 'Only a subject no class has, with no scores, can be removed.', ok: 'Remove subject', danger: true, icon: 'b-trash', cancel: 'Keep it');
               if (yes) await _run(() => t.send('DELETE', '$resultsApi/subjects/${Uri.encodeComponent(str(x['id']))}'), 'Subject removed');
             },
       children: [

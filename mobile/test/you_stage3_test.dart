@@ -544,7 +544,7 @@ void main() {
 
     await press(t, find.text('Work'));
     await press(t, find.text('Delete'));
-    await press(t, find.text('Delete').last);
+    await press(t, find.text('Delete address'));
     expect(api.sent('DELETE', '/v1/me/addresses/a2'), hasLength(1));
     expect(find.text('Work'), findsNothing);
     await drain(t);

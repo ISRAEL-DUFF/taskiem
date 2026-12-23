@@ -14,6 +14,7 @@ import 'package:flutter/material.dart' show showDatePicker;
 import '../kit/forms.dart' show TkStepper, TkSwitch, errorWords;
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../app/links.dart' show callPhone, textPhone;
 import '../kit/list.dart' show TkLoading;
@@ -121,7 +122,7 @@ class Notice {
 }
 
 /// StorefrontBookings.tsx CancelDialog: asks first, with Keep it.
-Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => showTkConfirm(
+Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => askSure(
   context,
   title: 'Cancel booking ${b['reference']}?',
   body:
@@ -130,6 +131,7 @@ Future<bool> askCancelBooking(BuildContext context, Map<String, dynamic> b) => s
   ok: 'Cancel the booking',
   cancel: 'Keep it',
   danger: true,
+  icon: 'b-calendar',
 );
 
 /// Cancels [b]; answers what to say.

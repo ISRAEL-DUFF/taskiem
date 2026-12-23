@@ -478,7 +478,7 @@ void main() {
     await press(t, find.text('Delete'));
     expect(find.text('Delete this request?'), findsOneWidget);
     expect(find.textContaining('is not told'), findsOneWidget);
-    await press(t, find.text('Delete').last);
+    await press(t, find.text('Delete request'));
     expect(api.sent('POST', '/v1/me/people/pc1/decline'), hasLength(1));
     await drain(t);
   });
@@ -626,7 +626,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Your QR code')), findsOneWidget);
     expect(api.sent('GET', '/v1/me/link/qr').single.url.queryParameters['format'], 'png');
     await press(t, find.text('Replace the link'));
-    await press(t, find.text('Replace'));
+    await press(t, find.text('Replace link'));
     expect(api.sent('POST', '/v1/me/link'), hasLength(1));
     expect(find.text('https://taskiem.app/p/code1'), findsOneWidget);
     await drain(t);
@@ -700,7 +700,7 @@ void main() {
     expect(find.text('Ada O.'), findsOneWidget);
     await press(t, find.text('Ada O.'));
     await press(t, find.text('Remove from contacts'));
-    await press(t, find.text('Remove'));
+    await press(t, find.text('Remove contact'));
     expect(api.sent('DELETE', '/v1/me/contacts/p1'), hasLength(1));
     await drain(t);
   });

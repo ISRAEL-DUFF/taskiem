@@ -20,7 +20,8 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show openOrSay, showTkConfirm, showTkToast;
+import '../kit/modal.dart' show openOrSay, showTkToast;
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
@@ -467,12 +468,14 @@ class _DeliveryPageState extends State<DeliveryPage> {
     if (o == null) return;
     final c = _map(_map(o['delivery'])['customer']);
     final who = _str(c['name']).isEmpty ? 'The customer' : _str(c['name']);
-    if (!await showTkConfirm(
+    if (!await askSure(
       context,
       title: 'Customer not home?',
       body: '$who is sent: “Your rider is at your door and could not reach you.” ${_str(o['buyer_name'])} is told. The delivery stays at the door.',
       ok: 'Tell them',
       cancel: 'Not now',
+      face: _str(c['name']),
+      icon: 'b-home',
     )) {
       return;
     }
@@ -483,13 +486,14 @@ class _DeliveryPageState extends State<DeliveryPage> {
     final o = _o;
     if (o == null) return;
     final offered = o['status'] == 'received';
-    if (!await showTkConfirm(
+    if (!await askSure(
       context,
       title: offered ? 'Pass on ${deliveryRef(o)}?' : 'Can’t deliver ${deliveryRef(o)}?',
       body: offered ? 'It goes to another rider.' : '${_str(o['buyer_name'])} is told, and takes it back.',
       ok: offered ? 'Can’t take it' : 'Can’t deliver',
       cancel: 'Keep it',
       danger: true,
+      icon: 'b-bike',
     )) {
       return;
     }

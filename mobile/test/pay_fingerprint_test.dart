@@ -483,7 +483,7 @@ void main() {
       if (mode == TkMode.dark) return;
       await t.tap(find.bySemanticsLabel('Remove Ada’s iPhone'));
       await settle(t);
-      await t.tap(find.text('Remove').last);
+      await t.tap(find.text('Remove phone'));
       await settle(t);
       expect(api.sent('DELETE', '/v1/me/fingerprint/k2'), hasLength(1));
       expect(find.text('Ada’s iPhone'), findsNothing);

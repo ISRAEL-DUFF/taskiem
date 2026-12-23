@@ -47,7 +47,7 @@ import 'composer.dart' show EditDraft, EditingStrip, Pickers;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
 import 'cards.dart' show chatCardColor, onChatCard;
@@ -934,11 +934,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final d = widget.data;
     final on = d.ordersLink.value?.on != true;
     if (!on &&
-        !await showTkConfirm(
+        !await askSure(
           context,
           title: 'Turn off $title’s orders link?',
           body: 'Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.',
-          ok: 'Turn off',
+          ok: 'Turn off link',
+          icon: 'link',
+          cancel: 'Keep it on',
         )) {
       return;
     }
@@ -1014,7 +1016,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   /// Deletes a customer's kept voice note's recording, asked first (when
   /// they ask for it, voice V7); the words stay.
   Future<void> _deleteRecording(String message) async {
-    if (!await showTkConfirm(context, title: 'Delete the recording?', body: 'No one can play it again. The words stay in the thread.', ok: 'Delete', danger: true) || !mounted) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: 'No one can play it again. The words stay in the thread.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it') || !mounted) return;
     try {
       await widget.data.chats.auth.transport.send('DELETE', '/v1/customer-chats/${Uri.encodeComponent(widget.data.id)}/messages/${Uri.encodeComponent(message)}/voice');
       if (mounted) showTkToast(context, 'Recording deleted');
@@ -1272,7 +1274,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                       () async {
                                         final on = !appBlocked;
                                         if (on &&
-                                            !await showTkConfirm(
+                                            !await askSure(
                                               context,
                                               title: both ? 'Block $title in the app?' : 'Block this customer?',
                                               body: both
@@ -1280,6 +1282,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                                   : 'They can no longer write to you, and you can’t write to them. Nothing is deleted.',
                                               ok: 'Block',
                                               danger: true,
+                                              face: title,
                                             )) {
                                           return;
                                         }

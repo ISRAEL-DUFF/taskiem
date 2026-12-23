@@ -15,6 +15,7 @@ import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../theme/theme.dart';
@@ -549,7 +550,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
                 onTap: busy
                     ? null
                     : () async {
-                        if (await showTkConfirm(context, title: 'Cancel $ref for $buyer?', ok: 'Cancel the order', cancel: 'Keep it', danger: true)) {
+                        if (await askSure(context, title: 'Cancel $ref for $buyer?', ok: 'Cancel the order', cancel: 'Keep it', danger: true, face: buyer, icon: 'b-bag')) {
                           await _step('cancel', '$ref cancelled');
                         }
                       },

@@ -664,7 +664,7 @@ void main() {
     expect(find.text('Mark sent'), findsOneWidget, reason: 'the failed one says so instead; both are tapped to mark them sent');
     await looks(t, 'money-to-send-back');
     await tap(t, find.bySemanticsLabel(RegExp('^Sent ₦2,000 back for P-ABC123')));
-    expect(find.text('Sent ₦2,000 back?'), findsOneWidget);
+    expect(find.text('Sent the money back?'), findsOneWidget);
     await tap(t, find.text('Yes, it’s sent'));
     expect(s.sent.last, 'POST /v1/storefront/part-refunds/r1/refunded ');
     expect(find.textContaining('P-ABC123'), findsNothing);
@@ -682,12 +682,12 @@ void main() {
     press();
     press();
     await settle(t);
-    expect(find.text('Sent ₦2,000 back?'), findsOneWidget);
-    await tap(t, find.text('Cancel'));
-    expect(find.text('Sent ₦2,000 back?'), findsNothing);
+    expect(find.text('Sent the money back?'), findsOneWidget);
+    await tap(t, find.text('Not yet'));
+    expect(find.text('Sent the money back?'), findsNothing);
     expect(s.sent, isEmpty);
     await tap(t, sent);
-    expect(find.text('Sent ₦2,000 back?'), findsOneWidget, reason: 'asked again after Cancel');
+    expect(find.text('Sent the money back?'), findsOneWidget, reason: 'asked again after Not yet');
   });
 
   testWidgets('a row with only the part still to come draws it from nought', (t) async {

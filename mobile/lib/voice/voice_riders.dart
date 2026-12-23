@@ -74,6 +74,8 @@ Future<VoiceCommand?> voiceSayWrong(BuildContext context, Auth auth, VoiceComman
         title: 'Wrong one?',
         body: '$biz is told that $what was wrong, and puts it right. Nothing is changed by itself: the customer was told already.',
         ok: 'Tell ${d == null || d.business.isEmpty ? 'them' : d.business}',
+        face: d?.business,
+        icon: 'b-truck',
       ) ||
       !context.mounted) {
     return null;

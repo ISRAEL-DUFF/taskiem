@@ -845,7 +845,8 @@ class TkCta extends StatelessWidget {
     final (bg, ink) = onTap == null
         ? (TkLook.of(context).soft, t.muted)
         : danger
-        ? (t.danger, t.tkOnPine)
+        // On the dark theme's light red, white words cannot be read.
+        ? (t.danger, dark ? const Color(0xFF2B0705) : t.tkOnPine)
         : (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF)));
     // `.tk-cta svg { color: var(--brand-dark) }`: lime on pine (pine on lime
     // in the dark theme).

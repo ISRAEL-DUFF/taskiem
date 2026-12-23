@@ -687,7 +687,7 @@ class _PayrollTeamPageState extends State<PayrollTeamPage> {
         await _after(await showTkSheet<String>(context, (_) => PayrollBankSheet(auth: _auth, member: m)));
       case 'end':
         final yes = await askSure(context,
-            title: 'End ${m.name}’s employment?', body: 'This takes effect today. Payrolla can’t set a last day.', ok: 'Yes, end it today', danger: true);
+            title: 'End ${m.name}’s employment?', body: 'This takes effect today. Payrolla can’t set a last day.', ok: 'Yes, end it today', danger: true, face: m.name);
         if (!yes || !mounted) return;
         try {
           final r = await _auth.api.endPayrollEmployee(employee: m.id, body: EndPayrollEmployeeRequest(key: payrollKey(), confirm: 'yes'));

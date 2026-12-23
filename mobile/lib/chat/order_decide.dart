@@ -7,11 +7,12 @@
 
 import 'package:flutter/widgets.dart';
 
-import '../kit/kit.dart';
+import '../kit/kit.dart' show TkAppLook;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show tkInitials;
 import '../kit/open.dart';
 import '../kit/sheet.dart';
+import '../kit/sure.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'words.dart' show naira;
@@ -50,7 +51,6 @@ class _DecideSheet extends StatelessWidget {
     final title = one != null ? '$verb this order?' : '$verb $n orders?';
     final total = naira(orders.fold(0, (s, o) => s + o.kobo));
     final lines = one == null ? const <({String count, String name})>[] : decideLines(one.items);
-    final line = Container(height: 1, color: look.line);
     final money = tkOpenAmount(color: t.text);
 
     Widget row(Widget a, Widget? b) => Padding(
@@ -60,24 +60,14 @@ class _DecideSheet extends StatelessWidget {
     final name = tkText(size: 16, lineHeight: 1.35, color: t.text);
     final more = (one != null ? lines.length : n) - _most;
 
-    return TkSheet(
+    return TkSureSheet(
       title: title,
-      head: false,
-      fit: true,
-      body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(24, 18, 24, 10 + MediaQuery.paddingOf(context).bottom),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(child: _Faces([for (final o in orders) o.who])),
-            const SizedBox(height: 16),
-            Semantics(
-              header: true,
-              child: Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 25, lineHeight: 1.2, color: t.text)),
-            ),
-            if (one != null) ...[
-              const SizedBox(height: 5),
-              Text.rich(
+      mark: _Faces([for (final o in orders) o.who]),
+      about: one == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text.rich(
                 TextSpan(
                   children: [
                     TextSpan(text: one.who),
@@ -90,55 +80,25 @@ class _DecideSheet extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: tkText(size: 15.5, lineHeight: 1.4, color: t.muted),
               ),
-            ],
-            const SizedBox(height: 22),
-            line,
-            const SizedBox(height: 9),
-            if (one != null)
-              for (final x in lines.take(_most))
-                MergeSemantics(
-                  child: row(
-                    Text(x.name, style: name),
-                    x.count.isEmpty ? null : Text('× ${x.count}', style: tkOpenAmount(color: t.muted)),
-                  ),
-                )
-            else
-              for (final o in orders.take(_most)) MergeSemantics(child: row(Text(o.who, style: name), Text(naira(o.kobo), style: money))),
-            if (more > 0) row(Text('and $more more', style: name.copyWith(color: t.muted)), null),
-            const SizedBox(height: 9),
-            line,
-            const SizedBox(height: 16),
+            ),
+      receipt: [
+        if (one != null)
+          for (final x in lines.take(_most))
             MergeSemantics(
-              child: Row(
-                children: [
-                  Text('Total', style: tkText(size: 16, lineHeight: 1.35, color: t.muted)),
-                  const SizedBox(width: 14),
-                  // Whole, always: too wide, it shrinks.
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(total, maxLines: 1, style: tkOpenAmount(color: t.text, size: 26, weight: 700))),
-                    ),
-                  ),
-                ],
+              child: row(
+                Text(x.name, style: name),
+                x.count.isEmpty ? null : Text('× ${x.count}', style: tkOpenAmount(color: t.muted)),
               ),
-            ),
-            const SizedBox(height: 24),
-            TkCta(
-              label: one != null ? '$verb order' : '$verb $n orders',
-              danger: decline,
-              onTap: () => Navigator.of(context).pop(true),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              decline ? (one != null ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.') : 'You can’t undo this.',
-              textAlign: TextAlign.center,
-              style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
-            ),
-            Center(child: TkTextButton(label: 'Not now', onTap: () => Navigator.of(context).pop(false))),
-          ],
-        ),
-      ),
+            )
+        else
+          for (final o in orders.take(_most)) MergeSemantics(child: row(Text(o.who, style: name), Text(naira(o.kobo), style: money))),
+        if (more > 0) row(Text('and $more more', style: name.copyWith(color: t.muted)), null),
+      ],
+      sum: ('Total', total),
+      ok: one != null ? '$verb order' : '$verb $n orders',
+      danger: decline,
+      note: decline ? (one != null ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.') : 'You can’t undo this.',
+      no: 'Not now',
     );
   }
 }

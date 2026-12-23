@@ -10,7 +10,7 @@ import '../app/auth.dart';
 import '../api/transport.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -195,7 +195,7 @@ class _PurchaseViewState extends State<PurchaseView> {
             onTap: _busy
                 ? null
                 : () async {
-                    final yes = await showTkConfirm(context, title: 'Cancel $_ref?', body: '$_supplier is told.', ok: 'Cancel the order', danger: true);
+                    final yes = await askSure(context, title: 'Cancel $_ref?', body: '$_supplier is told.', ok: 'Cancel the order', danger: true, icon: 'b-box', cancel: 'Keep it');
                     if (yes) await _act('cancel', 'Cancelled $_ref');
                   },
           ),

@@ -393,7 +393,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Remind them'));
       await t.pumpAndSettle();
       expect(find.text('Send INV-0011 to Vedhub again?'), findsOneWidget);
-      await t.tap(find.text('Cancel'));
+      await t.tap(find.text('Not now'));
       await t.pumpAndSettle();
       expect(asks.where((r) => r.method == 'POST'), isEmpty, reason: 'nothing sent without the yes');
       await t.tap(find.bySemanticsLabel('Remind them'));

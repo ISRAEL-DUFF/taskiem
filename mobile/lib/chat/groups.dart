@@ -18,10 +18,13 @@ import '../app/auth.dart';
 import '../app/config.dart' show taskiemUrl;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show TkFace;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
 import '../kit/sheet.dart';
+import '../kit/sure.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chat_pick.dart';
@@ -593,26 +596,43 @@ Timer soonOnce(Timer? was, VoidCallback f, [Duration d = const Duration(millisec
 
 // --- asking first, and a few actions, in the app's look ---
 
-/// Asks first, in a sheet of the app's own look; true when the person
-/// agrees.
-Future<bool> askSure(BuildContext context, {required String title, String? body, required String ok, String cancel = 'Cancel', bool danger = false}) async {
+/// Asks first ([TkSureSheet]); true when the person agrees. What it is
+/// about goes on top: [mark] (a person's photo), else [face]'s letters (a
+/// name), else [icon]. [sum] is the money in it ("They owe", "₦42,500"),
+/// on its own line, not in [body]. [ok] says what it does ("Delete
+/// recording"), [cancel] what is kept ("Keep it"), never "Cancel" beside
+/// "Cancel order".
+Future<bool> askSure(
+  BuildContext context, {
+  required String title,
+  String? body,
+  required String ok,
+  String cancel = 'Not now',
+  bool danger = false,
+  Widget? mark,
+  String? face,
+  String? icon,
+  (String, String)? sum,
+}) async {
   final yes = await showTkSheet<bool>(
     context,
-    (context) => TkAppLook(
-      child: TkSheet(
-        title: title,
-        bareFooter: true,
-        footer: Row(
-          children: [
-            Expanded(child: TkGhostButton(label: cancel, onTap: () => Navigator.of(context).pop(false))),
-            const SizedBox(width: 10),
-            Expanded(child: TkCta(label: ok, danger: danger, onTap: () => Navigator.of(context).pop(true))),
-          ],
-        ),
-        body: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-          children: [if (body != null) Text(body, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text))],
+    (_) => TkAppLook(
+      child: TkOpen(
+        child: Builder(
+          builder: (context) => TkSureSheet(
+            title: title,
+            mark: mark ?? ((face ?? '').isNotEmpty ? TkFace(tkInitials(face!), size: 68) : TkSureIcon(icon ?? (danger ? 'b-alert' : 'b-query'), danger: danger)),
+            about: (body ?? '').isEmpty
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+                    child: TkEvenText(body!, style: tkText(size: 15.5, lineHeight: 1.45, color: TkTheme.tokens(context).muted)),
+                  ),
+            sum: sum,
+            ok: ok,
+            danger: danger,
+            no: cancel,
+          ),
         ),
       ),
     ),

@@ -149,7 +149,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       case 'unadmin':
         _say(await d.setAdmin(m.personId, false), '${m.name} is no longer an admin');
       case 'remove':
-        final yes = await askSure(context, title: 'Remove ${m.name}?', body: 'They keep what they saw until now, but see nothing new and can’t write.', ok: 'Remove', danger: true);
+        final yes = await askSure(context, title: 'Remove ${m.name}?', body: 'They keep what they saw until now, but see nothing new and can’t write.', ok: 'Remove', danger: true, mark: PersonFace(name: m.name, transport: d.auth.transport, photo: m.person?.photo, size: 68));
         if (yes) _say(await d.remove(m.personId), '${m.name} removed');
       case 'block':
         await blockMemberFlow(context, d, m.personId, m.name);
@@ -159,7 +159,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   }
 
   Future<void> _invited(GroupPending p) async {
-    final yes = await askSure(context, title: 'Take back the invite to ${p.name}?', body: 'It goes from their Requests.', ok: 'Take it back', danger: true);
+    final yes = await askSure(context, title: 'Take back the invite to ${p.name}?', body: 'It goes from their Requests.', ok: 'Take it back', danger: true, face: p.name);
     if (yes) _say(await d.cancelInvite(p.personId), 'Invite taken back');
   }
 
@@ -434,12 +434,12 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
   }
 
   Future<void> _replace() async {
-    final yes = await askSure(context, title: 'Replace the link?', body: 'The old link and QR code stop working. People already in the group stay.', ok: 'Replace');
+    final yes = await askSure(context, title: 'Replace the link?', body: 'The old link and QR code stop working. People already in the group stay.', ok: 'Replace link', icon: 'link');
     if (yes) await _run(() => d.api.newGroupLink(id: d.id), 'A new link is on');
   }
 
   Future<void> _off() async {
-    final yes = await askSure(context, title: 'Turn the link off?', body: 'No one can join by it, or by its QR code. You can turn a new one on later.', ok: 'Turn off', danger: true);
+    final yes = await askSure(context, title: 'Turn the link off?', body: 'No one can join by it, or by its QR code. You can turn a new one on later.', ok: 'Turn link off', danger: true, icon: 'link', cancel: 'Keep it on');
     if (yes) {
       await _run(() async {
         await d.api.groupLinkOff(id: d.id);
@@ -558,8 +558,9 @@ Future<void> leaveGroupFlow(BuildContext context, GroupChatData d, {VoidCallback
     context,
     title: 'Leave ${d.name}?',
     body: 'What came before stays yours until you delete it. You see nothing new and can’t write. The others are told you left.',
-    ok: 'Leave',
+    ok: 'Leave group',
     danger: true,
+    mark: PersonFace(name: d.name, transport: d.auth.transport, photo: d.group?.photo, size: 68),
   );
   if (!yes || !context.mounted) return;
   final out = await d.leave();
@@ -578,8 +579,10 @@ Future<void> deleteGroupFlow(BuildContext context, GroupChatData d, {VoidCallbac
     body: left
         ? 'It goes for good, from every phone you use.'
         : 'Your copy of its messages up to now goes, from every phone you use. You stay in the group: a new message brings it back.',
-    ok: 'Delete',
+    ok: left ? 'Delete group' : 'Delete my copy',
     danger: true,
+    icon: 'b-trash',
+    cancel: 'Keep it',
   );
   if (!yes || !context.mounted) return;
   final ok = await d.deleteForMe();
@@ -596,6 +599,7 @@ Future<void> blockMemberFlow(BuildContext context, GroupChatData d, String perso
     body: 'You still see their messages in groups you share. They can’t message you one to one, add you to groups, or see your last seen and photo. They are not told. You can unblock them in Blocked people.',
     ok: 'Block',
     danger: true,
+    mark: PersonFace(name: name, transport: d.auth.transport, photo: d.member(person)?.person?.photo, size: 68),
   );
   if (!yes || !context.mounted) return;
   final ok = await d.block(person);

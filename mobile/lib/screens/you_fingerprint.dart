@@ -315,14 +315,14 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
       await _load();
       return;
     }
-    final yes = await askSure(context, title: 'Turn off paying by fingerprint?', body: 'This phone will pay with your passkey or PIN instead.', ok: 'Turn off', danger: true);
+    final yes = await askSure(context, title: 'Turn off paying by fingerprint?', body: 'This phone will pay with your passkey or PIN instead.', ok: 'Turn off', danger: true, icon: 'fingerprint', cancel: 'Keep it on');
     if (!yes || !mounted) return;
     await _run(() => turnOffFingerprintHere(widget.auth), 'Paying by fingerprint is off for this phone');
   }
 
   Future<void> _remove(FingerprintDevice d) async {
     if (d.id == _here) return _toggle(false);
-    final yes = await askSure(context, title: 'Remove ${d.name}?', body: 'It will no longer pay by fingerprint.', ok: 'Remove', danger: true);
+    final yes = await askSure(context, title: 'Remove ${d.name}?', body: 'It will no longer pay by fingerprint.', ok: 'Remove phone', danger: true, icon: 'b-device', cancel: 'Keep it');
     if (!yes || !mounted) return;
     await _run(() => widget.auth.api.removeMeFingerprint(id: d.id), '${d.name} removed');
   }

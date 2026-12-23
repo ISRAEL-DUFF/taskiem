@@ -470,7 +470,7 @@ class _PinScreenState extends State<PinScreen> {
 
   /// Removing it takes no proof: it only takes a way to approve and pay.
   Future<void> _remove() async {
-    final yes = await askSure(context, title: 'Remove your PIN?', body: 'It will no longer approve on WhatsApp or pay. Setting one again takes a code to your phone.', ok: 'Remove', danger: true);
+    final yes = await askSure(context, title: 'Remove your PIN?', body: 'It will no longer approve on WhatsApp or pay. Setting one again takes a code to your phone.', ok: 'Remove PIN', danger: true, icon: 'b-lock', cancel: 'Keep it');
     if (!yes || !mounted) return;
     setState(() => (_busy = true, _error = null));
     try {

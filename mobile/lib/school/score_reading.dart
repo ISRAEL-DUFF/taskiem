@@ -916,7 +916,7 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
   }
 
   Future<void> _discard() async {
-    final yes = await askSure(context, title: 'Discard the draft?', body: 'What was read for ${_r.assessment} goes, with its recording. Nothing was put in.', ok: 'Discard', danger: true);
+    final yes = await askSure(context, title: 'Discard the draft?', body: 'What was read for ${_r.assessment} goes, with its recording. Nothing was put in.', ok: 'Discard draft', danger: true, icon: 'b-trash', cancel: 'Keep it');
     if (!yes || !mounted) return;
     try {
       await widget.auth.transport.send('DELETE', _path);

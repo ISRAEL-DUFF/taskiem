@@ -481,7 +481,7 @@ void main() {
     await _go(t);
     expect(find.text('Discard the draft?'), findsOneWidget);
     expect(s.sent.where((x) => x.method == 'DELETE'), isEmpty);
-    await t.tap(find.text('Discard').last);
+    await t.tap(find.text('Discard draft'));
     await _go(t);
     expect(s.sent.where((x) => x.method == 'DELETE' && x.path.endsWith('/readings/r1')), hasLength(1));
     expect(find.text('Scores in'), findsOneWidget, reason: 'back on the subject');
@@ -526,7 +526,7 @@ void main() {
     await _go(t);
     expect(find.text('Undo CA2?'), findsOneWidget);
     expect(s.sent.where((x) => x.path.endsWith('/r1/undo')), isEmpty, reason: 'asked first');
-    await t.tap(find.text('Undo').last);
+    await t.tap(find.text('Undo scores'));
     await _go(t);
     expect(s.sent.where((x) => x.path.endsWith('/r1/undo')), hasLength(1));
     expect(find.bySemanticsLabel('Undo CA2, read aloud'), findsNothing, reason: 'undone: the row reads again');

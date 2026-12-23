@@ -316,7 +316,7 @@ void main() {
       expect(opened, ['g1']);
       await press(t, find.bySemanticsLabel('Decline the invite to Choir'));
       expect(find.text('Bola Ige is not told.'), findsOneWidget);
-      await press(t, find.text('Decline').last);
+      await press(t, find.text('Decline invite'));
       expect(api.sent('POST', '/v1/me/groups/invites/g2/decline'), hasLength(1));
       expect(find.text('Choir'), findsNothing);
       await drain(t);
@@ -607,10 +607,10 @@ void main() {
       expect(find.text('https://taskiem.app/g/code1'), findsOneWidget);
       expect(find.bySemanticsLabel('QR code for the group’s link'), findsOneWidget);
       await press(t, find.text('Replace the link'));
-      await press(t, find.text('Replace'));
+      await press(t, find.text('Replace link'));
       expect(find.text('https://taskiem.app/g/code2'), findsOneWidget);
       await press(t, find.text('Turn the link off'));
-      await press(t, find.text('Turn off'));
+      await press(t, find.text('Turn link off'));
       expect(api.sent('DELETE', '/v1/me/groups/g1/link'), hasLength(1));
       expect(find.text('The link is off'), findsWidgets);
       await drain(t);
@@ -639,7 +639,7 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupInfoScreen(data: d, onClosed: () => closed = true)));
       await settle(t);
       await press(t, find.text('Leave this group'));
-      await press(t, find.text('Leave'));
+      await press(t, find.text('Leave group'));
       expect(api.sent('POST', '/v1/me/groups/g1/leave'), hasLength(1));
       expect(closed, isTrue);
       await drain(t);

@@ -237,7 +237,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Remove this row'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Remove it'));
+    await t.tap(find.bySemanticsLabel('Remove row'));
     await settle(t);
     expect(sent.last.startsWith('QUERY'), isTrue, reason: 'the rows read again');
     expect(sent.where((x) => x.startsWith('DELETE')).single, 'DELETE /v1/tables/TB1/rows/1 ');

@@ -553,6 +553,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
       ok: 'Cancel this payroll',
       cancel: 'Keep it',
       danger: true,
+      icon: 'b-calendar',
     );
     if (!yes || !mounted) return;
     await _do(() => _auth.api.cancelPayrollRun(run: widget.run, body: CancelPayrollRunRequest(key: payrollKey())), 'Payroll cancelled');

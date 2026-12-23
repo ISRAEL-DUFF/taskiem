@@ -14,7 +14,7 @@ import 'package:taskiem/app/notify.dart';
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/approve.dart';
-import 'package:taskiem/kit/modal.dart' show showTkConfirm;
+import 'package:taskiem/chat/groups.dart' show askSure;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/app_sign_up.dart';
 import 'package:taskiem/screens/signed_in.dart';
@@ -178,12 +178,13 @@ void main() {
         TaskiemApp(
           mode: TkMode.light,
           home: Builder(
-            builder: (context) => TkAskOnce(onBuilt: () => showTkConfirm(
+            builder: (context) => TkAskOnce(onBuilt: () => askSure(
               context,
               title: 'Get a notification when a business or customer writes?',
               body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
               ok: 'Yes',
               cancel: 'Not now',
+              icon: 'b-bell',
             )),
           ),
         ),

@@ -82,6 +82,7 @@ class _LabelsPageState extends State<LabelsPage> {
       title: 'Merge ${l.name} into ${kept.name}?',
       body: 'All of ${l.name}’s spending, past and to come, shows under ${kept.name} in your reports. Nothing already recorded is changed.',
       ok: 'Merge',
+      icon: 'b-tag',
     );
     if (!yes || !mounted) return;
     try {

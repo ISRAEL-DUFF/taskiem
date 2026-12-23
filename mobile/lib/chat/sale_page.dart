@@ -57,7 +57,7 @@ class _SalePageState extends State<SalePage> {
   }
 
   Future<void> _deleteRecording(VoiceCommand v) async {
-    if (!await askSure(context, title: 'Delete the recording?', body: 'The sale and its words stay.', ok: 'Delete', danger: true)) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: 'The sale and its words stay.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it')) return;
     try {
       await widget.auth.transport.send('DELETE', '$voiceApi/${v.id}/recording');
       if (!mounted) return;

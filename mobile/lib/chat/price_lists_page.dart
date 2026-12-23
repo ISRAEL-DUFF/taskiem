@@ -15,6 +15,7 @@ import '../app/auth.dart';
 import '../kit/forms.dart' show nairaText;
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../kit/look.dart';
@@ -151,12 +152,14 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
           onTap: () async {
             final pick = await showTkModalChoices(context, title: l['name'] as String? ?? 'This list', choices: const [('delete', 'Delete')]);
             if (pick != 'delete' || !mounted) return;
-            final yes = await showTkConfirm(
+            final yes = await askSure(
               context,
               title: 'Delete ${l['name']}?',
               body: 'The businesses it is shared with no longer see it. Open orders keep their prices.',
-              ok: 'Delete',
+              ok: 'Delete list',
               danger: true,
+              icon: 'b-trash',
+              cancel: 'Keep it',
             );
             if (yes) await _run(() async => _t.send('DELETE', '/v1/price-lists/${l['id']}'), 'Deleted');
           },

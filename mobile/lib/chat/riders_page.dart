@@ -17,6 +17,7 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField;
 import '../theme/theme.dart';
@@ -438,13 +439,14 @@ class _RidersPageState extends State<RidersPage> with Polling {
       case 'link':
         await _run(() => _auth.transport.send('POST', '/v1/riders/${Uri.encodeComponent(_str(r['id']))}/invite', body: const {}), 'Link sent to $name');
       case 'retire':
-        final yes = await showTkConfirm(
+        final yes = await askSure(
           context,
           title: 'Retire $name?',
           body: 'They are offered no more deliveries, and keep the ones they made.',
           ok: 'Retire',
           cancel: 'Keep them',
           danger: true,
+          face: name,
         );
         if (!yes) return;
         await _run(() => _auth.transport.send('POST', '/v1/riders/${Uri.encodeComponent(_str(r['id']))}/retire', body: const {}), '$name retired');
@@ -731,12 +733,14 @@ class _RidersPayPageState extends State<RidersPayPage> {
                       onPressed: _busy || !ready || due == 0
                           ? null
                           : () async {
-                              final yes = await showTkConfirm(
+                              final yes = await askSure(
                                 context,
-                                title: 'Pay your riders ${naira(due)} now?',
+                                title: 'Pay your riders now?',
                                 body: 'You approve it first, in Taskiem’s conversation.',
                                 ok: 'Pay them',
                                 cancel: 'Not now',
+                                icon: 'b-bike',
+                                sum: ('In all', naira(due)),
                               );
                               if (!yes) return;
                               await _run(() => _auth.transport.send('POST', '/v1/riders/pay', body: const {}), 'Started: approve it in Taskiem’s conversation');
@@ -803,13 +807,16 @@ class _RidersPayPageState extends State<RidersPayPage> {
                   onTap: x['status'] != 'pending' || _busy
                       ? null
                       : () async {
-                          final yes = await showTkConfirm(
+                          final yes = await askSure(
                             context,
-                            title: 'Mark ${x['rider']}’s payout of ${naira(_int(x['amount_kobo']))} as not paid?',
+                            title: 'Mark ${x['rider']}’s payout as not paid?',
                             body: 'Only once your bank shows it did not go: their deliveries are then paid in the next payout, so marking a payment that went through pays them twice.',
                             ok: 'Mark not paid',
                             cancel: 'Keep it',
                             danger: true,
+                            face: _str(x['rider']),
+                            icon: 'b-bike',
+                            sum: ('Payout', naira(_int(x['amount_kobo']))),
                           );
                           if (!yes) return;
                           await _run(

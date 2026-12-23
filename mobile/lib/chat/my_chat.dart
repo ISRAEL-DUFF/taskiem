@@ -60,7 +60,7 @@ import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
 import 'shop.dart' show openShop;
 import 'my_chat_tools.dart';
 import 'people.dart' show PersonFace;
-import 'groups.dart' show groupListLine;
+import 'groups.dart' show askSure, groupListLine;
 import 'people_cards.dart' show shareWithPeople;
 import 'people_live.dart';
 import 'thread.dart';
@@ -1086,12 +1086,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   Future<void> _stopOffers() => _say(d.put(offers: false), 'No more offers from ${d.name}. Messages about your orders still come.');
 
   Future<void> _block() async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Block ${d.name}?',
       body: 'They can no longer write to you. Nothing is deleted: they keep their copy of this chat, for your orders and payments.',
       ok: 'Block',
       danger: true,
+      face: d.name,
     );
     if (yes) await _say(d.block(true), 'Blocked ${d.name}');
   }
@@ -1124,7 +1125,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// Deletes your voice note's recording, asked first (voice V7): the
   /// business's kept copy and yours; the words stay.
   Future<void> _deleteRecording(String message) async {
-    if (!await showTkConfirm(context, title: 'Delete the recording?', body: '${d.name} can no longer play it. The words stay in the chat.', ok: 'Delete', danger: true) || !mounted) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: '${d.name} can no longer play it. The words stay in the chat.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it') || !mounted) return;
     try {
       await d.auth.transport.send('DELETE', '${d.base}/messages/${Uri.encodeComponent(message)}/voice');
       if (mounted) showTkToast(context, 'Recording deleted');

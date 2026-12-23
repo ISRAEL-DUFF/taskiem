@@ -228,7 +228,7 @@ Future<void> openListBatch(BuildContext context, Auth auth, {bool follow = true}
 Future<void> _clear(BuildContext context, Auth auth) async {
   final list = PayList.of(auth);
   final n = list.count;
-  final yes = await askSure(context, title: 'Clear your list?', body: 'The $n to pay are taken off it. Nothing is paid.', ok: 'Clear the list', danger: true);
+  final yes = await askSure(context, title: 'Clear your list?', body: 'The $n to pay are taken off it. Nothing is paid.', ok: 'Clear the list', danger: true, icon: 'b-trash', cancel: 'Keep it');
   if (!yes || !context.mounted) return;
   try {
     list.took(await auth.api.clearPayCollection());

@@ -18,7 +18,8 @@ import '../app/auth.dart';
 import '../kit/forms.dart' show TkToolForm, errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkPill, TkRow, TkSearchBox;
-import '../kit/modal.dart' show showTkConfirm, showTkModal, showTkModalChoices, showTkToast;
+import '../kit/modal.dart' show showTkModal, showTkModalChoices, showTkToast;
+import 'groups.dart' show askSure;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
@@ -970,13 +971,14 @@ class _TablePageState extends State<TablePage> {
                 child: TkGhostButton(
                   label: 'Remove this row',
                   onTap: () async {
-                    if (!await showTkConfirm(
+                    if (!await askSure(
                       sheet,
                       title: 'Remove this row of $_title?',
                       body: 'It cannot be brought back.',
-                      ok: 'Remove it',
+                      ok: 'Remove row',
                       cancel: 'Keep it',
                       danger: true,
+                      icon: 'b-trash',
                     )) {
                       return;
                     }

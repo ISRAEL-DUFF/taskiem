@@ -422,6 +422,8 @@ class _PlacePageState extends State<PlacePage> {
       body: main == null ? null : 'Its open orders move to ${_str(main['name'])}.',
       ok: 'Close it',
       danger: true,
+      icon: 'b-store',
+      cancel: 'Keep it open',
     );
     if (!yes || !mounted) return;
     setState(() => _busy = true);

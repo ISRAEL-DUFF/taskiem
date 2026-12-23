@@ -75,7 +75,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('Block asks first; Cancel sends nothing', (t) async {
+  testWidgets('Block asks first; Not now sends nothing', (t) async {
     final asked = await list(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Asks to link: ')));
     await t.pumpAndSettle();
@@ -85,7 +85,7 @@ void main() {
     await t.tap(find.text("Block Kola's Bakery"));
     await t.pumpAndSettle();
     expect(find.text("Block Kola's Bakery?"), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Not now'));
     await t.pumpAndSettle();
     expect(asked, isEmpty);
     await t.tap(find.bySemanticsLabel("More for Kola's Bakery"));

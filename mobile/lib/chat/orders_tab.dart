@@ -1219,8 +1219,11 @@ class _OrdersTabState extends State<_Orders> with Polling {
     final sure = await askSure(
       context,
       title: 'Send the order to $name again?',
-      body: 'They get it as it is now: ${n == 1 ? '1 item' : '$n items'}, ${naira(d.totalKobo)} in all. Their yes confirms it.',
+      body: 'They get it as it is now, ${n == 1 ? '1 item' : '$n items'} in all. Their yes confirms it.',
       ok: 'Send again',
+      face: d.customerName,
+      icon: 'b-send',
+      sum: ('Total', naira(d.totalKobo)),
     );
     if (!sure || !mounted) return;
     try {

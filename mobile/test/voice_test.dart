@@ -724,7 +724,7 @@ void main() {
     expect(find.text('Recorded'), findsOneWidget, reason: 'the page shows what it came to');
     await t.tap(find.text('Delete the recording'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Delete'));
+    await t.tap(find.text('Delete recording'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(s.posts.last, '$id delete');
@@ -1662,7 +1662,7 @@ void main() {
     await t.tap(find.text('Sign out'));
     await t.pumpAndSettle();
     expect(find.text('3 recordings have not been sent. Sign out anyway?'), findsOneWidget);
-    await t.tap(find.text('Cancel'));
+    await t.tap(find.text('Stay signed in'));
     await t.pumpAndSettle();
     expect(a.state, AuthState.signedIn);
     expect(a.voiceKept, hasLength(3));
@@ -2035,7 +2035,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Back to voice'));
     await t.pumpAndSettle();
     expect(find.text('Leave without sending your answer?'), findsOneWidget);
-    await t.tap(find.text('Cancel'));
+    await t.tap(find.text('Stay'));
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Try again'));
     await t.pumpAndSettle();

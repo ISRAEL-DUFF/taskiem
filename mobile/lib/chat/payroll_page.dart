@@ -425,6 +425,7 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
       ok: 'Unlink',
       cancel: 'Keep it',
       danger: true,
+      face: s.name,
     );
     if (!yes || !mounted) return;
     await _put(s, null, 'Unlinked ${s.name}');

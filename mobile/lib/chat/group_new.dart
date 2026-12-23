@@ -348,7 +348,7 @@ class _GroupInvitesSectionState extends State<GroupInvitesSection> {
   }
 
   Future<void> _decline(GroupInvite i) async {
-    final yes = await askSure(context, title: 'Decline the invite to ${i.name}?', body: '${i.by} is not told.', ok: 'Decline', danger: true);
+    final yes = await askSure(context, title: 'Decline the invite to ${i.name}?', body: '${i.by} is not told.', ok: 'Decline invite', danger: true, mark: PersonFace(name: i.name, transport: widget.auth.transport, photo: i.photo, size: 68));
     if (!yes || !mounted) return;
     setState(() => _busy.add(i.groupId));
     try {

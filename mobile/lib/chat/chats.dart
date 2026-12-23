@@ -20,6 +20,7 @@ import '../kit/look.dart' show tkFaceTint;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/open.dart' show TkOpen;
 import '../kit/mobile.dart' show TkChips, TkCoveredBuilder, TkHeadButton, TkPanel, TkRoute;
 import '../kit/page.dart' show TkPageScreen;
@@ -1603,12 +1604,13 @@ extension on _Asked {
   Future<void> _more(BuildContext context, BusinessLink l) async {
     final pick = await showTkModalChoices(context, title: l.name, choices: [('block', 'Block ${l.name}')]);
     if (pick != 'block' || !context.mounted) return;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Block ${l.name}?',
       body: 'Their requests will not reach you, and they are not told.',
       ok: 'Block',
       danger: true,
+      face: l.name,
     );
     if (yes) onAnswer!(l, 'block', 'Blocked');
   }

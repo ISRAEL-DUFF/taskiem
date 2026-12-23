@@ -521,7 +521,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
     if (!mounted) return;
     if (pick == 'send') return _sendAgain(x, who);
     if (pick != 'cancel') return;
-    final yes = await showTkConfirm(context, title: 'Cancel the invitation to $who?', body: 'Join will no longer work.', ok: 'Cancel it', cancel: 'Keep it', danger: true);
+    final yes = await askSure(context, title: 'Cancel the invitation to $who?', body: 'Join will no longer work.', ok: 'Cancel invitation', cancel: 'Keep it', danger: true, face: who);
     if (!yes) return;
     await _run(() async {
       await _auth.transport.send('DELETE', '/v1/staff/invites/${Uri.encodeComponent(_str(x['id']))}');
@@ -791,6 +791,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
         body: '${[titleOf(x), x.hint].where((w) => w.isNotEmpty).join(': ')}. Pay on their page goes there. You confirm with your passkey.',
         ok: now == null ? 'Link it' : 'Change it',
         cancel: 'Not now',
+        face: name,
       );
       if (!yes || !mounted) return;
       await _putAccount(id);
@@ -813,6 +814,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
       ok: 'Unlink',
       cancel: 'Keep it',
       danger: true,
+      face: name,
     );
     if (!yes || !mounted) return;
     setState(() => _busy = true);
@@ -894,13 +896,14 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
   }
 
   Future<void> _remove(Map<String, dynamic> p, String name) async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Remove $name from the business?',
       body: 'They lose ${_strs(p['roles']).map(roleWords).join(', ')}; what they did stays.',
       ok: 'Remove',
       cancel: 'Keep them',
       danger: true,
+      face: name,
     );
     if (!yes || !mounted) return;
     try {
@@ -1420,7 +1423,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
       case 'pass':
         await _pass(task);
       case 'off':
-        final yes = await showTkConfirm(context, title: 'Call off “$what”?', body: '${taskWho(task)} hears it is called off.', ok: 'Call it off', cancel: 'Keep it', danger: true);
+        final yes = await askSure(context, title: 'Call off “$what”?', body: '${taskWho(task)} hears it is called off.', ok: 'Call it off', cancel: 'Keep it', danger: true, icon: 'b-hand');
         if (yes) await _run(() => _auth.transport.send('DELETE', _path(task)), 'Called off');
     }
   }
@@ -1585,7 +1588,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
                           onPressed: _busy
                               ? null
                               : () async {
-                                  final yes = await showTkConfirm(context, title: 'Stop “${r['what']}”?', body: 'Tasks it made stay.', ok: 'Stop it', cancel: 'Keep it', danger: true);
+                                  final yes = await askSure(context, title: 'Stop “${r['what']}”?', body: 'Tasks it made stay.', ok: 'Stop it', cancel: 'Keep it', danger: true, icon: 'b-clock');
                                   if (!yes) return;
                                   await _run(() => _auth.transport.send('DELETE', '/v1/staff/task-repeats/${Uri.encodeComponent(_str(r['id']))}'), 'Stopped');
                                 },

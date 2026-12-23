@@ -262,6 +262,8 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
       body: 'They are told, and you can give it to another rider.',
       ok: 'Take it back',
       danger: true,
+      face: _str(d['rider']),
+      icon: 'b-bike',
     )) {
       return;
     }

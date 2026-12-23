@@ -247,6 +247,7 @@ class _BankAccountSheetState extends State<BankAccountSheet> {
       ok: 'Take it off',
       cancel: 'Keep it',
       danger: true,
+      icon: 'b-bank',
     );
     if (!yes || !mounted) return;
     setState(() => (_busy = true, _error = null));

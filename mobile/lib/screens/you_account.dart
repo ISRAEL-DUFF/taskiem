@@ -25,6 +25,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../chat/groups.dart' show askSure;
 import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
 import 'sign_in.dart' show CodeBoxes;
 import 'test_code.dart';
@@ -119,7 +120,7 @@ class _MyPhotoCardState extends State<MyPhotoCard> {
   }
 
   Future<void> _remove() async {
-    final yes = await showTkConfirm(context, title: 'Remove your photo?', ok: 'Remove', danger: true);
+    final yes = await askSure(context, title: 'Remove your photo?', ok: 'Remove photo', danger: true, icon: 'b-image', cancel: 'Keep it');
     if (yes && mounted) await _run(widget.auth.api.deleteMyPhoto, 'Your photo is removed');
   }
 
@@ -556,12 +557,14 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   /// The deletion itself, with [proof]; a phone that must first prove it is
   /// the person's (a second proof) does that, then it goes on.
   Future<void> _delete(DeleteAccountRequest proof) async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Delete your account?',
       body: 'This cannot be undone.',
       ok: 'Delete my account',
       danger: true,
+      icon: 'b-trash',
+      cancel: 'Keep my account',
     );
     if (!yes || !mounted) return;
     await _run(() async {

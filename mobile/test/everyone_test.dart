@@ -284,7 +284,7 @@ void main() {
     expect(auth.transport.token, 'tok-b');
   });
 
-  testWidgets('VF6: switching with recordings waiting asks first; Cancel stays, Switch goes', (t) async {
+  testWidgets('VF6: switching with recordings waiting asks first; Not now stays, Switch goes', (t) async {
     phone(t);
     final server = FakeServer();
     server.answers['GET /v1/me'] = () => _json(personalMe(businesses: [_business]));
@@ -301,8 +301,8 @@ void main() {
     await press(t, 'Mama’s Kitchen');
     expect(find.text('1 recording has not been sent yet'), findsOneWidget);
     expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'nothing switched before the answer');
-    await press(t, 'Cancel');
-    expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'Cancel stays');
+    await press(t, 'Not now');
+    expect(server.calls.where((c) => c.path == '/v1/me/switch'), isEmpty, reason: 'Not now stays');
     await press(t, 'Mama’s Kitchen');
     await press(t, 'Switch');
     expect(auth.transport.token, 'tok-b');

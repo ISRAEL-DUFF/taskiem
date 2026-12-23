@@ -39,6 +39,7 @@ pushed from an open screen is not under its `TkOpen`.
 | Figures that belong together | Two across with a thin cross between them (`TkFigureCross`, which `TkStatTiles` becomes), the figures in Inter, bold, 26, under the green's 31 |
 | What a swipe does | Is also seen: an order to accept has Accept on it. Accepting cannot be undone, so on Orders it asks first, by the button, a swipe, the row's actions or a selection |
 | Asking about an order (Accept, Decline) | `askOrders` (`mobile/lib/chat/order_decide.dart`): the order as a small receipt on a sheet as tall as it is: the face, the question in Geologica, who and the mark, the items line by line, the total at 26, one button the sheet's width, a short line under it, Not now. Several orders: their faces together, each one's name and money. Never a title over a paragraph and two buttons: the founder turned that down as "very very ugly" (23 December 2026) |
+| Any other "Are you sure?" | `askSure`, the same sheet (`TkSureSheet`) on every page, calm ones too (the founder, 23 December 2026: "build it for all 68"): a person's face, or the icon of what it is about on a pale round (red where it removes or ends something, else green); the question; what will happen in grey, in even lines; an amount on a line of its own at 26; one button the sheet's width that says what it does; Not now or Keep it under it, never "Cancel". On the dark theme a red button's words are dark, not white |
 | A shop's item with no photo | Food Nigerians know is drawn (`mobile/lib/kit/shop_art.dart`), by the item's own name; meat only where the name says it, swallow only with a soup sold with it. Anything else keeps its letter. A photo always takes the drawing's place |
 | The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone lime in the middle, in the light too |
 
@@ -308,6 +309,9 @@ and `onAction`, so no screen changed):
   bar's page is in front (the bar tells it where it is: `TkNoticeFloor`
   in `HomeTabs`), else 76 above the phone's own bar, and over the keyboard
   when one is up.
+- **While a sheet asks first** (`TkSureSheet`), the notice sits at the top
+  of the screen (`TkNoticeAside`), never over the sheet's button; swiped
+  away upward there. Answered, the next one is in its usual place.
 - **Its words** 14.5, white (`toastText`), 500, two lines at most (four
   with large text), wrapping before they are ever cut.
 - **An action** (Undo, View): bold words in lime (`toastAction`) at its

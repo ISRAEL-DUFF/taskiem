@@ -967,6 +967,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       body: 'They can no longer message you or see your last seen and photo. They are not told. You can unblock them at any time.',
       ok: 'Block',
       danger: true,
+      mark: PersonFace(name: name, transport: d.auth.transport, photo: d.chat?.person?.photo, size: 68),
     );
     if (!yes) return;
     final out = await d.block();
@@ -980,8 +981,10 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       context,
       title: 'Delete this chat?',
       body: 'It goes from your chats, on every phone you use. ${d.name} keeps their copy.',
-      ok: 'Delete',
+      ok: 'Delete chat',
       danger: true,
+      icon: 'b-trash',
+      cancel: 'Keep it',
     );
     if (!yes) return;
     final ok = await d.deleteChat();
@@ -999,8 +1002,10 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       context,
       title: 'Delete this request?',
       body: '${d.name} is not told. If they write again, it comes as a new request.',
-      ok: 'Delete',
+      ok: 'Delete request',
       danger: true,
+      icon: 'b-trash',
+      cancel: 'Keep it',
     );
     if (!yes) return;
     final ok = await d.decline();

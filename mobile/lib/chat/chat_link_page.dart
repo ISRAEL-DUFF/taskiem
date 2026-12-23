@@ -27,6 +27,7 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkButtonRow, TkEyebrow, TkTopCard;
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../screens/settings_more.dart' show SettingsCard, SettingsPage;
 import '../theme/look.dart';
@@ -128,11 +129,12 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
   }
 
   Future<void> _newLink() async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Make a new link?',
       body: 'Your old link will say “This link no longer works” for 30 days. Your shop page gets the new one. Chats already open go on.',
       ok: 'Make a new link',
+      icon: 'link',
     );
     if (!yes) return;
     await _run(() async {

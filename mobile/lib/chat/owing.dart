@@ -701,7 +701,7 @@ void _keepClosed(Auth auth, String id, bool closed) {
 /// Remind all, asked first: each customer who owes gets what they owe and
 /// a way to pay (the card's and the page's button).
 Future<void> remindAllDebtors(BuildContext context, Auth auth, int n, {ValueChanged<bool>? busy}) async {
-  final sure = await askSure(context, title: 'Send to $n customers?', body: 'Each gets what they owe and a way to pay.', ok: 'Send');
+  final sure = await askSure(context, title: 'Send to $n customers?', body: 'Each gets what they owe and a way to pay.', ok: 'Send reminders', icon: 'b-send');
   if (!sure || !context.mounted) return;
   busy?.call(true);
   try {
@@ -1209,7 +1209,7 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
 
   Future<void> _remind() async {
     final d = widget.debtor;
-    final sure = await askSure(context, title: 'Send ${d.name} a reminder?', body: 'They get what they owe, ${naira(d.owedKobo)}, and a way to pay.', ok: 'Send');
+    final sure = await askSure(context, title: 'Send ${d.name} a reminder?', body: 'They get what they owe and a way to pay.', ok: 'Send reminder', face: d.name, sum: ('They owe', naira(d.owedKobo)));
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -1390,7 +1390,7 @@ class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
 
   Future<void> _undo() async {
     final c = widget.card;
-    final sure = await askSure(context, title: 'Undo this payment?', body: '${c.name} will owe what it paid again.', ok: 'Undo', danger: true);
+    final sure = await askSure(context, title: 'Undo this payment?', body: '${c.name} will owe what it paid again.', ok: 'Undo payment', danger: true, face: c.name, icon: 'undo', sum: ('Payment', naira(c.amountKobo)), cancel: 'Keep it');
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {

@@ -946,11 +946,11 @@ void main() {
     await tap(t, find.text('Mama Tunde'));
     expect(opened, ['C1']);
     expect(shop.changes, isEmpty);
-    // Send again asks first, saying what goes; Cancel sends nothing.
-    await tap(t, find.text('Send again'));
+    // Send again asks first, saying what goes; Not now sends nothing.
+await tap(t, find.text('Send again'));
     expect(find.text('Send the order to Mama Tunde again?'), findsOneWidget);
-    expect(find.text('They get it as it is now: 1 item, ₦8,400 in all. Their yes confirms it.'), findsOneWidget);
-    await tap(t, find.text('Cancel'));
+    expect(find.text('They get it as it is now, 1 item in all. Their yes confirms it.'), findsOneWidget);
+    await tap(t, find.text('Not now'));
     expect(shop.changes, isEmpty);
     shop.asked = [
       {...shop.draft(), 'customer_name': 'Mama Tunde', 'asked_at': '2026-11-12T12:00:00Z', 'to_confirm': true},

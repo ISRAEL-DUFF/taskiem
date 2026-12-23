@@ -122,7 +122,7 @@ void main() {
     expect(r.sent, isEmpty);
     await t.tap(find.bySemanticsLabel('Decline'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Decline').last);
+    await t.tap(find.bySemanticsLabel('Decline order'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/decline {}');
     expect(r.lines.single, 'You declined order AD-7Q4K2P');

@@ -11,7 +11,7 @@ import '../app/auth.dart';
 import '../kit/forms.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../kit/mobile.dart' show TkFormGroup;
 import '../theme/theme.dart';
@@ -130,7 +130,7 @@ class _ServiceFormState extends State<ServiceForm> {
 
     Future<void> remove() async {
       if (s == null) return;
-      final yes = await showTkConfirm(context, title: 'Remove ${s['name']}?', body: 'Customers can no longer book it.', ok: 'Remove', danger: true);
+      final yes = await askSure(context, title: 'Remove ${s['name']}?', body: 'Customers can no longer book it.', ok: 'Remove service', danger: true, icon: 'b-trash', cancel: 'Keep it');
       if (!yes) return;
       try {
         await _t.send('DELETE', '/v1/tables/$table/rows/${Uri.encodeComponent(s['id'] as String)}');

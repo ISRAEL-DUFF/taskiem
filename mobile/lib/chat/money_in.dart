@@ -922,6 +922,8 @@ Future<bool> undoExplanation(BuildContext context, Auth auth, String id, {MoneyE
       title: 'Undo sale ${sale.reference}?',
       body: 'The money goes back to To match, and what was sold (${sale.items}) comes back into your stock.',
       ok: 'Undo the sale',
+      icon: 'undo',
+      cancel: 'Keep it',
     );
     if (!yes || !context.mounted) return false;
   }
@@ -947,6 +949,7 @@ Future<bool> offerStopRule(BuildContext context, Auth auth, MoneyExplanation x) 
     ok: 'Stop the rule',
     cancel: 'Keep it',
     danger: true,
+    icon: 'b-money-in',
   );
   if (!yes || !context.mounted) return false;
   return stopInRule(context, auth, rule);

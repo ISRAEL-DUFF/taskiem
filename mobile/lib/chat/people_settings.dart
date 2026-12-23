@@ -16,7 +16,7 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../screens/settings_more.dart' show SettingsCard, SettingsNote, SettingsPage;
 import 'my_chat.dart' show sayFailure;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'people.dart';
 import 'people_standing.dart' show openTransparency;
 import 'words.dart';
@@ -274,11 +274,12 @@ class _BlockedPeopleScreenState extends State<BlockedPeopleScreen> {
   }
 
   Future<void> _unblock(ListPeopleBlockedResponsePeopleItem p) async {
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Unblock ${p.name}?',
       body: 'They can message you again. Nothing they sent while blocked comes.',
       ok: 'Unblock',
+      face: p.name,
     );
     if (!yes) return;
     try {

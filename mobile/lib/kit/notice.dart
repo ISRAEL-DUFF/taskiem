@@ -92,6 +92,53 @@ class _TkNoticeFloorState extends State<TkNoticeFloor> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Around a sheet that asks first ([TkSureSheet]): while it is open a
+/// notice shows at the top of the screen, not over the sheet's button.
+class TkNoticeAside extends StatefulWidget {
+  const TkNoticeAside({super.key, required this.child});
+  final Widget child;
+
+  /// How many are open.
+  static final open = ValueNotifier<int>(0);
+
+  @override
+  State<TkNoticeAside> createState() => _TkNoticeAsideState();
+}
+
+class _TkNoticeAsideState extends State<TkNoticeAside> {
+  bool _counted = false, _over = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // After the frame: a notice showing is drawn again by it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _over) return;
+      _counted = true;
+      TkNoticeAside.open.value++;
+      // Answered: at once, so what is said next is in its own place.
+      unawaited(ModalRoute.of(context)?.popped.then((_) => _done()));
+    });
+  }
+
+  void _done() {
+    _over = true;
+    if (!_counted) return;
+    _counted = false;
+    TkNoticeAside.open.value--;
+  }
+
+  @override
+  void dispose() {
+    _over = true;
+    if (_counted) WidgetsBinding.instance.addPostFrameCallback((_) => _done());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// One thing shown in the root overlay, taken away once.
 class _Shown {
   _Shown(this.entry);
@@ -162,11 +209,22 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
   Offset _away = Offset.zero;
   bool _leaving = false;
 
+  /// At the top of the screen, a sheet asking below ([TkNoticeAside]).
+  bool _top = TkNoticeAside.open.value > 0;
+
+  void _moved() {
+    final top = TkNoticeAside.open.value > 0;
+    if (top == _top || _leaving) return;
+    setState(() => (_top = top, _drag = Offset.zero));
+    if (!_still) unawaited(_show.forward(from: 0));
+  }
+
   bool get _still => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   @override
   void initState() {
     super.initState();
+    TkNoticeAside.open.addListener(_moved);
     // Gone in the frame its fading ends.
     _show.addStatusListener((s) {
       if (s == AnimationStatus.dismissed && _leaving) widget.onGone();
@@ -188,6 +246,7 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
 
   @override
   void dispose() {
+    TkNoticeAside.open.removeListener(_moved);
     _stay?.cancel();
     _in.dispose();
     _show.dispose();
@@ -210,17 +269,20 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
 
   void _dragged(DragUpdateDetails d) {
     if (_leaving) return;
-    // Down and sideways follow the finger; up only a little.
-    setState(() => _drag = Offset(_drag.dx + d.delta.dx, math.max(-6.0, _drag.dy + d.delta.dy)));
+    // Down (up, at the top) and sideways follow the finger; the other way
+    // only a little.
+    final dy = _drag.dy + d.delta.dy;
+    setState(() => _drag = Offset(_drag.dx + d.delta.dx, _top ? math.min(6.0, dy) : math.max(-6.0, dy)));
   }
 
   void _let(DragEndDetails d) {
     if (_leaving) return;
     final v = d.velocity.pixelsPerSecond;
     final side = _drag.dx.abs() > 56 || v.dx.abs() > 500;
-    final down = _drag.dy > 24 || v.dy > 400;
+    final way = _top ? -1.0 : 1.0;
+    final down = _drag.dy * way > 24 || v.dy * way > 400;
     if (side || down) {
-      setState(() => _away = side ? Offset(_drag.dx.sign == 0 ? v.dx.sign : _drag.dx.sign, 0) : const Offset(0, 1));
+      setState(() => _away = side ? Offset(_drag.dx.sign == 0 ? v.dx.sign : _drag.dx.sign, 0) : Offset(0, way));
       _leave();
     } else {
       setState(() => _drag = Offset.zero);
@@ -320,15 +382,16 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
     return Positioned(
       left: 16,
       right: 16,
-      bottom: bottom,
+      top: _top ? mq.padding.top + 12 : null,
+      bottom: _top ? null : bottom,
       child: Align(
-        alignment: Alignment.bottomCenter,
+        alignment: _top ? Alignment.topCenter : Alignment.bottomCenter,
         heightFactor: 1,
         child: AnimatedBuilder(
           animation: _in,
           builder: (context, child) {
             final v = _in.value;
-            final rise = _away == Offset.zero ? Offset(0, 12 * (1 - v)) : _away * (48 * (1 - v));
+            final rise = _away == Offset.zero ? Offset(0, (_top ? -12 : 12) * (1 - v)) : _away * (48 * (1 - v));
             return Opacity(
               alwaysIncludeSemantics: true,
               opacity: v.clamp(0.0, 1.0),

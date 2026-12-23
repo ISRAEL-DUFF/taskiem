@@ -43,7 +43,7 @@ Future<void> voiceNewsAction(BuildContext context, VoiceQueue queue, VoiceNews n
   }
   if (n.action == 'Undo') {
     final kind = c.j['made_kind'] as String?;
-    if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true) || !context.mounted) return;
+    if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true, icon: 'undo', cancel: 'Keep it') || !context.mounted) return;
     try {
       final res = await queue.auth.transport.send('POST', '$voiceApi/${c.id}/undo', body: const {});
       if (!context.mounted) return;

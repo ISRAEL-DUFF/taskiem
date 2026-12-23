@@ -202,7 +202,7 @@ void main() {
     await chooseHeld(t, 'Delete the recording');
     await t.pumpAndSettle();
     expect(find.text('Delete the recording?'), findsOneWidget);
-    await press(t, find.text('Delete').last);
+    await press(t, find.text('Delete recording'));
     expect(api.sent('DELETE', '/v1/customer-chats/$_ngozi/messages/m1/voice'), hasLength(1));
     await t.pump(const Duration(seconds: 5));
   });
@@ -369,7 +369,7 @@ void main() {
       await chooseHeld(t, 'Delete the recording');
       await t.pumpAndSettle();
       expect(find.text('Delete the recording?'), findsOneWidget);
-      await press(t, find.text('Delete').last);
+      await press(t, find.text('Delete recording'));
       expect(api.sent('DELETE', '/v1/me/chats/c1/messages/m3/voice'), hasLength(1));
       await t.pump(const Duration(seconds: 5));
     });
