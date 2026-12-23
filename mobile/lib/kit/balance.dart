@@ -87,25 +87,8 @@ class TkBalanceCard extends StatelessWidget {
 
   static const _white = Color(0xFFFFFFFF);
 
-  /// The card's figures (the founder's choice, 23 December 2026): Inter,
-  /// bold, the ₦ and the kobo as the rest; the balance 31 in the open look.
+  /// The card's figures; the open look's balance is [tkGreenMoney].
   static final _balanceStyle = tkDisplay(size: 30, weight: 700, lineHeight: 1.15, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-  static final _openBalanceStyle = _balanceStyle.copyWith(fontSize: 31);
-
-  /// The account number in the open look: its last group quieter, as the
-  /// kobo of Today's money; still easy to read, and read out whole.
-  static TextSpan _number(String n) {
-    final words = tkSpacedNumber(n);
-    final at = words.lastIndexOf(' ');
-    return TextSpan(
-      style: _numberStyle,
-      children: [
-        TextSpan(text: at < 0 ? words : words.substring(0, at)),
-        if (at >= 0) TextSpan(text: words.substring(at), style: TextStyle(color: _white.withValues(alpha: 0.62))),
-      ],
-    );
-  }
-
   static final _numberStyle = tkText(size: 19, weight: 700, letterSpacing: 0.6, color: _white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
   /// Colours as they are; seen by how much red they hold (the mark's
@@ -178,7 +161,7 @@ class TkBalanceCard extends StatelessWidget {
                 Semantics(
                   label: 'Account number ${a.number.split('').join(' ')}',
                   excludeSemantics: true,
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text.rich(_number(a.number))),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tkSpacedNumber(a.number), style: _numberStyle.copyWith(color: _white.withValues(alpha: 0.62)))),
                 ),
               ],
             );
@@ -227,7 +210,7 @@ class TkBalanceCard extends StatelessWidget {
               Semantics(
                 label: hidden ? '$caption hidden' : '$caption $amount',
                 excludeSemantics: true,
-                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(hidden ? tkHiddenAmount : amount, maxLines: 1, style: _openBalanceStyle)),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(hidden ? tkHiddenAmount : amount, maxLines: 1, style: tkGreenMoney)),
               ),
               if (this.line != null && this.line!.isNotEmpty) ...[const SizedBox(height: 6), Text(this.line!, style: tkText(size: 14, lineHeight: 1.35, color: soft))],
               if (holds != null) ...[const SizedBox(height: 24), line, const SizedBox(height: 14), holds],

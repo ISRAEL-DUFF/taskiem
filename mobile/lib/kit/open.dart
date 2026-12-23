@@ -129,31 +129,11 @@ class _RenderPine extends RenderProxyBox {
   }
 }
 
-/// What a page is about, in money, on the green: the ₦ small and lime at
-/// its shoulder, the kobo quiet. Whole, always: too wide, it shrinks.
-abstract final class TkHeroMoney {
-  /// The figure's parts, for one that counts up.
-  static TextSpan span(String words, double size) {
-    final style = tkOpenType(words, size: size, lineHeight: 1.1, color: TkPine.white);
-    final m = RegExp(r'^([−-]?)₦([\d,]+)(\.\d\d)?$').firstMatch(words);
-    if (m == null) return TextSpan(text: words, style: style);
-    return TextSpan(
-      style: style,
-      children: [
-        if (m[1]!.isNotEmpty) TextSpan(text: m[1]),
-        WidgetSpan(
-          alignment: PlaceholderAlignment.top,
-          child: Padding(
-            padding: EdgeInsets.only(top: size * 0.2, right: size * 0.02),
-            child: Text('₦', style: tkOpenType('₦', size: size * 0.58, lineHeight: 1, letterSpacing: 0, color: tkLookOpenPine.accent)),
-          ),
-        ),
-        TextSpan(text: m[2]),
-        if (m[3] != null) TextSpan(text: m[3], style: TextStyle(color: TkPine.white.withValues(alpha: 0.62))),
-      ],
-    );
-  }
-}
+/// What a page is about, in money, on the green (Today's money in, the
+/// Wallet's balance): Inter, bold, the ₦ and the kobo as the rest (the
+/// founder's choice, 23 December 2026). Whole, always: put it in a
+/// `FittedBox`, so it shrinks before it is ever cut.
+final TextStyle tkGreenMoney = tkDisplay(size: 31, weight: 700, lineHeight: 1.15, color: TkPine.white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
 /// A page's scrolling part in the open look: its green ([hero], when it
 /// has one) and then what it holds on the page.

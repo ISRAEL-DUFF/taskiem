@@ -312,7 +312,7 @@ void main() {
     expect(find.text('A usual Thursday, last 4 weeks'), findsOneWidget);
     expect(find.textContaining('Good afternoon'), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is TkCountUp && w.kobo == 4500000), findsOneWidget, reason: 'money in today');
-    expect(find.text('₦45,000'), findsOneWidget, reason: 'its best hour: all of it came in one');
+    expect(find.text('₦45,000'), findsNWidgets(2), reason: 'and its best hour: all of it came in one');
     expect(find.text('Best hour, 9 am'), findsOneWidget);
     expect(find.text('3 payments today'), findsOneWidget, reason: 'on the best hour\'s row');
     expect(find.bySemanticsLabel(RegExp('^Orders today: 1, 1 waiting for you')), findsOneWidget);

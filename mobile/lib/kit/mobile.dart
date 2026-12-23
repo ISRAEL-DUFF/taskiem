@@ -268,11 +268,7 @@ class TkEnter extends StatelessWidget {
 /// An amount in naira counting up to [kobo] (from where it was, when it
 /// changes). A screen reader hears the amount itself.
 class TkCountUp extends StatefulWidget {
-  const TkCountUp(this.kobo, {super.key, required this.style, this.format = naira, this.textAlign, this.span});
-
-  /// The figure's own parts (the open look's money on the green), in place
-  /// of plain words in [style].
-  final InlineSpan Function(String words)? span;
+  const TkCountUp(this.kobo, {super.key, required this.style, this.format = naira, this.textAlign});
   final int kobo;
   final TextStyle style;
   final String Function(int) format;
@@ -327,7 +323,6 @@ class _TkCountUpState extends State<TkCountUp> with SingleTickerProviderStateMix
       builder: (context, _) {
         // Whole naira while counting; the amount itself at the end.
         final v = _a.isCompleted ? widget.kobo : (_at(widget.kobo) ~/ 100) * 100;
-        if (widget.span case final span?) return Text.rich(span(widget.format(v)), maxLines: 1, softWrap: false);
         return Text(widget.format(v), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: widget.textAlign, style: widget.style);
       },
     ),
