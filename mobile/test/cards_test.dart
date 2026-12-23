@@ -105,7 +105,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Decline ORD-7'));
     await t.pumpAndSettle();
     expect(find.text('Decline ORD-7?'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Not now'));
     await t.pumpAndSettle();
     expect(posts, isEmpty);
     await t.tap(find.bySemanticsLabel('Decline ORD-7'));
