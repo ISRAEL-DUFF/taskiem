@@ -228,7 +228,14 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// own WhatsApp number's account, where it is approved with our words and the owner lets follow-ups go there
 		// (one word or none; the founder's direction of 25 November 2026), and the storefront's address of a
 		// follow-up's link not past its time, for the template's button on the form host.
-		"taskiem_public_form_followup_whatsapp(uuid,text)": true, "taskiem_public_form_back_where(bytea)": true}
+		"taskiem_public_form_followup_whatsapp(uuid,text)": true, "taskiem_public_form_back_where(bytea)": true,
+		// E-commerce (E6): a discount code of a published storefront's business as an order may use it now: what it
+		// takes off and of which products, or nothing when it is unknown, off, past its day or used up. Asked only
+		// when a form is sent, behind the form's rate limit.
+		"taskiem_public_discount(uuid,text)": true,
+		// E-commerce phase 4 (§10.5): adds a count of visits to an enabled order form of a published storefront's
+		// active business, by source word and a day about today; writes totals only, reads nothing back.
+		"taskiem_public_form_visits(uuid,uuid,text,date,integer)": true}
 	for _, f := range definers {
 		if !allowed[f] {
 			t.Errorf("taskiem_public may execute the privileged function %s", f)

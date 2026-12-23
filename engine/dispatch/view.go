@@ -84,7 +84,7 @@ func (d *Dispatch) ViewTx(ctx context.Context, tx pgx.Tx, tenant, delivery uuid.
 		v.Address, v.CustomerPhone = ord.Customer.Address, ord.Customer.Phone
 	}
 	if ord.Payment == "on_delivery" && ord.PaidAt == nil {
-		v.DueKobo = ord.Payable()
+		v.DueKobo = ord.DoorKobo()
 		if a, ok, err := storefront.OpenDoorAccount(ctx, tx, tenant, ord.ID, d.now()); err != nil {
 			return View{}, err
 		} else if ok {

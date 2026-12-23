@@ -6,7 +6,7 @@ What a business's money came to: every morning in chat, every month by email, an
 
 ## The daily summary in chat
 
-Every morning from 08:00 Lagos, everyone who [gets it](#who-gets-them) and has linked WhatsApp or Telegram gets yesterday's money, on WhatsApp if they linked both:
+Every morning from 08:00 Lagos (07:00 for a business with [E-commerce](ecommerce.md) on, which has its morning briefing at the top), everyone who [gets it](#who-gets-them) and has linked WhatsApp or Telegram gets yesterday's money, on WhatsApp if they linked both:
 
 > [Ada Foods] Yesterday: ₦300,000 in (₦20,000 pending) — Paystack ₦250,000, Moniepoint POS ₦50,000; ₦12,000 out; 1 invoice paid (₦250,000); 1 leak opened (₦7,777).
 >
@@ -19,7 +19,8 @@ Every morning from 08:00 Lagos, everyone who [gets it](#who-gets-them) and has l
 - **Sales.** A business [keeping stock](stock.md#sales) gets a line for the sales it recorded that day: "Sales you recorded: ₦310,000 from 3 sales (Cash ₦30,000 · Transfer ₦280,000)." Its evening total of the day's sales is sent after closing, through the same outbox (kind `sales_evening`).
 - **Stock lost.** What counts and adjustments took off that day, at cost, and the item lost most.
 - **Low stock.** A business keeping stock gets the items at or below their reorder level, each with how many to order (at most five named).
-- **Nothing to say, nothing sent.** A day with no movement, no invoice paid and no leak opened sends no message.
+- **The morning briefing.** A business with E-commerce on gets the order desk's lines first (yesterday's orders, adverts, the desk and the riders; on Mondays last week's, each with its change), and its desk managers and sales people get it too, each the lines theirs to see; someone who does not get the money summary gets the briefing alone, with the desk's link. See [ecommerce §10.3](spec/ecommerce.md#103-the-morning-briefing-and-the-weekly-report).
+- **Nothing to say, nothing sent.** A day with no movement, no invoice paid and no leak opened sends no message; for a business with E-commerce on it sends only the briefing, to those who have lines in it.
 - **Once.** Each business's summary for a day is taken once (`money_digests`, migration 00205) in the transaction that queues it, so a restart or a second scheduler never sends it twice. Who gets it is decided then: someone who turns the daily summary on later that day gets the next day's, not that day's. It goes through the chat [outbox](whatsapp.md#delivery-and-retries) (kind `money_daily`, naming the summary and the person) and is worded when sent, in the person's language, from the log as it then stands.
 - **WhatsApp's 24-hour window.** Inside it the summary is a text message; outside it, it goes as the `taskiem_daily_summary` [template](whatsapp.md#templates), "[Ada Foods] Yesterday's money, 23 Oct 2026: ₦300,000 in … Tap Open for the Money page." with an **Open** button, once Meta has approved it in the number's account; until then as the alert template (`taskiem_alert`): "[Ada Foods] Yesterday: ₦300,000 in … Details: <link>", the line cut at 200 characters. Either is counted against the business's template allowance like other alerts. Telegram has no window. A summary that could not go out within a day is dropped, as is one for a person who has since turned it off or can no longer read invoices.
 

@@ -89,6 +89,29 @@ describe("the shop's items", () => {
 });
 
 describe("a bag kept while the page was open", () => {
+  it("keeps a line's choices and prices them; drops one whose choices the item no longer has (PR 307)", () => {
+    const dish = {
+      id: "d",
+      name: "Party jollof",
+      price_kobo: 450_000,
+      available: true,
+      options: [
+        { name: "Size", choices: [{ name: "Regular" }, { name: "Large", price_kobo: 100_000 }] },
+        { name: "Extras", any: true, most: 1, choices: [{ name: "Egg", price_kobo: 20_000 }] },
+      ],
+    };
+    const k = keepTo(
+      [
+        { item_id: "d", name: "Party jollof (Large, Egg)", price_kobo: 570_000, quantity: 2, options: [[1], [0]] },
+        { item_id: "d", name: "Party jollof (Gone)", price_kobo: 450_000, quantity: 1, options: [[4], []] },
+      ],
+      { items: [dish] },
+    );
+    expect(k.lines).toEqual([{ item_id: "d", name: "Party jollof (Large, Egg)", price_kobo: 570_000, quantity: 2, options: [[1], [0]] }]);
+    expect(k.changed).toBe(true);
+    expect(k.repriced).toEqual([]);
+  });
+
   it("drops what is gone or sold out, cuts to how few are left, takes the prices now", () => {
     const shop = { items: [jollof, egusi, chapman, { ...zobo, few_left: 2 }] };
     const { lines, changed } = keepTo(

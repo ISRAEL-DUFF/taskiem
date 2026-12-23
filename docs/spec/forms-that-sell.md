@@ -288,7 +288,7 @@ On 25 November 2026 the founder asked for all of it to be built. Each recommenda
 
 - **Not a page builder.** One product is a preset drawn by the storefront's renderer; the owner sets words, photos and chips, never layout or style.
 - **Not a second order path.** A form that sells is an action; nothing takes an order but an action's submission.
-- **Not tracking.** No pixel, no analytics on the seller's site, no record of who opened the page. A keep is sent only after a buyer typed a valid contact into Taskiem's own form.
+- **Not tracking.** No pixel, no analytics on the seller's site, no record of who opened the page. Visits to an order form are counted as totals only, by form, link word and day, on Taskiem's own server ([ecommerce §10.5](ecommerce.md#105-from-a-visit-to-delivered)). A keep is sent only after a buyer typed a valid contact into Taskiem's own form.
 - **Not a lead list.** Left-half-filled records lead to one message about one order and are purged in seven days; they are not exported, not searched, not given to the AI.
 - **Not marketing messages.** Offers to past customers are [Taskiem for everyone](taskiem-for-everyone.md)'s, with their opt-in and their two a week; this plan sends one message about an order the person started.
 

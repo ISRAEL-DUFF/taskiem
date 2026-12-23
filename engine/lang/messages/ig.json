@@ -2123,12 +2123,48 @@
       "text": "Ebugala m ya",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Enweghị m ike ibuga",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Enwetaghị ya",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Ọ nọghị ebe ahụ",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Ego adịghị",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ọ jụrụ ngwaahịa",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Ọ chọrọ ụbọchị ọzọ",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Adreesị ezighi ezi",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Nọmba ọhụrụ",
       "reviewed": false
     },
     "rider.btn.picked_up": {
       "text": "Eburula m ya",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "Ọ bịarutela",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Ọ bụghị ha niile",
       "reviewed": false
     },
     "rider.busy": {
@@ -2157,6 +2193,18 @@
     },
     "rider.done": {
       "text": "Daalụ: ebugala {reference}.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: gịnị mere i nweghị ike ibuga ya?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Ma ọ bụ otu n'ime ndị a, maka {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "E dere na ebugaghị {reference}. Weghachi ya na {business}; ha ga-agwa gị ma ọ ga-apụ ọzọ.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2286,6 +2334,54 @@
     },
     "rider.released": {
       "text": "{business} ewerela {reference} azụ: ị dịghị mkpa ibuga ya.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Ụbọchị {days} gara aga gị:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "I bugara {delivered}. Ego i natara: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "I debere dị ka ụgwọ ọrụ gị: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "I zighachiri: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Nke fọdụrụ izighachi: {owed}, maka ọda {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "Ị jighị ụgwọ ọ bụla. Daalụ.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Ngwaahịa dị gị n'aka: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ezitela gị {quantity} × {item} ka i jide ma na-ebuga site na ya. Pịa Ọ bịarutela mgbe ha niile ruru gị aka.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "E zitere ya site na {carrier}, nọmba waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Daalụ. {quantity} × {item} dị gị n'aka ugbu a.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Daalụ. {business} ga-elele ole bịarutere.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "A zaala maka ngwaahịa ahụ.",
       "reviewed": false
     },
     "rider.unpaid": {
@@ -3631,6 +3727,21 @@
       "text": "Bọtịnụ ahụ adịghị mma.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* rụrụ ọrụ ikpeazụ n'oge {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* arụbeghị ọrụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Ọ dịghị akpaaka akpọrọ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "Akagbuola ya.",
       "reviewed": false
@@ -4181,6 +4292,46 @@
     "wa.invoice.denied": {
       "text": "Ị nweghị ike ime akwụkwọ ụgwọ na {org}.",
       "reviewed": false
+    },
+    "wa.invoice.void_confirm": {
+      "text": "Kagbuo {number} e zigara {name} maka {amount}? A ga-edebe ya, kaa ya akara na-akagbuola ya, a gaghị arịọkwa ha ihe ọ bụla ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "Akagbuola {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "Edebere {number} otu o si dị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "Akagbuolarị {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "Enweghị ike ịkagbu {number} ebe a: a kwụọla ụgwọ ụfọdụ na ya. Gbanwee ya na peeji ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} enweghị akwụkwọ ụgwọ mepere emepe a ga-akagbu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} nwere ihe karịrị otu akwụkwọ ụgwọ mepere emepe: {list}. Kwuo nke ọ bụ, dịka: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Enweghị akwụkwọ ụgwọ {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Kwuo onye, ole na ihe ọ bụ maka ya, dị ka nke a: *invoice Ada 25,000 for 5 bags of rice*",
@@ -5296,6 +5447,21 @@
       "text": "*{name}* enweghị ọnụ ọgụgụ ka. Zipu *stock {name} 12* iji tọọ ya.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} otu {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} dị n'ụlọ ahịa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Ị chọrọ ka a na-agụkwa ngwa ahịa gị? Ziga *{example}* ka ịmalite, ire ọ bụla ga-ewepụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
@@ -5892,7 +6058,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} n'elekere {time} UTC",
+      "text": "• {workflow} ({env}) {what} n'elekere {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6218,6 +6384,11 @@
     "wa.debt.ask_phone": {
       "text": "{name} bụ onye ọhụrụ. Ziga nọmba ekwentị {name} ka nnata na ncheta ruo ha aka, ma ọ bụ *skip*.",
       "reviewed": false
+    },
+    "wa.debt.paid_how_much": {
+      "text": "{name} nwere ihe karịrị otu akwụkwọ ụgwọ mepere emepe, ya mere amaghị m nke a kwụrụ. Kwuo ego ole, dịka: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
     },
     "wa.debt.which": {
       "text": "Kedu {name}?\n{list}\n\nZiga nọmba.",
@@ -11855,6 +12026,166 @@
     },
     "wa.debt.from_saved": {
       "text": "echekwara",
+      "reviewed": false
+    },
+    "brief.yesterday": {
+      "text": "*Ordà ụnyaahụ:* {figures}",
+      "reviewed": false
+    },
+    "brief.last_week": {
+      "text": "*Ordà izu gara aga:* {figures}",
+      "reviewed": false
+    },
+    "brief.orders": {
+      "text": "ordà {n} batara",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "ordà 1 batara",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "e kwadoro {n}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "e kwadoro {n} ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "e bugara {n}",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "ahịa {amount}",
+      "reviewed": false
+    },
+    "brief.made": {
+      "text": "uru {amount}",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "na mbụ ọ bụ {value}",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Mgbasa ozi:* {figures}",
+      "reviewed": false
+    },
+    "brief.spent": {
+      "text": "e mefuru {amount}",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} maka ordà ọ bụla e bugara",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} tufuru {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Tebụl ordà:* {figures}",
+      "reviewed": false
+    },
+    "brief.to_call": {
+      "text": "{n} ka na-eche oku",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "oku mbụ kacha nwayọọ: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Ndị na-ebu ngwongwo:* {figures}",
+      "reviewed": false
+    },
+    "brief.cash_out": {
+      "text": "ego {amount} dị n'aka ha",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} ji {amount} kemgbe {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "ụbọchị {n}",
+      "reviewed": false
+    },
+    "brief.days_one": {
+      "text": "ụbọchị 1",
+      "reviewed": false
+    },
+    "brief.people": {
+      "text": "*Ndị na-ere ahịa:* {figures}",
+      "reviewed": false
+    },
+    "brief.person_best": {
+      "text": "onye kacha mma bụ {name}, {rate}% n'ime ordà {n} rutere",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "onye kacha ala bụ {name}, {rate}% n'ime {n} rutere",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Ebe ndị na-azụ si bịa:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "nke kacha mma bụ {name}, uru {amount} maka ₦1 ọ bụla nke mgbasa ozi",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "nke kacha njọ bụ {name}, {amount} maka ₦1 ọ bụla",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Ụnyaahụ, nke gị:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Izu gara aga, nke gị:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "ordà {n} e nyere gị",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "ordà 1 e nyere gị",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "kọmịshọn {amount}",
+      "reviewed": false
+    },
+    "brief.link": {
+      "text": "Tebụl gị: {link}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "e kwadoro {n} ({rate}%, {change})",
+      "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Ngwaahịa:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} ga-agwụ n'ime {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} ga-agwụ taa",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} agwụla",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "na {n} ọzọ",
       "reviewed": false
     },
     "voice.over_day": {

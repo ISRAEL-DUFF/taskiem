@@ -70,6 +70,7 @@ import { areaOn } from "../lib/areas";
 import { itemPage } from "../lib/madeDaily";
 import { sizesWords } from "../lib/variants";
 import { CountsCard } from "./StockCounts";
+import { DaysLeftCard } from "./StockDaysLeft";
 import { PurchasesCard } from "./StockPurchases";
 import { StorefrontTabs } from "./Storefront";
 
@@ -227,6 +228,8 @@ export function StorefrontStock() {
               </Items>
             )}
           </section>
+          {/* How long it lasts, at the pace orders are delivered (e-commerce). */}
+          {areaOn(me?.areas, "ecommerce") && <DaysLeftCard />}
           <PurchasesCard onChanged={reload} />
           <CountsCard items={v.items} onChanged={reload} />
           <ThingsCard />
