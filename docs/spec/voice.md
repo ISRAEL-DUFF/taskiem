@@ -143,8 +143,11 @@ Voice is there as a **beta** ([decision 0029](../decisions/0029-languages-and-vo
   WebM; one it cannot measure is refused). The language the person uses
   in their Taskiem chat is sent to the speech service as a hint (the
   server looks it up; the phone and the web send none).
-- **Off unless switched on twice**: the deployment needs a provider, and the
-  business turns voice notes on (Settings › Languages, `voice_notes`).
+- **One switch**: the deployment needs a provider, and the business has
+  voice on (Settings › Voice, on unless turned off). The separate *Voice
+  notes on WhatsApp* setting (`voice_notes`) is gone (the founder, 23
+  December 2026): voice notes in the Taskiem chat, on You, WhatsApp and
+  Telegram, and customers' and riders' voice notes, follow Settings › Voice.
 - **To Taskiem on WhatsApp** (`api/whatsapp_voice.go`): a voice note is
   put in words and read **exactly as if it had been typed**; the reply says
   it is a beta and what was heard. Only new requests are taken by voice: an
@@ -1408,8 +1411,8 @@ buddy's words: what it hears better, and more of what is said is done.
   *Beta: more waits for you to check* until then), English and the
   operator's always on, the others switched on or off; *I answer in*, the
   business's language (each person can still choose their own in their
-  chat); and *Voice notes on WhatsApp*, offered where a speech service
-  is set up. It is `GET`/`PUT /v1/languages`.
+  chat). It is `GET`/`PUT /v1/languages`. (Its *Voice notes on WhatsApp*
+  switch is gone: voice notes follow Settings › Voice.)
 - **Not done yet:** Yoruba, Hausa and Igbo numbers wait for native
   speakers (§15).
 

@@ -493,9 +493,9 @@ class TaskiemData extends ChangeNotifier {
 
   /// A voice note or a photo: read as one sent on WhatsApp.
   Future<void> sendFile(PickedFile f, String caption) async {
-    if (chats.auth.isYou) {
-      // Not read in the Taskiem chat on You yet (personal-money.md, phase 2).
-      error = 'Photos and voice notes are not read here yet. Write it instead.';
+    if (chats.auth.isYou && !f.voice) {
+      // On You a voice note is read (23 December 2026); a photo is not.
+      error = 'Photos are not read here. Write it instead.';
       _changed();
       return;
     }

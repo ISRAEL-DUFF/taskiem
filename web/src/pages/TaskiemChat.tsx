@@ -399,8 +399,8 @@ export function TaskiemPane({
     },
     onSend: (s) => {
       if (!s.file && briefs && asksBriefing(s.text)) showBriefing();
-      // On You, Taskiem does not read photos or voice notes yet.
-      else if (s.file && you) toast("Taskiem does not read photos or voice notes here yet. Type what you want instead.", "info");
+      // On You, a voice note is read (23 December 2026); a photo is not.
+      else if (s.file && you && !s.file.type.startsWith("audio/")) toast("Taskiem does not read photos here. Type what you want instead.", "info");
       else if (s.file) sendFile(s.file, s.text);
       else say({ text: s.text });
     },

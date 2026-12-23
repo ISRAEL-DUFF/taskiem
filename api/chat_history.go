@@ -858,8 +858,9 @@ func (s *Server) taskiemRun(ctx context.Context, p *Principal, msg whatsapp.Inbo
 
 // taskiemSend is POST /v1/taskiem-chat/files: a voice note or a photo
 // sent to Taskiem on the web, as a multipart form (file; text, a photo's
-// caption). Read as one sent on WhatsApp: a voice note is transcribed
-// (when the business has voice notes on) and read as typed; a photo with
+// caption); on You (/v1/me/taskiem-chat/files) a voice note only. Read as
+// one sent on WhatsApp: a voice note is transcribed (when voice is on,
+// Settings › Voice) and read as typed; a photo with
 // a caption adds a product, or is the logo the set-up asked for. The file
 // is held in memory only.
 func (s *Server) taskiemSend(w http.ResponseWriter, r *http.Request) {
@@ -894,6 +895,10 @@ func (s *Server) taskiemSend(w http.ResponseWriter, r *http.Request) {
 	switch ctype := http.DetectContentType(data); {
 	case media.AudioType(data) != "":
 		msg.Type, msg.Media = "audio", &whatsapp.Media{ID: webMediaID, MimeType: media.AudioType(data), Voice: true}
+	case p.you:
+		// The Taskiem chat on You takes voice notes only.
+		s.fail(w, r, fmt.Errorf("%w: send a voice note", errBadRequest))
+		return
 	case ctype == "image/jpeg" || ctype == "image/png" || ctype == "image/webp":
 		msg.Type, msg.Image, msg.Text = "image", &whatsapp.Media{ID: webMediaID, MimeType: ctype}, caption
 	default:

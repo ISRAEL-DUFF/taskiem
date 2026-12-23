@@ -17232,7 +17232,7 @@ paths:
       tags:
       - Links
       summary: Send Taskiem a voice note or a photo on the web
-      description: 'A multipart form: file (a voice note in Ogg, WebM, MP3 or MP4 audio, or a JPEG, PNG or WebP photo) and text (a photo''s caption). Read as one sent on WhatsApp: a voice note is transcribed when the business has voice notes on, and read as typed; a photo with a caption adds a product, or is the logo the set-up asked for. The file is held in memory only. A person only: not an API key.'
+      description: 'A multipart form: file (a voice note in Ogg, WebM, MP3 or MP4 audio, or a JPEG, PNG or WebP photo) and text (a photo''s caption). Read as one sent on WhatsApp: a voice note is transcribed when voice is on (Settings › Voice), and read as typed; a photo with a caption adds a product, or is the logo the set-up asked for. The file is held in memory only. A person only: not an API key.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -45844,6 +45844,101 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/taskiem-chat/files:
+    post:
+      operationId: youTaskiemSend
+      tags:
+      - Links
+      summary: Send Taskiem a voice note on You
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. A multipart form: file (a voice note in Ogg, WebM, MP3 or MP4 audio; a photo is refused, 400). Put in words (the money space''s voice, on by default, as Settings › Voice) and read as typed in the person''s Taskiem chat on You, as POST /v1/me/taskiem-chat. The recording is kept on the note as in a business''s Taskiem chat. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: What was said, and Taskiem's answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/taskiem-chat/{id}/recording:
+    get:
+      operationId: youGetTaskiemVoiceRecording
+      tags:
+      - Links
+      summary: Play a voice note in the Taskiem chat
+      description: 'On You (docs/spec/personal-money.md §5): the person''s own Taskiem chat on You, as the business route. The recording of the person''s own voice note in their Taskiem chat; only the person who sent it. 410 once it is no longer kept (deleted, or past the business''s keeping time for voice recordings).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: youDeleteTaskiemVoiceRecording
+      tags:
+      - Links
+      summary: Delete a voice note's recording in the Taskiem chat
+      description: 'On You (docs/spec/personal-money.md §5): the person''s own Taskiem chat on You, as the business route. The person who sent the voice note deletes its recording; the note stays, saying how long it was, and no longer plays. Deleting one already gone does nothing.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
         default:
           $ref: '#/components/responses/Error'
   /v1/me/taskiem-chat/menus/{id}/close:

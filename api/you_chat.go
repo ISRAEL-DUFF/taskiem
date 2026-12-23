@@ -46,6 +46,11 @@ func (s *Server) youChatRoutes(r chi.Router) {
 	y := func(h http.HandlerFunc) http.HandlerFunc { return s.asYouHeld(true, true, h) }
 	r.Get("/me/taskiem-chat", y(s.taskiemHistory))
 	r.Post("/me/taskiem-chat", y(s.taskiemSay))
+	// A voice note (voice notes only: You has no photo to take).
+	r.Post("/me/taskiem-chat/files", y(s.taskiemSend))
+	// Its recording played, or deleted sooner (chat_voice_note.go).
+	r.Get("/me/taskiem-chat/{id}/recording", y(s.taskiemRecording))
+	r.Delete("/me/taskiem-chat/{id}/recording", y(s.taskiemForgetRecording))
 	r.Get("/me/taskiem-chat/stream", y(s.chatStream))
 	r.Post("/me/taskiem-chat/menus/{id}/close", y(s.closeMenu))
 	r.Get("/me/chat/actions", y(s.chatActionsList))
@@ -104,6 +109,12 @@ func (s *Server) converseYou(ctx context.Context, c *chat, p *Principal) error {
 			return c.say(ctx, s, c.t("wa.yes_stale"))
 		}
 		c.in.Reply = "yes"
+	}
+	// A voice note: put in words as in a business's Taskiem chat (Settings
+	// › Voice, on by default; whatsapp_voice.go), then read as typed by
+	// You's own reading (waCommand → waYouCommand).
+	if c.in.Media != nil {
+		return s.waVoice(ctx, c)
 	}
 	return s.waYouCommand(ctx, c)
 }
