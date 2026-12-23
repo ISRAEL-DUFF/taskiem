@@ -290,6 +290,12 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	// The model reads the message first, as in a business's chat
+	// (chat_understand.go), with what You can do: a command in its own
+	// shape is read by the commands below without it.
+	if done, err := s.waUnderstandFirst(ctx, c, text); done || err != nil {
+		return err
+	}
 	// The person's saved things and Smartos.
 	handlers := []func(context.Context, *chat, string) (bool, error){
 		s.waSmartWords, s.waSavedName, s.waSaveWords, s.waSavedReminders,
@@ -329,6 +335,14 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 		return s.waLanguage(ctx, c, strings.TrimSpace(m.Arg))
 	}
 	c.unread = true
+	// The model's own words for what it could not help with (a business's
+	// work asked here), with the topics, as in a business's chat.
+	if c.modelCannot != "" && c.state == stateIdle {
+		if err := c.say(ctx, s, whatsapp.SafeText(c.modelCannot)); err != nil {
+			return err
+		}
+		return s.sayMenu(ctx, c, chatMenuMsg{Line: c.t("menu.here_help")})
+	}
 	// A topic its words point to ("how do I pay?"), as its menu.
 	if t, ok := s.topicByWords(ctx, c, text); ok && len(s.actionsOf(ctx, c, t.ID)) > 0 {
 		return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})

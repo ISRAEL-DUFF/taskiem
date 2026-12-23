@@ -428,7 +428,6 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 		o = savedOwner{tenant: c.tenant.ID, by: c.p.UserID}
 	}
 	var x savedRow
-	var by string
 	err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
 		var err error
 		if c.smartChoice != uuid.Nil {
@@ -439,11 +438,10 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 			}
 			if n > 0 {
 				x, err = savedRowTx(ctx, tx, o, c.smartChoice, false)
-				by = "said"
 				return err
 			}
 		}
-		x, by, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words, Prefer: c.smartPrefer})
+		x, _, err = smartPickTx(ctx, tx, o, f.row, saved.Ask{Need: need, Words: words, Prefer: c.smartPrefer})
 		return err
 	})
 	var which errSmartWhich
@@ -456,11 +454,6 @@ func (s *Server) smartFor(ctx context.Context, c *chat, f savedFound, need, word
 	}
 	if err != nil {
 		return f, false, err
-	}
-	if by == "said" {
-		if err := s.smartPicked(ctx, c, o, f.row, x); err != nil {
-			return f, false, err
-		}
 	}
 	if need == saved.NeedPlace {
 		x = personAsPlace(x)
@@ -602,17 +595,6 @@ func (s *Server) waSmartPickReply(ctx context.Context, c *chat, cmd string) (boo
 		return s.waSavedQuestion(ctx, c, sp.Pick.Text)
 	}
 	return false, nil
-}
-
-// smartPicked counts a part chosen that is not the main one of its kind;
-// the second time, making it the main one is offered, once, after the
-// command (smartMainOffer).
-func (s *Server) smartPicked(context.Context, *chat, savedOwner, savedRow, savedRow) error {
-	// No longer offered: a part made main is never taken in silence (two
-	// that fit are always asked about, the founder, 21 December 2026), so
-	// making one main would change nothing a person notices. An offer
-	// already sent still answers (waSmartMainReply).
-	return nil
 }
 
 // smartMainOffer is making a part the main one of its kind, offered once

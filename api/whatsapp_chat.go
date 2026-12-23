@@ -1826,6 +1826,12 @@ func (s *Server) waHelp(c *chat) string {
 	if c.p.Can(PermChatTrade) {
 		lines = append(lines, c.t("wa.help.direct"))
 	}
+	// Airtime, data and bills in words (airtime_chat.go, bills_chat.go):
+	// the model's list too, so a recharge is read as one, never as Pay
+	// someone (the founder, 22 December 2026).
+	if c.p.Can(PermMoneyPay) {
+		lines = append(lines, c.t("wa.help.buy"))
+	}
 	// Saved things by @name, for everyone (saved objects S1, S2).
 	lines = append(lines, c.t("wa.help.saved"))
 	if c.p.Can(PermInvoiceManage) {

@@ -6604,6 +6604,10 @@
       "text": "Nọ́ńbà {name} ni {phone} báyìí: ìwé-ẹ̀rí àti ìránnilétí lè dé ọ̀dọ̀ wọn.",
       "reviewed": false
     },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: ra airtime, data àti bills láti inú owó yín",
+      "reviewed": false
+    },
     "wa.help.debts": {
       "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: àwọn gbèsè tí àwọn oníbàárà jẹ yín",
       "reviewed": false

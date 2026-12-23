@@ -7754,6 +7754,11 @@
       "reviewed": true,
       "context": "a customer's phone kept"
     },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: buys airtime, data and bills from your balance (a group's @name uses its phone, meter or card)",
+      "reviewed": true,
+      "context": "Help line, with money.pay: buying airtime, data and bills in words; keep the command words, networks and examples in English"
+    },
     "wa.help.debts": {
       "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: the debts customers owe you",
       "reviewed": true,
