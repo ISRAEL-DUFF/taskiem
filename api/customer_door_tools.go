@@ -48,6 +48,10 @@ type shopItem struct {
 	FewLeft *int64 `json:"few_left,omitempty"`
 	// Sizes are a product's sizes and colours on sale: an order names one.
 	Sizes []shopSize `json:"sizes,omitempty"`
+	// Options are its groups of choices (a size to pick, extras that take
+	// any number, up to a number, or none), each choice's price in kobo;
+	// a line names its picks (orderLine.Options).
+	Options []storefront.ItemOption `json:"options,omitempty"`
 }
 
 type shopSize struct {
@@ -124,7 +128,7 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 			continue
 		}
 		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo.Near(800),
-			Available: available(it), FewLeft: fewOf(it.Stock)}
+			Available: available(it), FewLeft: fewOf(it.Stock), Options: it.Options}
 		for _, sz := range it.Sizes {
 			price := sz.PriceKobo
 			if price == nil {
@@ -551,6 +555,11 @@ type orderLine struct {
 	// storefronts.md, "Prices at once"): charged when it was the item's
 	// price within the last two hours, unless the price now is lower.
 	SeenPriceKobo *int64 `json:"seen_price_kobo,omitempty"`
+	// Options are the choices picked, by group then by number, as the
+	// shop's items list them: one in a group of one (its first when none
+	// is given), any number up to the group's most in a group of any.
+	// SeenPriceKobo is then one with them.
+	Options [][]int `json:"options,omitempty"`
 }
 
 // errAppOrdersClosed refuses an order placed in the app.
@@ -740,6 +749,17 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			if !available(it) || price == nil || *price < 1 {
 				return customerSendErr{http.StatusUnprocessableEntity, name + " is not available now."}
 			}
+			// Its choices, priced from the shop's copy as the shop's page
+			// prices them (a size's are its product's).
+			opts, add, ok := it.ChooseAll(l.Options)
+			if !ok {
+				return customerSendErr{http.StatusUnprocessableEntity, "Choose from the options for " + name + "."}
+			}
+			seen := l.SeenPriceKobo
+			if seen != nil && add > 0 {
+				base := *seen - add
+				seen = &base
+			}
 			// The same item on two lines counts as one.
 			wanted[it.ID] += int64(l.Quantity)
 			if it.Stock != nil && wanted[it.ID] > *it.Stock {
@@ -748,16 +768,17 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			// The price they were shown, kept when it was the item's in the
 			// last two hours; a lower price now wins.
 			was := false
-			if l.SeenPriceKobo != nil && *l.SeenPriceKobo > 0 && *l.SeenPriceKobo < *price {
-				if was, err = storefront.PriceWas(ctx, tx, c.Business, it.ID, *l.SeenPriceKobo, storefront.SeenPriceKept); err != nil {
+			if seen != nil && *seen > 0 && *seen < *price {
+				if was, err = storefront.PriceWas(ctx, tx, c.Business, it.ID, *seen, storefront.SeenPriceKept); err != nil {
 					return err
 				}
 			}
-			charge, changed := storefront.SeenPrice(l.SeenPriceKobo, *price, was)
+			charge, changed := storefront.SeenPrice(seen, *price, was)
+			unit := charge + add
 			if changed {
-				notes = append(notes, name+" is now "+storefront.FormatNaira(charge))
+				notes = append(notes, name+" is now "+storefront.FormatNaira(unit))
 			}
-			line := storefront.Line{ID: it.ID, Name: name, Quantity: l.Quantity, PriceKobo: charge, LineKobo: int64(l.Quantity) * charge, Kept: charge != *price}
+			line := storefront.Line{ID: it.ID, Name: name, Quantity: l.Quantity, PriceKobo: unit, LineKobo: int64(l.Quantity) * unit, Kept: charge != *price, Options: opts}
 			basket = append(basket, line)
 			total += line.LineKobo
 		}

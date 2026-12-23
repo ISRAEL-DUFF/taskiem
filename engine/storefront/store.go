@@ -228,7 +228,10 @@ func SizeItems(product Item) []Item {
 	out := make([]Item, 0, len(product.Sizes))
 	for _, z := range product.Sizes {
 		it := Item{ID: z.ID, Name: z.Name(product), PriceKobo: z.PriceKobo, Stock: z.Stock, Available: product.Available,
-			Category: product.Category, VariantOf: product.ID, Variant: z.Variant, Photo: z.Photo}
+			Category: product.Category, VariantOf: product.ID, Variant: z.Variant, Photo: z.Photo,
+			// The product's choices (a print, gift wrap) go with each of
+			// its sizes: a line names a size.
+			Options: product.Options}
 		if it.PriceKobo == nil {
 			it.PriceKobo = product.PriceKobo
 		}

@@ -3647,5 +3647,9 @@ button.small.md-made { min-height: 40px; padding: 6px 14px; font-size: 14px; dis
 fieldset.sf-options { border: none; padding: 0; margin: 0 0 14px; min-width: 0; }
 fieldset.sf-options legend { font-size: 12.5px; font-weight: 500; margin-bottom: 6px; padding: 0; }
 .sf-option-group { border-top: 1px solid var(--border); padding: 10px 0; }
+/* In a chat's form (the app's product form): the chat's fields and round buttons. */
+fieldset.sf-options.kit legend { font-size: 15px; font-weight: 600; color: var(--text); }
+fieldset.sf-options.kit .sf-option-group { display: grid; gap: 10px; }
+.tk-option-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .sf-option-choice { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
 @media (max-width: 420px) { .sf-option-choice { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sf-option-choice > button { grid-column: 1 / -1; justify-self: start; } }
