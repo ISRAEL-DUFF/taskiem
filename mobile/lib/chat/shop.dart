@@ -996,7 +996,7 @@ class _ItemCard extends StatelessWidget {
                             ],
                           ),
                           maxLines: 1,
-                          style: tkOpenType(price, size: 21, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                          style: tkOpenAmount(color: t.text, size: 17, weight: 700),
                         ),
                       ),
                     ),

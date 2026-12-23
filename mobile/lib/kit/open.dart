@@ -135,6 +135,12 @@ class _RenderPine extends RenderProxyBox {
 /// `FittedBox`, so it shrinks before it is ever cut.
 final TextStyle tkGreenMoney = tkDisplay(size: 31, weight: 700, lineHeight: 1.15, color: TkPine.white).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
+/// An amount in a list or on an item (a row's money, an order's total, a
+/// price): Inter as [tkGreenMoney], its digits of one width so a column of
+/// them lines up. The titles are Geologica's; money never is.
+TextStyle tkOpenAmount({required Color color, double size = 16, double weight = 600}) =>
+    tkText(size: size, weight: weight, lineHeight: 1.35, color: color).copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature('cv11'), FontFeature('ss01')]);
+
 /// A page's scrolling part in the open look: its green ([hero], when it
 /// has one) and then what it holds on the page.
 Widget tkOpenList(BuildContext context, {Widget? hero, required List<Widget> children, required double bottom, bool pulls = false}) {

@@ -922,7 +922,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
         : null;
     final waited = waitedWords(_str(r['created_at']), now);
     final amount = naira(_int(r['total_kobo']));
-    final figure = tkOpenType(amount, size: 20, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final figure = tkOpenAmount(color: t.text);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final beside = !large && tkAmountFits(context, amount, figure, share: 0.42);
     final sum = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: figure));

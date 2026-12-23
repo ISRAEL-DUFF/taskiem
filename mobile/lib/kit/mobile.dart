@@ -1033,7 +1033,7 @@ class TkListRow extends StatelessWidget {
       );
     }
     final amountInk = amountStruck ? t.muted : (amountColor ?? t.text);
-    final amountStyle = (open ? tkOpenType(amount ?? '', size: 18, color: amountInk) : tkText(size: 16, weight: 600, color: amountInk)).copyWith(
+    final amountStyle = tkText(size: 16, weight: 600, color: amountInk).copyWith(
       fontFeatures: tkTabular,
       decoration: amountStruck ? TextDecoration.lineThrough : null,
       decorationColor: t.muted,
@@ -1253,7 +1253,7 @@ class TkMoneyRow extends StatelessWidget {
     final look = TkLook.of(context);
     final open = TkOpen.on(context);
     final ink = into && green ? look.accent : t.text;
-    final amountStyle = open ? tkOpenType(amount, size: 18, color: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()]) : tkText(size: 16, weight: 600, color: ink).copyWith(fontFeatures: tkTabular);
+    final amountStyle = tkText(size: 16, weight: 600, color: ink).copyWith(fontFeatures: tkTabular);
     final below = !tkAmountFits(context, amount, amountStyle, share: 0.45);
     // Beside a long amount there is no room under it: the line keeps its when.
     final at = open && !below ? when : null;
