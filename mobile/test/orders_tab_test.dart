@@ -437,11 +437,32 @@ void main() {
     await settle(t);
     expect(find.text('3 selected · ₦45,000'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Accept 3'));
+    expect(find.text('Accept 3 orders?'), findsOneWidget);
+    expect(find.textContaining('₦45,000 in all.'), findsOneWidget);
+    expect(s.batches, isEmpty, reason: 'asked first');
+    await tap(t, find.descendant(of: find.byType(TkCta), matching: find.text('Accept 3')));
     expect(s.batches.single['action'], 'accept');
     expect(s.batches.single['references'], ['AK-1', 'AK-2', 'PO-9']);
     expect((s.batches.single['key'] as String).length, greaterThanOrEqualTo(8));
     expect(find.text('Accepted 2. 1 not: Cas is on it.'), findsOneWidget);
     expect(find.textContaining('selected ·'), findsNothing, reason: 'done: the selection put away');
+  });
+
+  testWidgets('Accept on a row asks first: Cancel sends nothing, Accept sends that one order', (t) async {
+    final s = _Server();
+    await show(t, auth(s), height: 844);
+    final row = find.descendant(of: find.byKey(const ValueKey('row AK-1')), matching: find.text('Accept'));
+    await tap(t, row);
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(find.text('Ngozi Okafor · ₦15,000\n2 × Parfait, 1 × Jollof rice\n\nAccepting can’t be undone.'), findsOneWidget);
+    await looks(t, 'orders-accept-sure');
+    await tap(t, find.text('Cancel'));
+    expect(s.batches, isEmpty);
+    await tap(t, row);
+    await tap(t, find.descendant(of: find.byType(TkCta), matching: find.text('Accept')));
+    expect(s.batches.single['action'], 'accept');
+    expect(s.batches.single['references'], ['AK-1']);
+    expect(find.text('Accepted AK-1'), findsOneWidget);
   });
 
   testWidgets('Decline asks first; Cancel sends nothing', (t) async {
@@ -467,9 +488,12 @@ void main() {
     await show(t, auth(s));
     await t.drag(find.text('Ngozi Okafor'), const Offset(200, 0));
     await settle(t);
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(s.batches, isEmpty, reason: 'asked first');
+    await tap(t, find.descendant(of: find.byType(TkCta), matching: find.text('Accept')));
     expect(s.batches.last, containsPair('action', 'accept'));
     expect(s.batches.last['references'], ['AK-1']);
-    expect(find.text('Accepted AK-1. Accepting can’t be undone'), findsOneWidget);
+    expect(find.text('Accepted AK-1'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
     await tap(t, find.bySemanticsLabel('Preparing 12'));
     await t.drag(find.text('Preparing person 2'), const Offset(200, 0));

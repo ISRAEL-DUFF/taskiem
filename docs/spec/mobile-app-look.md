@@ -36,8 +36,8 @@ pushed from an open screen is not under its `TkOpen`.
 | The Wallet's account number | Inter in bold, 19, all of it fainter (white at 62%), so the balance leads |
 | Tabs and filters | Words over a thin line, a mark under the chosen one (`TkChips`, `TkTabRow`); the Orders stages their counts large (`TkFigureTabs`). A second row of filters goes behind **Filter**, which says how many are on |
 | Rows | A bare line icon, its closed shapes faintly tinted (`TkIcon(duo:)`); faces 46, in Chats 54; the hairline from the words to the gutter |
-| Figures that belong together | Two across with a thin cross between them (`TkFigureCross`, which `TkStatTiles` becomes) |
-| What a swipe does | Is also seen: an order to accept has Accept on it |
+| Figures that belong together | Two across with a thin cross between them (`TkFigureCross`, which `TkStatTiles` becomes), the figures in Inter, bold, 26, under the green's 31 |
+| What a swipe does | Is also seen: an order to accept has Accept on it. Accepting cannot be undone, so on Orders it asks first, by the button, a swipe, the row's actions or a selection (`_accept`, `askSure(fit: true)`) |
 | A shop's item with no photo | Food Nigerians know is drawn (`mobile/lib/kit/shop_art.dart`), by the item's own name; meat only where the name says it, swallow only with a soup sold with it. Anything else keeps its letter. A photo always takes the drawing's place |
 | The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone lime in the middle, in the light too |
 

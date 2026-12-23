@@ -1380,7 +1380,7 @@ class TkStatTiles extends StatelessWidget {
                 softWrap: false,
                 style: () {
                   final ink = _isRed(context, s.ink) ? look.redInk : (warn.contains(i) ? look.orangeInk : t.text);
-                  return open ? tkOpenType(s.value, size: 36, color: ink) : tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: ink).copyWith(fontFeatures: tkTabular);
+                  return tkText(size: open ? 26 : (narrow ? 18 : 20), weight: 700, lineHeight: open ? 1.3 : 1.15, color: ink).copyWith(fontFeatures: tkTabular);
                 }(),
               ),
             ),

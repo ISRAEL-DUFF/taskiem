@@ -611,17 +611,40 @@ class _OrdersTabState extends State<_Orders> with Polling {
       body: n == 1 ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.',
       ok: n == 1 ? 'Decline' : 'Decline $n',
       danger: true,
+      fit: true,
     );
     if (sure && mounted) await _batch('decline', refs);
   }
 
+  /// Accept, asked first however it was asked for (the row's button, a
+  /// swipe, its actions, a selection): it cannot be undone.
+  Future<void> _accept(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty || _busy) return;
+    final one = rows.length == 1 ? rows.single : null;
+    final total = naira(rows.fold(0, (n, r) => n + _int(r['total_kobo'])));
+    final sure = await askSure(
+      context,
+      title: one != null ? 'Accept this order?' : 'Accept ${rows.length} orders?',
+      body: one != null
+          ? '${['${_who(one)} · $total', _str(one['items'])].where((x) => x.isNotEmpty).join('\n')}\n\nAccepting can’t be undone.'
+          : '$total in all.\n\nAccepting can’t be undone.',
+      ok: one != null ? 'Accept' : 'Accept ${rows.length}',
+      fit: true,
+    );
+    if (!sure || !mounted) return;
+    if (one != null && !_selecting) {
+      await _single('accept', one, said: 'Accepted ${_str(one['reference'])}');
+    } else {
+      await _batch('accept', [for (final r in rows) _str(r['reference'])]);
+    }
+  }
+
   /// A swipe right: the order to its next stage, with Undo; one to accept
-  /// is accepted (no Undo: said so).
+  /// is accepted, asked first.
   Future<void> _swipeRight(Map<String, dynamic> r) async {
-    final ref = _str(r['reference']);
     final stage = _str(r['stage']);
     if (stage == 'to_accept') {
-      await _single('accept', r, said: 'Accepted $ref. Accepting can’t be undone');
+      await _accept([r]);
       return;
     }
     final next = _str(r['next']);
@@ -708,7 +731,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
       case 'let_go':
         await _single('let_go', r, said: 'Let go of $ref');
       case 'accept':
-        await _single('accept', r, said: 'Accepted $ref');
+        await _accept([r]);
       case 'decline':
         await _decline([ref]);
       case 'move':
@@ -1028,7 +1051,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
     final acts = <({String label, String said, bool primary, VoidCallback go})>[
       if (_stage == 'to_accept') ...[
         (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(refs))),
-        (label: 'Accept $n', said: 'Accept $n', primary: true, go: () => unawaited(_batch('accept', refs))),
+        (label: 'Accept $n', said: 'Accept $n', primary: true, go: () => unawaited(_accept(picked))),
       ],
       if (_working) ...[
         (label: 'Take $n', said: 'Take $n', primary: false, go: () => unawaited(_batch('take', refs))),
