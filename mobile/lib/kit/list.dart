@@ -13,6 +13,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
+import 'open.dart' show TkOpen;
 import 'tap_area.dart';
 
 /// kit.css `.tk-search`: a pill of the soft ground, 46 px, the magnifier and
@@ -56,7 +57,7 @@ class _TkSearchBoxState extends State<TkSearchBox> {
           label: widget.label ?? widget.hint,
           child: Container(
             // Calm: WhatsApp's grey pill, 44 px, as every field (tkFieldBox).
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: BoxConstraints(minHeight: TkOpen.on(context) ? 48 : 44),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: tkFieldBox(context, radius: 999),
             child: Row(

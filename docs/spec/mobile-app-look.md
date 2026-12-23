@@ -7,7 +7,42 @@ width buttons, cards of long wrapped lines) is hard for a business to read.
 The chat still matches the web chat (mobile-app.md §9); these pages do the
 same jobs, with the same server calls, in a phone's layout.
 
+## The open look (23 December 2026)
+
+Chosen by the founder, who found the calm look tidy but not beautiful, from
+drawings of five screens. A first version set everything on white cards and
+was turned down: the app had cards before and left them. **No cards**, on
+any page, is the first rule here.
+
+It is on for five screens: **Today, the Wallet, Orders, a shop, and the
+business's Chats**, and for the bottom bar under every tab. Every other page
+keeps the calm look below until it is moved over.
+
+**How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
+puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
+`TkSection`, `TkListRow`, `TkMoneyRow`, `TkChips`, `TkStatTiles`,
+`TkBalanceCard`, `TkHeadButton`, `ChatRow`) ask `TkOpen.on(context)` and
+draw themselves so. To move a page over: put a `TkOpen` above it, look at it
+light and dark, and fix what its own code draws by hand. A sheet or a page
+pushed from an open screen is not under its `TkOpen`.
+
+| | |
+| --- | --- |
+| The page | Its own surface, white or near-black. Size, space and thin lines set parts apart: no card, no tile, no pill behind a filter, no round behind an icon. What may be filled: a button, a field, a count, a face, a photo |
+| Its green (`TkPine`, `hero:`) | A page about money has its green from the top of the phone, edge to edge, its head on it and the figure as its headline, and a rounded foot where the page begins. It is part of the page, one to a page: Today's money in, the Wallet's balance |
+| Colours (`tkLookOpenLight`, `tkLookOpenDark`, `tkLookOpenPine`) | One family of green: pine, its lighter accent for words that act, a pale tint. Lime on the green, for the microphone, and for what acts in the dark. Amber waits, red failed |
+| Type | Titles and figures in **Geologica**, medium and tight (`tkOpenType`): a tab's title 34, a section 22, the green's figure 60 to 72, a row's amount 18. Everything else, and every person's name in a row, in Inter. Geologica cannot write ṣ, ṅ, ɓ, ɗ or ƙ: a title with one of them is set in Inter whole |
+| Money on the green (`TkHeroMoney`) | The ₦ small and lime at the figure's shoulder, the kobo quiet; whole, shrunk before it is ever cut |
+| Tabs and filters | Words over a thin line, a mark under the chosen one (`TkChips`, `TkTabRow`); the Orders stages their counts large (`TkFigureTabs`). A second row of filters goes behind **Filter**, which says how many are on |
+| Rows | A bare line icon, its closed shapes faintly tinted (`TkIcon(duo:)`); faces 46, in Chats 54; the hairline from the words to the gutter |
+| Figures that belong together | Two across with a thin cross between them (`TkFigureCross`, which `TkStatTiles` becomes) |
+| What a swipe does | Is also seen: an order to accept has Accept on it |
+| A shop's item with no photo | Food Nigerians know is drawn (`mobile/lib/kit/shop_art.dart`), by the item's own name; meat only where the name says it, swallow only with a soup sold with it. Anything else keeps its letter. A photo always takes the drawing's place |
+| The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone lime in the middle, in the light too |
+
 ## The look: calm, as WhatsApp's (December 2026)
+
+> The pages not yet moved to the open look above.
 
 Settled with the founder on 1 December 2026, from the before/after drawings
 of the chats list, You, Settings and Today, and done on every page away

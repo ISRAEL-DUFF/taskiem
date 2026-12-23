@@ -15,6 +15,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
+import 'open.dart';
 import 'mobile.dart' show TkListRow, TkPanel;
 import 'tap_area.dart';
 
@@ -80,6 +81,8 @@ class TkPineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     const white = Color(0xFFFFFFFF);
+    // The open look: no card; the page's green is under it already (TkPine).
+    if (TkOpen.on(context)) return _pressable(onTap: onTap, label: semanticsLabel, scale: 1, child: child);
     return _pressable(
       onTap: onTap,
       label: semanticsLabel,
@@ -294,7 +297,7 @@ class TkTrend extends StatelessWidget {
       false => look.orangeInk,
       null => t.muted,
     };
-    final style = tkText(size: 12.5, weight: 700, lineHeight: 1.35, color: ink);
+    final style = !pill && TkOpen.on(context) ? tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: ink) : tkText(size: 12.5, weight: 700, lineHeight: 1.35, color: ink);
     final text = Text.rich(
       TextSpan(
         children: [
@@ -331,7 +334,11 @@ class TkTrend extends StatelessWidget {
 /// fraction); [usual] the same for a whole usual day (25 points), or null
 /// when there is no history yet.
 class TkDayLine extends StatelessWidget {
-  const TkDayLine({super.key, required this.today, required this.nowHour, this.usual, required this.semanticsLabel});
+  const TkDayLine({super.key, required this.today, required this.nowHour, this.usual, required this.semanticsLabel, this.bleed = false});
+
+  /// Edge to edge on the page's green (the open look): taller, no line
+  /// under it, its hours in from the sides.
+  final bool bleed;
   final List<double> today;
   final double nowHour;
   final List<double>? usual;
@@ -366,7 +373,7 @@ class TkDayLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 112,
+            height: bleed ? 150 : 112,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: _still(context) ? 1 : 0, end: 1),
               duration: _still(context) ? Duration.zero : const Duration(milliseconds: 900),
@@ -381,16 +388,20 @@ class TkDayLine extends StatelessWidget {
                   grow: grow,
                   line: look.lime,
                   usualColour: t.muted.withValues(alpha: 0.6),
-                  base: t.border,
-                  card: t.panel,
+                  base: bleed ? null : t.border,
+                  card: bleed ? TkPine.white : t.panel,
+                  bleed: bleed,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [for (final m in marks) Text(h(m), style: tkText(size: 11, lineHeight: 1.2, color: t.muted))],
+          SizedBox(height: bleed ? 10 : 6),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: bleed ? 20 : 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [for (final m in marks) Text(h(m), style: tkText(size: bleed ? 12.5 : 11, lineHeight: 1.2, color: t.muted))],
+            ),
           ),
         ],
       ),
@@ -410,22 +421,25 @@ class _DayLinePainter extends CustomPainter {
     required this.usualColour,
     required this.base,
     required this.card,
+    this.bleed = false,
   });
   final List<double> today;
   final List<double>? usual;
   final double nowHour, from, to, grow;
-  final Color line, usualColour, base, card;
+  final Color line, usualColour, card;
+  final Color? base;
+  final bool bleed;
 
   @override
   void paint(Canvas canvas, Size size) {
     final top = [...today, ...?usual].fold<double>(0, math.max);
     final max = top <= 0 ? 1.0 : top * 1.12;
-    const pad = 6.0;
+    final pad = bleed ? 18.0 : 6.0;
     Offset at(double hour, double v) => Offset(
       (hour - from) / (to - from) * size.width,
       size.height - pad - (v / max) * (size.height - 2 * pad),
     );
-    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = base);
+    if (base case final b?) canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = b);
 
     // A usual day: dashed, the whole window.
     final u = usual;
@@ -468,7 +482,7 @@ class _DayLinePainter extends CustomPainter {
       Paint()
         ..color = line
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.8
+        ..strokeWidth = bleed ? 3.5 : 2.8
         ..strokeCap = StrokeCap.round,
     );
     final last = points.last;
@@ -478,8 +492,13 @@ class _DayLinePainter extends CustomPainter {
     for (var y = last.dy + 6; y < size.height; y += 5) {
       canvas.drawLine(Offset(last.dx, y), Offset(last.dx, math.min(y + 2, size.height)), guide);
     }
-    canvas.drawCircle(last, 6.5, Paint()..color = card);
-    canvas.drawCircle(last, 4.5, Paint()..color = line);
+    if (bleed) {
+      canvas.drawCircle(last, 14, Paint()..color = line.withValues(alpha: 0.22));
+      canvas.drawCircle(last, 7, Paint()..color = card);
+    } else {
+      canvas.drawCircle(last, 6.5, Paint()..color = card);
+      canvas.drawCircle(last, 4.5, Paint()..color = line);
+    }
   }
 
   /// A line through the points, eased between them (a monotone curve, so
@@ -1333,6 +1352,7 @@ class TkStatTiles extends StatelessWidget {
     final look = TkLook.of(context);
     final n = _large(context) ? 1 : (across ?? (stats.length == 3 ? 3 : 2));
     final narrow = n >= 3;
+    final open = TkOpen.on(context);
     Widget tile(TkStat s) {
       final i = stats.indexOf(s);
       final tap = onTaps != null && i < onTaps!.length ? onTaps![i] : null;
@@ -1344,13 +1364,13 @@ class TkStatTiles extends StatelessWidget {
       onTap: tap,
       excludeSemantics: true,
       child: Container(
-        padding: EdgeInsets.fromLTRB(narrow ? 12 : 14, 13, narrow ? 10 : 14, 13),
-        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+        padding: open ? EdgeInsets.zero : EdgeInsets.fromLTRB(narrow ? 12 : 14, 13, narrow ? 10 : 14, 13),
+        decoration: open ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: t.muted)),
-            const SizedBox(height: 6),
+            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 13, weight: open ? 400 : 500, color: t.muted)),
+            SizedBox(height: open ? 2 : 6),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -1358,12 +1378,15 @@ class TkStatTiles extends StatelessWidget {
                 s.value,
                 maxLines: 1,
                 softWrap: false,
-                style: tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: _isRed(context, s.ink) ? look.redInk : (warn.contains(i) ? look.orangeInk : t.text)).copyWith(fontFeatures: tkTabular),
+                style: () {
+                  final ink = _isRed(context, s.ink) ? look.redInk : (warn.contains(i) ? look.orangeInk : t.text);
+                  return open ? tkOpenType(s.value, size: 36, color: ink) : tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: ink).copyWith(fontFeatures: tkTabular);
+                }(),
               ),
             ),
             if (s.line.isNotEmpty) ...[
               const SizedBox(height: 3),
-              Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
+              Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 13, lineHeight: open ? 1.4 : 1.55, color: t.muted)),
             ],
           ],
         ),
@@ -1371,6 +1394,8 @@ class TkStatTiles extends StatelessWidget {
     );
       return tap == null ? box : TapArea(child: TkPress(onTap: tap, scale: 0.97, child: box));
     }
+    // The open look: on the page, a thin cross between them, no tiles.
+    if (open) return TkFigureCross(across: _large(context) ? 1 : 2, cells: [for (final s in stats) tile(s)]);
     final rows = <List<TkStat>>[for (var i = 0; i < stats.length; i += n) stats.sublist(i, math.min(i + n, stats.length))];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -94,6 +94,8 @@ flutter:
     - assets/brand/
     # The chat's wallpaper (tools/chatwallpaper).
     - assets/chat/
+    # The shop's drawings for food with no photo yet (lib/kit/shop_art.dart).
+    - assets/shop/
   # The web's Inter, unpacked from its own files (tool/fonts.py): one family
   # per alphabet, the rest as fallbacks, as the browser picks by unicode-range.
   fonts:
@@ -121,3 +123,15 @@ flutter:
     - family: InterArrows
       fonts:
         - asset: assets/fonts/Inter-arrows.ttf
+    # Geologica, the open look's titles and figures (docs/spec/mobile-app-look.md,
+    # "The open look"): unpacked as Inter's (tool/fonts.py). Its latin-ext file
+    # has the ₦, its vietnamese file ẹ and ọ.
+    - family: Geologica
+      fonts:
+        - asset: assets/fonts/Geologica-latin.ttf
+    - family: GeologicaLatinExt
+      fonts:
+        - asset: assets/fonts/Geologica-latin-ext.ttf
+    - family: GeologicaVietnamese
+      fonts:
+        - asset: assets/fonts/Geologica-vietnamese.ttf

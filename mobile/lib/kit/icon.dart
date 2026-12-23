@@ -10,7 +10,7 @@ import '../theme/icons.g.dart';
 import '../theme/look_icons.dart';
 
 class TkIcon extends StatelessWidget {
-  const TkIcon(this.name, {super.key, this.size = 18, this.color, this.stroke = 1.7, this.fill = false});
+  const TkIcon(this.name, {super.key, this.size = 18, this.color, this.stroke = 1.7, this.fill = false, this.duo = false});
 
   final String name;
   final double size;
@@ -22,13 +22,23 @@ class TkIcon extends StatelessWidget {
   /// Filled, with no stroke (`.starred svg { fill: currentColor; stroke: none }`).
   final bool fill;
 
+  /// Its shape tinted faintly inside the line (the open look's icons), for
+  /// the ones whose line closes; the others stay a line.
+  final bool duo;
+
+  static const _closed = {
+    'b-box', 'b-receipt', 'b-money', 'b-cash', 'b-bank', 'b-bolt', 'b-truck', 'b-chat', 'b-home', 'b-bell', 'b-cart', 'b-card', 'b-people', 'b-person', 'b-flow', 'b-warn', //
+    'b-pin', 'b-clock', 'b-file', 'b-camera', 'b-wallet', 'b-note', 'b-calendar', 'b-mail', 'b-school', 'b-hand', 'b-bag', 'b-start', 'b-store', 'b-lock', 'b-shield', 'b-group', //
+    'b-table', 'b-mic', 'b-inbox', 'b-tag', 'b-tools', 'b-hash',
+  };
+
   @override
   Widget build(BuildContext context) {
     final d = tkIconPaths[name] ?? tkLookIcons[name];
     if (d == null) return SizedBox(width: size, height: size);
     final c = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF000000);
     return SvgPicture.string(
-      '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" ${fill ? 'fill="#000" stroke="none"' : 'fill="none" stroke="#000" stroke-width="$stroke"'} '
+      '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" ${fill ? 'fill="#000" stroke="none"' : 'fill="${duo && _closed.contains(name) ? '#000" fill-opacity=".14' : 'none'}" stroke="#000" stroke-width="$stroke"'} '
       'stroke-linecap="round" stroke-linejoin="round"><path d="$d"/></svg>',
       width: size,
       height: size,

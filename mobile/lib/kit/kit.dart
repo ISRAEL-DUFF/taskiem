@@ -339,7 +339,10 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.quiet = false, this.lines = 1, this.align = TextAlign.center});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.quiet = false, this.lines = 1, this.align = TextAlign.center, this.icon});
+
+  /// A small line icon before the words (Filter).
+  final String? icon;
 
   /// Grey words: an answer that is not the way forward (a form's Can't).
   final bool quiet;
@@ -378,7 +381,11 @@ class TkTextButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Center(
                 widthFactor: 1,
-                child: Text(label, maxLines: lines, textAlign: align, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
+                child: () {
+                  final words = Text(label, maxLines: lines, textAlign: align, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink));
+                  if (icon == null) return words;
+                  return Row(mainAxisSize: MainAxisSize.min, children: [TkIcon(icon!, size: 18, stroke: 2, color: onTap == null ? t.muted : ink), const SizedBox(width: 6), Flexible(child: words)]);
+                }(),
               ),
             ),
           ),

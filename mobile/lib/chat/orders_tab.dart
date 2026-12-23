@@ -34,9 +34,13 @@ import '../kit/notice.dart' show showTkToast, tkNoticeBox, tkNoticeWords;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
-import '../kit/market.dart' show TkChipRow, TkPickChip;
+import '../kit/market.dart' show TkPickChip;
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/look.dart' show TkFace;
 import '../kit/polling.dart';
+import '../kit/sheet.dart' show showTkSheet;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -169,16 +173,26 @@ String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved,
   return '$head. ${notMoved.length} not${why.isEmpty ? '' : ': $why'}';
 }
 
-class OrdersTab extends StatefulWidget {
+class OrdersTab extends StatelessWidget {
   const OrdersTab({super.key, required this.auth, this.now});
   final Auth auth;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<OrdersTab> createState() => _OrdersTabState();
+  Widget build(BuildContext context) => TkOpen(child: _Orders(this));
 }
 
-class _OrdersTabState extends State<OrdersTab> with Polling {
+class _Orders extends StatefulWidget {
+  const _Orders(this.tab);
+  final OrdersTab tab;
+
+  @override
+  State<_Orders> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<_Orders> with Polling {
+  OrdersTab get _tab => widget.tab;
   List<Map<String, dynamic>>? _purchases;
   bool _noSuppliers = false;
   String? _purchasesError;
@@ -232,8 +246,8 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   final _plus = LayerLink();
   TkArcMenu? _menu;
 
-  Auth get _auth => widget.auth;
-  DateTime get _now => (widget.now ?? DateTime.now)();
+  Auth get _auth => _tab.auth;
+  DateTime get _now => (_tab.now ?? DateTime.now)();
 
   bool get _seesQueue => _auth.can('storefront.manage|order.handle');
   bool get _seesPurchases => _auth.can('table.read');
@@ -311,7 +325,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 
   /// New order: sent, their chat opens with it; confirmed, said here.
   Future<void> _newOrder() async {
-    final r = await openNewOrder(context, _auth, now: widget.now);
+    final r = await openNewOrder(context, _auth, now: _tab.now);
     if (!mounted) return;
     unawaited(_load());
     if (r == null) return;
@@ -709,7 +723,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 
   Future<void> _openRow(Map<String, dynamic> r) => r['linked'] == true
       ? _go(TradeOrderPage(auth: _auth, id: _str(r['id']), placeId: _str(r['place_id'])))
-      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: widget.now, backLabel: 'Back to Orders', placeId: _str(r['place_id'])));
+      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: _tab.now, backLabel: 'Back to Orders', placeId: _str(r['place_id'])));
 
   String _who(Map<String, dynamic> r) => _str(r['who']).isEmpty ? (r['linked'] == true ? 'A business' : 'A customer') : _str(r['who']);
 
@@ -784,12 +798,21 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       children: [
         if (_todayOrders > 0 || _toMake)
           Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 16, _toMake ? 2 : 8),
+            padding: EdgeInsets.fromLTRB(20, 0, 16, _toMake ? 10 : 18),
             child: Row(
               children: [
                 Expanded(
                   child: _todayOrders > 0
-                      ? Text('$_todayOrders today · ${naira(_todayKobo)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted))
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: '$_todayOrders', style: tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text)),
+                              const TextSpan(text: ' today · '),
+                              TextSpan(text: naira(_todayKobo), style: tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text)),
+                            ],
+                          ),
+                          style: tkText(size: 15.5, lineHeight: 1.35, color: t.muted),
+                        )
                       : const SizedBox.shrink(),
                 ),
                 if (_toMake) TkLink(label: 'To make today', bold: true, onTap: () => unawaited(_go(ToMakePage(auth: _auth)))),
@@ -803,12 +826,11 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             onTap: () => unawaited(_choosePlace()),
           ),
         if (tabs.isNotEmpty)
-          TkChips<String>(
-            label: 'Stages',
-            chips: [for (final s in tabs) (_str(s['stage']), '${_str(s['name'])} ${_int(s['orders'])}')],
+          TkFigureTabs<String>(
+            tabs: [for (final x in tabs) (_str(x['stage']), _int(x['orders']), _str(x['name']))],
             on: _stage,
-            onPick: (s) {
-              if (s != _stage) _show(stage: s);
+            onPick: (x) {
+              if (x != _stage) _show(stage: x);
             },
           ),
       ],
@@ -821,28 +843,6 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final name = _stageName(_stage);
     final free = _free;
     return [
-      TkChipRow(
-        label: 'Filters',
-        padding: EdgeInsets.zero,
-        items: [
-          (icon: null, words: 'Paid', on: _payment == 'paid', said: null, onTap: () => _show(filters: true, payment: _payment == 'paid' ? null : 'paid', kind: _kind)),
-          (
-            icon: null,
-            words: 'Pay on delivery',
-            on: _payment == 'on_delivery',
-            said: null,
-            onTap: () => _show(filters: true, payment: _payment == 'on_delivery' ? null : 'on_delivery', kind: _kind),
-          ),
-          (
-            icon: null,
-            words: 'Linked businesses',
-            on: _kind == 'linked',
-            said: null,
-            onTap: () => _show(filters: true, payment: _payment, kind: _kind == 'linked' ? null : 'linked'),
-          ),
-          (icon: null, words: 'Customers', on: _kind == 'customer', said: null, onTap: () => _show(filters: true, payment: _payment, kind: _kind == 'customer' ? null : 'customer')),
-        ],
-      ),
       if (!_queueRead)
         TkSkeleton(rows: 3, label: 'Loading the orders…')
       else
@@ -855,12 +855,15 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
                   : _stage == 'to_accept' && _autoAccept
                   ? 'Nothing to accept. Auto-accept is on.'
                   : 'Nothing here now'),
-          trailing: _rows.isEmpty
+          trailing: _rows.isEmpty && _payment == null && _kind == null
               ? null
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_selecting)
+                    if (!_selecting) _filterButton(),
+                    if (_rows.isEmpty)
+                      const SizedBox.shrink()
+                    else if (_selecting)
                       TkTextButton(label: 'Select all', semantics: 'Select all ${_rows.length} shown', onTap: () => setState(() => _selected.addAll(_rows.map((r) => _str(r['reference'])))))
                     else ...[
                       if (_working && free.isNotEmpty)
@@ -878,8 +881,28 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     ];
   }
 
-  /// One order: who; its reference and items, with its one mark before
-  /// them; the total whole and how long it has waited.
+  /// The filters behind one button (the open look): how they are paid, and
+  /// who they are from; how many are on beside it.
+  Widget _filterButton() {
+    final n = (_payment == null ? 0 : 1) + (_kind == null ? 0 : 1);
+    final on = [
+      if (_payment != null) _payment == 'paid' ? 'Paid' : 'Pay on delivery',
+      if (_kind != null) _kind == 'linked' ? 'Linked businesses' : 'Customers',
+    ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: TkTextButton(icon: 'b-filter', label: n == 0 ? 'Filter' : 'Filter · $n', semantics: n == 0 ? 'Filter the orders' : 'Filter the orders: $on', onTap: () => unawaited(_pickFilters())),
+    );
+  }
+
+  Future<void> _pickFilters() async {
+    final p = await showTkSheet<({String payment, String kind})>(context, (_) => TkAppLook(child: _OrderFilters(payment: _payment ?? '', kind: _kind ?? '')));
+    if (p == null || !mounted) return;
+    _show(filters: true, payment: p.payment.isEmpty ? null : p.payment, kind: p.kind.isEmpty ? null : p.kind);
+  }
+
+  /// One order: who and the total whole; its items; its one mark, its
+  /// reference and how long it has waited, with Accept beside them.
   Widget _row(Map<String, dynamic> r, DateTime now) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
@@ -894,21 +917,82 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         : open && next.isNotEmpty
         ? 'Move to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}'
         : null;
-    final row = TkListRow(
+    final waited = waitedWords(_str(r['created_at']), now);
+    final amount = naira(_int(r['total_kobo']));
+    final figure = tkOpenType(amount, size: 20, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final beside = !large && tkAmountFits(context, amount, figure, share: 0.42);
+    final sum = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: figure));
+    // Under All places each row names its place.
+    final place = _places.length > 1 && _place.isEmpty ? _placeName(_str(r['place_id'])) : '';
+    final facts = Text.rich(
+      TextSpan(
+        children: [
+          if (mark != null)
+            TextSpan(
+              text: mark.words,
+              style: tkText(size: 14, weight: 600, lineHeight: 1.4, color: mark.mine || mark.words == 'Paid' ? look.accent : (mark.words == 'Credit' ? look.orangeInk : t.text)),
+            ),
+          TextSpan(text: [if (mark != null) '', ref, waited, place].where((x) => x.isNotEmpty || mark != null).join(' · ').replaceFirst(RegExp(r' · $'), '')),
+        ],
+      ),
+      style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
+    );
+    // What a swipe to the right does, to be seen: Accept, on each order
+    // that waits for it. The row's own actions say it to a screen reader.
+    final Widget? act = !_selecting && stage == 'to_accept'
+        ? ExcludeSemantics(
+            child: TkPress(
+              onTap: _busy ? null : () => unawaited(_swipeRight(r)),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12, top: 5, bottom: 5),
+                child: Container(
+                  height: large ? null : 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                  alignment: large ? null : Alignment.center,
+                  decoration: BoxDecoration(color: look.chipOn, borderRadius: BorderRadius.circular(999)),
+                  child: Text('Accept', style: tkText(size: 14.5, weight: 600, lineHeight: 1.3, color: look.chipOnInk)),
+                ),
+              ),
+            ),
+          )
+        : null;
+    final row = Semantics(
       key: ValueKey('row $ref'),
-      title: _who(r),
-      titleLines: 2,
-      // Under All places each row names its place.
-      sub: [if (_places.length > 1 && _place.isEmpty) _placeName(_str(r['place_id'])), ref, _str(r['items'])].where((x) => x.isNotEmpty).join(' · '),
-      subLines: 2,
-      subLead: mark == null
-          ? null
-          : Text('${mark.words} ·', style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: mark.mine ? look.accent : t.muted)),
-      amountKobo: _int(r['total_kobo']),
-      amountSub: waitedWords(_str(r['created_at']), now),
-      trailing: _selecting ? TkRoundTick(on) : null,
-      semanticsLabel: _selecting ? (on ? 'Selected' : 'Not selected') : null,
-      onTap: _selecting ? () => _toggle(ref) : () => unawaited(_openRow(r)),
+      button: true,
+      label: _selecting ? (on ? 'Selected' : 'Not selected') : null,
+      child: TkPress(
+        onTap: _selecting ? () => _toggle(ref) : () => unawaited(_openRow(r)),
+        scale: 0.985,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(4, 17, 4, act == null || large ? 17 : 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TkFace(tkInitials(_who(r)), size: 46),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Text(_who(r), maxLines: 3, style: tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text))),
+                        if (beside) ...[const SizedBox(width: 10), sum],
+                      ],
+                    ),
+                    if (_str(r['items']).isNotEmpty) Text(_str(r['items']), maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
+                    if (!beside) Align(alignment: Alignment.centerLeft, child: sum),
+                    if (act == null || large) ...[facts, ?act] else Row(children: [Expanded(child: facts), act]),
+                  ],
+                ),
+              ),
+              if (_selecting) ...[const SizedBox(width: 12), Padding(padding: const EdgeInsets.only(top: 11), child: TkRoundTick(on))],
+            ],
+          ),
+        ),
+      ),
     );
     return _SwipeRow(
       key: ValueKey('swipe $ref'),
@@ -1033,7 +1117,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     title: 'Older orders',
     inset: 56,
     children: [
-      TkListRow(title: 'From customers', icon: 'b-store', square: TkLook.of(context).teal, onTap: () => unawaited(_go(StorefrontOrdersPage(auth: _auth, now: widget.now)))),
+      TkListRow(title: 'From customers', icon: 'b-store', square: TkLook.of(context).teal, onTap: () => unawaited(_go(StorefrontOrdersPage(auth: _auth, now: _tab.now)))),
       TkListRow(title: 'From linked businesses', icon: 'b-people', square: TkLook.of(context).teal, onTap: () => unawaited(_go(TradeOrdersPage(auth: _auth)))),
     ],
   );
@@ -1190,6 +1274,45 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 /// A queue row that moves with a finger: right to move it on (its words in
 /// the accent showing under it), left for its actions; held, it is
 /// selected. A screen reader has the same as actions of the row.
+/// Which orders the queue shows: how they are paid, and who from.
+class _OrderFilters extends StatefulWidget {
+  const _OrderFilters({required this.payment, required this.kind});
+  final String payment, kind;
+
+  @override
+  State<_OrderFilters> createState() => _OrderFiltersState();
+}
+
+class _OrderFiltersState extends State<_OrderFilters> {
+  late String _payment = widget.payment, _kind = widget.kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final any = _payment.isNotEmpty || _kind.isNotEmpty;
+    return TkFormSheet(
+      title: 'Filter orders',
+      second: 'Clear',
+      onSecond: any ? () => setState(() => (_payment = '', _kind = '')) : null,
+      action: 'Show orders',
+      onAction: () => Navigator.of(context).pop((payment: _payment, kind: _kind)),
+      children: [
+        TkSection(
+          title: 'How they pay',
+          children: [
+            TkChoiceChips<String>(label: 'How they pay', chips: const [('', 'Any way'), ('paid', 'Paid'), ('on_delivery', 'Pay on delivery')], on: _payment, onPick: (v) => setState(() => _payment = v)),
+          ],
+        ),
+        TkSection(
+          title: 'Who from',
+          children: [
+            TkChoiceChips<String>(label: 'Who from', chips: const [('', 'Everyone'), ('customer', 'Customers'), ('linked', 'Linked businesses')], on: _kind, onPick: (v) => setState(() => _kind = v)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _SwipeRow extends StatefulWidget {
   const _SwipeRow({super.key, required this.child, this.right, this.onRight, this.onLeft, required this.onHold});
   final Widget child;

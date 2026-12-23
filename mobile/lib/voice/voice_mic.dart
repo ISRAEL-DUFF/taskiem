@@ -374,8 +374,9 @@ class VoiceMicFace extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink, ring) = dark ? (t.brandDark, t.brandDarkText, t.brand) : (t.brand, look.ground, t.brandDark);
+    // Lime with a pine microphone, light and dark (the founder, 23 December
+    // 2026: "The open look").
+    final (bg, ink, ring) = (t.brandDark, t.brandDarkText, t.brand);
     final scale = 1 + 0.16 * grow;
     final halo = recording ? 10 + 18 * level : 10 * grow.clamp(0.0, 1.0);
     final box = size * 1.16 + 2 * 28;

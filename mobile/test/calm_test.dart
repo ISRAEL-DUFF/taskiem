@@ -72,6 +72,17 @@ void main() {
     expect(found(RegExp('InterTight'), (_) => true), isEmpty);
   });
 
+  test('the open look’s type only on the screens moved to it', () {
+    // docs/spec/mobile-app-look.md, "The open look": a page is moved over
+    // whole (a TkOpen above it), never given a large title on its own.
+    const open = {'lib/chat/today_tab.dart', 'lib/chat/wallet_page.dart', 'lib/chat/orders_tab.dart', 'lib/chat/shop.dart', 'lib/chat/chats.dart'};
+    expect(found(RegExp(r'\btkOpenType\('), (_) => true).where((x) => !open.contains(x.split(':').first)), isEmpty);
+    for (final f in open) {
+      expect(pages[f], contains('TkOpen('), reason: f);
+      expect(RegExp(r'\b(?:TkCard|TkPineCard|TkHighlight)\(').allMatches(pages[f]!).length, lessThanOrEqualTo(1), reason: '$f: no cards');
+    }
+  });
+
   test('no label in capitals (toUpperCase with letter spacing)', () {
     expect(found(RegExp(r'toUpperCase\(\)[^;]{0,200}?letterSpacing', dotAll: true), (_) => true), isEmpty);
   });

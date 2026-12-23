@@ -125,7 +125,7 @@ void main() {
     shareWords = (w) async => words.add(w);
     addTearDown(() => shareWords = was);
     final (sent, _) = await open(t);
-    expect(find.text('₦125,340.50'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Available balance ₦125,340.50')), findsOneWidget);
     expect(find.text('Ledger ₦129,840.50 · Updated 09:58'), findsOneWidget);
     expect(find.text('9900 000 001'), findsOneWidget);
     expect(find.text('Wema Bank · Ada’s Kitchen'), findsOneWidget);
@@ -307,7 +307,7 @@ void main() {
     await settle(t);
     expect(find.bySemanticsLabel('Back'), findsNothing);
     expect(find.text('Wallet'), findsWidgets);
-    expect(find.text('₦125,340.50'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Available balance ₦125,340.50')), findsOneWidget);
   });
 
   testWidgets('the eye hides the balance, and this phone remembers', (t) async {
@@ -315,7 +315,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Hide the balance'));
     await t.pump();
     expect(find.text(tkHiddenAmount), findsOneWidget);
-    expect(find.text('₦125,340.50'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Available balance ₦125,340.50')), findsNothing);
     expect(find.text('Ledger •••• · Updated 09:58'), findsOneWidget);
     expect(await auth.store.keys.read('wallet-balance-hidden'), 'yes');
     await snap(t, 'wallet-hidden');
@@ -328,7 +328,7 @@ void main() {
     expect(find.text(tkHiddenAmount), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Show the balance'));
     await t.pump();
-    expect(find.text('₦125,340.50'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Available balance ₦125,340.50')), findsOneWidget);
     expect(await auth.store.keys.read('wallet-balance-hidden'), isNull);
   });
 

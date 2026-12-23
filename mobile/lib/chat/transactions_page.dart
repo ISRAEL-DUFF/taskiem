@@ -405,6 +405,7 @@ Widget txRow(BuildContext context, Movement m, {required DateTime now, required 
     key: ValueKey('tx ${m.movement ?? m.id}'),
     title: title,
     sub: txLine(m, now, q: q),
+    when: txStamp(m.when, now),
     into: into,
     green: settled,
     amount: amount,

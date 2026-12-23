@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import '../chat/chats.dart' show UnreadCount;
 import '../kit/icon.dart';
 import '../kit/notice.dart' show TkNoticeFloor;
+import '../kit/open.dart' show TkOpen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 
@@ -132,7 +133,10 @@ class HomeTabsState extends State<HomeTabs> {
         // As a phone's own bar (docs/spec/mobile-app-look.md, Direction B):
         // the ground's colour, a hairline over it, no pill. A notice floats
         // just above it (TkNoticeFloor).
-        TkNoticeFloor(
+        // The open look's bar (docs/spec/mobile-app-look.md): the open tab's
+        // icon and word darker, no pill, the microphone lime in the middle.
+        TkOpen(
+          child: Builder(builder: (context) => TkNoticeFloor(
           child: DecoratedBox(
           decoration: BoxDecoration(
             color: Color.alphaBlend(TkLook.of(context).bar, TkLook.of(context).ground),
@@ -165,6 +169,7 @@ class HomeTabsState extends State<HomeTabs> {
             ),
           ),
         ),
+        )),
         ),
       ],
     );
@@ -238,10 +243,8 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final look = TkLook.of(context);
-    // Calm, as WhatsApp's bar: the open tab's icon on a green pill, its
-    // word in the text's colour; the others grey.
-    final ink = on ? t.text : look.icon;
+    // The open tab dark, its icon tinted; the others grey.
+    final ink = on ? t.text : t.muted;
     return Semantics(
       button: true,
       selected: on,
@@ -259,24 +262,15 @@ class _Tab extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // The open tab's icon on a pill of its colour, a little larger:
-                  // in the light the open colour (pine) is close to the others'
-                  // grey-green, so the colour alone did not show which is open.
-                  AnimatedContainer(
-                    duration: still ? Duration.zero : const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
+                  SizedBox(
                     width: 60,
                     height: 30,
-                    decoration: BoxDecoration(
-                      color: on ? look.chipOn : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
                     child: Center(
                       child: AnimatedScale(
-                        scale: 1,
+                        scale: on ? 1.06 : 1,
                         duration: still ? Duration.zero : const Duration(milliseconds: 260),
                         curve: Curves.easeOutBack,
-                        child: TkIcon(tab.icon, size: 23, stroke: 1.9, color: on ? look.chipOnInk : ink),
+                        child: TkIcon(tab.icon, size: 25, stroke: on ? 1.9 : 1.7, duo: on, color: ink),
                       ),
                     ),
                   ),

@@ -115,6 +115,32 @@ TextStyle tkDisplay({required double size, double weight = 600, double lineHeigh
   color: color,
 );
 
+/// The letters Geologica's files lack that Nigerian names use (ṣ, ṅ, ɓ, ɗ,
+/// ƙ, ƴ): words with one are set in Inter whole, never one letter of
+/// another face in the middle of a name.
+final _notInGeologica = RegExp('[ṢṣṄṅɓƁɗƊƘƙƳƴ]');
+
+/// The open look's titles and figures (docs/spec/mobile-app-look.md, "The
+/// open look"): Geologica, medium, tight. [words] is what it sets, so a
+/// name Geologica cannot write whole is set in Inter. Only for the open
+/// look's parts and screens; every other page keeps [tkDisplay].
+TextStyle tkOpenType(String words, {required double size, double weight = 500, double lineHeight = 1.2, double? letterSpacing, Color? color}) {
+  final spacing = letterSpacing ?? (size >= 40 ? -size * 0.045 : -size * 0.028);
+  if (_notInGeologica.hasMatch(words)) return tkText(size: size * 0.96, weight: weight + 100, lineHeight: lineHeight, letterSpacing: spacing / 2, color: color);
+  return TextStyle(
+    fontFamily: 'Geologica',
+    fontFamilyFallback: const ['GeologicaLatinExt', 'GeologicaVietnamese', 'Inter', ...tkFallback],
+    fontSize: size,
+    fontWeight: _weight(weight),
+    fontVariations: <FontVariation>[FontVariation('wght', weight)],
+    height: lineHeight,
+    leadingDistribution: TextLeadingDistribution.even,
+    letterSpacing: spacing,
+    color: color,
+    decoration: TextDecoration.none,
+  );
+}
+
 FontWeight _weight(double w) {
   final i = ((w / 100).round().clamp(1, 9)) - 1;
   return FontWeight.values[i];

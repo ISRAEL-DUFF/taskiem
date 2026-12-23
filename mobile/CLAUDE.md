@@ -41,6 +41,16 @@ To build or change a screen, use the `mobile-screen` skill
 (`.claude/skills/mobile-screen/`): it has the steps and the scripts to
 render and compare.
 
+**The open look (23 December 2026) is replacing calm, screen by screen**
+(`docs/spec/mobile-app-look.md`, "The open look"). Today, the Wallet,
+Orders, a shop, the business's Chats and the bottom bar are in it: no cards
+at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
+words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
+in force and the kit draws itself so; on those five, its rules win over the
+calm ones here. Do not put a page in it, or take one out, unless asked; a
+kit part changed must be looked at in both.
+
 ## Before you write a screen
 
 1. Read the part of `docs/spec/mobile-app-look.md` for that area (Settings,

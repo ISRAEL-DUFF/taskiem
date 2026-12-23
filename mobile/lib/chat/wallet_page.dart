@@ -33,6 +33,7 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkSquare, TkTopCard;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open.dart' show TkOpen;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart' show TkLines, showTkSheet;
 import '../theme/look.dart';
@@ -450,7 +451,7 @@ class _NoWallet extends StatelessWidget {
 void openWallet(BuildContext context, Auth auth, {String backLabel = 'Back', DateTime Function()? now}) =>
     Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => WalletPage(auth: auth, backLabel: backLabel, now: now)));
 
-class WalletPage extends StatefulWidget {
+class WalletPage extends StatelessWidget {
   const WalletPage({super.key, required this.auth, this.backLabel = 'Back', this.now, this.tab = false});
   final Auth auth;
   final String backLabel;
@@ -459,11 +460,21 @@ class WalletPage extends StatefulWidget {
   final bool tab;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<WalletPage> createState() => _WalletPageState();
+  Widget build(BuildContext context) => TkOpen(child: _WalletBody(this));
 }
 
-class _WalletPageState extends State<WalletPage> {
+class _WalletBody extends StatefulWidget {
+  const _WalletBody(this.page);
+  final WalletPage page;
+
+  @override
+  State<_WalletBody> createState() => _WalletPageState();
+}
+
+class _WalletPageState extends State<_WalletBody> {
+  WalletPage get _page => widget.page;
   WalletRead? _w;
   List<Movement>? _recent;
   String? _error;
@@ -471,7 +482,7 @@ class _WalletPageState extends State<WalletPage> {
   /// Someone who may see stock but not the money (table.read without
   /// invoice.read): only Things we have, as on the web, and nothing of the
   /// money is read.
-  bool get _thingsOnly => thingsOnly(widget.auth);
+  bool get _thingsOnly => thingsOnly(_page.auth);
 
   @override
   void initState() {
@@ -481,11 +492,11 @@ class _WalletPageState extends State<WalletPage> {
   }
 
   Future<void> _load() async {
-    final w = await readWallet(widget.auth);
+    final w = await readWallet(_page.auth);
     if (!mounted) return;
     setState(() => _w = w);
     try {
-      final r = await widget.auth.api.listMoneyEntries(movements: 'true', limit: '8', channel: w.hasWallet ? walletChannel : null);
+      final r = await _page.auth.api.listMoneyEntries(movements: 'true', limit: '8', channel: w.hasWallet ? walletChannel : null);
       if (mounted) setState(() => (_recent = r.entries, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -494,7 +505,7 @@ class _WalletPageState extends State<WalletPage> {
 
 
   /// An owner changes where withdrawals go and automatic transfers.
-  bool get _owner => (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
+  bool get _owner => (_page.auth.me?.roles as List?)?.contains('owner') ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -504,19 +515,20 @@ class _WalletPageState extends State<WalletPage> {
     final r = w?.receive;
     final to = r?.withdrawTo;
     final channel = w?.hasWallet ?? false ? walletChannel : '';
+    final none = w != null && !w.hasWallet && !w.otherAccount;
     if (_thingsOnly) {
       final t = TkTheme.tokens(context);
       return TkPageScreen(
         title: 'Wallet',
         titleSize: 30,
-        back: !widget.tab,
-        backLabel: widget.backLabel,
+        back: !_page.tab,
+        backLabel: _page.backLabel,
         children: [
           TkSection(
             title: 'Go to',
             inset: 56,
             children: [
-              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth)))),
+              TkListRow(title: 'Things we have', sub: 'What the business bought to keep', icon: 'b-hash', square: look.violet, onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: _page.auth)))),
             ],
           ),
           Text('The money itself is for those who manage it.', style: tkText(size: 13, color: t.muted)),
@@ -526,22 +538,25 @@ class _WalletPageState extends State<WalletPage> {
     return TkPageScreen(
       title: 'Wallet',
       titleSize: 30,
-      back: !widget.tab,
-      backLabel: widget.backLabel,
+      back: !_page.tab,
+      backLabel: _page.backLabel,
       description: 'The business’s Taskiem wallet: what it holds, its own account number for customers and for adding money, and what moved in and out of it; Money, for the period’s money in and out, invoices, bills, statements and fees. Withdraw sends the wallet’s money to the business’s own bank account, after an owner’s OK; automatic transfers send it there on their own.',
       onRefresh: _load,
+      // The balance on the page's green, edge to edge; with no wallet yet, the
+      // offer of one on the page.
+      hero: none ? null : WalletCard(auth: _page.auth, read: w, onChanged: _load, now: _page.now),
       children: [
-        WalletCard(auth: widget.auth, read: w, onChanged: _load, now: widget.now),
+        if (none) WalletCard(auth: _page.auth, read: w, onChanged: _load, now: _page.now),
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
         if (recent == null && _error == null) const TkLoading(rows: 3, label: 'Loading the transactions…'),
         if (recent != null)
           TkSection(
             title: 'Recent transactions',
             inset: 56,
-            onSeeAll: () => openTransactions(context, widget.auth, channel: channel, backLabel: 'Back to Wallet', now: widget.now),
+            onSeeAll: () => openTransactions(context, _page.auth, channel: channel, backLabel: 'Back to Wallet', now: _page.now),
             seeAllLabel: 'See all transactions',
             empty: 'No money has moved yet. It shows here as it comes in and goes out.',
-            children: [for (final m in recent.take(8)) txRow(context, m, now: (widget.now ?? DateTime.now)(), onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
+            children: [for (final m in recent.take(8)) txRow(context, m, now: (_page.now ?? DateTime.now)(), onTap: () => openTransaction(context, _page.auth, m, now: _page.now))],
           ),
         if (w != null && w.hasWallet && r != null)
           TkSection(
@@ -557,7 +572,7 @@ class _WalletPageState extends State<WalletPage> {
                 square: look.violet,
                 onTap: _owner
                     ? () async {
-                        final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: r));
+                        final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: _page.auth, setting: r));
                         if (saved != null) await _load();
                       }
                     : null,
@@ -569,7 +584,7 @@ class _WalletPageState extends State<WalletPage> {
                 square: look.blue,
                 onTap: _owner
                     ? () async {
-                        final saved = await openPay<ReceiveMoney>(context, (_) => AutoTransfersPage(auth: widget.auth, setting: r));
+                        final saved = await openPay<ReceiveMoney>(context, (_) => AutoTransfersPage(auth: _page.auth, setting: r));
                         if (saved != null) await _load();
                       }
                     : null,
@@ -579,7 +594,7 @@ class _WalletPageState extends State<WalletPage> {
                 sub: 'A PDF or CSV of the wallet, for any period',
                 icon: 'b-download',
                 square: look.teal,
-                onTap: () => showTxExport(context, widget.auth, const TxFilter(period: 'month', channel: walletChannel), now: (widget.now ?? DateTime.now)()),
+                onTap: () => showTxExport(context, _page.auth, const TxFilter(period: 'month', channel: walletChannel), now: (_page.now ?? DateTime.now)()),
               ),
             ],
           ),

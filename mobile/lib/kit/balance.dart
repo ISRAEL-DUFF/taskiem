@@ -6,12 +6,14 @@
 // it at its top.
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'arc_menu.dart' show TkArcGlyph;
 import 'icon.dart';
 import 'kit.dart';
+import 'open.dart';
 import 'tap_area.dart';
 
 /// The account money is paid into: its bank, number and name.
@@ -85,6 +87,133 @@ class TkBalanceCard extends StatelessWidget {
 
   static const _white = Color(0xFFFFFFFF);
 
+  /// The eye beside the caption.
+  Widget _eye(Color ink) => TapArea(
+    child: Semantics(
+      button: true,
+      label: hidden ? 'Show the balance' : 'Hide the balance',
+      excludeSemantics: true,
+      onTap: onToggle,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onToggle,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: TkIcon(hidden ? 'b-eye-off' : 'b-eye', size: 19, stroke: 1.8, color: ink),
+        ),
+      ),
+    ),
+  );
+
+  /// The open look: no card. On the page's green ([TkPine], the screen's
+  /// own top), the balance as its headline, the account and the actions
+  /// under thin lines; the brand's mark, faint and large, behind them.
+  Widget _open(BuildContext context, bool large) {
+    const soft = TkPine.soft;
+    final lime = TkLook.of(context).accent;
+    final a = account;
+    final line = Container(height: 1, color: TkLook.of(context).line);
+    Widget words(String icon, String said, String? label, VoidCallback onTap) => TapArea(
+      child: Semantics(
+        button: true,
+        label: said,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: TkPress(
+          onTap: onTap,
+          scale: 0.95,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TkIcon(icon, size: label == null ? 23 : 19, stroke: 1.9, color: lime),
+                if (label != null) ...[const SizedBox(width: 7), Text(label, style: tkText(size: 15.5, weight: 600, lineHeight: 1.2, color: lime))],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final Widget? holds = a == null && (accountLine ?? '').isEmpty
+        ? null
+        : a == null
+        ? Text(accountLine!, style: tkText(size: 14, lineHeight: 1.4, color: soft))
+        : () {
+            final number = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text([a.bank, a.name].where((x) => x.isNotEmpty).join(' · '), maxLines: large ? 3 : 2, style: tkText(size: 13, lineHeight: 1.35, color: soft)),
+                const SizedBox(height: 2),
+                Semantics(
+                  label: 'Account number ${a.number.split('').join(' ')}',
+                  excludeSemantics: true,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tkSpacedNumber(a.number), style: tkOpenType(a.number, size: 23, letterSpacing: 0.2, color: _white))),
+                ),
+              ],
+            );
+            final buttons = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onCopy != null) words('b-copy', 'Copy the account number', 'Copy', onCopy!),
+                if (onCopy != null && onShare != null) const SizedBox(width: 20),
+                if (onShare != null) words('b-share', 'Share the account details', null, onShare!),
+              ],
+            );
+            if (large) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [number, const SizedBox(height: 10), buttons]);
+            return Row(children: [Expanded(child: number), const SizedBox(width: 12), buttons]);
+          }();
+    return Stack(
+      children: [
+        // The mark's own file, nothing redrawn: its ground is the pine it
+        // sits on, so only the "t" and its dot show.
+        Positioned(
+          right: -104,
+          top: -28,
+          child: ExcludeSemantics(child: Opacity(opacity: 0.1, child: SvgPicture.asset('assets/brand/mark.svg', width: 330, height: 330))),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (label == 'Taskiem wallet') ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 26, height: 26)) else const TkIcon('b-bank', size: 20, color: _white),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 600, color: _white))),
+                  if (onOpen != null) _Pill(label: openLabel, icon: 'b-arrow', after: true, onTap: onOpen!, semantics: openLabel),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(children: [Flexible(child: Text(caption, style: tkText(size: 14, color: soft))), if (onToggle != null) ...[const SizedBox(width: 2), _eye(soft)]]),
+              const SizedBox(height: 2),
+              Semantics(
+                label: hidden ? '$caption hidden' : '$caption $amount',
+                excludeSemantics: true,
+                child: Align(alignment: Alignment.centerLeft, child: TkHeroMoney(hidden ? tkHiddenAmount : amount)),
+              ),
+              if (this.line != null && this.line!.isNotEmpty) ...[const SizedBox(height: 6), Text(this.line!, style: tkText(size: 14, lineHeight: 1.35, color: soft))],
+              if (holds != null) ...[const SizedBox(height: 24), line, const SizedBox(height: 14), holds],
+              if (actions.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                line,
+                const SizedBox(height: 16),
+                if (large)
+                  Wrap(spacing: 8, runSpacing: 12, children: [for (final (i, x) in actions.indexed) SizedBox(width: 120, child: _Action(x, main: i == 0, arc: arc?.label == x.label ? arc : null))])
+                else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final (i, x) in actions.indexed) Expanded(child: _Action(x, main: i == 0, arc: arc?.label == x.label ? arc : null))],
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -92,6 +221,7 @@ class TkBalanceCard extends StatelessWidget {
     final faint = _white.withValues(alpha: 0.14);
     final large = MediaQuery.textScalerOf(context).scale(10) > 15;
     final a = account;
+    if (TkOpen.on(context)) return _open(context, large);
     // Money pages (docs/spec/mobile-app-look.md, "Money pages"), as a bank
     // app's: the balance the hero on the pine card, the account under it
     // with Copy and Share, the round actions under the card on the page.
@@ -303,7 +433,7 @@ class _Action extends StatelessWidget {
         child: TkPress(
           onTap: onTap,
           child: Opacity(
-            opacity: onTap == null ? 0.45 : 1,
+            opacity: onTap == null ? (TkOpen.on(context) ? 0.5 : 0.45) : 1,
             child: Column(
               children: [
                 TkBalanceDisc(icon: a.icon, main: main),
@@ -335,8 +465,19 @@ class TkBalanceDisc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final ink = main ? t.brandDarkText : TkLook.of(context).accent;
+    final bare = TkOpen.on(context);
+    final ink = main ? t.brandDarkText : (bare ? t.text : TkLook.of(context).accent);
     final open = this.open;
+    // The open look: only the first keeps its round; the others the icon.
+    if (bare && open == null) {
+      return Container(
+        width: 52,
+        height: 52,
+        decoration: main ? BoxDecoration(color: t.brandDark, shape: BoxShape.circle) : null,
+        alignment: Alignment.center,
+        child: TkIcon(icon, size: 26, stroke: main ? 2 : 1.7, duo: true, color: ink),
+      );
+    }
     return Container(
       width: 48,
       height: 48,

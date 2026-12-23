@@ -25,6 +25,7 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/modal.dart' show openOrSay;
+import '../kit/open.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkSheet, showTkSheet;
 import 'menu_card.dart' show MenuCard, MenuMessage, catalogueOf, formOf, runActionHere;
@@ -256,7 +257,7 @@ String usualWords(({int kobo, bool? up}) v, DateTime now) {
   };
 }
 
-class TodayTab extends StatefulWidget {
+class TodayTab extends StatelessWidget {
   const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet, this.onVoice, this.voiceQueue});
   final Auth auth;
 
@@ -277,11 +278,21 @@ class TodayTab extends StatefulWidget {
   final VoidCallback? onSearch;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<TodayTab> createState() => _TodayTabState();
+  Widget build(BuildContext context) => TkOpen(child: _Today(this));
 }
 
-class _TodayTabState extends State<TodayTab> with Polling {
+class _Today extends StatefulWidget {
+  const _Today(this.tab);
+  final TodayTab tab;
+
+  @override
+  State<_Today> createState() => _TodayTabState();
+}
+
+class _TodayTabState extends State<_Today> with Polling {
+  TodayTab get _tab => widget.tab;
   Map<String, dynamic>? _day;
 
   /// The same weekday's money over the last four weeks, averaged hour by
@@ -309,8 +320,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
   List<PageSummary> _pages = const [];
   String? _runsError;
 
-  Auth get _auth => widget.auth;
-  DateTime get _now => (widget.now ?? DateTime.now)();
+  Auth get _auth => _tab.auth;
+  DateTime get _now => (_tab.now ?? DateTime.now)();
   bool _area(String key) => (_auth.me?.areas ?? const {})[key] != false;
   bool get _shop => _auth.can('storefront.manage') && _area('orders');
   bool get _money => _auth.can('invoice.read') && _area('money');
@@ -322,8 +333,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
     super.initState();
     _load();
     startPolling(const Duration(seconds: 30), _load);
-    widget.voiceQueue?.addListener(_voiceChanged);
-    widget.voiceQueue?.mic.addListener(_voiceChanged);
+    _tab.voiceQueue?.addListener(_voiceChanged);
+    _tab.voiceQueue?.mic.addListener(_voiceChanged);
   }
 
   void _voiceChanged() {
@@ -332,8 +343,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
 
   @override
   void dispose() {
-    widget.voiceQueue?.removeListener(_voiceChanged);
-    widget.voiceQueue?.mic.removeListener(_voiceChanged);
+    _tab.voiceQueue?.removeListener(_voiceChanged);
+    _tab.voiceQueue?.mic.removeListener(_voiceChanged);
     super.dispose();
   }
 
@@ -446,19 +457,19 @@ class _TodayTabState extends State<TodayTab> with Polling {
           // Not shown.
         }
       }(),
-      if (widget.onVoice != null)
+      if (_tab.onVoice != null)
         () async {
           try {
             final v = await _get(voiceApi, {'tab': 'to_sort', 'limit': '1'});
             // The microphone's menu counts them on its To sort too.
             final n = v?['to_sort'];
-            if (n is num) widget.voiceQueue?.toSort = n.toInt();
+            if (n is num) _tab.voiceQueue?.toSort = n.toInt();
             if (mounted) setState(() => _voice = v);
           } on Object {
             // Not shown.
           }
         }(),
-      if (widget.onVoice != null)
+      if (_tab.onVoice != null)
         () async {
           try {
             final v = await _get('/v1/voice/today', {'day': lagosDate(_now)});
@@ -549,9 +560,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
 
   /// The Wallet: its tab, else pushed over Today.
   void _wallet() {
-    final tab = widget.onWallet;
+    final tab = _tab.onWallet;
     if (tab != null) return tab();
-    unawaited(_go(WalletPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)));
+    unawaited(_go(WalletPage(auth: _auth, backLabel: 'Back to Today', now: _tab.now)));
   }
 
   Future<void> _go(Widget page) async {
@@ -618,25 +629,41 @@ class _TodayTabState extends State<TodayTab> with Polling {
       final line = day != null ? hourTotals(_maps(day['buckets'])) : paidHourTotals(orders!, now);
       final usual = day != null ? _usual : null;
       final vs = versusUsual(kobo, usual, hour);
-      // Calm: the page's one green card (docs/spec/mobile-app-look.md).
+      // On the page's green top, edge to edge: no card (docs/spec/
+      // mobile-app-look.md, "The open look").
       top = TkPineCard(
         semanticsLabel: day != null ? 'Money in today. Open Money' : 'Money in today. Open orders',
-        onTap: () => _go(day != null ? MoneyPage(auth: _auth, backLabel: 'Back to Today', now: widget.now) : StorefrontOrdersPage(auth: _auth, now: widget.now)),
+        onTap: () => _go(day != null ? MoneyPage(auth: _auth, backLabel: 'Back to Today', now: _tab.now) : StorefrontOrdersPage(auth: _auth, now: _tab.now)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkEyebrow('Money in today', color: t.brandDark, icon: 'b-money', trailing: 'Now $clock'),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: TkCountUp(kobo, style: tkFigure(context, size: 30, color: const Color(0xFFFFFFFF))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 26, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text('Money in today', style: tkText(size: 15, weight: 600, lineHeight: 1.3, color: TkPine.white))),
+                      Text('Now $clock', style: tkText(size: 14, lineHeight: 1.3, color: TkPine.soft)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: TkCountUp(kobo, style: tkFigure(context), span: (x) => TkHeroMoney.span(x, 72)),
+                  ),
+                  if (vs != null) ...[const SizedBox(height: 8), TkTrend(usualWords(vs, now), up: vs.up, pill: false)],
+                ],
+              ),
             ),
-            if (vs != null) ...[const SizedBox(height: 6), TkTrend(usualWords(vs, now), up: vs.up)],
-            const SizedBox(height: 12),
-            TkDayLine(today: line, usual: usual, nowHour: hour, semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday'),
-            const SizedBox(height: 8),
-            TkChartKey(items: [(words: 'Today', color: tkLookOnPine.lime, dashed: false), if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: const Color(0xBDFFFFFF), dashed: true)]),
+            const SizedBox(height: 14),
+            TkDayLine(bleed: true, today: line, usual: usual, nowHour: hour, semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: TkChartKey(items: [(words: 'Today', color: tkLookOnPine.lime, dashed: false), if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: TkPine.soft, dashed: true)]),
+            ),
           ],
         ),
       );
@@ -664,7 +691,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
       if (counts != null)
         (
           (label: 'Orders', ink: t.text, value: '${counts.count}', line: counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'None waiting for you'),
-          () => _go(StorefrontOrdersPage(auth: _auth, now: widget.now)),
+          () => _go(StorefrontOrdersPage(auth: _auth, now: _tab.now)),
           'Orders today: ${counts.count}, ${counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'none waiting for you'}',
         ),
       if (best != null)
@@ -704,27 +731,27 @@ class _TodayTabState extends State<TodayTab> with Polling {
       if (_int(_voice?['sales_by_voice_today']) > 0)
         (
           (label: 'Sales by voice', ink: t.text, value: '${_int(_voice?['sales_by_voice_today'])}', line: 'Recorded today'),
-          () => widget.onVoice!(VoiceTab.all),
+          () => _tab.onVoice!(VoiceTab.all),
           'Sales by voice today: ${_int(_voice?['sales_by_voice_today'])}. Open voice commands',
         ),
-      if ((widget.voiceQueue?.waitingCount ?? 0) > 0 && widget.onVoice != null)
+      if ((_tab.voiceQueue?.waitingCount ?? 0) > 0 && _tab.onVoice != null)
         (
-          (label: 'Voice notes waiting to send', ink: t.text, value: '+${widget.voiceQueue!.waitingCount}', line: 'Counted once read'),
-          () => widget.onVoice!(VoiceTab.phone),
-          '${widget.voiceQueue!.waitingCount} voice notes waiting to send, not in today’s figures yet. Open them',
+          (label: 'Voice notes waiting to send', ink: t.text, value: '+${_tab.voiceQueue!.waitingCount}', line: 'Counted once read'),
+          () => _tab.onVoice!(VoiceTab.phone),
+          '${_tab.voiceQueue!.waitingCount} voice notes waiting to send, not in today’s figures yet. Open them',
         ),
     ];
 
     // The places one press from Today, a row each with no line under it.
     final moreRows = <Widget>[
       // Always a way to what was said (founder, 8 December 2026).
-      if (widget.onVoice != null && widget.voiceQueue?.mic.value == true)
+      if (_tab.onVoice != null && _tab.voiceQueue?.mic.value == true)
         TkListRow(
           title: 'Voice',
           icon: 'b-mic',
           square: look.lime,
           semanticsLabel: 'Voice: what you said, and what each came to. Open it',
-          onTap: () => widget.onVoice!(VoiceTab.all),
+          onTap: () => _tab.onVoice!(VoiceTab.all),
         ),
       if (lastWeek != null && _int(lastWeek['notes']) > 0)
         TkListRow(
@@ -733,7 +760,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           icon: 'b-note',
           square: look.lime,
           semanticsLabel: '${_int(lastWeek['notes'])} notes last week. Open your notes',
-          onTap: () => widget.onVoice!(VoiceTab.notes),
+          onTap: () => _tab.onVoice!(VoiceTab.notes),
         ),
       // The wallet and its transactions, one press from Today (founder,
       // 1 December 2026), for those who see the money.
@@ -744,7 +771,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           icon: 'b-swap',
           square: look.lime,
           semanticsLabel: 'Open transactions',
-          onTap: () => _go(MoneyTransactionsPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)),
+          onTap: () => _go(MoneyTransactionsPage(auth: _auth, backLabel: 'Back to Today', now: _tab.now)),
         ),
       ],
       if (setup != null)
@@ -781,9 +808,18 @@ class _TodayTabState extends State<TodayTab> with Polling {
         }(),
     ];
 
+    final hello = '${greeting(now)}${first.isNotEmpty ? ', $first' : ''}';
     return TkScreen(
       title: 'Today',
       back: false,
+      // While the money is read, the green holds the greeting; it grows
+      // when the figure comes.
+      hero: AnimatedSize(
+        duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: top ?? const SizedBox(width: double.infinity, height: 20),
+      ),
       onRefresh: _load,
       head: Row(
         children: [
@@ -792,29 +828,28 @@ class _TodayTabState extends State<TodayTab> with Polling {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${greeting(now)}${first.isNotEmpty ? ', $first' : ''}',
+                  '${todayWords(now)}${tenant.isNotEmpty ? ' · $tenant' : ''}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: tkDisplay(size: 22, lineHeight: 1.2, color: t.text),
+                  style: tkText(size: 14, lineHeight: 1.3, color: TkPine.soft),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${todayWords(now)}${tenant.isNotEmpty ? ' · $tenant' : ''}',
-                  maxLines: 1,
+                  hello,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 14, lineHeight: 1.3, color: t.muted),
+                  style: tkOpenType(hello, size: 25, color: TkPine.white),
                 ),
               ],
             ),
           ),
-          if (widget.onSearch != null) ...[const SizedBox(width: 10), TkHeadButton(icon: 'b-search', label: 'Search everything', onTap: widget.onSearch!)],
-          if (name.isNotEmpty) ...[const SizedBox(width: 10), TkFace(tkInitials(name), size: 38)],
+          if (_tab.onSearch != null) ...[const SizedBox(width: 10), TkHeadButton(icon: 'b-search', label: 'Search everything', onTap: _tab.onSearch!)],
+          if (name.isNotEmpty) ...[const SizedBox(width: 10), TkFace(tkInitials(name), size: 44)],
         ],
       ),
       children: [
         // No way to sign in on a new phone yet (sign_in_way.dart): until one is added.
         if (needsSignInWay(_auth)) SignInWayCallout(auth: _auth, backLabel: 'Back to Today'),
-        ?top,
         // What would you like to do? (menus-everywhere.md §5): the topics
         // used most, two rows of tiles; a tile's rows in a sheet, done
         // through the Taskiem chat.
@@ -853,7 +888,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 square: look.orange,
                 amount: '$voiceToSort',
                 semanticsLabel: 'Taskiem has $voiceToSort ${voiceToSort == 1 ? 'question' : 'questions'}. Open them',
-                onTap: () => widget.onVoice!(VoiceTab.toSort),
+                onTap: () => _tab.onVoice!(VoiceTab.toSort),
               ),
             for (final n in back)
               TkListRow(
@@ -862,7 +897,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 icon: 'b-note',
                 square: look.lime,
                 semanticsLabel: 'Your note: ${n.words}. Open it',
-                onTap: () => _go(VoiceCommandPage(auth: _auth, command: n, now: widget.now ?? DateTime.now)),
+                onTap: () => _go(VoiceCommandPage(auth: _auth, command: n, now: _tab.now ?? DateTime.now)),
               ),
             if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
             for (final a in approvals.take(5))
@@ -875,7 +910,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
                     Expanded(
                       child: TkListRow(
                         title: step,
-                        sub: [?w.amount, firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' · '),
+                        // The amount leads its line, dark: it is what is approved.
+                        subLead: w.amount == null ? null : Text(w.amount!, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
+                        sub: [if (w.amount != null) '·', firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' '),
                         semanticsLabel: '$step${w.amount != null ? ', ${w.amount}' : ''}. ${firstPay ? 'First payment to this account. ' : ''}Asked ${shortWhen(_str(a['requested_at']), now)}. Open approvals on the web',
                         icon: 'b-receipt',
                         square: firstPay ? look.orange : look.violet,
@@ -883,7 +920,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(right: 12),
+                      padding: const EdgeInsets.only(right: 4),
                       child: TkSmallButton(label: 'Approve', semantics: 'Approve $step', primary: true, onPressed: () => _approve(a)),
                     ),
                   ],
@@ -896,7 +933,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 sub: '${_str(f['from']).isEmpty ? 'To fill in' : 'Asked by ${_str(f['from'])}'} · ${shortWhen(_str(f['created_at']), now)}',
                 icon: 'forms',
                 square: look.blue,
-                onTap: () => _go(FormRequestScreen(auth: _auth, id: _str(f['id']), now: widget.now)),
+                onTap: () => _go(FormRequestScreen(auth: _auth, id: _str(f['id']), now: _tab.now)),
               ),
             for (final p in toMatch.take(3))
               TkListRow(
@@ -918,7 +955,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   amountKobo: _int(o['total_kobo']),
                   icon: refund ? 'b-refund' : 'b-box',
                   square: refund ? look.orange : look.teal,
-                  onTap: () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Today')),
+                  onTap: () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: _tab.now, backLabel: 'Back to Today')),
                 );
               }(),
           ],
@@ -959,7 +996,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                     sub: open.isEmpty ? 'None open' : '${open.length} open${late > 0 ? ' · $late late' : ''}',
                     icon: 'b-check',
                     square: late > 0 ? look.orange : look.lime,
-                    onTap: () => _go(TasksPage(auth: _auth, now: widget.now)),
+                    onTap: () => _go(TasksPage(auth: _auth, now: _tab.now)),
                   );
                 }(),
             ],

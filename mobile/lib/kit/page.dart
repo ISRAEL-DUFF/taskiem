@@ -15,6 +15,7 @@ import 'icon.dart';
 import 'kit.dart';
 import 'mobile.dart' show TkEnter, TkHeadButton;
 import 'modal.dart' show showTkModal;
+import 'open.dart';
 
 /// A page as a screen, in the app's own look (mobile.dart): the head
 /// (Back, the title, its buttons; on a tab the title large), and its parts
@@ -36,7 +37,12 @@ class TkPageScreen extends StatelessWidget {
     this.foot,
     this.onBack,
     this.sub,
+    this.hero,
   });
+
+  /// The open look's green top (`kit/open.dart`): the head is on it, and it
+  /// scrolls away under the head. Null, or in the calm look: none.
+  final Widget? hero;
 
   /// One short grey line under the title (a sales list's "14 sales since
   /// March 2026"), never cut with "…" where it fits.
@@ -80,33 +86,38 @@ class TkPageScreen extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final pad = MediaQuery.paddingOf(context);
+    final open = TkOpen.on(context);
+    final green = open && hero != null;
     // All built, none dropped when scrolled away: a card keeps what was
     // typed in it (a page is a few cards, not a long list).
-    Widget list = SingleChildScrollView(
-      physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: 18),
-            TkEnter(index: i, child: children[i]),
-          ],
-        ],
-      ),
-    );
+    final parts = [
+      for (var i = 0; i < children.length; i++) ...[
+        if (i > 0) const SizedBox(height: 18),
+        TkEnter(index: i, child: children[i]),
+      ],
+    ];
+    Widget list = open
+        ? tkOpenList(context, hero: hero, bottom: foot == null ? 28 + pad.bottom : 20, pulls: onRefresh != null, children: parts)
+        : SingleChildScrollView(
+            physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts),
+          );
     if (onRefresh != null) list = RefreshIndicator(onRefresh: onRefresh!, color: t.brand, child: list);
+    Widget on(Widget head) => green ? TkPine(child: head) : head;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: dark || green ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: TkAppLook(
         child: ColoredBox(
         color: TkLook.of(context).ground,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(back ? 6 : 20, 8 + pad.top, 12, back ? 6 : 4),
-              child: Row(
+            on(Padding(
+              padding: EdgeInsets.fromLTRB(back ? 6 : 20, (open ? 14 : 8) + pad.top, open ? 14 : 12, back ? 6 : 4),
+              child: Builder(builder: (context) {
+                final t = TkTheme.tokens(context);
+                return Row(
                 children: [
                   if (back) ...[
                     ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), onBack ?? () => Navigator.of(context).maybePop()),
@@ -123,7 +134,7 @@ class TkPageScreen extends StatelessWidget {
                             title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: tkDisplay(size: back ? 20 : 22, color: t.text),
+                            style: open ? tkOpenType(title, size: back ? 24 : 34, color: t.text) : tkDisplay(size: back ? 20 : 22, color: t.text),
                           ),
                         ),
                         if (sub != null && sub!.isNotEmpty) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
@@ -159,8 +170,9 @@ class TkPageScreen extends StatelessWidget {
                     ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4), child: action!),
                   ],
                 ],
-              ),
-            ),
+              );
+              }),
+            )),
             ?under,
             Expanded(child: list),
             if (foot != null) Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),

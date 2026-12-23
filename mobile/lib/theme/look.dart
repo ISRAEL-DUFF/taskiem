@@ -72,7 +72,7 @@ class TkLook {
   final Color chatPicked;
 
   /// Whether this is the look on your own pine bubble in the light.
-  bool get onPine => identical(this, tkLookOnPine);
+  bool get onPine => identical(this, tkLookOnPine) || identical(this, tkLookOpenPine);
 
   /// The look in force.
   static TkLook of(BuildContext context) {
@@ -197,6 +197,93 @@ const tkLookDarkOnChatCard = TkLook(
   chipOn: Color(0xFF1D3A2D),
   chipOnInk: Color(0xFFC8F169),
   accent: Color(0xFFB6F23A),
+);
+
+/// The open look (docs/spec/mobile-app-look.md, "The open look", 23
+/// December 2026): one family of green, no cards. In force inside
+/// `TkOpen` (kit/open.dart).
+const tkLookOpenLight = TkLook(
+  lime: Color(0xFF12704A),
+  teal: Color(0xFF13C2A3),
+  orange: Color(0xFFFF8A3D),
+  red: Color(0xFFFF3B5C),
+  blue: Color(0xFF4C8DFF),
+  violet: Color(0xFF8E7CF0),
+  limeInk: Color(0xFF12704A),
+  tealInk: Color(0xFF087A66),
+  orangeInk: Color(0xFF9A4C06),
+  redInk: Color(0xFFB92C27),
+  blueInk: Color(0xFF2559C9),
+  violetInk: Color(0xFF5B45C9),
+  glow: Color(0x00000000),
+  ground: Color(0xFFFFFFFF),
+  card: Color(0xFFFFFFFF),
+  line: Color(0xFFE8ECE6),
+  bar: Color(0xFFFFFFFF),
+  on: Color(0xFF0A3829),
+  chatPicked: Color(0x2E13C2A3),
+  soft: Color(0xFFF1F4EF),
+  icon: Color(0xFF14513A),
+  chipOn: Color(0xFFE6F2DA),
+  chipOnInk: Color(0xFF14513A),
+  accent: Color(0xFF12704A),
+);
+
+const tkLookOpenDark = TkLook(
+  lime: Color(0xFFC8F169),
+  teal: Color(0xFF2FE0C0),
+  orange: Color(0xFFFF9A52),
+  red: Color(0xFFFF5A74),
+  blue: Color(0xFF7AA9FF),
+  violet: Color(0xFFA99BFF),
+  limeInk: Color(0xFFBDE95F),
+  tealInk: Color(0xFF2FE0C0),
+  orangeInk: Color(0xFFFFB45E),
+  redInk: Color(0xFFFF8A80),
+  blueInk: Color(0xFF8DB6FF),
+  violetInk: Color(0xFFBDB2FF),
+  glow: Color(0x00000000),
+  ground: Color(0xFF080E0B),
+  card: Color(0xFF080E0B),
+  line: Color(0xFF1B2620),
+  bar: Color(0xFF080E0B),
+  on: Color(0xFFC8F169),
+  chatPicked: Color(0x332FE0C0),
+  soft: Color(0xFF131D18),
+  icon: Color(0xFFC4E3D0),
+  chipOn: Color(0xFF1A2C23),
+  chipOnInk: Color(0xFFC4E3D0),
+  accent: Color(0xFFBDE95F),
+);
+
+/// The open look's green top (`TkPine`): white words and icons, lime for
+/// what acts, in both themes.
+const tkLookOpenPine = TkLook(
+  lime: Color(0xFFB6F23A),
+  teal: Color(0xFF2FE0C0),
+  orange: Color(0xFFFF9A52),
+  red: Color(0xFFFF5A74),
+  blue: Color(0xFF7AA9FF),
+  violet: Color(0xFFA99BFF),
+  limeInk: Color(0xFFC8F169),
+  tealInk: Color(0xFFD6F78C),
+  orangeInk: Color(0xFFFFB27A),
+  redInk: Color(0xFFFF8FA0),
+  blueInk: Color(0xFFA6C6FF),
+  violetInk: Color(0xFFC9C0FF),
+  glow: Color(0x00000000),
+  // A card's plain buttons: a light veil on the green; its main one lime.
+  ground: Color(0x00FFFFFF),
+  card: Color(0x00FFFFFF),
+  line: Color(0x24FFFFFF),
+  bar: Color(0xDBF8F9F7),
+  on: Color(0xFFC8F169),
+  chatPicked: Color(0x332FE0C0),
+  soft: Color(0x29FFFFFF),
+  icon: Color(0xFFFFFFFF),
+  chipOn: Color(0x24FFFFFF),
+  chipOnInk: Color(0xFFFFFFFF),
+  accent: Color(0xFFC8F169),
 );
 
 /// A person's or a business's letters on one of these, chosen by the name,

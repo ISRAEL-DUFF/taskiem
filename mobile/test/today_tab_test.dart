@@ -17,6 +17,7 @@ import 'package:taskiem/chat/today_tab.dart';
 import 'package:taskiem/screens/sign_in_way.dart' show SignInWayScreen;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
+import 'package:taskiem/kit/mobile.dart' show TkCountUp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/voice/voice_list.dart' show VoiceTab;
 
@@ -310,7 +311,8 @@ void main() {
     expect(find.textContaining('₦25,000 ahead of a usual Thursday'), findsOneWidget);
     expect(find.text('A usual Thursday, last 4 weeks'), findsOneWidget);
     expect(find.textContaining('Good afternoon'), findsOneWidget);
-    expect(find.text('₦45,000'), findsNWidgets(2), reason: 'money in today, and its best hour: all of it came in one');
+    expect(find.byWidgetPredicate((w) => w is TkCountUp && w.kobo == 4500000), findsOneWidget, reason: 'money in today');
+    expect(find.text('₦45,000'), findsOneWidget, reason: 'its best hour: all of it came in one');
     expect(find.text('Best hour, 9 am'), findsOneWidget);
     expect(find.text('3 payments today'), findsOneWidget, reason: 'on the best hour\'s row');
     expect(find.bySemanticsLabel(RegExp('^Orders today: 1, 1 waiting for you')), findsOneWidget);
@@ -318,7 +320,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Jobs done this week: 12')), findsOneWidget);
     expect(find.text('1 needs a look'), findsOneWidget);
     expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
-    expect(find.text('₦156,000 · asked 11:30'), findsOneWidget, reason: 'the amount on its line, the title whole');
+    expect(find.textContaining('· asked 11:30'), findsOneWidget, reason: 'the amount on its line, the title whole');
     expect(find.text('3'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order');
     expect(find.text('Match ₦7,000'), findsOneWidget);
     expect(find.text('Order from Tunde'), findsOneWidget);

@@ -19,6 +19,7 @@ import '../app/auth.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills.dart' show buyBills;
@@ -393,7 +394,10 @@ class _MenuCardState extends State<MenuCard> {
     final chosenAction = widget.menu.chose == null ? null : topics.expand((x) => x.actions).where((a) => a.id == widget.menu.chose).firstOrNull;
     final topicId = _topic ?? (chosenAction == null ? null : topics.where((x) => x.actions.contains(chosenAction)).firstOrNull?.id);
     final topic = topicId == null ? null : topics.where((x) => x.id == topicId).firstOrNull;
-    Widget square(String icon, Color color, {double size = 36}) => widget.shortcuts
+    Widget square(String icon, Color color, {double size = 36}) => widget.shortcuts && TkOpen.on(context)
+        // The open look: the icon on the page itself.
+        ? SizedBox(width: 52, height: 36, child: Center(child: TkIcon(icon, size: 30, stroke: 1.6, duo: true, color: look.icon)))
+        : widget.shortcuts
         ? Container(
             width: 52,
             height: 52,

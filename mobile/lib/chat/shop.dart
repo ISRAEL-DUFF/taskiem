@@ -32,10 +32,13 @@ import '../kit/list.dart';
 import '../kit/look.dart' show TkCallout, TkSquare, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkRoute;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
 import '../kit/sheet.dart';
+import '../kit/shop_art.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+
 import 'buyer.dart' show Break;
 import 'cards.dart' show CardPill;
 import 'door.dart' show BusinessFace;
@@ -362,15 +365,24 @@ final _memory = Expando<Prefs>('shop');
 
 // --- the shop ---
 
-class ShopScreen extends StatefulWidget {
+class ShopScreen extends StatelessWidget {
   ShopScreen({super.key, MyChatData? d, ShopSource? source, this.item}) : src = source ?? PersonShop(d!);
   final ShopSource src;
 
   /// Opened on this item (a product card in the chat).
   final String? item;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<ShopScreen> createState() => _ShopScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _Shop(this));
+}
+
+class _Shop extends StatefulWidget {
+  const _Shop(this.screen);
+  final ShopScreen screen;
+
+  @override
+  State<_Shop> createState() => _ShopScreenState();
 }
 
 /// The words of a refusal for a part of Taskiem the business turned off
@@ -397,7 +409,9 @@ class AreaOffNote extends StatelessWidget {
   }
 }
 
-class _ShopScreenState extends State<ShopScreen> {
+class _ShopScreenState extends State<_Shop> {
+  /// The name has scrolled away: said small in the head instead.
+  final _past = ValueNotifier(false);
   ShopData? _shop;
   String? _error;
 
@@ -408,7 +422,7 @@ class _ShopScreenState extends State<ShopScreen> {
   String _filter = 'all';
   late final ShopBag _bag = ShopBag.of(src.bagKey);
 
-  ShopSource get src => widget.src;
+  ShopSource get src => widget.screen.src;
   Prefs get _prefs => src.prefs;
 
   @override
@@ -431,7 +445,7 @@ class _ShopScreenState extends State<ShopScreen> {
       setState(() => _shop = s);
       // Kept while the app ran: what is gone since, out of the bag, said.
       if (_bag.keepTo(thingsOf(s.items)) && mounted) showTkToast(context, 'Your bag changed: something in it is no longer for sale, or fewer are left');
-      final start = s.items.where((i) => i.id == widget.item).firstOrNull;
+      final start = s.items.where((i) => i.id == widget.screen.item).firstOrNull;
       if (start != null) await _open(start);
     } on Object catch (e) {
       if (mounted) setState(() => (areaOffWords(e) != null ? _off = areaOffWords(e) : _error = sayFailure(e)));
@@ -443,7 +457,42 @@ class _ShopScreenState extends State<ShopScreen> {
     _bag.removeListener(_changed);
     _prefs.removeListener(_changed);
     _search.dispose();
+    _past.dispose();
     super.dispose();
+  }
+
+  /// Whose shop it is, large, and whether it is open: the page's own top.
+  Widget _name(BuildContext context, ShopData? s) {
+    final t = TkTheme.tokens(context);
+    final ways = s == null ? 'Their shop' : s.ways;
+    final open = s != null && s.open && ways.startsWith('Open');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(header: true, child: Text(src.name, maxLines: 3, overflow: TextOverflow.ellipsis, style: tkOpenType(src.name, size: 34, lineHeight: 1.12, color: t.text))),
+                const SizedBox(height: 4),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      if (open) TextSpan(text: 'Open', style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: TkLook.of(context).accent)),
+                      TextSpan(text: open ? ways.substring(4) : ways),
+                    ],
+                  ),
+                  style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          SizedBox(width: 56, height: 56, child: FittedBox(child: src.avatar())),
+        ],
+      ),
+    );
   }
 
   Future<void> _open(ShopItem i) => _push(context, ShopItemScreen(src: src, shop: _shop!, item: i));
@@ -460,32 +509,42 @@ class _ShopScreenState extends State<ShopScreen> {
         color: TkLook.of(context).ground,
         child: Column(
           children: [
-            ColoredBox(
-              color: t.panel,
-              child: Padding(
-                padding: EdgeInsets.only(top: pad.top),
-                child: ChatHeadBar(
-                  avatar: src.avatar(),
-                  title: src.name,
-                  subtitle: s == null ? 'Their shop' : s.ways,
-                  onBack: () => Navigator.of(context).maybePop(),
-                  actions: [
-                    if (list != null) ChatHeadBar.headButton('List view: their prices as a list', TkIcon('b-list', size: 22, stroke: 2, color: t.text), s == null ? null : () => list(context, _bag)),
-                    ChatHeadBar.headButton(
-                      _filter == 'saved' ? 'Show all of the shop' : 'Show what you saved',
-                      TkIcon('b-heart', size: 22, stroke: 2, color: _filter == 'saved' ? t.danger : t.text, fill: _filter == 'saved'),
-                      () => setState(() => _filter = _filter == 'saved' ? 'all' : 'saved'),
+            Padding(
+              padding: EdgeInsets.fromLTRB(8, 8 + pad.top, 12, 8),
+              child: Row(
+                children: [
+                  ChatHeadBar.headButton('Back to the chats', TkIcon('back', size: 25, stroke: 1.9, color: t.text), () => Navigator.of(context).maybePop()),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _past,
+                      // Heard once, from the page's own top.
+                      builder: (context, past, _) => ExcludeSemantics(
+                        child: AnimatedSwitcher(
+                          duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 160),
+                          layoutBuilder: (now, old) => Stack(alignment: Alignment.centerLeft, children: [...old, ?now]),
+                          child: !past ? const SizedBox.shrink() : Text(src.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkOpenType(src.name, size: 20, color: t.text)),
+                        ),
+                      ),
                     ),
-                    if (src.bags) _BagButton(count: _bag.count, onTap: s == null ? null : () => _openBag(s)),
-                  ],
-                ),
+                  ),
+                  if (list != null) ChatHeadBar.headButton('List view: their prices as a list', TkIcon('b-list', size: 25, stroke: 1.8, color: t.text), s == null ? null : () => list(context, _bag)),
+                  ChatHeadBar.headButton(
+                    _filter == 'saved' ? 'Show all of the shop' : 'Show what you saved',
+                    TkIcon('b-heart', size: 25, stroke: 1.8, color: _filter == 'saved' ? t.danger : t.text, fill: _filter == 'saved'),
+                    () => setState(() => _filter = _filter == 'saved' ? 'all' : 'saved'),
+                  ),
+                  if (src.bags) _BagButton(count: _bag.count, onTap: s == null ? null : () => _openBag(s)),
+                ],
               ),
             ),
             Expanded(
               child: s == null
                   ? ListView(
-                      padding: const EdgeInsets.only(top: 16),
+                      padding: EdgeInsets.zero,
                       children: [
+                        _name(context, null),
+                        const SizedBox(height: 20),
                         if (_off != null)
                           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: AreaOffNote(_off!))
                         else if (_error != null)
@@ -525,7 +584,7 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget _body(BuildContext context, ShopData s, List<String> saved) {
     final t = TkTheme.tokens(context);
     if (s.items.isEmpty) {
-      return ListView(children: [TkEmpty(icon: 'b-box', title: '${src.name} has nothing in their shop yet', line: 'Ask them in the chat.')]);
+      return ListView(padding: EdgeInsets.zero, children: [_name(context, s), TkEmpty(icon: 'b-box', title: '${src.name} has nothing in their shop yet', line: 'Ask them in the chat.')]);
     }
     final cats = <String>[];
     for (final i in s.items) {
@@ -546,20 +605,24 @@ class _ShopScreenState extends State<ShopScreen> {
       children: [
         LayoutBuilder(
           builder: (context, box) {
-            const gap = 10.0, side = 14.0;
+            const gap = 14.0, side = 20.0;
             final w = (box.maxWidth - side * 2 - gap) / 2;
-            // The photo square, its name in two lines, its price row.
-            final tall = w + 12 + 14 * 1.3 * 2 * scale + 8 + (34 > 16 * 1.3 * scale ? 34 : 16 * 1.3 * scale) + 10;
-            return CustomScrollView(
+            return NotificationListener<ScrollUpdateNotification>(
+              onNotification: (n) {
+                if (n.metrics.axis == Axis.vertical) _past.value = n.metrics.pixels > 52;
+                return false;
+              },
+              child: CustomScrollView(
               slivers: [
+                SliverToBoxAdapter(child: _name(context, s)),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.only(top: 20, bottom: 4),
                     child: TkSearchBox(
                       controller: _search,
                       hint: 'Search ${src.name}',
                       label: 'Search their shop',
-                      margin: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                      margin: const EdgeInsets.symmetric(horizontal: side),
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
@@ -567,19 +630,18 @@ class _ShopScreenState extends State<ShopScreen> {
                 SliverToBoxAdapter(
                   child: TkChips<String>(
                     label: 'Show',
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
                     chips: [('all', 'All'), ('saved', saved.isEmpty ? 'Saved' : 'Saved · ${saved.length}'), for (final c in cats) ('cat:$c', c)],
                     on: _filter,
                     onPick: (v) => setState(() => _filter = v),
                   ),
                 ),
                 if (s.closed != null && s.closed!.isNotEmpty && !s.open)
-                  SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text(s.closed!, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)))),
+                  SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(side, 14, side, 0), child: Text(s.closed!, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)))),
                 if (recent.isNotEmpty && _filter == 'all' && q.isEmpty) ...[
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Semantics(header: true, child: Text('Recently viewed', style: tkDisplay(size: 16, color: t.text))),
+                      padding: const EdgeInsets.fromLTRB(side, 20, side, 10),
+                      child: Semantics(header: true, child: Text('Recently viewed', style: tkOpenType('Recently viewed', size: 20, color: t.text))),
                     ),
                   ),
                   SliverToBoxAdapter(
@@ -587,7 +649,7 @@ class _ShopScreenState extends State<ShopScreen> {
                       height: 64 + 6 + 15 * scale + 4,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: side),
                         itemCount: recent.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (context, k) {
@@ -629,33 +691,49 @@ class _ShopScreenState extends State<ShopScreen> {
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(side, 12, side, 110),
-                    sliver: SliverGrid(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: gap, crossAxisSpacing: gap, mainAxisExtent: tall),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, k) => _ItemCard(
-                          src: src,
-                          shop: s,
-                          item: shown[k],
-                          saved: saved.contains(shown[k].id),
-                          bag: _bag,
-                          onOpen: () => _open(shown[k]),
-                          onHeart: () => _prefs.toggleShopSaved(src.keptKey, shown[k].id),
-                          onAdded: (n) => _added(shown[k], n),
-                        ),
-                        childCount: shown.length,
+                    padding: const EdgeInsets.fromLTRB(side, 22, side, 120),
+                    // Two and two, each pair as tall as its own words: no
+                    // holes under a short name.
+                    sliver: SliverList.separated(
+                      itemCount: (shown.length + 1) ~/ 2,
+                      separatorBuilder: (_, _) => const SizedBox(height: 24),
+                      itemBuilder: (context, k) => Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final i in [k * 2, k * 2 + 1]) ...[
+                            if (i.isOdd) const SizedBox(width: gap),
+                            SizedBox(
+                              width: w,
+                              child: i >= shown.length
+                                  ? null
+                                  : _ItemCard(
+                                      key: ValueKey('shop ${shown[i].id}'),
+                                      src: src,
+                                      shop: s,
+                                      item: shown[i],
+                                      saved: saved.contains(shown[i].id),
+                                      bag: _bag,
+                                      side: w,
+                                      onOpen: () => _open(shown[i]),
+                                      onHeart: () => _prefs.toggleShopSaved(src.keptKey, shown[i].id),
+                                      onAdded: (n) => _added(shown[i], n),
+                                    ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
               ],
+              ),
             );
           },
         ),
         if (_bag.count > 0 && src.bags)
           Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12 + MediaQuery.paddingOf(context).bottom,
+            left: 20,
+            right: 20,
+            bottom: 16 + MediaQuery.paddingOf(context).bottom,
             child: ShopBagBar(count: _bag.count, total: src.totalOf(s, _bag.lines), onTap: () => _openBag(s)),
           ),
       ],
@@ -676,7 +754,7 @@ class _BagButton extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        ChatHeadBar.headButton(count == 0 ? 'Your bag, empty' : 'Your bag, $count ${count == 1 ? 'item' : 'items'}', TkIcon('b-bag', size: 22, stroke: 2, color: t.text), onTap),
+        ChatHeadBar.headButton(count == 0 ? 'Your bag, empty' : 'Your bag, $count ${count == 1 ? 'item' : 'items'}', TkIcon('b-bag', size: 25, stroke: 1.8, color: t.text), onTap),
         if (count > 0)
           Positioned(
             top: 2,
@@ -687,8 +765,8 @@ class _BagButton extends StatelessWidget {
                 constraints: const BoxConstraints(minWidth: 17),
                 height: 17,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: look.lime, borderRadius: BorderRadius.circular(9)),
-                child: Text('$count', style: tkText(size: 10.5, weight: 700, lineHeight: 1, color: const Color(0xFF0D3B2E))),
+                decoration: BoxDecoration(color: look.on, borderRadius: BorderRadius.circular(9)),
+                child: Text('$count', style: tkText(size: 10.5, weight: 700, lineHeight: 1, color: TkTheme.of(context).mode == TkMode.dark ? t.brandDarkText : TkPine.white)),
               ),
             ),
           ),
@@ -719,20 +797,19 @@ class ShopBagBar extends StatelessWidget {
         child: TkPress(
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            constraints: const BoxConstraints(minHeight: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             decoration: BoxDecoration(
               color: look.on,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(999),
               boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 18, offset: Offset(0, 6))],
             ),
             child: Row(
               children: [
-                TkIcon('b-bag', size: 20, stroke: 2, color: ink),
+                TkIcon('b-bag', size: 23, stroke: 1.8, duo: true, color: ink),
                 const SizedBox(width: 10),
-                Expanded(child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, weight: 600, color: ink).copyWith(fontFeatures: tkTabular))),
-                Text('View bag', style: tkText(size: 14.5, weight: 700, color: ink)),
-                const SizedBox(width: 4),
-                TkIcon('chevron', size: 16, stroke: 2, color: ink),
+                Expanded(child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16.5, weight: 600, color: ink).copyWith(fontFeatures: tkTabular))),
+                Text('View bag', style: tkText(size: 16.5, weight: 600, color: ink)),
               ],
             ),
           ),
@@ -760,7 +837,9 @@ class ShopPhoto extends StatelessWidget {
     final look = TkLook.of(context);
     final tints = [look.lime, look.teal, look.orange, look.blue, look.violet];
     final tint = tints[item.name.codeUnits.fold(0, (a, b) => a + b) % tints.length];
-    Widget letter(double side) => Container(
+    // The open look: food it knows is drawn; anything else its letter.
+    final art = TkOpen.on(context) ? shopArt(item.name) : null;
+    Widget letter(double side) => art != null ? ShopArtTile(art, side: side) : Container(
       width: side,
       height: side,
       color: tint.withValues(alpha: 0.22),
@@ -783,7 +862,8 @@ class ShopPhoto extends StatelessWidget {
 /// A round button over a photo: on white, whatever the theme, as the
 /// photo's ground is the photo's.
 class _OverPhoto extends StatelessWidget {
-  const _OverPhoto({required this.label, required this.icon, required this.onTap, this.size = 32, this.color = const Color(0xFF0E1A14), this.fill = false});
+  const _OverPhoto({required this.label, required this.icon, required this.onTap, this.size = 32, this.color = const Color(0xFF0E1A14), this.fill = false, this.bare = false});
+  final bool bare;
   final String label;
   final String icon;
   final VoidCallback onTap;
@@ -803,9 +883,9 @@ class _OverPhoto extends StatelessWidget {
         child: Container(
           width: size,
           height: size,
-          decoration: const BoxDecoration(color: Color(0xEBFFFFFF), shape: BoxShape.circle),
+          decoration: bare ? null : const BoxDecoration(color: Color(0xEBFFFFFF), shape: BoxShape.circle),
           alignment: Alignment.center,
-          child: TkIcon(icon, size: size * 0.53, stroke: 2, color: color, fill: fill),
+          child: TkIcon(icon, size: bare ? 25 : size * 0.53, stroke: 2, color: bare && !fill ? TkTheme.tokens(context).text : color, fill: fill),
         ),
       ),
     ),
@@ -814,24 +894,12 @@ class _OverPhoto extends StatelessWidget {
 
 const _heartRed = Color(0xFFE5484D);
 
-/// A mark over a photo's corner: Only 2 left, Sold out.
-class _PhotoMark extends StatelessWidget {
-  const _PhotoMark(this.words, {this.danger = false});
-  final String words;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(999)),
-    child: Text(words, style: tkText(size: 11, weight: 700, lineHeight: 1.3, color: danger ? const Color(0xFFB42318) : const Color(0xFFB54708))),
-  );
-}
-
 /// One item on the shop's grid: its photo with the heart and its marks,
 /// its name, its price, and + (− n + once in the bag).
 class _ItemCard extends StatelessWidget {
-  const _ItemCard({required this.src, required this.shop, required this.item, required this.saved, required this.bag, required this.onOpen, required this.onHeart, required this.onAdded});
+  const _ItemCard({super.key, required this.side, required this.src, required this.shop, required this.item, required this.saved, required this.bag, required this.onOpen, required this.onHeart, required this.onAdded});
+  /// How wide it is: its photo's width.
+  final double side;
   final ShopSource src;
   final ShopData shop;
   final ShopItem item;
@@ -878,76 +946,85 @@ class _ItemCard extends StatelessWidget {
         },
       );
     }
+    final tall = side * 1.14;
+    final mark = sold ? 'Sold out' : (few != null ? 'Only $few left' : null);
+    // The open look: the photo, and its words under it on the page; no card.
     return Opacity(
       opacity: sold ? 0.55 : 1,
-      child: Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(18)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              button: true,
-              label: [item.name, if (price.isNotEmpty) price, if (sold) 'Sold out' else if (few != null) 'Only $few left'].join(', '),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            // Its own node, also when it is alone in its row.
+            container: true,
+            button: true,
+            label: [item.name, if (price.isNotEmpty) price, ?mark].join(', '),
+            onTap: onOpen,
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: onOpen,
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onOpen,
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ShopPhoto(item: item, api: src.photos),
-                      if (sold) const Positioned(left: 8, bottom: 8, child: _PhotoMark('Sold out', danger: true)) else if (few != null) Positioned(left: 8, bottom: 8, child: _PhotoMark('Only $few left')),
-                    ],
-                  ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: SizedBox(
+                  height: tall,
+                  child: OverflowBox(maxWidth: tall, maxHeight: tall, child: ShopPhoto(item: item, api: src.photos, size: tall, radius: 0)),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 2, 2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          ),
+          const SizedBox(height: 11),
+          ExcludeSemantics(child: Text(item.name, maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text))),
+          if (mark != null) ExcludeSemantics(child: Text(mark, style: tkText(size: 14, weight: 600, lineHeight: 1.4, color: sold ? t.muted : look.orangeInk))),
+          if (price.isNotEmpty || !sold)
+            SizedBox(
+              height: 44,
+              child: Row(
                 children: [
-                  ExcludeSemantics(child: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text))),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      // Money is never cut with "…": beside the stepper on
-                      // a narrow phone the price shrinks to fit, whole.
-                      Expanded(
-                        child: ExcludeSemantics(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(price, maxLines: 1, style: tkDisplay(size: 15.5, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: tkTabular)),
+                  // Money is never cut with "…": beside the stepper on a
+                  // narrow phone the price shrinks to fit, whole.
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              if (price.startsWith('From ')) TextSpan(text: 'From ', style: tkText(size: 14, color: t.muted)),
+                              TextSpan(text: price.replaceFirst('From ', '')),
+                            ],
                           ),
+                          maxLines: 1,
+                          style: tkOpenType(price, size: 21, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                         ),
                       ),
-                      SizedBox(height: 34, child: Center(child: add)),
-                    ],
+                    ),
                   ),
+                  const SizedBox(width: 6),
+                  add,
                 ],
               ),
             ),
-          ],
-        ),
+        ],
       ),
-    ).withHeart(saved: saved, name: item.name, onHeart: onHeart);
+    ).withHeart(saved: saved, name: item.name, onHeart: onHeart, bare: item.photo == null);
   }
 }
 
 extension on Widget {
   /// The heart over the photo's top right.
-  Widget withHeart({required bool saved, required String name, required VoidCallback onHeart}) => Stack(
+  /// The heart over the photo's top right; [bare], on a drawing or a tint,
+  /// with no white round behind it.
+  Widget withHeart({required bool saved, required String name, required VoidCallback onHeart, bool bare = false}) => Stack(
     children: [
       this,
       Positioned(
-        top: 12,
-        right: 12,
+        top: 8,
+        right: 8,
         child: _OverPhoto(
+          bare: bare,
+          size: 36,
           label: saved ? 'Saved: $name. Press to unsave' : 'Save $name',
           icon: 'b-heart',
           color: saved ? _heartRed : const Color(0xFF0E1A14),
@@ -969,6 +1046,7 @@ class _RoundAdd extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
+    final ink = TkTheme.of(context).mode == TkMode.dark ? TkTheme.tokens(context).brandDarkText : TkPine.white;
     return TapArea(
       child: Semantics(
         button: true,
@@ -978,16 +1056,16 @@ class _RoundAdd extends StatelessWidget {
         child: TkPress(
           onTap: onTap,
           child: Container(
-            height: 34,
-            constraints: const BoxConstraints(minWidth: 34),
-            padding: EdgeInsets.symmetric(horizontal: count > 0 ? 10 : 0),
-            decoration: BoxDecoration(color: look.lime, borderRadius: BorderRadius.circular(17)),
+            height: 42,
+            constraints: const BoxConstraints(minWidth: 42),
+            padding: EdgeInsets.symmetric(horizontal: count > 0 ? 12 : 0),
+            decoration: BoxDecoration(color: look.on, borderRadius: BorderRadius.circular(21)),
             alignment: Alignment.center,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (count > 0) Padding(padding: const EdgeInsets.only(right: 4), child: Text('$count', style: tkText(size: 13, weight: 700, color: const Color(0xFF0D3B2E)))),
-                const TkIcon('b-plus', size: 18, stroke: 2.6, color: Color(0xFF0D3B2E)),
+                if (count > 0) Padding(padding: const EdgeInsets.only(right: 4), child: Text('$count', style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: ink))),
+                TkIcon('b-plus', size: 22, stroke: 1.9, color: ink),
               ],
             ),
           ),
@@ -1020,23 +1098,22 @@ class _MiniStepper extends StatelessWidget {
         child: TkPress(
           onTap: on ?? () {},
           child: Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(color: ink.withValues(alpha: on == null ? 0.08 : 0.16), shape: BoxShape.circle),
+            width: 30,
+            height: 42,
             alignment: Alignment.center,
-            child: TkIcon(icon, size: 14, stroke: 2.4, color: ink.withValues(alpha: on == null ? 0.4 : 1)),
+            child: TkIcon(icon, size: 18, stroke: 2, color: ink.withValues(alpha: on == null ? 0.4 : 1)),
           ),
         ),
       ),
     );
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(color: look.on, borderRadius: BorderRadius.circular(999)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           b('b-minus', 'One fewer $name', onLess),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Semantics(label: '$n of $name in the bag', child: Text('$n', style: tkText(size: 13, weight: 700, lineHeight: 1, color: ink)))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: Semantics(label: '$n of $name in the bag', child: Text('$n', style: tkText(size: 15, weight: 700, lineHeight: 1, color: ink)))),
           b('b-plus', 'One more $name', onMore),
         ],
       ),
