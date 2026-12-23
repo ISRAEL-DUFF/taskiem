@@ -724,7 +724,7 @@ class _YouHomeState extends State<YouHome> with Polling {
                             const Padding(
                               padding: EdgeInsets.fromLTRB(16, 0, 16, 18),
                               child: TkPanel(
-                                children: [TkEmpty(icon: 'chat', title: 'No chats yet', line: 'Chats with businesses and people will show here. Start one with New chat.')],
+                                children: [TkEmpty(icon: 'chat', calm: true, title: 'No chats yet', line: 'Chats with businesses and people will show here. Start one with New chat.')],
                               ),
                             ),
                           if (top.isNotEmpty || rows.isNotEmpty)
@@ -1237,11 +1237,12 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
           Semantics(
             liveRegion: true,
             child: Text(
-              '${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? switch (sent?.oldSentVia) {
+              // Phone numbers never split across lines (the review).
+              keepPhonesWhole('${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? switch (sent?.oldSentVia) {
                     'taskiem_chat' => ' The code for your old number is there too.',
                     'test' => '',
                     _ => ' And one to your old number, ${showPhone(old)}.',
-                  } : ''}',
+                  } : ''}'),
               style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
             ),
           ),

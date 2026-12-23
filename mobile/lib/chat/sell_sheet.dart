@@ -613,7 +613,7 @@ class _HandoverSheetState extends State<HandoverSheet> with CloseSoon {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('SOLD TODAY', style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark)),
+                        Text('Sold today', style: tkText(size: 13, weight: 600, color: t.brandDark)),
                         const SizedBox(height: 4),
                         Text(naira(_int(sales['total_kobo']) ?? 0), style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
                         const SizedBox(height: 4),

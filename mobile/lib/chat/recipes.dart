@@ -58,7 +58,9 @@ List<String> recipeWords(TemplateTool t) => [
 /// What installing a recipe says: its command, the next free one when the
 /// one asked for was taken.
 String installedWords(TemplateInstantiatedTool r) {
-  final said = r.changed ? '/${r.asked} is taken, so it is called with /${r.command}.' : 'It is called with /${r.command}.';
+  // The word it is called with, and a name taken, short (the review, 22
+  // December 2026: people need the word to use it).
+  final said = r.changed ? 'Called with /${r.command}: /${r.asked} was taken.' : 'Called with /${r.command}.';
   return r.companion == null ? said : '$said Its schedule, ${r.companion!.name}, was saved as a draft too.';
 }
 
@@ -126,7 +128,7 @@ class _RecipesPageState extends State<RecipesPage> {
           TkCallout(
             leading: TkSquare('b-check', color: look.teal),
             title: '${d.title}: saved as a draft',
-            sub: installedWords(d.tool),
+            sub: installedWords(d.tool).isEmpty ? null : installedWords(d.tool),
             subLines: 4,
             color: look.teal,
           ),
@@ -258,7 +260,7 @@ class _InstallSheetState extends State<_InstallSheet> {
             for (final p in _asked)
               TkKitField(
                 label: switch (p.type) {
-                  'command' => 'Its word, after /',
+                  'command' => 'The word to type in the chat',
                   'roles' => 'Who can use it',
                   _ => p.title,
                 },

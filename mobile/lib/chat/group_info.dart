@@ -325,7 +325,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 TkListRow(title: 'Delete this group', sub: g.left ? 'For good, on every phone you use' : 'Your copy up to now', icon: 'b-x', square: look.red, onTap: () => deleteGroupFlow(context, d, onClosed: widget.onClosed)),
               ],
             ),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(groupKeptWords, style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
+            // How groups are kept: a row, the words a tap away.
+            const ChatsKeptRow(title: 'How groups are kept', words: groupKeptWords),
           ],
         );
       },

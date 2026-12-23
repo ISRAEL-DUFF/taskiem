@@ -75,7 +75,9 @@ class _SupplierItemsPageState extends State<SupplierItemsPage> {
     final list = _items;
     final manage = widget.auth.can('storefront.manage');
     return TkPageScreen(
-      title: 'What you buy from ${widget.name}',
+      // The title on one line, the supplier under it (the review, 22 December 2026).
+      title: 'What you buy',
+      sub: 'From ${widget.name}',
       titleSize: 22,
       backLabel: 'Back to Suppliers',
       description: 'How each of their items is treated when you order it: just recorded, added to stock, or kept track of on Things we have, and its label. A change applies to orders after it.',

@@ -19,7 +19,8 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkAppLook, TkSmallButton;
+import '../kit/kit.dart' show TkAppLook, TkSmallButton, TkTextButton;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
@@ -700,14 +701,24 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
             button: (may?.prepare ?? false) ? 'Recalculate' : null,
             onPressed: (may?.prepare ?? false) ? () => unawaited(_do(() => _auth.api.computePayrollRun(run: widget.run, body: ComputePayrollRunRequest(key: payrollKey())), 'Worked out again')) : null,
           ),
+        // One amber line, its words whole (the review, 22 December 2026).
         if (short != null && short.shortByKobo > 0)
-          TkCallout(
+          Semantics(
             key: const ValueKey('payroll-short'),
-            leading: TkSquare('b-alert', color: look.orange),
-            title: 'Short by ${naira(short.shortByKobo)}',
-            sub: short.words,
-            subLines: 5,
-            color: look.orange,
+            container: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-alert', size: 18, color: look.orangeInk)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    ['Short by ${naira(short.shortByKobo)}', if ((short.words ?? '').isNotEmpty) short.words!].join(' · '),
+                    style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: look.orangeInk),
+                  ),
+                ),
+              ],
+            ),
           ),
         if (r != null && next != null) ...[
           if (next == 'lock') TkCallout(leading: TkSquare('b-lock', color: look.violet), title: 'Approved: lock and pay next', sub: payrollLockWarning(day.isEmpty ? 'pay day' : day), subLines: 3, color: look.violet),
@@ -720,10 +731,16 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
               button: 'Link my Payrolla account',
               onPressed: () => unawaited(_push(context, PayrollSettingsPage(auth: _auth))),
             ),
-          TkButtonRow([
-            TkSmallButton(label: payrollActionWords(next), primary: true, semantics: '${payrollActionWords(next)} ${payrollPeriod(r.periodStart, r.periodEnd)} payroll', onPressed: () => unawaited(_decide(r, next))),
-            if (next == 'approve') TkSmallButton(label: 'Reject', semantics: 'Reject: send it back', onPressed: () => unawaited(_decide(r, 'reject'))),
-          ]),
+          // The one filled button; Reject in words under it.
+          Semantics(
+            label: '${payrollActionWords(next)} ${payrollPeriod(r.periodStart, r.periodEnd)} payroll',
+            button: true,
+            excludeSemantics: true,
+            onTap: () => unawaited(_decide(r, next)),
+            child: TkCta(label: payrollActionWords(next), waits: false, onTap: () => unawaited(_decide(r, next))),
+          ),
+          if (next == 'approve')
+            Center(child: TkTextButton(label: 'Reject', semantics: 'Reject: send it back', onTap: () => unawaited(_decide(r, 'reject')))),
         ],
         if (!(may?.approve ?? false) && approval != null && approval.isNotEmpty)
           TkCta(
@@ -774,7 +791,15 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
                 ),
             ],
           ),
-        if (prep) Center(child: TkSmallButton(label: 'Add a bonus or deduction', semantics: 'Add a bonus or deduction', onPressed: () => unawaited(_adjust(lines)))),
+        if (prep)
+          TkListRow(
+            title: 'Add a bonus or deduction',
+            icon: 'b-plus',
+            accent: true,
+            chevron: false,
+            semanticsLabel: 'Add a bonus or deduction',
+            onTap: () => unawaited(_adjust(lines)),
+          ),
         if (out.isNotEmpty)
           TkSection(
             title: 'Left out this month',
@@ -796,15 +821,20 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
                 ),
             ],
           ),
+        // Its quieter actions in words (the review, 22 December 2026).
         if (prep)
-          TkButtonRow([
-            TkSmallButton(
-              label: 'Recalculate',
-              semantics: 'Recalculate',
-              onPressed: _busy ? null : () => unawaited(_do(() => _auth.api.computePayrollRun(run: widget.run, body: ComputePayrollRunRequest(key: payrollKey())), 'Worked out again')),
-            ),
-            TkSmallButton(label: 'Cancel this payroll', danger: true, semantics: 'Cancel this payroll', onPressed: _busy ? null : () => unawaited(_cancel(r))),
-          ]),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 24,
+            children: [
+              TkTextButton(
+                label: 'Recalculate',
+                semantics: 'Recalculate',
+                onTap: _busy ? null : () => unawaited(_do(() => _auth.api.computePayrollRun(run: widget.run, body: ComputePayrollRunRequest(key: payrollKey())), 'Worked out again')),
+              ),
+              TkTextButton(label: 'Cancel this payroll', danger: true, semantics: 'Cancel this payroll', onTap: _busy ? null : () => unawaited(_cancel(r))),
+            ],
+          ),
       ],
     );
   }

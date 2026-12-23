@@ -700,7 +700,7 @@ void main() {
       expect(find.text('A moderator looked at your appeal and kept the decision. They said: The messages were spam.'), findsOneWidget);
       await press(t, find.bySemanticsLabel('Close').last);
       await press(t, find.bySemanticsLabel(RegExp(r'^Suspension, .*Open it to appeal')));
-      await press(t, find.text('Appeal'));
+      await press(t, find.text('Appeal').last);
       await press(t, find.text('Send the appeal'));
       expect(find.text('Write why you think this decision is wrong.'), findsOneWidget);
       expect(api.sent('POST', '/v1/me/standing/appeals'), isEmpty);

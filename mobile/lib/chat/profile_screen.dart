@@ -468,11 +468,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 14),
           // A rider: a business whose service is delivery.
-          TkChoiceRow(
-            radio: false,
-            control: TkCheckbox(checked: _delivers),
-            label: Text('I deliver for other businesses', style: tkText(size: 13, weight: 600, color: t.text)),
-            onTap: _manage ? () => setState(() => _delivers = !_delivers) : null,
+          // A row with a switch, as the page's Be found in Explore (the
+          // review, 22 December 2026), not a square tick box.
+          TkSection(
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'I deliver for other businesses',
+                icon: 'b-bike',
+                chevron: false,
+                trailing: TkSwitch(label: 'I deliver for other businesses', on: _delivers, onChanged: _manage ? (v) => setState(() => _delivers = v) : null),
+                onTap: _manage ? () => setState(() => _delivers = !_delivers) : null,
+              ),
+            ],
           ),
           if (_delivers) ...[
             field('What you deliver with', _vehicle, max: maxVehicle, hint: 'Bike, van, on foot'),

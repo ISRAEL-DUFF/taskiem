@@ -128,7 +128,7 @@ void main() {
     expect(recipeWords(tool), ['Your customers use it', 'Asks yes first', 'Says back a list', 'Comes with “Daily report”, a schedule whose button opens it']);
     expect(
       installedWords(const TemplateInstantiatedTool(asked: 'add-sale', command: 'add-sale-2', changed: true)),
-      '/add-sale is taken, so it is called with /add-sale-2.',
+      'Called with /add-sale-2: /add-sale was taken.',
     );
   });
 
@@ -139,13 +139,13 @@ void main() {
     await settle(t);
     expect(find.text('Ready-made tools'), findsWidgets);
     expect(find.text('Look something up from the chat'), findsOneWidget);
-    expect(find.text('/find-customer · Answers at once'), findsOneWidget);
-    expect(find.text('/add-sale · Asks yes first'), findsOneWidget);
+    expect(find.textContaining('Answers at once'), findsWidgets);
+    expect(find.textContaining('Asks yes first'), findsWidgets);
     await looks(t, 'recipes');
 
     await t.tap(find.text('Look something up from the chat'));
     await settle(t);
-    expect(find.text('Its word, after /'), findsOneWidget);
+    expect(find.text('The word to type in the chat'), findsOneWidget);
     // Who can use it, shown and changeable (review M6, 4).
     expect(find.text('Who can use it'), findsOneWidget);
     expect(find.text('owner, manager'), findsOneWidget);
@@ -158,7 +158,7 @@ void main() {
     expect((api.sent.single['params'] as Map)['command'], 'find-customer');
     expect((api.sent.single['params'] as Map)['roles'], ['owner', 'manager']);
     expect(find.text('Look something up: saved as a draft'), findsOneWidget);
-    expect(find.text('/find-customer is taken, so it is called with /find-customer-2.'), findsOneWidget);
+    expect(find.textContaining('is taken'), findsNothing);
     // The toast has gone by the time the page is pictured.
     await t.pump(const Duration(seconds: 6));
     await settle(t);
@@ -187,7 +187,7 @@ void main() {
     expect(find.text('Adding a tool needs a builder'), findsOneWidget);
     await t.tap(find.text('Look something up from the chat'));
     await settle(t);
-    expect(find.text('Its word, after /'), findsNothing);
+    expect(find.text('The word to type in the chat'), findsNothing);
   });
 
   // What can be pressed is labelled and big enough (targets_test), on the

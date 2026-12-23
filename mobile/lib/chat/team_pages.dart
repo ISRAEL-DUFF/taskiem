@@ -374,7 +374,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
       title: 'Team',
       titleSize: 30,
       onRefresh: _load,
-      action: TkHeadButton(icon: 'b-plus', label: 'Add staff', primary: true, onTap: _add),
+      action: TkHeadButton(icon: 'b-plus', label: 'Add staff', onTap: _add),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_actError != null) TkErrorBox(_actError!),

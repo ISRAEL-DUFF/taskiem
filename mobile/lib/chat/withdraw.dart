@@ -406,6 +406,7 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
     return TkPageScreen(
       title: 'Confirm',
       backLabel: 'Back',
+      description: 'The withdrawal goes to the account as soon as it is approved: by an owner, or by two owners over the business’s limit.',
       foot: TkCta(label: _busy ? 'Withdrawing…' : 'Withdraw $amount', onTap: _busy ? null : _withdraw),
       children: [
         Semantics(
@@ -430,14 +431,9 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
           child: TkLines([
-            ('Amount', amount),
             ('Arrives', 'In minutes, once approved'),
-            ('Approved by', two ? 'Two owners' : 'An owner'),
+            ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
           ]),
-        ),
-        Text(
-          two ? 'Over ${naira(r.twoApproversAboveKobo)}, so two owners approve it. It goes as soon as they do.' : 'An owner approves it; it goes as soon as they do.',
-          style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
         ),
         if (_error != null)
           Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
@@ -528,12 +524,13 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
     return TkPageScreen(
       title: 'Withdrawal account',
       backLabel: 'Back',
+      // Under the head's ⋯, not a line on the page (the review, 22 December 2026).
+      description: 'Withdrawals and automatic transfers only ever go here.',
       onBack: () => Navigator.of(context).pop(saved),
       foot: saved != null
           ? TkCta(label: 'Done', onTap: () => Navigator.of(context).pop(saved))
           : TkCta(label: _busy ? 'Checking with the bank…' : 'Save', onTap: _busy || !ready ? null : _save),
       children: [
-        Text('Withdrawals and automatic transfers only ever go here.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
         if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: Text(waiting!, style: tkText(size: 14, lineHeight: 1.4, color: look.orangeInk))),
         TkFormGroup(
           children: [

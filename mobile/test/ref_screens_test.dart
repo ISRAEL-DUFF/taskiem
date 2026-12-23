@@ -185,7 +185,7 @@ void main() {
     await t.ensureVisible(row);
     await t.tap(row);
     await t.pumpAndSettle();
-    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.text('Invoice'), findsOneWidget);
     expect(find.text('Overdue'), findsOneWidget);
     expect(find.text('₦30,000'), findsOneWidget, reason: 'what is still to pay');
     expect(find.text('₦15,000 paid'), findsOneWidget);

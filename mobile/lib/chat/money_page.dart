@@ -153,7 +153,7 @@ String riderMoneyLine(Map<String, dynamic> r) => [
   if (_int(r['cash_kobo']) > 0) '${naira(_int(r['cash_kobo']))} cash',
   if (_int(r['remitted_kobo']) > 0) '${naira(_int(r['remitted_kobo']))} handed in',
   if (_int(r['fees_kobo']) > 0) 'fees ${naira(_int(r['fees_kobo']))}',
-  if (r['rating'] is num) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
+  if (r['rating'] is num) 'rated ${(r['rating'] as num).toStringAsFixed(1)}',
 ].join(' · ');
 
 /// money.ts collectedForLine.

@@ -70,6 +70,11 @@ String? contactE164(String saved) {
 }
 
 /// A number to read back: Nigerian numbers grouped as +234 803 123 4567.
+/// A sentence with its phone numbers kept on one line each: the spaces
+/// inside a number made non-breaking ("+234 803 999 0000").
+String keepPhonesWhole(String words) =>
+    words.replaceAllMapped(RegExp(r'\+\d{1,3}(?: \d{2,4})+'), (m) => m[0]!.replaceAll(' ', '\u00A0'));
+
 String showPhone(String e164) {
   final m = RegExp(r'^\+234(\d{3})(\d{3})(\d{4})$').firstMatch(e164);
   return m == null ? e164 : '+234 ${m[1]} ${m[2]} ${m[3]}';

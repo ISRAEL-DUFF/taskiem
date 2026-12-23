@@ -104,7 +104,8 @@ Widget debtorRow(BuildContext context, Debtor d, {VoidCallback? onTap, bool amou
   return TkListRow(
     face: TkFace(initialsOf(d.name), size: 40),
     title: title ?? d.name,
-    titleLines: 2,
+    // A long name said whole, never cut (the review, 22 December 2026).
+    titleLines: 4,
     sub: amount ? _rowLine(d, at) : owesLine(d, at),
     subColor: owesColor(context, d),
     amountKobo: amount ? d.owedKobo : null,

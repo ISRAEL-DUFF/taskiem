@@ -27,7 +27,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkAppLook, TkCheckbox, TkSmallButton, tkHint;
+import '../kit/kit.dart' show TkAppLook, TkSmallButton, tkHint;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
@@ -77,8 +77,28 @@ CardTone pageTone(String? tone) => switch (tone) {
   _ => CardTone.plain,
 };
 
+/// A row's own state: amber is grey words (Open, Received: nothing to do
+/// yet); red (overdue) and the page's other colours stay (the review, 22
+/// December 2026).
+CardTone rowStateTone(String? tone) => tone == 'warn' ? CardTone.plain : pageTone(tone);
+
 /// How many rows, in words.
 String rowsWord(int n) => n == 1 ? '1 row' : '$n rows';
+
+/// A block's name and how many rows it holds ("Tickets · 4 rows").
+String blockHead(PageBlock b) => '${b.title ?? ''}${b.error == null ? '${b.title == null ? '' : ' · '}${rowsWord(b.count ?? 0)}' : ''}';
+
+/// The one block whose name goes under the page's title: the page's only
+/// list or board (the review, 22 December 2026).
+PageBlock? soleRowsBlock(List<PageBlock> blocks) {
+  final rows = blocks.where((b) => b.type == 'board' || (b.type == 'list' && groupsNamed(b))).toList();
+  return rows.length == 1 ? rows.single : null;
+}
+
+/// Whether a list's sections are headed by its groups' names (Open, Done),
+/// so its own name is said over them: even when one group is left (a
+/// filter chose it).
+bool groupsNamed(PageBlock b) => groupedRows(b).any((g) => g.label.isNotEmpty);
 
 /// A list's rows under their groups, in the server's order; empty groups
 /// left out.
@@ -255,6 +275,9 @@ class PageScreen extends StatefulWidget {
 
 class _PageScreenState extends State<PageScreen> {
   PageDrawing? _page;
+
+  /// The block whose name is under the page's title, not over its rows.
+  String? get _subOf => _page == null ? null : soleRowsBlock(_page!.blocks)?.id;
   Object? _error;
   final _values = <String, String>{};
   final _search = TextEditingController();
@@ -666,16 +689,17 @@ class _PageScreenState extends State<PageScreen> {
     final move = b.move;
     final canMove = move != null && move.disabled == null;
     final out = <Widget>[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-        child: Text('${b.title ?? ''}${b.error == null ? '${b.title == null ? '' : ' · '}${rowsWord(b.count ?? 0)}' : ''}', style: tkHint(t)),
-      ),
+      if (_subOf != b.id)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: Text(blockHead(b), style: tkHint(t)),
+        ),
     ];
     if (b.error != null || b.working != null) {
       out.add(Text(b.error ?? b.working!, style: tkHint(t)));
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
     }
-    if (canMove) out.add(Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 0), child: Text('Tap a card to move it to another column.', style: tkHint(t))));
+    // How to move a card is said under the head's ⋯, About this page.
     if (move?.disabled != null) out.add(Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 0), child: Text(move!.disabled!, style: tkHint(t))));
     for (final lane0 in b.lanes ?? const <PageLane>[]) {
       final lane = _laneMore['${b.id}/${lane0.value}'] ?? lane0;
@@ -697,7 +721,7 @@ class _PageScreenState extends State<PageScreen> {
                 title: title,
                 sub: sub,
                 status: pill ? r.runStatus!.words : r.state?.text,
-                statusTone: pageTone(pill ? r.runStatus!.tone : r.state?.tone),
+                statusTone: pill ? pageTone(r.runStatus!.tone) : rowStateTone(r.state?.tone),
                 chevron: menu,
                 semanticsLabel: [title, if (sub.isNotEmpty) sub, if (r.state != null) r.state!.text, 'in ${lane.label}'].join(', ') + (menu ? (canMove ? '. Open, or move it' : '. Open') : ''),
                 onTap: menu ? () => unawaited(_cardMenu(b, lane, r)) : null,
@@ -918,7 +942,7 @@ class _PageScreenState extends State<PageScreen> {
     final rows = b.rows ?? const <PageRow>[];
     final head = Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-      child: Text('${b.title ?? ''}${b.error == null ? '${b.title == null ? '' : ' · '}${rowsWord(b.count ?? 0)}' : ''}', style: tkHint(t)),
+      child: Text(blockHead(b), style: tkHint(t)),
     );
     if (b.error != null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -935,7 +959,9 @@ class _PageScreenState extends State<PageScreen> {
       for (final g in groups) {
         if (out.isNotEmpty) out.add(const SizedBox(height: 12));
         out.add(TkSection(
-          title: g.label.isEmpty ? b.title : (b.title == null ? g.label : '${b.title} · ${g.label}'),
+          // The group's own name (Open, Done); the block's name is over them
+          // (the review, 22 December 2026).
+          title: g.label.isEmpty ? b.title : g.label,
           count: g.label.isEmpty ? b.count : g.rows.length,
           inset: 16,
           children: [
@@ -951,7 +977,7 @@ class _PageScreenState extends State<PageScreen> {
                   title: (r.title ?? '').isEmpty ? '—' : r.title!,
                   sub: sub,
                   status: pill ? r.runStatus!.words : r.state?.text,
-                  statusTone: pageTone(pill ? r.runStatus!.tone : r.state?.tone),
+                  statusTone: pill ? pageTone(r.runStatus!.tone) : rowStateTone(r.state?.tone),
                   chevron: _opens(r),
                   semanticsLabel: [r.title ?? '', if (sub.isNotEmpty) sub, if (r.state != null) r.state!.text, if (pill) r.runStatus!.words].join(', ') + (_opens(r) ? '. Open' : ''),
                   onTap: _opens(r) ? () => _open(r, b.id) : null,
@@ -990,9 +1016,13 @@ class _PageScreenState extends State<PageScreen> {
                   if (r.ticks![i] is bool) i,
               ];
               final waits = runWaitsFor(r.runStatus);
+              // One money column: its figure at the row's end, its name
+              // under it, not "Amount: ₦2,500" in the line.
+              final money = [for (var i = 1; i < cells.length && i < cols.length; i++) if (cols[i].naira && !ticks.contains(i) && cells[i].isNotEmpty) i];
+              final atEnd = money.length == 1 ? money.single : null;
               final sub = [
                 for (var i = 1; i < cells.length && i < cols.length; i++)
-                  if (!ticks.contains(i)) '${cols[i].label}: ${cells[i].isEmpty ? '—' : cells[i]}',
+                  if (!ticks.contains(i) && i != atEnd) '${cols[i].label}: ${cells[i].isEmpty ? '—' : cells[i]}',
                 if (waits.isNotEmpty) waits,
               ].join(' · ');
               final title = cells.isEmpty || cells.first.isEmpty ? '—' : cells.first;
@@ -1001,10 +1031,12 @@ class _PageScreenState extends State<PageScreen> {
                 title: title,
                 sub: sub,
                 subLines: 3,
+                amount: atEnd == null ? null : cells[atEnd],
+                amountSub: atEnd == null ? null : cols[atEnd].label,
                 status: run.isEmpty ? null : run,
                 statusTone: pageTone(r.runStatus?.tone),
                 chevron: _opens(r),
-                semanticsLabel: '$title${sub.isEmpty ? '' : ', $sub'}${run.isEmpty ? '' : ', $run'}${_opens(r) ? '. Open' : ''}',
+                semanticsLabel: '$title${sub.isEmpty ? '' : ', $sub'}${atEnd == null ? '' : ', ${cols[atEnd].label}: ${cells[atEnd]}'}${run.isEmpty ? '' : ', $run'}${_opens(r) ? '. Open' : ''}',
                 onTap: _opens(r) ? () => _open(r, b.id) : null,
               );
               if (ticks.isEmpty) return row;
@@ -1038,7 +1070,7 @@ class _PageScreenState extends State<PageScreen> {
         ),
       ));
     }
-    if (b.type == 'list' && groupedRows(b).length > 1) out.insert(0, head);
+    if (b.type == 'list' && groupsNamed(b) && _subOf != b.id) out.insert(0, head);
     if (b.more is String) out.insert(out.length - 1, const SizedBox(height: 8));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
   }
@@ -1108,9 +1140,13 @@ class _PageScreenState extends State<PageScreen> {
         children.add(Center(child: Text('Change this page on the web.', style: tkHint(t))));
       }
     }
+    final sole = p == null ? null : soleRowsBlock(p.blocks);
+    final moves = p != null && p.blocks.any((b) => b.type == 'board' && b.move != null && b.move!.disabled == null);
     return TkPageScreen(
       title: p?.page.title ?? 'Page',
       titleSize: 30,
+      sub: sole == null ? null : blockHead(sole),
+      description: moves ? 'Tap a card to move it to another column.' : null,
       backLabel: widget.backLabel,
       onRefresh: _load,
       children: children,
@@ -1288,7 +1324,8 @@ class PageTick extends StatelessWidget {
           child: Opacity(
             opacity: onTap == null ? 0.6 : 1,
             child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-              TkCheckbox(checked: on),
+              // A round tick, as the app's choices (the review, 22 December 2026).
+              TkRoundTick(on),
               if (word != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(word!, maxLines: 1, style: tkHint(t).copyWith(fontSize: 11))),
             ]),
           ),

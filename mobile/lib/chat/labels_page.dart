@@ -102,15 +102,9 @@ class _LabelsPageState extends State<LabelsPage> {
       title: 'Labels',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'What you spend on, in your own words. Money reports group spending by label. A label is made by typing it on a purchase or an expense.',
+      description: 'What you spend on, in your own words. Money reports group spending by label. A label is made by typing it on a purchase or an expense.\n\nRenaming or merging changes reports, not records: past spending moves with its label at once; nothing recorded is rewritten.',
       onRefresh: _load,
       children: [
-        TkCallout(
-          leading: TkSquare('b-flow', color: look.teal),
-          title: 'Renaming or merging changes reports, not records',
-          sub: 'Past spending moves with its label at once; nothing recorded is rewritten.',
-          color: look.teal,
-        ),
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
         if (list == null && _error == null) const TkLoading(rows: 3, label: 'Loading your labels…'),
         if (list != null && list.isEmpty) const TkEmpty(icon: 'tag', title: 'No labels yet', line: 'Label a purchase or an expense, and it is here.'),
@@ -120,7 +114,8 @@ class _LabelsPageState extends State<LabelsPage> {
               for (final l in list)
                 TkListRow(
                   title: l.name,
-                  letters: l.name,
+                  // A label is a grey tag, never letters like a face.
+                  icon: 'b-tag',
                   sub: labelUses(l.uses),
                   semanticsLabel: manage ? 'Rename or merge ${l.name}' : null,
                   onTap: manage ? () => _open(l) : null,

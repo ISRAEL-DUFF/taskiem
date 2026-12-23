@@ -361,7 +361,7 @@ void main() {
     await tap(t, find.bySemanticsLabel('Show how long orders usually take'));
     expect(s.sent.last, 'PUT /v1/order-places/$_main {"show_wait":true}');
     expect(find.text('Customers see how long it usually takes'), findsOneWidget);
-    expect(find.text('Usually ready in about … shows on their order'), findsOneWidget);
+    expect(find.text('On: their order says how long it usually takes'), findsOneWidget);
     expect(s.places.first['auto_accept'], isFalse, reason: 'auto-accept left as it was');
     await t.pump(const Duration(seconds: 4));
     await looks(t, 'orders-settings-customers');

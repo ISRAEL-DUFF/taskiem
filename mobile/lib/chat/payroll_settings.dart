@@ -18,7 +18,7 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/kit.dart' show TkSmallButton, TkTextButton;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
@@ -228,9 +228,10 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
       chevron: false,
       semanticsLabel: '${a.name}: ${payrollApproverSub(a)}, ${payrollLinkedWords(a)}',
       trailing: mayLink
-          ? TkSmallButton(label: 'Link', primary: a.suggested, semantics: 'Link my Payrolla account: ${a.name}', onPressed: () => unawaited(_link(a)))
+          // In words at the row's end (the review, 22 December 2026).
+          ? TkTextButton(label: 'Link', semantics: 'Link my Payrolla account: ${a.name}', onTap: () => unawaited(_link(a)))
           : mayUnlink
-              ? TkSmallButton(label: 'Unlink', semantics: 'Unlink ${a.name}', onPressed: _busy ? null : () => unawaited(_unlink(a)))
+              ? TkTextButton(label: 'Unlink', danger: true, semantics: 'Unlink ${a.name}', onTap: _busy ? null : () => unawaited(_unlink(a)))
               : null,
     );
   }

@@ -73,7 +73,7 @@ render and compare.
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
 | The page's main button | `TkCta(label:)`; `danger: true` to delete |
 | Two buttons side by side | `TkButtonRow([...])` |
-| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw; `lines: 2…` for one alone on its line, so large text wraps it rather than cut it) |
+| A small button in a row or under a list | `TkSmallButton` (`primary:` / `danger:`); on a simple page, an action in words: `TkTextButton` (`danger: true` for Remove, Unlink, Withdraw; `quiet: true` for an answer that is not the way forward, a form's Can't; `lines: 2…` for one alone on its line, so large text wraps it rather than cut it) |
 | A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
 | Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
 | A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
@@ -151,6 +151,7 @@ render and compare.
 | A cancelled record's figure | `TkListRow(amountKobo:, amountStruck: true)` |
 | Made of a limit, in a row (To make today's made and still to make) | `TkListRow(level:, levelAfter:, levelColor: look.accent)`: a thin bar, the first part in the colour, the second faint after it (`chat/made_daily.dart`) |
 | A part of a tool form that saves by itself (how an item is sold, We're out for today) | `TkFormLive(child:)` among `TkToolForm`'s children: pressable even where the form is only to be seen |
+| Add one of a thing to a list (New order's products) | `TkAddRound(semantics:, onPressed:)` (`kit/kit.dart`): a green ring with a +, 48 px, faint when off; then a `TkStepper` |
 | How many of a thing, in a row | `TkStepper(label:, what:, value:, onChanged:, max:)` (`what:` says "One more Eggs"; `max:` what is left, the + off there and a bigger number typed brought down to it) in `TkListRow(trailing:, merge: false)`; Add before the first (`TkSmallButton`). Its box cleared is not yet typed: nothing changes, and the number comes back when the box is left, or when the page's Save is tapped (it is one of the page's `TkBoxes`), so what is saved is what is shown |
 
 Icons are the mockup's own: `'b-…'` names in `lib/theme/look_icons.dart`.

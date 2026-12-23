@@ -175,6 +175,8 @@ class _SignedInScreenState extends State<SignedInScreen> {
       title: 'Settings',
       titleSize: 30,
       backLabel: 'Back to Chats',
+      // What chat tools do, where a member manager sees them.
+      description: widget.auth.can('member.manage') ? chatToolsWords : null,
       children: [
         YouCard(auth: widget.auth),
         if (needsSignInWay(widget.auth)) SignInWayCallout(auth: widget.auth, backLabel: 'Back to Settings'),
@@ -217,7 +219,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
                   icon: 'b-lock',
                   square: look.blue,
                   trailing: TkSwitch(label: 'App lock', on: prefs.lock, onChanged: (on) => _lock(prefs, on)),
-                  onTap: () => _open(SettingsPage(title: 'App lock', children: [LockCard(prefs: prefs, unlocker: widget.unlocker)])),
+                  onTap: () => _open(SettingsPage(title: 'App lock', description: appLockWords, children: [LockCard(prefs: prefs, unlocker: widget.unlocker)])),
                 ),
               ),
           ],

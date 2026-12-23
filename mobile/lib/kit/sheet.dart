@@ -804,9 +804,9 @@ class TkGhostButton extends StatelessWidget {
           alignment: Alignment.center,
           // In the app's own look, as drawn: filled with the card, no line.
           decoration: TkAppLook.on(context)
-              ? BoxDecoration(color: dark ? const Color(0xFF1A1B1A) : const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(999))
+              ? BoxDecoration(color: const Color(0x00000000), borderRadius: BorderRadius.circular(999))
               : BoxDecoration(color: t.panel, border: Border.all(color: t.borderStrong), borderRadius: BorderRadius.circular(999)),
-          child: Text(label, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: danger ? t.danger : (dark ? t.text : t.brand))),
+          child: Text(label, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: danger ? t.danger : (dark ? TkLook.of(context).lime : t.brand))),
         ),
       ),
     );
@@ -840,7 +840,13 @@ class TkCta extends StatelessWidget {
   Widget _draw(BuildContext context, VoidCallback? onTap) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = danger ? (t.danger, t.tkOnPine) : (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF)));
+    // Off: a soft grey button with grey words (not the accent faded, which
+    // read as a broken olive).
+    final (bg, ink) = onTap == null
+        ? (TkLook.of(context).soft, t.muted)
+        : danger
+        ? (t.danger, t.tkOnPine)
+        : (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF)));
     // `.tk-cta svg { color: var(--brand-dark) }`: lime on pine (pine on lime
     // in the dark theme).
     final mark = danger ? ink : (dark ? t.brandDarkText : t.brandDark);
@@ -853,8 +859,7 @@ class TkCta extends StatelessWidget {
       child: TkPress(
         onTap: onTap,
         child: Opacity(
-          // `.tk-cta:disabled { opacity: 0.5 }`
-          opacity: onTap == null ? 0.5 : 1,
+          opacity: 1,
           child: Container(
             constraints: const BoxConstraints(minHeight: 56),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

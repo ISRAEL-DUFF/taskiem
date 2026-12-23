@@ -94,8 +94,8 @@ void main() {
     await seeInThread(t, find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true));
     expect(find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true), findsOneWidget);
     expect(find.text('Taskiem'), findsWidgets);
-    await seeInThread(t, find.text('SALES, THE LAST 7 DAYS'));
-    expect(find.text('SALES, THE LAST 7 DAYS'), findsOneWidget);
+    await seeInThread(t, find.text('Sales, the last 7 days'));
+    expect(find.text('Sales, the last 7 days'), findsOneWidget);
     expect(find.text('₦2,871,000'), findsOneWidget);
     expect(find.text('Up 17% on the week before'), findsOneWidget);
     await seeInThread(t, find.bySemanticsLabel('Read'));

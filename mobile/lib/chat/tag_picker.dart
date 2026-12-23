@@ -11,6 +11,7 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
 import '../kit/mobile.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'tags.dart';
 import 'words.dart';
@@ -172,6 +173,7 @@ class _Pick extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
+    final look = TkLook.of(context);
     // `.pick-icon`: 42 px, 12 px corners (round for a business, Taskiem).
     // `.pick-icon.soft`: the lime tint, pine (lime in dark).
     final softInk = dark ? t.brandDark : t.brand;
@@ -180,10 +182,11 @@ class _Pick extends StatelessWidget {
       'business' when s.explore != null => _icon(t.tkLimeSoft, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 700, lineHeight: 1, color: softInk))),
       'business' => _icon(t.brandDark, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 700, lineHeight: 1, color: t.brandDarkText))),
       'customer' => _icon(t.tkLimeSoft, round: true, child: Text(initialsOf(s.name), style: tkText(size: 14, weight: 700, lineHeight: 1, color: softInk))),
-      'invoice' => _icon(t.tkLimeSoft, child: TkIcon('invoices', size: 20, color: softInk)),
-      'order' => _icon(t.tkLimeSoft, child: TkIcon('orders', size: 20, color: softInk)),
-      'bill' => _icon(t.tkBlueBg, child: TkIcon('money', size: 20, color: t.tkBlueInk)),
-      'purchase' => _icon(t.tkBlueBg, child: TkIcon('orders', size: 20, color: t.tkBlueInk)),
+      // A record: a grey round, as the app's rows (the review, 22 December 2026).
+      'invoice' => _icon(look.soft, round: true, child: TkIcon('invoices', size: 20, color: look.icon)),
+      'order' => _icon(look.soft, round: true, child: TkIcon('orders', size: 20, color: look.icon)),
+      'bill' => _icon(look.soft, round: true, child: TkIcon('money', size: 20, color: look.icon)),
+      'purchase' => _icon(look.soft, round: true, child: TkIcon('orders', size: 20, color: look.icon)),
       'taskiem' => _icon(t.brand, round: true, child: TkIcon('sparkle', size: 20, color: t.brandDark)),
       'service' => _icon(t.tkBlueBg, child: TkIcon('clock', size: 20, color: t.tkBlueInk)),
       'save-new' => _icon(t.tkLimeSoft, child: TkIcon('plus', size: 20, color: softInk)),
@@ -194,7 +197,7 @@ class _Pick extends StatelessWidget {
     };
     final row = Semantics(
       button: true,
-      label: [s.kind == 'save-new' ? 'Save "@${s.name}"…' : s.tagName, ?s.sub, ?s.badge].join(', ') + (s.explore != null ? ': see their card' : ''),
+      label: [s.kind == 'save-new' ? 'Save "@${s.name}"…' : s.tagName, ?s.sub, ?s.amount, ?s.state, ?s.badge].join(', ') + (s.explore != null ? ': see their card' : ''),
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
@@ -220,6 +223,17 @@ class _Pick extends StatelessWidget {
                   ],
                 ),
               ),
+              if (s.amount != null || s.state != null) ...[
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (s.amount != null) Text(s.amount!, style: tkText(size: 15, weight: 500, lineHeight: 1.2, color: t.text)),
+                    if (s.state != null) Text(s.state!, style: tkText(size: 13, lineHeight: 1.2, color: t.muted)),
+                  ],
+                ),
+              ],
               // `.pick-badge`
               if (s.badge != null) ...[
                 const SizedBox(width: 8),
@@ -292,7 +306,7 @@ class TagList extends StatelessWidget {
                   s,
                   Semantics(
                   button: true,
-                  label: '${s.kind == 'save-new' ? 'Save "@${s.name}"…' : '${mark == '/' ? (s.kind == 'saved' ? '@' : '#') : mark}${s.tagName}'}${s.sub != null ? ', ${s.sub}' : ''}',
+                  label: '${s.kind == 'save-new' ? 'Save "@${s.name}"…' : '${mark == '/' ? (s.kind == 'saved' ? '@' : '#') : mark}${s.tagName}'}${s.sub != null ? ', ${s.sub}' : ''}${s.amount != null ? ', ${s.amount}' : ''}${s.state != null ? ', ${s.state}' : ''}',
                   onTap: () => onPick(s),
                   excludeSemantics: true,
                   child: GestureDetector(
@@ -308,7 +322,7 @@ class TagList extends StatelessWidget {
                           Text(s.kind == 'save-new' ? 'Save "@${s.name}"…' : '${mark == '/' ? (s.kind == 'saved' ? '@' : '#') : mark}${s.tagName}', style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: t.text)),
                           if (s.sub != null) ...[
                             const SizedBox(height: 2),
-                            Text(s.sub!, style: tkText(size: 13, lineHeight: 1.2, color: t.muted)),
+                            Text([s.sub!, ?s.amount, ?s.state].where((x) => x.isNotEmpty).join(' · '), style: tkText(size: 13, lineHeight: 1.2, color: t.muted)),
                           ],
                         ],
                       ),

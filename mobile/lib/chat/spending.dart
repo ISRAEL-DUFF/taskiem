@@ -51,8 +51,9 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
   final none = l.labelId == null;
   return TkListRow(
     title: none ? 'Not labelled' : l.name,
-    letters: none ? null : l.name,
-    icon: none ? 'b-hash' : null,
+    // A label is a grey tag, never letters that look like a person (the
+    // review, 22 December 2026); Not labelled keeps its #.
+    icon: none ? 'b-hash' : 'b-tag',
     // Premium: what of it was bought, under the name; how many entries
     // under the amount (one fact a line).
     sub: [
