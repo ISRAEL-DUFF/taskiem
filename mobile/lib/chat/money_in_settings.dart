@@ -50,6 +50,16 @@ String ruleTitle(Map<String, dynamic> r) {
   return '${_str(r['payer'])}${account.isEmpty ? '' : ' ($account)'}: ${_str(r['what_it_was']).replaceAll("'", '’')}';
 }
 
+/// A rule's row title: the payer and their account alone ("M••• ••4445");
+/// what their money is goes on the line under it (the review, 22 December 2026).
+String rulePayer(Map<String, dynamic> r) {
+  final account = _str(r['payer_account']);
+  return [_str(r['payer']), account].where((x) => x.isNotEmpty).join(' ');
+}
+
+/// What a rule's payer's money is: "A loan: From Mama Bisi".
+String ruleWhat(Map<String, dynamic> r) => _str(r['what_it_was']).replaceAll("'", '’');
+
 /// Under it: how many it marked, how the payer is known, who made it and
 /// when; stopped, by whom and when.
 String ruleLine(Map<String, dynamic> r) => [
@@ -289,10 +299,11 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
                   children: [
                     TkListRow(
                       key: ValueKey('rule ${r['id']}'),
-                      title: ruleTitle(r),
+                      title: rulePayer(r),
                       titleLines: 2,
-                      sub: ruleLine(r),
-                      subLines: 3,
+                      sub: [ruleWhat(r), ruleLine(r)].where((x) => x.isNotEmpty).join('\n'),
+                      subLines: 5,
+                      semanticsLabel: '${ruleTitle(r)}. ${ruleLine(r)}${_str(r['stopped_at']).isNotEmpty ? '. Stopped' : ''}',
                       icon: reasonIcon(_str(r['reason'])),
                       square: look.teal,
                       chevron: false,

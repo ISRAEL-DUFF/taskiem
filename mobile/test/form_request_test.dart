@@ -108,7 +108,7 @@ void main() {
     final o = await open(t);
     expect(find.text('Delivered'), findsWidgets);
     expect(find.textContaining('Ada Stores'), findsWidgets);
-    expect(find.textContaining('Why: so the delivery is recorded'), findsOneWidget);
+    expect(find.textContaining('So the delivery is recorded'), findsOneWidget);
     // Nothing is asked of the phone before the person taps.
     expect(places.asked, 0);
     expect(photos, 0);

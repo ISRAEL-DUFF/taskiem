@@ -110,8 +110,7 @@ void main() {
     await settle(t);
     await press(t, find.text('Import from a file'));
     await press(t, find.text('Choose a CSV file'));
-    expect(find.text('Nothing was saved'), findsOneWidget);
-    expect(find.text('Some lines cannot be saved: put them right and send the file again.'), findsOneWidget);
+    expect(find.text('Nothing was saved · some lines cannot be saved: put them right and send the file again.'), findsOneWidget);
     expect(find.text('Line 3'), findsOneWidget);
     expect(find.text('@bayo is saved already: give this one another name in the name column.'), findsOneWidget);
     expect(find.text('Line 4'), findsOneWidget);

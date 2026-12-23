@@ -926,8 +926,10 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('Made, waiting to be sent'), findsOneWidget);
-    expect(find.textContaining('only its message waits'), findsOneWidget);
+    expect(find.text('Made, not sent yet'), findsOneWidget);
+    expect(find.textContaining('only its message waits'), findsNothing, reason: 'in the About of the page');
+    expect(find.text('Invoice INV-0012'), findsOneWidget);
+    expect(find.text('₦18,500'), findsOneWidget);
     expect(find.text('Undo this invoice'), findsOneWidget);
     await looks(t, 'voice-held-made');
     await t.pumpWidget(const SizedBox());
@@ -1266,7 +1268,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('₦38,000'), findsOneWidget);
     expect(find.text('In it'), findsOneWidget);
-    expect(find.text('2 payments: ₦5,000'), findsOneWidget);
+    expect(find.text('2 payments'), findsOneWidget);
+    expect(find.text('₦5,000'), findsOneWidget, reason: 'its figure at the row\'s end');
+    expect(find.text('came in today · 14 sales'), findsOneWidget, reason: 'the figure is not said again');
     expect(find.text('Only shown: nothing is recorded when you ask.'), findsOneWidget);
     await looks(t, 'voice-answer');
     await t.ensureVisible(find.text('See today’s money'));
@@ -2021,7 +2025,7 @@ void main() {
     await t.tap(find.text('Done'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
-    expect(find.text('Your answer wasn’t sent'), findsOneWidget);
+    expect(find.textContaining('Your answer wasn’t sent'), findsOneWidget);
     expect(s.answers, isEmpty);
     expect(find.text('Something went wrong. Try again.'), findsNothing, reason: 'the callout says it, no toast on top');
     await t.ensureVisible(find.text('You said'));
@@ -2039,7 +2043,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
     expect(s.answers, ['by voice']);
-    expect(find.text('Your answer wasn’t sent'), findsNothing);
+    expect(find.textContaining('Your answer wasn’t sent'), findsNothing);
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
@@ -2306,17 +2310,25 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.phone, now: () => DateTime(2026, 12, 5, 13, 10))));
     await t.pumpAndSettle();
     expect(find.text('Waiting to send (3)'), findsOneWidget);
-    expect(find.textContaining('3 voice notes are safe on this phone'), findsOneWidget);
+    // One row for the three (the review, 22 December 2026), each opened.
+    expect(find.text('3 voice notes to send'), findsOneWidget);
+    expect(find.text('Recorded 13:04 · sent once online'), findsOneWidget);
     expect(find.text('Today’s figures show +3 waiting until they are read.'), findsOneWidget);
     await looks(t, 'voice-waiting');
-    await t.tap(find.text('Try sending now'));
+    await t.tap(find.text('3 voice notes to send'));
+    await t.pumpAndSettle();
+    expect(find.text('Safe on this phone, recorded at the time you said them'), findsOneWidget);
+    expect(find.text('Waiting to send'), findsNWidgets(3), reason: 'each note, with its own time');
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Try now'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.textContaining('Not sent yet'), findsWidgets);
+    expect(find.text('3 voice notes to send'), findsOneWidget, reason: 'still on the phone');
     s.down = false;
     await t.pump(const Duration(seconds: 6));
     await t.pumpAndSettle();
-    await t.tap(find.text('Try sending now'));
+    await t.tap(find.text('Try now'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await t.pumpAndSettle();
     expect(q.waitingCount, 0);

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/app/phone.dart' show keepPhonesWhole;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
@@ -380,6 +381,8 @@ void main() {
     await looks(t, 'start-something');
     server.answers['POST /v1/me/start'] = () => _json({'error': 'Five a day. Try again tomorrow.'}, 429);
     await press(t, 'I sell things');
+    expect(find.bySemanticsLabel(RegExp(r'^I sell things, chosen')), findsOneWidget, reason: 'the kind picked is said');
+    expect(find.bySemanticsLabel(RegExp(r'^I run a school, chosen')), findsNothing, reason: 'the others are not');
     await press(t, 'Start the business');
     expect(server.calls.last.body, {'kind': 'business', 'kinds': ['shop'], 'name': 'Tolu Prints'});
     expect(find.text('Five a day. Try again tomorrow.'), findsOneWidget);
@@ -437,7 +440,7 @@ void main() {
     expect(find.text('No, prove it\'s me another way'), findsOneWidget);
     await press(t, 'Yes, send it a code');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body, {'phone': '+2348039990000', 'confirm_old': true});
-    expect(find.text('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.'), findsOneWidget);
+    expect(find.text(keepPhonesWhole('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.')), findsOneWidget, reason: 'each number kept on one line');
     await snap(t, 'change-number');
     await looks(t, 'change-number');
     // A wrong code: said, and nobody is signed out.

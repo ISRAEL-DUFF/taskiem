@@ -245,7 +245,12 @@ class _PickOneState extends State<_PickOne> {
                       title: words,
                       sub: sub,
                       subLines: widget.subLines,
-                      leading: (widget.icons[k] ?? widget.icon) == null ? TkCheckbox(checked: k == widget.value) : null,
+                      // The one chosen ticked at its end, as App lock's
+                      // (the review, 22 December 2026), not square boxes.
+                      trailing: (widget.icons[k] ?? widget.icon) == null && widget.status[k] == null ? TkTick(k == widget.value) : null,
+                      // A choice with its fee at the end: the tick before it.
+                      // No face or letters where there is no icon, as App lock's.
+                      leading: (widget.icons[k] ?? widget.icon) != null ? null : (widget.status[k] != null ? SizedBox(width: 24, child: TkTick(k == widget.value)) : const SizedBox.shrink()),
                       icon: widget.icons[k] ?? widget.icon,
                       square: (widget.icons[k] ?? widget.icon) == null ? null : TkLook.of(context).teal,
                       status: widget.status[k],

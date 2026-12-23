@@ -174,7 +174,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       icon: 'b-people',
       sub: '${peopleWords(b.count)} · $when',
       subLines: 1,
-      titleLines: 1,
+      titleLines: 2,
       amountKobo: b.totalKobo,
       status: s.words,
       statusTone: s.tone,
@@ -237,7 +237,8 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       // Premium: the day under the amount, the line one short line.
       sub: '${p.account} · ${purposeWords(p)}',
       subLines: 1,
-      titleLines: 1,
+      // A long name whole, never cut (the review, 22 December 2026).
+      titleLines: 2,
       amountKobo: p.amountKobo,
       amountSub: when,
       status: s.words,

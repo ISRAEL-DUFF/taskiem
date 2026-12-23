@@ -179,7 +179,7 @@ BoxDecoration _frame(BuildContext context) {
 
 Widget _kicker(BuildContext context, String words) {
   final t = TkTheme.tokens(context);
-  return Text(words.toUpperCase(), semanticsLabel: words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted));
+  return Text(words, semanticsLabel: words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.muted));
 }
 
 /// A spend said in words: Change (label, paid from, when) comes before

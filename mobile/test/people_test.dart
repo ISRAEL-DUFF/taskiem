@@ -489,7 +489,10 @@ void main() {
     await openPeople(t, api);
     await press(t, find.bySemanticsLabel(RegExp('^About Ada Obi')));
     expect(find.text('+234 803 123 4567'), findsOneWidget);
-    expect(find.text(peopleKeptWords), findsOneWidget);
+    expect(find.text('How your chats are kept'), findsOneWidget);
+    await press(t, find.text('How your chats are kept'));
+    expect(find.text(peopleKeptWords), findsOneWidget, reason: 'the words a tap away');
+    await press(t, find.bySemanticsLabel('Close').last);
     expect(find.text('Block Ada Obi'), findsOneWidget);
     await drain(t);
 

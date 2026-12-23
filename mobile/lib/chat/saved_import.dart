@@ -6,6 +6,7 @@
 // the lines to put right. As the school's students are imported
 // (school/school_setup.dart ImportStudentsPage).
 
+import 'dart:async' show unawaited;
 import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 
@@ -16,9 +17,11 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
+import '../kit/icon.dart' show TkIcon;
+import '../kit/kit.dart' show TkAppLook, TkTextButton;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkKitField, TkPickBox;
+import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'money_page.dart' show StatementPick;
@@ -35,6 +38,11 @@ String savedImportKind(String kind) {
 }
 
 /// The columns the server reads, in a line under the file.
+/// The columns a file may have, in the order [savedImportColumns] says them.
+const savedImportColumnNames = [
+  'title (or name)', 'kind', 'bank', 'account_number', 'phone', 'email', 'address', 'birthday', 'street', 'area', 'landmark', 'text', 'provider', 'type', 'number', 'name_on_it', 'note',
+];
+
 const savedImportColumns =
     'Columns it reads: title (or name), kind; bank, account_number; phone, email, address, birthday; street, area, landmark; text; provider, type, number, name_on_it; note. Up to 200 lines.';
 
@@ -147,6 +155,35 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
     }
   }
 
+  static String _lowerFirst(String s) => s.isEmpty ? s : '${s[0].toLowerCase()}${s.substring(1)}';
+
+  Widget _redLine(String words) => Semantics(
+    liveRegion: true,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-warn', size: 18, color: TkTheme.tokens(context).danger)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(words, style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: TkTheme.tokens(context).danger))),
+      ],
+    ),
+  );
+
+  Future<void> _columns() => showTkSheet<void>(
+    context,
+    (sheet) => TkAppLook(
+      child: TkFormSheet(
+        title: 'Columns it reads',
+        crumb: 'Import from a file',
+        action: 'Done',
+        onAction: () => Navigator.of(sheet).pop(),
+        children: [
+          Text(savedImportColumns, style: tkText(size: 15, lineHeight: 1.5, color: TkTheme.tokens(sheet).text)),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -206,9 +243,10 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
           ),
         ],
         if (_tooBig) TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'The file is too big: up to 256 KB.', sub: 'Nothing was sent', color: look.red),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'Nothing was saved', sub: _error, color: look.red, subLines: 3),
+        // One red line each, its words whole (the review, 22 December 2026).
+        if (_error != null) _redLine('Nothing was saved · ${_lowerFirst(_error!)}'),
         if (_refused != null) ...[
-          TkCallout(leading: TkSquare('b-warn', color: look.red), title: 'Nothing was saved', sub: _refused, color: look.red, subLines: 3),
+          _redLine('Nothing was saved · ${_lowerFirst(_refused!)}'),
           if (_problems.isNotEmpty)
             TkSection(
               title: 'What to fix',
@@ -219,7 +257,17 @@ class _SavedImportSheetState extends State<SavedImportSheet> {
               ],
             ),
         ],
-        if (p == null && done == null) Text(savedImportColumns, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
+        // The columns as a row, the whole list a tap away.
+        if (p == null && done == null)
+          TkListRow(
+            title: 'Columns it reads',
+            sub: '${savedImportColumnNames.take(3).join(', ')} and ${savedImportColumnNames.length - 3} more · up to 200 lines',
+            subLines: 2,
+            icon: 'b-file',
+            chevron: false,
+            semanticsLabel: savedImportColumns,
+            trailing: TkTextButton(label: 'See all', semantics: 'See all the columns it reads', onTap: () => unawaited(_columns())),
+          ),
         if (p != null && rows.isNotEmpty)
           TkSection(
             title: 'To save',

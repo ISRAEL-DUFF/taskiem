@@ -30,7 +30,6 @@ import 'customer.dart';
 import 'explore.dart';
 import 'live.dart';
 import 'thread.dart' show showHeadMenu;
-import 'cards.dart' show CardPill;
 import 'words.dart';
 
 /// What the list shows, loaded as the web's page loads it.
@@ -724,7 +723,22 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     if (d.offline)
                       const OfflineBar(words: 'You’re offline. These are your chats as they were; new ones come when you’re back.')
                     else if (d.error != null)
-                      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkErrorBox(d.error!)),
+                      // Calm (21 December 2026): a quiet line with Try again,
+                      // never the server's words in a pink box.
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Row(
+                            children: [
+                              TkIcon('b-refund', size: 18, color: TkLook.of(context).icon),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text('Some chats didn’t load', style: tkText(size: 14, color: TkTheme.tokens(context).muted))),
+                              TkTextButton(label: 'Try again', onTap: () => unawaited(d.load())),
+                            ],
+                          ),
+                        ),
+                      ),
                     if (_searchError != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1171,9 +1185,9 @@ class ChatRow extends StatelessWidget {
                         Semantics(
                           label: m.off ? '${m.label}, stopped' : m.label,
                           excludeSemantics: true,
-                          // The app's pills (cards.dart CardPill): a stopped
-                          // line red, WhatsApp in its lime, the rest plain.
-                          child: CardPill(m.label, m.off ? CardTone.danger : (m.label == 'WhatsApp' ? CardTone.lime : CardTone.plain)),
+                          // Calm (21 December 2026): the line a small grey
+                          // icon (WhatsApp's, the app's phone), red when stopped.
+                          child: TkIcon(m.label == 'WhatsApp' ? 'b-whatsapp' : 'b-device', size: 15, stroke: 1.9, color: m.off ? TkTheme.tokens(context).danger : TkLook.of(context).icon),
                         ),
                       ],
                       if (time != null) ...[
@@ -2283,6 +2297,21 @@ class _GetStartedState extends State<_GetStarted> {
         ),
       ),
     );
+    // Nothing to suggest or ask: one quiet line with Find a business, not
+    // a block under the list (calm, 21 December 2026).
+    if (picks.isEmpty && _error == null && !(d.manage && s != null && !s.findableNow && s.askedAt != null)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 12, 16),
+        child: Row(
+          children: [
+            TkIcon('search', size: 18, color: TkLook.of(context).icon),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Trade with other businesses?', style: tkText(size: 14, color: t.muted))),
+            TkTextButton(label: 'Find a business', onTap: widget.onFind),
+          ],
+        ),
+      );
+    }
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -2441,29 +2470,8 @@ class _FindableState extends State<_Findable> {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final s = widget.data.linkSettings!;
-    Widget button(String label, bool primary, VoidCallback onTap) => Semantics(
-      button: true,
-      label: label,
-      onTap: _busy ? null : onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: _busy ? null : onTap,
-        // As wide as its words, as a button is.
-        child: IntrinsicWidth(
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: primary ? t.primary : t.panel,
-              border: Border.all(color: primary ? t.primary : t.borderStrong),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(label, style: tkText(size: 13.5, weight: 500, lineHeight: 1.2, color: primary ? t.primaryText : t.text)),
-          ),
-        ),
-      ),
-    );
+    // Calm: green words, as the cards' actions (21 December 2026).
+    Widget button(String label, bool primary, VoidCallback onTap) => TkTextButton(label: label, onTap: _busy ? null : onTap);
     return Semantics(
       container: true,
       child: Container(
@@ -2489,7 +2497,7 @@ class _FindableState extends State<_Findable> {
                   const TextSpan(text: 'They would find you by your name, what you sell and your area, from what your storefront already shows, or from your '),
                   TextSpan(
                     text: 'business profile',
-                    style: TextStyle(color: dark ? t.brandDark : t.brand, decoration: TextDecoration.underline),
+                    style: TextStyle(color: dark ? t.brandDark : t.brand, fontWeight: FontWeight.w600),
                   ),
                   TextSpan(text: '. ${findableLine(s)}'),
                 ],
@@ -2500,7 +2508,8 @@ class _FindableState extends State<_Findable> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [button('Yes, let them find us', true, () => _answer(true)), button('Not now', false, () => _answer(null))],
+              alignment: WrapAlignment.end,
+              children: [button('Not now', false, () => _answer(null)), button('Yes, let them find us', true, () => _answer(true))],
             ),
           ],
         ),

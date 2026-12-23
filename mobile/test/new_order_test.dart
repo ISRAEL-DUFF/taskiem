@@ -871,6 +871,7 @@ void main() {
     final shop = await openOrder(t);
     expect(find.text('₦800 · 3 left'), findsOneWidget);
     expect(find.text('₦5,000 · None left'), findsOneWidget);
+    await t.scrollUntilVisible(find.bySemanticsLabel('Add Palm oil'), 120, scrollable: find.byType(Scrollable).first);
     await tap(t, find.bySemanticsLabel('Add Palm oil'));
     expect(shop.lines, isEmpty, reason: 'none left');
     await tap(t, find.bySemanticsLabel('Add Zobo'));

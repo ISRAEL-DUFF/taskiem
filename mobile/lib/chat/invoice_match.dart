@@ -528,7 +528,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
       title: 'To match',
       titleSize: 30,
       description:
-          'Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one.',
+          'Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one.\n\nCould be owed: it may be for an invoice or order. Match it, or say what it was.\n\nNot explained yet: it fits no invoice or order. Say what it was, or match it if you know.',
       backLabel: 'Back to Invoices',
       onRefresh: _load,
       children: [
@@ -549,12 +549,10 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
         // not explained yet.
         if (owed.isNotEmpty) ...[
           TkSection(title: 'Could be owed', count: owed.length, children: const []),
-          Text('It may be for an invoice or order. Match it, or say what it was.', style: tkHint(t)),
           for (final p in owed) card(p),
         ],
         if (unexplained.isNotEmpty) ...[
           TkSection(title: 'Not explained yet', count: unexplained.length, children: const []),
-          Text('It fits no invoice or order. Say what it was, or match it if you know.', style: tkHint(t)),
           for (final p in unexplained) card(p),
         ],
         if (_toSendBack.isNotEmpty) ...[
@@ -667,7 +665,6 @@ class _WaitingCardState extends State<_WaitingCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final words = pickerWords(widget.orders.isNotEmpty);
     final left = leftWords(_p.amount, _p.left);
     final split = _p.candidates.where((c) => c['split'] is Map && _maps((c['split'] as Map)['parts']).isNotEmpty).firstOrNull;
@@ -708,104 +705,124 @@ class _WaitingCardState extends State<_WaitingCard> {
         if (_p.held.isNotEmpty) ...[const SizedBox(height: 8), _notice(t, 'Held for you: ${_p.held}. Nothing was counted towards an invoice.')],
         if (left.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(left, style: tkHint(t))),
         if (_p.couldBeOwed && _p.owedWhy.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6, left: 4), child: Text(_p.owedWhy, style: tkHint(t))),
-        if (_p.candidates.isNotEmpty || sale != null) ...[
-          const SizedBox(height: 12),
-          TkSection(
-            title: 'May be for',
-            inset: 56,
-            children: [
-              // A sale recorded today and waiting for its money (§4.4):
-              // suggested, never taken on its own.
-              if (sale != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TkListRow(
-                      key: ValueKey('offered sale ${sale['id']}'),
-                      title: 'Sale ${_str(sale['reference'])}',
-                      icon: 'b-bag',
-                      sub: offeredSaleLine(sale),
-                      amountKobo: _int(sale['amount_kobo']),
-                      chevron: false,
-                      semanticsLabel: 'Could be sale ${_str(sale['reference'])}: ${offeredSaleLine(sale)}, ${naira(_int(sale['amount_kobo']))}',
-                    ),
-                    if (widget.manage)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 50),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TkTextButton(label: 'This is it', semantics: 'This is it: this money paid sale ${_str(sale['reference'])}', onTap: _busy ? null : () => _takeSale(sale)),
-                        ),
-                      ),
-                  ],
-                ),
-              for (final (i, c) in _p.candidates.indexed)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TkListRow(
-                      title: targetLabel(c),
-                      icon: 'b-receipt',
-                      sub: [
-                        if (isOrder(c)) '${naira(_int(c['due_kobo']))} to pay${_str(c['customer']).isNotEmpty ? ' · ${c['customer']}' : ''}',
-                        ...reasonsOf[i],
-                      ].join(' · '),
-                      status: scoreWords(_int(c['score'])).label,
-                      semanticsLabel: [
-                        targetLabel(c),
-                        'Score ${c['score']} of 100',
-                        if (reasonsOf[i].isNotEmpty) 'Why ${targetLabel(c)}: ${reasonsOf[i].join(', ')}',
-                      ].join('. '),
-                      onTap: () => _openTarget(c),
-                    ),
-                    if (widget.manage)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 50),
-                        child: Wrap(
-                          spacing: 8,
-                          children: [
-                            TkTextButton(label: 'Match', semantics: 'Match to ${targetLabel(c)}', onTap: _busy ? null : () => _decide(c, 'confirm')),
-                            TkTextButton(label: 'Not this one', semantics: 'Not this one: ${targetLabel(c)}', onTap: _busy ? null : () => _decide(c, 'reject')),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+        // What it may be for (the review, 22 December 2026): each in a soft
+        // box under the payment, "May be for INV-0001 · same amount ·
+        // strong", Match and Not this one in green words.
+        if (sale != null)
+          _MayBe(
+            key: ValueKey('offered sale ${sale['id']}'),
+            what: 'sale ${_str(sale['reference'])}',
+            line: [offeredSaleLine(sale), naira(_int(sale['amount_kobo']))].join(' · '),
+            semantics: 'Could be sale ${_str(sale['reference'])}: ${offeredSaleLine(sale)}, ${naira(_int(sale['amount_kobo']))}',
+            actions: [
+              if (widget.manage)
+                TkTextButton(label: 'This is it', semantics: 'This is it: this money paid sale ${_str(sale['reference'])}', onTap: _busy ? null : () => _takeSale(sale)),
             ],
           ),
-        ],
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        if (widget.manage)
-          TkSection(
-            inset: 56,
-            children: [
-              if (split != null)
-                TkListRow(
-                  title: 'Split across the customer’s invoices',
-                  icon: 'b-flow',
-                  square: look.violet,
-                  onTap: () => _sheet(
-                    'Split across the customer’s invoices',
-                    (done) => _SplitForm(auth: widget.auth, suggestion: split, left: _intOrNull(split['left_kobo']) ?? _p.amount ?? 0, onDone: done, bare: true),
-                  ),
-                ),
-              TkListRow(
-                title: words.summary.replaceAll('…', ''),
-                icon: 'b-receipt',
-                square: look.blue,
-                onTap: () => _sheet(words.summary.replaceAll('…', ''), (done) => _OtherMatch(auth: widget.auth, payment: _p, open: widget.open, orders: widget.orders, onDone: done)),
-              ),
-              // Not for an invoice… (§8.1): what the money was, in its sheet.
-              TkListRow(
-                title: 'Not for an invoice',
-                icon: 'b-note',
-                square: look.teal,
-                semanticsLabel: 'Not for an invoice: ${amountWords(_p.left ?? _p.amount)}',
-                onTap: _busy ? null : _explain,
-              ),
+        for (final (i, c) in _p.candidates.indexed)
+          _MayBe(
+            what: targetLabel(c),
+            line: [
+              if (isOrder(c)) '${naira(_int(c['due_kobo']))} to pay${_str(c['customer']).isNotEmpty ? ' · ${c['customer']}' : ''}',
+              for (final r in reasonsOf[i]) r.isEmpty ? r : r[0].toLowerCase() + r.substring(1),
+              scoreWords(_int(c['score'])).label.toLowerCase(),
+            ].where((w) => w.isNotEmpty).join(' · '),
+            semantics: [
+              targetLabel(c),
+              'Score ${c['score']} of 100',
+              if (reasonsOf[i].isNotEmpty) 'Why ${targetLabel(c)}: ${reasonsOf[i].join(', ')}',
+            ].join('. '),
+            onTap: () => _openTarget(c),
+            actions: [
+              if (widget.manage) ...[
+                TkTextButton(label: 'Match', semantics: 'Match to ${targetLabel(c)}', onTap: _busy ? null : () => _decide(c, 'confirm')),
+                TkTextButton(label: 'Not this one', semantics: 'Not this one: ${targetLabel(c)}', onTap: _busy ? null : () => _decide(c, 'reject')),
+              ],
             ],
+          ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
+        // Matching it elsewhere, splitting it, or saying what it was: green
+        // words at the card's end, each opening its sheet.
+        if (widget.manage)
+          Padding(
+            padding: const EdgeInsets.only(left: 50, top: 2, bottom: 6),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 12,
+              children: [
+                if (split != null)
+                  TkTextButton(
+                    label: 'Split it',
+                    semantics: 'Split across the customer’s invoices',
+                    onTap: () => _sheet(
+                      'Split across the customer’s invoices',
+                      (done) => _SplitForm(auth: widget.auth, suggestion: split, left: _intOrNull(split['left_kobo']) ?? _p.amount ?? 0, onDone: done, bare: true),
+                    ),
+                  ),
+                TkTextButton(
+                  label: widget.orders.isNotEmpty ? 'Another invoice or order' : 'Another invoice',
+                  semantics: words.summary.replaceAll('…', ''),
+                  onTap: () => _sheet(words.summary.replaceAll('…', ''), (done) => _OtherMatch(auth: widget.auth, payment: _p, open: widget.open, orders: widget.orders, onDone: done)),
+                ),
+                // Not for an invoice… (§8.1): what the money was, in its sheet.
+                TkTextButton(label: 'Not for an invoice', semantics: 'Not for an invoice: ${amountWords(_p.left ?? _p.amount)}', onTap: _busy ? null : _explain),
+              ],
+            ),
           ),
       ],
+    );
+  }
+}
+
+/// One thing a payment may be for, in a soft box under it: "May be for"
+/// and what, one line of why, and its actions in green words.
+class _MayBe extends StatelessWidget {
+  const _MayBe({super.key, required this.what, required this.line, required this.semantics, required this.actions, this.onTap});
+  final String what;
+  final String line;
+  final String semantics;
+  final List<Widget> actions;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final words = Semantics(
+      label: semantics,
+      button: onTap != null,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: onTap == null ? text : TkPress(onTap: onTap, scale: 0.99, child: text),
+    );
+    return _box(look, words);
+  }
+
+  Widget get text => Builder(
+    builder: (context) {
+      final t = TkTheme.tokens(context);
+      return Text.rich(
+        TextSpan(children: [
+          const TextSpan(text: 'May be for '),
+          TextSpan(text: what, style: tkText(size: 14.5, weight: 600, color: t.text)),
+          if (line.isNotEmpty) TextSpan(text: ' · $line'),
+        ]),
+        style: tkText(size: 14.5, lineHeight: 1.35, color: t.text),
+      );
+    },
+  );
+
+  Widget _box(TkLook look, Widget words) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(54, 0, 0, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          words,
+          if (actions.isNotEmpty) Wrap(spacing: 12, children: actions) else const SizedBox(height: 8),
+        ],
+      ),
     );
   }
 }

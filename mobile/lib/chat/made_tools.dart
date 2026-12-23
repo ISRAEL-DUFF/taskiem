@@ -154,7 +154,7 @@ class MadeToolChip extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(kicker.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, weight: 700, color: t.muted).copyWith(letterSpacing: 0.9)),
+                        Text(kicker, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.muted)),
                         Text(shown, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
                       ],
                     ),
@@ -519,7 +519,7 @@ class _SchemaForm extends StatelessWidget {
     final cant = got?['state'] != null;
     final photo = values.photos[f.name];
     final sign = values.signed[f.name];
-    final why = f.prop['why'] is String ? 'Why: ${f.prop['why']}' : f.hint;
+    final why = f.prop['why'] is String && (f.prop['why'] as String).isNotEmpty ? '${(f.prop['why'] as String)[0].toUpperCase()}${(f.prop['why'] as String).substring(1)}' : f.hint;
     final (String action, String icon, String? said) = switch (kind) {
       'location' => (
         got != null && !cant ? 'Read it again' : 'Use my location',
@@ -1375,11 +1375,11 @@ class MadeAnswerCard extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            words.toUpperCase(),
+            words,
             semanticsLabel: words,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+            style: tkText(size: 13, weight: 600, color: t.muted),
           ),
         ),
         if (p.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: CardPill(p, tone ?? answerTone(st?.tone)))],

@@ -14,7 +14,6 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show TkSwitchRow;
-import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart' show TkAppLook, TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -892,31 +891,16 @@ class LineMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    Widget pill(String words, Color fill, Color ink, String icon) => Container(
-      padding: const EdgeInsets.fromLTRB(6, 2, 8, 2),
-      decoration: BoxDecoration(color: fill.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TkIcon(icon, size: 12, stroke: 2.2, color: ink),
-          const SizedBox(width: 4),
-          Text(words, maxLines: 1, style: tkText(size: 11.5, weight: 700, color: ink)),
-        ],
-      ),
-    );
+    // Calm (21 December 2026): how it is treated and its label as one grey
+    // line, never coloured chips.
+    final how = switch (this.how) {
+      'stock' => 'To stock',
+      'track' => 'Things we have',
+      _ => 'Just recorded',
+    };
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (how == 'stock') pill('To stock', look.teal, look.tealInk, 'b-box'),
-          if (how == 'track') pill('Things we have', look.violet, look.violetInk, 'b-hash'),
-          Text(label.isEmpty ? 'Not labelled' : label, style: tkText(size: 12.5, weight: 600, color: label.isEmpty ? t.muted : t.text)),
-        ],
-      ),
+      padding: const EdgeInsets.only(top: 2),
+      child: Text('$how · ${label.isEmpty ? 'not labelled' : label}', style: tkText(size: 13, color: t.muted)),
     );
   }
 }

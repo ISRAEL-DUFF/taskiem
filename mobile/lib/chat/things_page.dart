@@ -189,7 +189,7 @@ class _ThingsPageState extends State<ThingsPage> {
       backLabel: widget.backLabel,
       description:
           'What the business bought to keep, one row each: machines, tools, furniture. Each keeps its cost, when it came and from whom. Sold, broken, given away or gone, it leaves the totals and stays in the history.',
-      action: edit && order == null ? TkHeadButton(icon: 'b-plus', label: 'Add something we have', primary: true, onTap: _add) : null,
+      action: edit && order == null ? TkHeadButton(icon: 'b-plus', label: 'Add something we have', onTap: _add) : null,
       under: order == null
           ? TkChips<String>(
               label: 'Show',

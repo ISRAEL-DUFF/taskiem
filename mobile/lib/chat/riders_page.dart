@@ -82,7 +82,7 @@ String riderSub(Map<String, dynamic> r) {
 }
 
 /// A rider on one line: their areas, how Taskiem reaches them and their
-/// rating ("Lekki · WhatsApp · ★ 4.5"); the fee sits at the row's end
+/// rating ("Lekki · WhatsApp · rated 4.5"); the fee sits at the row's end
 /// ([riderFee]).
 String riderLine(Map<String, dynamic> r) {
   final zones = ((r['zones'] as List?) ?? const []).whereType<String>().toList();
@@ -93,7 +93,7 @@ String riderLine(Map<String, dynamic> r) {
       'telegram' => 'Telegram',
       _ => 'text',
     },
-    if (r['rating'] is num && _int(r['ratings']) > 0) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
+    if (r['rating'] is num && _int(r['ratings']) > 0) 'rated ${(r['rating'] as num).toStringAsFixed(1)}',
     if (r['not_answering'] == true) 'not answering today',
   ].join(' · ');
 }
@@ -257,7 +257,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
       title: 'Riders',
       titleSize: 30,
       onRefresh: _load,
-      action: v == null ? null : TkHeadButton(icon: 'b-plus', label: 'Add a rider', primary: true, onTap: () => _edit(null)),
+      action: v == null ? null : TkHeadButton(icon: 'b-plus', label: 'Add a rider', onTap: () => _edit(null)),
       under: TkChips<bool>(
         label: 'Show',
         chips: const [(false, 'Current'), (true, 'Retired')],

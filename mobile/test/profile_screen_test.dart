@@ -125,7 +125,7 @@ void main() {
 
     // Being found.
     sent.clear();
-    await t.tap(find.byType(TkSwitch));
+    await t.tap(find.byType(TkSwitch).first);
     await settle(t);
     expect(sent.single, 'PUT /v1/link-settings {"findable":true}');
     expect(find.text('Found nearby and in Discover'), findsOneWidget);

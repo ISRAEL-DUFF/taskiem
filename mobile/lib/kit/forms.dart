@@ -460,7 +460,9 @@ class TkSwitch extends StatelessWidget {
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     // In the app's own look, lime when on (as a phone's switch).
-    final track = !on ? t.borderStrong : (TkAppLook.on(context) && !onPine ? TkLook.of(context).lime : (onPine || dark ? t.brandDark : t.brand));
+    // On: the accent, pine in the light and lime in the dark (as WhatsApp's
+    // switch is its own green), never the pale lime on white.
+    final track = !on ? t.borderStrong : (onPine ? t.brandDark : (dark ? TkLook.of(context).lime : t.brand));
     final knob = on && onPine ? t.tkOnPine : const Color(0xFFFFFFFF);
     return TapArea(
       child: Semantics(

@@ -16,7 +16,7 @@ import '../kit/forms.dart' show TkStepper, errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkSoftButton;
-import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/look.dart' show TkCallout, TkEyebrow, TkSquare, tkFigure;
 import '../kit/market.dart' show TkPickChip;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
@@ -721,19 +721,18 @@ class ItemOrdersPage extends StatelessWidget {
   );
 }
 
-/// To make today's words for a made-daily item: "177 made · 23 to make ·
-/// 200 of 200 sold", with Sold out or Out for today.
+/// To make today's words for a made-daily item, one short line that adds
+/// up: "177 of 200 made · sold out", "10 of 40 made · 40 sold"; how many
+/// sold said when not all of them, Out for today when it is.
 String madeLine(Map<String, dynamic> it) {
+  final made = _int(it['made']);
   final limit = _int(it['limit']);
   final sold = _int(it['sold']);
+  final allSold = it['sold_out'] == true && limit > 0 && sold >= limit;
   return [
-    '${_int(it['made'])} made',
-    '${_int(it['to_make'])} to make',
-    limit > 0 ? '$sold of $limit sold' : '$sold sold',
-    if (it['out'] == true)
-      'Out for today'
-    else if (it['sold_out'] == true)
-      'Sold out',
+    '$made of ${made + _int(it['to_make'])} made',
+    if (allSold) 'sold out' else limit > 0 ? '$sold of $limit sold' : '$sold sold',
+    if (it['out'] == true) 'out for today' else if (it['sold_out'] == true && !allSold) 'sold out',
   ].join(' · ');
 }
 
@@ -1091,49 +1090,59 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
     }
   }
 
+  // As drawn (21 December 2026): what is to send back large, then a row
+  // each: the item, its order and why; the amount, and under it Mark sent
+  // (the row's tap), the failed refund in red, or On its way.
   Widget _row(Map<String, dynamic> x) {
     final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final id = _str(x['id']);
     final send = partRefundToSend(x);
     final failed = x['status'] == 'failed';
     final note = _str(x['note']);
+    final busy = _sending.contains(id);
     return TkListRow(
       key: ValueKey('refund $id'),
       title: _str(x['name']),
-      titleLines: 2,
-      sub: [
-        _str(x['reference']),
-        if (failed) note.isEmpty ? 'Card refund failed' : 'Card refund failed: $note' else if (!send) 'Going back to their card',
-      ].join(' · '),
+      sub: [_str(x['reference']), if (failed) note.isEmpty ? 'card refund failed' : 'card refund failed: $note' else if (!send) 'Going back to their card'].join(' · '),
+      // One line; at large text it wraps rather than be cut.
       subLines: 6,
-      subColor: failed ? t.danger : null,
+      titleLines: 2,
       icon: 'b-refund',
       amountKobo: _int(x['amount_kobo']),
+      amountSub: failed ? 'Failed' : (send ? 'Mark sent' : 'On its way'),
+      amountSubColor: failed ? t.danger : (send ? look.accent : null),
       chevron: false,
-      merge: false,
-      foot: send
-          ? TkSmallButton(
-              label: 'Sent',
-              semantics: 'Sent ${naira(_int(x['amount_kobo']))} back for ${_str(x['reference'])}',
-              onPressed: _sending.contains(id) ? null : () => unawaited(_sent(x)),
-            )
-          : null,
+      semanticsLabel: send ? 'Sent ${naira(_int(x['amount_kobo']))} back for ${_str(x['reference'])}' : null,
+      onTap: send && !busy ? () => unawaited(_sent(x)) : null,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final list = _list;
-    final words = list == null ? null : partRefundsWords(list);
+    final due = list == null ? const <Map<String, dynamic>>[] : list.where(partRefundToSend).toList();
+    final kobo = due.fold<int>(0, (s, x) => s + _int(x['amount_kobo']));
+    final who = due.map((x) => _str(x['reference'])).toSet().length;
+    final t = TkTheme.tokens(context);
     return TkPageScreen(
       title: 'Money to send back',
-      sub: words,
       backLabel: widget.backLabel,
       onRefresh: _load,
       children: [
         if (list == null && _error != null) TkSection(empty: _error, children: const []),
         if (list == null && _error == null) const TkSkeleton(rows: 2),
-        if (list != null) TkSection(empty: 'Nothing to send back', inset: 66, children: [for (final x in list) _row(x)]),
+        if (list != null && due.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TkEyebrow('To send back', color: t.muted),
+              const SizedBox(height: 4),
+              Text(naira(kobo), style: tkFigure(context)),
+              Text(who == 1 ? 'to 1 customer' : 'to $who customers', style: tkText(size: 13.5, color: t.muted)),
+            ],
+          ),
+        if (list != null) TkSection(title: list.isEmpty ? null : 'Waiting', empty: 'Nothing to send back', children: [for (final x in list) _row(x)]),
       ],
     );
   }

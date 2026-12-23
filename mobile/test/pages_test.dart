@@ -275,7 +275,8 @@ void main() {
     expect(find.textContaining('up 40% on last week'), findsOneWidget);
     expect(find.text('₦2,500.50'), findsOneWidget);
     expect(find.text('Printer jam'), findsWidgets);
-    expect(find.text('Amount: ₦2,500'), findsOneWidget);
+    expect(find.text('₦2,500'), findsOneWidget, reason: 'the money column at the row end');
+    expect(find.text('Amount'), findsWidgets, reason: 'its name under it');
     expect(find.text('This part needs fixing'), findsOneWidget);
     await looks(t, 'page');
     await snap(t, 'page');
@@ -512,6 +513,14 @@ void main() {
     expect(routeOf('/pages/tickets').id, 'tickets');
     expect(routeOf('/pages/tickets/edit').screen, isNot(RouteScreen.pages));
     expect(groupedRows(PageBlock.fromJson(_view()['blocks'][3] as Map<String, dynamic>)).map((g) => g.label).toList(), ['Open', 'Done']);
+    // One group left (a filter chose Open): its name still over it.
+    final one = Map<String, dynamic>.from(_view()['blocks'][3] as Map<String, dynamic>);
+    one['rows'] = [for (final r in one['rows'] as List) if ((r as Map)['group'] == 'open') r];
+    final b = PageBlock.fromJson(one);
+    expect(groupedRows(b).map((g) => g.label).toList(), ['Open']);
+    expect(groupsNamed(b), isTrue);
+    expect(soleRowsBlock([b])?.id, b.id, reason: 'its name under the page title');
+    expect(soleRowsBlock([b, b]), isNull, reason: 'two lists: each says its own name over its rows');
     expect(filtersParam({'q': '', 'st': 'open'}), '{"st":"open"}');
     expect(filtersParam({}), isNull);
   });

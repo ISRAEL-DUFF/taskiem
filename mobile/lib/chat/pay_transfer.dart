@@ -244,11 +244,11 @@ class TransferCard extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              kicker.toUpperCase(),
+              kicker,
               semanticsLabel: kicker,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+              style: tkText(size: 13, weight: 600, color: t.muted),
             ),
           ),
           const SizedBox(width: 8),

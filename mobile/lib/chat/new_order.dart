@@ -33,7 +33,7 @@ import 'customer_orders.dart' show priceKobo, priceProblem;
 import 'groups.dart' show pickOneOf;
 import 'option_groups.dart' show pickChoices, pickedOf;
 import 'shop.dart' show bagItemOf, bagLineKey, bagPicksOf;
-import 'saved_fill.dart' show SavedButton, pickSavedPlace;
+import 'saved_fill.dart' show pickSavedPlace;
 import 'stock_page.dart' as stock show feeKobo;
 import 'storefront_orders_page.dart' show relativeAge;
 import 'words.dart' show naira;
@@ -940,7 +940,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         semanticsLabel: givePrice ? 'Give $name a price' : null,
         onTap: givePrice ? () => unawaited(_price(key, name)) : null,
         trailing: n == 0
-            ? TkSmallButton(label: 'Add', semantics: 'Add $name', onPressed: left == 0 ? null : () => _set(key, 1))
+            ? TkAddRound(semantics: 'Add $name', onPressed: left == 0 ? null : () => _set(key, 1))
             : TkStepper(label: 'How many $name', what: name, value: n, max: left, onChanged: (v) => _set(key, v)),
       );
     }
@@ -973,7 +973,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
             titleLines: 5,
             chevron: false,
             merge: false,
-            trailing: TkSmallButton(label: 'Add', semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p, d))),
+            trailing: TkAddRound(semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p, d))),
           ),
           for (final z in p.sizes)
             if ((_qty[_keyOf(d, z.id)] ?? 0) > 0) lineRow(_keyOf(d, z.id), z.name, itemId: z.id),
@@ -1002,7 +1002,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         semanticsLabel: givePrice ? 'Give ${s.name} a price' : null,
         onTap: givePrice ? () => unawaited(_price(s.key, s.name)) : null,
         trailing: s.qty == 0
-            ? TkSmallButton(label: 'Add', semantics: 'Add ${s.name}', onPressed: () => _set(s.key, 1))
+            ? TkAddRound(semantics: 'Add ${s.name}', onPressed: () => _set(s.key, 1))
             : TkStepper(label: 'How many ${s.name}', what: s.name, value: s.qty, max: s.itemId == null ? null : items[s.itemId]?.left, onChanged: (v) => _set(s.key, v)),
       );
     }
@@ -1091,15 +1091,19 @@ class _NewOrderPageState extends State<NewOrderPage> {
                   ),
                 ),
             if (delivery) ...[
+              // Saved places as green words over the box, which takes the
+              // full width (the review, 22 December 2026).
+              Align(
+                alignment: Alignment.centerRight,
+                child: TkTextButton(
+                  label: _picking ? 'Loading…' : 'Saved places',
+                  semantics: _picking ? 'Pick from your saved places: loading' : 'Pick from your saved places',
+                  onTap: _picking ? null : () => unawaited(_fromSaved()),
+                ),
+              ),
               TkKitField(
                 label: 'Deliver to',
-                child: Row(
-                  children: [
-                    Expanded(child: TkTextBox(controller: _address, max: 300, lines: 2, voice: false, hint: 'Shop 14, Bodija market')),
-                    const SizedBox(width: 8),
-                    SavedButton(semantics: 'Pick from your saved places', picking: _picking, onPressed: () => unawaited(_fromSaved())),
-                  ],
-                ),
+                child: TkTextBox(controller: _address, max: 300, lines: 2, voice: false, grip: false, hint: 'Shop 14, Bodija market'),
               ),
               const SizedBox(height: 10),
               TkKitField(
@@ -1111,7 +1115,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
           ],
         ),
         // The note goes to the customer with the order: said so.
-        TkKitField(label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Friday morning, please')),
+        TkKitField(label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, grip: false, hint: 'Friday morning, please')),
       ],
     );
   }

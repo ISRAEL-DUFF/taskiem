@@ -49,13 +49,28 @@ String partsWords(List<String> parts) {
   return '${seen.sublist(0, seen.length - 1).join(', ')} and ${seen.last}';
 }
 
-/// What was made: a name taken is said, and why it is not in use yet.
+/// What a starter brings, for people (21 December 2026): "/new-ticket
+/// (New ticket): adds a row to Tickets, asking for …" as "New ticket" over
+/// "/new-ticket · Adds a row to Tickets, asking for …"; "The table Tickets:
+/// Title, …" as "A Tickets table" over its columns.
+({String title, String sub}) starterMakeWords(String m) {
+  final tool = RegExp(r'^/\S+ \(([^)]+)\): (.*)$').firstMatch(m);
+  // The word it is called with stays, first on its line (the review, 22
+  // December 2026: people need it to use the tool).
+  if (tool != null) return (title: tool[1]!, sub: '${m.split(' ').first} · ${tool[2]![0].toUpperCase()}${tool[2]!.substring(1)}');
+  final table = RegExp(r'^The table ([^:]+): (.*)$').firstMatch(m);
+  if (table != null) return (title: 'A ${table[1]} table', sub: table[2]!);
+  return (title: m, sub: '');
+}
+
+/// What was made, and why it is not in use yet; a name that was taken
+/// says what it is called instead, short.
 List<String> madeWords(PageBundleMade m) => [
-  for (final t in m.tables)
-    if (t.changed) 'A table called ${t.asked} was there already, so this one is ${t.name}.',
-  for (final t in m.tools)
-    if (t.changed) '/${t.asked} is taken, so it is called with /${t.command}.',
   if (m.published) '${m.title} is ready, with its tools.' else (m.waiting ?? '${m.title} is saved as a draft.'),
+  for (final t in m.tables)
+    if (t.changed) 'The ${t.asked} table is called ${t.name}: ${t.asked} was taken.',
+  for (final t in m.tools)
+    if (t.changed) 'Called with /${t.command}: /${t.asked} was taken.',
 ];
 
 class PageStartersPage extends StatefulWidget {
@@ -184,7 +199,7 @@ class _AddSheetState extends State<_AddSheet> {
       crumb: 'Page starters',
       action: _busy ? 'Adding…' : 'Add it',
       onAction: _busy ? null : () => unawaited(_add()),
-      foot: 'Its tools and the page are put to use at once, where you may.',
+      foot: 'Ready to use at once',
       children: [
         TkFormGroup(
           title: 'The page',
@@ -197,7 +212,10 @@ class _AddSheetState extends State<_AddSheet> {
           title: 'It brings',
           children: [
             for (final m in s.makes)
-              TkListRow(title: m, titleLines: 4, icon: m.startsWith('/') ? 'b-tools' : 'b-table', square: m.startsWith('/') ? look.teal : look.lime, chevron: false),
+              () {
+                final w = starterMakeWords(m);
+                return TkListRow(title: w.title, titleLines: 2, sub: w.sub, subLines: 3, icon: m.startsWith('/') ? 'b-tools' : 'b-table', square: m.startsWith('/') ? look.teal : look.lime, chevron: false);
+              }(),
           ],
         ),
         if (_error case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Not added', sub: e, subLines: 4, color: look.red),
