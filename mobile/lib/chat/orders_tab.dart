@@ -820,10 +820,13 @@ class _OrdersTabState extends State<_Orders> with Polling {
             ),
           ),
         if (_places.length > 1)
-          TkPickChip(
-            words: _place.isEmpty ? 'Place: All places' : 'Place: ${_placeName(_place)}',
-            said: 'Place: ${_place.isEmpty ? 'All places' : _placeName(_place)}. Change the place',
-            onTap: () => unawaited(_choosePlace()),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TkPickChip(
+              words: _place.isEmpty ? 'Place: All places' : 'Place: ${_placeName(_place)}',
+              said: 'Place: ${_place.isEmpty ? 'All places' : _placeName(_place)}. Change the place',
+              onTap: () => unawaited(_choosePlace()),
+            ),
           ),
         if (tabs.isNotEmpty)
           TkFigureTabs<String>(
@@ -945,7 +948,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
             child: TkPress(
               onTap: _busy ? null : () => unawaited(_swipeRight(r)),
               child: Padding(
-                padding: const EdgeInsets.only(left: 12, top: 5, bottom: 5),
+                padding: EdgeInsets.only(left: large ? 0 : 12, top: large ? 10 : 5, bottom: 5),
                 child: Container(
                   height: large ? null : 38,
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
@@ -984,7 +987,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
                     ),
                     if (_str(r['items']).isNotEmpty) Text(_str(r['items']), maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
                     if (!beside) Align(alignment: Alignment.centerLeft, child: sum),
-                    if (act == null || large) ...[facts, ?act] else Row(children: [Expanded(child: facts), act]),
+                    if (act == null || large) ...[facts, if (act != null) Align(alignment: Alignment.centerLeft, child: act)] else Row(children: [Expanded(child: facts), act]),
                   ],
                 ),
               ),
@@ -1291,6 +1294,7 @@ class _OrderFiltersState extends State<_OrderFilters> {
     final any = _payment.isNotEmpty || _kind.isNotEmpty;
     return TkFormSheet(
       title: 'Filter orders',
+      fit: true,
       second: 'Clear',
       onSecond: any ? () => setState(() => (_payment = '', _kind = '')) : null,
       action: 'Show orders',

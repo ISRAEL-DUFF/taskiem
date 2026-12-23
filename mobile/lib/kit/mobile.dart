@@ -1499,8 +1499,11 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false});
+  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false, this.fit = false});
   final String title;
+
+  /// As tall as what it holds, for a few choices (Filter orders).
+  final bool fit;
 
   /// The main button red: what cannot be undone (Cancel a booking).
   final bool danger;
@@ -1528,10 +1531,12 @@ class TkFormSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TkAppLook(
     child: TkSheet(
+      fit: fit,
       title: title,
       crumb: crumb,
       overlay: overlay,
       body: ListView(
+        shrinkWrap: fit,
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
         children: [
           for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],

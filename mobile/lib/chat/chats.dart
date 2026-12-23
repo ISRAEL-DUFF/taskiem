@@ -2205,7 +2205,7 @@ class _Customers extends StatelessWidget {
               children: [
                 // Calm: the small grey label, how many wait after it.
                 Padding(
-                  padding: const EdgeInsets.only(left: 8),
+                  padding: EdgeInsets.only(left: TkOpen.on(context) ? 0 : 8),
                   child: Text(
                     waiting > 0 && !archived ? '$head · ${waiting == 1 ? '1 waiting' : '$waiting waiting'}' : head,
                     style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted),

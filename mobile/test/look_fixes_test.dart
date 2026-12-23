@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/kit/icon.dart';
 import 'package:taskiem/chat/cards.dart' show CardPill;
 import 'package:taskiem/chat/thread.dart' show showHeadMenu;
 import 'package:taskiem/chat/words.dart' show CardTone;
@@ -89,7 +90,7 @@ void main() {
     });
   }
 
-  testWidgets('the open tab has a pill behind its icon and a bold name; the others do not', (t) async {
+  testWidgets('the open tab has a tinted icon and a bold name; the others do not', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -102,16 +103,14 @@ void main() {
     ));
     await t.tap(find.text('Money'));
     await t.pumpAndSettle();
-    Color? pill(String label) {
-      final box = find.descendant(
-        of: find.ancestor(of: find.text(label), matching: find.byType(Column)).first,
-        matching: find.byType(AnimatedContainer),
-      );
-      return (t.widget<AnimatedContainer>(box).decoration as BoxDecoration?)?.color;
-    }
+    TkIcon icon(String label) => t.widget<TkIcon>(
+      find.descendant(of: find.ancestor(of: find.text(label), matching: find.byType(Column)).first, matching: find.byType(TkIcon)).first,
+    );
 
-    expect(pill('Money')!.a, greaterThan(0), reason: 'the open tab');
-    expect(pill('Chats')!.a, 0);
+    // The open look: no pill; the open tab's icon tinted and darker.
+    expect(icon('Money').duo, isTrue, reason: 'the open tab');
+    expect(icon('Chats').duo, isFalse);
+    expect(icon('Money').color, isNot(icon('Chats').color));
     expect(t.widget<Text>(find.text('Money')).style!.fontWeight!.value, greaterThan(t.widget<Text>(find.text('Chats')).style!.fontWeight!.value));
   });
 }
