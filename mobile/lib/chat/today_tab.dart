@@ -979,6 +979,7 @@ String voiceSortWords(Object? by) {
   return [
     if (n('unsorted') > 0) '${n('unsorted')} to answer',
     if (n('held') > 0) n('held') == 1 ? '1 message' : '${n('held')} messages',
+    if (n('to_run') > 0) '${n('to_run')} to run',
     if (n('ready_to_pay') > 0) '${n('ready_to_pay')} to pay',
     if (n('waiting') > 0) '${n('waiting')} waiting for a tap',
     if (n('twice') > 0) '${n('twice')} said twice?',

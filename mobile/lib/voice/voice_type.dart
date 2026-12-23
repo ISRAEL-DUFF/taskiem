@@ -131,9 +131,11 @@ class VoiceTyping {
   var sel = at ?? value.selection;
   if (!sel.isValid || sel.start > text.length || sel.end > text.length) sel = TextSelection.collapsed(offset: text.length);
   final before = text.substring(0, sel.start), after = text.substring(sel.end);
-  final said = words.trim();
-  final lead = before.isNotEmpty && !RegExp(r'\s$').hasMatch(before) && !RegExp(r'^[.,;:!?)]').hasMatch(said) ? ' ' : '';
-  final tail = after.isNotEmpty && !RegExp(r'^[\s.,;:!?)]').hasMatch(after) ? ' ' : '';
+  // Spaces trimmed, never a new line or a new paragraph said at the start
+  // or the end (VF5 vf-type-newline).
+  final said = words.replaceAll(RegExp(r'^[ \t]+|[ \t]+$'), '');
+  final lead = before.isNotEmpty && !RegExp(r'\s$').hasMatch(before) && !RegExp(r'^[.,;:!?)\n]').hasMatch(said) ? ' ' : '';
+  final tail = after.isNotEmpty && !RegExp(r'^[\s.,;:!?)]').hasMatch(after) && !said.endsWith('\n') ? ' ' : '';
   final start = before.length + lead.length;
   final end = start + said.length;
   return (

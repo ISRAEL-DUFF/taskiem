@@ -2324,6 +2324,11 @@
       "text": "Your morning card, each line go open im tool: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Which one you no fit do? Tap am, or reply with the order, like: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "You no get delivery wey fit that one now.",
       "reviewed": false
@@ -2452,6 +2457,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: customer no dey house · we don tell {told} and {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} no dey open for you again: we no change anything",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "I no catch any step for wetin you talk. Talk 'I don pick am', 'I dey come', 'I don reach', 'I don deliver am' or 'customer no dey'.",
@@ -3742,6 +3752,21 @@
       "text": "That button no valid.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* run last for {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* never run yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "No automation dey wey dem call {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "E don cancel.",
       "reviewed": false
@@ -4301,6 +4326,46 @@
     "wa.invoice.denied": {
       "text": "You no fit make invoice for {org}.",
       "reviewed": false
+    },
+    "wa.invoice.void_confirm": {
+      "text": "Make we void {number} wey we send {name} for {amount}? We go keep am, mark am void, and we no go ask them for anything again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "{number} don void.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "We keep {number} as e be.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "{number} don already void.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "We no fit void {number} here: dem don pay something on am. Change am for im page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} no get any open invoice to void.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} get more than one open invoice: {list}. Talk which one, like: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Invoice {number} no dey.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Talk who, how much and wetin e be for, like this: *invoice Ada 25,000 for 5 bags of rice*",
@@ -5445,6 +5510,21 @@
       "text": "*{name}* never get count. Send *stock {name} 12* to set am.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} for one {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} dey for stock.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "You wan dey count your stock too? Send *{example}* to start, and every sale go comot am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
@@ -6050,7 +6130,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} by {time} UTC",
+      "text": "• {workflow} ({env}) {what} by {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6381,6 +6461,11 @@
     "wa.debt.ask_phone": {
       "text": "{name} na new person. Send {name} phone number make receipt and reminder fit reach dem, or *skip*.",
       "reviewed": false
+    },
+    "wa.debt.paid_how_much": {
+      "text": "{name} get more than one open invoice, so I no know which one dem pay. Talk the amount, like: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
     },
     "wa.debt.which": {
       "text": "Which {name}?\n{list}\n\nSend number.",
@@ -9241,6 +9326,16 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Who be {name}? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "We no prepare am: nothing was paid.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Which bank the account dey? Send am again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": false
@@ -12083,6 +12178,16 @@
       "text": "saved",
       "reviewed": false,
       "same": true
+    },
+    "voice.over_day": {
+      "text": "You don use today voice notes finish. Abeg type your message, or talk again tomorrow.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "This business don use im voice minutes for this month finish. Abeg type your message.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

@@ -2232,6 +2232,11 @@
       "text": "Káàdì òwúrọ̀ rẹ, ìlà kọ̀ọ̀kan ń ṣí irinṣẹ́ rẹ̀: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Èwo ni o kò lè ṣe? Tẹ̀ ẹ́, tàbí fèsì pẹ̀lú àṣẹ rẹ̀, bí: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "O kò ní ìfijíṣẹ́ tó bá ìyẹn mu báyìí.",
       "reviewed": false
@@ -2359,6 +2364,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} kò sí ní ọwọ́ rẹ mọ́: a kò yí nǹkan kan padà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Mi ò gbọ́ ìgbésẹ̀ kankan. Sọ pé mo ti gbé e, mo ń bọ̀, mo ti dé ẹnu ọ̀nà, mo ti fi jíṣẹ́, tàbí oníbàárà kò sí nílé.",
@@ -3622,6 +3632,21 @@
       "text": "Bọ́tìnnì yẹn kò wúlò.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* ṣiṣẹ́ kẹ́yìn ní {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* kò tíì ṣiṣẹ́ rí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Kò sí iṣẹ́-aládàáṣe tí a ń pè ní {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "A ti fagilé e.",
       "reviewed": false
@@ -4172,6 +4197,46 @@
     "wa.invoice.denied": {
       "text": "Ẹ kò lè ṣe ìwé owó nínú {org}.",
       "reviewed": false
+    },
+    "wa.invoice.void_confirm": {
+      "text": "Ṣé kí a fagi lé {number} sí {name} fún {amount}? A ó pa á mọ́, a ó sàmì sí i pé a fagi lé e, a kò sì ní béèrè nǹkan kan lọ́wọ́ wọn mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "A ti fagi lé {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "A fi {number} sílẹ̀ bí ó ti wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "A ti fagi lé {number} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "A kò lè fagi lé {number} níbí: wọ́n ti san nǹkan kan lórí rẹ̀. Yí i padà ní ojú-ìwé rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} kò ní ìwé owó tí ó ṣí sílẹ̀ láti fagi lé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} ní ju ìwé owó kan lọ tí ó ṣí sílẹ̀: {list}. Sọ èwo, bí: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Kò sí ìwé owó {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Ẹ sọ ẹni tí, iye owó àti ohun tí ó jẹ́ fún, báyìí: *invoice Ada 25,000 for 5 bags of rice*",
@@ -5287,6 +5352,21 @@
       "text": "*{name}* kò tíì ní iye. Fi *stock {name} 12* ránṣẹ́ láti ṣètò rẹ̀.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} fún {unit} kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} wà nínú ọjà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Ṣé kí a máa ka ọjà rẹ pẹ̀lú? Fi *{example}* ránṣẹ́ láti bẹ̀rẹ̀, gbogbo títà yóò sì yọ ọ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
@@ -5884,7 +5964,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} ní {time} UTC",
+      "text": "• {workflow} ({env}) {what} ní {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6210,6 +6290,11 @@
     "wa.debt.ask_phone": {
       "text": "{name} jẹ́ tuntun. Ẹ fi nọ́ńbà fóònù {name} ránṣẹ́ kí ìwé-ẹ̀rí àti ìránnilétí lè dé ọ̀dọ̀ wọn, tàbí *skip*.",
       "reviewed": false
+    },
+    "wa.debt.paid_how_much": {
+      "text": "{name} ní ju ìwé owó kan lọ tí ó ṣí sílẹ̀, nítorí náà mi ò mọ èyí tí wọ́n san. Sọ iye owó náà, bí: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
     },
     "wa.debt.which": {
       "text": "{name} wo?\n{list}\n\nẸ fi nọ́ńbà ránṣẹ́.",
@@ -8960,6 +9045,16 @@
       "text": "Nọ́mbà àkáǹtì jẹ́ nọ́mbà 10, bíi 0123456789.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
+    },
+    "wa.pay.who": {
+      "text": "Ta ni {name}? Fi nọ́ńbà àkáǹtì rẹ̀ àti báńkì ránṣẹ́, bí 0123456789 GTBank, tàbí tẹ ọ̀kan nínú àwọn àkáǹtì tí o fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "A kò pèsè rẹ̀: a kò san nǹkan kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
       "text": "Báńkì wo ni àkáǹtì náà wà? Ẹ tún un fi ránṣẹ́ pẹ̀lú báńkì náà, bíi: send 45k to 0123456789 gtbank for stock bought.",
@@ -11833,6 +11928,16 @@
     "wa.debt.from_saved": {
       "text": "tí ẹ fi pamọ́",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "O ti lo àwọn ìfọ̀rọ̀ ohùn ti òní tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ, tàbí sọ̀rọ̀ lẹ́ẹ̀kan sí i lọ́la.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

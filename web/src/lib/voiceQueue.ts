@@ -25,6 +25,11 @@ export interface VoiceJob {
   /** The business it was said in, and who said it. */
   tenant_id: string;
   user_id: string;
+  /** Why the server did not take it the last time, in its own words
+   * ("voice commands are off for this business"): said on the page while
+   * it waits, so "Sending…" is never a mystery (VF4). Not kept across a
+   * reload. */
+  why?: string;
 }
 
 /** Where recordings wait across a reload (IndexedDB; lib/voiceStore.ts). */
@@ -141,6 +146,22 @@ export class VoiceQueue {
     return jobs.every((j) => this.kept.has(j.id));
   }
 
+  /** Why the first of the open business's waiting ones was not taken, in
+   * the server's words ("" when none was refused, or it is the network). */
+  get why(): string {
+    return this.waiting.find((j) => j.why)?.why ?? "";
+  }
+
+  /** The network is back (the browser says it is online): what waits is
+   * tried again now, not after the wait (VF4). */
+  wake() {
+    const w = this.waking;
+    this.waking = null;
+    w?.();
+  }
+
+  private waking: (() => void) | null = null;
+
   /** Sent and still being read. */
   get reading(): number {
     return this.following.size;
@@ -188,14 +209,20 @@ export class VoiceQueue {
     where: string,
     seconds: number,
     name = "voice-command.webm",
+    /** Who it was said by and when, as it started (VF3, VF4): a recording
+     * that ends after the session did (a 401 took the page away) or on
+     * another page keeps whose it is and when it was said. */
+    started?: { here?: VoiceHere | null; at?: Date },
   ): VoiceJob | null {
-    const here = this.deps.here();
-    if (!here || this.jobs.length >= VOICE_WAITING_MAX) return null;
+    const here = started?.here ?? this.deps.here();
+    // This person's own count (VF4): another's kept on the same browser
+    // never stops them.
+    if (!here || this.waitingFor(here.user_id).length >= VOICE_WAITING_MAX) return null;
     const job: VoiceJob = {
       id: this.deps.newId?.() ?? crypto.randomUUID(),
       file,
       name,
-      said_at: (this.deps.now?.() ?? new Date()).toISOString(),
+      said_at: (started?.at ?? this.deps.now?.() ?? new Date()).toISOString(),
       where: where.slice(0, 40),
       seconds: Math.max(0, Math.round(seconds)),
       tries: 0,
@@ -233,7 +260,17 @@ export class VoiceQueue {
   }
 
   private wait(ms: number) {
-    return this.deps.wait?.(ms) ?? new Promise<void>((r) => setTimeout(r, ms));
+    return (
+      this.deps.wait?.(ms) ??
+      new Promise<void>((r) => {
+        const t = setTimeout(done, ms);
+        function done() {
+          clearTimeout(t);
+          r();
+        }
+        this.waking = done;
+      })
+    );
   }
 
   /** Sends the open business's recordings in the order they were said;
@@ -257,6 +294,7 @@ export class VoiceQueue {
       if (!job) return;
       try {
         await this.deps.send(voiceForm(job));
+        job.why = undefined;
         this.remove(job);
         this.following.set(job.id, { sent: Date.now() });
         this.changed();
@@ -269,6 +307,10 @@ export class VoiceQueue {
           continue;
         }
         job.tries++;
+        // A refusal (4xx) says why in the server's words; the network or
+        // a passing fault on the server (5xx) is just "Sending…".
+        const status = (err as { status?: unknown } | null)?.status;
+        job.why = err instanceof Error && typeof status === "number" && status >= 400 && status < 500 ? err.message : undefined;
         this.changed();
         if (otherBusiness(err)) {
           // Kept for its own business; this tab learns which one is open.

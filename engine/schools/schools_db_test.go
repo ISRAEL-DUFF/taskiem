@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -547,4 +548,43 @@ func TestMirror(t *testing.T) {
 			t.Fatalf("%s: no rows", tbl)
 		}
 	}
+}
+
+// VF1 vf-bursar-cap: finding a student by a name said reads every
+// student, not the first MaxListed: one past row 1,000 is found.
+func TestAllStudentsPastTheListLimit(t *testing.T) {
+	w := newWorld(t)
+	tn := w.env.Tenant
+	w.class("JSS 1", "A", 1)
+	var csv strings.Builder
+	csv.WriteString("Name,Admission number,Class,Guardian name,Phone,Email,Relationship\n")
+	for i := 1; i <= schools.MaxListed+1; i++ {
+		fmt.Fprintf(&csv, "Student %04d,GCA/%04d,JSS 1 A,Parent %04d,0803%07d,,\n", i, i, i, i)
+	}
+	w.in(func(tx pgx.Tx) error {
+		plan, err := w.s.Import(ctx, tx, tn, csv.String(), "", "user:ada")
+		if err != nil {
+			return err
+		}
+		_, err = w.s.Import(ctx, tx, tn, csv.String(), plan.Hash, "user:ada")
+		return err
+	})
+	w.in(func(tx pgx.Tx) error {
+		all, err := w.s.AllStudents(ctx, tx, tn)
+		if err != nil {
+			return err
+		}
+		if len(all) != schools.MaxListed+1 || all[len(all)-1].Name != "Student 1001" {
+			t.Fatalf("got %d students, the last %q", len(all), all[len(all)-1].Name)
+		}
+		// The list the bursar's words read before: cut at MaxListed.
+		cut, total, err := w.s.Students(ctx, tx, tn, schools.Filter{Limit: schools.MaxListed})
+		if err != nil {
+			return err
+		}
+		if len(cut) != schools.MaxListed || total != schools.MaxListed+1 {
+			t.Fatalf("the listing: %d of %d", len(cut), total)
+		}
+		return nil
+	})
 }

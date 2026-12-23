@@ -508,10 +508,11 @@ func (s *Server) schoolFamily(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	return out, nil
 }
 
-// schoolStudents are all the school's students, names opened.
+// schoolStudents are all the school's students, names opened: every one,
+// not the first MaxListed, so a name said finds whoever has it (two of a
+// name are asked about, never one taken because the other was cut off).
 func (s *Server) schoolStudents(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]schools.Student, error) {
-	list, _, err := s.schoolsSvc().Students(ctx, tx, tenant, schools.Filter{Limit: schools.MaxListed})
-	return list, err
+	return s.schoolsSvc().AllStudents(ctx, tx, tenant)
 }
 
 // schoolFound is what school words were found to be about.

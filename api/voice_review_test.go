@@ -858,3 +858,158 @@ func TestVoiceReviewDebts(t *testing.T) {
 		t.Fatalf("customer names offered to a cashier: %v", got)
 	}
 }
+
+// VF9 vf-gap-new: a customer not in the book is asked about, "Who is
+// Adaeze?", with the closest names and Someone new; Someone new makes
+// them as said, with no phone; a name tapped records it on them.
+func TestVoiceSomeoneNew(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vnew.test")
+	owner := g.owner
+	chat := func(text, want string) {
+		t.Helper()
+		out := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any)
+		if got, _ := out[len(out)-1].(map[string]any)["text"].(string); !strings.Contains(got, want) {
+			t.Fatalf("%q: %q, want %q", text, got, want)
+		}
+	}
+	chat("Ada owes 5,000", "Ada is new")
+	chat("skip", "How long do you give customers to pay")
+	chat("2", "Record that Ada owes ₦5,000?")
+	chat("yes", "Recorded: Ada owes ₦5,000")
+
+	v := g.say(t, owner, "Adaeze owes 4,000")
+	if v["state"] != "unsorted" || v["ask"] != "customer" || !strings.HasPrefix(v["question"].(string), "Who is Adaeze?") {
+		t.Fatalf("asked who: %v", v)
+	}
+	var labels []string
+	for _, c := range v["choices"].([]any) {
+		labels = append(labels, c.(map[string]any)["label"].(string))
+	}
+	if len(labels) != 3 || labels[0] != "Ada" || labels[1] != "Someone new" || labels[2] != "Continue in chat" {
+		t.Fatalf("choices: %v", labels)
+	}
+	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "new"})
+	if got["state"] != "recorded" || got["made_kind"] != "debt" || !strings.Contains(got["line"].(string), "Adaeze") {
+		t.Fatalf("someone new: %v", got)
+	}
+	// A name tapped: recorded on Ada, no one new made.
+	v = g.say(t, owner, "Adda owes 1,000")
+	if v["ask"] != "customer" {
+		t.Fatalf("asked who: %v", v)
+	}
+	got = owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "Ada"})
+	if got["state"] != "recorded" || !strings.Contains(got["line"].(string), "Ada owes") {
+		t.Fatalf("Ada tapped: %v", got)
+	}
+}
+
+// VF9 vf-gap-which: "paid Tunde 5,000", no one said before "paid", is
+// read two ways as likely: asked which, nothing done; each tap reads it
+// that way.
+func TestVoiceWhichDidYouMean(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vwhich.test")
+	owner := g.owner
+	v := g.say(t, owner, "paid Tunde five thousand cash")
+	if v["state"] != "unsorted" || v["ask"] != "which" || v["question"] != "Did Tunde pay you, or did you pay Tunde?" || v["made_id"] != nil {
+		t.Fatalf("asked which: %v", v)
+	}
+	choices := v["choices"].([]any)
+	if len(choices) != 2 || choices[0].(map[string]any)["label"] != "Tunde paid you ₦5,000" || choices[1].(map[string]any)["label"] != "You paid Tunde ₦5,000" {
+		t.Fatalf("choices: %v", choices)
+	}
+	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": choices[1].(map[string]any)["value"]})
+	if got["state"] != "recorded" || got["action"] != "money.spent" || got["made_kind"] != "money" || !strings.Contains(got["line"].(string), "₦5,000 out") {
+		t.Fatalf("you paid Tunde: money out, never Tunde paying: %v", got)
+	}
+	if n := g.count(t, `SELECT count(*) FROM money_entries WHERE direction = 'out' AND amount_kobo = 500000`); n != 1 {
+		t.Fatalf("money out recorded: %d", n)
+	}
+	// Answered in words: which way the money went, never words in place
+	// of what was said.
+	v = g.say(t, owner, "paid Tunde six thousand cash")
+	owner.must(400, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": "the usual"})
+	owner.must(400, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": "spent 900000 on cars"})
+	got = owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": "Tunde paid me"})
+	if got["action"] != "owe.paid" || !strings.Contains(got["words"].(string), "6000") {
+		t.Fatalf("Tunde paid me: %v", got)
+	}
+	// Said with who first: read as said, never asked.
+	if v := g.say(t, owner, "Tunde paid five thousand cash"); v["ask"] == "which" {
+		t.Fatalf("asked which of a plain one: %v", v)
+	}
+}
+
+// Review of VF7: while the first things of one recording are read, the
+// rest stay claimed, so another upload's sweep never takes one for stuck
+// and has it made with nothing kept on its command.
+func TestVoicePartsStayClaimed(t *testing.T) {
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vparts.test")
+	ctx := context.Background()
+	stop := api.VoiceBeforePart(func(tenant uuid.UUID, part int) {
+		switch part {
+		case 1:
+			// The first took long: every part waiting looks old.
+			if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET claimed_at = now() - interval '4 minutes' WHERE tenant_id = $1 AND state = 'heard'`, tenant); err != nil {
+				t.Error(err)
+			}
+		case 2:
+			// Another upload's sweep, as voiceClaim's.
+			if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted', claim = NULL WHERE tenant_id = $1 AND state = 'heard' AND claimed_at <= now() - interval '3 minutes'`, tenant); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	defer stop()
+	v := g.say(t, g.owner, "spent 12k on diesel, spent 3k on water, spent 2k on bread")
+	parts := g.owner.must(200, "GET", "/v1/voice/commands", nil)["commands"].([]any)
+	made := 0
+	for _, c := range parts {
+		c := c.(map[string]any)
+		if c["id"] == v["id"] || c["part_of"] == v["id"] {
+			c = g.owner.voiceEnded(t, uuid.MustParse(c["id"].(string)))
+			if c["state"] != "recorded" || c["made_id"] == nil {
+				t.Fatalf("a part lost its record: %v", c)
+			}
+			made++
+		}
+	}
+	if made != 3 {
+		t.Fatalf("three things recorded: %d", made)
+	}
+	if n := g.count(t, `SELECT count(*) FROM money_entries WHERE direction = 'out'`); n != 3 {
+		t.Fatalf("money out: %d", n)
+	}
+}
+
+// Review of VF1: a record undone where it is kept is let go when its
+// command is read again, never a refusal that leaves only Nothing to do.
+func TestVoiceRecordGoneElsewhereReadsAgain(t *testing.T) {
+	ctx := context.Background()
+	g := newVoiceRig(t, "Ada's Kitchen", "ada@vgone.test")
+	owner := g.owner
+	chat := func(text, want string) {
+		t.Helper()
+		out := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": text})["messages"].([]any)
+		if got, _ := out[len(out)-1].(map[string]any)["text"].(string); !strings.Contains(got, want) {
+			t.Fatalf("%q: %q, want %q", text, got, want)
+		}
+	}
+	chat("Ada owes 5,000", "Ada is new")
+	chat("skip", "How long do you give customers to pay")
+	chat("2", "Record that Ada owes ₦5,000?")
+	chat("yes", "Recorded: Ada owes ₦5,000")
+	v := g.say(t, owner, "Ada owes 700")
+	if v["made_kind"] != "debt" {
+		t.Fatalf("a debt by voice: %v", v)
+	}
+	// The reading ended unsorted after the debt was made; the debt is then
+	// voided on its own page.
+	if _, err := g.w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted' WHERE id = $1`, v["id"]); err != nil {
+		t.Fatal(err)
+	}
+	owner.must(200, "POST", "/v1/invoices/"+v["made_id"].(string)+"/void", map[string]any{"reason": "Said twice"})
+	got := owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/text", map[string]any{"words": "Ada owes 800"})
+	if got["state"] != "recorded" || got["made_kind"] != "debt" || got["made_id"] == v["made_id"] {
+		t.Fatalf("read again after the debt was voided: %v", got)
+	}
+}

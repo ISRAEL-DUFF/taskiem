@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show clock, dayLabel, whenWords;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
@@ -82,6 +83,10 @@ class _VoiceListPageState extends State<VoiceListPage> {
 
   /// The last page was full: there may be older ones (A8).
   bool _more = false;
+
+  /// How many the server was still reading when last looked: fewer now,
+  /// and the list is read again, so a row never stays "Being read" (VF6).
+  late int _reading = widget.queue.readingCount;
   bool _older = false;
 
   @override
@@ -101,8 +106,13 @@ class _VoiceListPageState extends State<VoiceListPage> {
 
   void _queueChanged() {
     if (!mounted) return;
+    final reading = widget.queue.readingCount;
+    final read = reading < _reading;
+    _reading = reading;
     // All sent: Waiting to send is gone, and Everything shows them.
     if (_tab == VoiceTab.phone && widget.queue.waitingCount == 0) return _pick(VoiceTab.all);
+    // One the server was reading has been read: what it came to shows.
+    if (read && _tab != VoiceTab.phone) unawaited(_load());
     setState(() {});
   }
 
@@ -185,7 +195,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
   );
 
   Widget _row(VoiceCommand c, DateTime now, {int times = 1, bool clockOnly = false}) =>
-      voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c), times: times, mine: _mine(c), clockOnly: clockOnly);
+      voiceRow(c, now, onTap: c.onPhone ? (c.j['refused'] == true ? () => _letGo(c) : null) : () => _open(c), times: times, mine: _mine(c), clockOnly: clockOnly);
 
   /// Everything and Notes (premium): what waits for a tap first, then
   /// each day, the same words said again on one row ("Said 4 times").
@@ -224,6 +234,19 @@ class _VoiceListPageState extends State<VoiceListPage> {
     ];
   }
 
+  /// One Taskiem refused for good (VF3): it stays on the phone, with why,
+  /// until the person lets it go.
+  Future<void> _letGo(VoiceCommand c) async {
+    final yes = await askSure(
+      context,
+      title: 'Let this voice note go?',
+      body: 'Taskiem did not take it: ${c.reason}. It is deleted from this phone. Say it again, or fill it in by hand.',
+      ok: 'Let it go',
+      danger: true,
+    );
+    if (yes && mounted) widget.queue.letGo(c.id);
+  }
+
   Future<void> _open(VoiceCommand c) async {
     await tkPush<void>(context, VoiceCommandPage(auth: widget.queue.auth, command: c, onOpenPath: widget.onOpenPath, now: widget.now));
     if (mounted) await _load();
@@ -240,6 +263,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
       if (res is Map) {
         final now = VoiceCommand(res.cast<String, dynamic>());
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+        // Continue in chat (VC0): the Taskiem chat opens.
+        if (now.continued == 'web') widget.onOpenPath?.call(voiceTaskiemChatPath);
       }
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -258,8 +283,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
       if (c.canSort) ...[
         if (c.answerable)
           for (final ch in c.choices) (ch.label, () => unawaited(_tap(c, 'answer', {'value': ch.value}))),
-        if (c.state == 'held') ('Send', () => unawaited(_tap(c, 'send'))),
-        if (c.state == 'held') ("Don't send", () => unawaited(_tap(c, 'dont-send'))),
+        if (c.state == 'held') (c.heldWords.$1, () => unawaited(_tap(c, 'send'))),
+        if (c.state == 'held') (c.heldWords.$2, () => unawaited(_tap(c, 'dont-send'))),
         if (c.state == 'ready_to_pay' && madeId != null && open != null) ('Pay', () => open('/payments/$madeId')),
         if (c.answerable) ('Just keep it', () => unawaited(_tap(c, 'keep'))),
       ],
@@ -313,14 +338,15 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final q = widget.queue;
     final phone = [
       for (final v in q.waiting.reversed)
-        VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds'], 'reason': ?q.whyNotSent(v.id)}),
+        VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds'], 'reason': ?q.whyNotSent(v.id), 'refused': v.json['refused'] != null}),
     ];
     // The server answered and did not take them: its words, not the network.
     final refused = phone.any((c) => c.reason.isNotEmpty);
     final rows = _tab == VoiceTab.phone ? phone : (_list ?? const <VoiceCommand>[]);
     final held = [
       for (final c in rows)
-        if (c.state == 'held' && c.canSort) c,
+        // Messages only: a held run waits for its own Run (VC5).
+        if (c.state == 'held' && c.canSort && c.action != 'auto.run') c,
     ];
     final sendOrPay = rows.any((c) => const {'held', 'ready_to_pay'}.contains(c.state));
     return TkPageScreen(
@@ -550,7 +576,7 @@ Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap, int times = 
       ? switch (c.state) {
           'waiting' => 'Confirm',
           'unsorted' => 'Answer',
-          'held' => 'Send',
+          'held' => c.heldWords.$1,
           'ready_to_pay' => 'Pay',
           _ => null,
         }

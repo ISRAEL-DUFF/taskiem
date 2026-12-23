@@ -42,8 +42,11 @@ type realCase struct {
 	From string `json:"from"`
 	Open string `json:"open,omitempty"`
 	// RulesOpen is open with no model, when that differs.
-	RulesOpen string     `json:"rules_open,omitempty"`
-	Turns     []realTurn `json:"turns"`
+	RulesOpen string `json:"rules_open,omitempty"`
+	// Role is the sender's (admin when not said): "owner" for what only
+	// those who may pay can do (airtime, a payment).
+	Role  string     `json:"role,omitempty"`
+	Turns []realTurn `json:"turns"`
 }
 
 type realTurn struct {
@@ -184,6 +187,10 @@ func newRealWorld(t *testing.T, withModel bool) *realWorld {
 		owner.must(201, "POST", "/v1/stock/items", it, "Idempotency-Key", it["name"].(string))
 	}
 	owner.must(201, "POST", "/v1/stock/suppliers", map[string]any{"name": "Dangote Depot", "phone": "+2348031234567"})
+	// A group of saved things (a Smarto): Israel's phone and his shop.
+	owner.must(201, "POST", "/v1/saved", map[string]any{"kind": "person", "name": "israel", "title": "Israel", "details": map[string]any{"phone": "08035550123"}})
+	owner.must(201, "POST", "/v1/saved/group", map[string]any{"name": "israel",
+		"saved": map[string]any{"kind": "place", "name": "israel", "title": "Israel's shop", "details": map[string]any{"line": "4 Allen Avenue", "area": "Ikeja"}}})
 	// The tester's: ispend sent an invoice by email only.
 	x := owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "ispend", "email": "pay@ispend.test"},
 		"amount_kobo": 1680000, "description": "Ear cleaner"})
@@ -275,7 +282,11 @@ func TestChatRealMessages(t *testing.T) {
 				// Each case in a chat of its own: a member of its own, so
 				// one case's waiting question or the chat's hourly limit
 				// never reaches the next.
-				by := addMember(t, w.world, w.owner, fmt.Sprintf("real%d%s", i, mode.name), "admin")
+				role := c.Role
+				if role == "" {
+					role = "admin"
+				}
+				by := addMember(t, w.world, w.owner, fmt.Sprintf("real%d%s", i, mode.name), role)
 				var wrong []string
 				checked := false
 				for n := range c.Turns {

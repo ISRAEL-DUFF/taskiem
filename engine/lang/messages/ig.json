@@ -2231,6 +2231,11 @@
       "text": "Kaadị ụtụtụ gị, ahịrị ọ bụla na-emeghe ngwá ọrụ ya: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Kedu nke ị na-enweghị ike ime? Pịa ya, ma ọ bụ zaa ya na ọda ya, dịka: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "Ị nweghị ihe ibuga dabara na nke ahụ ugbu a.",
       "reviewed": false
@@ -2358,6 +2363,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwala {told} na {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} anọghịzi n'aka gị: ọ dịghị ihe agbanwere",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Aghọtaghị m nzọụkwụ ọ bụla. Kwuo e buru m ya, a na m abịa, anọ m n'ọnụ ụzọ, e ziri m ya, ma ọ bụ onye ahịa anọghị n'ụlọ.",
@@ -3621,6 +3631,21 @@
       "text": "Bọtịnụ ahụ adịghị mma.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* rụrụ ọrụ ikpeazụ n'oge {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* arụbeghị ọrụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Ọ dịghị akpaaka akpọrọ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "Akagbuola ya.",
       "reviewed": false
@@ -4171,6 +4196,46 @@
     "wa.invoice.denied": {
       "text": "Ị nweghị ike ime akwụkwọ ụgwọ na {org}.",
       "reviewed": false
+    },
+    "wa.invoice.void_confirm": {
+      "text": "Kagbuo {number} e zigara {name} maka {amount}? A ga-edebe ya, kaa ya akara na-akagbuola ya, a gaghị arịọkwa ha ihe ọ bụla ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "Akagbuola {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "Edebere {number} otu o si dị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "Akagbuolarị {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "Enweghị ike ịkagbu {number} ebe a: a kwụọla ụgwọ ụfọdụ na ya. Gbanwee ya na peeji ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} enweghị akwụkwọ ụgwọ mepere emepe a ga-akagbu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} nwere ihe karịrị otu akwụkwọ ụgwọ mepere emepe: {list}. Kwuo nke ọ bụ, dịka: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Enweghị akwụkwọ ụgwọ {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Kwuo onye, ole na ihe ọ bụ maka ya, dị ka nke a: *invoice Ada 25,000 for 5 bags of rice*",
@@ -5286,6 +5351,21 @@
       "text": "*{name}* enweghị ọnụ ọgụgụ ka. Zipu *stock {name} 12* iji tọọ ya.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} otu {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} dị n'ụlọ ahịa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Ị chọrọ ka a na-agụkwa ngwa ahịa gị? Ziga *{example}* ka ịmalite, ire ọ bụla ga-ewepụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
@@ -5882,7 +5962,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} n'elekere {time} UTC",
+      "text": "• {workflow} ({env}) {what} n'elekere {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6208,6 +6288,11 @@
     "wa.debt.ask_phone": {
       "text": "{name} bụ onye ọhụrụ. Ziga nọmba ekwentị {name} ka nnata na ncheta ruo ha aka, ma ọ bụ *skip*.",
       "reviewed": false
+    },
+    "wa.debt.paid_how_much": {
+      "text": "{name} nwere ihe karịrị otu akwụkwọ ụgwọ mepere emepe, ya mere amaghị m nke a kwụrụ. Kwuo ego ole, dịka: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
     },
     "wa.debt.which": {
       "text": "Kedu {name}?\n{list}\n\nZiga nọmba.",
@@ -8958,6 +9043,16 @@
       "text": "Nọmba akaụntụ bụ ọnụọgụ 10, dịka 0123456789.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
+    },
+    "wa.pay.who": {
+      "text": "Onye bụ {name}? Ziga nọmba akaụntụ ya na ụlọ akụ, dịka 0123456789 GTBank, ma ọ bụ pịa otu n'ime akaụntụ ị chekwara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Akwadoghị ya: akwụghị ihe ọ bụla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
       "text": "Kedu ụlọ akụ akaụntụ ahụ dị? Zipu ya ọzọ ya na ụlọ akụ ahụ, dịka: send 45k to 0123456789 gtbank for stock bought.",
@@ -11832,6 +11927,16 @@
     "wa.debt.from_saved": {
       "text": "echekwara",
       "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "Ị ejirila ozi olu nke taa mechaa. Biko dee ozi gị, ma ọ bụ kwuo ọzọ echi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Azụmahịa a ejirila nkeji olu ya nke ọnwa a mechaa. Biko dee ozi gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }
