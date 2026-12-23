@@ -386,7 +386,7 @@ func TestOperatorConsoleWork(t *testing.T) {
 		t.Errorf("tenant: %v", one)
 	}
 	// Which parts of Taskiem the business uses are shown, read-only.
-	if parts, _ := one["areas"].([]any); len(parts) != 6 || parts[0].(map[string]any)["area"] != "storefront" || parts[0].(map[string]any)["enabled"] != true {
+	if parts, _ := one["areas"].([]any); len(parts) != 7 || parts[0].(map[string]any)["area"] != "storefront" || parts[0].(map[string]any)["enabled"] != true {
 		t.Errorf("tenant areas: %v", one["areas"])
 	}
 	c.must(404, "GET", "/v1/ops/tenants/"+uuid.NewString(), nil)

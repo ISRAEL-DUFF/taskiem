@@ -179,6 +179,14 @@ table:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .brand-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .brand-name strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-name span { font-size: 12px; color: var(--nav-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In the menu the business's name and the person's take the width there is
+   and wrap to a second line before they are cut: "Glow Naija Store" whole. */
+.nav .brand-name { flex: 1 1 auto; }
+.nav .brand-name strong { white-space: normal; overflow-wrap: anywhere; }
+.nav .brand-name .switcher .switcher-name {
+  white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.nav .brand-name .switcher { height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; text-align: left; line-height: 1.25; }
 .brand-mark {
   width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
   background: var(--accent); color: var(--accent-text); font-size: 13px; font-weight: 600;
@@ -196,6 +204,18 @@ img.brand-mark { background: none; }
 .nav .nav-toggle { width: 100%; border: 0; background: none; box-shadow: none; cursor: pointer; justify-content: flex-start; margin-top: 12px; color: var(--nav-muted); }
 .nav .nav-toggle svg.chev { width: 14px; height: 14px; margin-left: auto; transition: transform 0.15s; }
 .nav .nav-toggle[aria-expanded="true"] svg.chev { transform: rotate(90deg); }
+/* A group's heading (Selling, Money, Build...): small and grey as a section
+   label, and a button that folds the group. */
+.nav .nav-heading {
+  display: flex; flex: none; align-items: center; gap: 6px; width: 100%; min-height: 0; padding: 14px 10px 6px; margin: 0;
+  border: 0; border-radius: 7px; background: none; box-shadow: none; cursor: pointer; justify-content: flex-start; text-align: left;
+  font-size: 12px; font-weight: 500; color: var(--nav-muted);
+}
+.nav .nav-heading:hover:not(:disabled) { background: none; color: var(--text); }
+.nav .nav-heading:active:not(:disabled) { transform: none; }
+.nav .nav-heading .group-icon { display: none; }
+.nav .nav-heading svg.chev { width: 12px; height: 12px; margin-left: auto; flex: none; transition: transform 0.15s; }
+.nav .nav-heading[aria-expanded="true"] svg.chev { transform: rotate(90deg); }
 .nav .count { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--nav-muted); font-variant-numeric: tabular-nums; }
 .nav .count.alert { color: color-mix(in srgb, var(--warn) 80%, var(--text)); background: color-mix(in srgb, var(--warn) 13%, var(--panel)); border-radius: 999px; padding: 0 7px; }
 .nav .spacer { flex: 1; min-height: 16px; }
@@ -204,6 +224,7 @@ img.brand-mark { background: none; }
 .nav .who a:hover { background: none; text-decoration: underline; }
 .nav .who .roles { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
 .nav .who > div { min-width: 0; flex: 1; }
+.nav .who a { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.3; }
 .avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 600; font-size: 11.5px; color: var(--text); background: var(--code-bg); border: 1px solid var(--border); text-transform: uppercase; }
 .nav button.signout { height: 28px; padding: 0 8px; font-size: 12.5px; color: var(--nav-muted); background: none; border: 0; box-shadow: none; }
 .nav button.signout:hover:not(:disabled) { color: var(--text); background: var(--nav-hover); }
@@ -571,6 +592,7 @@ a.list-row:hover { background: var(--panel-2); text-decoration: none; }
   .nav.drawer:focus { box-shadow: var(--shadow-lg); }
   .nav .nav-close { display: inline-flex; margin-left: auto; }
   .nav.drawer a, .nav.drawer .nav-toggle { height: 44px; }
+  .nav.drawer .nav-heading { min-height: 44px; padding-top: 12px; padding-bottom: 4px; }
   .nav-scrim { position: fixed; inset: 0; z-index: 55; background: rgba(14, 15, 12, 0.4); animation: fade-in 0.12s ease-out; }
   .tabbar {
     display: flex; position: fixed; inset: auto 0 0 0; z-index: 40; background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(8px);
@@ -1098,7 +1120,7 @@ table.audit code { font-size: 12px; white-space: nowrap; }
   .bars span:nth-child(n + 5) { animation-delay: 40ms; }
   .bars span:nth-child(n + 10) { animation-delay: 80ms; }
   .badge.published::before, .badge.running::before, .sf-open.on .dot { animation: live 2.4s ease-in-out infinite; }
-  #nav-more:not([hidden]) > a { animation: fade-down 0.2s var(--ease) backwards; }
+  .nav-group:not([hidden]) > a { animation: fade-down 0.2s var(--ease) backwards; }
   .notice, .error, .warning { animation: rise-in 0.24s var(--ease) backwards; }
   .stat, a.list-row, .panel, .card, .step-node { transition: background-color 0.15s, border-color 0.15s, box-shadow 0.2s, transform 0.2s var(--ease); }
   a.stat:hover { transform: translateY(-1px); }
@@ -1233,6 +1255,86 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 
 /* The gate screen (docs/schools.md "The gate"): one phone, one hand, in
    public. Large targets, high contrast in both themes, no amounts. */
+/* The order desk (pages/Desk.tsx). */
+.desk-main { min-height: 100vh; background: var(--bg); padding: 16px; }
+.desk-alone { max-width: 720px; margin: 0 auto; padding-bottom: 32px; }
+.desk-total { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.desk-buyer { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 14px 0; }
+.desk-buyer dt { color: var(--muted); }
+.desk-buyer dd { margin: 0; overflow-wrap: anywhere; }
+.desk-buyer a { font-weight: 600; }
+.desk-give { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 8px; justify-items: start; }
+.desk-forms { margin-top: 28px; }
+.desk-answers { flex-wrap: wrap; }
+.desk-delivery { margin: 12px 0; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.desk-block { margin: 16px 0 0; }
+.agent-holdings { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; width: 100%; }
+.agent-holdings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.agent-holdings .grow { flex: 1 1 160px; min-width: 0; display: grid; }
+.agent-holdings .sub { color: var(--muted); font-size: 13px; }
+.agent-statement { margin: 12px 0; display: grid; gap: 0; }
+.agent-statement > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.agent-statement dt { color: var(--muted); }
+.agent-statement dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.agent-owed { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--border); }
+.agent-cash { display: grid; gap: 8px; justify-items: start; margin: 12px 0; }
+.act-row .sub.agent-cash-late, .sub.agent-cash-late { color: color-mix(in srgb, var(--warn) 80%, var(--text)); font-weight: 600; }
+.agent-keeps { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 12px 0; }
+.agent-keeps .sub { display: block; color: var(--muted); font-size: 13px; }
+.agent-statement .profit-made dt, .agent-statement .profit-made dd { color: var(--text); font-weight: 700; }
+.profit-side { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.profit-side.lost { color: var(--danger); }
+.stats.profit-rates { margin: 8px 0 16px; }
+.profit-rates-about { margin: 12px 0 0; }
+.profit-link { overflow-wrap: anywhere; }
+/* Profit: from a visit to delivered (ecommerce §10.5), four bars a form. */
+.funnel { margin: 6px 0 2px; min-width: 0; }
+.funnel-total { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0 14px; }
+.funnel-h { font-size: 14px; margin: 0 0 8px; }
+.funnel-note { margin: 8px 0 0; }
+.funnel-by { margin: 0 0 12px; }
+.funnel-steps { display: grid; gap: 6px; margin: 0; max-width: 640px; }
+.funnel-step { display: grid; grid-template-columns: 76px minmax(0, 1fr) 104px; align-items: center; gap: 8px; min-width: 0; }
+.funnel-step dt { font-size: 13px; color: var(--muted); }
+.funnel-step dd { margin: 0; }
+.funnel-bar { height: 8px; border-radius: 999px; background: var(--border-strong); overflow: hidden; }
+.funnel-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.funnel-figure { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.funnel-share { font-weight: 400; color: var(--muted); }
+.funnel-over { display: block; margin-top: 4px; }
+@media (max-width: 480px) {
+  .funnel-step { grid-template-columns: 68px minmax(0, 1fr) 96px; gap: 6px; }
+}
+.profit-rule { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; display: grid; gap: 8px; min-width: 0; }
+.profit-rule legend { font-weight: 600; padding: 0 4px; }
+.desk-mine { color: var(--muted); margin: 0 0 12px; }
+.desk-outside-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.desk-file { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.desk-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.desk-file:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.desk-block-form { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
+.desk-chat { margin-top: 28px; }
+.desk-once { margin: 14px 0; }
+.desk-once-label { margin: 0 0 6px; font-weight: 500; }
+.desk-once .secret-once { margin: 0; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; white-space: pre-wrap; font-size: 13px; }
+.desk-once-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.desk-once-foot .hint { flex: 1; }
+.desk-once-foot button { margin-left: auto; }
+.desk-chat > summary { cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 14px; list-style: none; }
+.desk-chat > summary::-webkit-details-marker { display: none; }
+.desk-chat > summary:hover { background: var(--panel-2); }
+.desk-chat-title { flex: 1; display: flex; flex-direction: column; gap: 2px; font-weight: 600; color: var(--accent); }
+.desk-chat-title .sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+.desk-chat-chevron { width: 18px; height: 18px; color: var(--muted); flex: none; transform: rotate(90deg); transition: transform 0.16s; }
+.desk-chat[open] > summary { margin-bottom: 12px; }
+.desk-chat[open] .desk-chat-chevron { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .desk-chat-chevron { transition: none; } }
+.desk-forms h2 { font-size: 16px; margin: 0 0 4px; }
+/* The desk's seven lists wrap onto a second line on a phone rather than
+   scroll out of sight: each is a place to work, and none may hide. */
+@media (max-width: 860px) {
+  .tabs.desk-tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+}
 .gate-main { min-height: 100vh; background: var(--bg); padding: 16px; }
 .gate { max-width: 560px; margin: 0 auto; }
 .gate.standalone { padding-bottom: 32px; }
@@ -1573,6 +1675,10 @@ th { background: var(--panel-2); }
 .builder-mode .nav .brand { padding: 4px 0 14px; justify-content: center; }
 .builder-mode .nav .brand-name, .builder-mode .nav .nav-bell, .builder-mode .nav .section, .builder-mode .nav .count,
 .builder-mode .nav .who > div, .builder-mode .nav button.signout, .builder-mode .nav .nav-toggle svg.chev { display: none; }
+/* In the rail a group's heading is its icon, with a rule above it; it still folds the group. */
+.builder-mode .nav .nav-heading { width: 44px; height: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; color: var(--nav-muted); }
+.builder-mode .nav .nav-heading .group-icon { display: block; width: 16px; height: 16px; }
+.builder-mode .nav .nav-heading svg.chev { display: none; }
 .builder-mode .nav a, .builder-mode .nav .nav-toggle { width: 44px; height: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; margin-top: 0; }
 .builder-mode .nav a svg, .builder-mode .nav .nav-toggle svg { width: 18px; height: 18px; }
 .builder-mode .nav .who { padding: 10px 0 4px; justify-content: center; }
@@ -2166,7 +2272,7 @@ button.chat-avatar { border: 0; padding: 0; cursor: pointer; }
 @media (hover: none) { .kbd-only { display: none; } }
 .chat-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .bubble-chevron:focus-visible, .chat-jump:focus-visible, .icon-button:focus-visible { box-shadow: var(--ring); }
-.nav .nav-toggle:focus-visible, .nav button.signout:focus-visible { box-shadow: var(--ring); }
+.nav .nav-toggle:focus-visible, .nav .nav-heading:focus-visible, .nav button.signout:focus-visible { box-shadow: var(--ring); }
 
 /* Taskiem's reply buttons, as WhatsApp's: one row under the bubble, the one pressed marked. */
 .bubble .reply-buttons { display: flex; flex-direction: column; margin: 8px -6px -2px; border-top: 1px solid var(--border); }

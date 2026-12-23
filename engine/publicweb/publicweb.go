@@ -177,6 +177,9 @@ type Server struct {
 	// status link (shopping plan P6d); nil offers neither.
 	ChangeHeld  ChangeHeld
 	PriceChange PriceChange
+	// Discount asks whether a buyer's code may be used (ecommerce §9.2);
+	// nil: no form takes a code.
+	Discount Discount
 
 	// Hosted forms (S7, docs/spec/forms.md). FormHost is the form host's
 	// name (forms.<first public domain>, or TASKIEM_PUBLIC_FORM_HOST):
@@ -262,6 +265,8 @@ type Server struct {
 	OrdersLinks  OrdersLinks
 	OrdersCodes  *formguard.Limiter
 	OrdersChecks *formguard.Limiter
+	// Visits counts visits to order forms (visits.go); nil counts none.
+	Visits *Visits
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]
