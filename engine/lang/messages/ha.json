@@ -3728,6 +3728,21 @@
       "text": "Wannan maɓallin ba shi da inganci.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* ya yi aiki na ƙarshe a {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* bai taɓa yin aiki ba tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Babu aikin kai-tsaye mai suna {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "An soke.",
       "reviewed": false
@@ -4278,6 +4293,46 @@
     "wa.invoice.denied": {
       "text": "Ba za ku iya yin takardar kuɗi a {org} ba.",
       "reviewed": false
+    },
+    "wa.invoice.void_confirm": {
+      "text": "A soke {number} zuwa ga {name} na {amount}? Za a ajiye shi, a yi masa alamar an soke, ba za a ƙara neman komai a wurinsu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "An soke {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "An bar {number} yadda yake.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "An riga an soke {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "Ba za a iya soke {number} a nan ba: an biya wani abu a kansa. Canza shi a shafinsa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} ba shi da wani buɗaɗɗen takardar kuɗi da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} yana da buɗaɗɗun takardun kuɗi fiye da ɗaya: {list}. Faɗi wanne, kamar: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Babu takardar kuɗi {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Faɗi wane ne, nawa ne kuma domin me, kamar haka: *invoice Ada 25,000 for 5 bags of rice*",
@@ -5393,6 +5448,21 @@
       "text": "*{name}* ba shi da adadi tukuna. Aika *stock {name} 12* don saita shi.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} kowane {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} a cikin kaya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Kana so a riƙa ƙirga kayanka ma? Aika *{example}* don farawa, kuma kowace siyarwa za ta cire shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
@@ -5989,7 +6059,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} da ƙarfe {time} UTC",
+      "text": "• {workflow} ({env}) {what} da ƙarfe {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6315,6 +6385,11 @@
     "wa.debt.ask_phone": {
       "text": "{name} sabo ne. Aika lambar wayar {name} don rasit da tunatarwa su isa gare su, ko *skip*.",
       "reviewed": false
+    },
+    "wa.debt.paid_how_much": {
+      "text": "{name} yana da buɗaɗɗun takardun kuɗi fiye da ɗaya, don haka ban san wanda aka biya ba. Faɗi adadin, kamar: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
     },
     "wa.debt.which": {
       "text": "Wane {name}?\n{list}\n\nAika lamba.",

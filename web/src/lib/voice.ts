@@ -239,7 +239,7 @@ export interface VoiceList {
   commands: VoiceCommand[];
   to_sort: number;
   to_sort_by?: Partial<
-    Record<"held" | "ready_to_pay" | "unsorted" | "waiting" | "twice", number>
+    Record<"held" | "to_run" | "ready_to_pay" | "unsorted" | "waiting" | "twice", number>
   >;
   sales_by_voice_today?: number;
 }
@@ -365,6 +365,7 @@ export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
   return [
     n("unsorted") > 0 && `${n("unsorted")} to answer`,
     n("held") > 0 && (n("held") === 1 ? "1 message" : `${n("held")} messages`),
+    n("to_run") > 0 && `${n("to_run")} to run`,
     n("ready_to_pay") > 0 && `${n("ready_to_pay")} to pay`,
     n("waiting") > 0 && `${n("waiting")} waiting for a tap`,
     n("twice") > 0 && `${n("twice")} said twice?`,
@@ -743,4 +744,10 @@ export function withVoiceLines(
     out.splice(i, 1);
   }
   return out;
+}
+
+/** The words of a held command's two buttons (VC5): a run of an
+ * automation waits for Run, a message for Send. */
+export function heldWords(c: Pick<VoiceCommand, "action">): { go: string; stop: string } {
+  return c.action === "auto.run" ? { go: "Run", stop: "Don't run" } : { go: "Send", stop: "Don't send" };
 }

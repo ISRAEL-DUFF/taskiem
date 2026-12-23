@@ -31,6 +31,13 @@ class VoiceCommand {
   String get state => j['state'] as String? ?? 'received';
   String get words => j['words'] as String? ?? '';
 
+  /// What was read from the words (sales.sell, auto.run…); '' for none.
+  String get action => j['action'] as String? ?? '';
+
+  /// A held command's two buttons (VC5): a run of an automation waits for
+  /// Run, a message for Send.
+  (String, String) get heldWords => action == 'auto.run' ? ('Run', "Don't run") : ('Send', "Don't send");
+
   /// What became of it, in words ("Sale recorded: 2 × rice, ₦5,000").
   String get line => j['line'] as String? ?? '';
   /// Where what was said went on (Continue in chat, VC0): web (the Taskiem
