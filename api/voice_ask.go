@@ -480,7 +480,7 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	// The words as kept, with the numbers said in words as figures, as
 	// when first read ("spent twelve k" is ₦12,000 once the rest is said).
 	j.words = voiceToRead(j.words)
-	if ask == "confirm" && strings.EqualFold(answer, "yes") {
+	if ask == "confirm" && (strings.EqualFold(answer, "yes") || value == "" && voiceYesWords.MatchString(answer)) {
 		return j.words, true, nil
 	}
 	if ask == "pick" {
@@ -675,6 +675,22 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Which of several things said to undo or change (VT4).
+	if ask == "follow" && j.follow != nil {
+		id, all, ok := voiceFollowPick(offered, in.Value, in.Words)
+		if !ok {
+			s.fail(w, r, fmt.Errorf("%w: tap one of them", errBadRequest))
+			return
+		}
+		f := *j.follow
+		if !all {
+			f.target = id
+		}
+		f.All = all
+		r = r.WithContext(context.WithValue(r.Context(), voiceFollowKey{}, &f))
+		s.voiceSortAndReadAs(w, r, "", f.Op == followUndo, true, "unsorted", "waiting")
+		return
+	}
 	// Neither of the deliveries asked about: nothing to do.
 	if ask == "delivery" && strings.EqualFold(strings.TrimSpace(in.Value), "neither") {
 		s.voiceMark(w, r, "nothing", false, "unsorted", "waiting")
@@ -694,6 +710,28 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.voiceContinueChat(w, r, j)
 		return
 	}
+	if f := j.follow; f != nil && f.As == "" {
+		if f.Op == followUndo {
+			if in.Value != "yes" && !voiceYesWords.MatchString(in.Words) {
+				s.fail(w, r, fmt.Errorf("%w: say yes to undo it, or just keep it", errBadRequest))
+				return
+			}
+			s.voiceSortAndReadAs(w, r, "", true, true, "unsorted", "waiting")
+			return
+		}
+		// What should change, said: read as a correction of that one.
+		words := strings.TrimSpace(in.Words)
+		if words == "" {
+			s.fail(w, r, fmt.Errorf("%w: say what should change", errBadRequest))
+			return
+		}
+		if _, ok := readVoiceFix(words); !ok {
+			words = "no, " + words
+		}
+		s.voiceSortAndReadAs(w, r, words, false, true, "unsorted", "waiting")
+		return
+	}
+	j.asRead()
 	if ask == "chat" && j.words != "" {
 		// The chat's question (VC0): a tap is its button or menu number,
 		// words its reply, pressed or typed after the words are said again.
@@ -739,6 +777,9 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	words += day
+	if j.follow != nil && ask != "confirm" {
+		yes = false // a change is shown before it is made
+	}
 	if utf8.RuneCountInString(words) > voiceMaxTranscript {
 		words = string([]rune(words)[:voiceMaxTranscript])
 	}

@@ -90,7 +90,7 @@ func TestVoiceNoSilence(t *testing.T) {
 		{"how much profit did I make", "answered", "can't work out profit"},
 		{"how many people visited my page today", "answered", "can't tell you who visited"},
 		{"how much money came in yesterday", "answered", "Yesterday, ₦0 came in."},
-		{"undo that", "unsorted", "tap Undo"},
+		{"undo that", "answered", "tap Undo"},
 		{"renew my DStv", "unsorted", "What is the DStv smartcard number?"},
 		{"renew my shop licence", "unsorted", "I can't do that by voice yet"},
 		{"suppliers", "answered", ""},

@@ -796,8 +796,8 @@ Then (5 December 2026, the rest of V1; migration 01190,
   entered is reversed by a new entry (the log stays append-only); a debt
   or an invoice not yet sent is voided; a payment of debts is taken off
   the debts it paid, then reversed; a stock change is put back by an
-  adjustment. A record once paid against, matched, sent or changed since
-  is changed where it is kept, not undone. The phone and the web show
+  adjustment. A record once paid against, matched, sent, counted
+  after or changed since is changed where it is kept, not undone. The phone and the web show
   *Undo this sale* (and so on) in red words, asked first.
 - **Held messages (D12)**: an invoice said by voice is **made at once** and
   only its sending waits (*Made, waiting to be sent*); Send sends it, Don't
@@ -2459,7 +2459,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md).
 
 - **The chat's commands are tried before words become a note** (`api/voice_typed.go`). "Close shop", "my tasks", "approvals", "stock", "hours mon-sat 8-6" do said what they do typed, read by the menus' own patterns, so a command the menus gain is read too. So are a topic alone ("suppliers"), "who is in", "sales today" and "my plan". "Sign in" is not taken by voice: its link is a key.
 - **A command that acts typed with no question waits for a tap when said** (`api/chat_said.go`): offering an order to a rider, taking it back, confirming a rider's fee, adding a rider, sending an order to a supplier or a message to a linked business, a price to a customer, follow-ups and fronts on or off, checking in, clocking in or out, publishing an automation, signing out everywhere. It holds whichever way the command is reached, the model's reading too. Before this, "order TK-A1B2C3 to Musa" said was offered at once. After the tap the line is what the chat says it did, or why it did not. **A new command that acts with no question must be added there.**
-- **What is asked for is never kept as if it were done.** Words that start with something to do ("renew my DStv", "undo that") are never a note or *Kept, nothing to do*. When nothing reads them, voice says it cannot do that yet or heard it wrong, and asks. "Undo that" says where Undo is.
+- **What is asked for is never kept as if it were done.** Words that start with something to do ("renew my DStv", "undo that") are never a note or *Kept, nothing to do*. When nothing reads them, voice says it cannot do that yet or heard it wrong, and asks. "Undo that" was answered with where Undo is; it now undoes (§41).
 - **What cannot be told yet is said, with the nearest thing that can** (`wa.cannot.*`), typed too: profit, VAT and tax; who visited the page.
 - **"How much…" looks for a product only when it may be one.** "How much money came in" is no longer "Nothing in your catalogue is called money came in".
 - **Approvals asked for by voice** go to the person's Taskiem chat, where they can be pressed. Before, this failed when something was waiting.
@@ -2482,4 +2482,21 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). Said or 
 - **"My" phone, meter or smartcard.** The person's own number is used when known. A meter or smartcard number is asked for, and the answer is put with what was said. Paying still needs the PIN.
 - **One thing told in pieces** stays one; two expenses in one breath are two.
 
-**Not yet:** about half of what people say in their own way (23 of the 50 unseen) is not read: it asks, or is kept as a note. VT9 is to read those with AI, always shown first. Taking back or changing the last record by voice is VT4.
+**Not yet:** about half of what people say in their own way (23 of the 50 unseen) is not read: it asks, or is kept as a note. VT9 is to read those with AI, always shown first. Taking back or changing the last record by voice: see §41.
+
+## 41. "No, it was 3", as built (VT4)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). The words are read in `api/voice_fix.go`, what they do is in `api/voice_follow.go`. No AI is used. Voice only: typed in the chat, these words are read as before.
+
+- **What is remembered.** The last things this person said in this business that made a record, or wait to, for ten minutes from when it was said or last changed. Never another person's, another business's or a forwarded recording's. Past that, voice says so and points to the voice list, where Undo has no such limit.
+- **"Undo that", "cancel that sale", "delete the last one", "undo both".** Shown first (*Undo "2 bags Rice, ₦90,000 in cash"?*) and done on the tap, or on "yes" said. A kind said ("that sale", "that debt") finds the last of that kind. The tap undoes the record shown, whatever was said since. Said of something still waiting, it is left as it was.
+- **"No, it was 3", "change that to 6,000", "it was transfer, not cash", "it was on credit to Bisi".** The question shows before and after. On the tap the old record is undone and the new one made, and its line ends *Before: 2 bags Rice, ₦90,000 in cash*. When the number of things changes, the total said is kept and the total at the same price each is offered beside it. The day it was put under and a part already paid are kept. A change to a change that still waits is of the same record. An invoice made and not sent is voided and made again, and still waits for Send.
+- **If the new one is not made** after the old one was undone (a question still to answer, a right taken away), the question says the old one was undone and the new one is not recorded yet. *Continue in chat* is not offered for a change, as the old record would stay.
+- **"Same for Indomie, 2 cartons"** makes the last record again for something else, shown first. When a number of things or a product is said it follows the last sale or stock change, not the last expense.
+- **"What did I just record?"** tells the last two, and how many still wait.
+- **Which one.** When several things were said in one recording, a change goes to the one it fits; when it fits more than one, or for "undo that", which is asked (`ask: follow`).
+- **Never undone this way**, with why and the page: a message or invoice sent, a payment sent or waiting for approval, a debt paid on since, money matched since, and stock counted since. The Undo button now refuses the last one too.
+- **Rights.** Both who said it and who taps must have the right to undo that kind of record. Each undo is audited as `voice.undo`.
+- A count of one thing said by voice can now be undone. Before, it kept no link to what it changed.
+
+**Not yet:** a price changed, a product added and a count of several things have no undo by voice: it says so. The words are read in English and Pidgin only (VT12).

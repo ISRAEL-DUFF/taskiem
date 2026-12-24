@@ -34,7 +34,7 @@ export interface VoiceCommand {
    * its sentence, and the likely answers as taps. */
   /** What was said went on in the person's chat with Taskiem (VC0). */
   continued?: "web" | "whatsapp" | "telegram";
-  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick";
+  ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick" | "chat" | "follow";
   question?: string;
   choices?: { label: string; value: string }[];
   /** The notes an answer came from ("what did Ada say about paying?"). */

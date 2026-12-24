@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1, VT2 and VT3 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§40](voice.md#40-the-everyday-sentences-as-built-vt3)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT4 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§41](voice.md#41-no-it-was-3-as-built-vt4)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -154,7 +154,7 @@ Sales, stock, money, debts, invoices and bills as people say them, English and P
 
 As built: [voice.md §40](voice.md#40-the-everyday-sentences-as-built-vt3). **Score on 24 December 2026: 151 of 250** in `said.jsonl` (104 before) and **27 of the 50 unseen** (10 before). 146 more everyday sentences were written for this step, in `everyday.jsonl`: 144 are right (18 before). They were used while building, so that figure is flattering; the unseen one is the honest measure, and it says about half of what people say in their own way is still not read. None of the 446 put a wrong record in the books. No sentence is still marked for VT3.
 
-### VT4: "no, it was 3"
+### VT4: "no, it was 3": built
 
 | Task | Fix |
 | --- | --- |
@@ -164,6 +164,8 @@ As built: [voice.md §40](voice.md#40-the-everyday-sentences-as-built-vt3). **Sc
 | `vt-again` | "Same for Indomie, 2 cartons"; "what did I just record?" |
 
 A message already sent, a payment made and stock counted since are never undone this way: said why, with the page.
+
+As built: [voice.md §41](voice.md#41-no-it-was-3-as-built-vt4). **Score on 24 December 2026: 158 of 250** in `said.jsonl` (152 before) and still **27 of the 50 unseen**: this step adds what can be said after a record, not new ways to say one. No sentence is still marked for VT4.
 
 ### VT5: orders, riders and bookings by name
 

@@ -375,6 +375,14 @@ func (s *Server) waStockCountApply(ctx context.Context, c *chat) error {
 		return s.stockChatFail(ctx, c, err)
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		// One thing counted: its change is what was made, to undo it.
+		if len(cc.Lines) == 1 && x.Changed == 1 && c.made != nil {
+			var id uuid.UUID
+			if err := tx.QueryRow(ctx, `SELECT id FROM stock_movements WHERE tenant_id = $1 AND reason = 'count' AND reference = $2`, c.tenant.ID, x.Reference).Scan(&id); err != nil {
+				return err
+			}
+			c.made("stock", id)
+		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "stock.count", x.Reference, map[string]any{"count_id": x.ID, "changed": x.Changed})
 	}); err != nil {
 		return err

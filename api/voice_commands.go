@@ -875,6 +875,11 @@ type voiceSaid struct {
 	// (VC0, option B): "web" (the Taskiem chat in the app and on the web),
 	// or the chat it came from ("whatsapp", "telegram").
 	Continued string `json:"continued,omitempty"`
+	// As are the words it was read as, when they are not those said: what a
+	// correction is put in (VT4).
+	As string `json:"as,omitempty"`
+	// Follow is what it says of an earlier one (voice_follow.go).
+	Follow *voiceFollow `json:"follow,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -912,7 +917,8 @@ func (s *Server) voiceSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, said voiceSaid) error {
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
-	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" {
+	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" ||
+		said.As != "" || said.Follow != nil {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -1357,10 +1363,11 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 	where, args := voiceVisible(p)
 	args = append(args, id)
 	var j voiceJob
-	var words map[string]any
-	err := tx.QueryRow(r.Context(), `SELECT v.id, v.tenant_id, v.user_id, v.state, v.words, v.said_at, coalesce(v.made_kind, ''), v.made_id, v.own_app, v.forwarded
+	var words, came map[string]any
+	var follows *uuid.UUID
+	err := tx.QueryRow(r.Context(), `SELECT v.id, v.tenant_id, v.user_id, v.state, v.words, v.said_at, coalesce(v.made_kind, ''), v.made_id, v.own_app, v.forwarded, v.said, v.follows
 		FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`, args...).
-		Scan(&j.id, &j.tenant, &j.user, &j.state, &words, &j.saidAt, &j.madeKind, &j.madeID, &j.ownApp, &j.forwarded)
+		Scan(&j.id, &j.tenant, &j.user, &j.state, &words, &j.saidAt, &j.madeKind, &j.madeID, &j.ownApp, &j.forwarded, &came, &follows)
 	if err != nil {
 		return j, err
 	}
@@ -1378,6 +1385,15 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 			return j, err
 		}
 		j.words, _ = w.(string)
+	}
+	if follows != nil && came != nil {
+		said, err := s.openSaid(r.Context(), tx, j.tenant, came)
+		if err != nil {
+			return j, err
+		}
+		if j.follow = said.Follow; j.follow != nil {
+			j.follow.target = *follows
+		}
 	}
 	return j, nil
 }
@@ -1437,27 +1453,8 @@ func (s *Server) voiceUnmakeTx(r *http.Request, tx pgx.Tx, j *voiceJob, reread b
 	ctx := r.Context()
 	switch {
 	case j.madeKind == "payment":
-		var status string
-		var batch *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT status, batch_id FROM payments WHERE id = $1 FOR UPDATE`, *j.madeID).Scan(&status, &batch); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err := s.voiceCancelPaymentTx(ctx, tx, p, j.tenant, *j.madeID, j.id); err != nil {
 			return err
-		}
-		switch status {
-		case "", "cancelled":
-		case "prepared":
-			if _, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', finished_at = now() WHERE id = $1 AND status = 'prepared'`, *j.madeID); err != nil {
-				return err
-			}
-			if batch != nil {
-				if err := chatBatchClosedTx(ctx, tx, j.tenant, *batch); err != nil {
-					return err
-				}
-			}
-			if err := auditTx(r, tx, "payment.cancel", j.madeID.String(), map[string]any{"voice": j.id.String()}); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("%w: the payment was sent or waits for an OK: it can't be changed here", errConflict)
 		}
 	case voiceUndoKinds[j.madeKind]:
 		// Undone, voided or corrected where it is kept already: let go,
@@ -1483,6 +1480,30 @@ func (s *Server) voiceUnmakeTx(r *http.Request, tx pgx.Tx, j *voiceJob, reread b
 	}
 	j.madeKind, j.madeID = "", nil
 	return nil
+}
+
+// voiceCancelPaymentTx cancels a payment a command prepared, not sent yet.
+func (s *Server) voiceCancelPaymentTx(ctx context.Context, tx pgx.Tx, p *Principal, tenant, payment, command uuid.UUID) error {
+	var status string
+	var batch *uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT status, batch_id FROM payments WHERE id = $1 FOR UPDATE`, payment).Scan(&status, &batch); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	switch status {
+	case "", "cancelled":
+		return nil
+	case "prepared":
+		if _, err := tx.Exec(ctx, `UPDATE payments SET status = 'cancelled', finished_at = now() WHERE id = $1 AND status = 'prepared'`, payment); err != nil {
+			return err
+		}
+		if batch != nil {
+			if err := chatBatchClosedTx(ctx, tx, tenant, *batch); err != nil {
+				return err
+			}
+		}
+		return auditAsTx(ctx, tx, p, "payment.cancel", payment.String(), map[string]any{"voice": command.String()})
+	}
+	return fmt.Errorf("%w: the payment was sent or waits for an OK: it can't be changed here", errConflict)
 }
 
 // voiceChangeWords is POST …/text {words}: the words put right by hand
@@ -1539,8 +1560,18 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 		s.fail(w, r, err)
 		return
 	}
+	if picked, ok := r.Context().Value(voiceFollowKey{}).(*voiceFollow); ok {
+		j.follow = picked
+	}
+	if words != "" && !answered {
+		j.follow = nil // put right by hand: read from the start
+	}
+	j.asRead()
 	if words != "" {
 		j.words = words
+	}
+	if j.follow != nil && j.follow.As != "" {
+		j.follow.As = j.words
 	}
 	j.by, j.yes, j.answered = p.UserID, yes, answered
 	j.changed = words != ""
@@ -1877,6 +1908,9 @@ type voiceJob struct {
 	ownApp, forwarded bool
 	// claim: this reading's hold on the command (voiceClaimTx).
 	claim uuid.UUID
+	// follow is what it says of an earlier one (voice_follow.go); nil when
+	// it stands alone.
+	follow *voiceFollow
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -1992,6 +2026,10 @@ type voiceEnd struct {
 	reminder *VoiceReminder
 	// delivery: a rider's delivery it moved or waits on (voice_riders.go).
 	delivery *VoiceDelivery
+	// as: the words it was read as; follow: what it says of an earlier one
+	// (voice_follow.go).
+	as     string
+	follow *voiceFollow
 }
 
 // voiceFinish keeps what a command came to, while this reading still
@@ -2044,12 +2082,19 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 				}
 			}
 		}
+		var follows *uuid.UUID
+		if e.follow != nil {
+			follows = uuidOrNil(e.follow.target)
+		}
+		if e.as == e.words {
+			e.as = ""
+		}
 		tag, err := tx.Exec(ctx, `UPDATE voice_commands SET state = $3, action = nullif($4, ''), made_kind = nullif($5, ''), made_id = $6,
-			ask = nullif($10, ''), from_notes = $11,
+			ask = nullif($10, ''), from_notes = $11, follows = $14,
 			words = coalesce($7, words), language = coalesce(nullif($8, ''), language), sorted_by = coalesce($9, sorted_by),
 			sorted_at = CASE WHEN $9::uuid IS NULL THEN sorted_at ELSE now() END, claimed_at = NULL, claim = NULL, updated_at = now(), twice = $12
 			WHERE tenant_id = $1 AND id = $2 AND state = 'heard' AND claim = $13`,
-			j.tenant, j.id, e.state, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy, e.q.ask, fromNotes, twice, j.claim)
+			j.tenant, j.id, e.state, e.action, e.madeKind, e.madeID, sealed, string(e.lang), sortedBy, e.q.ask, fromNotes, twice, j.claim, follows)
 		if err != nil {
 			return err
 		}
@@ -2057,8 +2102,15 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Follow: e.follow}); err != nil {
 			return err
+		}
+		// One that waited and this one takes the place of: nothing to do.
+		if e.follow != nil && e.follow.drop != uuid.Nil {
+			if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'nothing', updated_at = now() WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND state IN ('waiting', 'unsorted') AND made_id IS NULL`,
+				j.tenant, j.user, e.follow.drop); err != nil {
+				return err
+			}
 		}
 		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
 			return err
@@ -2163,10 +2215,22 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		s.voiceFinish(ctx, j, end)
 		return
 	}
+	// Said about the last thing said (VT4, voice_follow.go): undone, put
+	// right, repeated.
+	if fj, end, done := s.voiceFollowing(ctx, j); done {
+		s.voiceFinish(ctx, fj, end)
+		return
+	} else if j = fj; j.follow != nil && j.follow.Op == followCorrect && j.follow.Now && j.yes {
+		// Made as soon as it is said: the old one goes first.
+		if end, ok := s.voiceMakeWay(ctx, &j, voiceEnd{words: j.follow.heard}); !ok {
+			s.voiceFinish(ctx, j, end)
+			return
+		}
+	}
 	// Several things said at once (§27): each read as one of its own, in
 	// the order said. Only as first heard: put right by hand or answered,
 	// a thing is read as it is.
-	if j.parts == 0 && j.by == uuid.Nil && !j.answered && !voiceNoteLead.MatchString(j.words) {
+	if j.parts == 0 && j.follow == nil && j.by == uuid.Nil && !j.answered && !voiceNoteLead.MatchString(j.words) {
 		if segs := s.voiceSplit(ctx, j); len(segs) > 1 {
 			jobs, err := s.voiceMakeParts(ctx, j, segs)
 			if err == nil {
@@ -2221,6 +2285,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// The words kept are the ones read (put right by hand, or heard); the
 	// numbers said in words are read as figures (§9.1).
 	end := voiceEnd{words: j.words}
+	if j.follow != nil {
+		end.words, end.follow = j.follow.heard, j.follow
+	}
 	heard := j.words
 	j.words = voiceToRead(j.words)
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
@@ -2386,6 +2453,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		// It would act there and then: asked first (VT2), nothing done.
 		end.state, end.line, end.reason = "waiting", c.tapFirst, "Waiting for your tap"
 		end.q = voiceQuestion{ask: "confirm", text: c.tapFirst, choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
+		if j.follow != nil {
+			j.follow.Now = true
+			voiceShowChange(j, &end)
+		} else {
+			end.as = voiceAs(j.words, dayPhrase)
+		}
 		s.voiceFinish(ctx, j, end)
 		return
 	}
@@ -2421,6 +2494,20 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if kind == "held" && action == "money.invoice" && !j.yes && voiceInvoicePaid.MatchString(j.words) {
 		kind = "waiting"
 		end.reason = "It sounds paid already: is it a new invoice?"
+	}
+	// A change to a record, or one repeated, is shown first (VT4); one that
+	// messages a customer is made, never sent, on that tap.
+	yes, shown := j.yes, false
+	if f := j.follow; f != nil && f.Op != followAnswer {
+		switch {
+		case !yes && (kind == "at_once" || kind == "unsure" || kind == "held"):
+			kind, end.reason, shown = "waiting", "Check it before it is recorded", kind == "at_once"
+			if f.Op != followAgain {
+				end.reason = "Check it before it changes"
+			}
+		case kind == "held":
+			yes = false
+		}
 	}
 	// A big figure is not sure (D21): it waits for a tap.
 	if kind == "at_once" && !j.yes {
@@ -2464,7 +2551,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	notRead := false
 	// chatSaid is that the chat said why it recorded nothing.
 	chatSaid := false
-	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || j.yes)
+	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || shown || j.yes)
+	// The old record goes just as the new one is made in its place.
+	if f := j.follow; f != nil && f.Op == followCorrect && j.yes && !askWho && voiceConfirming(c) && !voiceAsksPerson(c) {
+		if e, ok := s.voiceMakeWay(ctx, &j, end); !ok {
+			s.voiceFinish(ctx, j, e)
+			return
+		}
+	}
 	switch {
 	case askWho:
 		end.state, end.reason = "unsorted", "Not a customer's name as it was heard"
@@ -2481,7 +2575,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			// Asked with its own taps (after the question is built).
 			voiceAsk(c, voiceQuestion{ask: "chat", text: taps.text, choices: taps.choices})
 		}
-	case voiceConfirming(c) && (kind == "at_once" || kind == "pay" || j.yes):
+	case voiceConfirming(c) && (kind == "at_once" || kind == "pay" || yes):
 		// Yes, for the person: at once, or because Send was tapped.
 		for range voiceYesMax {
 			if c, err = say("yes"); err != nil {
@@ -2509,7 +2603,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		default:
 			end.state, end.line = "recorded", last()
 		}
-	case voiceConfirming(c) && kind == "held" && voiceHeldMakes[action] && !j.yes && !j.forwarded:
+	case voiceConfirming(c) && kind == "held" && voiceHeldMakes[action] && !yes && !j.forwarded:
 		// D12: the record is made at once, its message held for Send.
 		hold = true
 		c, err = say("yes")
@@ -2616,7 +2710,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if notRead && end.q.ask == "words" {
 		switch {
 		case voiceUndoAsked.MatchString(j.words):
-			end.q.text = "I can't undo by voice yet. Open what you said in your voice list and tap Undo. Or tell me what to record instead."
+			end.q.text = "I'm not sure which one to undo. Say “undo that” for the last thing you recorded, or open your voice list and tap Undo."
 		case voiceAsksDoing(j.words) && !voiceHalfRecord(j.words):
 			end.q.text = "I can't do that by voice yet, or I heard it wrong. What did you mean?"
 		}
@@ -2652,10 +2746,26 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			}
 		}
 		if end.q.ask != "again" {
-			end.q.choices = append(end.q.choices, VoiceChoice{Label: "Continue in chat", Value: voiceContinue})
+			// A change is finished here: in the chat, the old record would stay.
+			if j.follow == nil || j.follow.Op != followCorrect {
+				end.q.choices = append(end.q.choices, VoiceChoice{Label: "Continue in chat", Value: voiceContinue})
+			}
 		}
 	}
+	if j.follow != nil {
+		voiceShowChange(j, &end)
+	} else {
+		end.as = voiceAs(j.words, dayPhrase)
+	}
 	s.voiceFinish(ctx, j, end)
+}
+
+// voiceAs are the words a command was read as, its day with them.
+func voiceAs(words, day string) string {
+	if day != "" {
+		words += " " + day
+	}
+	return words
 }
 
 // voiceChatOf is the chat of who said a command, in its business, as the

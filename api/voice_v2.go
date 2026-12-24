@@ -60,6 +60,9 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 		if _, ok := everyday(t, own); ok {
 			return true
 		}
+		if voiceSaysLast(t) {
+			return true
+		}
 		return len(engineSaid(understanding.Read(t, understanding.Options{}), actions)) > 0 || school && voiceSchoolSays(t)
 	}
 	var pieces, seps []string

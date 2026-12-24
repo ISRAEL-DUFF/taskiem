@@ -42,6 +42,13 @@ var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send", "unsorte
 // voiceCanUndoTx reports whether the record a command made can still be
 // undone.
 func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, id uuid.UUID) (bool, error) {
+	if kind == "sale" || kind == "stock" {
+		// Counted since: the count has it already, and putting it back
+		// would make the count wrong (VT4).
+		if item, err := stock.CountedSinceTx(ctx, tx, tenant, id); err != nil || item != "" {
+			return false, err
+		}
+	}
 	switch kind {
 	case "sale":
 		_, can, err := stock.SaleUndoneTx(ctx, tx, tenant, id)
@@ -173,7 +180,7 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 		return err
 	}
 	if !can {
-		return fmt.Errorf("%w: it was paid, matched, sent or changed since; change it where it is kept", errConflict)
+		return fmt.Errorf("%w: it was paid, matched, sent, counted or changed since; change it where it is kept", errConflict)
 	}
 	const why = "Undone: said by voice by mistake"
 	switch kind {

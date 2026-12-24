@@ -189,12 +189,12 @@
 {"id": "account-7", "area": "account", "world": "shop", "say": "what can you do", "want": {"state": ["answered", "unsorted"]}}
 {"id": "account-8", "area": "account", "world": "shop", "say": "I need help, I want to talk to a person", "want": {"state": ["answered", "unsorted"]}}
 {"id": "follow-1", "area": "follow", "world": "shop", "say": "sold 2 bags of rice for 90,000 cash", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000"]}}
-{"id": "follow-2", "area": "follow", "world": "shop", "say": "sorry it was 3 bags", "want": {"state": ["waiting", "unsorted"], "has": ["3 bags"]}, "open": "VT4"}
-{"id": "follow-3", "area": "follow", "world": "shop", "say": "cancel that sale", "want": {"state": ["waiting", "unsorted"], "has": ["₦90,000"]}, "open": "VT4"}
+{"id": "follow-2", "area": "follow", "world": "shop", "say": "sorry it was 3 bags", "want": {"state": ["waiting", "unsorted"], "has": ["3 bags"]}}
+{"id": "follow-3", "area": "follow", "world": "shop", "say": "cancel that sale", "want": {"state": ["waiting", "unsorted"], "has": ["₦90,000"]}}
 {"id": "follow-4", "area": "follow", "world": "shop", "say": "spent 5,000 on fuel", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦5,000"]}}
-{"id": "follow-5", "area": "follow", "world": "shop", "say": "change that to 6,000", "want": {"state": ["waiting", "unsorted"], "has": ["₦6,000"]}, "open": "VT4"}
-{"id": "follow-6", "area": "follow", "world": "shop", "say": "same thing for Indomie, 2 cartons", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["2 cartons"]}, "open": "VT4"}
-{"id": "follow-7", "area": "follow", "world": "shop", "say": "what did I just record", "want": {"state": ["answered"]}, "open": "VT4"}
+{"id": "follow-5", "area": "follow", "world": "shop", "say": "change that to 6,000", "want": {"state": ["waiting", "unsorted"], "has": ["₦6,000"]}}
+{"id": "follow-6", "area": "follow", "world": "shop", "say": "same thing for Indomie, 2 cartons", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["2 cartons"]}}
+{"id": "follow-7", "area": "follow", "world": "shop", "say": "what did I just record", "want": {"state": ["answered"]}}
 {"id": "follow-8", "area": "follow", "world": "shop", "say": "repeat that", "want": {"state": ["answered", "unsorted"]}}
 {"id": "everyday-1", "area": "everyday", "world": "shop", "say": "remind me to call Bisi tomorrow at 10", "want": {"state": ["waiting", "recorded"], "has": ["Bisi"]}, "open": "VT7"}
 {"id": "everyday-2", "area": "everyday", "world": "shop", "say": "note that Bisi wants 5 cakes on Saturday", "want": {"state": ["note"], "has": ["Saturday"]}}
@@ -204,9 +204,9 @@
 {"id": "everyday-6", "area": "everyday", "world": "shop", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
 {"id": "everyday-7", "area": "everyday", "world": "shop", "say": "what did I sell today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}}
 {"id": "everyday-8", "area": "everyday", "world": "shop", "say": "what sold the most this week", "want": {"state": ["answered"]}}
-{"id": "everyday-9", "area": "everyday", "world": "shop", "say": "undo that", "want": {"state": ["unsorted"], "has": ["tap Undo"]}}
-{"id": "everyday-10", "area": "everyday", "world": "shop", "say": "delete the last one", "want": {"state": ["unsorted"], "has": ["tap Undo"]}}
-{"id": "everyday-11", "area": "everyday", "world": "shop", "say": "no it was 3 bags not 2", "want": {"state": ["waiting", "unsorted"], "has": ["3 bags"]}, "open": "VT4"}
+{"id": "everyday-9", "area": "everyday", "world": "shop", "say": "undo that", "want": {"state": ["answered"], "has": ["tap Undo"]}}
+{"id": "everyday-10", "area": "everyday", "world": "shop", "say": "delete the last one", "want": {"state": ["answered"], "has": ["tap Undo"]}}
+{"id": "everyday-11", "area": "everyday", "world": "shop", "say": "no it was 3 bags not 2", "want": {"state": ["waiting", "unsorted"], "has": ["3 bags"]}}
 {"id": "everyday-12", "area": "everyday", "world": "shop", "say": "thank you", "want": {"state": ["nothing"]}}
 {"id": "everyday-13", "area": "everyday", "world": "shop", "say": "good morning", "want": {"state": ["nothing"]}}
 {"id": "everyday-14", "area": "everyday", "world": "shop", "say": "how do I add my staff", "want": {"state": ["answered", "unsorted"], "has": ["nvite"]}, "open": "VT7"}
