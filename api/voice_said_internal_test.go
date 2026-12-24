@@ -1,12 +1,14 @@
 package api
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // What a speech service writes is read as people type it (VT1): its full
@@ -41,6 +43,27 @@ func TestVoiceToRead(t *testing.T) {
 	}
 	if !voiceOtherMoney("Spent $5,000 on fuel") || voiceOtherMoney("Spent ₤5,000 on fuel") || voiceOtherMoney("Sold 2 pounds of beef 5,000") {
 		t.Error("only a sign people use here is another country's money")
+	}
+}
+
+// A sale is read from where it was sold; one told straight is as it was
+// said, and of two figures neither is made money (VF9).
+func TestVoiceSale(t *testing.T) {
+	for in, want := range map[string]string{
+		"I went to the bank and sold 2 bags of rice for 90k": "I sold 2 bags of rice for 90k",
+		"The customer wanted 3 but I sold 2 bags for 90k":    "I sold 2 bags for 90k",
+		"I sold the last 2 bags of rice for 90k":             "I sold 2 bags of rice for 90k",
+		"I sold like 2 bags of rice this morning for 90k":    "I sold 2 bags of rice this morning for 90k",
+		"I sold rice and beans for 90k":                      "I sold rice and beans for 90k",
+		"2 bags of rice sold for 90k":                        "2 bags of rice sold for 90k",
+		"Rice and beans sold for 90k":                        "Rice and beans sold for 90k",
+	} {
+		if got := voiceSale(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+	if got := voiceToRead("spent four thousand five hundred on diesel for 3 generators"); got != "spent 4500 on diesel for 3 generators" {
+		t.Errorf("one of two figures made money: %q", got)
 	}
 }
 
@@ -187,5 +210,26 @@ func TestVoiceOddPrice(t *testing.T) {
 	k := int64(4500)
 	if odd, _ := voiceOddPrice(&saleChat{Lines: []stock.SaleLine{{ItemID: "unlisted:gele", Quantity: 1}}, AmountKobo: &k}, prices); odd {
 		t.Error("a thing with no price was judged")
+	}
+}
+
+// A small price is never dropped for the item's own (typed or said).
+func TestSmallPriceIsKept(t *testing.T) {
+	for in, want := range map[string]string{
+		"I sold 1 bag of rice for 45 cash":        "45",
+		"We sold 1 bag of rice for 45 transfer":   "45",
+		"I sold 3 sweets at 20 each cash":         "60",
+		"I sold 2 bags of rice for 90,000 cash":   "90000",
+		"I sold 2 bags of rice cash":              "",
+		"I sold 2 sachets of pure water for cash": "",
+	} {
+		if got := engineRead(in, chatActions, understanding.Options{}); got.Action != "sales.sell" || got.Values["amount"] != want {
+			t.Errorf("%q: %s %v, want %q", in, got.Action, got.Values, want)
+		}
+	}
+	for _, in := range []string{"I sold 1 bag of rice 45 cash", "I sold 1 iphone 13 cash"} {
+		if got := engineRead(in, chatActions, understanding.Options{}); got.Values["amount"] != "" || !slices.Contains(got.Unsure, "amount") {
+			t.Errorf("%q: %v unsure %v, want the amount asked", in, got.Values, got.Unsure)
+		}
 	}
 }

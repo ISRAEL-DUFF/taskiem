@@ -922,6 +922,27 @@ func forEach(an *understanding.Analysis, sp understanding.Span) bool {
 	return false
 }
 
+var (
+	// smallPriceRe is a price too small to be read as money by itself, where
+	// a sale's price goes: "for 45 cash", "45 cash".
+	smallPriceRe = regexp.MustCompile(`(?i)\b(for\s+|at\s+)?(\d{1,2})(?:\s+each)?(?:[\s,]+(?:in\s+|by\s+|on\s+|with\s+)?(cash|transfer|pos|card))?[\s.!]*$`)
+	smallEach    = regexp.MustCompile(`(?i)\d\s+each\b`)
+)
+
+// smallPrice is a sale's price of under ₦100 as said, in naira; 0 for
+// none. Never dropped: the item's own price would be recorded in its
+// place, and what was said lost ("I sold 1 bag of rice for 45 cash" was
+// ₦45,000). Said with no "for" ("1 iphone 13 cash") it may be the
+// thing's name: not sure, so asked.
+func smallPrice(text string) (n int64, sure bool) {
+	m := smallPriceRe.FindStringSubmatch(strings.TrimSpace(text))
+	if m == nil || m[1] == "" && m[3] == "" {
+		return 0, false
+	}
+	n, _ = strconv.ParseInt(m[2], 10, 64)
+	return n, m[1] != ""
+}
+
 // itemValues are an action's fields its things fill: the things listed,
 // the one corrected and by how many, the money besides them, the words
 // that say why; and those read in doubt. A field of these with nothing
@@ -1018,6 +1039,18 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 				}
 				if kobo > 0 {
 					out[in.Money] = nairaWords(kobo)
+				}
+			}
+			if in.Total && out[in.Money] == "" && !slices.Contains(unsure, in.Money) {
+				n, sure := smallPrice(an.Text)
+				switch {
+				case n > 0 && !sure:
+					unsure = append(unsure, in.Money)
+				case n > 0:
+					if len(lines) == 1 && smallEach.MatchString(an.Text) {
+						n *= max(lines[0].Quantity, 1)
+					}
+					out[in.Money] = nairaWords(n * 100)
 				}
 			}
 		}

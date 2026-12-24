@@ -90,8 +90,12 @@ var (
 
 // voiceCommas writes a bare figure of thousands with its comma ("15000 for
 // rice"), which the readers take for money. Phones, accounts, codes and
-// years are left as they are.
+// years are left as they are, and so is one of two figures: which is the
+// amount is still asked (VF9).
 func voiceCommas(words string) string {
+	if len(voiceBareFigure.FindAllStringIndex(words, 2)) > 1 {
+		return words
+	}
 	var b strings.Builder
 	last := 0
 	for _, m := range voiceBareFigure.FindAllStringIndex(words, -1) {
@@ -198,16 +202,16 @@ func voiceOnePlan(cur, next string) bool {
 var (
 	// voiceBeforeSold is a story told before the sale ("I went to the bank
 	// and sold 2 bags"): none of it was sold.
-	voiceBeforeSold = regexp.MustCompile(`(?i)^.*\b(?:i|we|he|she|they|and|then|but)\s+(?:(?:just|have|don|also|now|later|then|finally)\s+)*(sold\s+(?:the\s+|my\s+|our\s+|about\s+|only\s+)*(?:\d|[a-z]+\s).*)$`)
+	voiceBeforeSold = regexp.MustCompile(`(?i)^.*\S\s+(?:i|we|he|she|they|and|then|but)\s+(?:(?:just|have|don|also|now|later|then|finally)\s+)*(sold\s+(?:the\s+|my\s+|our\s+|about\s+|only\s+)*(?:\d|[a-z]+\s).*)$`)
 	// voiceTheLast says which of them, not another thing sold.
-	voiceTheLast = regexp.MustCompile(`(?i)\b(sold\s+)(?:(?:the|my|our|her|his|their|last|remaining|other|first|final|about|only|another|exactly)\s+)+(\d)`)
+	voiceTheLast = regexp.MustCompile(`(?i)\b(sold\s+)(?:(?:the|my|our|her|his|their|last|remaining|other|first|final|about|like|only|another|exactly)\s+)+(\d)`)
 )
 
 // voiceSale is a sale's words from where it was sold, with nothing told
 // around it taken for a thing sold ("1 went", "1 last").
 func voiceSale(words string) string {
 	if m := voiceBeforeSold.FindStringSubmatch(words); m != nil {
-		words = m[1]
+		words = "I " + m[1]
 	}
 	return voiceTheLast.ReplaceAllString(words, "$1$2")
 }
