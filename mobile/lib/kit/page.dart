@@ -38,7 +38,12 @@ class TkPageScreen extends StatelessWidget {
     this.onBack,
     this.sub,
     this.hero,
+    this.closes = false,
   });
+
+  /// Opened over what was there, as a sheet (Hand the shift over): a ×
+  /// at the head's end puts it away, no back arrow.
+  final bool closes;
 
   /// The open look's green top (`kit/open.dart`): the head is on it, and it
   /// scrolls away under the head. Null, or in the calm look: none.
@@ -114,12 +119,12 @@ class TkPageScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             on(Padding(
-              padding: EdgeInsets.fromLTRB(back ? 6 : 20, (open ? 14 : 8) + pad.top, open ? 14 : 12, back ? 6 : 4),
+              padding: EdgeInsets.fromLTRB(back && !closes ? 6 : 20, (open ? 14 : 8) + pad.top, open ? 14 : 12, back ? 6 : 4),
               child: Builder(builder: (context) {
                 final t = TkTheme.tokens(context);
                 return Row(
                 children: [
-                  if (back) ...[
+                  if (back && !closes) ...[
                     ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), onBack ?? () => Navigator.of(context).maybePop()),
                     const SizedBox(width: 4),
                   ],
@@ -163,6 +168,7 @@ class TkPageScreen extends StatelessWidget {
                         },
                       ),
                     ),
+                  if (closes) TkHeadButton(icon: 'b-x', label: 'Close', onTap: onBack ?? () => Navigator.of(context).maybePop()),
                   // Its own width, up to two fifths of the head: the title keeps
                   // the rest (it used to share it half and half).
                   if (action != null) ...[

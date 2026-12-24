@@ -206,7 +206,11 @@ class TkOpenLine extends StatelessWidget {
 /// A short action in a line's own words (Show, beside what is hidden): the
 /// accent, a finger's room round it, no taller than the line.
 class TkInWords extends StatelessWidget {
-  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false});
+  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false, this.caret = false});
+
+  /// A small caret after the words: they open a choice (Every reason).
+
+  final bool caret;
 
   /// In red: it ends or removes something.
   final bool danger;
@@ -246,6 +250,7 @@ class TkInWords extends StatelessWidget {
                     children: [
                       if (icon != null) ...[TkIcon(icon!, size: 20, stroke: 1.8, color: ink), const SizedBox(width: 7)],
                       Flexible(child: Text(label, style: tkText(size: size, weight: 600, lineHeight: 1.35, color: ink))),
+                      if (caret) ...[const SizedBox(width: 4), TkIcon('b-caret', size: 14, stroke: 2.2, color: ink)],
                     ],
                   ),
           ),
@@ -543,8 +548,8 @@ class TkFigureCross extends StatelessWidget {
                   for (final (i, c) in row.indexed)
                     Expanded(
                       child: DecoratedBox(
-                        decoration: BoxDecoration(border: i == 0 && row.length == 2 ? Border(right: line) : null),
-                        child: Padding(padding: EdgeInsets.fromLTRB(i == 0 ? 0 : 20, r == 0 ? 6 : 18, i == 0 ? 16 : 0, 18), child: c),
+                        decoration: BoxDecoration(border: i < row.length - 1 ? Border(right: line) : null),
+                        child: Padding(padding: EdgeInsets.fromLTRB(i == 0 ? 0 : (across > 2 ? 16 : 20), r == 0 ? 6 : 18, i < row.length - 1 ? (across > 2 ? 10 : 16) : 0, 18), child: c),
                       ),
                     ),
                 ],
@@ -752,8 +757,10 @@ class TkCopyLine extends StatelessWidget {
 /// The week ahead (or any few stretches) as bars on the page's green: lime
 /// where there is something, a thin line where there is not, each named.
 class TkPineBars extends StatelessWidget {
-  const TkPineBars({super.key, required this.values, required this.labels, this.height = 72});
+  const TkPineBars({super.key, required this.values, this.labels = const [], this.height = 72});
   final List<double> values;
+
+  /// Under each; none for a day's hours, too many to name.
   final List<String> labels;
   final double height;
 
@@ -764,14 +771,15 @@ class TkPineBars extends StatelessWidget {
     return ExcludeSemantics(
       child: LayoutBuilder(builder: (context, box) {
         // The names all of one size, the longest whole in its part.
-        final part = (box.maxWidth - 9 * (values.length - 1)) / values.length;
+        final gap = labels.isEmpty ? 5.0 : 9.0;
+        final part = (box.maxWidth - gap * (values.length - 1)) / values.length;
         final widest = labels.fold<double>(1, (a, w) => math.max(a, tkWordsWide(context, w, tkText(size: 13, weight: 650))));
         final size = 13.0 * math.min(1.0, part / widest);
         return Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           for (final (i, v) in values.indexed) ...[
-            if (i > 0) const SizedBox(width: 9),
+            if (i > 0) SizedBox(width: gap),
             Expanded(
               child: Column(
                 children: [
@@ -782,8 +790,8 @@ class TkPineBars extends StatelessWidget {
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(7), bottom: Radius.circular(3)),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i], maxLines: 1, style: tkText(size: size, weight: v > 0 ? 650 : 400, lineHeight: 1.35, color: v > 0 ? TkPine.white : TkPine.soft))),
+                  if (labels.isNotEmpty) const SizedBox(height: 8),
+                  if (labels.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i], maxLines: 1, style: tkText(size: size, weight: v > 0 ? 650 : 400, lineHeight: 1.35, color: v > 0 ? TkPine.white : TkPine.soft))),
                 ],
               ),
             ),
@@ -794,3 +802,6 @@ class TkPineBars extends StatelessWidget {
     );
   }
 }
+
+/// Under words said over the camera's picture, from clear to this.
+const tkScrim = Color(0xCC07291E);

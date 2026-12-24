@@ -25,7 +25,7 @@ import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel, TkRoundTick, TkSection;
-import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open.dart' show TkInWords, TkOpen, tkStandOut;
 import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
 import '../kit/open_stock.dart' show TkDashedSquare;
 import '../theme/look.dart' show TkLook;
@@ -1875,11 +1875,30 @@ class _StockInFormState extends State<StockInForm> {
       ready: _n > 0,
       canEdit: widget.canEdit,
       children: [
-        Text('Now: ${now == null ? 'no count yet' : quantity(now, it['unit'] as String?)}', style: tkFormNow(t)),
-        TkFormRow(
-          title: 'Came in',
-          trailing: TkStepper(label: 'Came in', value: _n, onChanged: (n) => setState(() => _n = n)),
-        ),
+        if (TkOpen.on(context))
+          TkStepper(
+            label: 'Came in',
+            big: true,
+            value: _n,
+            onChanged: (n) => setState(() => _n = n),
+            under: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text.rich(
+                now == null
+                    ? const TextSpan(text: 'Now: no count yet')
+                    : TextSpan(text: 'The count goes from ', children: [TextSpan(text: '$now → ${quantity(now + _n, it['unit'] as String?)}', style: tkStandOut(t.text))]),
+                textAlign: TextAlign.center,
+                style: tkText(size: 15.5, color: t.muted),
+              ),
+            ),
+          )
+        else ...[
+          Text('Now: ${now == null ? 'no count yet' : quantity(now, it['unit'] as String?)}', style: tkFormNow(t)),
+          TkFormRow(
+            title: 'Came in',
+            trailing: TkStepper(label: 'Came in', value: _n, onChanged: (n) => setState(() => _n = n)),
+          ),
+        ],
         TkKitField(
           label: 'Note',
           hint: 'Who brought it, a delivery note…',

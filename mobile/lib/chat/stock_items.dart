@@ -12,11 +12,13 @@ import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo;
 import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkTick;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoundTick, TkSection;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart' show TkLook;
 import '../kit/open.dart' show TkInWords, TkOpen;
-import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
+import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet, tkOnLine;
 import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -199,34 +201,34 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
       title: title,
       sub: sub,
       icon: yes ? 'b-store' : 'b-box',
-      square: yes ? TkLook.of(context).teal : TkLook.of(context).orange,
       chevron: false,
-      trailing: TkTick(_sell == yes),
+      trailing: TkRoundTick(_sell == yes),
       onTap: () => setState(() => _sell = yes),
     ),
   );
 
   Widget _field(String label, TextEditingController c, {String? hint, bool number = false, int? max}) => TkKitField(
     label: label,
-    hint: hint,
-    child: TkTextBox(controller: c, digits: number ? 7 : null, max: max, size: 15, height: 46),
+    child: TkTextBox(controller: c, digits: number ? 7 : null, max: max, hint: hint ?? (number ? '0' : null)),
   );
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final problem = _problem;
     final unit = _unit.text.trim();
+    final cost = TkMoneyField(label: unit.isEmpty ? 'Cost of one' : 'Cost of one $unit', controller: _cost, hint: '0');
     return TkFormSheet(
       title: 'Add something to count',
       crumb: 'Stock',
       action: _busy ? 'Adding…' : 'Add it',
       onAction: _busy || problem != null ? null : _save,
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(
-          title: 'Do you sell it?',
+        TkSection(
+          inset: 56,
+          lead: tkOnLine(Text('Do you sell it?', style: tkText(size: 14, color: TkTheme.tokens(context).muted))),
           children: [
             _choice(true, 'Yes, I sell it', 'It goes in your products too'),
             _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging'),
@@ -234,38 +236,68 @@ class _AddToCountSheetState extends State<AddToCountSheet> {
         ),
         TkFormGroup(
           children: [
-            _field('Name', _name, max: 120, hint: _sell == false ? 'Ankara fabric, nylon bags' : null),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _field('How many you have', _quantity, number: true)),
-                const SizedBox(width: 10),
-                Expanded(child: _field('Unit', _unit, max: 30, hint: 'yard, carton')),
-              ],
-            ),
-            if (_sell == true) TkMoneyField(label: 'Selling price', controller: _price, hint: 'Without one, it is not on your page.'),
+            _field('Name', _name, max: 120, hint: _sell == false ? 'Ankara fabric, nylon bags' : 'What you call it'),
+            TkTwoFields(_field('How many you have', _quantity, number: true), _field('Unit', _unit, max: 30, hint: 'yard, carton')),
+            if (_sell == true) TkTwoFields(TkMoneyField(label: 'Selling price', controller: _price, hint: '0'), cost) else cost,
+            if (_sell == true) const TkFieldNote('Without a selling price, it is not on your page.'),
+            TkTwoFields(_field('Low at', _low, number: true), _field('Order up to', _target, number: true)),
+            TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
           ],
         ),
-        TkFormGroup(
-          title: 'Cost and levels',
-          children: [
-            TkMoneyField(label: unit.isEmpty ? 'Cost of one' : 'Cost of one $unit', controller: _cost),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _field('Low at', _low, number: true)),
-                const SizedBox(width: 10),
-                Expanded(child: _field('Order up to', _target, number: true)),
-              ],
-            ),
-            _field('Supplier', _supplier, max: 120, hint: 'One of your suppliers'),
-          ],
-        ),
-        if (_error != null || (problem != null && _sell != null && _name.text.trim().isNotEmpty))
-          TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error ?? problem!, color: look.red, subLines: 3),
+        if (_error != null || (problem != null && _sell != null && _name.text.trim().isNotEmpty)) TkWrong(_error ?? problem!),
       ],
     );
   }
+}
+
+/// Who a thing is bought from: typed, or picked from the business's
+/// suppliers with the arrow at its end.
+class SupplierBox extends StatefulWidget {
+  const SupplierBox({super.key, required this.auth, required this.controller});
+  final Auth auth;
+  final TextEditingController controller;
+
+  @override
+  State<SupplierBox> createState() => _SupplierBoxState();
+}
+
+class _SupplierBoxState extends State<SupplierBox> {
+  bool _picking = false;
+
+  Future<void> _pick() async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      final r = (await widget.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
+      final names = {for (final s in (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>()) if ('${s['name'] ?? ''}'.isNotEmpty) '${s['name']}'}.toList();
+      if (!mounted) return;
+      if (names.isEmpty) {
+        showTkToast(context, 'No suppliers yet. Type their name.');
+        return;
+      }
+      final name = await pickOneOf(
+        context,
+        title: 'Supplier',
+        value: widget.controller.text.trim(),
+        searchHint: names.length > 8 ? 'Search your suppliers' : null,
+        open: true,
+        choices: [for (final n in names) (n, n, '')],
+      );
+      if (name != null) widget.controller.text = name;
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, _why(e), error: true);
+    } finally {
+      _picking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TkTextBox(
+    controller: widget.controller,
+    max: 120,
+    hint: 'One of your suppliers',
+    end: TkInWords(label: 'Choose', semantics: 'Choose one of your suppliers', icon: 'chevron', onTap: _pick),
+  );
 }
 
 /// Counted by on a product's page (§4.5): the stock item a sale lowers,

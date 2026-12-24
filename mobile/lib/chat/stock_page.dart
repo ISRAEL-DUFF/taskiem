@@ -4,6 +4,7 @@
 // stock item with what it is sold as (S2, docs/spec/what-a-business-buys.md
 // §4.5) and Record stock, Change and its History, and every change kept.
 
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -12,17 +13,23 @@ import '../api/api.g.dart' show ListStockItemsResponse, StockItemRow;
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show TkMoneyField, TkStepper;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
-import '../kit/modal.dart';
+import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkRoute, TkSection, tkPush;
+import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_stock.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
-import '../kit/look.dart';
-import '../kit/mobile.dart' show TkChips, TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection, tkPush;
+import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkSheet;
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show whenLabel;
-import 'chats.dart' show LinkSection;
 import 'code_scanner.dart';
 import 'groups.dart' show pickOneOf;
 import 'product_form.dart' show sizesWords;
@@ -30,7 +37,8 @@ import 'purchases_page.dart' show PurchasesCard, SuppliesPage;
 import 'sale_page.dart';
 import 'stock_items.dart';
 import 'things_page.dart' show ThingsPage;
-import 'words.dart' show CardTone, Tone, naira;
+import 'tools.dart' show tileLetters;
+import 'words.dart' show CardTone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int? _int(Object? v) => (v as num?)?.toInt();
@@ -62,19 +70,18 @@ const reasons = {
   'moved': 'Moved',
 };
 
-/// stock.ts movementTitle: "Indomie: received +50", "Rice: counted 12".
+/// What a change did: "Indomie −2", "Rice +20", "Indomie: counted 6".
 String movementTitle(Map<String, dynamic> m) {
   final n = _int(m['change']) ?? _int(m['delta']) ?? _int(m['set_to']) ?? 0;
   if (m['reason'] == 'count') return '${m['item']}: counted ${_int(m['set_to']) ?? _int(m['after']) ?? n}';
-  return '${m['item']}: ${(reasons[m['reason']] ?? '').toLowerCase()} ${n > 0 ? '+' : ''}$n';
+  return '${m['item']} ${n < 0 ? '−${-n}' : '+$n'}';
 }
 
-/// stock.ts movementSub: when, the count it left, what from, why.
+/// Why, when, what from ("Sold · Thu 12 Nov, 10:00 · SL-1"); a count says
+/// what it was before. What it left stands at the row's end.
 String movementSub(Map<String, dynamic> m) {
-  final parts = [whenLabel((m['done_at'] ?? m['created_at']) as String? ?? '')];
-  if (m['before'] != null && m['after'] != null) {
-    parts.add('${m['before']} → ${m['after']}');
-  }
+  final parts = [?reasons[m['reason']], whenLabel((m['done_at'] ?? m['created_at']) as String? ?? '')];
+  if (m['reason'] == 'count' && m['before'] != null) parts.add('was ${m['before']}');
   if ((_int(m['short']) ?? 0) > 0) parts.add('${m['short']} more asked for than there was');
   if ((m['reference'] as String? ?? '').isNotEmpty) parts.add(m['reason'] == 'order' ? 'order ${m['reference']}' : m['reference'] as String);
   if ((m['note'] as String? ?? '').isNotEmpty) parts.add(m['note'] as String);
@@ -122,6 +129,9 @@ int? feeKobo(String text) {
 /// orders.ts feeInput: kobo as typed, "8500", "8500.50".
 String feeInput(int kobo) => kobo % 100 == 0 ? '${kobo ~/ 100}' : '${kobo ~/ 100}.${(kobo % 100).toString().padLeft(2, '0')}';
 
+/// [feeInput] as a money box shows it once typed in: "8,500".
+String feeTyped(int kobo) => naira(kobo).replaceFirst('₦', '');
+
 int? _whole(String v) => RegExp(r'^\d+$').hasMatch(v.trim()) ? int.parse(v.trim()) : null;
 
 /// What the stock is worth at cost: each counted item's count by its cost
@@ -148,18 +158,32 @@ List<double> salesByHour(List<Map<String, dynamic>> sales) {
   return out;
 }
 
-class StockPage extends StatefulWidget {
+/// A stock item's picture: its drawing, or its letters on its own colour.
+Widget _art(String name, [double side = 46]) => TkGoodsArt(name, letters: tileLetters(name), side: side);
+
+class StockPage extends StatelessWidget {
   const StockPage({super.key, required this.auth, this.backLabel = 'Back'});
   final Auth auth;
 
   /// "Back to Orders": the head's link says where it goes back to.
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md): the page is under it,
+  // whatever opens it.
   @override
-  State<StockPage> createState() => _StockPageState();
+  Widget build(BuildContext context) => TkOpen(child: _StockPageOpen(this));
 }
 
-class _StockPageState extends State<StockPage> {
+class _StockPageOpen extends StatefulWidget {
+  const _StockPageOpen(this.page);
+  final StockPage page;
+
+  @override
+  State<_StockPageOpen> createState() => _StockPageState();
+}
+
+class _StockPageState extends State<_StockPageOpen> {
+  StockPage get _page => widget.page;
   Map<String, dynamic>? _view;
 
   /// The stock items (GET /v1/stock/stock-items), every one: the filter
@@ -174,10 +198,11 @@ class _StockPageState extends State<StockPage> {
   Map<String, dynamic>? _lastCount;
   String? _error;
   String _item = '';
+  String _itemName = 'The item';
   String _reason = '';
   bool _busy = false;
 
-  Transport get _t => widget.auth.transport;
+  Transport get _t => _page.auth.transport;
 
   @override
   void initState() {
@@ -197,7 +222,7 @@ class _StockPageState extends State<StockPage> {
       setState(() => (_view = v, _error = null));
       if (v['keeps_stock'] == true) {
         try {
-          final l = await widget.auth.api.listStockItems();
+          final l = await _page.auth.api.listStockItems();
           if (mounted) setState(() => (_list = l, _listError = null));
         } on Object catch (e) {
           if (mounted) setState(() => _listError = _why(e));
@@ -246,14 +271,28 @@ class _StockPageState extends State<StockPage> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _open(Widget Function(BuildContext context) form, String title) async {
-    final saved = await showTkModal<bool>(context, title: title, builder: form);
+  Future<void> _open(Widget form) async {
+    final saved = await showTkOpenSheet<bool>(context, (_) => form);
     if (saved == true) await _reload();
   }
 
+  void _sale(List<Map<String, dynamic>> items, [Map<String, dynamic>? entry]) => _open(_SaleForm(auth: _page.auth, items: items, entry: entry));
+
+  /// Every change of one item, brought into view.
+  final _changes = GlobalKey();
+  Future<void> _history(String id) async {
+    setState(() => _item = id);
+    final at = _changes.currentContext;
+    if (at != null) unawaited(Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 300), alignment: 0.05));
+    await _loadMoves();
+  }
+
+  /// Say what a terminal's sale was.
+  Widget _say(Map<String, dynamic> u, List<Map<String, dynamic>> items, String semantics) =>
+      TkInWords(label: 'Say', size: 15, semantics: semantics, onTap: items.isEmpty ? null : () => _sale(items, u));
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final v = _view;
     final keeps = v?['keeps_stock'] == true;
     final items = _maps(v?['items']);
@@ -266,39 +305,22 @@ class _StockPageState extends State<StockPage> {
     return TkPageScreen(
       title: 'Stock',
       titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: _page.backLabel,
       description: 'Your items and how many are left. Every change is kept, so a count can always be explained.',
       onRefresh: () async {
         setState(() => _round++);
         await _reload();
       },
+      hero: (v == null || keeps) && !(_error != null && sales == null) ? _today(sales, items) : null,
       // Adding a stock item changes the business's tables: table.edit.
-      action: keeps && widget.auth.can('table.edit') ? TkHeadButton(icon: 'b-plus', label: 'Add something to count', onTap: _add) : null,
+      action: keeps && _page.auth.can('table.edit') ? TkHeadButton(icon: 'b-plus', label: 'Add something to count', onTap: _add) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
-        if (v == null && _error == null) Text('Loading your stock…', style: tkHint(t)),
-        if (v != null && !keeps)
-          TkPageCard(
-            title: 'Keep your stock here',
-            children: [
-              Text(
-                '${v['catalogue'] != null ? 'Taskiem counts what you sell from your ${v['catalogue']} table, and what you only use, each change with its reason.' : 'Taskiem makes a products table for what you sell, and counts it and what you only use, each change with its reason. You need no page for it.'}'
-                ' On WhatsApp, send add 20 yards of ankara fabric.',
-                style: tkHint(t),
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(label: 'Keep my stock', primary: true, onPressed: _busy ? null : _setup),
-              ),
-            ],
-          ),
+        if (v == null && _error == null) const TkQuiet('Loading your stock…'),
+        if (v != null && !keeps) _start(v),
         if (keeps) ...[
-          if (sales != null) ..._salesToday(t, sales, items),
           // The stock items did not load: say so, never "nothing is low".
           if (_listError case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'What you count did not load', sub: e, color: look.red, subLines: 3),
-          // Calm (docs/spec/mobile-app-look.md, "Simple pages"): what needs a
-          // look as rows, each figure at its end, every figure kept.
           () {
             final unsold = _maps(sales?['unsold']);
             final unsoldKobo = unsold.fold(0, (n, u) => n + (_int(u['amount_kobo']) ?? 0));
@@ -311,27 +333,17 @@ class _StockPageState extends State<StockPage> {
                 if (unsold.isNotEmpty)
                   TkListRow(
                     title: unsold.length == 1 ? '1 terminal sale to explain' : '${unsold.length} terminal sales to explain',
+                    titleLines: 2,
                     sub: '${naira(unsoldKobo)} · say what was sold',
                     icon: 'b-cash',
-                    square: look.orange,
                     // Say: the oldest first (as drawn).
-                    trailing: TkTextButton(
-                      label: 'Say',
-                      semantics: 'Say what the terminal sales were, the oldest first',
-                      onTap: items.isNotEmpty
-                          ? () => _open(
-                                (c) => _SaleForm(auth: widget.auth, items: items, entry: unsold.first),
-                                'What was sold for ${naira(_int(unsold.first['amount_kobo']) ?? 0)}',
-                              )
-                          : null,
-                    ),
+                    trailing: _say(unsold.first, items, 'Say what the terminal sales were, the oldest first'),
                   ),
                 if (_listError == null)
                   TkListRow(
                     title: low.isEmpty ? 'Nothing low' : 'Low: order ${low.length}',
                     sub: low.isEmpty ? 'Nothing at its low level' : 'To reach your levels',
                     icon: 'b-box',
-                    square: look.orange,
                     amount: low.isEmpty ? null : (low.length == 1 ? '1 item' : '${low.length} items'),
                     amountColor: look.orangeInk,
                     semanticsLabel: low.isEmpty ? 'Low on stock: none' : 'Low on stock: ${low.length}. Order them',
@@ -341,8 +353,7 @@ class _StockPageState extends State<StockPage> {
                   TkListRow(
                     title: 'Last count',
                     sub: '${whenLabel(c['counted_at'] as String? ?? '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
-                    icon: 'b-check',
-                    square: lost > 0 ? look.red : look.lime,
+                    icon: 'b-check-ring',
                     amountKobo: lost > 0 ? lost : null,
                     amount: lost > 0 ? null : 'Nothing missing',
                     amountColor: lost > 0 ? look.redInk : null,
@@ -354,7 +365,6 @@ class _StockPageState extends State<StockPage> {
                   title: 'At cost',
                   sub: 'On your shelves',
                   icon: 'b-bars',
-                  square: look.teal,
                   amountKobo: value,
                   summary: true,
                   semanticsLabel: 'Your stock at cost: ${naira(value)}',
@@ -363,21 +373,21 @@ class _StockPageState extends State<StockPage> {
             );
           }(),
           if (_listError == null)
-          TkSection(
-            title: 'Running low',
-            count: low.length,
-            trailing: low.isEmpty ? null : TkTextButton(label: 'Order them', semantics: 'Order what is low', onTap: () => _supplies(items)),
-            empty: rows.any((r) => r.lowLevel != null)
-                ? 'Nothing is at or below its low level.'
-                : 'Give what you count a low level, and it shows here when it runs low.',
-            children: [for (final r in low) _stockRow(look, r, items)],
-          ),
-          PurchasesCard(key: const ValueKey('purchases'), auth: widget.auth, items: items, onChanged: _reload, round: _round),
-          if (sales != null) ..._salesLists(t, sales, items),
+            TkSection(
+              title: 'Running low',
+              count: low.length,
+              trailing: low.isEmpty ? null : TkInWords(label: 'Order them', size: 15, semantics: 'Order what is low', onTap: () => _supplies(items)),
+              empty: rows.any((r) => r.lowLevel != null)
+                  ? 'Nothing is at or below its low level.'
+                  : 'Give what you count a low level, and it shows here when it runs low.',
+              children: [for (final r in low) _stockRow(look, r, items)],
+            ),
+          PurchasesCard(key: const ValueKey('purchases'), auth: _page.auth, items: items, onChanged: _reload, round: _round),
+          if (sales != null) ..._salesLists(sales, items),
           _stockItems(look, rows, items),
-          _CountsCard(key: const ValueKey('counts'), auth: widget.auth, items: items, onChanged: _reload),
+          _CountsCard(key: const ValueKey('counts'), auth: _page.auth, items: items, onChanged: _reload),
           // Things we have (§5.3): what is kept track of, not counted.
-          if (widget.auth.can('table.read'))
+          if (_page.auth.can('table.read'))
             TkSection(
               key: const ValueKey('things'),
               title: 'Kept, not counted',
@@ -387,78 +397,122 @@ class _StockPageState extends State<StockPage> {
                   title: 'Things we have',
                   sub: 'Machines, tools, furniture: one row each',
                   icon: 'b-hash',
-                  square: look.violet,
-                  onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: widget.auth, backLabel: 'Back to Stock'))),
+                  trailing: TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted),
+                  onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ThingsPage(auth: _page.auth, backLabel: 'Back to Stock'))),
                 ),
               ],
             ),
-          TkPageCard(
-            title: _item.isNotEmpty ? '${items.where((i) => i['id'] == _item).map((i) => i['name']).firstOrNull ?? 'The item'}: every change' : 'Every change',
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  TkSmallButton(
-                    label: _reason.isEmpty ? 'Every reason' : reasons[_reason]!,
-                    semantics: 'Why: ${_reason.isEmpty ? 'Every reason' : reasons[_reason]}',
-                    onPressed: () async {
-                      final r = await showTkModalChoices(
-                        context,
-                        title: 'Why',
-                        value: _reason,
-                        choices: [('', 'Every reason'), for (final e in reasons.entries) (e.key, e.value)],
-                      );
-                      if (r == null) return;
-                      setState(() => _reason = r);
-                      _loadMoves();
-                    },
-                  ),
-                  if (_item.isNotEmpty)
-                    TkSmallButton(
-                      label: 'Every item',
-                      onPressed: () {
-                        setState(() => _item = '');
-                        _loadMoves();
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (_moves != null && _moves!.isEmpty) Text('No changes yet.', style: tkHint(t)),
-              if (_moves != null && _moves!.isNotEmpty)
-                LinkSection(
-                  top: 0,
-                  rows: [
-                    for (final m in _moves!)
-                      (
-                        letter: m['item'] as String? ?? '',
-                        icon: null,
-                        tone: null,
-                        title: movementTitle(m),
-                        badge: reasons[m['reason']] ?? '',
-                        badgeTone: Tone.muted,
-                        sub: movementSub(m),
-                        actions: null,
-                      ),
-                  ],
-                ),
-            ],
-          ),
+          _everyChange(items),
         ],
       ],
     );
   }
 
+  /// Before stock is on: what it does, and the one button that starts it.
+  Widget _start(Map<String, dynamic> v) {
+    final t = TkTheme.tokens(context);
+    return Column(
+      children: [
+        const SizedBox(height: 84),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [for (final (i, n) in const ['Rice', 'Indomie', 'Ankara shirt'].indexed) ...[if (i > 0) const SizedBox(width: 14), TkGoodsArt(n, letters: tileLetters(n), side: 70)]],
+        ),
+        const SizedBox(height: 26),
+        Semantics(
+          header: true,
+          child: Text('Keep your stock here', textAlign: TextAlign.center, style: tkOpenType('Keep your stock here', size: 26, lineHeight: 1.2, color: t.text)),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text.rich(
+            TextSpan(
+              text: v['catalogue'] != null
+                  ? 'Taskiem counts what you sell from your ${v['catalogue']} table, and what you only use, each change with its reason.'
+                  : 'Taskiem makes a products table for what you sell, and counts it and what you only use, each change with its reason. You need no page for it.',
+              children: [
+                const TextSpan(text: ' On WhatsApp, send '),
+                TextSpan(text: 'add 20 yards of ankara fabric', style: tkStandOut(t.text)),
+                const TextSpan(text: '.'),
+              ],
+            ),
+            textAlign: TextAlign.center,
+            style: tkText(size: 15.5, lineHeight: 1.5, color: t.muted),
+          ),
+        ),
+        const SizedBox(height: 26),
+        SizedBox(width: double.infinity, child: TkCta(label: 'Keep my stock', onTap: _busy ? null : _setup)),
+      ],
+    );
+  }
+
+  /// Every change kept, newest first, by reason; one item's on asking.
+  Widget _everyChange(List<Map<String, dynamic>> items) {
+    final units = {for (final i in items) i['id']: i['unit'] as String?};
+    return Column(
+      key: _changes,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSection(
+          title: _item.isNotEmpty ? '${items.where((i) => i['id'] == _item).map((i) => i['name']).firstOrNull ?? _itemName}: every change' : 'Every change',
+          trailing: TkInWords(
+            label: _reason.isEmpty ? 'Every reason' : reasons[_reason]!,
+            size: 15,
+            caret: true,
+            semantics: 'Why: ${_reason.isEmpty ? 'Every reason' : reasons[_reason]}',
+            onTap: () async {
+              final r = await pickOneOf(
+                context,
+                title: 'Why',
+                value: _reason,
+                open: true,
+                choices: [('', 'Every reason', ''), for (final e in reasons.entries) (e.key, e.value, '')],
+              );
+              if (r == null || !mounted) return;
+              setState(() => _reason = r);
+              _loadMoves();
+            },
+          ),
+          lead: _item.isEmpty
+              ? null
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: TkInWords(
+                    label: 'Every item',
+                    size: 15,
+                    onTap: () {
+                      setState(() => _item = '');
+                      _loadMoves();
+                    },
+                  ),
+                ),
+          empty: _moves == null ? 'Loading…' : 'No changes yet.',
+          children: [
+            for (final m in _moves ?? const <Map<String, dynamic>>[])
+              TkListRow(
+                title: movementTitle(m),
+                titleLines: 2,
+                sub: movementSub(m),
+                subLines: 3,
+                leading: _art(m['item'] as String? ?? ''),
+                amount: _int(m['after']) == null ? null : stockQuantity(_int(m['after'])!, units[m['item_id']]),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Future<void> _supplies(List<Map<String, dynamic>> items) async {
-    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SuppliesPage(auth: widget.auth, items: items, backLabel: 'Back to Stock')));
+    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SuppliesPage(auth: _page.auth, items: items, backLabel: 'Back to Stock')));
     setState(() => _round++);
     await _reload();
   }
 
   /// Add something to count: a stock item, asking Do you sell it?
   Future<void> _add() async {
-    final name = await showTkSheet<String>(context, (_) => AddToCountSheet(auth: widget.auth));
+    final name = await showTkOpenSheet<String>(context, (_) => AddToCountSheet(auth: _page.auth));
     if (name == null || !mounted) return;
     showTkToast(context, '$name added');
     await _reload();
@@ -483,6 +537,8 @@ class _StockPageState extends State<StockPage> {
       'supplier': r.supplier,
       'low': r.low,
       'suggest': r.suggest,
+      'level': stockLevel(r),
+      'sold_line': r.soldAs.isEmpty ? 'Not sold' : (r.soldAs.length > 1 || r.soldAs.first.uses > 1 ? soldAsLine(r) : 'Sold'),
     };
   }
 
@@ -501,12 +557,13 @@ class _StockPageState extends State<StockPage> {
       children: [
         // The head, the filter under it, then the rows (as Orders' lists).
         const TkSection(title: 'What you count'),
-        TkChips<StockShow>(
-          label: 'Show',
-          padding: const EdgeInsets.only(bottom: 10),
-          chips: const [(StockShow.all, 'All'), (StockShow.sold, 'Sold'), (StockShow.notSold, 'Not sold')],
-          on: _show,
-          onPick: (s) => setState(() => _show = s),
+        TkWide(
+          child: TkChips<StockShow>(
+            label: 'Show',
+            chips: const [(StockShow.all, 'All'), (StockShow.sold, 'Sold'), (StockShow.notSold, 'Not sold')],
+            on: _show,
+            onPick: (s) => setState(() => _show = s),
+          ),
         ),
         TkSection(
           empty: _listError ?? (_list == null ? 'Loading…' : none),
@@ -524,36 +581,40 @@ class _StockPageState extends State<StockPage> {
     );
   }
 
-  /// A stock item: its letters, what it is sold as, its cost, levels and
+  /// A stock item: its picture, what it is sold as, its cost, levels and
   /// supplier, how many there are (a bar of it against its level), and
   /// Low when it is; pressed, what can be done to it.
   Widget _stockRow(TkLook look, StockItemRow r, List<Map<String, dynamic>> items, {bool size = false}) {
-    final words = size && r.soldAs.isNotEmpty ? variantWords(r.soldAs.first.variant) : '';
+    final of = size && r.soldAs.isNotEmpty && r.soldAs.first.variant is Map ? (r.soldAs.first.variant! as Map).map((k, v) => MapEntry('$k', '$v')) : const <String, String>{};
+    final words = of.values.join(', ');
+    // One choice is named in full, its value short before it: "L", Size L.
+    final short = of.length == 1 && words.length <= 3 ? words : '';
     final facts = stockItemFacts(r);
-    final row = TkListRow(
-      title: words.isNotEmpty ? words : r.name,
-      letters: size ? null : r.name,
-      icon: size ? 'tag' : null,
-      semanticsLabel: size ? '${words.isNotEmpty ? words : r.name}, of ${r.groupName}' : null,
-      // A size sits under its product (calm, as drawn): what it is of is
-      // said by where it is, and to a screen reader.
-      sub: size
-          ? () {
-              final w = [if (r.soldAs.isEmpty) 'Not sold', if (facts.isNotEmpty) facts].join(' · ');
-              return w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
-            }()
-          : stockItemSub(r),
-      // Its facts (what it is sold as, cost, levels, supplier, what to
-      // order) are the line itself: two lines at most, never cut.
-      subLines: 2,
-      amount: stockQuantity(r.count, r.unit),
-      status: r.low ? 'Low' : null,
-      statusAccent: (fill: look.orange, ink: look.orangeInk),
-      level: stockLevel(r),
-      levelColor: r.low ? look.orange : look.lime,
-      onTap: () => _itemActions(_asItem(r, items), sized: size),
+    return Padding(
+      // A size sits under its product, past its picture.
+      padding: EdgeInsets.only(left: size ? 62 : 0),
+      child: TkListRow(
+        title: words.isEmpty ? r.name : (short.isEmpty ? words : '${of.keys.first} $words'),
+        titleLines: 2,
+        leading: size
+            ? (short.isEmpty ? const SizedBox(width: 0) : SizedBox(width: 16, child: ExcludeSemantics(child: Text(short, softWrap: false, overflow: TextOverflow.visible, style: tkText(size: 16, weight: 700, color: TkTheme.tokens(context).muted)))))
+            : _art(r.name),
+        semanticsLabel: size ? '${words.isNotEmpty ? words : r.name}, of ${r.groupName}' : null,
+        sub: size
+            ? () {
+                final w = [if (r.soldAs.isEmpty) 'Not sold', if (facts.isNotEmpty) facts].join(' · ');
+                return w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
+              }()
+            : stockItemSub(r),
+        subLines: 3,
+        amount: stockQuantity(r.count, r.unit),
+        status: r.low ? 'Low' : null,
+        statusAccent: (fill: look.orange, ink: look.orangeInk),
+        level: stockLevel(r),
+        levelColor: r.low ? look.orange : look.on,
+        onTap: () => _itemActions(_asItem(r, items), sized: size),
+      ),
     );
-    return size ? Padding(padding: const EdgeInsets.only(left: 40), child: row) : row;
   }
 
   /// A product sold in sizes and colours, over their stock items: how
@@ -563,90 +624,68 @@ class _StockPageState extends State<StockPage> {
     final units = of.map((r) => r.unit).toSet();
     final total = of.fold(0, (n, r) => n + r.count);
     final had = items.where((i) => i['id'] == g.id).firstOrNull;
+    final line = 'Sold in ${sizesWords(of.length)}${low > 0 ? ' · $low low' : ''}';
+    final count = units.length == 1 ? stockQuantity(total, units.first) : '$total in stock';
     return TkListRow(
       title: g.name,
-      letters: g.name,
-      sub: 'Sold in ${sizesWords(of.length)}${low > 0 ? ' · $low low' : ''}',
-      amount: units.length == 1 ? stockQuantity(total, units.first) : '$total in stock',
+      titleLines: 2,
+      leading: _art(g.name),
+      sub: line,
+      amount: count,
       status: low > 0 ? 'Low' : null,
       statusAccent: (fill: look.orange, ink: look.orangeInk),
-      onTap: () => _itemActions({...?had, 'id': g.id, 'name': had?['name'] ?? g.name}, sizes: true),
+      onTap: () => _itemActions({...?had, 'id': g.id, 'name': had?['name'] ?? g.name, 'stock': total, 'unit': units.length == 1 ? units.first : '', 'low': low > 0, 'sold_line': line}, sizes: true),
     );
   }
 
-  /// What can be done to an item, in a modal: record stock, change it,
-  /// its history.
+  /// An item, on one sheet: how many there are, its cost, price and what to
+  /// order, and what can be done to it: record stock, change it, see its
+  /// history.
   Future<void> _itemActions(Map<String, dynamic> it, {bool sized = false, bool sizes = false}) async {
-    final name = it['name'] as String? ?? '';
-    final pick = await showTkModalChoices(
-      context,
-      title: name,
-      choices: [
-        if (!sizes) ('stock', 'Record stock'),
-        if (!sized) ('change', 'Change'),
-        ('history', 'History'),
-      ],
-    );
+    final pick = await showTkOpenSheet<String>(context, (_) => _ItemSheet(item: it, stock: !sizes, change: !sized));
     if (!mounted) return;
     switch (pick) {
       case 'stock':
-        await _open((c) => _MoveForm(auth: widget.auth, item: it), 'Record stock of $name');
+        await _open(_MoveForm(auth: _page.auth, item: it));
       case 'change':
-        await _open((c) => _ItemForm(auth: widget.auth, item: it), 'Change $name');
+        await _open(_ItemForm(auth: _page.auth, item: it));
       case 'history':
-        setState(() => _item = it['id'] as String);
-        await _loadMoves();
+        _itemName = it['name'] as String? ?? 'The item';
+        await _history(it['id'] as String);
     }
   }
 
-  /// StorefrontStock.tsx SalesToday: the total in a pine hero with Record
-  /// a sale, the terminal's sales with no items, then each sale.
-  List<Widget> _salesToday(TkTokens t, Map<String, dynamic> day, List<Map<String, dynamic>> items) {
-    final look = TkLook.of(context);
-    final by = byHowLine(day);
-    final count = _int(day['count']) ?? 0;
-    final sales = _maps(day['sales']);
-    final canSell = items.isNotEmpty;
-    final waiting = _int(day['waiting']) ?? 0;
-    final perHour = salesByHour(sales);
+  /// On the green: today's sales, how they were paid, by the hour, and
+  /// Record a sale.
+  Widget _today(Map<String, dynamic>? day, List<Map<String, dynamic>> items) {
+    final by = day == null ? '' : byHowLine(day);
+    final count = _int(day?['count']) ?? 0;
+    final waiting = _int(day?['waiting']) ?? 0;
+    final perHour = salesByHour(_maps(day?['sales']));
     final first = perHour.indexWhere((x) => x > 0), last = perHour.lastIndexWhere((x) => x > 0);
     final from = first < 0 ? 8 : math.min(8, first), to = math.max(19, last);
-    return [
-      TkTopCard(
-        semanticsLabel: 'Today’s sales',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkEyebrow('Today’s sales', color: look.limeInk, trailing: count == 1 ? '1 sale' : '$count sales'),
-            const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(day['total_kobo']) ?? 0, style: tkFigure(context, size: 30))),
-            Text(
-              count == 0
-                  ? 'No sales recorded today.'
-                  : [if (by.isNotEmpty) by, if (waiting > 0) '$waiting waiting for money'].join(' · '),
-              style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-            ),
-            if (first >= 0) ...[
-              const SizedBox(height: 12),
-              TkMiniBars(values: perHour.sublist(from, to + 1), color: look.lime, picked: perHour.indexOf(perHour.reduce(math.max)) - from, height: 44),
-            ],
-            const SizedBox(height: 14),
-            // The page's one filled button (calm).
-            TkCta(label: 'Record a sale', icon: 'b-cart', onTap: canSell ? () => _open((c) => _SaleForm(auth: widget.auth, items: items), 'Record a sale') : null),
-          ],
-        ),
-      ),
-    ];
+    return TkMoneyTop(
+      label: 'Today’s sales',
+      end: day == null ? '' : (count == 1 ? '1 sale' : '$count sales'),
+      kobo: day == null ? null : _int(day['total_kobo']) ?? 0,
+      sub: day == null ? '' : (count == 0 ? 'No sales recorded today.' : by),
+      subLate: count > 0 && waiting > 0 ? '$waiting waiting for money' : '',
+      children: [
+        if (first >= 0) ...[const SizedBox(height: 16), TkPineBars(values: perHour.sublist(from, to + 1), height: 64)],
+        const SizedBox(height: 18),
+        // The page's one filled button.
+        TkCta(label: 'Record a sale', icon: 'b-cart', waits: false, onTap: items.isEmpty ? null : () => _sale(items)),
+      ],
+    );
   }
 
   /// The terminal's sales nobody explained, each with Say; then today's
   /// sales, newest first.
-  List<Widget> _salesLists(TkTokens t, Map<String, dynamic> day, List<Map<String, dynamic>> items) {
+  List<Widget> _salesLists(Map<String, dynamic> day, List<Map<String, dynamic>> items) {
     final look = TkLook.of(context);
     final unsold = _maps(day['unsold']);
     final sales = _maps(day['sales']);
     final byVoice = (day['by_voice'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-    final canSell = items.isNotEmpty;
     return [
       if (unsold.isNotEmpty)
         TkSection(
@@ -658,14 +697,7 @@ class _StockPageState extends State<StockPage> {
                 title: naira(_int(u['amount_kobo']) ?? 0),
                 sub: 'On the terminal · ${whenLabel(u['at'] as String? ?? '')}',
                 icon: 'b-cash',
-                square: look.orange,
-                trailing: TkTextButton(
-                  label: 'Say',
-                  semantics: 'Say what was sold for ${naira(_int(u['amount_kobo']) ?? 0)}',
-                  onTap: canSell
-                      ? () => _open((c) => _SaleForm(auth: widget.auth, items: items, entry: u), 'What was sold for ${naira(_int(u['amount_kobo']) ?? 0)}')
-                      : null,
-                ),
+                trailing: _say(u, items, 'Say what was sold for ${naira(_int(u['amount_kobo']) ?? 0)}'),
               ),
           ],
         ),
@@ -678,13 +710,14 @@ class _StockPageState extends State<StockPage> {
                 final voice = byVoice[x['id']] as String?;
                 return TkListRow(
                   title: saleTitle(x),
-                  letters: _maps(x['lines']).firstOrNull?['item'] as String? ?? '₦',
+                  titleLines: 2,
+                  leading: _art(_maps(x['lines']).firstOrNull?['item'] as String? ?? '₦'),
                   sub: voice == null ? saleSub(x) : '${saleSub(x)} · by voice',
+                  subLines: 3,
                   amountKobo: _int(x['amount_kobo']) ?? 0,
                   status: x['status'] == 'waiting' ? 'Waiting' : null,
                   statusAccent: (fill: look.orange, ink: look.orangeInk),
-                  chevron: false,
-                  onTap: () => tkPush<void>(context, SalePage(auth: widget.auth, sale: x, voiceId: voice)),
+                  onTap: () => tkPush<void>(context, SalePage(auth: _page.auth, sale: x, voiceId: voice)),
                 );
               }(),
           ],
@@ -693,12 +726,135 @@ class _StockPageState extends State<StockPage> {
   }
 }
 
-/// A field as the web's `Field`: its label, the box, a hint.
-Widget pageField(String label, TextEditingController c, {String? hint, String? placeholder, bool money = false, bool number = false, int? max}) => TkKitField(
-  label: label,
-  hint: hint,
-  child: TkTextBox(controller: c, hint: placeholder, money: money, digits: number ? 7 : null, max: max),
-);
+/// One item on its sheet: its picture and name, how many there are against
+/// its level, its cost, price and what to order; Record stock, Change and
+/// History. Pops with which.
+class _ItemSheet extends StatelessWidget {
+  const _ItemSheet({required this.item, required this.stock, required this.change});
+  final Map<String, dynamic> item;
+
+  /// Whether its stock is recorded here (a product sold in sizes has each
+  /// size's), and whether it is changed here (a size is with its product).
+  final bool stock;
+  final bool change;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    final name = item['name'] as String? ?? '';
+    final n = _int(item['stock']);
+    final unit = (item['unit'] as String? ?? '').trim();
+    final low = item['low'] == true;
+    final level = item['level'] as double?;
+    final lowAt = _int(item['reorder_level']), upTo = _int(item['target_level']);
+    final supplier = item['supplier'] as String? ?? '';
+    final suggest = _int(item['suggest']) ?? 0;
+    void pop(String what) => Navigator.of(context).pop(what);
+    final figures = [
+      if (_int(item['cost_kobo']) != null) ('Cost of one', naira(_int(item['cost_kobo'])!)),
+      if (_int(item['price_kobo']) != null) ('Selling price', naira(_int(item['price_kobo'])!)),
+      if (low && suggest > 0) ('To order', '$suggest'),
+    ];
+    final words = [if (change) ('change', 'Change'), ('history', 'History')];
+    final big = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return TkSheet(
+      fit: true,
+      title: name,
+      lead: _art(name, 56),
+      sub: ['${item['sold_line'] ?? 'Sold'}', if (supplier.isNotEmpty) 'from $supplier'].join(' · '),
+      bareFooter: true,
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (stock) TkCta(label: 'Record stock', waits: false, onTap: () => pop('stock')),
+          const SizedBox(height: 6),
+          Row(children: [for (final (v, w) in words) Expanded(child: TkGhostButton(label: w, onTap: () => pop(v)))]),
+        ],
+      ),
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+        children: [
+          tkOnLine(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    n == null
+                        ? TextSpan(text: 'No count', style: tkText(size: 20, weight: 600, color: t.text))
+                        : TextSpan(
+                            text: '$n',
+                            style: tkOpenFigure(size: 38, color: t.text),
+                            children: [
+                              if (unit.isNotEmpty) TextSpan(text: ' ${stockQuantity(n, unit).split(' ').skip(1).join(' ')}', style: tkText(size: 19, weight: 500, letterSpacing: 0, color: t.muted)),
+                            ],
+                          ),
+                  ),
+                ),
+                if (low) Text('Low', style: tkText(size: 15.5, weight: 650, color: look.orangeInk)),
+              ],
+            ),
+          ),
+          if (level != null)
+            tkOnLine(
+              Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: SizedBox(
+                      height: 9,
+                      child: ColoredBox(
+                        color: look.line,
+                        child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: level.clamp(0.02, 1.0), child: ColoredBox(color: low ? look.orange : look.on)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (lowAt != null || upTo != null)
+            tkOnLine(
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [Text(lowAt == null ? 'No low level' : 'Low at $lowAt', style: small), if (upTo != null) Text('Order up to $upTo', style: small)],
+                ),
+              ),
+            ),
+          if (figures.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const TkOpenLine(),
+            const SizedBox(height: 8),
+            TkFigureCross(
+              across: big ? 1 : figures.length,
+              cells: [
+                for (final (w, f) in figures)
+                  MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(w, style: small),
+                        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(f, maxLines: 1, style: tkOpenAmount(size: 17, weight: 650, color: t.text))),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const TkOpenLine(),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 /// StorefrontStock.tsx ItemModal: a stock item's name, unit, cost, levels
 /// and supplier changed, and the selling price of the product it is sold
@@ -717,8 +873,8 @@ class _ItemFormState extends State<_ItemForm> {
   bool get _material => _it['material'] == true;
   late final _name = _c(_it['name'] as String? ?? '');
   late final _unit = _c(_it['unit'] as String? ?? '');
-  late final _cost = _c(_int(_it['cost_kobo']) == null ? '' : feeInput(_int(_it['cost_kobo'])!));
-  late final _price = _c(_int(_it['price_kobo']) == null ? '' : feeInput(_int(_it['price_kobo'])!));
+  late final _cost = _c(_int(_it['cost_kobo']) == null ? '' : feeTyped(_int(_it['cost_kobo'])!));
+  late final _price = _c(_int(_it['price_kobo']) == null ? '' : feeTyped(_int(_it['price_kobo'])!));
   late final _reorder = _c(_int(_it['reorder_level'])?.toString() ?? '');
   late final _target = _c(_int(_it['target_level'])?.toString() ?? '');
   late final _supplier = _c(_it['supplier'] as String? ?? '');
@@ -756,7 +912,7 @@ class _ItemFormState extends State<_ItemForm> {
     try {
       // stock.ts changeRequest: what changed only.
       String was(String k) => switch (k) {
-        'cost_kobo' || 'price_kobo' => _int(it[k]) == null ? '' : feeInput(_int(it[k])!),
+        'cost_kobo' || 'price_kobo' => _int(it[k]) == null ? '' : feeTyped(_int(it[k])!),
         'reorder_level' || 'target_level' => _int(it[k])?.toString() ?? '',
         _ => it[k] as String? ?? '',
       };
@@ -780,29 +936,36 @@ class _ItemFormState extends State<_ItemForm> {
     }
   }
 
+  Widget _field(String label, TextEditingController c, {String? hint, bool number = false, int? max}) =>
+      TkKitField(label: label, child: TkTextBox(controller: c, hint: hint, digits: number ? 7 : null, max: max));
+
   @override
   Widget build(BuildContext context) {
-    return TkModalForm(
-      saveWords: 'Save',
-      busy: _busy,
-      problem: _name.text.isEmpty ? null : _problem,
-      error: _error,
-      save: _problem == null ? _save : null,
+    final problem = _name.text.isEmpty ? null : _problem;
+    final cost = TkMoneyField(label: 'Cost price', controller: _cost, hint: '0');
+    return TkFormSheet(
+      title: 'Change ${_it['name']}',
+      fit: true,
+      action: _busy ? 'Saving…' : 'Save',
+      onAction: _busy || _problem != null ? null : _save,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        pageField('Name', _name, max: 120),
-        pageField('Unit', _unit, max: 30, hint: 'One word: bag, carton, yard. Leave it empty to count pieces.', placeholder: 'carton'),
-        pageField('Cost price (₦)', _cost, hint: 'What you pay for one, for the value of your stock and what you lose.', placeholder: '8500', money: true),
-        if (!_material)
-          pageField(
-            'Selling price (₦)',
-            _price,
-            hint: 'Shown on your page once it is published. Without one, the item is not shown.',
-            placeholder: '9500',
-            money: true,
-          ),
-        pageField('Low at', _reorder, hint: 'When the count is this or less, it is low and you are told each morning.', placeholder: '10', number: true),
-        pageField('Order up to', _target, hint: 'What to order a low item back up to.', placeholder: '50', number: true),
-        pageField('Supplier', _supplier, placeholder: 'Dangote Depot', max: 120),
+        TkFormGroup(
+          children: [
+            TkTwoFields(_field('Name', _name, max: 120), _field('Unit', _unit, max: 30, hint: 'carton'), wide: 1.4),
+            const TkFieldNote('One word: bag, carton, yard. Leave it empty to count pieces.'),
+            if (_material) cost else TkTwoFields(cost, TkMoneyField(label: 'Selling price', controller: _price, hint: '0')),
+            TkFieldNote(
+              'Cost is what you pay for one, for the value of your stock and what you lose.${_material ? '' : ' The selling price shows on your page once it is published; without one, the item is not shown.'}',
+            ),
+            TkTwoFields(_field('Low at', _reorder, number: true, hint: '0'), _field('Order up to', _target, number: true, hint: '0')),
+            const TkFieldNote('At this or less it is low and you are told each morning. A low item is ordered back up to the second number.'),
+            TkKitField(label: 'Supplier', child: SupplierBox(auth: widget.auth, controller: _supplier)),
+          ],
+        ),
+        if (_error != null || problem != null) TkWrong(_error ?? problem!),
       ],
     );
   }
@@ -822,7 +985,7 @@ class _MoveForm extends StatefulWidget {
 class _MoveFormState extends State<_MoveForm> {
   String _kind = 'received';
   bool _off = true;
-  final _amount = TextEditingController();
+  int _n = 0;
   final _note = TextEditingController();
   late final _key = uuid4();
   bool _busy = false;
@@ -831,23 +994,19 @@ class _MoveFormState extends State<_MoveForm> {
   @override
   void initState() {
     super.initState();
-    _amount.addListener(() => setState(() {}));
     _note.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
-    _amount.dispose();
     _note.dispose();
     super.dispose();
   }
 
   /// stock.ts moveProblem.
   String? get _problem {
-    final n = _whole(_amount.text);
-    if (n == null) return _kind == 'count' ? 'Enter how many you counted, like 12.' : 'Enter how many, like 5.';
-    if (_kind != 'count' && n == 0) return 'Enter how many, more than 0.';
-    if (n > 1000000) return 'That is more than Taskiem keeps for one item.';
+    if (_kind != 'count' && _n == 0) return 'Enter how many, more than 0.';
+    if (_n > 1000000) return 'That is more than Taskiem keeps for one item.';
     if (_kind == 'adjustment' && _note.text.trim().isEmpty) return 'Say why, like spoilt or found.';
     if (_note.text.length > 200) return 'The reason is up to 200 characters.';
     return null;
@@ -855,15 +1014,15 @@ class _MoveFormState extends State<_MoveForm> {
 
   /// stock.ts movePreview: "48 → 45 cartons".
   String? get _preview {
-    final n = _whole(_amount.text);
+    final n = _n;
     final now = _int(widget.item['stock']);
-    if (n == null || now == null) return null;
+    if (now == null) return null;
     final to = _kind == 'count' ? n : (now + (_kind == 'adjustment' && _off ? -n : n)).clamp(0, 1 << 31);
     return '$now → ${stockQuantity(to, widget.item['unit'] as String?)}';
   }
 
   Future<void> _save() async {
-    final n = _whole(_amount.text)!;
+    final n = _n;
     setState(() => (_busy = true, _error = null));
     try {
       await widget.auth.transport.send(
@@ -887,57 +1046,81 @@ class _MoveFormState extends State<_MoveForm> {
     }
   }
 
-  Widget _radio(String label, bool on, VoidCallback onTap) => TkChoiceRow(
-    control: TkRadio(checked: on),
-    label: Text(label, style: tkText(size: 15, color: TkTheme.tokens(context).text)),
-    onTap: onTap,
-  );
+  /// A count starts from what Taskiem has; the others from nothing.
+  void _pick(String kind) => setState(() {
+    if (kind == 'count' && _kind != 'count' && _n == 0) _n = _int(widget.item['stock']) ?? 0;
+    if (kind != 'count' && _kind == 'count') _n = 0;
+    _kind = kind;
+  });
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final problem = _problem;
-    return TkModalForm(
-      saveWords: 'Record',
-      busy: _busy,
-      problem: _amount.text.isEmpty ? null : problem,
-      error: _error,
-      save: problem == null ? _save : null,
+    final unit = (widget.item['unit'] as String? ?? '').trim();
+    final of = stockQuantity(_n, unit);
+    final what = unit.isEmpty ? '' : of.split(' ').skip(1).join(' ');
+    final quiet = tkText(size: 15.5, color: t.muted);
+    final label = _kind == 'count' ? 'How many you counted' : 'How many';
+    return TkFormSheet(
+      title: 'Record stock',
+      crumb: widget.item['name'] as String? ?? '',
+      fit: true,
+      action: _busy
+          ? 'Recording…'
+          : switch (_kind) {
+              'count' => 'Counted $of',
+              'adjustment' => _n == 0 ? 'Record it' : (_off ? 'Take $of off' : 'Add $of'),
+              _ => _n == 0 ? 'Record it' : '$of came in',
+            },
+      onAction: _busy || problem != null ? null : _save,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('Now: ${stockLine(widget.item)}.', style: tkHint(t)),
-        Semantics(
-          container: true,
-          label: 'What happened',
-          explicitChildNodes: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        TkFormGroup(
+          children: [
+            TkKitField(
+              field: false,
+              label: 'What happened',
+              child: TkChoiceChips<String>(
+                label: 'What happened',
+                chips: const [('received', 'Goods came in'), ('adjustment', 'Spoilt, lost or found'), ('count', 'I counted the shelf')],
+                on: _kind,
+                onPick: _pick,
+              ),
+            ),
+            if (_kind == 'adjustment')
+              TkChoiceChips<bool>(label: 'Take off or add', chips: const [(true, 'Take them off'), (false, 'Add them')], on: _off, onPick: (v) => setState(() => _off = v)),
+          ],
+        ),
+        TkStepper(
+          label: label,
+          big: true,
+          value: _n,
+          onChanged: (v) => setState(() => _n = v),
+          under: Column(
             children: [
-              Text('What happened', style: tkText(size: 12.5, weight: 500, color: t.text)),
-              const SizedBox(height: 6),
-              _radio('Goods came in', _kind == 'received', () => setState(() => _kind = 'received')),
-              _radio('Some were spoilt, lost or found', _kind == 'adjustment', () => setState(() => _kind = 'adjustment')),
-              _radio('I counted what is on the shelf', _kind == 'count', () => setState(() => _kind = 'count')),
+              if (what.isNotEmpty) Text(what, style: tkText(size: 15, color: t.muted)),
+              const SizedBox(height: 8),
+              Semantics(
+                liveRegion: true,
+                child: _preview != null && problem != 'Enter how many, more than 0.'
+                    ? Text.rich(TextSpan(text: 'The count goes from ', children: [TextSpan(text: _preview, style: tkStandOut(t.text))]), textAlign: TextAlign.center, style: quiet)
+                    : Text('Now: ${stockLine(widget.item)}.', textAlign: TextAlign.center, style: quiet),
+              ),
             ],
           ),
         ),
-        if (_kind == 'adjustment')
-          Semantics(
-            container: true,
-            label: 'Take off or add',
-            explicitChildNodes: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Take off or add', style: tkText(size: 12.5, weight: 500, color: t.text)),
-                const SizedBox(height: 6),
-                _radio('Take them off', _off, () => setState(() => _off = true)),
-                _radio('Add them', !_off, () => setState(() => _off = false)),
-              ],
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: _kind == 'adjustment' ? 'Why' : 'Note',
+              child: TkTextBox(controller: _note, max: 200, hint: _kind == 'adjustment' ? 'Spoilt, lost, found, a gift' : 'Optional'),
             ),
-          ),
-        pageField(_kind == 'count' ? 'How many you counted' : 'How many', _amount, placeholder: _kind == 'count' ? '12' : '5', number: true),
-        pageField(_kind == 'adjustment' ? 'Why' : 'Note', _note, hint: _kind == 'adjustment' ? 'Spoilt, lost, found, a gift.' : null, max: 200),
-        if (_preview != null && problem == null) Text('The count goes from $_preview.', style: tkHint(t)),
+          ],
+        ),
+        if (_error != null || _note.text.length > 200) TkWrong(_error ?? problem!),
       ],
     );
   }
@@ -955,22 +1138,24 @@ class _SaleForm extends StatefulWidget {
   State<_SaleForm> createState() => _SaleFormState();
 }
 
+/// One item sold: how many, and a price for one of its own.
 class _Line {
-  _Line(VoidCallback changed) {
-    for (final c in [quantity, price]) {
-      c.addListener(changed);
-    }
-  }
-  String item = '';
-  final quantity = TextEditingController(text: '1');
-  final price = TextEditingController();
+  _Line(this.item);
+  final Map<String, dynamic> item;
+  int quantity = 1;
+  int? price;
+
+  int? get each => price ?? _int(item['price_kobo']);
 }
 
 class _SaleFormState extends State<_SaleForm> {
-  late final List<_Line> _lines = [_Line(_changed)];
+  final _lines = <_Line>[];
   late String _how = widget.entry != null ? 'pos' : 'cash';
   final _amount = TextEditingController();
   final _note = TextEditingController();
+
+  /// Another amount than the items' prices is being typed.
+  bool _typing = false;
   late final _key = uuid4();
   bool _busy = false;
   String? _error;
@@ -986,46 +1171,36 @@ class _SaleFormState extends State<_SaleForm> {
 
   @override
   void dispose() {
-    for (final l in _lines) {
-      l.quantity.dispose();
-      l.price.dispose();
-    }
     _amount.dispose();
     _note.dispose();
     super.dispose();
   }
 
-  Map<String, dynamic>? _itemOf(_Line l) => widget.items.where((i) => i['id'] == l.item).firstOrNull;
-
-  int? _linePrice(_Line l) => l.price.text.trim().isNotEmpty ? feeKobo(l.price.text) : _int(_itemOf(l)?['price_kobo']);
-
-  /// stock.ts saleTotal.
+  /// stock.ts saleTotal: null when one has no price.
   int? get _total {
     var sum = 0;
     for (final l in _lines) {
-      final p = _linePrice(l);
-      final n = _whole(l.quantity.text);
-      if (p == null || n == null) return null;
-      sum += p * n;
+      if (l.each == null) return null;
+      sum += l.each! * l.quantity;
     }
     return sum;
   }
 
+  /// The amount typed, else what the items come to.
+  int? get _taken => _amount.text.trim().isEmpty ? _total : feeKobo(_amount.text);
+
   /// stock.ts saleProblem.
   String? get _problem {
+    if (_lines.isEmpty) return 'Choose the item sold.';
     for (final l in _lines) {
-      final it = _itemOf(l);
-      if (it == null) return 'Choose the item sold on each line.';
-      final n = _whole(l.quantity.text);
-      if (n == null || n <= 0 || n > 1000000) return 'How many ${it['name']} is a whole number, like 2.';
-      if (l.price.text.trim().isNotEmpty && feeKobo(l.price.text) == null) return 'The price of ${it['name']} is an amount, like 4500.';
+      if (l.quantity <= 0 || l.quantity > 1000000) return 'How many ${l.item['name']} is a whole number, like 2.';
     }
     if (_amount.text.trim().isNotEmpty) {
       final a = feeKobo(_amount.text);
       if (a == null || a <= 0) return 'The amount taken is an amount, like 45000.';
-    } else {
-      final missing = _lines.where((l) => l.price.text.trim().isEmpty).map(_itemOf).where((it) => it != null && it['price_kobo'] == null).firstOrNull;
-      if (missing != null) return '${missing['name']} has no price: give its price or the amount taken.';
+    } else if (widget.entry == null || _lines.any((l) => l.each == null)) {
+      final missing = _lines.where((l) => l.each == null).firstOrNull;
+      if (missing != null) return '${missing.item['name']} has no price: give its price${widget.entry == null ? ' or the amount taken' : ''}.';
       if (_total == 0) return 'The sale comes to ₦0.';
     }
     if (_note.text.length > 200) return 'The note is up to 200 characters.';
@@ -1043,7 +1218,7 @@ class _SaleFormState extends State<_SaleForm> {
         body: {
           'lines': [
             for (final l in _lines)
-              {'item_id': l.item, 'quantity': _whole(l.quantity.text), if (l.price.text.trim().isNotEmpty) 'price_kobo': feeKobo(l.price.text)},
+              {'item_id': l.item['id'], 'quantity': l.quantity, 'price_kobo': ?l.price},
           ],
           'paid_how': entry != null ? 'pos' : _how,
           if (entry != null) ...{
@@ -1065,95 +1240,206 @@ class _SaleFormState extends State<_SaleForm> {
     }
   }
 
+  /// Another item sold, picked from them all; the same one again is one more
+  /// of it.
+  Future<void> _addItem() async {
+    final id = await pickOneOf(
+      context,
+      title: 'What was sold',
+      searchHint: widget.items.length > 8 ? 'Find an item' : null,
+      open: true,
+      choices: [for (final x in widget.items) (x['id'] as String, '${x['name']}', stockLine(x))],
+    );
+    if (id == null || !mounted) return;
+    setState(() {
+      final had = _lines.where((l) => l.item['id'] == id).firstOrNull;
+      if (had != null) {
+        had.quantity++;
+      } else {
+        _lines.add(_Line(widget.items.firstWhere((x) => x['id'] == id)));
+      }
+    });
+  }
+
+  Future<void> _price(_Line l) async {
+    final kobo = await showTkOpenSheet<int>(context, (_) => _KoboSheet(title: 'Price for one', crumb: '${l.item['name']}', now: l.each, usual: _int(l.item['price_kobo'])));
+    if (kobo != null && mounted) setState(() => l.price = kobo == _int(l.item['price_kobo']) ? null : kobo);
+  }
+
+  Widget _line(_Line l) {
+    final t = TkTheme.tokens(context);
+    final name = '${l.item['name']}';
+    final each = l.each;
+    final left = _int(l.item['stock']);
+    return TkListRow(
+      key: ValueKey(l.item['id']),
+      title: name,
+      titleLines: 2,
+      leading: _art(name),
+      merge: false,
+      underGap: 0,
+      under: Text.rich(
+        TextSpan(
+          children: [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: TkInWords(
+                label: each == null ? 'Give its price' : '${naira(each)} each',
+                semantics: each == null ? 'Give the price of one $name' : 'Price of one $name: ${naira(each)}. Change',
+                flush: true,
+                onTap: () => _price(l),
+              ),
+            ),
+            if (left != null) TextSpan(text: ' · ${stockQuantity(left, l.item['unit'] as String?)} left'),
+          ],
+        ),
+        style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
+      ),
+      trailing: TkStepper(
+        label: 'How many $name',
+        what: name,
+        value: l.quantity,
+        // None of it: it is off the sale.
+        onChanged: (v) => setState(() => v == 0 ? _lines.remove(l) : l.quantity = v),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final problem = _problem;
     final total = _total;
-    final touched = _lines.any((l) => l.item.isNotEmpty);
-    return TkModalForm(
-      saveWords: 'Record the sale',
-      busy: _busy,
-      problem: touched ? problem : null,
-      error: _error,
-      save: problem == null ? _save : null,
+    final taken = _taken;
+    final entry = widget.entry;
+    final typed = _typing || (_lines.isNotEmpty && total == null);
+    return TkFormSheet(
+      title: entry == null ? 'Record a sale' : 'What was sold for ${naira(_int(entry['amount_kobo']) ?? 0)}',
+      crumb: entry == null ? null : 'On the terminal · ${whenLabel(entry['at'] as String? ?? '')}',
+      fit: true,
+      action: _busy ? 'Recording…' : (entry != null || problem != null || taken == null ? 'Record the sale' : 'Record ${naira(taken)}'),
+      onAction: _busy || problem != null ? null : _save,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        for (var i = 0; i < _lines.length; i++)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(_lines.length > 1 ? 'Item ${i + 1}' : 'Item', style: tkText(size: 12.5, weight: 500, color: t.text)),
-              const SizedBox(height: 6),
+        TkSection(
+          children: [
+            for (final l in _lines) _line(l),
+            TkListRow(title: _lines.isEmpty ? 'Choose an item' : 'Add another item', leading: SizedBox(width: 46, child: Center(child: TkIcon('b-plus', size: 24, stroke: 1.9, color: TkLook.of(context).accent))), accent: true, onTap: _addItem),
+          ],
+        ),
+        TkFormGroup(
+          children: [
+            if (entry == null) ...[
               TkKitField(
                 field: false,
-                label: 'What was sold',
-                child: TkSmallButton(
-                  label: _itemOf(_lines[i]) == null ? 'Choose an item' : '${_itemOf(_lines[i])!['name']} (${stockLine(_itemOf(_lines[i])!)})',
-                  semantics: 'What was sold: ${_itemOf(_lines[i])?['name'] ?? 'Choose an item'}',
-                  onPressed: () async {
-                    final id = await showTkModalChoices(
-                      context,
-                      title: 'What was sold',
-                      value: _lines[i].item,
-                      choices: [for (final x in widget.items) (x['id'] as String, '${x['name']} (${stockLine(x)})')],
-                    );
-                    if (id != null) setState(() => _lines[i].item = id);
-                  },
+                label: 'How it was paid',
+                child: TkChoiceChips<String>(
+                  label: 'How it was paid',
+                  chips: const [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'Terminal')],
+                  on: _how,
+                  onPick: (h) => setState(() => _how = h),
                 ),
               ),
-              const SizedBox(height: 10),
-              pageField('How many', _lines[i].quantity, number: true),
-              const SizedBox(height: 10),
-              pageField(
-                'Price for one (₦)',
-                _lines[i].price,
-                money: true,
-                hint: _int(_itemOf(_lines[i])?['price_kobo']) != null ? 'Leave it empty for ${naira(_int(_itemOf(_lines[i])!['price_kobo'])!)}.' : null,
-              ),
-              if (_lines.length > 1)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkSmallButton(
-                    label: 'Take this item off',
-                    semantics: 'Take this item off ${i + 1}',
-                    onPressed: () => setState(() => _lines.removeAt(i)),
-                  ),
-                ),
+              if (_lines.isNotEmpty)
+                typed
+                    ? TkKitField(
+                        label: 'Amount taken',
+                        hint: total != null ? 'Leave it empty for ${naira(total)}, the items’ prices.' : 'Needed when an item has no price.',
+                        child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0', autofocus: _typing),
+                      )
+                    : TkKitField(
+                        field: false,
+                        label: 'Amount taken',
+                        hint: 'The items’ prices together',
+                        child: Container(
+                          padding: const EdgeInsets.only(bottom: 9),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line, width: 1.5))),
+                          child: Row(
+                            children: [
+                              Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(total ?? 0), style: tkOpenFigure(size: 31, color: t.text)))),
+                              const SizedBox(width: 12),
+                              TkInWords(label: 'Change', size: 15, semantics: 'Change the amount taken', onTap: () => setState(() => _typing = true)),
+                            ],
+                          ),
+                        ),
+                      ),
             ],
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TkSmallButton(label: 'Add another item', onPressed: () => setState(() => _lines.add(_Line(_changed)))),
+            TkKitField(label: 'Note', child: TkTextBox(controller: _note, max: 200, hint: 'Optional')),
+          ],
         ),
-        if (widget.entry == null) ...[
-          Semantics(
-            container: true,
-            label: 'How it was paid',
-            explicitChildNodes: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('How it was paid', style: tkText(size: 12.5, weight: 500, color: t.text)),
-                const SizedBox(height: 6),
-                for (final h in const [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'Terminal')])
-                  TkChoiceRow(
-                    control: TkRadio(checked: _how == h.$1),
-                    label: Text(h.$2, style: tkText(size: 15, color: t.text)),
-                    onTap: () => setState(() => _how = h.$1),
-                  ),
-              ],
+        if (entry == null && _how != 'cash') TkQuiet('The sale waits for its money, and is matched when the ${_how == 'pos' ? 'terminal reports it' : 'transfer comes in'}.'),
+        if (_error != null || (_lines.isNotEmpty && problem != null)) TkWrong(_error ?? problem!),
+      ],
+    );
+  }
+}
+
+/// An amount asked on its own small sheet (a price for one, the leak
+/// limit). Pops with it; empty is [usual].
+class _KoboSheet extends StatefulWidget {
+  const _KoboSheet({required this.title, this.crumb, this.now, this.usual, this.words = '', this.label = 'Price', this.save});
+  final String title;
+  final String? crumb;
+  final int? now;
+  final int? usual;
+  final String words;
+  final String label;
+
+  /// Saves it before the sheet shuts (null: left empty); without it, the
+  /// sheet only gives it back.
+  final Future<void> Function(int? kobo)? save;
+
+  @override
+  State<_KoboSheet> createState() => _KoboSheetState();
+}
+
+class _KoboSheetState extends State<_KoboSheet> with TkSending {
+  late final _box = TextEditingController(text: widget.now == null ? '' : feeTyped(widget.now!))..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _box.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = _box.text.trim();
+    final kobo = typed.isEmpty ? widget.usual : feeKobo(typed);
+    final bad = typed.isNotEmpty && kobo == null;
+    final save = widget.save;
+    return TkFormSheet(
+      title: widget.title,
+      crumb: widget.crumb,
+      fit: true,
+      action: busy ? 'Saving…' : (save != null ? 'Save' : 'Use this price'),
+      onAction: busy || bad || (save == null && kobo == null)
+          ? null
+          : save == null
+          ? () => Navigator.of(context).pop(kobo)
+          : () => sending(() async {
+              await save(typed.isEmpty ? null : kobo);
+              return kobo ?? 0;
+            }),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      children: [
+        if (widget.words.isNotEmpty) TkSheetWords(widget.words),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: widget.label,
+              hint: bad || widget.usual == null ? null : 'Leave it empty for ${naira(widget.usual!)}.',
+              error: bad ? 'Enter an amount, like 5000.' : null,
+              child: TkTextBox(controller: _box, money: true, prefix: '₦', figure: 31, hint: '0', autofocus: true),
             ),
-          ),
-          pageField(
-            'Amount taken (₦)',
-            _amount,
-            money: true,
-            hint: total != null ? 'Leave it empty for ${naira(total)}, the items’ prices.' : 'Needed when an item has no price.',
-          ),
-        ],
-        pageField('Note', _note, max: 200),
-        if (widget.entry == null && _how != 'cash')
-          Text('The sale waits for its money, and is matched when the ${_how == 'pos' ? 'terminal reports it' : 'transfer comes in'}.', style: tkHint(t)),
+          ],
+        ),
+        if (error != null) TkWrong(error!),
       ],
     );
   }
@@ -1197,26 +1483,16 @@ class _CountsCardState extends State<_CountsCard> {
   List<Map<String, dynamic>>? _counts;
   String? _error;
   String? _shrinkError;
-  String? _limitError;
   int? _limit;
   bool _hasLimit = false;
-  final _limitBox = TextEditingController();
-  bool _busy = false;
 
   Transport get _t => widget.auth.transport;
 
   @override
   void initState() {
     super.initState();
-    _limitBox.addListener(() => setState(() {}));
     _load();
     _loadLimit();
-  }
-
-  @override
-  void dispose() {
-    _limitBox.dispose();
-    super.dispose();
   }
 
   String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
@@ -1252,7 +1528,6 @@ class _CountsCardState extends State<_CountsCard> {
       setState(() {
         _hasLimit = true;
         _limit = l;
-        _limitBox.text = l == null ? '' : feeInput(l);
       });
     } on Object {
       // No settings: the limit is not offered.
@@ -1260,7 +1535,7 @@ class _CountsCardState extends State<_CountsCard> {
   }
 
   Future<void> _count() async {
-    final saved = await showTkModal<bool>(context, title: 'Count the shelf', builder: (_) => _CountForm(auth: widget.auth, items: widget.items));
+    final saved = await showTkOpenSheet<bool>(context, (_) => _CountForm(auth: widget.auth, items: widget.items));
     if (saved == true && mounted) {
       showTkToast(context, 'Count recorded');
       await _load();
@@ -1268,80 +1543,71 @@ class _CountsCardState extends State<_CountsCard> {
     }
   }
 
+  /// How much a count may find missing before it is a leak.
+  Future<void> _changeLimit() async {
+    final done = await showTkOpenSheet<int>(
+      context,
+      (_) => _KoboSheet(
+        title: 'When is it a leak?',
+        crumb: 'Counts and losses',
+        label: 'A count missing more than this is a leak',
+        words: 'Valued at cost. Items with no cost price are always shown.',
+        now: _limit,
+        usual: 500000,
+        save: (kobo) => _t.send('PUT', '/v1/stock/settings', body: {'count_limit_kobo': kobo}),
+      ),
+    );
+    if (done == null || !mounted) return;
+    showTkToast(context, 'Saved');
+    await _loadLimit();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final s = _shrink;
     final worst = s == null ? null : _maps(s['items']).where((i) => (_int(i['lost']) ?? 0) > 0).firstOrNull;
     final counts = _counts ?? const [];
-    final typed = _limitBox.text.trim();
-    final kobo = typed.isEmpty ? null : feeKobo(typed);
-    final bad = typed.isNotEmpty && kobo == null;
-    return TkPageCard(
-      title: 'Counts and losses',
-      trailing: TkTextButton(label: 'Count the shelf', onTap: widget.items.isEmpty ? null : _count),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_shrinkError != null) TkErrorBox(_shrinkError!),
-        // Calm: the month and the latest counts as rows, each figure at
-        // its end (as drawn), every fact kept.
-        if (s != null)
-          TkListRow(
-            title: 'This month',
-            sub: '${shrinkLine(s).replaceAll(RegExp(r'\.$'), '')}.${worst != null ? ' Lost most: ${worst['item']} (${worst['lost']}${(_int(worst['lost_kobo']) ?? 0) > 0 ? ', ${naira(_int(worst['lost_kobo'])!)}' : ''}).' : ''}',
-            subLines: 4,
-            icon: 'b-bars',
-            square: TkLook.of(context).teal,
-          ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        if (counts.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 2),
-            child: Text('Latest counts', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
-          ),
-          for (final c in counts.take(5))
-            TkListRow(
-              title: '${c['reference']} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${c['full'] == true ? ', every item' : ''}',
-              sub: '${whenLabel(c['counted_at'] as String? ?? '')}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
-              icon: 'b-hash',
-              square: TkLook.of(context).blue,
-              amountKobo: (_int(c['lost_kobo']) ?? 0) > 0 ? _int(c['lost_kobo']) : null,
-              amountColor: TkLook.of(context).redInk,
-              status: (_int(c['lost_kobo']) ?? 0) > 0 ? 'missing' : (_int(c['changed']) == 1 ? '1 change' : '${_int(c['changed']) ?? 0} changes'),
-              statusTone: (_int(c['lost_kobo']) ?? 0) > 0 ? CardTone.danger : CardTone.plain,
-              semanticsLabel: (_int(c['lost_kobo']) ?? 0) > 0 ? '${c['reference']}: ${naira(_int(c['lost_kobo'])!)} missing' : null,
-            ),
-        ],
-        if (_hasLimit) ...[
-          const SizedBox(height: 14),
-          TkKitField(
-            label: 'A count missing more than this is a leak (₦)',
-            hint: bad ? null : 'Valued at cost. Leave it empty for ₦5,000. Items with no cost price are always shown.',
-            error: bad ? 'Enter an amount, like 5000.' : null,
-            child: TkTextBox(controller: _limitBox, money: true, hint: '5000'),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(
-              label: 'Save the limit',
-              onPressed: _busy || bad || typed == (_limit == null ? '' : feeInput(_limit!))
-                  ? null
-                  : () async {
-                      setState(() => (_busy = true, _limitError = null));
-                      try {
-                        await _t.send('PUT', '/v1/stock/settings', body: {'count_limit_kobo': kobo});
-                        if (mounted) showTkToast(this.context, 'Saved');
-                        await _loadLimit();
-                      } on Object catch (e) {
-                        if (mounted) setState(() => _limitError = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
-                      }
-                      if (mounted) setState(() => _busy = false);
-                    },
-            ),
-          ),
-          // Its error by its button, not at the top of the card.
-          if (_limitError != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_limitError!)),
-        ],
+        TkSection(
+          title: 'Counts and losses',
+          inset: 56,
+          trailing: TkInWords(label: 'Count the shelf', size: 15, onTap: widget.items.isEmpty ? null : _count),
+          children: [
+            if (_shrinkError != null) TkWrong(_shrinkError!),
+            if (s != null)
+              TkListRow(
+                title: 'This month',
+                sub: '${shrinkLine(s).replaceAll(RegExp(r'\.$'), '')}.${worst != null ? ' Lost most: ${worst['item']} (${worst['lost']}${(_int(worst['lost_kobo']) ?? 0) > 0 ? ', ${naira(_int(worst['lost_kobo'])!)}' : ''}).' : ''}',
+                subLines: 4,
+                icon: 'b-bars',
+              ),
+            if (_error != null) TkWrong(_error!),
+            for (final c in counts.take(5))
+              TkListRow(
+                title: '${c['reference']} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${c['full'] == true ? ', every item' : ''}',
+                titleLines: 2,
+                sub: '${whenLabel(c['counted_at'] as String? ?? '')}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+                icon: 'b-hash',
+                amountKobo: (_int(c['lost_kobo']) ?? 0) > 0 ? _int(c['lost_kobo']) : null,
+                amountColor: look.redInk,
+                status: (_int(c['lost_kobo']) ?? 0) > 0 ? 'missing' : (_int(c['changed']) == 1 ? '1 change' : '${_int(c['changed']) ?? 0} changes'),
+                statusTone: (_int(c['lost_kobo']) ?? 0) > 0 ? CardTone.danger : CardTone.plain,
+                semanticsLabel: (_int(c['lost_kobo']) ?? 0) > 0 ? '${c['reference']}: ${naira(_int(c['lost_kobo'])!)} missing' : null,
+              ),
+            if (_hasLimit)
+              TkListRow(
+                title: 'A leak is more than ${naira(_limit ?? 500000)} missing',
+                titleLines: 2,
+                sub: 'Valued at cost. Items with no cost price are always shown.',
+                subLines: 3,
+                icon: 'b-alert',
+                trailing: TkInWords(label: 'Change', size: 15, semantics: 'Change how much missing is a leak', onTap: _changeLimit),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -1428,6 +1694,7 @@ class _CountFormState extends State<_CountForm> {
       context,
       title: 'Which item is $code?',
       searchHint: 'Find an item',
+      open: true,
       choices: [
         for (final it in widget.items)
           if (_canCode(it) && (it['code'] as String? ?? '').isEmpty) (it['id'] as String, it['name'] as String? ?? '', stockLine(it)),
@@ -1494,40 +1761,64 @@ class _CountFormState extends State<_CountForm> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final filled = _boxes.values.any((c) => c.text.trim().isNotEmpty);
-    return TkModalForm(
-      saveWords: _busy ? 'Recording…' : 'Record the count',
-      busy: _busy,
-      problem: filled ? _problem : null,
-      error: _error,
-      save: _problem != null ? null : _save,
+    final problem = _problem;
+    return TkFormSheet(
+      title: 'Count the shelf',
+      action: _busy ? 'Recording…' : 'Record the count',
+      onAction: _busy || problem != null ? null : _save,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('Enter what is on the shelf, or scan each item’s barcode. Leave an item empty to skip it. Count every item to close the month’s count.', style: tkHint(t)),
-        TkListRow(
-          title: 'Scan to count',
-          sub: 'Each scan adds one to that item',
-          icon: 'b-qr',
-          square: TkLook.of(context).teal,
-          onTap: _busy ? null : _scan,
+        const TkSheetWords('Enter what is on the shelf, or scan each item’s barcode. Leave an item empty to skip it. Count every item to close the month’s count.'),
+        TkSection(
+          inset: 56,
+          children: [
+            TkListRow(
+              title: 'Scan to count',
+              sub: 'Each scan adds one to that item',
+              icon: 'b-qr',
+              trailing: TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted),
+              onTap: _busy ? null : _scan,
+            ),
+            for (final e in _unknown.entries)
+              TkListRow(
+                title: 'Not one of your items yet: ${e.key}',
+                titleLines: 3,
+                sub: 'Scanned ${e.value == 1 ? 'once' : '${e.value} times'}. Say which item it is, and its count goes there.',
+                subLines: 4,
+                leading: SizedBox(width: 28, child: Center(child: TkIcon('b-alert', size: 26, stroke: 1.8, color: look.orangeInk))),
+                under: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TkInWords(label: _naming == e.key ? 'Saving…' : 'Which item?', size: 15, flush: true, onTap: _naming != null ? null : () => _name(e.key)),
+                ),
+              ),
+          ],
         ),
-        for (final e in _unknown.entries)
-          TkCallout(
-            leading: TkSquare('b-qr', color: TkLook.of(context).orange),
-            title: 'Not one of your items yet: ${e.key}',
-            sub: 'Scanned ${e.value == 1 ? 'once' : '${e.value} times'}. Say which item it is, and its count goes there.',
-            subLines: 3,
-            color: TkLook.of(context).orange,
-            button: _naming == e.key ? 'Saving…' : 'Which item?',
-            onPressed: _naming != null ? null : () => _name(e.key),
-          ),
-        for (final it in widget.items)
-          TkKitField(
-            label: it['name'] as String? ?? '',
-            hint: countDiff(it, _boxes[it['id']]!.text) ?? 'Taskiem has ${stockLine(it)}.',
-            child: TkTextBox(controller: _boxes[it['id']]!, digits: 7),
-          ),
-        TkKitField(label: 'Why they differ', hint: 'Spoilt, rats, a miscount.', child: TkTextBox(controller: _reason, max: 200)),
+        TkSection(
+          children: [
+            for (final it in widget.items)
+              () {
+                final name = it['name'] as String? ?? '';
+                final typed = _boxes[it['id']]!.text;
+                final differs = _whole(typed) != null && _int(it['stock']) != null && _whole(typed) != _int(it['stock']);
+                return TkListRow(
+                  key: ValueKey('count-${it['id']}'),
+                  title: name,
+                  titleLines: 2,
+                  leading: _art(name),
+                  merge: false,
+                  sub: countDiff(it, typed) ?? 'Taskiem has ${stockLine(it)}',
+                  subColor: differs ? look.orangeInk : null,
+                  trailing: TkCountBox(controller: _boxes[it['id']]!, label: 'How many $name'),
+                );
+              }(),
+          ],
+        ),
+        TkFormGroup(children: [TkKitField(label: 'Why they differ', child: TkTextBox(controller: _reason, max: 200, hint: 'Spoilt, rats, a miscount'))]),
+        if (_error != null || (filled && problem != null)) TkWrong(_error ?? problem!),
       ],
     );
   }

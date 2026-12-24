@@ -16,22 +16,24 @@ import '../kit/forms.dart' show TkStepper, errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkSoftButton;
-import '../kit/look.dart' show TkCallout, TkEyebrow, TkSquare, tkFigure;
+import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/market.dart' show TkPickChip;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
-import '../kit/open_money.dart' show TkSheetWords, showTkOpenSheet;
+import '../kit/open_money.dart' show TkMoneyTop, TkQuiet, TkSheetWords, showTkOpenSheet;
 import '../kit/open_stock.dart' show TkDoneOf;
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'groups.dart' show askSure;
 import 'orders_settings.dart' show orderSettingsApi;
 import 'order_places.dart' show pickOrderPlace;
 import 'storefront_orders_page.dart' show StorefrontOrderPage;
+import 'tools.dart' show tileLetters;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map>().map((m) => m.cast<String, dynamic>()).toList();
@@ -885,15 +887,25 @@ String nextLine(Map<String, dynamic> it) {
 /// (`?place=all`, the counts of every place they work added up), where
 /// nothing made is recorded (made is counted at one place): a line says
 /// to pick a place for that.
-class ToMakePage extends StatefulWidget {
+class ToMakePage extends StatelessWidget {
   const ToMakePage({super.key, required this.auth});
   final Auth auth;
 
+  // The open look, whatever opens it.
   @override
-  State<ToMakePage> createState() => _ToMakePageState();
+  Widget build(BuildContext context) => TkOpen(child: _ToMakePageOpen(this));
 }
 
-class _ToMakePageState extends State<ToMakePage> with Polling {
+class _ToMakePageOpen extends StatefulWidget {
+  const _ToMakePageOpen(this.page);
+  final ToMakePage page;
+
+  @override
+  State<_ToMakePageOpen> createState() => _ToMakePageState();
+}
+
+class _ToMakePageState extends State<_ToMakePageOpen> with Polling {
+  ToMakePage get _page => widget.page;
   List<Map<String, dynamic>>? _items;
   List<Map<String, dynamic>> _places = const [];
 
@@ -911,7 +923,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
   String? _error;
   final _adding = <String>{};
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   /// The places the person may pick from.
   List<Map<String, dynamic>> get _picks => [
@@ -988,7 +1000,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
   Future<void> _correct(Map<String, dynamic> it) async {
     final id = _str(it['product_id']);
     if (_all) return;
-    final n = await showTkSheet<int>(context, (_) => CountSheet(title: 'Made today', label: _str(it['name']), value: _int(it['made'])));
+    final n = await showTkOpenSheet<int>(context, (_) => CountSheet(title: 'Made today', label: _str(it['name']), value: _int(it['made'])));
     if (n == null || !mounted || !_adding.add(id)) return;
     setState(() {});
     final int now;
@@ -1014,6 +1026,8 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     await _made(it, n - now);
   }
 
+  Widget _goods(String name) => TkGoodsArt(name, letters: tileLetters(name), side: 46);
+
   Widget _daily(Map<String, dynamic> it) {
     final look = TkLook.of(context);
     final name = _str(it['name']);
@@ -1034,6 +1048,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     return TkListRow(
       key: ValueKey('make $id'),
       title: name,
+      leading: _goods(name),
       titleLines: 2,
       sub: madeLine(it),
       subLines: 6,
@@ -1041,7 +1056,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
       merge: false,
       level: (made > sold ? sold : made) / whole,
       levelAfter: _int(it['to_make']) / whole,
-      levelColor: look.accent,
+      levelColor: look.on,
       semanticsLabel: _all ? null : 'Correct how many $name were made',
       onTap: _all ? null : () => unawaited(_correct(it)),
       // At large text beside the words it would squeeze them: under them.
@@ -1053,19 +1068,19 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
   Widget _toOrder(Map<String, dynamic> it) => TkListRow(
     key: ValueKey('make ${_str(it['product_id'])}'),
     title: _str(it['name']),
+    leading: _goods(_str(it['name'])),
     titleLines: 2,
     sub: nextLine(it),
     subLines: 4,
     chevron: false,
-    amount: [
-      capTodayLine(_int(it['sold']), _int(it['limit'])),
-      if (it['out'] == true) 'Out for today',
-    ].join(' · '),
+    amount: _int(it['limit']) > 0 ? '${_int(it['sold'])} of ${_int(it['limit'])}' : '${_int(it['sold'])}',
+    amountSub: it['out'] == true ? 'today, out for today' : 'today',
   );
 
   Widget _counted(Map<String, dynamic> it) => TkListRow(
     key: ValueKey('make ${_str(it['product_id'])}'),
     title: _str(it['name']),
+    leading: _goods(_str(it['name'])),
     titleLines: 2,
     sub: [
       '${_int(it['sold'])} sold today',
@@ -1102,7 +1117,13 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
       sub: _places.length > 1 && picks.length < 2 && shown != null ? _str(shown['name']) : null,
       under: picks.length < 2 || (shown == null && !_all)
           ? null
-          : TkPickChip(words: 'Place: $chip', said: 'Place: $chip. Change the place', onTap: () => unawaited(_choosePlace())),
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TkInWords(label: 'Place: $chip', size: 15.5, flush: true, caret: true, semantics: 'Place: $chip. Change the place', onTap: () => unawaited(_choosePlace())),
+              ),
+            ),
       backLabel: 'Back to Orders',
       onRefresh: _load,
       children: [
@@ -1111,10 +1132,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
         if (items != null && items.isEmpty) const TkSection(empty: 'Nothing to make today yet', children: []),
         if (daily.isNotEmpty) TkSection(title: 'Made daily', children: [for (final it in daily) _daily(it)]),
         if (daily.isNotEmpty && _all)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(toMakeAllLine, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
-          ),
+          const TkQuiet(toMakeAllLine),
         if (toOrder.isNotEmpty) TkSection(title: 'Made to order', children: [for (final it in toOrder) _toOrder(it)]),
         if (counted.isNotEmpty) TkSection(title: 'Counted stock', children: [for (final it in counted) _counted(it)]),
         if (other.isNotEmpty) TkSection(title: 'Not limited', children: [for (final it in other) _counted(it)]),
@@ -1156,18 +1174,28 @@ class PartRefundsCallout extends StatelessWidget {
 
 /// Money to send back for items taken off paid orders: each with its
 /// item, order and amount, and Sent once it has gone back by hand.
-class PartRefundsPage extends StatefulWidget {
+class PartRefundsPage extends StatelessWidget {
   const PartRefundsPage({super.key, required this.auth, this.backLabel = 'Back to Orders'});
   final Auth auth;
 
   /// Where back goes: Orders, or the item's page its toast was on.
   final String backLabel;
 
+  // The open look, whatever opens it.
   @override
-  State<PartRefundsPage> createState() => _PartRefundsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _PartRefundsPageOpen(this));
 }
 
-class _PartRefundsPageState extends State<PartRefundsPage> {
+class _PartRefundsPageOpen extends StatefulWidget {
+  const _PartRefundsPageOpen(this.page);
+  final PartRefundsPage page;
+
+  @override
+  State<_PartRefundsPageOpen> createState() => _PartRefundsPageState();
+}
+
+class _PartRefundsPageState extends State<_PartRefundsPageOpen> {
+  PartRefundsPage get _page => widget.page;
   List<Map<String, dynamic>>? _list;
   String? _error;
   final _sending = <String>{};
@@ -1180,7 +1208,7 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
 
   Future<void> _load() async {
     try {
-      final r = _map(await widget.auth.transport.send('GET', '/v1/storefront/part-refunds'));
+      final r = _map(await _page.auth.transport.send('GET', '/v1/storefront/part-refunds'));
       if (mounted) setState(() => (_list = _maps(r['part_refunds']), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -1208,7 +1236,7 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
       return;
     }
     try {
-      await widget.auth.transport.send('POST', '/v1/storefront/part-refunds/${Uri.encodeComponent(id)}/refunded');
+      await _page.auth.transport.send('POST', '/v1/storefront/part-refunds/${Uri.encodeComponent(id)}/refunded');
       if (!mounted) return;
       setState(() => _list = [
         for (final y in _list ?? const <Map<String, dynamic>>[])
@@ -1225,7 +1253,7 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
 
   // As drawn (21 December 2026): what is to send back large, then a row
   // each: the item, its order and why; the amount, and under it Mark sent
-  // (the row's tap), the failed refund in red, or On its way.
+  // (the row's tap) or On its way; a failed refund said in red.
   Widget _row(Map<String, dynamic> x) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
@@ -1237,14 +1265,16 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
     return TkListRow(
       key: ValueKey('refund $id'),
       title: _str(x['name']),
-      sub: [_str(x['reference']), if (failed) note.isEmpty ? 'card refund failed' : 'card refund failed: $note' else if (!send) 'Going back to their card'].join(' · '),
+      sub: [_str(x['reference']), if (!failed && !send) 'Going back to their card'].join(' · '),
+      underGap: 0,
+      under: failed ? Text(note.isEmpty ? 'card refund failed' : 'card refund failed: $note', style: tkText(size: 14, lineHeight: 1.35, color: t.danger)) : null,
       // One line; at large text it wraps rather than be cut.
       subLines: 6,
       titleLines: 2,
       icon: 'b-refund',
       amountKobo: _int(x['amount_kobo']),
-      amountSub: failed ? 'Failed' : (send ? 'Mark sent' : 'On its way'),
-      amountSubColor: failed ? t.danger : (send ? look.accent : null),
+      amountSub: send ? 'Mark sent' : 'On its way',
+      amountSubColor: send ? look.accent : null,
       chevron: false,
       semanticsLabel: send ? 'Sent ${naira(_int(x['amount_kobo']))} back for ${_str(x['reference'])}' : null,
       onTap: send && !busy ? () => unawaited(_sent(x)) : null,
@@ -1257,25 +1287,15 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
     final due = list == null ? const <Map<String, dynamic>>[] : list.where(partRefundToSend).toList();
     final kobo = due.fold<int>(0, (s, x) => s + _int(x['amount_kobo']));
     final who = due.map((x) => _str(x['reference'])).toSet().length;
-    final t = TkTheme.tokens(context);
     return TkPageScreen(
       title: 'Money to send back',
-      backLabel: widget.backLabel,
+      backLabel: _page.backLabel,
+      hero: due.isEmpty ? null : TkMoneyTop(label: 'To send back', kobo: kobo, sub: who == 1 ? 'to 1 customer' : 'to $who customers'),
       onRefresh: _load,
       children: [
         if (list == null && _error != null) TkSection(empty: _error, children: const []),
         if (list == null && _error == null) const TkSkeleton(rows: 2),
-        if (list != null && due.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TkEyebrow('To send back', color: t.muted),
-              const SizedBox(height: 4),
-              Text(naira(kobo), style: tkFigure(context)),
-              Text(who == 1 ? 'to 1 customer' : 'to $who customers', style: tkText(size: 13.5, color: t.muted)),
-            ],
-          ),
-        if (list != null) TkSection(title: list.isEmpty ? null : 'Waiting', empty: 'Nothing to send back', children: [for (final x in list) _row(x)]),
+        if (list != null) TkSection(title: list.isEmpty ? null : 'Waiting', inset: 56, empty: 'Nothing to send back', children: [for (final x in list) _row(x)]),
       ],
     );
   }

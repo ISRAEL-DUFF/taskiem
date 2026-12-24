@@ -1119,7 +1119,114 @@ class TkListRow extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
     );
+    // The open look: the bar as wide as the row, under its words and
+    // what stands at its end both.
+    final broad = open;
+    final bar = level == null && levelAfter == null
+        ? null
+        : Padding(
+          padding: EdgeInsets.only(top: open ? 9 : 6, right: broad ? 0 : 12),
+          child: ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(open ? 9 : 2),
+              child: SizedBox(
+                height: open ? 5 : 4,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: t.tkSoft),
+                    if (levelAfter != null && levelAfter! > 0)
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: ((level ?? 0) + levelAfter!).clamp(0.02, 1.0),
+                        child: ColoredBox(color: (levelColor ?? look.lime).withValues(alpha: 0.3)),
+                      ),
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: (level ?? 0).clamp(levelAfter == null ? 0.02 : 0.0, 1.0),
+                      child: ColoredBox(color: levelColor ?? look.lime),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
     final Widget Function(Widget) wrap = merge ? (c) => MergeSemantics(child: c) : (c) => Semantics(container: true, explicitChildNodes: true, child: c);
+    final said = [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (over.isNotEmpty) Text(over, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
+              if (mark == null) name else Row(
+                children: [
+                  Flexible(child: name),
+                  const SizedBox(width: 5),
+                  ExcludeSemantics(child: TkIcon(mark!, size: 15, stroke: 2, color: look.accent)),
+                ],
+              ),
+              if (sub.isNotEmpty)
+                // Up to two lines, as drawn.
+                Text.rich(
+                  subLead == null
+                      ? TextSpan(
+                          children: [
+                            if (subStart != null) TextSpan(text: '$subStart ', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
+                            TextSpan(text: sub),
+                            if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
+                          ],
+                        )
+                      : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
+                  maxLines: wraps ? math.max(6, subLines) : (subFade ? 1 : (open ? math.max(2, subLines) : subLines)),
+                  softWrap: wraps || !subFade,
+                  overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
+                  style: tkText(size: open ? 14 : 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
+                ),
+              if (under != null) Padding(padding: EdgeInsets.only(top: underGap), child: under!),
+              // Under the words, whole on one line: wider than the row
+              // (billions at the largest text), it shrinks, never cut.
+              if (below)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shown, maxLines: 1, softWrap: false, style: amountStyle)),
+                ),
+              if (bar != null && !broad) bar,
+            ],
+          ),
+        ),
+        if ((shown != null && !below) || status != null || amountSub != null) ...[
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              // Never cut: the words beside it give way.
+              if (shown != null && !below) amountLead.isEmpty ? Text(shown, maxLines: 1, softWrap: false, style: amountStyle) : Text.rich(TextSpan(text: amountLead, style: tkText(size: 14, color: t.muted), children: [TextSpan(text: shown, style: amountStyle)]), maxLines: 1, softWrap: false),
+              if (amountSub != null) ...[
+                if (shown != null && !below) const SizedBox(height: 2),
+                Text(amountSub!, maxLines: 1, softWrap: false, style: tkText(size: open ? 14 : 13, weight: amountSubColor == null ? 400 : 600, color: amountSubColor ?? t.muted)),
+              ],
+              // Calm: a state in words, no pill; coloured only when
+              // it is something to act on.
+              if (status != null) ...[
+                if (shown != null && !below) const SizedBox(height: 3),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
+                  child: Text(
+                    status!,
+                    // The open look: whole, on a second line when it
+                    // is long ("Waiting for them to accept").
+                    maxLines: open ? 3 : 1,
+                    textAlign: TextAlign.end,
+                    overflow: TextOverflow.ellipsis,
+                    style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+    ];
     final row = wrap(
       Semantics(
         button: onTap != null,
@@ -1162,107 +1269,16 @@ class TkListRow extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: gap),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (over.isNotEmpty) Text(over, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
-                      if (mark == null) name else Row(
-                        children: [
-                          Flexible(child: name),
-                          const SizedBox(width: 5),
-                          ExcludeSemantics(child: TkIcon(mark!, size: 15, stroke: 2, color: look.accent)),
-                        ],
-                      ),
-                      if (sub.isNotEmpty)
-                        // Up to two lines, as drawn.
-                        Text.rich(
-                          subLead == null
-                              ? TextSpan(
-                                  children: [
-                                    if (subStart != null) TextSpan(text: '$subStart ', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
-                                    TextSpan(text: sub),
-                                    if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
-                                  ],
-                                )
-                              : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
-                          maxLines: wraps ? math.max(6, subLines) : (subFade ? 1 : (open ? math.max(2, subLines) : subLines)),
-                          softWrap: wraps || !subFade,
-                          overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
-                          style: tkText(size: open ? 14 : 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
-                        ),
-                      if (under != null) Padding(padding: EdgeInsets.only(top: underGap), child: under!),
-                      // Under the words, whole on one line: wider than the row
-                      // (billions at the largest text), it shrinks, never cut.
-                      if (below)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 3),
-                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shown, maxLines: 1, softWrap: false, style: amountStyle)),
-                        ),
-                      if (level != null || levelAfter != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6, right: 12),
-                          child: ExcludeSemantics(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
-                              child: SizedBox(
-                                height: 4,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    ColoredBox(color: t.tkSoft),
-                                    if (levelAfter != null && levelAfter! > 0)
-                                      FractionallySizedBox(
-                                        alignment: Alignment.centerLeft,
-                                        widthFactor: ((level ?? 0) + levelAfter!).clamp(0.02, 1.0),
-                                        child: ColoredBox(color: (levelColor ?? look.lime).withValues(alpha: 0.3)),
-                                      ),
-                                    FractionallySizedBox(
-                                      alignment: Alignment.centerLeft,
-                                      widthFactor: (level ?? 0).clamp(levelAfter == null ? 0.02 : 0.0, 1.0),
-                                      child: ColoredBox(color: levelColor ?? look.lime),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if ((shown != null && !below) || status != null || amountSub != null) ...[
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      // Never cut: the words beside it give way.
-                      if (shown != null && !below) amountLead.isEmpty ? Text(shown, maxLines: 1, softWrap: false, style: amountStyle) : Text.rich(TextSpan(text: amountLead, style: tkText(size: 14, color: t.muted), children: [TextSpan(text: shown, style: amountStyle)]), maxLines: 1, softWrap: false),
-                      if (amountSub != null) ...[
-                        if (shown != null && !below) const SizedBox(height: 2),
-                        Text(amountSub!, maxLines: 1, softWrap: false, style: tkText(size: open ? 14 : 13, weight: amountSubColor == null ? 400 : 600, color: amountSubColor ?? t.muted)),
-                      ],
-                      // Calm: a state in words, no pill; coloured only when
-                      // it is something to act on.
-                      if (status != null) ...[
-                        if (shown != null && !below) const SizedBox(height: 3),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
-                          child: Text(
-                            status!,
-                            // The open look: whole, on a second line when it
-                            // is long ("Waiting for them to accept").
-                            maxLines: open ? 3 : 1,
-                            textAlign: TextAlign.end,
-                            overflow: TextOverflow.ellipsis,
-                            style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-                if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+                if (bar != null && broad)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [Row(crossAxisAlignment: trailing == null ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [...said, if (trailing != null) ...[const SizedBox(width: 10), trailing!]]), bar],
+                    ),
+                  )
+                else
+                  ...said,
+                if (trailing != null && !(bar != null && broad)) ...[const SizedBox(width: 10), trailing!],
                 // Calm, as WhatsApp's: no chevron; the row's look says it opens.
               ],
             ),

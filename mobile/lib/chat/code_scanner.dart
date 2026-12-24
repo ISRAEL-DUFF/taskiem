@@ -11,15 +11,17 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart' as ms;
 
-import '../kit/kit.dart';
+import '../kit/icon.dart' show TkIcon;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkSection, tkPush;
+import '../kit/open.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'words.dart' show CardTone;
+import 'tools.dart' show tileLetters;
 
 /// A code the phone read: its text, and its format as the server names it
 /// (`ean_13`, `qr`…), or null when it was typed.
@@ -177,7 +179,7 @@ class _DeviceCameraState extends State<_DeviceCamera> {
 
 /// The scan screen: the camera, what it read, and the code typed where the
 /// question allows. One code closes it; [many] counts codes until Done.
-class CodeScanScreen extends StatefulWidget {
+class CodeScanScreen extends StatelessWidget {
   const CodeScanScreen({
     super.key,
     required this.title,
@@ -203,11 +205,21 @@ class CodeScanScreen extends StatefulWidget {
   /// held in front of it counts once.
   final Duration gap;
 
+  // The open look: the camera on the page’s green, whatever opens it.
   @override
-  State<CodeScanScreen> createState() => _CodeScanScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _CodeScanScreenOpen(this));
 }
 
-class _CodeScanScreenState extends State<CodeScanScreen> {
+class _CodeScanScreenOpen extends StatefulWidget {
+  const _CodeScanScreenOpen(this.page);
+  final CodeScanScreen page;
+
+  @override
+  State<_CodeScanScreenOpen> createState() => _CodeScanScreenState();
+}
+
+class _CodeScanScreenState extends State<_CodeScanScreenOpen> {
+  CodeScanScreen get _page => widget.page;
   final _got = <ScannedCode>[];
   final _typed = TextEditingController();
   bool _typing = false;
@@ -216,7 +228,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
   ScannedCode? _last;
   DateTime _lastAt = DateTime(2000);
 
-  List<String> get _formats => widget.formats == null || widget.formats!.isEmpty ? scanFormats : widget.formats!;
+  List<String> get _formats => _page.formats == null || _page.formats!.isEmpty ? scanFormats : _page.formats!;
 
   @override
   void dispose() {
@@ -227,7 +239,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
   void _seen(ScannedCode c) {
     if (_done || !mounted) return;
     final now = DateTime.now();
-    final again = c == _last && now.difference(_lastAt) < widget.gap;
+    final again = c == _last && now.difference(_lastAt) < _page.gap;
     _last = c;
     _lastAt = now;
     if (again) return;
@@ -240,7 +252,7 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
 
   void _take(ScannedCode c) {
     HapticFeedback.selectionClick();
-    if (!widget.many) {
+    if (!_page.many) {
       _done = true;
       Navigator.of(context).pop(<ScannedCode>[c]);
       return;
@@ -262,88 +274,104 @@ class _CodeScanScreenState extends State<CodeScanScreen> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final camera = widget.camera ?? (c, f, on) => _deviceCamera(c, f, on, typed: widget.allowTyped);
+    final camera = _page.camera ?? (c, f, on) => _deviceCamera(c, f, on, typed: _page.allowTyped);
     // What was scanned, each code once with how many times, newest first.
     final counts = <ScannedCode, int>{};
     for (final c in _got.reversed) {
       counts[c] = (counts[c] ?? 0) + 1;
     }
+    final words = [
+      _page.many ? 'Point the camera at each code in turn. A code is counted each time you scan it.' : 'Point the camera at the code.',
+      // What it is for, said plainly, never "Why: …".
+      if (_page.why != null && _page.why!.isNotEmpty) '${_page.why![0].toUpperCase()}${_page.why!.substring(1)}${RegExp(r'[.!?]$').hasMatch(_page.why!) ? '' : '.'}',
+    ].join(' ');
+    final typeIt = _page.allowTyped && !_typing ? TkInWords(label: 'Type the code instead', size: 15, onTap: () => setState(() => _typing = true)) : null;
     return TkPageScreen(
-      title: widget.title,
+      title: _page.title,
       titleSize: 22,
-      backLabel: widget.backLabel,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: AspectRatio(
-            aspectRatio: widget.many ? 4 / 3 : 1,
-            // White corners over the camera show where the code goes (the
-            // review, 22 December 2026).
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Semantics(label: 'The camera, reading codes', child: camera(context, _formats, _seen)),
-                IgnorePointer(child: ExcludeSemantics(child: CustomPaint(painter: _ScanCorners(t.toastText)))),
-              ],
-            ),
+      backLabel: _page.backLabel,
+      // The camera across the page, lime corners where the code goes, the
+      // words over its foot.
+      hero: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+        child: SizedBox(
+          height: _page.many ? 310 : 400,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Semantics(label: 'The camera, reading codes', child: camera(context, _formats, _seen)),
+              IgnorePointer(child: ExcludeSemantics(child: CustomPaint(painter: _ScanCorners(tkLookOpenPine.limeInk)))),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(30, 34, 30, 24),
+                    decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tkScrim.withValues(alpha: 0), tkScrim])),
+                    child: Text(words, textAlign: TextAlign.center, style: tkText(size: 14.5, lineHeight: 1.4, color: TkPine.white)),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        Text(
-          [
-            widget.many ? 'Point the camera at each code in turn. A code is counted each time you scan it.' : 'Point the camera at the code.',
-            // What it is for, said plainly, never "Why: …".
-            if (widget.why != null && widget.why!.isNotEmpty) '${widget.why![0].toUpperCase()}${widget.why!.substring(1)}${RegExp(r'[.!?]$').hasMatch(widget.why!) ? '' : '.'}',
-          ].join(' '),
-          textAlign: TextAlign.center,
-          style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-        ),
+      ),
+      foot: _page.many ? TkCta(label: _got.isEmpty ? 'Done' : 'Done · ${_got.length} scanned', onTap: () => Navigator.of(context).pop(List<ScannedCode>.of(_got))) : null,
+      children: [
         if (_said != null)
           Semantics(
             liveRegion: true,
             child: TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'Not taken', sub: _said, subLines: 3, color: look.orange),
           ),
-        if (widget.many && counts.isNotEmpty)
-          TkSection(
-            title: 'Scanned',
-            inset: 56,
-            children: [
-              for (final e in counts.entries)
-                TkListRow(
-                  title: widget.name?.call(e.key) ?? 'Not one of your items yet',
-                  sub: '${e.key.text} · ${formatWords(e.key.format)}',
-                  icon: 'b-qr',
-                  square: widget.name?.call(e.key) == null ? look.orange : look.teal,
-                  status: '×${e.value}',
-                  statusTone: CardTone.lime,
-                  chevron: false,
-                ),
-            ],
-          ),
-        if (widget.allowTyped && _typing)
+        if (_page.allowTyped && _typing)
           TkFormGroup(
             children: [
               TkKitField(
                 label: 'The code',
                 hint: 'The numbers under the barcode, or the words of the code.',
-                child: Row(
-                  children: [
-                    Expanded(child: TkTextBox(controller: _typed, size: 15, height: 46, max: 2000, voice: false)),
-                    const SizedBox(width: 8),
-                    TkTextButton(label: widget.many ? 'Add' : 'Use it', semantics: 'Use the code typed', onTap: _useTyped),
-                  ],
+                child: TkTextBox(
+                  controller: _typed,
+                  max: 2000,
+                  voice: false,
+                  autofocus: true,
+                  end: TkInWords(label: _page.many ? 'Add' : 'Use it', size: 15, semantics: 'Use the code typed', onTap: _useTyped),
                 ),
               ),
             ],
           ),
-        if (widget.allowTyped && !_typing) Center(child: TkLink(label: 'Type the code instead', bold: true, onTap: () => setState(() => _typing = true))),
-        if (widget.many) TkCta(label: _got.isEmpty ? 'Done' : 'Done · ${_got.length} scanned', onTap: () => Navigator.of(context).pop(List<ScannedCode>.of(_got))),
+        if (_page.many)
+          TkSection(
+            title: 'Scanned',
+            count: _got.isEmpty ? null : _got.length,
+            trailing: typeIt,
+            empty: 'Nothing yet.',
+            children: [
+              for (final e in counts.entries)
+                () {
+                  final name = _page.name?.call(e.key);
+                  return TkListRow(
+                    title: name ?? 'Not one of your items yet',
+                    titleLines: 2,
+                    sub: '${e.key.text} · ${formatWords(e.key.format)}',
+                    subLines: 3,
+                    leading: name == null
+                        ? SizedBox(width: 46, child: Center(child: TkIcon('b-qr', size: 27, stroke: 1.8, color: look.orangeInk)))
+                        : TkGoodsArt(name, letters: tileLetters(name), side: 46),
+                    trailing: Text('×${e.value}', style: tkOpenAmount(size: 21, weight: 700, color: t.text)),
+                  );
+                }(),
+            ],
+          )
+        else if (typeIt != null)
+          Center(child: typeIt),
       ],
     );
   }
 }
 
 
-/// Four white corners round the middle of the camera, where a code goes.
+/// Four corners round the middle of the camera, where a code goes.
 class _ScanCorners extends CustomPainter {
   const _ScanCorners(this.ink);
 
@@ -353,17 +381,21 @@ class _ScanCorners extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final side = size.shortestSide * 0.56;
-    final r = Rect.fromCenter(center: size.center(Offset.zero), width: size.width < size.height ? side : side * 1.25, height: side * 0.8);
-    const arm = 26.0;
+    final r = Rect.fromCenter(center: size.center(const Offset(0, -28)), width: size.width < size.height ? side : side * 1.25, height: side * 0.8);
+    const arm = 28.0;
     final p = Paint()
       ..color = ink
-      ..strokeWidth = 3
+      ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     for (final (o, dx, dy) in [(r.topLeft, 1.0, 1.0), (r.topRight, -1.0, 1.0), (r.bottomLeft, 1.0, -1.0), (r.bottomRight, -1.0, -1.0)]) {
       canvas.drawLine(o, o + Offset(arm * dx, 0), p);
       canvas.drawLine(o, o + Offset(0, arm * dy), p);
     }
+    // The line across them, softly lit.
+    final a = r.centerLeft + const Offset(14, 0), b = r.centerRight - const Offset(14, 0);
+    canvas.drawLine(a, b, Paint()..color = ink.withValues(alpha: 0.5)..strokeWidth = 10..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    canvas.drawLine(a, b, Paint()..color = ink..strokeWidth = 2.5..strokeCap = StrokeCap.round);
   }
 
   @override

@@ -531,7 +531,8 @@ void main() {
     expect(find.text('Counted stock'), findsOneWidget);
     expect(find.text('177 of 200 made · sold out'), findsOneWidget);
     expect(find.text('10 of 40 made · 40 sold'), findsOneWidget);
-    expect(find.text('4 of 5 today'), findsOneWidget);
+    expect(find.text('4 of 5'), findsOneWidget);
+    expect(find.text('today'), findsOneWidget, reason: 'under the count');
     expect(find.text('Next: K••• · P-ABC123'), findsOneWidget);
     expect(find.text('212 left'), findsOneWidget);
     await looks(t, 'to-make-today');
@@ -543,6 +544,8 @@ void main() {
     await tap(t, find.bySemanticsLabel('One fewer'));
     // Meanwhile the kitchen added 10 more: the change is from what is made now.
     s.made = 197;
+    // The last one's word is over the sheet's foot for its 3 s.
+    await t.pump(const Duration(seconds: 4));
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":-11}');
     expect(s.made, 186);
@@ -665,17 +668,16 @@ void main() {
     await show(t, OrdersTab(auth: auth(s), now: () => DateTime.utc(2026, 12, 17, 12)), height: 1400);
     await tap(t, find.bySemanticsLabel('See the money to send back'));
     expect(find.text('Money to send back'), findsOneWidget);
-    expect(find.text('P-DEF456 · card refund failed: The card was closed'), findsOneWidget);
-    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('card refund failed: The card was closed'), findsOneWidget);
     expect(find.text('P-GHI789 · Going back to their card'), findsOneWidget);
-    expect(find.text('Mark sent'), findsOneWidget, reason: 'the failed one says so instead; both are tapped to mark them sent');
+    expect(find.text('Mark sent'), findsNWidgets(2), reason: 'the failed one is sent by hand too');
     await looks(t, 'money-to-send-back');
     await tap(t, find.bySemanticsLabel(RegExp('^Sent ₦2,000 back for P-ABC123')));
     expect(find.text('Sent the money back?'), findsOneWidget);
     await tap(t, find.text('Yes, it’s sent'));
     expect(s.sent.last, 'POST /v1/storefront/part-refunds/r1/refunded ');
     expect(find.textContaining('P-ABC123'), findsNothing);
-    expect(find.text('Mark sent'), findsNothing);
+    expect(find.text('Mark sent'), findsOneWidget, reason: 'the failed one still waits');
     expect(find.bySemanticsLabel('Back to Orders'), findsOneWidget);
   });
 

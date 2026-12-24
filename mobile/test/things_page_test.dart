@@ -16,7 +16,7 @@ import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/chat/spending.dart';
 import 'package:taskiem/chat/things_page.dart';
 import 'package:taskiem/kit/kit.dart' show TkRadio;
-import 'package:taskiem/kit/mobile.dart' show TkListRow, TkTick;
+import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRoundTick;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -96,7 +96,7 @@ void main() {
     expect(find.text('Sewing machine'), findsOneWidget);
     expect(find.text('Machines · Singer Ltd'), findsOneWidget);
     expect(find.text('3 Nov 2026'), findsOneWidget, reason: 'the day under the cost');
-    expect(find.text('Not labelled'), findsOneWidget);
+    expect(find.text('Not labelled'), findsNWidgets(2), reason: 'its row, and its share on the green');
     expect(find.text('2 Sep 2026'), findsOneWidget, reason: 'the day at the row’s end');
     expect(find.text('Old freezer'), findsNothing);
     await looks(t, 'things');
@@ -127,7 +127,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('By transfer'));
     await t.pump();
-    await snap(t, 'thing-sold-sheet');
+    await looks(t, 'thing-sold-sheet');
     await t.tap(find.bySemanticsLabel('Sold for ₦380,000'));
     await settle(t);
     expect(sent.last, 'PATCH /v1/things/th-1 {"sale_paid_how":"transfer","sale_price_kobo":38000000,"status":"sold"} keyed');
@@ -166,7 +166,7 @@ void main() {
     await t.tap(find.text('Sold').last);
     await t.pumpAndSettle();
     expect(find.text('What it sold for'), findsOneWidget, reason: 'tapping Sold again asks the price too');
-    expect(find.text('Sold for (optional)'), findsNothing);
+    expect(find.textContaining('Optional. With a price'), findsNothing);
     await snap(t, 'thing-add-price');
     await t.tap(find.bySemanticsLabel('Add the price'));
     await t.pumpAndSettle();
@@ -193,7 +193,7 @@ void main() {
     final sent = await open(t, (a) => ThingPage(auth: a, thing: _of('th-6')));
     await t.tap(find.text('Sold').last);
     await settle(t);
-    expect(find.text('Sold for (optional)'), findsNothing, reason: 'the server takes no second price');
+    expect(find.textContaining('Optional. With a price'), findsNothing, reason: 'the server takes no second price');
     expect(sent.last, 'PATCH /v1/things/th-6 {"status":"sold"}');
     expect(find.text('Marked sold; its sale was recorded already'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
@@ -220,8 +220,8 @@ void main() {
   testWidgets('the status is chosen from rows ticked, not radios', (t) async {
     await open(t, (a) => ThingPage(auth: a, thing: _of('th-2')));
     expect(find.byType(TkRadio), findsNothing);
-    expect(find.descendant(of: find.ancestor(of: find.text('Still with the business'), matching: find.byType(TkListRow)), matching: find.byType(TkTick)), findsOneWidget);
-    expect(find.byType(TkTick), findsNWidgets(5));
+    expect(find.descendant(of: find.ancestor(of: find.text('Still with the business'), matching: find.byType(TkListRow)), matching: find.byType(TkRoundTick)), findsOneWidget);
+    expect(find.byType(TkRoundTick), findsNWidgets(5));
   });
 
   testWidgets('seen, not changed, without table.edit', (t) async {
@@ -318,7 +318,7 @@ void main() {
     await t.tap(find.text('Not said').last);
     await settle(t);
     expect(sent.where((s) => s.startsWith('PATCH')).last, 'PATCH /v1/things/th-1 {"clear_supplier":true}');
-    expect(find.bySemanticsLabel(RegExp('^From: Not said')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^From: none')), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -334,7 +334,7 @@ void main() {
     expect(find.text('Packaging'), findsOneWidget);
     expect(find.text('Suggested from its name'), findsOneWidget);
     expect(sent, contains('GET /v1/money/labels?item=Packing+table'));
-    await snap(t, 'thing-add-suggested');
+    await looks(t, 'thing-add');
     await t.tap(find.bySemanticsLabel('Add it'));
     await settle(t);
     expect(sent.where((s) => s.startsWith('POST')).single, 'POST /v1/things {"label_id":"lb-pack","name":"Packing table"}');

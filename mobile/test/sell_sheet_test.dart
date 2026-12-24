@@ -12,6 +12,7 @@ import 'package:taskiem/chat/sell_sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -29,7 +30,7 @@ void main() {
   });
 
   Future<({List<String> sent, List<String> keys})> open(WidgetTester t, Widget Function(ChatsData chats) sheet, {bool failOnce = false}) async {
-    t.view.physicalSize = const Size(390, 1200);
+    t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final f = Fixture('chats');
@@ -98,11 +99,13 @@ void main() {
     await t.pump();
     expect(find.text('Only 1 left in your stock'), findsOneWidget);
     expect(find.text('2 things'), findsOneWidget);
+    await looks(t, 'sell');
     await t.tap(find.bySemanticsLabel('Next'));
     await t.pumpAndSettle();
     expect(find.text('How was it paid?'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Transfer'));
     await t.pump();
+    await looks(t, 'sell-paid');
     await t.tap(find.bySemanticsLabel('Record the sale'));
     await settle(t);
     expect(find.text('Try again.'), findsOneWidget);
@@ -135,6 +138,7 @@ void main() {
     await t.enterText(find.byType(EditableText).first, '9,500');
     await t.pump();
     expect(find.text('₦500 short · ₦10,000 sold in cash'), findsOneWidget);
+    await looks(t, 'handover');
     await t.tap(find.bySemanticsLabel('Hand over'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/chat-handover {"cash_counted_kobo":950000,"note":""}');

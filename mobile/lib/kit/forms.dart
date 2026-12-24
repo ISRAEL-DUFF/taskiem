@@ -444,7 +444,7 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
         onChanged: _typed,
       ),
     );
-    final less = ring('b-minus', 'One fewer$what', widget.value - 1, true);
+    final less = ring('b-minus', 'One fewer$what', widget.value - 1, widget.value > 0);
     final more = ring('b-plus', 'One more$what', widget.value + 1, most == null || widget.value < most);
     if (!big) {
       return Row(

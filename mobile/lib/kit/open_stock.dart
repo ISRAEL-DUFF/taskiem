@@ -3,13 +3,14 @@
 // suppliers"): the thing a sheet is about, a place for a photo, an amount
 // done of an amount.
 
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'open.dart';
 import 'tap_area.dart' show TapArea;
-import 'kit.dart' show TkPress;
+import 'kit.dart' show TkField, TkPress;
 
 /// What a sheet is about, at its top: its picture, its name, what it is, and
 /// at the end the figure as it stands ("Now", ₦2,000); with large text the
@@ -161,4 +162,100 @@ class TkDoneOf extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Two short fields side by side (Name and Unit); one under the other with
+/// large text. [wide] is how much wider the first is.
+class TkTwoFields extends StatelessWidget {
+  const TkTwoFields(this.first, this.second, {super.key, this.wide = 1});
+  final Widget first;
+  final Widget second;
+  final double wide;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, const SizedBox(height: 17), second]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(flex: (10 * wide).round(), child: first), const SizedBox(width: 22), Expanded(flex: 10, child: second)],
+    );
+  }
+}
+
+/// How many of a thing, typed at its row's end (a count of the shelf): the
+/// figure on a short line of its own.
+class TkCountBox extends StatefulWidget {
+  const TkCountBox({super.key, required this.controller, required this.label});
+  final TextEditingController controller;
+  final String label;
+
+  @override
+  State<TkCountBox> createState() => _TkCountBoxState();
+}
+
+class _TkCountBoxState extends State<TkCountBox> {
+  late final _focus = FocusNode()..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final on = _focus.hasFocus;
+    return Semantics(
+      label: widget.label,
+      textField: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _focus.requestFocus,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 82, maxWidth: 110, minHeight: 48),
+          child: IntrinsicWidth(
+            child: Container(
+              alignment: Alignment.centerRight,
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: on ? TkLook.of(context).on : TkLook.of(context).line, width: on ? 2 : 1.5))),
+              child: Stack(
+                alignment: Alignment.centerRight,
+                children: [
+                  ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) => widget.controller.text.isNotEmpty || on ? const SizedBox.shrink() : ExcludeSemantics(child: Text('–', style: tkText(size: 23, color: t.muted))),
+                  ),
+                  EditableText(
+                    controller: widget.controller,
+                    focusNode: _focus,
+                    textAlign: TextAlign.right,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                    style: tkText(size: 23, weight: 700, color: t.text),
+                    cursorColor: t.text,
+                    backgroundCursorColor: t.muted,
+                    showCursor: !TkField.debugHideCaret,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What two fields side by side mean, quiet under them both.
+class TkFieldNote extends StatelessWidget {
+  const TkFieldNote(this.words, {super.key});
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Transform.translate(
+    offset: const Offset(0, -9),
+    child: Text(words, style: tkText(size: 14, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
+  );
 }

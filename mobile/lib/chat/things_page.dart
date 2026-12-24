@@ -17,13 +17,18 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show TkMoneyField, nairaKobo;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/icon.dart' show TkIcon;
+import '../kit/kit.dart' show TkErrorBox;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
-import '../kit/look.dart' show TkCallout, TkEyebrow, TkSplitBar, TkSquare, TkTopCard, tkFigure;
-import '../kit/mobile.dart' show TkCountUp, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkRoute, TkSection, TkChips, TkTick;
+import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkPanel, TkRoundTick, TkRoute, TkSection;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -31,6 +36,7 @@ import 'book_sheet.dart' show lagosDay;
 import 'groups.dart' show pickAction, pickOneOf;
 import 'money_sheets.dart' show dateLabel;
 import 'purchases_page.dart' show openPurchase;
+import 'tools.dart' show tileLetters;
 import 'treat_line.dart' show LabelPickSheet, Treat, TreatChoices;
 import 'words.dart' show CardTone, naira;
 
@@ -71,6 +77,8 @@ String thingsCount(int n) => n == 1 ? '1 thing' : '$n things';
 /// web's thingsOnly).
 bool thingsOnly(Auth auth) => auth.can('table.read') && !auth.can('invoice.read');
 
+Widget _thingArt(String name, [double side = 46]) => TkGoodsArt(name, letters: tileLetters(name), side: side);
+
 /// The rows a search keeps: each of its words in the name, label,
 /// supplier, serial, note or the order's number, without case.
 List<Thing> searchThings(List<Thing> things, String q) {
@@ -88,7 +96,7 @@ List<Thing> searchThings(List<Thing> things, String q) {
 
 /// Things we have, opened from Money's Go to (or from an order's lines,
 /// [order] then the order the rows came on).
-class ThingsPage extends StatefulWidget {
+class ThingsPage extends StatelessWidget {
   const ThingsPage({super.key, required this.auth, this.backLabel = 'Back to Money', this.order, this.orderReference});
   final Auth auth;
   final String backLabel;
@@ -97,11 +105,21 @@ class ThingsPage extends StatefulWidget {
   final String? order;
   final String? orderReference;
 
+  // The open look, whatever opens it.
   @override
-  State<ThingsPage> createState() => _ThingsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ThingsPageOpen(this));
 }
 
-class _ThingsPageState extends State<ThingsPage> {
+class _ThingsPageOpen extends StatefulWidget {
+  const _ThingsPageOpen(this.page);
+  final ThingsPage page;
+
+  @override
+  State<_ThingsPageOpen> createState() => _ThingsPageState();
+}
+
+class _ThingsPageState extends State<_ThingsPageOpen> {
+  ThingsPage get _page => widget.page;
   List<Thing>? _things;
   int _count = 0;
   int _total = 0;
@@ -115,7 +133,7 @@ class _ThingsPageState extends State<ThingsPage> {
   @override
   void initState() {
     super.initState();
-    _all = widget.order != null;
+    _all = _page.order != null;
     _q.addListener(() => setState(() {}));
     _load();
   }
@@ -131,8 +149,8 @@ class _ThingsPageState extends State<ThingsPage> {
     try {
       // An order's rows are asked of the server by its id (every status),
       // not picked from the newest 2,000 here.
-      final order = widget.order;
-      final r = order != null ? await widget.auth.api.listThings(all: 'true', order: order) : await widget.auth.api.listThings(all: _all ? 'true' : null, group: 'label');
+      final order = _page.order;
+      final r = order != null ? await _page.auth.api.listThings(all: 'true', order: order) : await _page.auth.api.listThings(all: _all ? 'true' : null, group: 'label');
       if (!mounted || asked != _asked) return;
       setState(() {
         _things = r.things;
@@ -147,12 +165,12 @@ class _ThingsPageState extends State<ThingsPage> {
   }
 
   Future<void> _open(Thing t) async {
-    final changed = await Navigator.of(context).push<bool>(TkRoute<bool>(pageBuilder: (_, _, _) => ThingPage(auth: widget.auth, thing: t)));
+    final changed = await Navigator.of(context).push<bool>(TkRoute<bool>(pageBuilder: (_, _, _) => ThingPage(auth: _page.auth, thing: t)));
     if (changed == true) await _load();
   }
 
   Future<void> _add() async {
-    final t = await showTkSheet<Thing>(context, (_) => AddThingSheet(auth: widget.auth));
+    final t = await showTkOpenSheet<Thing>(context, (_) => AddThingSheet(auth: _page.auth));
     if (t == null || !mounted) return;
     showTkToast(context, '${t.name} is on Things we have');
     await _load();
@@ -160,8 +178,9 @@ class _ThingsPageState extends State<ThingsPage> {
 
   Widget _row(Thing t) => TkListRow(
     title: t.name,
-    letters: t.name,
+    leading: _thingArt(t.name),
     sub: thingLine(t),
+    subLines: 2,
     amount: t.costKobo == null ? null : naira(t.costKobo!),
     amountSub: thingDay(t),
     status: t.status == 'have' ? null : thingStatus(t.status),
@@ -172,67 +191,61 @@ class _ThingsPageState extends State<ThingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final order = widget.order;
+    final order = _page.order;
     final list = _things;
     // A search keeps the rows it finds; the top card stays what is had.
     final q = _q.text.trim();
     final found = list == null ? null : searchThings(list, q);
     final had = found?.where((x) => x.status == 'have').toList() ?? const <Thing>[];
     final gone = found?.where((x) => x.status != 'have').toList() ?? const <Thing>[];
-    final colours = [look.violet, look.teal, look.orange, look.blue];
-    final edit = widget.auth.can('table.edit');
+    final colours = [tkLookOpenPine.limeInk, tkLookOpenPine.teal, TkPine.late, tkLookOpenPine.blue];
+    String share(int kobo) => '${(100 * kobo / _total).round()}%';
+    final edit = _page.auth.can('table.edit');
     return TkPageScreen(
       title: 'Things we have',
       titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: _page.backLabel,
       description:
           'What the business bought to keep, one row each: machines, tools, furniture. Each keeps its cost, when it came and from whom. Sold, broken, given away or gone, it leaves the totals and stays in the history.',
       action: edit && order == null ? TkHeadButton(icon: 'b-plus', label: 'Add something we have', onTap: _add) : null,
-      under: order == null
-          ? TkChips<String>(
+      hero: list == null || order != null
+          ? null
+          : TkMoneyTop(
+              label: 'What we still have',
+              end: thingsCount(_count),
+              kobo: _total,
+              sub: 'at what they cost',
+              semanticsLabel: 'What we still have: ${thingsCount(_count)}, ${naira(_total)} at cost',
+              children: [
+                if (_total > 0 && _groups.length > 1)
+                  TkMoneyShares([
+                    for (var i = 0; i < _groups.length && i < 3; i++)
+                      (color: colours[i], words: _groups[i].label.isEmpty ? 'Not labelled' : _groups[i].label, kobo: _groups[i].total, amount: share(_groups[i].total)),
+                    if (_groups.length > 3)
+                      () {
+                        final rest = _groups.skip(3).fold(0, (n, g) => n + g.total);
+                        return (color: colours[3], words: 'Other', kobo: rest, amount: share(rest));
+                      }(),
+                  ]),
+              ],
+            ),
+      onRefresh: _load,
+      children: [
+        if (_error != null) TkErrorBox(_error!),
+        if (list == null && _error == null) const TkLoading(rows: 3, label: 'Loading what you have…'),
+        if (list != null && order != null)
+          TkQuiet('${_page.orderReference == null ? 'From this order' : 'From ${_page.orderReference}'}: ${thingsCount(list.length)}'),
+        if (list != null && list.isNotEmpty && order == null)
+          TkSearchBox(controller: _q, hint: 'Search name, label, supplier or serial', label: 'Search Things we have', margin: const EdgeInsets.symmetric(horizontal: 4)),
+        if (list != null && list.isNotEmpty && order == null)
+          TkWide(
+            child: TkChips<String>(
               label: 'Show',
               chips: const [('date', 'Newest first'), ('label', 'By label')],
               on: _by,
               onPick: (v) => setState(() => _by = v),
-            )
-          : null,
-      onRefresh: _load,
-      children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
-        if (list == null && _error == null) const TkLoading(rows: 3, label: 'Loading what you have…'),
-        if (list != null && order == null)
-          TkTopCard(
-            semanticsLabel: 'What we still have: ${thingsCount(_count)}, ${naira(_total)} at cost',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow('What we still have', color: look.violetInk, icon: 'b-hash', trailing: thingsCount(_count)),
-                const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_total, style: tkFigure(context, size: 30))),
-                Text('at what they cost', style: tkText(size: 13, color: t.muted)),
-                if (_total > 0 && _groups.length > 1) ...[
-                  const SizedBox(height: 12),
-                  TkSplitBar(
-                    parts: [
-                      for (var i = 0; i < _groups.length && i < 3; i++)
-                        (label: _groups[i].label.isEmpty ? 'Not labelled' : _groups[i].label, share: (100 * _groups[i].total / _total).round(), color: colours[i]),
-                      if (_groups.length > 3)
-                        (label: 'Other', share: (100 * _groups.skip(3).fold(0, (n, g) => n + g.total) / _total).round(), color: colours[3]),
-                    ],
-                  ),
-                ],
-              ],
             ),
           ),
-        if (list != null && order != null)
-          Text(
-            '${widget.orderReference == null ? 'From this order' : 'From ${widget.orderReference}'}: ${thingsCount(list.length)}',
-            style: tkText(size: 13.5, color: t.muted),
-          ),
-        if (list != null && list.isNotEmpty && order == null)
-          TkSearchBox(controller: _q, hint: 'Search by name, label, supplier or serial', label: 'Search Things we have', margin: EdgeInsets.zero),
         if (list != null && list.isEmpty && order == null)
           TkEmpty(
             icon: 'tag',
@@ -241,12 +254,12 @@ class _ThingsPageState extends State<ThingsPage> {
           ),
         if (list != null && list.isNotEmpty && q.isNotEmpty && found!.isEmpty)
           TkEmpty(icon: 'search', title: 'Nothing matches “$q”', line: 'Try part of its name, its label, its supplier or its serial number.'),
-        if (list != null && had.isNotEmpty && (_by == 'date' || order != null || q.isNotEmpty)) TkSection(title: order == null ? 'What we have' : null, children: [for (final x in had) _row(x)]),
+        if (list != null && had.isNotEmpty && (_by == 'date' || order != null || q.isNotEmpty)) TkSection(children: [for (final x in had) _row(x)]),
         if (list != null && had.isNotEmpty && _by == 'label' && order == null && q.isEmpty)
           for (final g in _groups)
             TkSection(
               title: g.label.isEmpty ? 'Not labelled' : g.label,
-              trailing: Text(naira(g.total), style: tkText(size: 13.5, weight: 600, color: t.muted)),
+              trailing: Builder(builder: (context) => Text(naira(g.total), style: tkOpenAmount(size: 15.5, color: TkTheme.tokens(context).muted))),
               children: [
                 for (final x in had)
                   if ((x.label ?? '').toLowerCase() == g.label.toLowerCase() && ((x.labelId ?? '').isEmpty == g.label.isEmpty)) _row(x),
@@ -254,14 +267,18 @@ class _ThingsPageState extends State<ThingsPage> {
             ),
         if (gone.isNotEmpty) TkSection(title: 'No longer had', children: [for (final x in gone) _row(x)]),
         if (list != null && order == null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(
-              label: _all ? 'Hide those no longer had' : 'Show those no longer had',
-              onPressed: () {
-                setState(() => _all = !_all);
-                _load();
-              },
+          tkOnLine(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkInWords(
+                label: _all ? 'Hide those no longer had' : 'Show those no longer had',
+                size: 15.5,
+                flush: true,
+                onTap: () {
+                  setState(() => _all = !_all);
+                  _load();
+                },
+              ),
             ),
           ),
       ],
@@ -271,17 +288,27 @@ class _ThingsPageState extends State<ThingsPage> {
 
 /// One of Things we have: its cost and status on the top card, the status
 /// as five choices, its details, and where it came from.
-class ThingPage extends StatefulWidget {
+class ThingPage extends StatelessWidget {
   const ThingPage({super.key, required this.auth, required this.thing});
   final Auth auth;
   final Thing thing;
 
+  // The open look, whatever opens it.
   @override
-  State<ThingPage> createState() => _ThingPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ThingPageOpen(this));
 }
 
-class _ThingPageState extends State<ThingPage> {
-  late Thing _t = widget.thing;
+class _ThingPageOpen extends StatefulWidget {
+  const _ThingPageOpen(this.page);
+  final ThingPage page;
+
+  @override
+  State<_ThingPageOpen> createState() => _ThingPageState();
+}
+
+class _ThingPageState extends State<_ThingPageOpen> {
+  ThingPage get _page => widget.page;
+  late Thing _t = _page.thing;
   bool _changed = false;
   bool _busy = false;
 
@@ -293,7 +320,7 @@ class _ThingPageState extends State<ThingPage> {
 
   Future<void> _load() async {
     try {
-      final r = await widget.auth.api.getThing(id: widget.thing.id);
+      final r = await _page.auth.api.getThing(id: _page.thing.id);
       if (mounted) setState(() => _t = r.thing);
     } on Object {
       // What the list had stays.
@@ -304,7 +331,7 @@ class _ThingPageState extends State<ThingPage> {
   Future<bool> _patch(PatchThingRequest body, String said, {String? key}) async {
     setState(() => _busy = true);
     try {
-      final r = await widget.auth.api.patchThing(id: _t.id, body: body, idempotencyKey: key);
+      final r = await _page.auth.api.patchThing(id: _t.id, body: body, idempotencyKey: key);
       if (!mounted) return true;
       setState(() => (_t = r.thing, _changed = true, _busy = false));
       showTkToast(context, said);
@@ -320,12 +347,12 @@ class _ThingPageState extends State<ThingPage> {
 
   /// Whether this person may add the price of a thing marked sold without
   /// one: it is money in, so table.edit and invoice.manage.
-  bool get _canPrice => widget.auth.can('table.edit') && widget.auth.can('invoice.manage') && _t.status == 'sold' && (_t.saleEntryId ?? '').isEmpty;
+  bool get _canPrice => _page.auth.can('table.edit') && _page.auth.can('invoice.manage') && _t.status == 'sold' && (_t.saleEntryId ?? '').isEmpty;
 
   /// Sold before without a price: asks it now and records it as money in.
   Future<void> _addPrice() async {
     if (_busy || !_canPrice) return;
-    final sale = await showTkSheet<({int? kobo, String how})>(context, (_) => SoldSheet(auth: widget.auth, thing: _t, priceOnly: true));
+    final sale = await showTkOpenSheet<({int? kobo, String how})>(context, (_) => SoldSheet(auth: _page.auth, thing: _t, priceOnly: true));
     if (sale == null || sale.kobo == null || !mounted) return;
     await _patch(
       PatchThingRequest(status: 'sold', salePriceKobo: sale.kobo, salePaidHow: sale.how),
@@ -346,7 +373,7 @@ class _ThingPageState extends State<ThingPage> {
       return;
     }
     if (s == 'sold') {
-      final sale = await showTkSheet<({int? kobo, String how})>(context, (_) => SoldSheet(auth: widget.auth, thing: _t));
+      final sale = await showTkOpenSheet<({int? kobo, String how})>(context, (_) => SoldSheet(auth: _page.auth, thing: _t));
       if (sale == null || !mounted) return;
       await _patch(
         PatchThingRequest(status: 'sold', salePriceKobo: sale.kobo, salePaidHow: sale.kobo == null ? null : sale.how),
@@ -365,7 +392,7 @@ class _ThingPageState extends State<ThingPage> {
   }
 
   Future<void> _text(String title, String now, int max, PatchThingRequest Function(String v) body) async {
-    final v = await showTkSheet<String>(context, (_) => _TextSheet(title: title, crumb: _t.name, now: now, max: max));
+    final v = await showTkOpenSheet<String>(context, (_) => _TextSheet(title: title, crumb: _t.name, now: now, max: max));
     if (v == null || !mounted || v == now) return;
     await _patch(body(v), v.isEmpty ? '$title cleared' : '$title saved');
   }
@@ -387,10 +414,10 @@ class _ThingPageState extends State<ThingPage> {
   }
 
   Future<void> _label() async {
-    final c = TreatChoices(widget.auth);
+    final c = TreatChoices(_page.auth);
     await c.load();
     if (!mounted) return;
-    final l = await showTkSheet<({String? id, String name})>(context, (_) => LabelPickSheet(choices: c, item: _t.name, now: _t.labelId));
+    final l = await showTkOpenSheet<({String? id, String name})>(context, (_) => LabelPickSheet(choices: c, item: _t.name, now: _t.labelId));
     if (l == null || !mounted) return;
     if (l.name.isEmpty) {
       if ((_t.labelId ?? '').isEmpty) return;
@@ -405,7 +432,7 @@ class _ThingPageState extends State<ThingPage> {
   Future<void> _supplier() async {
     List<Map<String, dynamic>> list;
     try {
-      final r = (await widget.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
+      final r = (await _page.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
       list = (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
     } on Object catch (e) {
       if (mounted) showTkToast(context, _why(e), error: true);
@@ -417,6 +444,7 @@ class _ThingPageState extends State<ThingPage> {
       title: 'From whom',
       value: _t.supplierId ?? '',
       searchHint: list.length > 8 ? 'Search your suppliers' : null,
+      open: true,
       choices: [
         ('', 'Not said', 'Bought outside your suppliers'),
         for (final s in list) ('${s['id']}', '${s['name']}', ''),
@@ -436,21 +464,13 @@ class _ThingPageState extends State<ThingPage> {
       title: thingStatus(s),
       sub: sub,
       icon: switch (s) {
-        'sold' => 'b-money',
+        'sold' => 'b-cash',
         'broken' => 'b-tools',
         'given' => 'b-share',
         'gone' => 'b-x-ring',
         _ => 'b-check-ring',
       },
-      square: switch (s) {
-        'sold' => TkLook.of(context).blue,
-        'broken' => TkLook.of(context).orange,
-        'given' => TkLook.of(context).violet,
-        'gone' => TkLook.of(context).red,
-        _ => TkLook.of(context).teal,
-      },
-      chevron: false,
-      trailing: TkTick(_t.status == s),
+      trailing: TkRoundTick(_t.status == s),
       onTap: edit && !_busy ? () => _status(s) : null,
     ),
   );
@@ -460,15 +480,20 @@ class _ThingPageState extends State<ThingPage> {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final x = _t;
-    final edit = widget.auth.can('table.edit');
+    final edit = _page.auth.can('table.edit');
     final order = x.purchaseOrderId ?? '';
     final colour = switch (x.status) {
-      'have' => look.violetInk,
-      'sold' => look.limeInk,
+      'have' || 'sold' => look.accent,
       'broken' => look.redInk,
       'gone' => look.orangeInk,
       _ => t.muted,
     };
+    final quiet = tkText(size: 15, lineHeight: 1.4, color: t.muted);
+    /// What a row's tap does, in words at its end.
+    Widget? change(String now, String what, VoidCallback go) =>
+        !edit ? null : TkInWords(label: now.isEmpty ? 'Add' : 'Change', size: 15, semantics: '$what: ${now.isEmpty ? 'none. Add' : '$now. Change'}', onTap: _busy ? null : go);
+    void serial() => _text('Serial number', x.serial ?? '', 100, (v) => PatchThingRequest(serial: v));
+    void note() => _text('Note', x.note ?? '', 500, (v) => PatchThingRequest(note: v));
     return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (did, _) {
@@ -480,32 +505,45 @@ class _ThingPageState extends State<ThingPage> {
         backLabel: 'Back to Things we have',
         onRefresh: _load,
         children: [
-          TkTopCard(
-            semanticsLabel: '${x.name}: ${thingStatus(x.status)}${x.costKobo == null ? '' : ', cost ${naira(x.costKobo!)}'}',
+          Semantics(
+            container: true,
+            label: '${x.name}: ${thingStatus(x.status)}${x.costKobo == null ? '' : ', cost ${naira(x.costKobo!)}'}, came ${thingDay(x)}${(x.supplier ?? '').isEmpty ? '' : ' from ${x.supplier}'}',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('What it cost', color: colour, icon: 'b-hash', trailing: thingStatus(x.status)),
                 const SizedBox(height: 6),
+                _thingArt(x.name, 92),
+                const SizedBox(height: 16),
+                Text('What it cost', style: quiet),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(x.costKobo == null ? 'Not known' : naira(x.costKobo!), maxLines: 1, style: tkFigure(context, size: 30)),
+                  child: Text(x.costKobo == null ? 'Not known' : naira(x.costKobo!), maxLines: 1, style: tkOpenFigure(size: 38, color: t.text)),
                 ),
-                Text(
-                  [
-                    'Came ${thingDay(x)}',
-                    if ((x.supplier ?? '').isNotEmpty) 'from ${x.supplier}',
-                  ].join(' · '),
-                  style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
+                const SizedBox(height: 4),
+                Text(['Came ${thingDay(x)}', if ((x.supplier ?? '').isNotEmpty) 'from ${x.supplier}'].join(' · '), textAlign: TextAlign.center, style: quiet),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: colour.withValues(alpha: 0.14)),
+                      child: TkIcon(x.status == 'have' || x.status == 'sold' ? 'b-check' : 'b-x', size: 14, stroke: 2.6, color: colour),
+                    ),
+                    const SizedBox(width: 9),
+                    Text(thingStatus(x.status), style: tkText(size: 15.5, weight: 650, color: colour)),
+                  ],
                 ),
-                if (x.status != 'have') ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '${thingStatus(x.status)} ${dateLabel(lagosDay(x.statusAt.toUtc().toIso8601String()))}${(x.saleEntryId ?? '').isNotEmpty ? ' · its sale is in money in' : ' · out of the totals'}',
-                    style: tkText(size: 13, weight: 600, lineHeight: 1.4, color: colour),
+                if (x.status != 'have')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '${thingStatus(x.status)} ${dateLabel(lagosDay(x.statusAt.toUtc().toIso8601String()))}${(x.saleEntryId ?? '').isNotEmpty ? ' · its sale is in money in' : ' · out of the totals'}',
+                      textAlign: TextAlign.center,
+                      style: quiet,
+                    ),
                   ),
-                ],
               ],
             ),
           ),
@@ -518,6 +556,7 @@ class _ThingPageState extends State<ThingPage> {
             ),
           TkSection(
             title: 'Status',
+            inset: 56,
             children: [
               _choice('have', 'Still with the business', edit),
               _choice('sold', 'With or without its price as money in', edit),
@@ -529,7 +568,6 @@ class _ThingPageState extends State<ThingPage> {
                   title: 'Add what it sold for',
                   sub: 'Sold without a price; with one, it is money in',
                   icon: 'b-cash',
-                  square: look.lime,
                   onTap: _busy ? null : _addPrice,
                 ),
             ],
@@ -541,30 +579,27 @@ class _ThingPageState extends State<ThingPage> {
               TkListRow(
                 title: 'Label',
                 sub: (x.label ?? '').isEmpty ? 'Not labelled' : x.label!,
-                icon: 'b-hash',
-                square: look.teal,
-                onTap: edit && !_busy ? _label : null,
+                icon: 'b-tag',
+                trailing: change(x.label ?? '', 'Label', _label),
               ),
               TkListRow(
                 title: 'Serial number',
                 sub: (x.serial ?? '').isEmpty ? 'None' : x.serial!,
-                icon: 'b-qr',
-                square: look.blue,
-                onTap: edit && !_busy ? () => _text('Serial number', x.serial ?? '', 100, (v) => PatchThingRequest(serial: v)) : null,
+                icon: 'b-hash',
+                trailing: change(x.serial ?? '', 'Serial number', serial),
               ),
               TkListRow(
                 title: 'Warranty ends',
                 sub: (x.warrantyUntil ?? '').isEmpty ? 'None' : dateLabel(x.warrantyUntil),
                 icon: 'b-shield',
-                square: look.lime,
-                onTap: edit && !_busy ? _warranty : null,
+                trailing: change((x.warrantyUntil ?? '').isEmpty ? '' : dateLabel(x.warrantyUntil), 'Warranty ends', _warranty),
               ),
               TkListRow(
                 title: 'Note',
                 sub: (x.note ?? '').isEmpty ? 'None' : x.note!,
+                subLines: 12,
                 icon: 'b-note',
-                square: look.orange,
-                onTap: edit && !_busy ? () => _text('Note', x.note ?? '', 500, (v) => PatchThingRequest(note: v)) : null,
+                trailing: change(x.note ?? '', 'Note', note),
               ),
             ],
           ),
@@ -575,24 +610,21 @@ class _ThingPageState extends State<ThingPage> {
               TkListRow(
                 title: 'From',
                 sub: (x.supplier ?? '').isEmpty ? 'Not said' : x.supplier!,
-                icon: 'b-truck',
-                square: look.violet,
-                chevron: edit,
-                semanticsLabel: 'From: ${(x.supplier ?? '').isEmpty ? 'Not said' : x.supplier!}',
-                onTap: edit && !_busy ? _supplier : null,
+                icon: 'b-store',
+                trailing: change(x.supplier ?? '', 'From', _supplier),
               ),
               if (order.isNotEmpty)
                 TkListRow(
                   title: (x.orderReference ?? '').isEmpty ? 'The order it came on' : 'Order ${x.orderReference}',
                   sub: 'Open the order it came on',
                   icon: 'b-receipt',
-                  square: look.blue,
-                  onTap: () => openPurchase(context, widget.auth, order, backLabel: 'Back to ${x.name}'),
+                  trailing: TkIcon('chevron', size: 20, color: t.muted),
+                  onTap: () => openPurchase(context, _page.auth, order, backLabel: 'Back to ${x.name}'),
                 )
               else
                 // created_by is who added it as an id (a person's or a key's), not a
                 // name, so only the day is shown.
-                TkListRow(title: 'Added by hand', sub: dateLabel(lagosDay(x.createdAt.toUtc().toIso8601String())), icon: 'b-hand', square: look.teal, chevron: false),
+                TkListRow(title: 'Added by hand', sub: dateLabel(lagosDay(x.createdAt.toUtc().toIso8601String())), icon: 'b-hand'),
             ],
           ),
         ],
@@ -636,9 +668,11 @@ class _TextSheetState extends State<_TextSheet> {
     return TkFormSheet(
       title: widget.title,
       crumb: widget.crumb,
+      fit: true,
       action: 'Save',
       onAction: v == widget.now.trim() || v.length > widget.max ? null : () => Navigator.of(context).pop(v),
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
         TkFormGroup(
@@ -646,7 +680,7 @@ class _TextSheetState extends State<_TextSheet> {
             TkKitField(
               label: widget.title,
               hint: 'Leave it empty to clear it.',
-              child: TkTextBox(controller: _c, max: widget.max, lines: widget.max > 100 ? 3 : 1, size: 15, height: 46),
+              child: TkTextBox(controller: _c, max: widget.max, lines: widget.max > 100 ? 3 : 1),
             ),
           ],
         ),
@@ -693,16 +727,13 @@ class _SoldSheetState extends State<SoldSheet> {
       title: words,
       sub: sub,
       icon: v == 'cash' ? 'b-cash' : 'b-bank',
-      square: v == 'cash' ? TkLook.of(context).teal : TkLook.of(context).blue,
-      chevron: false,
-      trailing: TkTick(_how == v),
+      trailing: TkRoundTick(_how == v),
       onTap: () => setState(() => _how = v),
     ),
   );
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final money = widget.auth.can('invoice.manage');
     final typed = _price.text.trim();
@@ -712,23 +743,33 @@ class _SoldSheetState extends State<SoldSheet> {
     return TkFormSheet(
       title: only ? 'What it sold for' : 'Sold',
       crumb: widget.thing.name,
+      fit: true,
       action: kobo == null || !money ? (only ? 'Add the price' : 'Mark it sold') : 'Sold for ${naira(kobo)}',
       onAction: bad || (only && kobo == null) ? null : () => Navigator.of(context).pop((kobo: money ? kobo : null, how: _how)),
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
         if (money) ...[
           TkFormGroup(
             children: [
-              TkMoneyField(label: only ? 'Sold for' : 'Sold for (optional)', controller: _price, error: bad ? 'An amount, like 85,000.' : null),
+              TkKitField(
+                label: 'Sold for',
+                hint: bad
+                    ? null
+                    : only
+                    ? 'It is money in, as Sale of things we had: not spending on its label.'
+                    : 'Optional. With a price, it is money in, as Sale of things we had: not spending on its label. Without one, it only leaves the totals.',
+                error: bad ? 'An amount, like 85,000.' : null,
+                child: TkTextBox(controller: _price, money: true, prefix: '₦', figure: 31, hint: '0'),
+              ),
+              if (kobo != null)
+                TkKitField(
+                  field: false,
+                  label: 'Paid',
+                  child: TkPanel(inset: 56, children: [_paid('cash', 'In cash', 'Into the cash you hold'), _paid('transfer', 'By transfer', 'Into your bank')]),
+                ),
             ],
-          ),
-          if (kobo != null) TkFormGroup(title: 'Paid', children: [_paid('cash', 'In cash', 'Into the cash you hold'), _paid('transfer', 'By transfer', 'Into your bank')]),
-          Text(
-            only
-                ? 'It is money in, as Sale of things we had: not spending on its label.'
-                : 'With a price, it is money in, as Sale of things we had: not spending on its label. Without one, it only leaves the totals.',
-            style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
           ),
         ] else
           TkCallout(
@@ -827,7 +868,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
   Future<void> _pickLabel() async {
     if (!_choices.ready) await _choices.load();
     if (!mounted) return;
-    final l = await showTkSheet<({String? id, String name})>(
+    final l = await showTkOpenSheet<({String? id, String name})>(
       context,
       (_) => LabelPickSheet(choices: _choices, item: _name.text.trim().isEmpty ? 'Something we have' : _name.text.trim(), now: _labelNow?.id),
     );
@@ -841,6 +882,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
       title: 'From whom',
       value: _supplier?.id ?? '',
       searchHint: list.length > 8 ? 'Search your suppliers' : null,
+      open: true,
       choices: [
         ('', 'Not said', 'Bought outside your suppliers'),
         for (final s in list) ('${s['id']}', '${s['name']}', ''),
@@ -886,7 +928,6 @@ class _AddThingSheetState extends State<AddThingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final problem = _problem;
     return TkFormSheet(
       title: 'Add something we have',
@@ -894,6 +935,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
       action: _busy ? 'Adding…' : 'Add it',
       onAction: _busy || problem != null ? null : _save,
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
         TkFormGroup(
@@ -901,55 +943,61 @@ class _AddThingSheetState extends State<AddThingSheet> {
             TkKitField(
               label: 'Name',
               hint: 'A generator, a sewing machine, a laptop',
-              child: TkTextBox(controller: _name, max: 200, size: 15, height: 46, voice: false),
+              child: TkTextBox(controller: _name, max: 200, voice: false),
             ),
-            TkMoneyField(label: 'What it cost', controller: _cost),
-            TkKitField(
-              field: false,
-              label: 'When it came',
-              child: TkPickBox(
+            TkTwoFields(
+              TkMoneyField(label: 'What it cost', controller: _cost, hint: '0'),
+              TkKitField(
+                field: false,
                 label: 'When it came',
-                shown: _came == null ? 'Today' : dateLabel(_ymd(_came!)),
-                onTap: () async {
-                  final d = await _date(_came);
-                  if (d != null && mounted) setState(() => _came = d);
-                },
+                child: TkPickBox(
+                  label: 'When it came',
+                  shown: _came == null ? 'Today' : dateLabel(_ymd(_came!)),
+                  onTap: () async {
+                    final d = await _date(_came);
+                    if (d != null && mounted) setState(() => _came = d);
+                  },
+                ),
               ),
             ),
-            TkKitField(
-              field: false,
-              label: 'From whom',
-              child: TkPickBox(label: 'From whom', shown: _supplier?.name ?? 'Not said', onTap: _suppliers == null ? () {} : _pickSupplier),
-            ),
-            TkKitField(
-              field: false,
-              label: 'Label',
-              hint: !_picked && _labelNow != null ? 'Suggested from its name' : null,
-              child: TkPickBox(label: 'Label', shown: _labelNow?.name ?? 'Not labelled', onTap: _pickLabel),
+            TkTwoFields(
+              TkKitField(
+                field: false,
+                label: 'From whom',
+                child: TkPickBox(label: 'From whom', shown: _supplier?.name ?? 'Not said', empty: _supplier == null, onTap: _suppliers == null ? () {} : _pickSupplier),
+              ),
+              TkKitField(
+                field: false,
+                label: 'Label',
+                hint: !_picked && _labelNow != null ? 'Suggested from its name' : null,
+                child: TkPickBox(label: 'Label', shown: _labelNow?.name ?? 'Not labelled', empty: _labelNow == null, onTap: _pickLabel),
+              ),
             ),
           ],
         ),
         TkFormGroup(
           title: 'If you have them',
           children: [
-            TkKitField(label: 'Serial number', child: TkTextBox(controller: _serial, max: 100, size: 15, height: 46)),
-            TkKitField(
-              field: false,
-              label: 'Warranty ends',
-              child: TkPickBox(
+            TkTwoFields(
+              TkKitField(label: 'Serial number', child: TkTextBox(controller: _serial, max: 100, hint: 'None')),
+              TkKitField(
+                field: false,
                 label: 'Warranty ends',
-                shown: _warranty == null ? 'None' : dateLabel(_ymd(_warranty!)),
-                onTap: () async {
-                  final d = await _date(_warranty, past: false);
-                  if (d != null && mounted) setState(() => _warranty = d);
-                },
+                child: TkPickBox(
+                  label: 'Warranty ends',
+                  shown: _warranty == null ? 'None' : dateLabel(_ymd(_warranty!)),
+                  empty: _warranty == null,
+                  onTap: () async {
+                    final d = await _date(_warranty, past: false);
+                    if (d != null && mounted) setState(() => _warranty = d);
+                  },
+                ),
               ),
             ),
-            TkKitField(label: 'Note', child: TkTextBox(controller: _note, max: 500, lines: 3, size: 15, height: 46)),
+            TkKitField(label: 'Note', child: TkTextBox(controller: _note, max: 500, lines: 3, hint: 'Anything to remember')),
           ],
         ),
-        if (_error != null || (problem != null && _cost.text.trim().isNotEmpty))
-          TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error ?? problem!, color: look.red, subLines: 3),
+        if (_error != null || (problem != null && _cost.text.trim().isNotEmpty)) TkWrong(_error ?? problem!),
       ],
     );
   }

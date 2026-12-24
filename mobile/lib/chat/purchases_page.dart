@@ -16,7 +16,9 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/openers.dart';
 import '../kit/forms.dart' show errorWords;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
+import '../kit/open.dart' show TkInWords;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
 import '../kit/modal.dart';
 import 'groups.dart' show askSure;
@@ -866,25 +868,34 @@ class _PurchasesCardState extends State<PurchasesCard> {
     final waiting = opened.where(purchaseWaiting).toList();
     if (!widget.full) {
       if (_off) return const SizedBox.shrink();
-      return TkPanel(
+      Future<void> go() async {
+        await Navigator.of(context).push(
+          TkRoute<void>(
+            pageBuilder: (_, _, _) => SuppliesPage(auth: widget.auth, items: widget.items, backLabel: 'Back to Stock'),
+          ),
+        );
+        await _reload();
+      }
+
+      final kobo = opened.fold(0, (n, p) => n + _int(p['total_kobo']));
+      return TkSection(
+        title: 'Orders to suppliers',
         inset: 56,
+        trailing: TkInWords(label: 'Supplies', size: 15, semantics: 'Open Supplies', onTap: go),
         children: [
           TkListRow(
-            title: 'Orders to suppliers',
+            title: _list == null ? (_error ?? 'Loading…') : (opened.isEmpty ? 'None open' : '${opened.length} open'),
+            titleLines: 2,
             sub: _list == null
-                ? (_error ?? 'Loading…')
-                : [opened.length == 1 ? '1 open' : '${opened.length} open', if (waiting.isNotEmpty) waiting.length == 1 ? '1 needs you' : '${waiting.length} need you'].join(' · '),
+                ? ''
+                : [
+                    if (opened.isNotEmpty) '${naira(kobo)} on order',
+                    if (waiting.isEmpty) 'nothing needs you' else waiting.length == 1 ? '1 needs you' : '${waiting.length} need you',
+                  ].join(' · ').replaceFirstMapped(RegExp('^n'), (m) => 'N'),
             icon: 'b-truck',
-            square: look.blue,
             waiting: waiting.isNotEmpty,
-            onTap: () async {
-              await Navigator.of(context).push(
-                TkRoute<void>(
-                  pageBuilder: (_, _, _) => SuppliesPage(auth: widget.auth, items: widget.items, backLabel: 'Back to Stock'),
-                ),
-              );
-              await _reload();
-            },
+            trailing: TkIcon('chevron', size: 20, color: t.muted),
+            onTap: go,
           ),
         ],
       );

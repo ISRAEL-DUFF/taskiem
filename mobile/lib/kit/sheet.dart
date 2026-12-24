@@ -289,7 +289,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                                 ],
                                 if (lead != null) ...[
                                   // Smaller with a line over the title (as drawn).
-                                  SizedBox(width: crumb != null ? 40 : 48, height: crumb != null ? 40 : 48, child: ExcludeSemantics(child: Center(child: lead))),
+                                  SizedBox(width: crumb != null ? 40 : (TkOpen.on(context) ? 56 : 48), height: crumb != null ? 40 : (TkOpen.on(context) ? 56 : 48), child: ExcludeSemantics(child: Center(child: lead))),
                                   const SizedBox(width: 12),
                                 ],
                                 Expanded(

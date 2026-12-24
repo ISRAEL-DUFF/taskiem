@@ -12,7 +12,7 @@ import 'package:taskiem/chat/code_scanner.dart';
 import 'package:taskiem/api/api.g.dart' show ListStockItemsResponse, Me;
 import 'package:taskiem/chat/stock_items.dart';
 import 'package:taskiem/chat/stock_page.dart';
-import 'package:taskiem/kit/modal.dart' show TkModal;
+import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -49,7 +49,7 @@ void main() {
     expect(plural('battery'), 'batteries');
     expect(stockQuantity(1, 'carton'), '1 carton');
     expect(stockLine({'stock': null}), 'No count');
-    expect(movementTitle({'item': 'Indomie', 'reason': 'received', 'change': 50}), 'Indomie: received +50');
+    expect(movementTitle({'item': 'Indomie', 'reason': 'received', 'change': 50}), 'Indomie +50');
     expect(movementTitle({'item': 'Rice', 'reason': 'count', 'set_to': 12}), 'Rice: counted 12');
   });
 
@@ -182,7 +182,7 @@ void main() {
     expect(find.text('Running low'), findsOneWidget);
     expect(find.text('Low: order 2'), findsOneWidget, reason: 'the Low row: Indomie and a shirt’s L');
     expect(find.text('4 cartons'), findsNWidgets(2), reason: 'low, and among the items');
-    expect(find.text('Rice: received +20'), findsOneWidget);
+    expect(find.text('Rice +20'), findsOneWidget);
   });
 
   testWidgets('Add something to count only for someone who may change tables', (t) async {
@@ -208,19 +208,65 @@ void main() {
     // An item's row opens what can be done to it.
     await t.tap(find.text('Indomie').first);
     await t.pumpAndSettle();
+    await sheetLooks(t, 'stock-item');
     await t.tap(find.bySemanticsLabel('Record stock'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Some were spoilt, lost or found'));
+    await t.tap(find.text('Spoilt, lost or found'));
     await t.pump();
-    final inModal = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
-    await t.enterText(inModal.at(0), '2');
-    await t.enterText(inModal.at(1), 'spoilt');
+    final inSheet = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
+    await t.enterText(inSheet.at(0), '2');
+    await t.enterText(inSheet.at(1), 'spoilt');
     await t.pump();
-    expect(find.text('The count goes from 4 → 2 cartons.'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Record'));
+    expect(find.text('The count goes from 4 → 2 cartons'), findsOneWidget);
+    await sheetLooks(t, 'stock-record');
+    await t.tap(find.bySemanticsLabel('Take 2 cartons off'));
     await settle(t);
     expect(sent.first, 'POST /v1/stock/movements {"item_id":"indomie","reason":"adjustment","note":"spoilt","change":-2}');
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a sale recorded: its items stepped, a price of its own, the amount as the items come to or typed', (t) async {
+    final sent = await open(t);
+    sent.clear();
+    await t.tap(find.bySemanticsLabel('Record a sale'));
+    await t.pumpAndSettle();
+    Future<void> add(String item, String row) async {
+      await t.tap(find.text(row));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text(item)).last);
+      await t.pumpAndSettle();
+    }
+
+    await add('Indomie', 'Choose an item');
+    // The same one again is one more of it.
+    await add('Indomie', 'Add another item');
+    expect(find.bySemanticsLabel('Record ₦19,000'), findsOneWidget);
+    await add('Rice', 'Add another item');
+    expect(find.textContaining('Rice has no price'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Give the price of one Rice'));
+    await t.pumpAndSettle();
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).last, '2300');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Use this price'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Transfer'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('matched when the transfer comes in'), findsOneWidget);
+    await sheetLooks(t, 'stock-sale');
+    await t.tap(find.bySemanticsLabel('Record ₦21,300'));
+    await settle(t);
+    expect(
+      sent.first,
+      'POST /v1/stock/sales {"lines":[{"item_id":"indomie","quantity":2},{"item_id":"rice","quantity":1,"price_kobo":230000}],"paid_how":"transfer","note":""}',
+    );
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('no stock kept yet: what it does, and Keep my stock', (t) async {
+    await open(t, also: (req) async => req.url.path == '/v1/stock' ? http.Response('{"keeps_stock":false,"items":[]}', 200, headers: {'content-type': 'application/json'}) : null);
+    expect(find.text('Keep your stock here'), findsOneWidget);
+    expect(find.bySemanticsLabel('Keep my stock'), findsOneWidget);
+    await sheetLooks(t, 'stock-start');
   });
 
   testWidgets('a terminal sale said: its item, its amount and entry', (t) async {
@@ -228,10 +274,11 @@ void main() {
     sent.clear();
     await t.tap(find.bySemanticsLabel('Say what was sold for ₦9,500'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel(RegExp('^What was sold: ')));
+    await t.tap(find.text('Choose an item'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Indomie (4 cartons)'));
+    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Indomie')));
     await t.pumpAndSettle();
+    await sheetLooks(t, 'stock-say');
     await t.tap(find.bySemanticsLabel('Record the sale'));
     await settle(t);
     expect(
@@ -248,8 +295,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Change'));
     await t.pumpAndSettle();
+    await sheetLooks(t, 'stock-change');
     // Name, unit, cost, price, reorder at, order up to, supplier.
-    await t.enterText(find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText)).at(4), '5');
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).at(4), '5');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
@@ -272,10 +320,11 @@ void main() {
     sent.clear();
     await t.tap(find.bySemanticsLabel('Count the shelf'));
     await t.pumpAndSettle();
-    final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     await t.enterText(boxes.at(0), '1');
     await t.pump();
     expect(find.text('4 → 1 carton (3 fewer)'), findsOneWidget);
+    await sheetLooks(t, 'stock-shelf');
     await t.enterText(boxes.at(2), 'rats');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Record the count'));
@@ -283,9 +332,13 @@ void main() {
     expect(sent.first, 'POST /v1/stock/counts {"lines":[{"item_id":"indomie","count":1}],"reason":"rats"}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A count missing more')), matching: find.byType(EditableText)), '10000');
+    expect(find.text('A leak is more than ₦5,000 missing'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change how much missing is a leak'));
+    await t.pumpAndSettle();
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), '10000');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Save the limit'));
+    await sheetLooks(t, 'stock-limit');
+    await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     expect(sent.where((x) => !x.startsWith('GET')), ['PUT /v1/stock/settings {"count_limit_kobo":1000000}']);
     await t.pump(const Duration(seconds: 5));
@@ -331,7 +384,7 @@ void main() {
     await looks(t, 'scan-count');
     await t.tap(find.text('Done · 4 scanned'));
     await t.pumpAndSettle();
-    final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '3');
     expect(find.text('Not one of your items yet: 5000112637922'), findsOneWidget);
     await t.tap(find.text('Which item?'));
@@ -396,7 +449,7 @@ void main() {
     expect(sent.first, 'PATCH /v1/stock/items/si-rice {"code":"5000112637922"}');
     expect(find.text(words), findsOneWidget);
     expect(find.text('Not one of your items yet: 5000112637922'), findsOneWidget, reason: 'its scans wait to be said');
-    final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '');
     await t.pump(const Duration(seconds: 5));
   });
@@ -414,23 +467,25 @@ void main() {
     );
     expect(find.text('The month could not be added up.'), findsOneWidget);
     expect(find.text('CT-1 · 2 items, every item'), findsOneWidget, reason: 'the counts read on their own');
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A count missing more')), matching: find.byType(EditableText)), '99999999');
+    await t.tap(find.bySemanticsLabel('Change how much missing is a leak'));
+    await t.pumpAndSettle();
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), '99999999');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Save the limit'));
+    await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
-    final why = find.text('A limit is at most ₦10,000,000.');
-    expect(why, findsOneWidget);
-    expect(t.getTopLeft(why).dy, greaterThan(t.getTopLeft(find.bySemanticsLabel('Save the limit')).dy), reason: 'under its button');
+    expect(find.text('A limit is at most ₦10,000,000.'), findsOneWidget, reason: 'in the sheet, which stays');
+    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.pumpAndSettle();
     sent.clear();
     await t.tap(find.bySemanticsLabel('Count the shelf'));
     await t.pumpAndSettle();
-    await t.enterText(find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText)).at(1), '18');
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).at(1), '18');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Record the count'));
     await settle(t);
     expect(sent.single, 'POST /v1/stock/counts {"lines":[{"item_id":"rice","count":18}],"reason":""}');
     expect(find.text('Rice is not counted by the shelf.'), findsOneWidget);
-    expect(find.byType(TkModal), findsOneWidget, reason: 'kept open, to try again');
+    expect(find.byType(TkSheet), findsOneWidget, reason: 'kept open, to try again');
   });
 
   testWidgets('what you count: each stock item sold as its products, or Not sold; All, Sold, Not sold', (t) async {
@@ -447,8 +502,8 @@ void main() {
     expect(inItems('Ankara shirt'), findsOneWidget);
     expect(inItems('Sold in 2 sizes and colours · 1 low'), findsOneWidget);
     expect(inItems('4 pieces'), findsOneWidget, reason: 'its sizes together');
-    expect(inItems('M'), findsOneWidget);
-    expect(inItems('L'), findsOneWidget);
+    expect(inItems('Size M'), findsOneWidget);
+    expect(inItems('Size L'), findsOneWidget);
     expect(find.text('₦83,000'), findsOneWidget, reason: 'the stock at cost, as the server adds it up');
 
     await t.tap(find.bySemanticsLabel('Not sold'));
@@ -472,9 +527,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Change'));
     await t.pumpAndSettle();
-    expect(find.text('Selling price (₦)'), findsNothing, reason: 'a material has no price');
+    expect(find.text('Selling price'), findsNothing, reason: 'a material has no price');
     // Name, unit, cost, low at, order up to, supplier.
-    await t.enterText(find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText)).at(3), '60');
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).at(3), '60');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
@@ -544,10 +599,22 @@ void main() {
     await expectPressable(t);
     await t.tap(find.bySemanticsLabel('Add something to count'));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.text('No, I don’t'));
+    await t.pumpAndSettle();
     await t.tap(find.text('No, I don’t'));
     await t.pumpAndSettle();
     await expectPressable(t);
   });
+}
+
+/// A sheet's picture, on a phone rather than the long page under it.
+Future<void> sheetLooks(WidgetTester t, String name) async {
+  final was = t.view.physicalSize;
+  t.view.physicalSize = const Size(390, 844);
+  await t.pumpAndSettle();
+  await looks(t, name);
+  t.view.physicalSize = was;
+  await t.pumpAndSettle();
 }
 
 Future<void> settle(WidgetTester t) async {
