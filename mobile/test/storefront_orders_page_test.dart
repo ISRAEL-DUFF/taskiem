@@ -176,7 +176,7 @@ void main() {
   testWidgets('the list: each order in words; filtered by status; one opened', (t) async {
     final r = await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now));
     expect(find.text('Ngozi'), findsOneWidget);
-    expect(find.text('•••4567 · OR-5K2Q · 2 × Jollof rice, 1 × Chapman · Pays when ordering · paid · 5 min ago'), findsOneWidget);
+    expect(find.text('2 × Jollof rice, 1 × Chapman · Pays when ordering · paid · 5 min ago'), findsOneWidget);
     expect(find.text('₦6,500'), findsOneWidget, reason: 'the amount at the row’s end');
     expect(r.sent.last, 'GET /v1/storefront/orders status=open');
     expect(find.bySemanticsLabel('Open'), findsWidgets);
@@ -218,7 +218,7 @@ void main() {
     await settle(t);
     expect(r.sent.single, 'POST /v1/money/order-payments/P1/undo {}');
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.bySemanticsLabel('Show customer’s details'));
+    await t.tap(find.bySemanticsLabel(RegExp('^Show customer’s details')));
     await settle(t);
     expect(find.text('Ngozi Eze'), findsOneWidget);
     expect(find.bySemanticsLabel('Call 08031234567'), findsOneWidget);
@@ -463,8 +463,8 @@ void main() {
   testWidgets('deliveries: the day’s; under way; how orders are offered saved; turned on, replacing their workflow after yes', (t) async {
     final r = await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), replaces: true);
     await looks(t, 'deliveries');
-    expect(find.text('OR-5K2Q'), findsOneWidget);
-    expect(find.textContaining('Bayo · Yaba · fee ₦1,500 · not arrived in time'), findsOneWidget);
+    expect(find.text('Bayo · to Yaba'), findsOneWidget, reason: 'who and where as the title');
+    expect(find.textContaining('OR-5K2Q · ₦1,500 · not arrived in time'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('How orders are offered'));
     await settle(t);
     final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
@@ -634,7 +634,7 @@ void main() {
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: _order(more: {'run_id': 'R1'}));
     expect(find.text('Workflow'), findsOneWidget);
     expect(find.text('Started'), findsOneWidget);
-    expect(find.text(decideWhere), findsOneWidget);
+    expect(find.text(decideWhere), findsNothing, reason: 'under the head\'s About, not at the page\'s foot');
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
     expect(find.text('Not started yet'), findsOneWidget);
   });
@@ -696,9 +696,10 @@ void main() {
         return null;
       },
     );
-    await t.enterText(find.byType(EditableText), '2026-11-10');
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Show that day'));
+    final was = pickDeliveryDay;
+    pickDeliveryDay = (_, _) async => '2026-11-10';
+    addTearDown(() => pickDeliveryDay = was);
+    await t.tap(find.text('Another day'));
     await settle(t);
     expect(asked.last, 'day=2026-11-10');
     await t.tap(find.bySemanticsLabel('Under way now'));

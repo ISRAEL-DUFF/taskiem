@@ -103,8 +103,8 @@ void main() {
     // Nothing is asked of the phone before the tap; each says why.
     expect(places.asked, 0);
     expect(photos, 0);
-    expect(find.text('Why: so the visit is recorded where it was'), findsOneWidget);
-    expect(find.text('Why: a photo of the work'), findsOneWidget);
+    expect(find.text('So the visit is recorded where it was'), findsOneWidget);
+    expect(find.text('A photo of the work'), findsOneWidget);
     expect(find.text('Use my location'), findsOneWidget);
     await looks(t, 'made-tool-devices');
 

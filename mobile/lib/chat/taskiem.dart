@@ -26,6 +26,7 @@ import '../kit/kit.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart' show Polling;
 import '../theme/theme.dart';
+import '../theme/look.dart' show TkLook;
 import 'alerts.dart';
 import 'attachments.dart';
 import 'cards.dart';
@@ -2028,7 +2029,7 @@ class ChartCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(chart.title.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+              Text(chart.title, style: tkText(size: 13, weight: 600, color: t.muted)),
               const SizedBox(height: 4),
               Text(naira(chart.totalKobo), style: tkText(size: 28, weight: 800, letterSpacing: -0.56, color: t.text)),
               if (change != null) ...[const SizedBox(height: 4), Text(change, style: tkText(size: 14, weight: 700, color: down ? t.danger : t.ok))],
@@ -2054,8 +2055,9 @@ class ChartCard extends StatelessWidget {
                                 height: ((heights[i] * 100).round() / 100 * 120).clamp(0.0, 102.0),
                                 decoration: BoxDecoration(
                                   color: i == chart.highlight || chart.highlight < 0
-                                      ? (dark ? t.text : t.brand)
-                                      : cssMix(dark ? t.text : t.brand, const Color(0x00000000), 0.25),
+                                      // The accent: lime in the dark, not white.
+                                      ? (dark ? TkLook.of(context).lime : t.brand)
+                                      : cssMix(dark ? TkLook.of(context).lime : t.brand, const Color(0x00000000), 0.25),
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(3)),
                                 ),
                               ),

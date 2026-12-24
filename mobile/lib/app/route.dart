@@ -129,6 +129,8 @@ AppRoute routeOf(String path) {
   if (p == '/chat') {
     final with_ = uri.queryParameters['with'];
     if (with_ == null || with_.isEmpty) return (tab: tabChats, screen: RouteScreen.none, id: '');
+    // The Taskiem chat itself (a voice command continued there, VC0).
+    if (with_ == 'taskiem') return (tab: tabChats, screen: RouteScreen.taskiem, id: '');
     if (with_.startsWith('c-')) return (tab: tabChats, screen: RouteScreen.customer, id: with_.substring(2));
     return (tab: tabChats, screen: RouteScreen.conversation, id: with_);
   }

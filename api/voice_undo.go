@@ -35,8 +35,9 @@ var voiceUndoPerm = map[string]string{"sale": PermTableEdit, "stock": PermTableE
 	"debt_payment": PermInvoiceManage, "invoice": PermInvoiceManage, "school_payment": PermSchoolManage}
 
 // voiceUndoStates are the states a command's record is undone from: made
-// (recorded, sent), or an invoice made and held, or not sent.
-var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send"}
+// (recorded, sent), or an invoice made and held, or not sent, or a reading
+// that made a record and then failed or asked more (unsorted).
+var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send", "unsorted"}
 
 // voiceCanUndoTx reports whether the record a command made can still be
 // undone.
@@ -84,6 +85,35 @@ func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	case "school_payment":
 		// Only while it waits for its second person (chat_school_words.go).
 		return schoolPaymentUndoable(ctx, tx, tenant, id)
+	}
+	return false, nil
+}
+
+// voiceGoneTx reports whether the record a command made is already gone:
+// undone, voided or corrected where it is kept, or no longer there. A
+// reading again then has nothing to undo first.
+func (s *Server) voiceGoneTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, id uuid.UUID) (bool, error) {
+	switch kind {
+	case "sale":
+		var undone bool
+		err := tx.QueryRow(ctx, `SELECT undone_at IS NOT NULL FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&undone)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return true, nil
+		}
+		return undone, err
+	case "money", "debt_payment":
+		var gone bool
+		err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2)
+			OR EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = $2)`, tenant, id).Scan(&gone)
+		return gone, err
+	case "debt", "invoice":
+		x, err := s.Invoices.Get(ctx, tx, tenant, id.String())
+		if errors.Is(err, invoicing.ErrNotFound) {
+			return true, nil
+		}
+		return err == nil && x.Status == "void", err
+	case "stock":
+		return stock.MovementUndoneTx(ctx, tx, tenant, id)
 	}
 	return false, nil
 }

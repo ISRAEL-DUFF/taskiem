@@ -110,6 +110,10 @@ void main() {
     expect(signedNaira(-120000), '−₦1,200');
     expect(signedNaira(0), '₦0');
     expect(txSub(e1, _now), 'Today 09:00 · Paystack (main) · P-1 · invoice INV-0104');
+    // The row's one line; found by its reference, the reference shows.
+    expect(txLine(e1, _now), 'Today 09:00 · Paystack');
+    expect(txLine(e1, _now, q: 'p-1'), 'Today 09:00 · P-1 · Paystack');
+    expect(txLine(e1, _now, q: '0104'), 'Today 09:00 · invoice INV-0104 · Paystack');
     expect(txSub(e2, _now), 'Today 08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
     expect(txSub(e3, _now), 'Yesterday 16:00 · Expense · Cash · x');
     // Taskiem's own references never show; a payments account's do.
@@ -330,7 +334,7 @@ void main() {
     expect(find.text('₦375'), findsOneWidget);
     expect(find.text('Invoice INV-0104'), findsOneWidget);
     expect(find.text('What happened'), findsOneWidget);
-    expect(find.textContaining('Told by the payments account'), findsOneWidget);
+    expect(find.textContaining('Told by the payments account'), findsOneWidget, reason: 'how Taskiem heard of it, a step in What happened');
     await looks(t, 'transaction');
     await snap(t, 'transaction');
     await t.tap(find.text('Copy reference'));

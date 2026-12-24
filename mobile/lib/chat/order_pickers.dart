@@ -548,7 +548,7 @@ String riderRowLine(Map<String, dynamic> r) {
 ({String fee, String rating}) riderEnd(Map<String, dynamic> r) {
   final fee = _int(r['fee_kobo']);
   final rating = r['rating'];
-  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? '★ ${rating.toStringAsFixed(1)}' : '');
+  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? 'Rated ${rating.toStringAsFixed(1)}' : '');
 }
 
 /// Give an order to a rider (as drawn): the order on top, the riders with
@@ -625,7 +625,7 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
           amountKobo: end == null || end.fee.isEmpty ? null : _int(fees[id]),
           amountSub: end == null || end.rating.isEmpty ? null : end.rating,
           trailing: TkRoundTick(_on == id),
-          semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', rated ${end.rating.substring(2)} of 5'}${_on == id ? ', chosen' : ''}',
+          semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', ${end.rating.toLowerCase()} of 5'}${_on == id ? ', chosen' : ''}',
           onTap: () => setState(() => _on = id),
         ),
       ),

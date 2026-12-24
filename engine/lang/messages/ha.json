@@ -2124,12 +2124,48 @@
       "text": "Na kai",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Ban iya kai ba",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Ba a same shi ba",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Ba ya adireshin",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Babu kuɗi",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ya ƙi karɓa",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Yana son wata rana",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Adireshi ba daidai",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Sabuwar lamba",
       "reviewed": false
     },
     "rider.btn.picked_up": {
       "text": "Na ɗauka",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "Ya iso",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Ba duka ba ne",
       "reviewed": false
     },
     "rider.busy": {
@@ -2158,6 +2194,18 @@
     },
     "rider.done": {
       "text": "Na gode: an kai {reference}.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: me ya sa ba ka iya kai shi ba?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Ko ɗaya daga cikin waɗannan, na {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "An sa {reference} a matsayin ba a kai ba. Mayar da shi ga {business}; za su gaya maka idan zai sake fita.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2232,6 +2280,11 @@
       "text": "Katin safiya naka, kowane layi yana buɗe kayan aikinsa: {link}",
       "reviewed": false
     },
+    "rider.which_cant": {
+      "text": "Wanne ba za ka iya yi ba? Matsa shi, ko ka amsa da odarsa, kamar: can't {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "Ba ka da kayan da ya dace da wannan yanzu.",
       "reviewed": false
@@ -2282,6 +2335,54 @@
     },
     "rider.released": {
       "text": "{business} ya karɓe {reference}: ba sai ka kai ba.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Kwanakinka {days} na ƙarshe:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "An kai {delivered}. Kuɗin da ka karɓa: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "Ka riƙe a matsayin kuɗin aikinka: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "Ka mayar: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Sauran da za ka mayar: {owed}, na oda {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "Ba ka bin komai. Mun gode.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Kayan da ke hannunka: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ya aiko maka {quantity} × {item} don ka riƙe ka kuma kai daga ciki. Danna Ya iso idan duka ya zo hannunka.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "An aika ta {carrier}, lambar waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Mun gode. {quantity} × {item} suna hannunka yanzu.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Mun gode. {business} za su duba guda nawa suka iso.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "An riga an amsa game da wannan kaya.",
       "reviewed": false
     },
     "rider.unpaid": {
@@ -2359,6 +2460,11 @@
     "rider.voice.not_home": {
       "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business}",
       "reviewed": false
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} ba ya buɗe a gare ka kuma: ba a canza komai ba",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a rider's word on a delivery's page that is no longer theirs to move; {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
@@ -3622,6 +3728,21 @@
       "text": "Wannan maɓallin ba shi da inganci.",
       "reviewed": false
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* ya yi aiki na ƙarshe a {time}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* bai taɓa yin aiki ba tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "Babu aikin kai-tsaye mai suna {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no automation by that name"
+    },
     "wa.cancelled": {
       "text": "An soke.",
       "reviewed": false
@@ -4172,6 +4293,46 @@
     "wa.invoice.denied": {
       "text": "Ba za ku iya yin takardar kuɗi a {org} ba.",
       "reviewed": false
+    },
+    "wa.invoice.void_confirm": {
+      "text": "A soke {number} zuwa ga {name} na {amount}? Za a ajiye shi, a yi masa alamar an soke, ba za a ƙara neman komai a wurinsu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "An soke {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "An bar {number} yadda yake.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "An riga an soke {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "Ba za a iya soke {number} a nan ba: an biya wani abu a kansa. Canza shi a shafinsa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} ba shi da wani buɗaɗɗen takardar kuɗi da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} yana da buɗaɗɗun takardun kuɗi fiye da ɗaya: {list}. Faɗi wanne, kamar: void {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "Babu takardar kuɗi {number}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Faɗi wane ne, nawa ne kuma domin me, kamar haka: *invoice Ada 25,000 for 5 bags of rice*",
@@ -5287,6 +5448,21 @@
       "text": "*{name}* ba shi da adadi tukuna. Aika *stock {name} 12* don saita shi.",
       "reviewed": false
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} kowane {unit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} a cikin kaya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Kana so a riƙa ƙirga kayanka ma? Aika *{example}* don farawa, kuma kowace siyarwa za ta cire shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": false,
@@ -5883,7 +6059,7 @@
       "reviewed": false
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} da ƙarfe {time} UTC",
+      "text": "• {workflow} ({env}) {what} da ƙarfe {time}",
       "reviewed": false
     },
     "wa.status.none": {
@@ -6210,6 +6386,11 @@
       "text": "{name} sabo ne. Aika lambar wayar {name} don rasit da tunatarwa su isa gare su, ko *skip*.",
       "reviewed": false
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} yana da buɗaɗɗun takardun kuɗi fiye da ɗaya, don haka ban san wanda aka biya ba. Faɗi adadin, kamar: {name} paid 5,000 transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Wane {name}?\n{list}\n\nAika lamba.",
       "reviewed": false
@@ -6420,6 +6601,10 @@
     },
     "wa.debt.phone_set": {
       "text": "Lambar {name} ita ce {phone} yanzu: rasit da tunatarwa za su iya isa gare su.",
+      "reviewed": false
+    },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: sayi airtime, data da bills daga kuɗinku",
       "reviewed": false
     },
     "wa.help.debts": {
@@ -8959,6 +9144,16 @@
       "text": "Lambar asusu lambobi 10 ce, kamar 0123456789.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question's answer that is not an account number"
+    },
+    "wa.pay.who": {
+      "text": "Wanene {name}? Aika lambar asusunsa da banki, kamar 0123456789 GTBank, ko ka matsa ɗaya daga cikin asusunka da aka adana.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Ba a shirya ba: ba a biya komai ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
       "text": "A wane banki asusun yake? Sake aika da bankin, kamar: send 45k to 0123456789 gtbank for stock bought.",
@@ -11832,6 +12027,176 @@
     "wa.debt.from_saved": {
       "text": "an adana",
       "reviewed": false
+    },
+    "brief.yesterday": {
+      "text": "*Oda na jiya:* {figures}",
+      "reviewed": false
+    },
+    "brief.last_week": {
+      "text": "*Oda na makon da ya wuce:* {figures}",
+      "reviewed": false
+    },
+    "brief.orders": {
+      "text": "oda {n} sun shigo",
+      "reviewed": false
+    },
+    "brief.orders_one": {
+      "text": "oda 1 ya shigo",
+      "reviewed": false
+    },
+    "brief.confirmed": {
+      "text": "an tabbatar da {n}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate": {
+      "text": "an tabbatar da {n} ({rate}%)",
+      "reviewed": false
+    },
+    "brief.delivered": {
+      "text": "an kai {n}",
+      "reviewed": false
+    },
+    "brief.sales": {
+      "text": "cinikin {amount}",
+      "reviewed": false
+    },
+    "brief.made": {
+      "text": "ribar {amount}",
+      "reviewed": false
+    },
+    "brief.was": {
+      "text": "a da {value}",
+      "reviewed": false
+    },
+    "brief.adverts": {
+      "text": "*Talla:* {figures}",
+      "reviewed": false
+    },
+    "brief.spent": {
+      "text": "an kashe {amount}",
+      "reviewed": false
+    },
+    "brief.per_delivered": {
+      "text": "{amount} ga kowace oda da aka kai",
+      "reviewed": false
+    },
+    "brief.source_lost": {
+      "text": "{source} ya yi asarar {amount}",
+      "reviewed": false
+    },
+    "brief.desk": {
+      "text": "*Teburin oda:* {figures}",
+      "reviewed": false
+    },
+    "brief.to_call": {
+      "text": "{n} suna jiran a kira",
+      "reviewed": false
+    },
+    "brief.slowest": {
+      "text": "kira na farko mafi jinkiri: {name} ({time})",
+      "reviewed": false
+    },
+    "brief.riders": {
+      "text": "*Masu kai kaya:* {figures}",
+      "reviewed": false
+    },
+    "brief.cash_out": {
+      "text": "kuɗi {amount} na hannunsu",
+      "reviewed": false
+    },
+    "brief.cash_late": {
+      "text": "{name} yana riƙe da {amount} tsawon {days}",
+      "reviewed": false
+    },
+    "brief.days": {
+      "text": "kwana {n}",
+      "reviewed": false
+    },
+    "brief.days_one": {
+      "text": "kwana 1",
+      "reviewed": false
+    },
+    "brief.people": {
+      "text": "*Masu sayarwa:* {figures}",
+      "reviewed": false
+    },
+    "brief.person_best": {
+      "text": "mafi kyau {name}, {rate}% na oda {n} an kai",
+      "reviewed": false
+    },
+    "brief.person_worst": {
+      "text": "mafi ƙasa {name}, {rate}% na {n} an kai",
+      "reviewed": false
+    },
+    "brief.sources": {
+      "text": "*Inda masu saye suka fito:* {figures}",
+      "reviewed": false
+    },
+    "brief.source_best": {
+      "text": "mafi kyau {name}, ribar {amount} ga kowane ₦1 na talla",
+      "reviewed": false
+    },
+    "brief.source_worst": {
+      "text": "mafi muni {name}, {amount} ga kowane ₦1",
+      "reviewed": false
+    },
+    "brief.mine": {
+      "text": "*Jiya, naka:* {figures}",
+      "reviewed": false
+    },
+    "brief.mine_week": {
+      "text": "*Makon da ya wuce, naka:* {figures}",
+      "reviewed": false
+    },
+    "brief.given": {
+      "text": "oda {n} da aka ba ka",
+      "reviewed": false
+    },
+    "brief.given_one": {
+      "text": "oda 1 da aka ba ka",
+      "reviewed": false
+    },
+    "brief.commission": {
+      "text": "kwamishan {amount}",
+      "reviewed": false
+    },
+    "brief.link": {
+      "text": "Teburinka: {link}",
+      "reviewed": false
+    },
+    "brief.confirmed_rate_change": {
+      "text": "an tabbatar da {n} ({rate}%, {change})",
+      "reviewed": false
+    },
+    "brief.stock": {
+      "text": "*Kaya:* {figures}",
+      "reviewed": false
+    },
+    "brief.runs_out": {
+      "text": "{name} zai ƙare cikin {days}",
+      "reviewed": false
+    },
+    "brief.runs_out_today": {
+      "text": "{name} zai ƙare yau",
+      "reviewed": false
+    },
+    "brief.run_out": {
+      "text": "{name} ya ƙare",
+      "reviewed": false
+    },
+    "brief.stock_more": {
+      "text": "da wasu {n}",
+      "reviewed": false
+    },
+    "voice.over_day": {
+      "text": "Ka gama saƙonnin murya na yau. Da fatan za ka rubuta saƙonka, ko ka sake magana gobe.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "Wannan kasuwanci ya gama mintunan murya na wannan wata. Da fatan za ka rubuta saƙonka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

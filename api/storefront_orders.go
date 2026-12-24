@@ -54,8 +54,9 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	warning := ""
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if req.Enabled && req.Payment == "at_order" {
-			// Payment when ordering: a verified business on a plan with it.
+		if req.Enabled && (req.Payment == "at_order" || req.Options.CommitmentKobo > 0 && req.Options.PayOnDelivery) {
+			// Payment when ordering, or a commitment fee, which is a part
+			// of it paid when ordering: a verified business on a plan with it.
 			v, err := verificationOf(r.Context(), tx, p.TenantID)
 			if err != nil {
 				return err
@@ -274,6 +275,12 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 	go every(ctx, time.Minute, func() {
 		if err := s.StaffTick(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("staff: the job", "err", err)
+		}
+	})
+	// The order desk: call-backs due, orders nobody opened, cards to send (desk_work.go).
+	go every(ctx, 20*time.Second, func() {
+		if err := s.DeskTick(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("desk: the sweep", "err", err)
 		}
 	})
 	// Reminders on saved things' dates, told in the morning (saved_reminders.go).

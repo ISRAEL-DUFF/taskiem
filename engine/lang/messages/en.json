@@ -2259,6 +2259,41 @@
       "reviewed": true,
       "context": "A rider's button: handed over (20 characters at most)"
     },
+    "rider.btn.failed": {
+      "text": "Could not deliver",
+      "reviewed": true,
+      "context": "A rider's button: the delivery could not be made (20 characters at most)"
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Not reachable",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer does not answer (20 characters at most)"
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Not at the address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: nobody at the address (20 characters at most)"
+    },
+    "rider.btn.fail.no_money": {
+      "text": "No money",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer could not pay (20 characters at most)"
+    },
+    "rider.btn.fail.refused": {
+      "text": "Refused the goods",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer would not take it (20 characters at most)"
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Wants another day",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer wants it on another day (20 characters at most)"
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Wrong address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the address is wrong (20 characters at most)"
+    },
     "rider.btn.new_number": {
       "text": "New number",
       "reviewed": true,
@@ -2268,6 +2303,16 @@
       "text": "Picked up",
       "reviewed": true,
       "context": "A rider's button: they have the order (20 characters at most)"
+    },
+    "rider.btn.stock_arrived": {
+      "text": "It arrived",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: all of it arrived (20 characters at most)"
+    },
+    "rider.btn.stock_short": {
+      "text": "Not all came",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: some is missing (20 characters at most)"
     },
     "rider.busy": {
       "text": "You're busy until {time}. Send FREE when you can take deliveries again.",
@@ -2303,6 +2348,21 @@
       "text": "Thank you: {reference} is delivered.",
       "reviewed": true,
       "context": "Delivered"
+    },
+    "rider.why": {
+      "text": "{reference}: why could you not deliver it?",
+      "reviewed": true,
+      "context": "Asked of a rider who tapped Could not deliver; the reasons are buttons"
+    },
+    "rider.why_more": {
+      "text": "Or one of these, for {reference}:",
+      "reviewed": true,
+      "context": "A second message with three more reasons a delivery failed"
+    },
+    "rider.failed": {
+      "text": "{reference} is marked not delivered. Take it back to {business}; they will tell you if it goes out again.",
+      "reviewed": true,
+      "context": "To a rider after they said why a delivery could not be made"
     },
     "rider.done_proof": {
       "text": "Thank you: {reference} is delivered. Send a photo of it at the door as proof.",
@@ -2394,6 +2454,11 @@
       "reviewed": true,
       "context": "The morning summary on the chat apps"
     },
+    "rider.which_cant": {
+      "text": "Which one can't you do? Tap it, or reply with its order, like: can't {reference}",
+      "reviewed": true,
+      "context": "A rider typed Can't with more than one delivery it fits"
+    },
     "rider.no_delivery": {
       "text": "You have no delivery that fits that now.",
       "reviewed": true,
@@ -2458,6 +2523,66 @@
       "text": "{business} took {reference} back: you don't need to deliver it.",
       "reviewed": true,
       "context": "The owner took the order back"
+    },
+    "rider.statement.head": {
+      "text": "Your last {days} days:",
+      "reviewed": true,
+      "context": "The first line of a rider's statement from a business; figures follow, one a line"
+    },
+    "rider.statement.delivered": {
+      "text": "Delivered {delivered}. Cash you collected: {collected}.",
+      "reviewed": true,
+      "context": "A rider's statement: deliveries done and cash taken at the door"
+    },
+    "rider.statement.kept": {
+      "text": "Kept as your fees: {kept}.",
+      "reviewed": true,
+      "context": "A rider's statement: fees they kept from the cash"
+    },
+    "rider.statement.sent": {
+      "text": "Sent back: {sent}.",
+      "reviewed": true,
+      "context": "A rider's statement: money they sent or handed back"
+    },
+    "rider.statement.owed": {
+      "text": "Still to send back: {owed}, for {orders} orders.",
+      "reviewed": true,
+      "context": "A rider's statement: what they still owe, and for how many orders"
+    },
+    "rider.statement.clear": {
+      "text": "You owe nothing. Thank you.",
+      "reviewed": true,
+      "context": "A rider's statement: nothing is owed"
+    },
+    "rider.statement.stock": {
+      "text": "Stock with you: {units}.",
+      "reviewed": true,
+      "context": "A rider's statement: how many of the business's goods they hold"
+    },
+    "rider.stock_sent": {
+      "text": "{business} has sent you {quantity} × {item} to hold and deliver from. Tap It arrived when it is all with you.",
+      "reviewed": true,
+      "context": "To a rider: stock is on its way to them, to deliver the business's orders from"
+    },
+    "rider.stock_carrier": {
+      "text": "Sent by {carrier}, waybill {waybill}.",
+      "reviewed": true,
+      "context": "A line on a rider's stock card: the carrier and the waybill number (either may be empty)"
+    },
+    "rider.stock_arrived": {
+      "text": "Thank you. {quantity} × {item} are with you now.",
+      "reviewed": true,
+      "context": "To a rider after they said stock arrived"
+    },
+    "rider.stock_asked": {
+      "text": "Thank you. {business} will check how many came.",
+      "reviewed": true,
+      "context": "To a rider after they said not all the stock came"
+    },
+    "rider.stock_answered": {
+      "text": "That stock was answered already.",
+      "reviewed": true,
+      "context": "To a rider who taps a stock card's button a second time"
     },
     "rider.unpaid": {
       "text": "{reference} is not paid yet: {total}. Ask the customer to pay, or take cash and tap Cash received.",
@@ -2553,6 +2678,11 @@
       "text": "{reference}: customer not home · {told} and {business} told",
       "reviewed": true,
       "context": "A rider said the customer is not home: the customer and the business told"
+    },
+    "rider.voice.not_open": {
+      "text": "{ref} is no longer open with you: nothing was changed",
+      "reviewed": true,
+      "context": "A rider's word said on one delivery's page, that delivery no longer theirs to move (delivered, taken back, cancelled); {ref} is its reference"
     },
     "rider.voice.not_understood": {
       "text": "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home.",
@@ -4119,6 +4249,21 @@
       "reviewed": true,
       "context": "A tapped button's token did not parse"
     },
+    "wa.auto.last_ran": {
+      "text": "*{name}* last ran at {time}: {status}.",
+      "reviewed": true,
+      "context": "an automation's last run, asked in words: did X run?"
+    },
+    "wa.auto.never_ran": {
+      "text": "*{name}* has not run yet.",
+      "reviewed": true,
+      "context": "an automation that never ran"
+    },
+    "wa.auto.none_called": {
+      "text": "No automation is called {name}.",
+      "reviewed": true,
+      "context": "no automation by that name"
+    },
     "wa.cancelled": {
       "text": "Cancelled.",
       "reviewed": true,
@@ -4768,6 +4913,46 @@
       "text": "You cannot make invoices in {org}.",
       "reviewed": true,
       "context": "invoice without invoice.manage"
+    },
+    "wa.invoice.void_confirm": {
+      "text": "Void {number} to {name} for {amount}? It is kept, marked void, and nothing more is asked of them.",
+      "reviewed": true,
+      "context": "an invoice to void, waiting for Yes"
+    },
+    "wa.invoice.voided": {
+      "text": "{number} is void.",
+      "reviewed": true,
+      "context": "an invoice voided from the chat"
+    },
+    "wa.invoice.void_kept": {
+      "text": "{number} is kept as it was.",
+      "reviewed": true,
+      "context": "an invoice not voided after all"
+    },
+    "wa.invoice.void_already": {
+      "text": "{number} is already void.",
+      "reviewed": true,
+      "context": "an invoice already void, asked to void again"
+    },
+    "wa.invoice.void_cannot": {
+      "text": "{number} can't be voided here: something was paid on it. Change it on its page.",
+      "reviewed": true,
+      "context": "an invoice that cannot be voided"
+    },
+    "wa.invoice.void_none": {
+      "text": "{name} has no open invoice to void.",
+      "reviewed": true,
+      "context": "no invoice to void"
+    },
+    "wa.invoice.void_which": {
+      "text": "{name} has more than one open invoice: {list}. Say which, like: void {number}.",
+      "reviewed": true,
+      "context": "which invoice to void"
+    },
+    "wa.invoice.void_unknown": {
+      "text": "There is no invoice {number}.",
+      "reviewed": true,
+      "context": "an invoice number not found"
     },
     "wa.invoice.how": {
       "text": "Say who, how much and what for, like this: *invoice Ada 25,000 for 5 bags of rice*",
@@ -6139,6 +6324,21 @@
       "reviewed": true,
       "context": "stock <item> for an item with no count in the table"
     },
+    "wa.stock.price": {
+      "text": "*{name}*: {price} a {unit}.",
+      "reviewed": true,
+      "context": "what something costs, from the chat or a voice command"
+    },
+    "wa.stock.price_have": {
+      "text": "{count} in stock.",
+      "reviewed": true,
+      "context": "after the price: how many there are"
+    },
+    "wa.stock.offer_keep": {
+      "text": "Keep count of your stock too? Send *{example}* to start, and every sale takes it off.",
+      "reviewed": true,
+      "context": "said once, when a sale is recorded while no stock is kept"
+    },
     "wa.stock.count": {
       "text": "*{name}*: {count}.",
       "reviewed": true,
@@ -6875,7 +7075,7 @@
       "context": "status: list of failures"
     },
     "wa.status.failed_line": {
-      "text": "• {workflow} ({env}) {what} at {time} UTC",
+      "text": "• {workflow} ({env}) {what} at {time}",
       "reviewed": true,
       "context": "status: one failure; {what} is run.status.failed or run.status.needs_reconciliation"
     },
@@ -7284,6 +7484,11 @@
       "reviewed": true,
       "context": "a new customer of the debtor book: their phone, or skip"
     },
+    "wa.debt.paid_how_much": {
+      "text": "{name} has more than one open invoice, so I don't know which was paid. Say the amount, like: {name} paid 5,000 transfer.",
+      "reviewed": true,
+      "context": "paid the invoice, said of a customer with several open invoices"
+    },
     "wa.debt.which": {
       "text": "Which {name}?\n{list}\n\nSend a number.",
       "reviewed": true,
@@ -7548,6 +7753,11 @@
       "text": "{name}'s number is {phone} now: receipts and reminders can reach them.",
       "reviewed": true,
       "context": "a customer's phone kept"
+    },
+    "wa.help.buy": {
+      "text": "• *recharge 500 MTN airtime to @mum*, *buy 1GB data for @mum*, *pay light bill for @shop 10k*, *renew DStv compact for @home*: buys airtime, data and bills from your balance (a group's @name uses its phone, meter or card)",
+      "reviewed": true,
+      "context": "Help line, with money.pay: buying airtime, data and bills in words; keep the command words, networks and examples in English"
     },
     "wa.help.debts": {
       "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: the debts customers owe you",
@@ -10639,6 +10849,16 @@
       "reviewed": true,
       "context": "A question's answer that is not an account number"
     },
+    "wa.pay.who": {
+      "text": "Who is {name}? Send their account number and bank, like 0123456789 GTBank, or tap one of your saved accounts.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: who they are"
+    },
+    "wa.pay.who_dropped": {
+      "text": "Not prepared: nothing was paid.",
+      "reviewed": true,
+      "context": "Paying a name no saved account has: let go"
+    },
     "wa.pay.which_bank": {
       "text": "Which bank is the account with? Send it again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
       "reviewed": true,
@@ -13638,6 +13858,216 @@
       "text": "saved",
       "reviewed": true,
       "context": "in a pick list, after a name: someone the business saved"
+    },
+    "brief.yesterday": {
+      "text": "*Orders yesterday:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the first line; {figures} are the brief.orders, brief.confirmed, brief.delivered, brief.sales and brief.made pieces joined by ·"
+    },
+    "brief.last_week": {
+      "text": "*Orders last week:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), the Monday weekly report: the first line, for Monday to Sunday; each figure may be followed by its change, like (+12%)"
+    },
+    "brief.orders": {
+      "text": "{n} orders",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the orders that came"
+    },
+    "brief.orders_one": {
+      "text": "1 order",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): one order came"
+    },
+    "brief.confirmed": {
+      "text": "{n} confirmed",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders answered Confirmed"
+    },
+    "brief.confirmed_rate": {
+      "text": "{n} confirmed ({rate}%)",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders answered Confirmed, with the share confirmed of those answered"
+    },
+    "brief.delivered": {
+      "text": "{n} delivered",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders delivered"
+    },
+    "brief.sales": {
+      "text": "{amount} sales",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what buyers paid for the orders delivered; {amount} like ₦1.18M"
+    },
+    "brief.made": {
+      "text": "{amount} made",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what the orders delivered made after costs; {amount} like ₦412k"
+    },
+    "brief.was": {
+      "text": "was {value}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: in brackets after a figure when the week before had none to compare with; {value} like 0 or ₦0"
+    },
+    "brief.adverts": {
+      "text": "*Adverts:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the adverts line"
+    },
+    "brief.spent": {
+      "text": "{amount} spent",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what was spent on adverts"
+    },
+    "brief.per_delivered": {
+      "text": "{amount} per delivered order",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what adverts cost for each order delivered"
+    },
+    "brief.source_lost": {
+      "text": "{source} lost {amount}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the source (where buyers came from, like Instagram) that lost the most money"
+    },
+    "brief.desk": {
+      "text": "*Desk:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the order desk's line"
+    },
+    "brief.to_call": {
+      "text": "{n} still to call",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): orders waiting on the desk to be called now"
+    },
+    "brief.slowest": {
+      "text": "slowest first call: {name} ({time})",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the sales person whose middle time to first open or answer an order was longest; {time} like 2h 10m"
+    },
+    "brief.riders": {
+      "text": "*Riders:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the riders' line"
+    },
+    "brief.cash_out": {
+      "text": "{amount} cash out",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): cash riders collected at the door and have not sent back"
+    },
+    "brief.cash_late": {
+      "text": "{name} holding {amount} for {days}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the rider who has held cash past the business's limit the longest; {days} is brief.days or brief.days_one"
+    },
+    "brief.days": {
+      "text": "{n} days",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a number of days"
+    },
+    "brief.days_one": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): one day"
+    },
+    "brief.people": {
+      "text": "*Sales people:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the best and lowest sales person"
+    },
+    "brief.person_best": {
+      "text": "best {name}, {rate}% of {n} orders delivered",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the sales person with the most of their orders delivered"
+    },
+    "brief.person_worst": {
+      "text": "lowest {name}, {rate}% of {n} delivered",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the sales person with the fewest of their orders delivered"
+    },
+    "brief.sources": {
+      "text": "*Sources:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: the best and worst source of buyers"
+    },
+    "brief.source_best": {
+      "text": "best {name}, {amount} made for each ₦1 of adverts",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: {amount} like ₦2.40"
+    },
+    "brief.source_worst": {
+      "text": "worst {name}, {amount} for each ₦1",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: {amount} like -₦0.15"
+    },
+    "brief.mine": {
+      "text": "*Yesterday, yours:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a sales person's own line"
+    },
+    "brief.mine_week": {
+      "text": "*Last week, yours:* {figures}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: a sales person's own line"
+    },
+    "brief.given": {
+      "text": "{n} orders given to you",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a sales person's own orders"
+    },
+    "brief.given_one": {
+      "text": "1 order given to you",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): a sales person's own order"
+    },
+    "brief.commission": {
+      "text": "{amount} commission",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): what a sales person earned"
+    },
+    "brief.link": {
+      "text": "Your desk: {link}",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3): the link at the end, for those who do not get the money summary"
+    },
+    "brief.confirmed_rate_change": {
+      "text": "{n} confirmed ({rate}%, {change})",
+      "reviewed": true,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.3), weekly report: orders answered Confirmed, the share confirmed of those answered, and the change on the week before, like +10% or was 0"
+    },
+    "brief.stock": {
+      "text": "*Stock:* {figures}",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): the stock line: products running out soonest"
+    },
+    "brief.runs_out": {
+      "text": "{name} runs out in {days}",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product whose stock lasts fewer days than the business's number, at the pace it was delivered; {days} is brief.days or brief.days_one"
+    },
+    "brief.runs_out_today": {
+      "text": "{name} runs out today",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product with stock for under a day at the pace it was delivered"
+    },
+    "brief.run_out": {
+      "text": "{name} has run out",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): a product with none left that was being delivered"
+    },
+    "brief.stock_more": {
+      "text": "and {n} more",
+      "reviewed": false,
+      "context": "The e-commerce morning briefing on the chat apps (docs/spec/ecommerce.md §10.4): after two products running out, how many more are"
+    },
+    "voice.over_day": {
+      "text": "You've used today's voice notes. Please type your message, or speak again tomorrow.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the person's 300 a day or 60 minutes"
+    },
+    "voice.over_month": {
+      "text": "This business has used its voice minutes for the month. Please type your message.",
+      "reviewed": true,
+      "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
     }
   }
 }

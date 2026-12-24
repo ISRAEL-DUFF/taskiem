@@ -617,19 +617,19 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         SettingsCard(
           title: 'What happens',
           children: [
-            for (final line in const [
-              'Your chats, saved addresses, photo and notification choices are deleted, and you are signed out everywhere.',
-              'Each business you chat with is told “This customer left Taskiem.”',
-              'Businesses keep their own records of your orders and chats, as the law asks of them. To have those erased, ask each one first (Privacy).',
-              'This cannot be undone.',
-            ])
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(padding: const EdgeInsets.only(top: 7, right: 10), child: Container(width: 5, height: 5, decoration: BoxDecoration(color: t.muted, shape: BoxShape.circle))),
-                  Expanded(child: Text(line, style: tkText(size: 14, lineHeight: 1.45, color: t.text))),
-                ],
-              ),
+            // Each as a row, said whole (the review, 22 December 2026).
+            TkSection(
+              inset: 56,
+              children: [
+                for (final (icon, title, sub) in const [
+                  ('b-x', 'Your things are deleted', 'Your chats, saved addresses, photo and notification choices; you are signed out everywhere'),
+                  ('b-person', 'Each business you chat with is told', '“This customer left Taskiem.”'),
+                  ('b-file', 'Businesses keep their own records', 'Of your orders and chats, as the law asks of them. To have those erased, ask each one first (Privacy)'),
+                  ('b-alert', 'This cannot be undone', ''),
+                ])
+                  TkListRow(title: title, sub: sub, subLines: 4, icon: icon, chevron: false),
+              ],
+            ),
           ],
         ),
         if (_blocked != null)

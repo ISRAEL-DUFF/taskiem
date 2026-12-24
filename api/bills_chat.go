@@ -33,7 +33,7 @@ var (
 	billLongDigits = regexp.MustCompile(`\+?\d[\d\s-]{7,18}\d`)
 	billDiscos     = regexp.MustCompile(`(?i)\b(ikeja|eko|abuja|ibadan|enugu|kano|jos|kaduna|benin|yola|port\s+harcourt|aba)\b`)
 	billTVName     = regexp.MustCompile(`(?i)\b(dstv|gotv|startimes|showmax)\b`)
-	billProductAt  = regexp.MustCompile(`(?i)\b(?:dstv|gotv|startimes|showmax)\s+([a-z][a-z +]*?)\s*(?:\bfor\b|\bto\b|\bon\b|@|\d|$)`)
+	billProductAt  = regexp.MustCompile(`(?i)\b(?:dstv|gotv|startimes|showmax)\s+([a-z][a-z +]*?)\s*(?:\bfor\b|\bto\b|\bon\b|@|\d|[,;.]|$)`)
 )
 
 // billAsk is what the words ask to buy.
@@ -232,12 +232,40 @@ func (s *Server) billAskWords(c *chat, in billIn, pr payRefused) string {
 	}
 	switch pr.code {
 	case "which_biller", "which_product":
+		// Said by voice: asked with a tap each, the words said with it.
+		q := voiceQuestion{ask: "pick", text: pr.msg}
+		for i, n := range names {
+			choice := n
+			if v, ok := pr.options.([]billProduct); ok {
+				choice = v[i].Name
+			}
+			q.choices = append(q.choices, VoiceChoice{Label: n, Value: billWordsWith(c.in.Text, pr.code == "which_biller", choice)})
+		}
+		voiceAsk(c, q)
 		return c.t("wa.bill.which", "question", pr.msg, "choices", strings.Join(names, "; "))
 	case "amount":
 		return c.t("wa.bill.how_much", "what", billWhatShort(in.Category))
 	}
 	return c.t("wa.pay.not", "reason", pr.msg)
 }
+
+// billWordsWith are a purchase's words with the choice asked for put in:
+// a company said after them ("… for meter 4501… Ikeja Electric"); a plan
+// before who it is for ("buy MTN data 1GB for 0803…"), as the words are
+// read.
+func billWordsWith(words string, biller bool, choice string) string {
+	words = strings.TrimSpace(words)
+	if biller {
+		return words + " " + choice
+	}
+	if loc := billWhoAt.FindStringIndex(words); loc != nil && loc[0] > 0 {
+		return strings.TrimSpace(words[:loc[0]]) + " " + choice + " " + strings.TrimSpace(words[loc[0]:])
+	}
+	return words + " " + choice
+}
+
+// billWhoAt is where who a purchase is for starts in its words.
+var billWhoAt = regexp.MustCompile(`(?i)\s(?:for|to|on)\s`)
 
 // billWho is who a purchase is for, as its words say it: the saved
 // thing's name, or the number masked; with a Smarto's part's label.

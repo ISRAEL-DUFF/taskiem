@@ -44,6 +44,7 @@ String voiceTitle(VoiceCommand c) {
   return switch (c.state) {
     'unsorted' => c.reason == 'Nothing was heard' ? 'I didn’t catch that one' : 'I have a question',
     'note' => 'Note',
+    'held' when c.action == 'auto.run' => 'Run to check',
     'held' => 'Message to check',
     'ready_to_pay' => 'Ready to pay',
     'waiting' => 'Waiting for your tap',
@@ -117,6 +118,9 @@ String? voiceMadePath(String? kind, String? id) => switch (kind) {
 extension on VoiceCommand {
   bool get toSortState => const {'held', 'ready_to_pay', 'unsorted', 'waiting'}.contains(state);
 }
+
+/// The Taskiem chat, where a command continued goes on (VC0).
+const voiceTaskiemChatPath = '/chat?with=taskiem';
 
 class VoiceCommandPage extends StatefulWidget {
   const VoiceCommandPage({super.key, required this.auth, required this.command, this.onOpenPath, this.now = DateTime.now, this.recorder});
@@ -258,6 +262,12 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         final now = VoiceCommand(res.cast<String, dynamic>());
         setState(() => _c = now);
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+        // Continue in chat (option B): the Taskiem chat opens, its
+        // question waiting there.
+        if (now.continued == 'web') {
+          widget.onOpenPath?.call(voiceTaskiemChatPath);
+          return;
+        }
       }
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -290,13 +300,22 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     if (b == null || !mounted || _busy) return;
     setState(() => (_busy = true, _spokenFailed = false));
     try {
-      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4');
+      // A 401 keeps the answer, with Try again, as a recording waiting to
+      // be sent is kept (§28, VF3): never the sign-out that clears what
+      // waits on the phone.
+      final res = await widget.auth.transport.upload('$voiceApi/${_c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4', endsSession: false);
       if (!mounted) return;
       _spoken = null;
       if (res is Map) {
         final now = VoiceCommand(res.cast<String, dynamic>());
         setState(() => _c = now);
         showTkToast(context, now.line.isNotEmpty ? now.line : voiceStateWords(now));
+        // Continue in chat (option B): the Taskiem chat opens, its
+        // question waiting there.
+        if (now.continued == 'web') {
+          widget.onOpenPath?.call(voiceTaskiemChatPath);
+          return;
+        }
       }
     } on Object {
       // The callout says it, with Try again: no toast on top.
@@ -427,7 +446,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
               TkEyebrow('The answer', color: t.muted),
               const SizedBox(height: 6),
               Text(a.figure, style: tkFigure(context)),
-              if (a.lines.isNotEmpty && a.lines.first.contains(a.figure)) Text(a.lines.first, style: tkText(size: 13, color: t.muted)),
+              if (a.lines.isNotEmpty && a.lines.first.contains(a.figure)) Text(answerFigureLine(a.lines.first, a.figure), style: tkText(size: 13, color: t.muted)),
             ],
           ),
         ),
@@ -436,7 +455,13 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         TkSection(
           title: a.figure.isEmpty ? 'The answer' : 'In it',
           inset: 56,
-          children: [for (final l in lines) TkListRow(title: l, titleLines: 3, icon: 'b-list', chevron: false)],
+          children: [
+            for (final l in lines)
+              if (answerPart(l) case final p?)
+                TkListRow(title: p.what, sub: p.more ?? '', subLines: 2, titleLines: 3, icon: 'b-list', amount: p.amount, chevron: false, semanticsLabel: l)
+              else
+                TkListRow(title: l, titleLines: 3, icon: 'b-list', chevron: false),
+          ],
         ),
       if (school) ...[
         const SizedBox(height: 20),
@@ -498,14 +523,20 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         ),
       ),
       if (_spoken != null && _spokenFailed) ...[
-        const SizedBox(height: 16),
-        TkCallout(
-          leading: TkIcon('b-alert', size: 20, color: TkLook.of(context).orangeInk),
-          title: 'Your answer wasn’t sent',
-          sub: 'It is kept here until it goes.',
-          color: TkLook.of(context).orange,
+        // One amber line, not a box (the review, 22 December 2026).
+        const SizedBox(height: 14),
+        Semantics(
+          liveRegion: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-alert', size: 18, color: TkLook.of(context).orangeInk)),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Your answer wasn’t sent · kept here until it goes', style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: TkLook.of(context).orangeInk))),
+            ],
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         TkCta(label: 'Try again', onTap: _busy ? null : () => unawaited(_sendSpoken())),
         const SizedBox(height: 4),
         Wrap(
@@ -609,9 +640,10 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final (String, VoidCallback)? cta = !sorts
         ? null
         : switch (c.state) {
-            'held' => ('Send', () => unawaited(_post('send'))),
+            'held' => (c.heldWords.$1, () => unawaited(_post('send'))),
             'needs_photo' when deliveryId.isNotEmpty => ('Take the photo', () => unawaited(_openDelivery(deliveryId, photo: true))),
             'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
+            _ when c.continued == 'web' && widget.onOpenPath != null => ('Open the chat', () => widget.onOpenPath!(voiceTaskiemChatPath)),
             _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
             _ => null,
           };
@@ -619,7 +651,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       if (sorts) ...[
         if (c.state == 'ready_to_pay') TkTextButton(label: 'Change the words', onTap: _busy ? null : _changeWords),
         if (c.state == 'held') TkTextButton(label: 'Change first', onTap: _busy ? null : _changeWords),
-        if (c.state == 'held') TkTextButton(label: "Don't send", danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
+        if (c.state == 'held') TkTextButton(label: c.heldWords.$2, danger: true, onTap: _busy ? null : () => unawaited(_post('dont-send'))),
         if (c.state == 'answered') TkTextButton(label: 'Just keep it', onTap: _busy ? null : () => unawaited(_post('keep'))),
         if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
         if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
@@ -646,7 +678,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       child: TkPageScreen(
       title: voiceTitle(c),
       backLabel: 'Back to voice',
-      description: 'What you said to Taskiem, and what I did with it. The recording is kept for the business\'s keeping time; its words stay.',
+      // A held one's note is in About (the review, 22 December 2026).
+      description: 'What you said to Taskiem, and what I did with it. The recording is kept for the business\'s keeping time; its words stay.${c.state == 'held' && sorts && note != null ? '\n\n$note' : ''}',
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
@@ -727,11 +760,17 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             )
           else if (c.line.isNotEmpty && !(c.state == 'answered' && c.answer != null) && _parts.length < 2)
             TkSection(
-              title: c.state == 'held' ? (made ? 'Made, waiting to be sent' : 'Will be made when you send') : 'What I did',
+              title: c.state == 'held' ? (c.action == 'auto.run' ? 'Runs when you tap Run' : made ? 'Made, not sent yet' : 'Will be made when you send') : 'What I did',
               inset: 56,
               children: [
+                // What was made as a row: what, who, its amount at the end
+                // (the review, 22 December 2026), the line whole when it is
+                // of another shape.
                 TkListRow(
-                  title: c.line,
+                  title: voiceLineParts(c.line)?.what ?? c.line,
+                  sub: [voiceLineParts(c.line)?.who ?? '', if (c.state != 'held') voiceLineParts(c.line)?.state ?? ''].where((w) => w.isNotEmpty).join(' · '),
+                  amount: voiceLineParts(c.line)?.amount,
+                  semanticsLabel: voiceLineParts(c.line) == null ? null : c.line,
                   titleLines: 3,
                   icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : 'b-check')),
                   chevron: false,
@@ -760,7 +799,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             ),
           if (cta != null) ...[const SizedBox(height: 20), TkCta(label: cta.$1, onTap: _busy ? null : cta.$2)],
           if (words.isNotEmpty) ...[const SizedBox(height: 8), Wrap(alignment: WrapAlignment.center, spacing: 24, children: words)],
-          if (note != null)
+          if (note != null && !(c.state == 'held' && sorts))
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               child: Text(
@@ -918,4 +957,34 @@ class _VoiceWordsSheetState extends State<VoiceWordsSheet> {
       ),
     ],
   );
+}
+
+
+/// The answer's line under its figure, without the figure said again:
+/// "₦38,000 came in today, 14 sales" under ₦38,000 is "came in today · 14
+/// sales" (the review, 22 December 2026).
+String answerFigureLine(String line, String figure) {
+  final rest = line.replaceFirst(figure, '').trim();
+  if (rest.isEmpty) return line;
+  return rest.replaceAll(', ', ' · ');
+}
+
+/// A part of an answer with its figure at the row's end: "14 sales:
+/// ₦33,000, 9 by voice" is 14 sales, ₦33,000, "9 by voice". Null for a
+/// line of another shape, shown whole.
+({String what, String amount, String? more})? answerPart(String line) {
+  final m = RegExp(r'^(.+?): (−?₦[\d,]+(?:\.\d+)?)(?:, (.+))?$').firstMatch(line);
+  if (m == null) return null;
+  return (what: m[1]!, amount: m[2]!, more: m[3]);
+}
+
+
+/// What a voice note made, as a row: "Invoice INV-0012, Kemi Adeyemi,
+/// ₦18,500: made, not sent" is Invoice INV-0012 over Kemi Adeyemi,
+/// ₦18,500 at the end, its state ("made, not sent") said where its
+/// section's title does not. Null for a line of another shape.
+({String what, String who, String amount, String state})? voiceLineParts(String line) {
+  final m = RegExp(r'^([^,]+), (.+?), (−?₦[\d,]+(?:\.\d+)?)(?:: (.+))?$').firstMatch(line);
+  if (m == null) return null;
+  return (what: m[1]!, who: m[2]!, amount: m[3]!, state: m[4] ?? '');
 }

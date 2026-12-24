@@ -832,7 +832,6 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
           child: TkLines([
-            ('Amount', amount),
             ('Arrives', 'In minutes'),
             ('The bank’s fee', 'On top, from your wallet'),
           ]),

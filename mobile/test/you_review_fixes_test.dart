@@ -554,25 +554,23 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
       await settle(t);
       expect(find.text('Listed'), findsOneWidget);
+      // The area on its own sheet: refused, said there and kept as typed.
+      await press(t, find.text('Area'));
       await typeIn(t, field('Where customers find you'), 'Surulere');
-      await press(t, find.text('Category'));
-      await press(t, find.text('From my profile'));
-      expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': ''});
-      expect(find.text('Surulere'), findsOneWidget, reason: 'typed and not saved: kept');
-      expect(find.text('From my profile: Food and drinks'), findsOneWidget);
-
       refuse = true;
       await press(t, find.text('Save'));
-      expect(find.text('That area is too long.'), findsOneWidget, reason: 'said under the area');
+      expect(find.text('That area is too long.'), findsOneWidget, reason: 'said in its sheet');
       expect(find.text('Surulere'), findsOneWidget);
-      await press(t, find.text('Category'));
-      await press(t, find.text('Beauty and personal care'));
-      expect(find.text('That area is too long.'), findsNWidgets(2), reason: 'the category\'s refusal as a toast');
       refuse = false;
-      await t.pump(const Duration(seconds: 10));
       await press(t, find.text('Save'));
       expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'area': 'Surulere'});
       expect(find.descendant(of: find.byType(TkErrorBox), matching: find.text('That area is too long.')), findsNothing);
+      expect(find.text('Surulere'), findsOneWidget, reason: 'the row says it');
+      // The category from its sheet.
+      await press(t, find.text('Category'));
+      await press(t, find.text('From my profile'));
+      expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': ''});
+      expect(find.text('From my profile: Food and drinks'), findsOneWidget);
       await drain(t);
     });
 

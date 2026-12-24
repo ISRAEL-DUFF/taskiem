@@ -542,7 +542,7 @@ class _PlacePageState extends State<PlacePage> {
               TkListRow(
                 title: 'Show customers the usual wait',
                 titleLines: 3,
-                sub: place['show_wait'] == true ? 'Usually ready in about … shows on their order' : 'Off: customers see the stage only',
+                sub: place['show_wait'] == true ? 'On: their order says how long it usually takes' : 'Off: customers see the stage only',
                 subLines: 4,
                 icon: 'b-eye',
                 chevron: false,

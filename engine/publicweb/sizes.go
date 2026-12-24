@@ -70,6 +70,17 @@ func (f *formData) takeSizePicks(v url.Values) string {
 			n += was
 		}
 		v.Set(quantityField+key, strconv.Itoa(n))
+		// The product's choices picked with it name the size's line now,
+		// as its note does (o.<product>.<group> to o.<size>.<group>).
+		for gi := range p.Options {
+			from, to := optionInput(p.ID, gi), optionInput(key, gi)
+			if vals, ok := v[from]; ok {
+				delete(v, from)
+				if _, had := v[to]; !had {
+					v[to] = vals
+				}
+			}
+		}
 		// The note given with the pick names the size's line now (shopping
 		// plan P7), as item.js and cart.js do with a script.
 		if note := v.Get(noteField + p.ID); note != "" {

@@ -37,6 +37,15 @@ export const GLOSSARY: RegExp[] = [
 /** The owner's path: the pages of the gate's five tasks. */
 const OWNER_FILES = [
   "pages/Start.tsx",
+  // The order desk (docs/ecommerce.md).
+  "pages/Desk.tsx",
+  "lib/desk.ts",
+  "pages/DeskAgents.tsx",
+  "lib/agents.ts",
+  "pages/DeskProfit.tsx",
+  "lib/profit.ts",
+  "pages/DeskMore.tsx",
+  "lib/deskMore.ts",
   // A chat's sales (invoices-and-money-log.md §6.8): the list, a sale and their words.
   "pages/Sales.tsx",
   "lib/sales.ts",
@@ -135,6 +144,8 @@ const OWNER_FILES = [
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",
+  "pages/StockDaysLeft.tsx",
+  "lib/daysleft.ts",
   "pages/StockPurchases.tsx",
   "pages/StockCounts.tsx",
   "pages/StorefrontSuppliers.tsx",
@@ -362,4 +373,53 @@ describe("paying people says Pay, never payout", () => {
       expect(bad).toEqual([]);
     });
   }
+});
+
+// The desk's figures (ecommerce §10.2): how fast, the average order, the
+// extra, the codes and the cash with riders, as the owner reads them; never
+// "median", "remittance" or "AOV".
+describe("the desk's figures say it plainly", () => {
+  it("in the words the pages show", async () => {
+    const p = await import("./profit");
+    const a = await import("./agents");
+    const d = await import("./daysleft");
+    const times = { first_call: { minutes: 25, of: 36 }, confirm: { minutes: 80, of: 30 }, delivery: { minutes: 55, of: 12 } };
+    const fig = { orders: 54, confirmed: 36, delivered: 31, sales_kobo: 650000, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, times, average_kobo: 20968, discount_kobo: 130000, rates: { delivery: 0.5 }, extra: { took: 3, of: 12, share: 0.25, added_kobo: 900000 } };
+    const row = { ...fig, key: "SAVE10", name: "SAVE10" };
+    const step = { key: "a", visits: 120, orders: 14, answered: 12, confirmed: 9, delivered: 6, rates: { ordered: 0.12, confirmation: 0.75, success: 0.43 } };
+    const cash = { rider_id: "r", under_day_kobo: 650000, days_kobo: 650000, over_days_kobo: 650000, oldest: "2026-12-18T09:00:00Z", late: true };
+    const words = [
+      ...p.speedTiles(fig).flatMap((t) => [t.name, t.value, t.of]),
+      p.timeWords(fig, "people"),
+      p.timeWords(fig, "agents"),
+      p.extraWords(fig),
+      p.codeLine(row, 30),
+      p.firstCallLine(fig),
+      p.moneyWords(fig, true, "people"),
+      a.cashAgeWords(cash),
+      a.lateDaysWords(2),
+      a.lateWords(2),
+      a.lateDaysProblem("0"),
+      // Phase 3 (§10.4): days left, stock lost, repeat buyers.
+      ...[p.repeatTile({ ...fig, repeat: { buyers: 1, of: 4, share: 0.25 } })].flatMap((t) => (t ? [t.name, t.value, t.of] : [])),
+      p.repeatWords({ ...fig, repeat: { buyers: 1, of: 4, share: 0.25 } }),
+      d.daysLeftWords({ days: 3, count: 6 }),
+      d.paceWords({ stock_item_id: "i", item: "Hair Growth Oil", count: 6, delivered: 28 }),
+      d.lowDaysWords(5),
+      d.lowDaysProblem("0"),
+      d.heldDaysWords({ stock_item_id: "i", item: "Hair Growth Oil", count: 6, delivered: 28, days: 3 }),
+      d.lostWords({ on_way: 1, at_counts: 2, units: 3, value_kobo: 450000 }),
+      // Phase 4 (§10.5): from visit to delivered.
+      ...p.funnelSteps(step).flatMap((x) => [x.name, x.share, x.of]).filter((x) => x !== ""),
+      p.funnelWords(step),
+      p.overWords({ ...step, over: true }),
+      p.funnelFormName(step),
+      p.orderedSide(step),
+      p.funnelSourceName({ ...step, key: "~" }),
+      p.countedFromWords({ from: "2026-12-20T00:00:00+01:00", to: "2026-12-22T00:00:00+01:00", began: "2026-12-20", total: { ...step, visits: 0, orders: 0 }, forms: [], sources: [] }, "2026-12-16"),
+    ];
+    expect(words.every((w) => w !== "")).toBe(true);
+    const bad = words.filter((t) => GLOSSARY.some((g) => g.test(t)) || /\bmedian\b|\bremittances?\b|\bAOV\b|\bpercentile\b|\bfunnel\b|\bconversion\b|\bsessions?\b|\bpage ?views?\b|\btracking\b/i.test(t));
+    expect(bad).toEqual([]);
+  });
 });

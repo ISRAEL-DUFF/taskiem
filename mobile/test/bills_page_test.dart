@@ -275,8 +275,7 @@ void main() {
       ];
     await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: b);
     expect(find.text('Delivery'), findsOneWidget);
-    expect(find.text('Things we have'), findsOneWidget, reason: 'the matched line, kept track of');
-    expect(find.text('Not labelled'), findsOneWidget, reason: 'only the matched line, which has no label');
+    expect(find.text('Things we have · not labelled'), findsOneWidget, reason: 'only the matched line, kept track of, with no label');
   });
 
   testWidgets('On Things we have shows only to someone who may see Things we have', (t) async {

@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show MoneyAccountant, MoneyAccountantIn, MoneyAccountantSendRequest, MoneyAccountantSent;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkField;
+import '../kit/kit.dart' show TkField, TkTextButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkStatTiles;
 import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoundTick, TkSection;
@@ -201,7 +201,9 @@ class _MoneyWeekChatCardState extends State<MoneyWeekChatCard> {
                 ),
               if (may) ...[
                 const SizedBox(height: 10),
-                CardButton(label: _getting ? 'Getting it…' : 'Get the statement (PDF)', busy: _getting, onTap: () => unawaited(_statement())),
+                // One filled button (Send); the statement in words (the review,
+                // 22 December 2026).
+                Center(child: TkTextButton(label: _getting ? 'Getting it…' : 'Get the statement (PDF)', semantics: 'Get the statement (PDF)', onTap: _getting ? null : () => unawaited(_statement()))),
                 const SizedBox(height: 8),
                 CardButton(label: 'Send to my accountant', primary: true, onTap: () => unawaited(_send())),
               ],

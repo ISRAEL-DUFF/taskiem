@@ -415,9 +415,10 @@ List<Widget> _riderNames(BuildContext context, List<String> words, List<String> 
   return [
     TkSection(
       title: 'For a rider',
-      trailing: Text('sent', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).accent)),
       empty: 'None yet',
-      children: [if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
+      // Said in grey, not a green word that looks pressable (the review,
+      // 22 December 2026).
+      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Sent with each voice note', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted))), if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
     ),
     if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
     if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
@@ -440,9 +441,10 @@ List<Widget> _schoolNames(BuildContext context, Map<String, dynamic> n, List<Str
   return [
     TkSection(
       title: 'School words',
-      trailing: Text('sent', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).accent)),
       empty: 'None yet',
-      children: [if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
+      // Said in grey, not a green word that looks pressable (the review,
+      // 22 December 2026).
+      children: [if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Sent with each voice note', style: tkText(size: 13.5, color: TkTheme.tokens(context).muted))), if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
     ),
     if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
     if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),

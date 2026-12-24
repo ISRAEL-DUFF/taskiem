@@ -101,7 +101,7 @@ void main() {
     await openChat(t, orderApi([
       orderCard('P-NT5A5Y', {'stage': 'to_accept', 'name': 'Waiting for them to accept', 'steps': steps(-1), 'usual_minutes': 40}, status: 'received', paid: false),
     ]));
-    expect(find.text('ORDER · P-NT5A5Y'), findsOneWidget, reason: 'the reference in the kicker');
+    expect(find.text('Order · P-NT5A5Y'), findsOneWidget, reason: 'the reference in the kicker');
     expect(find.text('Order P-NT5A5Y'), findsNothing, reason: 'not again as a title');
     expect(find.text('₦9,500'), findsOneWidget);
     expect(find.text('2 × Parfait, 1 × Jollof'), findsOneWidget, reason: 'nothing paid yet');
@@ -278,7 +278,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: CustomerScreen(data: CustomerData(chats, chidi, follow: false))));
     await settle(t);
     expect(find.text('On the way with Bayo'), findsOneWidget);
-    expect(find.text('ORDER · P-NT5A5Y'), findsOneWidget);
+    expect(find.text('Order · P-NT5A5Y'), findsOneWidget);
     expect(find.text('Delivered'), findsWidgets);
     expect(find.byType(TkStageBar), findsNWidgets(2));
     expect(find.text('Rate your order'), findsNothing);

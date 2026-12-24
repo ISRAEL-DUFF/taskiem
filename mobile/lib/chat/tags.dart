@@ -14,7 +14,11 @@ import 'words.dart';
 
 /// mentions.ts Suggestion: a thing or a business to tag.
 class TagSuggestion {
-  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf, this.partLabel});
+  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf, this.partLabel, this.amount, this.state});
+
+  /// A record's figure and its state, at the row's end ("₦1,000", "Sent").
+  final String? amount;
+  final String? state;
 
   /// A Smarto's parts (saved-smart-objects §6.2, §12): "›" opens them
   /// under it, each picked by its own @name.
@@ -246,11 +250,22 @@ TagSuggestion? unlinkedTag(ExploreCard c) {
 /// refs.ts refSuggestion: a row of the "/" picker ("Ada's Kitchen · 3 Nov ·
 /// ₦45,000 · overdue").
 TagSuggestion refTag(ChatRef r, DateTime now, {required String Function(DateTime, DateTime) date, required String Function(String) status}) {
+  // The kind starts the line, the figure and its state at the row's end
+  // (the review, 22 December 2026), not a pill on every row.
+  const kindWords = {'invoice': 'Invoice', 'bill': 'Bill', 'order': 'Order', 'purchase': 'Your order'};
   final sub = r.kind == 'customer'
       ? [?r.party, 'last wrote ${date(r.when, now)}']
-      : [?r.party, date(r.when, now), if (r.totalKobo != null) naira(r.totalKobo!), if ((r.status ?? '').isNotEmpty) status(r.status!)];
-  const kindWords = {'invoice': 'Invoice', 'bill': 'Bill', 'order': 'Order', 'purchase': 'Your order'};
-  return TagSuggestion(kind: r.kind, id: r.id, name: r.name, sub: sub.where((x) => x.isNotEmpty).join(' · '), badge: kindWords[r.kind], words: r.party);
+      : [?kindWords[r.kind], ?r.party, date(r.when, now)];
+  final said = (r.status ?? '').isEmpty ? null : status(r.status!);
+  return TagSuggestion(
+    kind: r.kind,
+    id: r.id,
+    name: r.name,
+    sub: sub.where((x) => x.isNotEmpty).join(' · '),
+    words: r.party,
+    amount: r.kind == 'customer' || r.totalKobo == null ? null : naira(r.totalKobo!),
+    state: r.kind == 'customer' || said == null || said.isEmpty ? null : '${said[0].toUpperCase()}${said.substring(1)}',
+  );
 }
 
 /// found.ts foundSuggestion (menus-everywhere §6, g-search-saved): a

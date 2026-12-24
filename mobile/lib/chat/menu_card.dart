@@ -29,6 +29,8 @@ import '../kit/icon.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'owing.dart' show CustomerPickField, shownValue;
+import '../kit/look.dart' show TkFace;
+import 'words.dart' show initialsOf;
 
 /// At most this many of a topic's rows show in the chat (§6.1).
 const menuRows = 5;
@@ -399,12 +401,14 @@ class _MenuCardState extends State<MenuCard> {
             alignment: Alignment.center,
             child: TkIcon(icon, size: 23, stroke: 1.9, color: dark ? t.brandDark : t.text),
           )
+        // Calm (as Today's shortcuts): a soft grey round, the icon in the
+        // text's colour, never a coloured square.
         : Container(
             width: size,
             height: size,
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.3)),
+            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(size * 0.3)),
             alignment: Alignment.center,
-            child: TkIcon(icon, size: size * 0.48, stroke: 2.2, color: const Color(0xFFFFFFFF)),
+            child: TkIcon(icon, size: size * 0.5, stroke: 1.9, color: dark ? t.brandDark : t.text),
           );
     final tileWords = widget.shortcuts ? tkText(size: 13, weight: 500, color: t.text, lineHeight: 1.2) : tkText(size: 11.5, weight: 500, color: t.text, lineHeight: 1.2);
     Widget head(String title, String? line, Widget lead) => Padding(
@@ -746,6 +750,24 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
 }
 
 
+/// "2 customer(s)" said as it reads: "2 customers", "1 customer".
+String plainPlurals(String words) => words.replaceAllMapped(RegExp(r'\b(\d[\d,]*) ([A-Za-z]+)\(s\)'), (m) => '${m[1]} ${m[2]}${m[1] == '1' ? '' : 's'}');
+
+/// An answer that is a line and then a numbered list of names with their
+/// amounts ("1. Tola: ₦55,000"): the line without its colon, and the
+/// names and amounts; null for any other answer, shown as it is.
+({String head, List<(String, String)> items})? answerList(String words) {
+  final lines = words.trim().split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  if (lines.length < 2 || !lines.first.endsWith(':')) return null;
+  final items = <(String, String)>[];
+  for (final l in lines.skip(1)) {
+    final m = RegExp(r'^\d+\.\s+(.+?):\s+(-?₦[\d,]+(?:\.\d+)?)$').firstMatch(l);
+    if (m == null) return null;
+    items.add((m[1]!, m[2]!));
+  }
+  return (head: lines.first.substring(0, lines.first.length - 1), items: items);
+}
+
 /// What Taskiem said to a row pressed outside the Taskiem chat
 /// (menus-everywhere.md §3), in a sheet: its words, a question's buttons
 /// (answered here, the answer said in turn), and the way to the Taskiem
@@ -810,11 +832,22 @@ class _ActionAnswerState extends State<_ActionAnswer> {
       children: [
         TkFormGroup(
           children: [
-            Text(
-              words.isEmpty ? 'Done. It is in your Taskiem chat.' : words.join('\n\n'),
-              key: const ValueKey('action-answer'),
-              style: tkText(size: 15, lineHeight: 1.45, color: t.text),
-            ),
+            ...() {
+              final said = plainPlurals(words.isEmpty ? 'Done. It is in your Taskiem chat.' : words.join('\n\n'));
+              final list = answerList(said);
+              if (list == null) return [Text(said, key: const ValueKey('action-answer'), style: tkText(size: 15, lineHeight: 1.45, color: t.text))];
+              // A numbered list of names and amounts as rows, the line over
+              // them (the review, 22 December 2026).
+              return [
+                Text(list.head, key: const ValueKey('action-answer'), style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
+                TkSection(
+                  inset: 56,
+                  children: [
+                    for (final (name, amount) in list.items) TkListRow(face: TkFace(initialsOf(name), size: 40), title: name, amount: amount, titleLines: 2, chevron: false, semanticsLabel: '$name, $amount'),
+                  ],
+                ),
+              ];
+            }(),
             if (buttons.isNotEmpty)
               Wrap(
                 spacing: 8,

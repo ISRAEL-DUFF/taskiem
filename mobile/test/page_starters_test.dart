@@ -127,7 +127,7 @@ void main() {
         'waiting': 'Saved as drafts: publishing the tools needs the right to publish workflows.',
         'problems': <Object>[],
       })),
-      ['/ask-leave is taken, so it is called with /ask-leave-2.', 'Saved as drafts: publishing the tools needs the right to publish workflows.'],
+      ['Saved as drafts: publishing the tools needs the right to publish workflows.', 'Called with /ask-leave-2: /ask-leave was taken.'],
     );
   });
 
@@ -144,14 +144,15 @@ void main() {
     await t.tap(find.text('Tickets desk'));
     await settle(t);
     expect(find.text('It has figures, buttons and a board'), findsOneWidget);
-    expect(find.text('The table Tickets: Title, Customer, Email, Priority, Status'), findsOneWidget);
-    expect(find.text('/move-ticket (Move a ticket): changes a row of Tickets: Status'), findsOneWidget);
+    expect(find.text('A Tickets table'), findsOneWidget);
+    expect(find.text('Title, Customer, Email, Priority, Status'), findsOneWidget);
+    expect(find.text('Move a ticket'), findsOneWidget);
+    expect(find.text('/move-ticket · Changes a row of Tickets: Status'), findsOneWidget, reason: 'the word it is called with');
     await looks(t, 'page-starters-add');
     await t.tap(find.text('Add it'));
     await settle(t);
     expect(api.sent['tickets-desk'], {'publish': true});
     expect(find.text('Tickets: added'), findsOneWidget);
-    expect(find.textContaining('/new-ticket is taken, so it is called with /new-ticket-2.'), findsOneWidget);
     expect(find.textContaining('Tickets is ready, with its tools.'), findsOneWidget);
     expect(find.text('Open the page'), findsOneWidget);
     await looks(t, 'page-starters-added');

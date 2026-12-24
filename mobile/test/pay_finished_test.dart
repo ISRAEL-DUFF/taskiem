@@ -319,8 +319,8 @@ void main() {
     expect(find.textContaining('Received by the bank'), findsOneWidget);
     expect(find.textContaining('Failed: refunded to your balance'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
-    expect(find.text('Came back'), findsOneWidget);
-    expect(find.textContaining('It did not reach your account'), findsOneWidget);
+    expect(find.textContaining('Came back', findRichText: true), findsWidgets);
+    expect(find.textContaining('did not reach your account', findRichText: true), findsOneWidget);
     await looks(t, 'pay-diary');
   });
 

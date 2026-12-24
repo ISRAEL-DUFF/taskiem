@@ -1061,12 +1061,22 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       sub: 'Changed since you sent it',
       subColor: look.orangeInk,
       subLines: 6,
-      amountKobo: d.totalKobo,
+      amountKobo: big ? d.totalKobo : null,
       chevron: false,
       merge: false,
       semanticsLabel: 'Open ${d.customerName ?? 'the customer'}’s chat at the order',
       onTap: () => Openers.customer?.call(context, d.chatId),
-      trailing: big ? null : again(d),
+      // The total, and Send again under it (the review, 22 December 2026).
+      trailing: big
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(naira(d.totalKobo), style: tkText(size: 15, weight: 600, color: TkTheme.tokens(context).text)),
+                again(d),
+              ],
+            ),
     );
     return TkSection(
       title: 'Waiting for the customer',

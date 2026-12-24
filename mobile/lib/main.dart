@@ -28,6 +28,7 @@ import 'chat/bills_page.dart' show openBill;
 import 'voice/voice_list.dart';
 import 'voice/voice_mic.dart' show VoiceMicButton;
 import 'voice/voice_news.dart';
+import 'voice/voice_player.dart' show voiceSweepTemp;
 import 'voice/voice_queue.dart';
 import 'voice/voice_sign_out.dart' show signOutAsking;
 import 'voice/voice_type.dart' show VoiceTyping;
@@ -61,6 +62,7 @@ import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import 'chat/group_new.dart' show GroupJoinScreen;
 import 'chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import 'chat/people_find.dart' show PersonLinkScreen;
+import 'app/sales_desk.dart';
 import 'school/school_clearance.dart' show GateScreen;
 import 'school/school_tab.dart' show SchoolTab;
 import 'chat/deliveries_tab.dart' show DeliveriesTab;
@@ -103,7 +105,11 @@ void main() {
   auth.onForget = () async {
     await prefs.forgetPerson();
     await notify.forgotten();
+    // Recordings left in the temporary folder go with the session (VF6).
+    await voiceSweepTemp();
   };
+  // And any left by a recording or a playback the app was closed during.
+  unawaited(voiceSweepTemp());
   // The session and the settings read side by side; the app opens once
   // both are (_Root), so a kept session with the lock on is asked for it.
   auth.start();
@@ -855,6 +861,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // Someone with the gate role only: the gate is the app.
     if (widget.auth.me?.gateOnly == true) return GateScreen(auth: widget.auth, onSignOut: () => unawaited(signOutAsking(context, widget.auth)));
+    // Someone with the Sales person role only: the order desk is the app.
+    if (widget.auth.me?.salesOnly == true) return SalesDeskScreen(auth: widget.auth, onSignOut: () => unawaited(signOutAsking(context, widget.auth)));
     // The microphone only while voice is on and a speech service is set
     // up (A4); the settings page saving shows or hides it at once.
     return ValueListenableBuilder<bool>(

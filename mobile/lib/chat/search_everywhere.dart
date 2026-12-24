@@ -312,6 +312,8 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
     sub: s.sub ?? '',
     subLines: 1,
     titleLines: 1,
+    amount: s.amount,
+    amountSub: s.state,
     icon: icon,
     square: square,
     onTap: () => _open(s),

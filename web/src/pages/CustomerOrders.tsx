@@ -33,6 +33,8 @@ import {
   type PickItem,
 } from "../lib/customerorders";
 import { ErrorBox, useAction, useLoad } from "../ui";
+import type { ItemOption } from "../lib/fronts";
+import { firstPicks, pickLimit } from "../lib/personchat";
 
 export function CustomerOrders({
   chatId,
@@ -433,6 +435,7 @@ function LineRow({
   const kobo = lineKobo(l);
   const note = lineNote(l);
   const what = l.name ?? l.said ?? "this line";
+  const item = l.item_id ? items.find((x) => x.id === l.item_id) : undefined;
   const [howMany, setHowMany] = useState("");
   const [price, setPrice] = useState("");
   const ids = useId();
@@ -449,6 +452,7 @@ function LineRow({
         <span className="customer-order-said">{askedFor(l)}</span>
       )}
       {l.own && <span className="customer-order-said">On this order only</span>}
+      {item?.options?.length ? <LineChoices l={l} i={i} options={item.options} busy={busy} change={change} /> : null}
       {note && <span className="customer-order-warn">{note}</span>}
       {l.ask && (
         <span
@@ -707,6 +711,44 @@ function NotInCatalogue({
         </button>
       </span>
     </form>
+  );
+}
+
+/** A line's choices (a dish's size, extras), each group's as buttons
+ * pressed for those picked: one in a group of one, extras up to their
+ * most; a press changes the line at once, priced with them. */
+function LineChoices({ l, i, options, busy, change }: { l: OrderLine; i: number; options: ItemOption[]; busy: boolean; change: Change }) {
+  const picks = options.map((g, gi) => l.picks?.[gi] ?? firstPicks([g])[0] ?? []);
+  const press = (gi: number, ci: number) => {
+    const g = options[gi];
+    if (!g) return;
+    const now = picks[gi] ?? [];
+    const next = !g.any ? [ci] : now.includes(ci) ? now.filter((x) => x !== ci) : [...now, ci].sort((a, b) => a - b);
+    if (g.any && next.length > pickLimit(g)) return;
+    change({ op: "options", line: i, options: picks.map((p, k) => (k === gi ? next : p)) });
+  };
+  return (
+    <>
+      {options.map((g, gi) => (
+        <span key={gi} className="customer-order-ask" role="group" aria-label={`${g.name} of ${l.name ?? "this line"}`}>
+          <span>
+            {g.name}
+            {g.any ? <span className="hint"> {pickLimit(g) < g.choices.length ? `Up to ${pickLimit(g)}` : "Any"}</span> : null}
+          </span>
+          <span className="tk-chatcard-actions">
+            {g.choices.map((c, ci) => {
+              const on = (picks[gi] ?? []).includes(ci);
+              const full = !!g.any && !on && (picks[gi]?.length ?? 0) >= pickLimit(g);
+              return (
+                <button key={ci} type="button" className="small" aria-pressed={on} disabled={busy || full || (on && !g.any)} onClick={() => press(gi, ci)}>
+                  {[c.name, c.price_kobo ? `+${naira(c.price_kobo)}` : ""].filter(Boolean).join(" · ")}
+                </button>
+              );
+            })}
+          </span>
+        </span>
+      ))}
+    </>
   );
 }
 

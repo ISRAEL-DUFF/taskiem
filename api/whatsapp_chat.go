@@ -319,6 +319,11 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// PayWho is a payment to a name no saved account has, waiting for who
+	// they are (payments_who.go).
+	PayWho *chatPayWho `json:"pay_who,omitempty"`
+	// Void is an invoice to void, waiting for Yes (invoice_words.go).
+	Void *chatVoid `json:"void,omitempty"`
 	// NameBack is a Smarto left with one part, waiting for whether the
 	// part takes its name (saved_smart_chat.go).
 	NameBack *chatNameBack `json:"name_back,omitempty"`
@@ -419,6 +424,10 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 		}
 		// A rider's buttons (dispatch.go).
 		if done, err := s.riderPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
+			return err
+		}
+		// A rider's answer to a question asked of a voice note (VF8).
+		if done, err := s.riderWordsPress(ctx, wa, reach.WhatsApp, number, in.Reply); done || err != nil {
 			return err
 		}
 		// A supplier's Confirm and Change (whatsapp_purchases.go).
@@ -1055,6 +1064,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if strings.HasPrefix(text, billPairPrefix) {
 		return s.waBillPairPress(ctx, c, text)
 	}
+	// An order card's answers, from the order desk (desk_work.go).
+	if strings.HasPrefix(text, deskBtn) {
+		return s.waDeskPress(ctx, c, text)
+	}
 	// A task's Done, Can't, I'll do it and Remind (staff_tasks.go).
 	if strings.HasPrefix(text, taskPrefix) {
 		return s.waTaskPress(ctx, c, text)
@@ -1209,6 +1222,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.data.Debt != nil && c.state != stateIdle {
 		return s.waDebtReply(ctx, c, text, cmd)
 	}
+	if c.data.PayWho != nil && c.state != stateIdle {
+		return s.waPayWhoReply(ctx, c, text, cmd)
+	}
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)
 	}
@@ -1244,6 +1260,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 		return s.waCollect(ctx, c, text)
 	case stateConfirming:
+		if c.data.Void != nil {
+			return s.waVoidReply(ctx, c, cmd)
+		}
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
 		}
@@ -1384,10 +1403,19 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 				return err
 			}
 		}
+		// What automations ran (VC5, automation_words.go).
+		if done, err := s.waAutomationWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if on.On(areas.Money) {
 			// A linked supplier's bills (bills.go): "bill INV-0042" before the
 			// invoice words, which need a name and an amount.
 			if done, err := s.waBillCommand(ctx, c, text, cmd); done || err != nil {
+				return err
+			}
+			// Sending, paying, voiding and asking about invoices in words
+			// (VC3, invoice_words.go), before a new invoice is read.
+			if done, err := s.waInvoiceWordsCommand(ctx, c, text); done || err != nil {
 				return err
 			}
 			if done, err := s.waInvoiceCommand(ctx, c, text, cmd); done || err != nil {
@@ -1798,6 +1826,12 @@ func (s *Server) waHelp(c *chat) string {
 	if c.p.Can(PermChatTrade) {
 		lines = append(lines, c.t("wa.help.direct"))
 	}
+	// Airtime, data and bills in words (airtime_chat.go, bills_chat.go):
+	// the model's list too, so a recharge is read as one, never as Pay
+	// someone (the founder, 22 December 2026).
+	if c.p.Can(PermMoneyPay) {
+		lines = append(lines, c.t("wa.help.buy"))
+	}
 	// Saved things by @name, for everyone (saved objects S1, S2).
 	lines = append(lines, c.t("wa.help.saved"))
 	if c.p.Can(PermInvoiceManage) {
@@ -1934,7 +1968,7 @@ func (s *Server) waStatus(ctx context.Context, c *chat) error {
 			if f.status == "needs_reconciliation" {
 				what = c.t("run.status.needs_reconciliation")
 			}
-			b.WriteString("\n" + c.t("wa.status.failed_line", "workflow", whatsapp.SafeText(f.wf), "env", f.env, "what", what, "time", f.at.UTC().Format("15:04")))
+			b.WriteString("\n" + c.t("wa.status.failed_line", "workflow", whatsapp.SafeText(f.wf), "env", f.env, "what", what, "time", f.at.In(lagos()).Format("15:04")))
 		}
 	} else if total > 0 {
 		b.WriteString("\n" + c.t("wa.status.nothing_failed"))

@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
+import '../kit/icon.dart' show TkIcon;
 import '../kit/forms.dart' show TkSwitch, TkSwitchRow;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
@@ -144,6 +145,30 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
     if (await _put(PutDiscoverSettingsRequest(area: _area.text.trim()), area: true) && mounted) showTkToast(context, 'Area saved');
   }
 
+  Future<void> _areaSheet() async {
+    await showTkSheet<void>(
+      context,
+      (sheet) => StatefulBuilder(
+        builder: (ctx, set) => TkFormSheet(
+          title: 'Area',
+          action: _busy ? 'Saving…' : 'Save',
+          onAction: _busy
+              ? null
+              : () async {
+                  set(() {});
+                  await _saveArea();
+                  if (_areaError == null && sheet.mounted) Navigator.of(sheet).pop();
+                  if (sheet.mounted) set(() {});
+                },
+          children: [
+            TkKitField(label: 'Where customers find you', child: TkTextBox(controller: _area, max: 80, hint: _s?.listing.area ?? 'Yaba')),
+            if (_areaError != null) TkErrorBox(_areaError!),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _hours() async {
     final s = _s!;
     final hours = await showTkSheet<Map<String, dynamic>>(context, (_) => DiscoverHoursSheet(hours: s.hours ?? s.listing.hours));
@@ -168,7 +193,7 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                 label: 'Found by the public in the Taskiem app',
                 hint: s.workspace == true
                     ? 'A workflows workspace isn’t listed in Discover.'
-                    : 'Customers find you here and chat with you. On by default while you’re found in Explore or your shop is published.',
+                    : 'Customers find you here and chat with you',
                 on: s.listed,
                 onChanged: _busy || s.workspace == true ? null : (v) => _put(PutDiscoverSettingsRequest(listed: v)),
               ),
@@ -211,17 +236,17 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
                   TkListRow(title: 'Use your shop’s hours', icon: 'b-store', square: look.violet, onTap: _busy ? null : () => _put(const PutDiscoverSettingsRequest(clearHours: true))),
               ],
             ),
+          // As drawn (21 December 2026): the area a row like the others,
+          // its box on its own sheet; never "Empty: …" under an empty box.
           if (s.workspace != true)
-            SettingsCard(
-              title: 'Area',
+            TkSection(
               children: [
-                TkKitField(
-                  label: 'Where customers find you',
-                  hint: s.area == null ? 'Empty: your profile’s or your shop’s area${(s.listing.area ?? '').isEmpty ? '' : ' (${s.listing.area})'}.' : null,
-                  child: TkTextBox(controller: _area, max: 80),
+                TkListRow(
+                  title: 'Area',
+                  sub: (s.area ?? '').isNotEmpty ? s.area! : ((s.listing.area ?? '').isEmpty ? 'Not set yet' : '${s.listing.area} · from your shop'),
+                  icon: 'b-pin',
+                  onTap: _busy ? null : _areaSheet,
                 ),
-                if (_areaError != null) Semantics(liveRegion: true, child: TkErrorBox(_areaError!)),
-                Align(alignment: Alignment.centerLeft, child: TkSmallButton(label: _busy ? 'Saving…' : 'Save', primary: true, onPressed: _busy ? null : _saveArea)),
               ],
             ),
           if (s.missing.contains('photo')) const SettingsNote('Without a photo, customers see your initials. Your photo comes from your profile or your shop: add a logo there.'),
@@ -263,15 +288,16 @@ class _Note extends StatelessWidget {
     final look = TkLook.of(context);
     return Semantics(
       liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-        decoration: BoxDecoration(color: colour == look.red ? colour.withValues(alpha: 0.12) : look.soft, borderRadius: BorderRadius.circular(16)),
+      // Calm (21 December 2026): a quiet grey line with its icon, never a
+      // box (red only when the listing was taken out).
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TkSquare(icon, color: colour),
+            TkIcon(icon, size: 18, color: colour == look.red ? TkTheme.tokens(context).danger : look.icon),
             const SizedBox(width: 10),
-            Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).text))),
+            Expanded(child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: colour == look.red ? TkTheme.tokens(context).danger : TkTheme.tokens(context).muted))),
           ],
         ),
       ),

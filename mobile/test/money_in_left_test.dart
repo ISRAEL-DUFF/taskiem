@@ -306,9 +306,10 @@ void main() {
     }
 
     final s = await open(t, (a) => InvoiceMatchPage(auth: a), unmatched: unmatched);
-    expect(find.text('Sale S-7QX4KD'), findsOneWidget);
-    expect(find.text('2 bags Rice · recorded at 10:15'), findsOneWidget);
-    await t.ensureVisible(find.text('Sale S-7QX4KD'));
+    // In the soft box under the payment (the review, 22 December 2026).
+    final sale = find.textContaining('May be for sale S-7QX4KD · 2 bags Rice · recorded at 10:15', findRichText: true);
+    expect(sale, findsOneWidget);
+    await t.ensureVisible(sale);
     await t.pump();
     await looks(t, 'money-in-offered-sale');
     await t.tap(find.bySemanticsLabel('This is it: this money paid sale S-7QX4KD'));
@@ -325,7 +326,7 @@ void main() {
     expect(find.text('That sale was paid or matched meanwhile: it is not waiting for its money any more.'), findsOneWidget);
 
     await open(t, (a) => InvoiceMatchPage(auth: a), unmatched: unmatched, permissions: const ['invoice.read']);
-    expect(find.text('Sale S-7QX4KD'), findsOneWidget);
+    expect(find.textContaining('May be for sale S-7QX4KD', findRichText: true), findsOneWidget);
     expect(find.text('This is it'), findsNothing);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
+import { heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -33,6 +33,7 @@ describe("voice words", () => {
   it("says what waits to be sorted", () => {
     expect(voiceSortWords({ unsorted: 2, held: 1, ready_to_pay: 1 })).toBe("2 to answer · 1 message · 1 to pay");
     expect(voiceSortWords({ held: 3, waiting: 1, twice: 1 })).toBe("3 messages · 1 waiting for a tap · 1 said twice?");
+    expect(voiceSortWords({ held: 1, to_run: 2 })).toBe("1 message · 2 to run");
     expect(voiceSortWords(undefined)).toBe("");
   });
   it("knows what is to sort", () => {
@@ -107,5 +108,12 @@ describe("what a command made, undone, filled in", () => {
     expect(voiceMonthWords({ seconds: 61, commands: 3, people: 1 })).toBe("2");
     expect(voiceMonthOver({ seconds: 18_000, commands: 3, people: 1, limit_minutes: 300 })).toBe(true);
     expect(voiceMonthOver({ seconds: 18_000, commands: 3, people: 1, limit_minutes: 0 })).toBe(false);
+  });
+});
+
+describe("heldWords", () => {
+  it("names a held run Run, a held message Send (VC5)", () => {
+    expect(heldWords({ action: "auto.run" })).toEqual({ go: "Run", stop: "Don't run" });
+    expect(heldWords({ action: "owe.send" })).toEqual({ go: "Send", stop: "Don't send" });
   });
 });

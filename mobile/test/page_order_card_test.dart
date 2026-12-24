@@ -159,7 +159,7 @@ void main() {
     };
     await t.pumpWidget(_app(api.auth(), [_card({'status': 'received', 'approval': _approval})]));
     await settle(t);
-    expect(find.text('ORDER · AK-7QX4KD'), findsOneWidget);
+    expect(find.text('Order · AK-7QX4KD'), findsOneWidget);
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('₦12,500'), findsOneWidget);
     expect(find.text('Chiamaka · 2 Jollof rice, 1 Chicken · delivery to Yaba'), findsOneWidget);
@@ -205,7 +205,7 @@ void main() {
     expect(find.text('Free · 3 deliveries today · covers Yaba, Ikeja'), findsOneWidget);
     final ys = [for (final n in ['Musa', 'Sade', 'Tunde', 'Ibrahim']) t.getTopLeft(find.text(n)).dy];
     expect(ys[0] < ys[1] && ys[1] < ys[2] && ys[2] < ys[3], isTrue);
-    expect(find.text('★ 4.8'), findsOneWidget);
+    expect(find.text('Rated 4.8'), findsOneWidget);
     await t.tap(find.text('Musa'));
     await t.pump();
     await looks(t, 'page-order-riders');

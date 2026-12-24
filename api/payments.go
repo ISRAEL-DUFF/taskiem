@@ -408,7 +408,8 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 		if err != nil {
 			return err
 		}
-		// A Smarto pays its account: the one said, or its main one.
+		// A Smarto pays its account: the one said or hinted, or the only one;
+		// several and none said: asked (which_account).
 		var smart *paymentSmart
 		if x.Kind == saved.KindSmart {
 			name, smartID := x.Name, x.ID

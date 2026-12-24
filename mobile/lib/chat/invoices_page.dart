@@ -374,7 +374,7 @@ class _InvoicesPageState extends State<InvoicesPage> with Polling {
         mainAxisSize: MainAxisSize.min,
         children: [
           TkHeadButton(icon: 'settings', label: 'Invoice settings', onTap: () => _push(context, InvoiceSettingsPage(auth: widget.auth))),
-          if (manage) ...[const SizedBox(width: 8), TkHeadButton(icon: 'b-plus', label: 'New invoice', primary: true, onTap: _new)],
+          if (manage) ...[const SizedBox(width: 8), TkHeadButton(icon: 'b-plus', label: 'New invoice', onTap: _new)],
         ],
       ),
       under: TkChips<String>(
@@ -601,6 +601,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
       title: x == null ? widget.id : _str(x['number']),
       titleSize: 22,
       backLabel: widget.backLabel,
+      description: 'A sent invoice is not edited: it is amended, with a reason, and each amendment shows as its own line to the customer. The total never goes below what was paid; a paid invoice whose total rises is part-paid again.',
       onRefresh: _load,
       action: x == null
           ? null
@@ -812,48 +813,41 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                     ),
                 ],
               ),
-              if (_revealed == null && may.reveal) ...[
-                // As the order's card: the whole width, then the note under it.
-                const SizedBox(height: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TkSmallButton(
-                      label: 'Show customer details',
-                      icon: 'b-eye',
-                      onPressed: _busy
+              if (_revealed == null && !may.reveal && (isMasked(_str(c['phone'])) || isMasked(_str(c['email']))))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('The customer’s details are hidden. Someone who may see personal data can show them.', style: tkHint(t)),
+                ),
+              // As drawn (21 December 2026): the customer's details, the PDF
+              // and the notes as green words in one line, not three grey
+              // buttons and a sentence about the audit log.
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 16,
+                children: [
+                  if (_revealed == null && may.reveal)
+                    TkTextButton(
+                      label: 'Show details',
+                      semantics: 'Show customer details. It is recorded in the audit log',
+                      onTap: _busy
                           ? null
                           : () => _run(() async {
                               final r = (await _auth.transport.send('GET', invoicePath(_str(x['id'])), query: {'reveal': 'true'}) as Map).cast<String, dynamic>();
                               if (mounted) setState(() => _revealed = _map(_map(r['invoice'])['customer']));
                             }, ''),
                     ),
-                    const SizedBox(height: 6),
-                    Text('Showing them is recorded in the audit log.', textAlign: TextAlign.center, style: tkText(size: 12, color: t.muted)),
-                  ],
-                ),
-              ],
-              if (_revealed == null && !may.reveal && (isMasked(_str(c['phone'])) || isMasked(_str(c['email']))))
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text('The customer’s details are hidden. Someone who may see personal data can show them.', style: tkHint(t)),
-                ),
-              // The invoice as a document (GET /v1/invoices/{id}/pdf): the
-              // customer's details as shown here, revealed only once shown.
-              const SizedBox(height: 12),
-              TkSmallButton(label: 'Open the PDF', icon: 'b-receipt', onPressed: _busy ? null : () => _invoicePdf(x)),
-              // What was said to Taskiem about this customer (voice.md §25.2).
-              if (key.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                TkSmallButton(
-                  label: 'Notes about ${_str(c['name']).isEmpty || isMasked(_str(c['name'])) ? 'the customer' : _str(c['name'])}',
-                  icon: 'b-note',
-                  onPressed: () => tkPush<void>(
-                    context,
-                    VoiceAboutPage(auth: _auth, link: (kind: 'customer', id: 'key:$key', name: _str(c['name']))),
-                  ),
-                ),
-              ],
+                  TkTextButton(label: 'Open the PDF', onTap: _busy ? null : () => _invoicePdf(x)),
+                  if (key.isNotEmpty)
+                    TkTextButton(
+                      label: 'Notes',
+                      semantics: 'Notes about ${_str(c['name']).isEmpty || isMasked(_str(c['name'])) ? 'the customer' : _str(c['name'])}',
+                      onTap: () => tkPush<void>(
+                        context,
+                        VoiceAboutPage(auth: _auth, link: (kind: 'customer', id: 'key:$key', name: _str(c['name']))),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ],
@@ -1040,10 +1034,13 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                   if (canUndo && !undone && _undoing != p['id'])
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: TkSmallButton(
-                        label: 'Undo',
-                        semantics: 'Undo the payment of ${naira(_int(p['amount_kobo']))}',
-                        onPressed: () => setState(() => _undoing = _str(p['id'])),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TkTextButton(
+                          label: 'Undo',
+                          semantics: 'Undo the payment of ${naira(_int(p['amount_kobo']))}',
+                          onTap: () => setState(() => _undoing = _str(p['id'])),
+                        ),
                       ),
                     ),
                   if (_undoing == p['id'] && !undone)
@@ -1194,10 +1191,6 @@ class _AmendState extends State<_Amend> {
       title: 'Amendments',
       children: [
         if (_waiting != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Notice([_text(t, _waiting!)])),
-        Text(
-          'A sent invoice is not edited: it is amended, with a reason, and each amendment shows as its own line to the customer. The total never goes below what was paid; a paid invoice whose total rises is part-paid again.',
-          style: tkHint(t),
-        ),
         for (final a in done)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -1210,7 +1203,7 @@ class _AmendState extends State<_Amend> {
         if (!_open)
           Align(
             alignment: Alignment.centerLeft,
-            child: TkSmallButton(label: 'Amend…', semantics: 'Amend the invoice', onPressed: () => setState(() => (_open = true, _waiting = null))),
+            child: TkTextButton(label: 'Amend this invoice', semantics: 'Amend the invoice', onTap: () => setState(() => (_open = true, _waiting = null))),
           )
         else ...[
           TkKitField(

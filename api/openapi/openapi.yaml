@@ -31,7 +31,7 @@ info:
     | 401 | — | Authentication required, or sign-in refused (`passkey_required`, `sso_required` say why) |
     | 402 | `plan_feature_required` | The plan lacks `feature` |
     | 402 | `billing_degraded` | Unpaid or cancelled: payment lifts it |
-    | 403 | — | A permission is missing (`requires workflow.publish`), a step-up is needed (`step_up`), a factor change needs a proof (`reauth`), or a gate session called anything but who it is and sign-out (`gate_only`) |
+    | 403 | — | A permission is missing (`requires workflow.publish`), a step-up is needed (`step_up`), a factor change needs a proof (`reauth`), a gate session called anything but who it is and sign-out (`gate_only`), or a sales person's session called anything but those and the order desk (`sales_only`) |
     | 404 | — | Not found, or not visible to the caller |
     | 409 | `downgrade_blocked` | A plan change the tenant's use does not fit, with `blockers`; other conflicts have no code |
     | 422 | — | A definition or run input is not valid, with `problems` |
@@ -142,6 +142,9 @@ tags:
 - name: Links
   description: Links with other businesses on Taskiem, made with both sides' consent (decision 0061).
   x-taskiem-guide: spec/business-links
+- name: E-commerce
+  description: "The E-commerce area: the order desk, where each order of a form is given to one sales person to confirm with the buyer (decision 0075)."
+  x-taskiem-guide: ecommerce
 - name: Voice
   description: Voice commands said to Taskiem in the app and on the web, stored first and read in the order said (docs/spec/voice.md).
   x-taskiem-guide: spec/voice
@@ -11278,7 +11281,7 @@ paths:
                   type: string
                 payee_words:
                   type: string
-                  description: What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to take the account it means; its main account otherwise. 409 `which_account` when several fit and none is said.
+                  description: What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to take the account it means; the only one when one fits. 409 `which_account` when several fit and none is said (never the main one in silence).
                 staff_id:
                   type: string
                   format: uuid
@@ -17420,7 +17423,7 @@ paths:
                     description: How many wait that this person may sort.
                   to_sort_by:
                     type: object
-                    description: How many wait, by what they wait for (held, ready_to_pay, unsorted, waiting, twice).
+                    description: How many wait, by what they wait for (held, a message for Send; to_run, an automation's run held for Run (VC5); ready_to_pay, unsorted, waiting, twice).
                     additionalProperties:
                       type: integer
                   sales_by_voice_today:
@@ -21127,6 +21130,11 @@ paths:
                         product_name:
                           type: string
                           description: A size's product's name.
+                        options:
+                          type: array
+                          description: Its groups of choices (a dish's size, extras), each choice's price in kobo; a line picks of them (op options)
+                          items:
+                            $ref: '#/components/schemas/ItemOption'
                   orders:
                     type: array
                     items:
@@ -22342,7 +22350,7 @@ paths:
                   type: integer
                 op:
                   type: string
-                  enum: [choose, quantity, price, remove, add, own, details, not_sold, new_product]
+                  enum: [choose, quantity, price, remove, add, own, details, not_sold, new_product, options]
                 name:
                   type: string
                   maxLength: 120
@@ -22372,6 +22380,15 @@ paths:
                   type: string
                   enum: [transfer, on_delivery, later, cash, bank_transfer, '']
                   description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
+                options:
+                  type: array
+                  maxItems: 5
+                  description: 'add or options: the line''s choices picked (an item with options, items[].options), a list of choice numbers per group; one in a group of one (its first when none is given), extras up to their most. The line''s price is then one with them. 400 for choices the item has not.'
+                  items:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: integer
                 pickup_place_id:
                   type: string
                   description: 'details, on an order they pick up: the shop it is collected from, one of the business''s pickup places (pickup_places); "" takes it off. 400 for a shop that does not take pickups, or on a delivery. Changing the order to a delivery takes it off.'
@@ -24783,6 +24800,12 @@ paths:
                   type: string
                   maxLength: 60
                   description: The kind of thing it is ("Sneakers"); empty for none. The catalogue gets a category column the first time one is set
+                options:
+                  type: array
+                  maxItems: 5
+                  description: Its groups of choices to pick when ordering (shopping plan P7), each choice's price in kobo; [] clears them. The catalogue gets an options column the first time any are set (409 no_options_column when it cannot). Not for something not sold
+                  items:
+                    $ref: '#/components/schemas/ItemOption'
                 code:
                   type: string
                   maxLength: 64
@@ -25243,6 +25266,108 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/StockOldColumnUse'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/days-left:
+    get:
+      operationId: getStockDaysLeft
+      tags:
+      - Stock
+      summary: How many days each item's stock lasts
+      description: "Each counted item's whole count (on the shelf, with riders and on the way to them) against how many went with orders delivered in the 14 whole days of the business (Lagos) before today: whole days, rounded down. An item with nothing delivered in those days has no days. The soonest out first. low_days is the number under which the owner is told (ecommerce §10.4)."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, low_days, from, to, window_days]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [stock_item_id, item, count, delivered]
+                      properties:
+                        stock_item_id:
+                          type: string
+                          format: uuid
+                        item:
+                          type: string
+                        unit:
+                          type: string
+                        count:
+                          type: integer
+                        delivered:
+                          type: integer
+                          description: How many went with orders delivered in the window.
+                        days:
+                          type: integer
+                          description: Whole days left at that pace; absent with nothing delivered.
+                        low:
+                          type: boolean
+                          description: Fewer days than low_days.
+                  low_days:
+                    type: integer
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+                  window_days:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setStockLowDays
+      tags:
+      - Stock
+      summary: Set how many days of stock left the owner is told under
+      description: The owner is told, in the app and in their chat, when an item's stock, or a rider's stock of it, lasts fewer days than this at the pace it was delivered; once each time it falls under. 5 until it is set. Audited (stock.low_days).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 60
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [low_days]
+                properties:
+                  low_days:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/stock/movements:
@@ -27232,6 +27357,2320 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeliveriesOn'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders:
+    get:
+      operationId: listDeskOrders
+      tags:
+      - E-commerce
+      summary: The orders on the desk
+      description: The orders given to the caller, newest first; every order on the desk for someone with desk.manage (their own alone with mine=true). No buyer's details. 404 with area_off while the E-commerce area is off.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [new, confirmed, cancelled]
+      - name: mine
+        in: query
+        schema:
+          type: boolean
+      - name: only
+        in: query
+        description: held - the orders held as blocked and not released (for a manager); failed - those whose delivery could not be made, to try again or close.
+        schema:
+          type: string
+          enum: [held, failed]
+      - name: waiting
+        in: query
+        description: Of the unanswered orders - true for those put aside to call back, false for those to call now.
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, manages, reasons]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskOrder'
+                  manages:
+                    type: boolean
+                    description: The caller has desk.manage, so these are everyone's orders.
+                  reasons:
+                    type: array
+                    description: The reasons a cancelled answer may give.
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}:
+    get:
+      operationId: getDeskOrder
+      tags:
+      - E-commerce
+      summary: An order on the desk, with the buyer's details
+      description: One order the caller holds (any, with desk.manage), with the buyer's name, phone and address, to call and confirm. 404 for an order held by somebody else. The first time a person opens an order's details is in the audit log (desk.details).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order and its buyer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, buyer]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+                  buyer:
+                    type: object
+                    required: [name, phone]
+                    properties:
+                      name:
+                        type: string
+                      phone:
+                        type: string
+                      email:
+                        type: string
+                      address:
+                        type: string
+                      landmark:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/answer:
+    post:
+      operationId: answerDeskOrder
+      tags:
+      - E-commerce
+      summary: Answer an order - confirmed, cancelled, not reached or not now
+      description: The answer of the person who holds the order (or of anyone with desk.manage), after speaking to the buyer. confirmed is the order's acceptance; cancelled declines it and needs a reason. not_reached keeps the order and brings it back to its holder after an hour, then three hours, then the next morning; the fourth lapses it as never reached (lapsed is true, and the order is declined), and after the first the buyer is sent one message saying the business tried to call. not_now keeps it until the morning of day. The order's workflow carries on from confirmed, cancelled or a lapse. 409 once answered otherwise; the same confirmed or cancelled sent again is fine. A person's answer, never an API key's (403). Audited (desk.answered).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              additionalProperties: false
+              properties:
+                answer:
+                  type: string
+                  description: confirmed, cancelled, not_reached or not_now.
+                reason:
+                  type: string
+                  description: Why, for cancelled - changed_mind, price, mistake, wrong_number, already_bought or fake.
+                day:
+                  type: string
+                  description: For not_now, the day the buyer wants it (YYYY-MM-DD), from tomorrow and within ten days, and no later than eleven days after the order came (400 otherwise; an order still unanswered fourteen days after it came lapses). The order comes back to its holder that morning.
+      responses:
+        '200':
+          description: The order as answered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, lapsed]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+                  lapsed:
+                    type: boolean
+                    description: The buyer was not reached once too often, and the order lapsed as never reached.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/give:
+    post:
+      operationId: giveDeskOrder
+      tags:
+      - E-commerce
+      summary: Give an order to a sales person
+      description: Gives an unanswered order to a person who works the desk, or takes it back to nobody (to null). 400 when the person does not work the desk, 409 once the order is answered. Audited (desk.given).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                to:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '200':
+          description: The order as given
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/delivery:
+    post:
+      operationId: deskOrderDelivery
+      tags:
+      - E-commerce
+      summary: Try a failed delivery again, or close the order
+      description: For an order whose delivery a rider could not make. try_again offers it to a rider again, now, or on the morning of day (tomorrow to ten days on); close cancels the order. By the sales person who holds the order, or anyone with desk.manage; after two failed deliveries only a manager may send it out again (400 otherwise), and with no word for a day it is closed. 409 when it cannot be offered to a rider now. Audited (desk.try_again, desk.close).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              properties:
+                action:
+                  type: string
+                  description: try_again or close.
+                day:
+                  type: string
+                  description: For try_again, the day it goes out (YYYY-MM-DD); absent for now.
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/release:
+    post:
+      operationId: releaseDeskOrder
+      tags:
+      - E-commerce
+      summary: Let a held order through
+      description: A held order (its buyer's number is on the blocked list, it is the same order again, or the number's orders were not taken before) is let through by a manager. One held as blocked is given to nobody until then, and to a sales person at the next sweep after. 409 once answered. Audited (desk.released).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/block:
+    post:
+      operationId: blockDeskOrder
+      tags:
+      - E-commerce
+      summary: Put an order's phone on the blocked list
+      description: Adds the phone of an order on the desk to the business's own blocked list. The list keeps the phone's keyed hash and the order it was blocked from, never the number. The buyer is told nothing; their later orders are taken and held. 400 when the order has no phone to block. Audited (desk.blocked).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/blocked:
+    get:
+      operationId: listDeskBlocked
+      tags:
+      - E-commerce
+      summary: The blocked list
+      description: The business's own blocked list, newest first. No entry carries a number.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocked]
+                properties:
+                  blocked:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, by, at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        reference:
+                          type: string
+                          description: The order it was blocked from, when it was.
+                        note:
+                          type: string
+                        by:
+                          type: string
+                        at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: blockDeskPhone
+      tags:
+      - E-commerce
+      summary: Put a number on the blocked list
+      description: Adds a phone number to the blocked list. The number is hashed and not kept. 400 when it is not a phone number. Audited (desk.blocked).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              additionalProperties: false
+              properties:
+                phone:
+                  type: string
+                note:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: Blocked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocked]
+                properties:
+                  blocked:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/blocked/{id}:
+    delete:
+      operationId: unblockDeskPhone
+      tags:
+      - E-commerce
+      summary: Take an entry off the blocked list
+      description: 404 when it is not on the list. Audited (desk.unblocked).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Taken off
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents:
+    get:
+      operationId: listDeskAgents
+      tags:
+      - E-commerce
+      summary: Riders and the stock each holds
+      description: A delivery agent is a rider who holds some of the business's stock. Each rider with what they hold and have on the way to them, of each stock item, and what was lost against them; the sendings on the way (with all=true, the last hundred of every kind); the stock items with their count and how many are on the business's own shelf (the count, less what riders hold and what is on the way); and the cash with riders now, by how long each has held it, with what came back today (cash).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      parameters:
+      - name: all
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Riders, sendings and items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents, sendings, items, cash, low_days]
+                properties:
+                  cash:
+                    $ref: '#/components/schemas/DeskRiderCash'
+                  low_days:
+                    type: integer
+                    description: Under how many days of stock left the owner is told (PUT /v1/stock/days-left).
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, zones, active, holdings, keeps_fee, owed_kobo, days_left]
+                      properties:
+                        days_left:
+                          type: array
+                          description: How long what they hold lasts at their own pace - what they delivered of it in the 14 whole Lagos days before today (ecommerce §10.4).
+                          items:
+                            type: object
+                            required: [rider_id, stock_item_id, item, count, delivered]
+                            properties:
+                              rider_id:
+                                type: string
+                                format: uuid
+                              stock_item_id:
+                                type: string
+                                format: uuid
+                              item:
+                                type: string
+                              unit:
+                                type: string
+                              count:
+                                type: integer
+                              delivered:
+                                type: integer
+                              days:
+                                type: integer
+                                description: Whole days left; absent when they delivered none of it.
+                              low:
+                                type: boolean
+                        lost:
+                          type: object
+                          description: What was lost against them (ecommerce §10.4) - on the way to them, or missing at counts of what they hold. Absent when nothing was.
+                          required: [on_way, at_counts, units]
+                          properties:
+                            on_way:
+                              type: integer
+                            at_counts:
+                              type: integer
+                            units:
+                              type: integer
+                            value_kobo:
+                              type: integer
+                              format: int64
+                              description: The units with a cost price, at that price; only for those with invoice.read.
+                            no_cost:
+                              type: integer
+                              description: How many of the units had no cost price, and count nothing in value_kobo.
+                        keeps_fee:
+                          type: boolean
+                          description: They take their delivery fee out of the cash they collect, and send back the rest.
+                        owed_kobo:
+                          type: integer
+                          format: int64
+                          description: Cash they collected and have not yet sent back.
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        zones:
+                          type: array
+                          items:
+                            type: string
+                        active:
+                          type: boolean
+                        holdings:
+                          type: array
+                          items:
+                            type: object
+                            required: [rider_id, stock_item_id, item, count, on_way, lost]
+                            properties:
+                              rider_id:
+                                type: string
+                                format: uuid
+                              stock_item_id:
+                                type: string
+                                format: uuid
+                              item:
+                                type: string
+                              unit:
+                                type: string
+                              count:
+                                type: integer
+                                description: How many they hold.
+                              on_way:
+                                type: integer
+                                description: How many are on the way to them.
+                              lost:
+                                type: integer
+                                description: How many were lost against them - on the way, or missing at a count.
+                  sendings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockSending'
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [stock_item_id, item, count, shelf]
+                      properties:
+                        stock_item_id:
+                          type: string
+                          format: uuid
+                        item:
+                          type: string
+                        unit:
+                          type: string
+                        count:
+                          type: integer
+                        shelf:
+                          type: integer
+                          description: How many are on the business's own shelf, to send.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/sendings:
+    post:
+      operationId: sendAgentStock
+      tags:
+      - E-commerce
+      summary: Send stock to a rider
+      description: Takes stock from the business's shelf and sends it to a rider. It is on the way, counted on neither the shelf nor with the rider, until it arrives. The rider is told in their chat, with It arrived and Not all came. 400 when the shelf has fewer. Audited (desk.stock_sent).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rider_id, stock_item_id, quantity]
+              additionalProperties: false
+              properties:
+                rider_id:
+                  type: string
+                  format: uuid
+                stock_item_id:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+                carrier:
+                  type: string
+                  maxLength: 80
+                waybill:
+                  type: string
+                  maxLength: 80
+      responses:
+        '201':
+          description: The sending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sending]
+                properties:
+                  sending:
+                    $ref: '#/components/schemas/StockSending'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/sendings/{id}/arrived:
+    post:
+      operationId: arriveAgentStock
+      tags:
+      - E-commerce
+      summary: Record that a sending arrived
+      description: For the business to record an arrival - all of it, or arrived of it. What arrived is the rider's; what did not is a stock loss, recorded as a movement of the item and against the rider. A rider's own It arrived does the same for all of it. 409 once answered. Audited (desk.stock_arrived).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                arrived:
+                  type: integer
+                  minimum: 0
+                  description: How many arrived; absent for all of it.
+      responses:
+        '200':
+          description: The sending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sending]
+                properties:
+                  sending:
+                    $ref: '#/components/schemas/StockSending'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/return:
+    post:
+      operationId: returnAgentStock
+      tags:
+      - E-commerce
+      summary: Take stock back from a rider
+      description: Moves stock a rider holds back to the business's shelf. 400 when they hold fewer. Audited (desk.stock_returned).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stock_item_id, quantity]
+              properties:
+                stock_item_id:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Taken back
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lost]
+                properties:
+                  lost:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/count:
+    post:
+      operationId: countAgentStock
+      tags:
+      - E-commerce
+      summary: Record a count of what a rider holds
+      description: Fewer than was thought is a loss against the rider, and comes off the item's count as a stock movement. More is refused (400) - stock reaches a rider by being sent. Audited (desk.stock_counted).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stock_item_id, counted]
+              properties:
+                stock_item_id:
+                  type: string
+                  format: uuid
+                counted:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Counted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lost]
+                properties:
+                  lost:
+                    type: integer
+                    description: How many were missing.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/late-cash:
+    put:
+      operationId: setDeskAgentsLateCash
+      tags:
+      - E-commerce
+      summary: Set how long a rider may hold cash before the owner is told
+      description: The owner is told, in the app and in their chat, when a rider's oldest cash collected at the door has been with them longer than this many days; once each time it passes. 2 until it is set. Audited (desk.late_cash_days).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [late_days]
+                properties:
+                  late_days:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}:
+    patch:
+      operationId: updateDeskAgent
+      tags:
+      - E-commerce
+      summary: Set whether a rider keeps their fee from the cash
+      description: A rider who keeps their fee takes it out of the cash they collect at each delivery from then on, and owes the rest; the fee is then not paid to them again. Deliveries already made are not changed. Audited (desk.agent_changed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keeps_fee]
+              properties:
+                keeps_fee:
+                  type: boolean
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keeps_fee]
+                properties:
+                  keeps_fee:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/statement:
+    get:
+      operationId: getDeskAgentStatement
+      tags:
+      - E-commerce
+      summary: A rider's statement
+      description: What a rider delivered and collected over a period, the fees they kept, what they sent back, what they still owe now and the stock they hold; and the transfers in the money log that could be theirs - money in by transfer in the last fortnight, not yet counted for anything and no more than they owe, the one for just what they owe first.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      responses:
+        '200':
+          description: The statement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statement, transfers]
+                properties:
+                  lost:
+                    type: object
+                    description: What was lost against them (ecommerce §10.4) - on the way to them, or missing at counts of what they hold. In the period; absent when nothing was.
+                    required: [on_way, at_counts, units]
+                    properties:
+                      on_way:
+                        type: integer
+                      at_counts:
+                        type: integer
+                      units:
+                        type: integer
+                      value_kobo:
+                        type: integer
+                        format: int64
+                        description: The units with a cost price, at that price; only for those with invoice.read.
+                      no_cost:
+                        type: integer
+                        description: How many of the units had no cost price, and count nothing in value_kobo.
+                  statement:
+                    type: object
+                    required: [rider_id, rider, from, to, keeps_fee, delivered, failed, collected_kobo, kept_kobo, fees_due_kobo, sent_back_kobo, netted_kobo, owed_kobo, owed_orders, owed_since, stock_units, stock_value_kobo]
+                    properties:
+                      rider_id:
+                        type: string
+                        format: uuid
+                      rider:
+                        type: string
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      keeps_fee:
+                        type: boolean
+                      delivered:
+                        type: integer
+                      failed:
+                        type: integer
+                        description: Deliveries that could not be made.
+                      collected_kobo:
+                        type: integer
+                        format: int64
+                        description: Cash collected at the door in the period.
+                      kept_kobo:
+                        type: integer
+                        format: int64
+                        description: Fees kept out of that cash.
+                      fees_due_kobo:
+                        type: integer
+                        format: int64
+                        description: Fees earned in the period and not kept from cash.
+                      sent_back_kobo:
+                        type: integer
+                        format: int64
+                        description: Cash sent back or handed in, in the period.
+                      netted_kobo:
+                        type: integer
+                        format: int64
+                        description: Cash set against their pay, in the period.
+                      owed_kobo:
+                        type: integer
+                        format: int64
+                        description: What they owe now, whatever the period.
+                      owed_orders:
+                        type: integer
+                        description: How many orders that is for.
+                      owed_since:
+                        type: [string, 'null']
+                        format: date-time
+                        description: When the oldest of them was delivered.
+                      stock_units:
+                        type: integer
+                        format: int64
+                        description: Units of stock they hold now.
+                      stock_value_kobo:
+                        type: integer
+                        format: int64
+                        description: What that stock sells for.
+                  transfers:
+                    type: array
+                    items:
+                      type: object
+                      required: [entry_id, amount_kobo, left_kobo, description, at, exact]
+                      properties:
+                        entry_id:
+                          type: string
+                          format: uuid
+                        amount_kobo:
+                          type: integer
+                          format: int64
+                        left_kobo:
+                          type: integer
+                          format: int64
+                          description: What of it is not yet counted for anything.
+                        description:
+                          type: string
+                        at:
+                          type: string
+                          format: date-time
+                        exact:
+                          type: boolean
+                          description: What is left of it is just what the rider owes.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/statement/send:
+    post:
+      operationId: sendDeskAgentStatement
+      tags:
+      - E-commerce
+      summary: Send a rider their statement in chat
+      description: The statement for the period, in the rider's language, to the chat app they are on. sent is false when they are on none. Audited (desk.agent_statement_sent).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '200':
+          description: Whether it went
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent]
+                properties:
+                  sent:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/remit:
+    post:
+      operationId: remitDeskAgent
+      tags:
+      - E-commerce
+      summary: Count money a rider sent back
+      description: Counts money against the orders a rider owes for, oldest first. With entry_id, all that is left of a transfer already in the money log, for as many orders as it covers - one transfer for many orders; it is then used up. With amount_kobo and how "cash", cash handed in. 400 when it is more than they owe, or the transfer has nothing left. Audited (desk.agent_remitted).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                entry_id:
+                  type: string
+                  format: uuid
+                amount_kobo:
+                  type: integer
+                  format: int64
+                how:
+                  type: string
+                  enum: [cash, transfer]
+      responses:
+        '200':
+          description: Counted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [owed_kobo, counted_kobo]
+                properties:
+                  owed_kobo:
+                    type: integer
+                    format: int64
+                    description: What they still owe.
+                  counted_kobo:
+                    type: integer
+                    format: int64
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/profit:
+    get:
+      operationId: getDeskProfit
+      tags:
+      - E-commerce
+      summary: What the desk made
+      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Beside them, of the orders that came in the period as they stand now, what became of them (came), the rates made of it, and why they were cancelled and their deliveries failed; and for a row with spending, what adverts brought (ads). The desk's times (times - first call and time to confirm in working hours, 08.00 to 20.00 Lagos, of the orders that came; a rider's delivery time by the clock, of the deliveries made), the average order, what codes took off, and for a product how often its orders took the form's extra. And funnel, from a visit to delivered (counts only, no money) for each order form on the desk and each source word, the visits the public host counted to the form by their Lagos day, the orders that came by their day (orders from other tools left out) and what is confirmed and delivered of them now. Without invoice.read the costs and what was made are zero, ads is left out, and costs is false.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      parameters:
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      responses:
+        '200':
+          description: The figures
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profit, costs, funnel]
+                properties:
+                  costs:
+                    type: boolean
+                    description: Whether costs and what was made are included.
+                  funnel:
+                    $ref: '#/components/schemas/DeskFunnel'
+                  profit:
+                    type: object
+                    required: [from, to, total, products, people, states, agents, sources, codes, no_cost, cancel_reasons, fail_reasons]
+                    properties:
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      total:
+                        $ref: '#/components/schemas/DeskProfitFigures'
+                      products:
+                        type: array
+                        description: By product. key is the product.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      people:
+                        type: array
+                        description: By sales person. key is the user; an empty key is orders nobody held.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      states:
+                        type: array
+                        description: By the delivery area the buyer chose.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      agents:
+                        type: array
+                        description: By the rider who delivered. Orders and confirmed are not counted here; came counts the orders that came in the period which the rider took.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      sources:
+                        type: array
+                        description: By the word the buyer came with. An empty key is orders with none.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      codes:
+                        type: array
+                        description: By the discount code the orders used; orders with none are not here. discount_kobo is what the code took off the orders that came in the period.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      no_cost:
+                        type: integer
+                        description: Delivered orders that took goods whose cost price stock does not know; their goods count as nothing.
+                      cancel_reasons:
+                        type: array
+                        description: Why the orders that came in the period were cancelled, the most given first. A person's reasons, and the desk's own (never_reached, unanswered, duplicate).
+                        items:
+                          $ref: '#/components/schemas/DeskReasonShare'
+                      fail_reasons:
+                        type: array
+                        description: Why deliveries of the orders that came in the period failed, as riders said, the most given first.
+                        items:
+                          $ref: '#/components/schemas/DeskReasonShare'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/profit/mine:
+    get:
+      operationId: getDeskProfitMine
+      tags:
+      - E-commerce
+      summary: A sales person's own figures
+      description: The caller's orders, confirmed and delivered in the period, and the commission they earned.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      parameters:
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      responses:
+        '200':
+          description: Their figures
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, mine]
+                properties:
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+                  mine:
+                    type: object
+                    required: [orders, confirmed, delivered, commission_kobo]
+                    properties:
+                      orders:
+                        type: integer
+                      confirmed:
+                        type: integer
+                      delivered:
+                        type: integer
+                      commission_kobo:
+                        type: integer
+                        format: int64
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/commission:
+    get:
+      operationId: getDeskCommission
+      tags:
+      - E-commerce
+      summary: The commission rules
+      description: What sales people earn for each order delivered and paid, and the people a rule can be for. Needs invoice.read as well.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      responses:
+        '200':
+          description: The rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules, people]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, kind, value]
+                      properties:
+                        user_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Who the rule is for. null is everyone without a rule of their own.
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent of what the buyer paid for a percent (250 is 2.5%).
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        open:
+                          type: integer
+                        in:
+                          type: boolean
+                        away:
+                          type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setDeskCommission
+      tags:
+      - E-commerce
+      summary: Set the commission rules
+      description: Replaces the rules. At most one for everyone (user_id null) and one for each person; a person's own rule wins. Commission is earned only on an order delivered and paid. Needs invoice.read as well. Audited (desk.commission_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules:
+                  type: array
+                  items:
+                      type: object
+                      required: [user_id, kind, value]
+                      properties:
+                        user_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Who the rule is for. null is everyone without a rule of their own.
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent of what the buyer paid for a percent (250 is 2.5%).
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, kind, value]
+                      properties:
+                        user_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Who the rule is for. null is everyone without a rule of their own.
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent of what the buyer paid for a percent (250 is 2.5%).
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources:
+    get:
+      operationId: listDeskSources
+      tags:
+      - E-commerce
+      summary: Where buyers come from
+      description: The business's sources, what it entered as spent on them in the last 90 days (empty without invoice.read), and the addresses of its order forms; a source's link is an address with ?src=<word>.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: Sources, spending and addresses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources, spend, links]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [word, name, marketer, created_at]
+                      properties:
+                        word:
+                          type: string
+                          description: The word a link carries, as ?src=<word>.
+                        name:
+                          type: string
+                        marketer:
+                          type: boolean
+                          description: A person paid by what they bring.
+                        created_at:
+                          type: string
+                          format: date-time
+                  spend:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, word, day, whole_month, amount_kobo, entered_by]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        word:
+                          type: string
+                        day:
+                          type: string
+                          format: date
+                        whole_month:
+                          type: boolean
+                          description: The amount is for the whole month day begins.
+                        amount_kobo:
+                          type: integer
+                          format: int64
+                        entered_by:
+                          type: string
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, url]
+                      properties:
+                        label:
+                          type: string
+                        url:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: setDeskSource
+      tags:
+      - E-commerce
+      summary: Name a source
+      description: Makes a source, or renames one whose word is given. The word is made from the name when none is given ("Facebook Dec" is facebook-dec). Audited (desk.source_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                word:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9_-]{0,39}$'
+                marketer:
+                  type: boolean
+      responses:
+        '200':
+          description: The source
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source]
+                properties:
+                  source:
+                    type: object
+                    required: [word, name, marketer, created_at]
+                    properties:
+                      word:
+                        type: string
+                        description: The word a link carries, as ?src=<word>.
+                      name:
+                        type: string
+                      marketer:
+                        type: boolean
+                        description: A person paid by what they bring.
+                      created_at:
+                        type: string
+                        format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources/{word}:
+    delete:
+      operationId: removeDeskSource
+      tags:
+      - E-commerce
+      summary: Take a source away
+      description: Its name and what was entered as spent on it are forgotten. Orders keep the word they came with. Needs invoice.read as well, since its spending goes with it. Audited (desk.source_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: word
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources/{word}/spend:
+    post:
+      operationId: addDeskSpend
+      tags:
+      - E-commerce
+      summary: Enter what was spent on a source
+      description: For a day, or with whole_month for the month the day is in (a period then counts the month's amount by the share of its days in it). Said again for the same day, the amount is replaced. Needs invoice.read as well. Audited (desk.spend_entered).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: word
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [day, amount_kobo]
+              properties:
+                day:
+                  type: string
+                  format: date
+                whole_month:
+                  type: boolean
+                amount_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 1
+      responses:
+        '200':
+          description: Entered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spend]
+                properties:
+                  spend:
+                    type: object
+                    required: [id, word, day, whole_month, amount_kobo, entered_by]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      word:
+                        type: string
+                      day:
+                        type: string
+                        format: date
+                      whole_month:
+                        type: boolean
+                        description: The amount is for the whole month day begins.
+                      amount_kobo:
+                        type: integer
+                        format: int64
+                      entered_by:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources/spend/{id}:
+    delete:
+      operationId: removeDeskSpend
+      tags:
+      - E-commerce
+      summary: Take back an entry of spending
+      description: Needs invoice.read as well. Audited (desk.spend_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/codes:
+    get:
+      operationId: listDeskCodes
+      tags:
+      - E-commerce
+      summary: The business's discount codes
+      description: Each code with how many orders that went ahead used it. An order form asks for a code once its options say it takes them.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [codes]
+                properties:
+                  codes:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, kind, value, items, last_day, max_uses, source, active, uses, created_at]
+                      properties:
+                        code:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent for a percent (1000 is 10%). Off the goods the code is for, never the delivery fee.
+                        items:
+                          type: array
+                          description: The products it is for. None is every product.
+                          items:
+                            type: string
+                        last_day:
+                          type: [string, 'null']
+                          format: date
+                        max_uses:
+                          type: [integer, 'null']
+                          description: How many orders may use it. Orders that did not go ahead are not counted.
+                        source:
+                          type: string
+                          description: The source an order using it is counted under, when the order came with none.
+                        active:
+                          type: boolean
+                        uses:
+                          type: integer
+                        created_at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: setDeskCode
+      tags:
+      - E-commerce
+      summary: Make or change a discount code
+      description: A code is 3 to 20 letters and numbers, kept in capitals. Sent again with the same word, it is changed. Audited (desk.code_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, kind, value]
+              properties:
+                code:
+                  type: string
+                kind:
+                  type: string
+                  enum: [amount, percent]
+                value:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                last_day:
+                  type: [string, 'null']
+                  format: date
+                max_uses:
+                  type: [integer, 'null']
+                  minimum: 1
+                source:
+                  type: string
+                active:
+                  type: boolean
+                  description: true when left out.
+      responses:
+        '200':
+          description: The code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: object
+                    required: [code, kind, value, items, last_day, max_uses, source, active, uses, created_at]
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                        enum: [amount, percent]
+                      value:
+                        type: integer
+                        format: int64
+                        description: Kobo for an amount. Hundredths of a percent for a percent (1000 is 10%). Off the goods the code is for, never the delivery fee.
+                      items:
+                        type: array
+                        description: The products it is for. None is every product.
+                        items:
+                          type: string
+                      last_day:
+                        type: [string, 'null']
+                        format: date
+                      max_uses:
+                        type: [integer, 'null']
+                        description: How many orders may use it. Orders that did not go ahead are not counted.
+                      source:
+                        type: string
+                        description: The source an order using it is counted under, when the order came with none.
+                      active:
+                        type: boolean
+                      uses:
+                        type: integer
+                      created_at:
+                        type: string
+                        format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/codes/{code}:
+    delete:
+      operationId: removeDeskCode
+      tags:
+      - E-commerce
+      summary: Take a discount code away
+      description: Orders that used it keep what came off. Audited (desk.code_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/inbound:
+    get:
+      operationId: listDeskInbound
+      tags:
+      - E-commerce
+      summary: The webhooks other tools send orders to
+      description: Each webhook with its address, the form its orders join and how many it brought. Never a secret.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The webhooks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hooks]
+                properties:
+                  hooks:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, kind, action_id, url, created_at, last_at, orders]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [woocommerce, plain]
+                        action_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: The order form its orders join; null is the home page's.
+                        url:
+                          type: string
+                          description: The address to give the other tool.
+                        created_at:
+                          type: string
+                          format: date-time
+                        last_at:
+                          type: [string, 'null']
+                          format: date-time
+                          description: When it last took a delivery.
+                        orders:
+                          type: integer
+                          description: How many orders it brought.
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addDeskInbound
+      tags:
+      - E-commerce
+      summary: Make a webhook for another tool's orders
+      description: Answers the webhook's address and its signing secret, shown this once. kind woocommerce takes WooCommerce's order webhooks (signed in X-WC-Webhook-Signature); plain takes Taskiem's own JSON shape (signed in X-Taskiem-Signature). Up to 10 a business. Audited (desk.inbound_added).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                kind:
+                  type: string
+                  enum: [woocommerce, plain]
+                action_id:
+                  type: [string, 'null']
+                  format: uuid
+      responses:
+        '201':
+          description: The webhook and its secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hook, secret]
+                properties:
+                  secret:
+                    type: string
+                    description: The signing secret. It is not shown again.
+                  hook:
+                    type: object
+                    required: [id, name, kind, action_id, url, created_at, last_at, orders]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      kind:
+                        type: string
+                        enum: [woocommerce, plain]
+                      action_id:
+                        type: [string, 'null']
+                        format: uuid
+                        description: The order form its orders join; null is the home page's.
+                      url:
+                        type: string
+                        description: The address to give the other tool.
+                      created_at:
+                        type: string
+                        format: date-time
+                      last_at:
+                        type: [string, 'null']
+                        format: date-time
+                        description: When it last took a delivery.
+                      orders:
+                        type: integer
+                        description: How many orders it brought.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/inbound/{id}:
+    delete:
+      operationId: removeDeskInbound
+      tags:
+      - E-commerce
+      summary: Remove a webhook
+      description: Its address stops taking orders. Orders it brought stay. Audited (desk.inbound_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/import:
+    post:
+      operationId: importDeskOrders
+      tags:
+      - E-commerce
+      summary: Bring a file of orders onto the desk
+      description: |
+        A CSV file, one order a row, up to 500 rows and 1 MB. The first row names the columns: name, phone, item, quantity and
+        price are needed; address, area, delivery, paid (yes or no), ref and note may be given. Price and delivery are in naira.
+        A row brought in before (by its ref, or the same row again) is not brought in twice. Rows that cannot be read are
+        answered with why, and the others go ahead. Audited (desk.orders_imported).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: action_id
+        in: query
+        description: The order form the orders join; the home page's when left out.
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: What was brought in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imported, already, problems]
+                properties:
+                  imported:
+                    type: integer
+                  already:
+                    type: integer
+                    description: Rows that were brought in before.
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [row, problem]
+                      properties:
+                        row:
+                          type: integer
+                          description: The row in the file, the column names being row 1.
+                        problem:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/in/orders/{id}:
+    post:
+      operationId: inboundOrder
+      tags:
+      - E-commerce
+      summary: An order from another tool, by a signed webhook
+      description: |
+        Where another tool sends an order: the address a webhook made under /v1/desk/inbound gives. No session: the delivery
+        is trusted by its signature, the HMAC-SHA256 of the body made with the webhook's secret. A woocommerce webhook reads it
+        from X-WC-Webhook-Signature (base64), as WooCommerce sends it, and takes orders that are processing or on-hold; a
+        completed order is answered only when it was taken before (seen first completed, it is taken false). A plain webhook reads X-Taskiem-Signature: sha256=<hex> and takes
+        {"ref", "name", "phone", "email", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo", "id"}]}.
+        The order is written as the other tool has it, joins the webhook's order form and reaches the desk; sent again with
+        the same ref to the same webhook it is the same order (new is false); another webhook's order of that ref is its own. 401 for a signature that does not match, 404 for an address that
+        is nobody's or a business with E-commerce off, 400 for an order that cannot be read.
+      security: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Taken, or left with the reason
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [taken]
+                properties:
+                  taken:
+                    type: boolean
+                  new:
+                    type: boolean
+                  reference:
+                    type: string
+                  why:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/people:
+    get:
+      operationId: listDeskPeople
+      tags:
+      - E-commerce
+      summary: The sales people the desk gives orders to
+      description: The members in the Sales person role (or a custom role with desk.work and not desk.manage), each with how many unanswered orders they hold; the one with the fewest is given the next order.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The people
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, open, in, away]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        open:
+                          type: integer
+                        in:
+                          type: boolean
+                          description: Clocked in now.
+                        away:
+                          type: boolean
+                          description: The desk's people clock in and this one is out, so they are given nothing.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/forms:
+    get:
+      operationId: listDeskForms
+      tags:
+      - E-commerce
+      summary: The order forms and which are on the desk
+      description: The business's order forms (the home page's and each page's own), each with whether its orders go to the order desk.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forms]
+                properties:
+                  forms:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskForm'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: useDesk
+      tags:
+      - E-commerce
+      summary: Put an order form on the desk
+      description: |
+        Makes the form's workflow from the ecommerce-order template and publishes it in place of the one the form starts now,
+        in one change: each order is then given to a sales person, whose Confirmed is its acceptance. Again, nothing changes.
+        409 under four-eyes publishing or when the workflow cannot be published; with code replaces_workflow when the form
+        starts a workflow the business made itself, until replace is sent.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage,workflow.edit,workflow.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                action_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: A page's order form; null or absent for the home page's.
+                replace:
+                  type: boolean
+                  description: Take a workflow the business made or changed itself out of use
+      responses:
+        '200':
+          description: The form, on the desk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeskForm'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/forms/more:
+    put:
+      operationId: putDeskFormMore
+      tags:
+      - E-commerce
+      summary: Set more on an order form
+      description: |
+        The one extra an order form offers under its packages, whether it asks for a discount code, and what a buyer who
+        pays on delivery pays when ordering (a commitment fee, the rest at the door). What is left out is cleared. The
+        form's other settings stay as they are, and a published page is published again. A commitment fee needs a form whose
+        buyers may pay at the door, and a business that may take payment when ordering. Audited (desk.form_more).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action_id:
+                  type: [string, 'null']
+                  format: uuid
+                  description: A page's order form; null or absent for the home page's.
+                extra:
+                  type: [object, 'null']
+                  required: [item, price_kobo]
+                  properties:
+                    item:
+                      type: string
+                    price_kobo:
+                      type: integer
+                      format: int64
+                      minimum: 100
+                    label:
+                      type: string
+                      maxLength: 60
+                codes:
+                  type: boolean
+                commitment_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        '200':
+          description: The business's order forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forms]
+                properties:
+                  forms:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskForm'
         default:
           $ref: '#/components/responses/Error'
   /v1/dispatch/settings:
@@ -36560,6 +38999,15 @@ paths:
                         type: integer
                         minimum: 1
                         description: 'The price the app showed for one. Charged when it was the item''s price at some time within the last two hours; else the price now, and price_notes says so ("Jollof rice is now ₦2,500"). A lower price now always wins.'
+                      options:
+                        type: array
+                        maxItems: 5
+                        description: The choices picked, a list of choice numbers per group as the shop's item lists its options (shopping plan P7); seen_price_kobo is then one with them
+                        items:
+                          type: array
+                          maxItems: 10
+                          items:
+                            type: integer
                 fulfilment:
                   type: string
                   enum: [pickup, delivery]
@@ -42193,7 +44641,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a payment
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. To one of the person''s own saved things (`saved_id`, `payee`: Mine, whatever `mine` says) or an account number and bank (its name checked by the bank); a Smarto''s part as said, or its main one. `rider_id`, `staff_id` and `order_reference` are a business''s: 400 `payee`. With an Idempotency-Key the payment it made is the answer to the same request again (200); another request with it is refused (409 `key_reused`). Over the wallet''s tier (TIER_1: ₦50,000 a payment and, by bank, a day) 409 `tier_limit`; over the person''s own daily limit (withdrawals, payments and bills together) 409 `over_daily_limit`. Its diary line goes to the person''s Taskiem chat on You. With what it is for. Nothing is sent: it is confirmed with the PIN, the fingerprint or a passkey. It says a first payment to the account, an account changed since it was last paid, and the same payment again in the last day (`again`). 409 `bank_unknown` when the account pays to no bank of that name. `amount_kobo` is required for a payee. Instead of a payee, one of `order`, `invoice` or `share` (phase 5, docs/spec/personal-money.md "As built: phase 5 (server)"): prepared for exactly what is due on it (`amount_kobo`, when given, is what the person saw: 409 `amount_changed` when it is not that now), wallet to wallet to the other side''s Taskiem wallet (free, at once), else by bank to the order''s or invoice''s own account number (what its pay link would use; 409 `no_account` when the business gives none) or the friend''s bank account; `pays` says what it pays. 400 `pays` for more than one, `payee` with a payee as well. 409 `being_paid` while another payment of it from a Taskiem wallet is on its way (or waiting for the bank to check it), `already_paid` once one was paid and its business has not counted it yet, or nothing is due. Where the other side''s Taskiem wallet cannot be prepared (its name not checked, the bank failing), it is paid by bank instead where there is a way. A payment claimed and left with no run (the server stopped) is cancelled after ten minutes, freeing what it pays. Every refusal''s words are also said in the person''s language in their Taskiem chat on You. Confirmed, cancelled, tried again and its receipt as any payment.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. To one of the person''s own saved things (`saved_id`, `payee`: Mine, whatever `mine` says) or an account number and bank (its name checked by the bank); a Smarto''s part as said, or the only one that fits (409 `which_account` when several fit and none is said). `rider_id`, `staff_id` and `order_reference` are a business''s: 400 `payee`. With an Idempotency-Key the payment it made is the answer to the same request again (200); another request with it is refused (409 `key_reused`). Over the wallet''s tier (TIER_1: ₦50,000 a payment and, by bank, a day) 409 `tier_limit`; over the person''s own daily limit (withdrawals, payments and bills together) 409 `over_daily_limit`. Its diary line goes to the person''s Taskiem chat on You. With what it is for. Nothing is sent: it is confirmed with the PIN, the fingerprint or a passkey. It says a first payment to the account, an account changed since it was last paid, and the same payment again in the last day (`again`). 409 `bank_unknown` when the account pays to no bank of that name. `amount_kobo` is required for a payee. Instead of a payee, one of `order`, `invoice` or `share` (phase 5, docs/spec/personal-money.md "As built: phase 5 (server)"): prepared for exactly what is due on it (`amount_kobo`, when given, is what the person saw: 409 `amount_changed` when it is not that now), wallet to wallet to the other side''s Taskiem wallet (free, at once), else by bank to the order''s or invoice''s own account number (what its pay link would use; 409 `no_account` when the business gives none) or the friend''s bank account; `pays` says what it pays. 400 `pays` for more than one, `payee` with a payee as well. 409 `being_paid` while another payment of it from a Taskiem wallet is on its way (or waiting for the bank to check it), `already_paid` once one was paid and its business has not counted it yet, or nothing is due. Where the other side''s Taskiem wallet cannot be prepared (its name not checked, the bank failing), it is paid by bank instead where there is a way. A payment claimed and left with no run (the server stopped) is cancelled after ten minutes, freeing what it pays. Every refusal''s words are also said in the person''s language in their Taskiem chat on You. Confirmed, cancelled, tried again and its receipt as any payment.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -42260,7 +44708,7 @@ paths:
                   type: string
                 payee_words:
                   type: string
-                  description: What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to take the account it means; its main account otherwise. 409 `which_account` when several fit and none is said.
+                  description: What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to take the account it means; the only one when one fits. 409 `which_account` when several fit and none is said (never the main one in silence).
                 staff_id:
                   type: string
                   format: uuid
@@ -53683,7 +56131,7 @@ paths:
       tags:
       - Account
       summary: Turn parts of Taskiem on or off
-      description: Owners only (403 otherwise). Turning an area on turns on the areas it needs (the shop needs orders; schools need money). Turning one off is refused with 409 while an area that needs it stays on. When published workflows use an area being turned off, the answer is 409 with affected and nothing changes until the request is sent again with confirm. Off hides and refuses; nothing is deleted, and turning it back on restores everything. Audited.
+      description: Owners only (403 otherwise). Turning an area on turns on the areas it needs (the shop needs orders; schools need money; e-commerce needs the shop, orders, stock and money). Turning one off is refused with 409 while an area that needs it stays on. When published workflows use an area being turned off, the answer is 409 with affected and nothing changes until the request is sent again with confirm. Off hides and refuses; nothing is deleted, and turning it back on restores everything. Audited.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -53706,6 +56154,9 @@ paths:
                 confirm:
                   type: boolean
                   description: Turn an area off although published workflows use it.
+                desk_manager_role:
+                  type: boolean
+                  description: Turning E-commerce on, also add the Desk manager custom role (desk.manage, desk.work, order.handle) when the plan has custom roles and no role is named desk_manager.
       responses:
         '200':
           description: OK
@@ -58989,6 +61440,365 @@ components:
               request:
                 $ref: '#/components/schemas/SchoolPosting'
   schemas:
+    DeskProfitFigures:
+      type: object
+      required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]
+      properties:
+        orders:
+          type: integer
+          description: Orders that came to the desk in the period.
+        confirmed:
+          type: integer
+          description: Orders answered Confirmed in the period.
+        delivered:
+          type: integer
+          description: Orders delivered in the period.
+        units:
+          type: integer
+          format: int64
+          description: How many of a product the delivered orders took (a product row).
+        sales_kobo:
+          type: integer
+          format: int64
+          description: What buyers paid for the orders delivered. Nothing for one delivered and not paid.
+        goods_kobo:
+          type: integer
+          format: int64
+          description: The goods delivered, at cost.
+        delivery_kobo:
+          type: integer
+          format: int64
+          description: Riders fees for the orders delivered.
+        adverts_kobo:
+          type: integer
+          format: int64
+          description: What the business entered as spent on sources.
+        commission_kobo:
+          type: integer
+          format: int64
+          description: What sales people earned, on orders delivered and paid.
+        made_kobo:
+          type: integer
+          format: int64
+          description: Sales less the rest.
+        came:
+          $ref: '#/components/schemas/DeskCame'
+        rates:
+          $ref: '#/components/schemas/DeskRates'
+        ads:
+          $ref: '#/components/schemas/DeskAdverts'
+        times:
+          $ref: '#/components/schemas/DeskTimes'
+        average_kobo:
+          type: integer
+          format: int64
+          description: Sales of the orders delivered over how many were delivered. Left out with none delivered.
+        discount_kobo:
+          type: integer
+          format: int64
+          description: What discount codes took off the orders that came in the period.
+        extra:
+          $ref: '#/components/schemas/DeskExtra'
+        repeat:
+          type: object
+          description: Repeat buyers (ecommerce §10.4) - of the orders delivered in the period whose buyer's phone is known (of), those from a phone with another order of the business delivered before (buyers). Told by the phone index's keyed hash, never the number. Absent when none delivered had a phone.
+          required: [buyers, of, share]
+          properties:
+            buyers:
+              type: integer
+            of:
+              type: integer
+            share:
+              type: number
+    DeskTimes:
+      type: object
+      description: Medians. first_call is from an order coming to its holder first opening or answering it, and confirm to its being confirmed, counted in the desk's working hours (08:00 to 20:00 Lagos, every day), of the orders that came in the period. delivery is from a rider accepting a delivery to delivering it, by the clock, of the deliveries made in the period. One with nothing to measure is left out.
+      properties:
+        first_call:
+          $ref: '#/components/schemas/DeskMedian'
+        confirm:
+          $ref: '#/components/schemas/DeskMedian'
+        delivery:
+          $ref: '#/components/schemas/DeskMedian'
+    DeskMedian:
+      type: object
+      required: [minutes, of]
+      properties:
+        minutes:
+          type: integer
+          description: The middle time, in whole minutes.
+        of:
+          type: integer
+          description: How many times it is the middle of.
+    DeskExtra:
+      type: object
+      description: A product's row - of the orders that came in the period for it, how many took the form's extra (took of of), and what the extras came to on them. Left out where none took it.
+      required: [took, of, share, added_kobo]
+      properties:
+        took:
+          type: integer
+        of:
+          type: integer
+        share:
+          type: number
+        added_kobo:
+          type: integer
+          format: int64
+    DeskRiderCash:
+      type: object
+      description: The cash riders collected at the door and have not sent back, by how long they have held it.
+      required: [riders, in_today_kobo, late_days]
+      properties:
+        riders:
+          type: array
+          description: The riders who hold some, the oldest cash first.
+          items:
+            type: object
+            required: [rider_id, under_day_kobo, days_kobo, over_days_kobo, oldest, late]
+            properties:
+              rider_id:
+                type: string
+                format: uuid
+              under_day_kobo:
+                type: integer
+                format: int64
+                description: Taken in the last day.
+              days_kobo:
+                type: integer
+                format: int64
+                description: Taken a day to three days ago.
+              over_days_kobo:
+                type: integer
+                format: int64
+                description: Taken over three days ago.
+              oldest:
+                type: string
+                format: date-time
+              late:
+                type: boolean
+                description: The oldest has been with them longer than late_days.
+        in_today_kobo:
+          type: integer
+          format: int64
+          description: What riders sent back today (Lagos) - cash handed in and transfers counted, not what was set against their pay.
+        late_days:
+          type: integer
+          description: How many days a rider may hold cash before the owner is told.
+    DeskCame:
+      type: object
+      description: Of the orders that came in the period, counted as they stand now. For a rider's row, the orders the rider took.
+      required: [answered, confirmed, delivered, sent_out, refused, failed]
+      properties:
+        answered:
+          type: integer
+          description: No longer waiting on the desk (confirmed or cancelled).
+        confirmed:
+          type: integer
+          description: Confirmed (for a rider, confirmed and taken by them).
+        delivered:
+          type: integer
+          description: Confirmed and delivered (for a rider, delivered by them).
+        sent_out:
+          type: integer
+          description: Taken by a rider and not given back.
+        refused:
+          type: integer
+          description: Of those sent out, refused at the door, or closed after a failed delivery (for a rider, their failure was the last).
+        failed:
+          type: integer
+          description: Deliveries of them that failed; an order may fail more than once.
+    DeskRates:
+      type: object
+      description: Shares from 0 to 1, of the counts in came. A rate whose count to divide by is nothing is left out.
+      properties:
+        confirmation:
+          type: number
+          description: Confirmed of answered.
+        delivery:
+          type: number
+          description: Delivered of confirmed.
+        success:
+          type: number
+          description: Delivered of every order that came.
+        refusal:
+          type: number
+          description: Refused of sent out.
+    DeskAdverts:
+      type: object
+      description: A row with something spent on it, for one with invoice.read. A figure whose count is nothing is left out.
+      required: [sales_per_naira_kobo, made_per_naira_kobo]
+      properties:
+        per_order_kobo:
+          type: integer
+          format: int64
+          description: Spent for each order that came in the period.
+        per_delivered_kobo:
+          type: integer
+          format: int64
+          description: Spent for each order delivered in the period.
+        sales_per_naira_kobo:
+          type: integer
+          format: int64
+          description: Sales of the orders delivered for each naira spent.
+        made_per_naira_kobo:
+          type: integer
+          format: int64
+          description: What was made for each naira spent; below nothing for a loss.
+    DeskReasonShare:
+      type: object
+      required: [reason, count, share]
+      properties:
+        reason:
+          type: string
+        count:
+          type: integer
+        share:
+          type: number
+          description: Of all the reasons in the list, from 0 to 1.
+    DeskFunnel:
+      type: object
+      description: From a visit to delivered (docs/spec/ecommerce.md 10.5). Visits are page views of an order form counted by the public host as totals (no cookie, nothing of the visitor kept), robots and link previews left out.
+      required: [from, to, began, total, forms, sources]
+      properties:
+        from:
+          type: string
+          format: date-time
+          description: The period's start, or the start of the day visits began to be counted when that is later.
+        to:
+          type: string
+          format: date-time
+        began:
+          type: string
+          format: date
+          description: The Lagos day visits began to be counted.
+        total:
+          $ref: '#/components/schemas/DeskFunnelStep'
+        forms:
+          type: array
+          description: The order forms on the desk, and any other an order of the period came from, the most visited first. key is the form's id.
+          items:
+            $ref: '#/components/schemas/DeskFunnelStep'
+        sources:
+          type: array
+          description: By the link's source word, the most visited first. An empty key is none; "~" is other links (the words past the 50 a form keeps in a day).
+          items:
+            $ref: '#/components/schemas/DeskFunnelStep'
+    DeskFunnelStep:
+      type: object
+      required: [key, visits, orders, answered, confirmed, delivered, rates]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+          description: A source's name, where the business gave it one.
+        front:
+          type: string
+          description: A form's page; absent for the shop's own form.
+        label:
+          type: string
+          description: A form's name.
+        marketer:
+          type: boolean
+        visits:
+          type: integer
+        orders:
+          type: integer
+          description: Orders that came in the period through a form (not from other tools).
+        answered:
+          type: integer
+          description: Of the orders, those no longer waiting to be called.
+        confirmed:
+          type: integer
+        delivered:
+          type: integer
+        over:
+          type: boolean
+          description: More orders came than visits were counted; rates.ordered is then left out.
+        rates:
+          type: object
+          description: Shares from 0 to 1, each left out when what it is a share of is nothing.
+          properties:
+            ordered:
+              type: number
+              description: Orders of the visits.
+            confirmation:
+              type: number
+              description: Confirmed of the orders answered.
+            success:
+              type: number
+              description: Delivered of the orders.
+    DeskProfitRow:
+      type: object
+      required: [key, name, orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        orders:
+          type: integer
+          description: Orders that came to the desk in the period.
+        confirmed:
+          type: integer
+          description: Orders answered Confirmed in the period.
+        delivered:
+          type: integer
+          description: Orders delivered in the period.
+        units:
+          type: integer
+          format: int64
+          description: How many of a product the delivered orders took (a product row).
+        sales_kobo:
+          type: integer
+          format: int64
+          description: What buyers paid for the orders delivered. Nothing for one delivered and not paid.
+        goods_kobo:
+          type: integer
+          format: int64
+          description: The goods delivered, at cost.
+        delivery_kobo:
+          type: integer
+          format: int64
+          description: Riders fees for the orders delivered.
+        adverts_kobo:
+          type: integer
+          format: int64
+          description: What the business entered as spent on sources.
+        commission_kobo:
+          type: integer
+          format: int64
+          description: What sales people earned, on orders delivered and paid.
+        made_kobo:
+          type: integer
+          format: int64
+          description: Sales less the rest.
+        came:
+          $ref: '#/components/schemas/DeskCame'
+        rates:
+          $ref: '#/components/schemas/DeskRates'
+        ads:
+          $ref: '#/components/schemas/DeskAdverts'
+        marketer:
+          type: boolean
+          description: A source that is a person paid by what they bring.
+        fail_reasons:
+          type: array
+          description: A rider's or a state's row - why deliveries of the orders that came in the period failed.
+          items:
+            $ref: '#/components/schemas/DeskReasonShare'
+        times:
+          $ref: '#/components/schemas/DeskTimes'
+        average_kobo:
+          type: integer
+          format: int64
+          description: Sales of the orders delivered over how many were delivered. Left out with none delivered.
+        discount_kobo:
+          type: integer
+          format: int64
+          description: What discount codes took off the orders that came in the period.
+        extra:
+          $ref: '#/components/schemas/DeskExtra'
     DaySales:
       type: object
       required: [day, label, kobo]
@@ -61173,12 +63983,15 @@ components:
           description: The business delivers for other businesses (a rider), so its chat has the Availability tool
         areas:
           type: object
-          description: Which parts of Taskiem the business uses, by area name (storefront, orders, stock, money, links, schools), each true when on (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain words.
+          description: Which parts of Taskiem the business uses, by area name (storefront, orders, stock, money, links, schools, ecommerce), each true when on (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain words.
           additionalProperties:
             type: boolean
         gate_only:
           type: boolean
           description: "A gate session: the gate role's school.gate and nothing else. Every route but GET /v1/me and sign-out answers 403 with gate_only."
+        sales_only:
+          type: boolean
+          description: "A sales person's session: the Sales person role's desk.work and nothing else. Every route but GET /v1/me, sign-out, linking their own WhatsApp or Telegram, and the order desk's (/v1/desk) answers 403 with sales_only."
         factors:
           description: What the person proves themselves with to change their factors.
         terms:
@@ -61839,6 +64652,187 @@ components:
         in_force:
           type: boolean
           description: Not withdrawn, and today is within its dates
+    DeskOrder:
+      type: object
+      description: An order on the order desk, without the buyer's details.
+      required: [order_id, reference, state, holder_id, given_at, answered_at, created_at, attempts, call_at, delivery_tries, summary, total_kobo, payment, status, ordered_at]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        state:
+          type: string
+          enum: [new, confirmed, cancelled]
+        reason:
+          type: string
+        holder_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The person the order is given to; null when nobody holds it.
+        holder_name:
+          type: string
+        given_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        attempts:
+          type: integer
+          description: How many times the buyer was called and not reached.
+        call_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When an order put aside comes back to its holder; null when it is to call now.
+        call_why:
+          type: string
+          description: Why it was last put aside - not_reached or not_now.
+        delivery:
+          type: string
+          description: For a confirmed order whose delivery could not be made - failed (to try again or close), retry (goes out again at retry_at) or closed.
+        delivery_reason:
+          type: string
+          description: The rider's reason - unreachable, not_home, no_money, refused, another_day or wrong_address.
+        delivery_tries:
+          type: integer
+          description: How many deliveries of it could not be made.
+        retry_at:
+          type: string
+          format: date-time
+        hold:
+          type: string
+          description: The mark it is held with - blocked (the phone is on the blocked list; given to nobody until released), again (the same phone ordered the same thing in the last day; hold_ref is the other order, and confirming one closes the other) or not_taken (hold_count of the phone's orders were not taken before).
+        hold_ref:
+          type: string
+        hold_count:
+          type: integer
+        released:
+          type: boolean
+          description: A manager let the held order through.
+        summary:
+          type: string
+        total_kobo:
+          type: integer
+        fulfilment:
+          type: string
+        zone:
+          type: string
+        payment:
+          type: string
+        source:
+          type: string
+          description: The source word of the link the buyer came by (?src=).
+        source_name:
+          type: string
+          description: The name the business gave that source word (Profit's sources), when it gave one; absent otherwise.
+        status:
+          type: string
+          description: The order's own status.
+        ordered_at:
+          type: string
+          format: date-time
+    StockSending:
+      type: object
+      description: Stock sent to a rider.
+      required: [id, rider_id, stock_item_id, item, quantity, arrived, status, sent_by, sent_at, answered_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rider_id:
+          type: string
+          format: uuid
+        stock_item_id:
+          type: string
+          format: uuid
+        item:
+          type: string
+        unit:
+          type: string
+        quantity:
+          type: integer
+        arrived:
+          type:
+          - integer
+          - 'null'
+          description: How many arrived, once known.
+        status:
+          type: string
+          enum: [sent, asked, arrived, short]
+          description: sent - on the way; asked - the rider said not all came, and the business is to say how many did; arrived; short - some did not arrive.
+        carrier:
+          type: string
+        waybill:
+          type: string
+        sent_by:
+          type: string
+        sent_at:
+          type: string
+          format: date-time
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DeskForm:
+      type: object
+      required: [action_id, front, label, on_desk, workflow_id]
+      properties:
+        front_id:
+          type: [string, 'null']
+          format: uuid
+          description: The page whose items the form's extra is chosen from.
+        extra:
+          type: [object, 'null']
+          description: The one extra the form offers under its packages.
+          properties:
+            item:
+              type: string
+            price_kobo:
+              type: integer
+              format: int64
+            label:
+              type: string
+        codes:
+          type: boolean
+          description: The form asks for a discount code.
+        commitment_kobo:
+          type: integer
+          format: int64
+          description: What a buyer paying on delivery pays when ordering; 0 for none.
+        pay_on_delivery:
+          type: boolean
+          description: Buyers may pay at the door, which a commitment fee needs.
+        action_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null for the home page's own order form.
+        front:
+          type: string
+        label:
+          type: string
+        on_desk:
+          type: boolean
+        workflow_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
     GateHit:
       type: object
       description: 'A student the gate''s search found: id, name and class, nothing else'
@@ -64721,7 +67715,7 @@ components:
             properties:
               area:
                 type: string
-                enum: [storefront, orders, stock, money, links, schools]
+                enum: [storefront, orders, stock, money, links, schools, ecommerce]
               name:
                 type: string
               covers:
@@ -66218,6 +69212,9 @@ components:
         choices:
           type: string
           description: A product's choices and their values, as JSON
+        options:
+          type: string
+          description: A product's groups of choices to pick when ordering (a size, extras that take several or none; shopping plan P7), json or text
         sort:
           type: string
         duration:
@@ -66630,6 +69627,29 @@ components:
       type: object
       additionalProperties: false
       properties:
+        extra:
+          type: object
+          description: One more product an order form offers as a tick box under its packages, at a price of its own (e-commerce). Priced by the server from the published form.
+          required: [item, price_kobo]
+          properties:
+            item:
+              type: string
+              description: The row of the form's list the extra is.
+            price_kobo:
+              type: integer
+              format: int64
+              minimum: 100
+            label:
+              type: string
+              maxLength: 60
+        codes:
+          type: boolean
+          description: The order form asks "Have a code?" and takes a discount code of the business's off the goods (e-commerce).
+        commitment_kobo:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What a buyer who pays on delivery pays when ordering, the rest at the door (e-commerce). 0 for none; needs pay_on_delivery.
         connection:
           type: string
           description: The Paystack connection payments use (default main)
@@ -66777,7 +69797,10 @@ components:
           type: string
         status:
           type: string
-          enum: [offered, declined, passed, withdrawn, accepted, picked_up, arrived, delivered, released]
+          enum: [offered, declined, passed, withdrawn, accepted, picked_up, arrived, delivered, released, failed]
+        failed_reason:
+          type: string
+          description: Why the rider could not deliver it, for status failed - unreachable, not_home, no_money, refused, another_day or wrong_address.
         offered_by:
           type: string
         offered_at:
@@ -68754,6 +71777,10 @@ components:
       description: A voice command (docs/spec/voice.md §6, §20).
       required: [id, said_at, state, words, line, reason, where, seconds, by, can_undo, can_sort, has_recording, twice, twice_seen]
       properties:
+        continued:
+          type: string
+          enum: [web, whatsapp, telegram]
+          description: What was said went on in the person's chat with Taskiem (Continue in chat, docs/spec/build-plan-voice-more.md VC0) - web is the Taskiem chat in the app and on the web.
         id:
           type: string
           format: uuid
@@ -68834,8 +71861,8 @@ components:
                 type: string
         ask:
           type: string
-          enum: [amount, customer, confirm, again, words, delivery, cash]
-          description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref.'
+          enum: [amount, customer, confirm, again, words, delivery, cash, which, pick, chat]
+          description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref. which: read two ways as likely ("paid Tunde 5,000"), a tap each whose value is the words said that way, read again as if said so. pick: a question the chat asked with its choices (a bill chat: the chat''s own question asked back, its buttons or menu as taps (value r:<button> or t:<number>), a typed answer its reply. Any question that waits may have a choice Continue in chat (value continue): what was said goes on in the person''s chat with Taskiem (continued).''s company or plan), each tap''s value the words said with that choice.'
         question:
           type: string
           description: The question, in a sentence ("How much were the 3 Indomie?").
@@ -72175,6 +75202,11 @@ components:
         few_left:
           type: integer
           description: How many are left, when 5 or fewer (as the page says).
+        options:
+          type: array
+          description: Its groups of choices to pick when ordering (a size, extras that take any number, up to a number, or none); a line names its picks
+          items:
+            $ref: '#/components/schemas/ItemOption'
         sizes:
           type: array
           items:
@@ -73509,6 +76541,27 @@ components:
           type: integer
         ask:
           $ref: '#/components/schemas/OrderQuestion'
+        picks:
+          type: array
+          description: The choices picked of an item that has some, by group then by number (as items[].options lists them); none picked is as the shop takes it, each group of one its first
+          items:
+            type: array
+            items:
+              type: integer
+        options:
+          type: array
+          description: The line's choices as the order keeps them; price_kobo is one with them
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, choice, price_kobo]
+            properties:
+              name:
+                type: string
+              choice:
+                type: string
+              price_kobo:
+                type: integer
     OrderQuestion:
       type: object
       additionalProperties: false
@@ -74221,6 +77274,11 @@ components:
         description:
           type: string
           description: Its words on the storefront, when the catalogue maps them
+        options:
+          type: array
+          description: Its groups of choices to pick when ordering (a size, extras that take several or none), when the catalogue has an options column; a size or colour's are its product's
+          items:
+            $ref: '#/components/schemas/ItemOption'
         variant_of:
           type: string
           description: The product this is a size or colour of
@@ -77850,6 +80908,20 @@ components:
       type: object
       required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
       properties:
+        discount_kobo:
+          type: integer
+          format: int64
+          description: What the order's discount code took off; total_kobo is after it.
+        discount_code:
+          type: string
+          description: The discount code the order used.
+        commitment_kobo:
+          type: [integer, 'null']
+          format: int64
+          description: The part of an order paid at the door that is paid when ordering (a commitment fee). The order waits as awaiting_payment for it, then goes ahead unpaid; the rest is taken at the door.
+        source:
+          type: string
+          description: The source word of the link the buyer came by (?src= on the seller's own link), when there was one.
         place_id:
           type: string
           format: uuid
@@ -85723,7 +88795,7 @@ components:
           format: date-time
         place:
           type: string
-          enum: [storefront, orders, stock, money, links, schools]
+          enum: [storefront, orders, stock, money, links, schools, ecommerce]
           description: The area the published page is a tab under, after Taskiem's own tabs, while that area is on (pages §9).
       additionalProperties: false
     PageList:

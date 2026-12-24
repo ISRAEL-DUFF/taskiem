@@ -36,6 +36,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // VoiceChoice is one of a question's taps: its words, and the answer it
@@ -127,9 +128,25 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		}
 		return voiceQuestion{ask: "confirm", text: "Send this?"}
 	case "ready_to_pay":
+		// Read back as the bank and the line have it (VC2): who the bank
+		// says the account is, the bank, the account masked, how much and
+		// what for; a big amount said so.
+		if what, ok := strings.CutPrefix(voiceFirstLine(e.line), "Ready to pay "); ok {
+			q := voiceQuestion{ask: "confirm", text: "Pay " + strings.TrimSuffix(strings.TrimSpace(what), ".") + "?"}
+			if k, ok := parseKobo(v[money]); ok && money != "" {
+				if big, _ := s.voiceBigFigure(ctx, j.tenant); big > 0 && k > big {
+					q.text += " It is a big amount: check it was heard right."
+				}
+			}
+			return q
+		}
 		who, much := strings.TrimSpace(v["who"]), amount()
 		if who != "" && much != "" {
 			return voiceQuestion{ask: "confirm", text: "Pay " + who + " " + much + "?"}
+		}
+		// A purchase (VC1): what it buys, as its line says it.
+		if what, ok := strings.CutPrefix(voiceFirstLine(e.line), "Ready to buy "); ok {
+			return voiceQuestion{ask: "confirm", text: "Buy " + strings.TrimSuffix(strings.TrimSpace(what), ".") + "?"}
 		}
 		return voiceQuestion{ask: "confirm", text: "Pay this?"}
 	case "waiting":
@@ -187,6 +204,92 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 	}
 	return voiceQuestion{ask: "words", text: "I wasn't sure what to do with this. What did you mean?"}
 }
+
+// voiceNewCustomer is the question when the chat found no customer of
+// the name said, or only others like it, and may make one (B2 "Someone
+// new", VF9): "Who is Bisi?", the closest names in the book as taps, and
+// *Someone new*, which makes them as said, with no phone yet. false when
+// the chat asks nothing of the kind.
+func (s *Server) voiceNewCustomer(ctx context.Context, j voiceJob, c *chat) (voiceQuestion, bool) {
+	d := c.data.Debt
+	if d == nil || c.state == stateIdle || d.Name == "" || d.Phase != "phone" && (d.Phase != "pick" || d.Op != "owes") {
+		return voiceQuestion{}, false
+	}
+	q := voiceQuestion{ask: "customer", text: "Who is " + d.Name + "? They're not in your customers yet.", choices: s.voiceCloseNames(ctx, j, d.Name)}
+	q.choices = append(q.choices, VoiceChoice{Label: "Someone new", Value: voiceSomeoneNew})
+	return q, true
+}
+
+// voicePaidFirst is "paid Tunde 5,000" with no one said before "paid":
+// Tunde paid you, or you paid Tunde.
+var voicePaidFirst = regexp.MustCompile(`(?i)^\s*paid\s+`)
+
+// voiceWhich is the question when two readings are as likely (B2 "Which",
+// VF9): "paid Tunde 5,000" is read by the chat as Tunde paying you, but
+// may be you paying Tunde. Each tap is the words said the one way ("Tunde
+// paid 5000", "paid 5000 to Tunde"), read again as if said so. false when
+// the words are not of that kind.
+func voiceWhich(words string, rd voiceReading) (voiceQuestion, bool) {
+	if !rd.ok || rd.a.ID != "owe.paid" || !voicePaidFirst.MatchString(words) {
+		return voiceQuestion{}, false
+	}
+	who := strings.Trim(voiceUnUm(rd.er.Values["who"]), " ,.")
+	k, ok := parseKobo(rd.er.Values["amount"])
+	if who == "" || !ok {
+		return voiceQuestion{}, false
+	}
+	much, figure := naira(k), strconv.FormatInt(k/100, 10)
+	how := strings.TrimSpace(rd.er.Values["how"])
+	in := who + " paid " + figure
+	if how != "" {
+		in += " " + how
+	}
+	return voiceQuestion{ask: "which", text: "Did " + who + " pay you, or did you pay " + who + "?", choices: []VoiceChoice{
+		{Label: who + " paid you " + much, Value: in},
+		// Money that went out, as the chat records it ("paid 5000 to
+		// Tunde" would be read as Tunde paying again).
+		{Label: "You paid " + who + " " + much, Value: "spent " + figure + " on " + who},
+	}}, true
+}
+
+var (
+	// voicePaidIn: the money came in ("he paid me", "Tunde paid", "they did").
+	voicePaidIn = regexp.MustCompile(`(?i)\bpaid\s+(?:me|us)\b|\b(?:he|she|they|him|her|them)\s+(?:paid|did)\b|\bfrom\s+(?:him|her|them)\b`)
+	// voicePaidOut: the money went out ("I paid him", "we did", "to him").
+	voicePaidOut = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:paid|did|gave)\b|\bto\s+(?:him|her|them)\b`)
+)
+
+// voicePaidWay reads which way an answer in words says the money went:
+// "in" (they paid you), "out" (you paid them), or "" when it says neither
+// or both. who's own name counts as "he" ("Tunde paid me", "Tunde did").
+func voicePaidWay(answer, who string) string {
+	a := answer
+	if who != "" {
+		a = regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(who)+`\b`).ReplaceAllString(a, "he")
+	}
+	in, out := voicePaidIn.MatchString(a), voicePaidOut.MatchString(a)
+	switch {
+	case in && !out:
+		return "in"
+	case out && !in:
+		return "out"
+	}
+	return ""
+}
+
+// voiceFirstLine is a line's first part: before a new line or " · ".
+func voiceFirstLine(line string) string {
+	line, _, _ = strings.Cut(line, "\n")
+	line, _, _ = strings.Cut(line, " · ")
+	return strings.TrimSpace(line)
+}
+
+// voiceSomeoneNew is the answer that makes the customer said, new.
+const voiceSomeoneNew = "new"
+
+// voiceNewKey marks a reading answered with Someone new: the chat's ask
+// for the new customer's phone is skipped for the person.
+type voiceNewKey struct{}
 
 // voiceWasWere: "How much was the rice?", "How much were the 3 Indomie?".
 func voiceWasWere(what string) string {
@@ -356,6 +459,39 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	if ask == "confirm" && strings.EqualFold(answer, "yes") {
 		return j.words, true, nil
 	}
+	if ask == "pick" {
+		// A tap is the words said with the choice (a bill's company or
+		// plan); words given are added to what was said.
+		if value != "" {
+			return value, false, nil
+		}
+		return voiceFiller.ReplaceAllString(j.words, "") + " " + answer, false, nil
+	}
+	if ask == "which" {
+		// One of the two readings, never other words in their place: a
+		// tap's value, or words that say which way the money went ("he
+		// paid me", "I paid him"). A tap is the person's Yes: the amount
+		// was on it.
+		_, _, _, rd := s.voiceKind(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
+		q, ok := voiceWhich(j.words, rd)
+		if !ok {
+			return "", false, fmt.Errorf("%w: this can no longer be answered this way: change the words instead", errConflict)
+		}
+		for _, c := range q.choices {
+			if value != "" && value == c.Value {
+				return c.Value, true, nil
+			}
+		}
+		if value == "" {
+			switch voicePaidWay(answer, strings.TrimSpace(rd.er.Values["who"])) {
+			case "in":
+				return q.choices[0].Value, false, nil
+			case "out":
+				return q.choices[1].Value, false, nil
+			}
+		}
+		return "", false, fmt.Errorf("%w: tap one of the two, or say who paid whom (\"he paid me\", \"I paid him\")", errBadRequest)
+	}
 	_, _, _, rd := s.voiceKind(ctx, j, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
 	set := func(key, to string) (string, bool) {
 		if !rd.ok || rd.a.Make == nil || key == "" {
@@ -469,6 +605,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	var j voiceJob
 	var ask string
+	var offered []VoiceChoice
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting"); err != nil {
@@ -477,6 +614,12 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(r.Context(), `SELECT coalesce(ask, '') FROM voice_commands WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&ask); err != nil {
 			return err
 		}
+		// The taps the question offered: a tap answers only with one of them.
+		said, err := s.voiceSaidTx(r.Context(), tx, p.TenantID, id)
+		if err != nil {
+			return err
+		}
+		offered = said.Choices
 		if heard == nil {
 			return nil
 		}
@@ -513,6 +656,39 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.Words = words
+	}
+	if in.Value == voiceContinue && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceContinue }) {
+		// Option B (VC0): what was said goes on in the person's chat with
+		// Taskiem.
+		s.voiceContinueChat(w, r, j)
+		return
+	}
+	if ask == "chat" && j.words != "" {
+		// The chat's question (VC0): a tap is its button or menu number,
+		// words its reply, pressed or typed after the words are said again.
+		reply := in.Value
+		if reply != "" && !slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == reply }) {
+			// Only a button the question offered is pressed (review of VC0).
+			s.fail(w, r, fmt.Errorf("%w: tap one of the choices, or type your answer", errBadRequest))
+			return
+		}
+		if reply == "" {
+			reply = "t:" + strings.TrimSpace(in.Words)
+		}
+		if !strings.HasPrefix(reply, "r:") && !strings.HasPrefix(reply, "t:") || len(reply) < 3 {
+			s.fail(w, r, fmt.Errorf("%w: tap one of the choices, or type your answer", errBadRequest))
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), voiceReplyKey{}, reply))
+		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		return
+	}
+	if ask == "customer" && in.Value == voiceSomeoneNew && j.words != "" {
+		// Someone new: the words read again as said, the new customer
+		// made from them.
+		r = r.WithContext(context.WithValue(r.Context(), voiceNewKey{}, true))
+		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		return
 	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
 	if err != nil {
@@ -555,4 +731,88 @@ func (s *Server) voiceAnswerAudio(w http.ResponseWriter, r *http.Request) (voice
 		return voiceHeldAudio{}, 0, err
 	}
 	return voiceHeldAudio{data: data, mime: mime}, seconds, nil
+}
+
+// voiceContinueChat goes on with what was said in the person's chat with
+// Taskiem (VC0, option B): the words said there as if typed, its
+// questions then answered there; the chat it came from (WhatsApp,
+// Telegram), else the Taskiem chat in the app and on the web. Only who
+// said it, in their own chat; never while that chat waits on another
+// question, nor for one that made something (undo or keep it first).
+func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voiceJob) {
+	p := principalFrom(r.Context())
+	if p.UserID != j.user {
+		s.fail(w, r, fmt.Errorf("%w: only who said it can go on with it, in their own chat", errForbidden))
+		return
+	}
+	if j.madeID != nil {
+		s.fail(w, r, fmt.Errorf("%w: this made something already: undo it, or keep it", errConflict))
+		return
+	}
+	ctx := r.Context()
+	ch, addr, _, fromChat := s.voiceFromChat(ctx, j.tenant, j.id)
+	if fromChat && ch.Name() == "whatsapp" && time.Since(j.saidAt) > whatsapp.Window-time.Hour {
+		// WhatsApp's 24 hours may have passed: what Taskiem says there
+		// would not arrive. The Taskiem chat has no such window (review of
+		// VC0).
+		fromChat = false
+	}
+	where := "web"
+	if fromChat {
+		where = ch.Name()
+	} else {
+		ch, addr = &webChannel{s: s, tenant: j.tenant}, webAddr(j.user)
+	}
+	line := "Continued in your Taskiem chat"
+	if fromChat {
+		line = "Continued in this chat"
+	}
+	// Still to sort, and the chat free: checked before anything is said.
+	err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := s.voiceSortable(r, tx, j.id, "unsorted", "waiting"); err != nil {
+			return err
+		}
+		var busy bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_sessions WHERE tenant_id = $1 AND number = $2 AND user_id = $3 AND expires_at > now() AND state <> $4)`,
+			j.tenant, addr, j.user, stateIdle).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return fmt.Errorf("%w: your chat with Taskiem is waiting on another question: answer or cancel it there first", errConflict)
+		}
+		return nil
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Said in the chat first; the command marked continued only once it
+	// is there, so a failure leaves it to sort, to continue again.
+	in := whatsapp.Inbound{Type: "text", Text: understanding.SpokenNumbers(j.words)}
+	if fromChat {
+		err = s.converse(context.WithoutCancel(ctx), &chat{ch: ch, addr: addr, in: in}, j.user)
+	} else {
+		_, err = s.taskiemRun(context.WithoutCancel(ctx), p, in, nil)
+	}
+	if err != nil {
+		s.Logger.Warn("voice: going on in the chat", "err", err)
+		s.fail(w, r, fmt.Errorf("%w: it could not go on in the chat just now: try again", errConflict))
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE voice_commands SET state = 'answered', ask = NULL, sorted_by = $3, sorted_at = now(), updated_at = now()
+			WHERE tenant_id = $1 AND id = $2 AND state IN ('unsorted', 'waiting')`, j.tenant, j.id, p.UserID); err != nil {
+			return err
+		}
+		return s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: line, Continued: where})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v, err := s.voiceLoad(ctx, j.tenant, j.id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }

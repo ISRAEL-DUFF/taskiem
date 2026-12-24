@@ -332,7 +332,7 @@ void main() {
     expect(handed, ['INV-0007.pdf application/pdf %PDF-1.4']);
     // The customer's address (build plan H6): masked, then shown.
     expect(t.widget<Text>(find.byKey(const Key('invoice-customer-address'))).data, '••• Yaba');
-    await t.tap(find.bySemanticsLabel('Show customer details'));
+    await t.tap(find.bySemanticsLabel(RegExp('^Show customer details')));
     await settle(t);
     expect(sent.last, 'REVEAL');
     expect(t.widget<Text>(find.byKey(const Key('invoice-customer-address'))).data, '4 Allen Avenue, Yaba');

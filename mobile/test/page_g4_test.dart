@@ -211,7 +211,7 @@ void main() {
     expect(find.text('Done'), findsOneWidget);
     expect(find.text('Printer jam'), findsOneWidget);
     expect(find.text('Nothing here'), findsOneWidget, reason: 'Doing has no card');
-    expect(find.text('Tap a card to move it to another column.'), findsOneWidget);
+    expect(find.text('Tap a card to move it to another column.'), findsNothing, reason: 'under ⋯, About this page');
     expect(find.bySemanticsLabel(RegExp(r'Printer jam, Bayo, in Open\. Open, or move it')), findsOneWidget);
     await looks(t, 'page-board');
     await snap(t, 'page-board');

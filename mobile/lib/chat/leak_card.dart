@@ -17,14 +17,15 @@ import '../kit/kit.dart' show TkTextButton;
 import '../kit/mobile.dart' show TkFormSheet, TkRoute;
 import '../kit/modal.dart' show showTkModalChoices, showTkToast;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'alerts.dart' show alertCardLook, alertTile;
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardButton, CardPill;
+import 'cards.dart' show CardButton;
 import 'expense_card.dart' show expenseWhen;
 import 'money_page.dart' show MoneyLeaksPage, leakKindWords, leakStatus, plainSentence;
 import 'stock_page.dart' show feeInput;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show naira;
 
 /// A leak card as the chat reads it (kind leak). A card with [more] stands
 /// for the leaks one look found past the first three.
@@ -117,6 +118,17 @@ class LeakCardData {
     closedByName: l.closedBy == closedBy ? closedByName : null,
   );
 }
+
+/// A leak's words for people: a payments account as "Paystack (main)",
+/// never its key "paystack/main". Only a payments rail's key is changed:
+/// an item called "rice/beans" or words someone said stay as they are.
+String leakDetailWords(String detail) => plainSentence(detail).replaceAllMapped(
+  RegExp(r'(?<![\w“"/])(' + _rails.join('|') + r')/([a-z][a-z0-9_-]*)\b'),
+  (m) => '${m[1]![0].toUpperCase()}${m[1]!.substring(1)} (${m[2]})',
+);
+
+/// The payments rails an account's key starts with ("paystack/main").
+const _rails = ['paystack', 'flutterwave', 'monnify', 'iswallet', 'moniepoint', 'opay', 'kuda', 'squad', 'remita', 'interswitch', 'paga', 'providus', 'wema', 'stripe'];
 
 /// chatleak.ts leakKicker.
 String leakKicker(LeakCardData c) => 'Leak · ${leakKindWords(c.kind)}';
@@ -259,16 +271,6 @@ class _LeakChatCardState extends State<LeakChatCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _kicker(context, leakKicker(c)),
-                  if (!c.open) CardPill(out.label, c.status == 'recovered' ? CardTone.lime : CardTone.plain),
-                ],
-              ),
-              const SizedBox(height: 10),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -278,12 +280,16 @@ class _LeakChatCardState extends State<LeakChatCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(c.title, style: tkText(size: 15.5, weight: 700, lineHeight: 1.3, color: t.text)),
+                        // As drawn (21 December 2026): the kind a small grey
+                        // line over the title, in sentence case.
+                        _kicker(context, leakKicker(c)),
                         const SizedBox(height: 2),
-                        Text(plainSentence(c.detail), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                        Text(c.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
+                        const SizedBox(height: 2),
+                        Text(leakDetailWords(c.detail), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
                         if (c.open && assigned.isNotEmpty) ...[
                           const SizedBox(height: 2),
-                          Text('Assigned to $assigned', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                          Text('Assigned to $assigned', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
                         ],
                       ],
                     ),
@@ -301,26 +307,24 @@ class _LeakChatCardState extends State<LeakChatCard> {
                     ],
                   ),
               ],
-              if (c.open && may) ...[
-                const SizedBox(height: 12),
-                CardButton(label: 'Recovered', semantics: 'Recovered: ${c.title}', primary: true, busy: _busy, onTap: () => unawaited(_recovered())),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: CardButton(label: 'Written off', semantics: 'Written off: ${c.title}', busy: _busy, onTap: () => unawaited(_close('written_off'))),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: CardButton(label: 'Not a leak', semantics: 'Not a leak: ${c.title}', busy: _busy, onTap: () => unawaited(_close('not_a_leak'))),
-                    ),
-                  ],
+              if (c.open && may)
+                // The choices as green words at the card's end, over a
+                // hairline (as the other cards in the chat).
+                Container(
+                  margin: const EdgeInsets.only(top: 10, left: 48),
+                  padding: const EdgeInsets.only(top: 4),
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 14,
+                    children: [
+                      TkTextButton(label: 'Assign to', semantics: 'Assign to: ${c.title}', onTap: _busy ? null : () => unawaited(_assign())),
+                      TkTextButton(label: 'Not a leak', semantics: 'Not a leak: ${c.title}', onTap: _busy ? null : () => unawaited(_close('not_a_leak'))),
+                      TkTextButton(label: 'Written off', semantics: 'Written off: ${c.title}', onTap: _busy ? null : () => unawaited(_close('written_off'))),
+                      TkTextButton(label: 'Recovered', semantics: 'Recovered: ${c.title}', onTap: _busy ? null : () => unawaited(_recovered())),
+                    ],
+                  ),
                 ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkTextButton(label: 'Assign to', semantics: 'Assign to: ${c.title}', onTap: _busy ? null : () => unawaited(_assign())),
-                ),
-              ],
             ],
           ),
         ),
@@ -380,7 +384,7 @@ class _LeakChatCardState extends State<LeakChatCard> {
 
 Widget _kicker(BuildContext context, String words) {
   final t = TkTheme.tokens(context);
-  return Text(words.toUpperCase(), semanticsLabel: words, style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted));
+  return Text(words, semanticsLabel: words, style: tkText(size: 13, weight: 600, color: t.muted));
 }
 
 /// Recovered: how much came back (the leak's amount to start), and a note.

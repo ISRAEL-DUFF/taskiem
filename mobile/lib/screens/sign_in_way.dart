@@ -23,12 +23,18 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
+import '../kit/icon.dart' show TkIcon;
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'second_proof.dart' show noWayHere;
 import '../voice/voice_sign_out.dart' show signOutAsking;
 
 /// The reminder's title and why, in plain words.
 const signInWayTitle = 'Add a way to sign in on a new phone';
+
+/// The page's own title: one line in the head (the review, 22 December
+/// 2026); the notice elsewhere keeps [signInWayTitle].
+const signInWayPageTitle = 'Sign in on a new phone';
 const signInWayWhy = 'A code to your number isn’t enough on its own if someone gets your SIM.';
 
 /// Whether the person is in a business with no way to prove a new phone.
@@ -233,18 +239,25 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
         ],
     };
     return TkPageScreen(
-      title: signInWayTitle,
+      title: signInWayPageTitle,
       titleSize: 30,
       back: !widget.step,
       backLabel: widget.backLabel,
       description: 'Taskiem asks for it when you sign in on a new phone, with the code to your number. $noWayHere',
       children: [
-        TkCallout(
-          leading: TkSquare('b-shield', color: look.orange),
-          title: widget.step && business != null && business.isNotEmpty ? 'Before $business opens' : 'Why it matters',
-          sub: signInWayWhy,
-          subLines: 3,
-          color: look.orange,
+        // A plain line, not a card (the review, 22 December 2026).
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-shield', size: 18, color: TkLook.of(context).icon)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${widget.step && business != null && business.isNotEmpty ? 'Before $business opens' : 'Why it matters'}: ${signInWayWhy[0].toLowerCase()}${signInWayWhy.substring(1)}',
+                style: tkText(size: 14, lineHeight: 1.4, color: TkTheme.tokens(context).muted),
+              ),
+            ),
+          ],
         ),
         ...body,
         if (_error != null) TkErrorBox(_error!),

@@ -29,7 +29,6 @@ import 'money_page.dart' show csvHeader;
 import 'money_sheets.dart' show dateLabel, sheetFoot;
 import 'words.dart' show CardTone, naira;
 import '../kit/icon.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart' show TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -569,8 +568,10 @@ class _TableRowsState extends State<TableRows> {
     );
   }
 
-  /// A row as a card: its first column large, the next under it when it
-  /// is words (a phone, an email), then three more by their labels.
+  /// A row as the app's rows (calm, 21 December 2026): its face, its first
+  /// column, and under it the next when it is words (a phone, an email)
+  /// with the rest by their labels; the first money at the end, its state
+  /// under it in words (coloured only when there is something to do).
   Widget _card(TkTokens t, Map<String, dynamic> r, List<Map<String, dynamic>> cols, Map<String, String> views) {
     final look = TkLook.of(context);
     String named(Map<String, dynamic> c) => _str(c['title']).isEmpty ? _str(c['name']) : _str(c['title']);
@@ -578,91 +579,32 @@ class _TableRowsState extends State<TableRows> {
     final first = cols.firstOrNull;
     final firstWords = first == null ? '—' : words(first);
     final second = cols.length > 1 && const {'text', 'phone', 'email'}.contains(cols[1]['type']) && views[cols[1]['name']] != 'status' ? cols[1] : null;
-    final more = cols.skip(second == null ? 1 : 2).take(3).toList();
-    Widget cell(Map<String, dynamic> c) {
-      final v = words(c);
-      final view = views[c['name']] ?? 'text';
-      final Widget value;
-      if (view == 'status' && v != '—') {
-        final (fill, ink) = switch (statusTone(v)) {
-          CardTone.lime => (look.lime, look.limeInk),
-          CardTone.warn => (look.orange, look.orangeInk),
-          CardTone.danger => (look.red, look.redInk),
-          _ => (t.muted, t.muted),
-        };
-        // A state in words: grey when all is well, its colour only when
-        // there is something to do.
-        value = Text(
-          v[0].toUpperCase() + v.substring(1),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: tkText(size: 14, weight: fill == look.lime || fill == t.muted ? 400 : 500, color: fill == look.lime ? t.muted : ink),
-        );
-      } else {
-        value = Text(
-          v,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: tkText(size: 14, weight: view.startsWith('money') ? 650 : 400, lineHeight: 1.35, color: t.text).copyWith(fontFeatures: tkTabular),
-        );
-      }
-      return MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              named(c),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tkText(size: 13, weight: 500, color: t.muted),
-            ),
-            const SizedBox(height: 3),
-            Align(alignment: Alignment.centerLeft, child: value),
-          ],
-        ),
-      );
-    }
-
-    final body = Container(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 14),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: look.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MergeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(firstWords == '—' ? 'Row ${r['id']}' : firstWords, style: tkText(size: 16.5, lineHeight: 1.3, color: t.text)),
-                      if (second != null) Text(words(second), style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (more.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < 3; i++) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: i < more.length ? cell(more[i]) : const SizedBox())],
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-    if (!widget.canEdit) return body;
-    return TapArea(
-      child: Semantics(
-        button: true,
-        onTap: () => widget.onOpen(r),
-        child: TkPress(onTap: () => widget.onOpen(r), scale: 0.985, child: body),
-      ),
+    final rest = cols.skip(second == null ? 1 : 2).toList();
+    final money = rest.where((c) => (views[c['name']] ?? '').startsWith('money')).firstOrNull;
+    final status = rest.where((c) => views[c['name']] == 'status' && words(c) != '—').firstOrNull;
+    final others = [
+      for (final c in rest.take(4))
+        if (c != money && c != status && words(c) != '—') '${named(c)} ${words(c)}',
+    ];
+    final state = status == null ? null : words(status);
+    final stateInk = state == null
+        ? null
+        : switch (statusTone(state)) {
+            CardTone.warn => look.orangeInk,
+            CardTone.danger => look.redInk,
+            _ => null,
+          };
+    final name = firstWords == '—' ? 'Row ${r['id']}' : firstWords;
+    return TkListRow(
+      title: name,
+      letters: firstWords == '—' ? '#' : null,
+      sub: [if (second != null && words(second) != '—') words(second), ...others].join(' · '),
+      subLines: 2,
+      amount: money == null ? null : words(money),
+      amountSub: state == null ? null : state[0].toUpperCase() + state.substring(1),
+      amountSubColor: stateInk,
+      chevron: false,
+      onTap: widget.canEdit ? () => widget.onOpen(r) : null,
     );
   }
 }

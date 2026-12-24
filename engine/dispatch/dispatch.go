@@ -36,6 +36,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/riders"
+	"github.com/israel-duff/taskiem/engine/riderstock"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -80,6 +81,9 @@ const (
 	StageCant      = "cant"      // it goes to another rider
 	StageReleased  = "released"  // the owner took it back
 	StageWithdrawn = "withdrawn" // the offer was taken back
+	StageWhy       = "why"       // why it could not be delivered: three reasons
+	StageWhyMore   = "why_more"  // and the other three
+	StageFailed    = "failed"    // marked not delivered: take it back
 )
 
 // Dispatch is the businesses' deliveries.
@@ -97,6 +101,10 @@ type Dispatch struct {
 	// dispatch-orders workflow waits for, and the owner's open approval
 	// in the plain order workflow.
 	Delivered func(ctx context.Context, tenant uuid.UUID, ord storefront.Order) error
+	// CouldNot is told, after its transaction, that an order's delivery
+	// could not be made and why (the order desk: desk_work.go); nil where
+	// nothing listens.
+	CouldNot func(ctx context.Context, tenant uuid.UUID, ord storefront.Order, x Delivery, reason string)
 	// StatusLink is an order's status page, where the customer rates the
 	// delivery; "" leaves it out.
 	StatusLink func(ctx context.Context, tenant uuid.UUID, reference string) string
@@ -253,6 +261,8 @@ type Delivery struct {
 	// pending (being paid), bank or cash (paid).
 	ConfirmedAt *time.Time `json:"confirmed_at,omitempty"`
 	FeePaid     string     `json:"fee_paid,omitempty"`
+	// FailedReason is why it could not be delivered, for status failed.
+	FailedReason string `json:"failed_reason,omitempty"`
 	// FinishedAt is when what follows Delivered was carried through: the
 	// order completed (and paid, for cash), its workflow and its customer
 	// told. Nil on a delivered delivery: a second tap or the sweep does it.
@@ -270,14 +280,14 @@ const deliveryCols = `d.id, d.order_id, o.reference, d.rider_id, d.status, d.off
 	d.picked_up_at, d.arrived_at, d.delivered_at, d.released_at, d.fee_kobo, COALESCE(d.paid_how, ''), COALESCE(d.proof, ''), COALESCE(d.location, ''),
 	d.rating, COALESCE(o.zone, ''), d.link_order_id, d.confirmed_at,
 	COALESCE((SELECT CASE WHEN p.status = 'paid' THEN p.how WHEN p.status = 'pending' THEN 'pending' END FROM rider_payouts p WHERE p.id = d.payout_id), ''),
-	d.finished_at`
+	d.finished_at, d.failed_reason`
 
 func scanDelivery(r pgx.Row) (Delivery, error) {
 	var x Delivery
 	var rating *int16
 	err := r.Scan(&x.ID, &x.OrderID, &x.Reference, &x.RiderID, &x.Status, &x.OfferedBy, &x.OfferedAt, &x.ExpiresAt, &x.AnsweredAt, &x.AcceptedAt,
 		&x.PickedUpAt, &x.ArrivedAt, &x.DeliveredAt, &x.ReleasedAt, &x.FeeKobo, &x.PaidHow, &x.proofPath, &x.Location, &rating, &x.Zone, &x.LinkOrderID,
-		&x.ConfirmedAt, &x.FeePaid, &x.FinishedAt)
+		&x.ConfirmedAt, &x.FeePaid, &x.FinishedAt, &x.FailedReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoDelivery
 	}
@@ -628,9 +638,24 @@ func (d *Dispatch) candidates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		last[id] = at
 	}
 	rows.Close()
+	// Riders who hold the goods (ecommerce §7.3): where a rider covering
+	// the area holds some of what the order takes, it goes only to one
+	// who holds all of it. Where none there holds any, the goods come
+	// from the business's own shelf and the rotation is as it was.
+	has, err := riderstock.HasTx(ctx, tx, tenant, ord.Basket)
+	if err != nil {
+		return nil, err
+	}
+	agents := false
+	for _, r := range list {
+		agents = agents || (covers(r, ord.Zone) && has[r.ID].Some)
+	}
 	var out []riders.Rider
 	for _, r := range list {
 		if tried[r.ID] || r.Reached == "sms" || r.NotAnswering || r.Presence.State == "off" || !covers(r, ord.Zone) {
+			continue
+		}
+		if agents && !has[r.ID].Enough {
 			continue
 		}
 		out = append(out, r)
@@ -659,6 +684,10 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 	if err != nil {
 		return err
 	}
+	has, err := riderstock.HasTx(ctx, tx, tenant, ord.Basket)
+	if err != nil {
+		return err
+	}
 	var lines []string
 	for _, r := range list {
 		if !covers(r, ord.Zone) {
@@ -670,6 +699,13 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 		}
 		if r.Reached == "sms" {
 			state += ", has not tapped the link"
+		}
+		// Who holds the goods, and who is short of them.
+		switch h := has[r.ID]; {
+		case h.Enough:
+			state += ", holds the goods"
+		case h.Some:
+			state += ", holds some of the goods but not enough: send them stock"
 		}
 		lines = append(lines, r.Name+": "+state)
 	}
@@ -707,7 +743,14 @@ const (
 	Delivered = "delivered"
 	Cash      = "cash"
 	NewNumber = "new_number"
+	// Failed is Could not deliver: the rider is asked why. FailedFor is
+	// their reason, one of FailReasons, after "failed:".
+	Failed    = "failed"
+	FailedFor = "failed:"
 )
+
+// FailReasons are why a delivery could not be made (ecommerce §6.1).
+var FailReasons = []string{"unreachable", "not_home", "no_money", "refused", "another_day", "wrong_address"}
 
 // Tap is what came of a rider's tap: the delivery as it is now; Already
 // when it was done before (a second tap), Moved when it moved now.
@@ -816,8 +859,27 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 			return t, nil, err
 		}
 	case Cant:
-		if already("declined") {
+		if already("declined", "released") {
 			return t, nil, nil
+		}
+		if x.Status == "accepted" && !inner && x.LinkOrderID == nil && !opt.own() {
+			// A rider who took it and can't after all, before the pickup:
+			// released by them, the business told, on to the next rider.
+			if err := d.riderReleaseTx(ctx, tx, tenant, x, ord); err != nil {
+				return t, nil, err
+			}
+			// Not Cant: the business is told here, and next's "did not
+			// take" is for an offer.
+			t.Moved, moved = true, "released"
+			if x.OfferedBy == "rotation" || strings.HasPrefix(x.OfferedBy, "workflow:") {
+				if _, _, err := d.offerTx(ctx, tx, tenant, ord.Reference, OfferIn{By: "rotation"}, nil); err != nil && !errors.Is(err, ErrNotReady) {
+					return t, nil, err
+				}
+			}
+			break
+		}
+		if x.Status == "picked_up" || x.Status == "arrived" {
+			return t, nil, fmt.Errorf("%w: %s is with you already: take it back to the business, or call them", ErrMove, ord.Reference)
 		}
 		if x.Status != "offered" {
 			return t, nil, fmt.Errorf("%w: the offer for %s has passed", ErrMove, ord.Reference)
@@ -917,6 +979,13 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, StageDone, ""); err != nil {
 			return t, nil, err
 		}
+		// A rider who holds the business's stock delivered from it: what
+		// they hold is that much less (ecommerce §7.1).
+		if !inner {
+			if err := riderstock.DeliveredTx(ctx, tx, tenant, x.RiderID, ord.ID, ord.Reference, ord.Basket); err != nil {
+				return t, nil, err
+			}
+		}
 		if inner {
 			// The business's own side completes its order, through the link.
 			if _, err := tx.Exec(ctx, `UPDATE deliveries SET finished_at = now() WHERE id = $1`, x.ID); err != nil {
@@ -937,8 +1006,64 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 			return t, nil, err
 		}
 		after = append(after, func() error { return d.finish(ctx, tenant, x.ID, paid) })
+	case Failed:
+		// Could not deliver: asked why, nothing moved yet.
+		if inner || (x.Status != "arrived" && x.Status != "picked_up") {
+			return t, nil, fmt.Errorf("%w: %s is not out for delivery with you", ErrMove, ord.Reference)
+		}
+		if x.PaidHow == "cash" {
+			return t, nil, fmt.Errorf("%w: %s: you took the cash for it; hand it over and tap Delivered", ErrMove, ord.Reference)
+		}
+		for _, stage := range []string{StageWhy, StageWhyMore} {
+			if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, stage, fmt.Sprint(d.now().Unix())); err != nil {
+				return t, nil, err
+			}
+		}
 	default:
-		return t, nil, fmt.Errorf("%w: %q", ErrMove, action)
+		reason, ok := strings.CutPrefix(action, FailedFor)
+		if !ok || !slices.Contains(FailReasons, reason) {
+			return t, nil, fmt.Errorf("%w: %q", ErrMove, action)
+		}
+		if already("failed") {
+			return t, nil, nil
+		}
+		if inner || (x.Status != "arrived" && x.Status != "picked_up") {
+			return t, nil, fmt.Errorf("%w: %s is not out for delivery with you", ErrMove, ord.Reference)
+		}
+		// Cash taken is owed by the rider: the order is delivered, never
+		// back to be sent out again with the cash still counted.
+		if x.PaidHow == "cash" {
+			return t, nil, fmt.Errorf("%w: %s: you took the cash for it; hand it over and tap Delivered", ErrMove, ord.Reference)
+		}
+		// The order goes back to where a released one does: it can be
+		// offered again, or closed (the desk's Try again and Close it).
+		back := "accepted"
+		if ord.PaidAt != nil {
+			back = "paid"
+		}
+		if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'failed', failed_at = now(), failed_reason = $2, answered_at = COALESCE(answered_at, now()) WHERE id = $1`, x.ID, reason); err != nil {
+			return t, nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, updated_at = now() WHERE id = $1 AND status IN ('dispatched', 'on_the_way', 'arrived')`, ord.ID, back); err != nil {
+			return t, nil, err
+		}
+		t.Moved = true
+		if err := audit(ctx, tx, tenant, "dispatch.failed", ord.Reference, map[string]any{"rider": x.RiderID, "reason": reason}); err != nil {
+			return t, nil, err
+		}
+		if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, StageFailed, ""); err != nil {
+			return t, nil, err
+		}
+		if err := d.mirrorStep(ctx, tx, tenant, x, "released", true); err != nil {
+			return t, nil, err
+		}
+		if d.CouldNot != nil {
+			after = append(after, func() error {
+				x.Status, x.FailedReason = "failed", reason
+				d.CouldNot(ctx, tenant, ord, x, reason)
+				return nil
+			})
+		}
 	}
 	if moved != "" {
 		cx := x
@@ -1116,6 +1241,42 @@ func (d *Dispatch) next(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Deli
 	return err
 }
 
+// AlertRiderReleased is raised when a rider gives back a delivery they
+// had taken, before the pickup.
+const AlertRiderReleased = "dispatch.rider_released"
+
+// riderReleaseTx gives back a delivery its rider accepted and can't do
+// after all (not picked up): released, the order ready to offer again,
+// the rider told it goes to another, and the business alerted. The caller
+// offers it on when it was offered by rotation.
+func (d *Dispatch) riderReleaseTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Delivery, ord storefront.Order) error {
+	if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'released', released_at = now() WHERE id = $1`, x.ID); err != nil {
+		return err
+	}
+	back := "accepted"
+	if ord.PaidAt != nil {
+		back = "paid"
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, updated_at = now() WHERE id = $1 AND status IN ('dispatched', 'on_the_way', 'arrived')`,
+		ord.ID, back); err != nil {
+		return err
+	}
+	if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, StageCant, ""); err != nil {
+		return err
+	}
+	r, err := d.Riders.GetTx(ctx, tx, tenant, x.RiderID)
+	if err != nil {
+		return err
+	}
+	if _, err := alerts.Notify(ctx, tx, tenant, alerts.Alert{Kind: AlertRiderReleased, Dedup: x.ID.String(),
+		Title: r.Name + " can't deliver " + ord.Reference + " after all",
+		Body:  "They gave it back before picking it up. It is ready to offer again: order " + ord.Reference + " to <rider's name>, or from the order's page.",
+		Link:  "/storefront/orders/" + ord.Reference, Detail: map[string]any{"reference": ord.Reference}}); err != nil {
+		return err
+	}
+	return audit(ctx, tx, tenant, "dispatch.released", ord.Reference, map[string]any{"by": "rider:" + x.RiderID.String(), "rider": x.RiderID})
+}
+
 // Release takes an order back from its rider (or withdraws its offer):
 // the order is ready to offer again, the rider told.
 func (d *Dispatch) Release(ctx context.Context, tenant uuid.UUID, reference, actor string) (Delivery, error) {
@@ -1166,7 +1327,7 @@ func (d *Dispatch) Release(ctx context.Context, tenant uuid.UUID, reference, act
 
 // Sweep passes offers not answered in their window (on to the next
 // rider), marks riders not answering after three in a day, and raises
-// quiet riders and low ratings to the owner.
+// quiet riders, low ratings and cash held too long to the owner.
 func (d *Dispatch) Sweep(ctx context.Context) error {
 	rows, err := d.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_dispatch_tenants()`)
 	if err != nil {
@@ -1256,6 +1417,18 @@ func (d *Dispatch) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 		func(tx pgx.Tx) error {
 			_, err := d.MatchRemittances(ctx, tx, tenant)
 			return err
+		},
+		func(tx pgx.Tx) error {
+			if !shopOn {
+				return nil
+			}
+			return d.lateCash(ctx, tx, tenant)
+		},
+		func(tx pgx.Tx) error {
+			if !shopOn {
+				return nil
+			}
+			return d.lowStock(ctx, tx, tenant)
 		},
 		func(tx pgx.Tx) error {
 			if !shopOn {

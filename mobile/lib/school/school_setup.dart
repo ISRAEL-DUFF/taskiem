@@ -101,7 +101,7 @@ class _TermsPageState extends State<TermsPage> {
       titleSize: 30,
       backLabel: 'Back to School',
       onRefresh: _load,
-      action: manage ? TkHeadButton(icon: 'plus', label: 'Add a class, term or session', primary: true, onTap: _add) : null,
+      action: manage ? TkHeadButton(icon: 'plus', label: 'Add a class, term or session', onTap: _add) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (s == null && _error == null) const TkLoading(rows: 3, label: 'Loading terms…'),
@@ -167,7 +167,9 @@ class _TermsPageState extends State<TermsPage> {
               TkListRow(
                 title: str(c['label']),
                 sub: '${kobo(c['students'])} ${kobo(c['students']) == 1 ? 'student' : 'students'}',
-                letters: str(c['label']),
+                // A class is a group, not a person: a grey icon, never letters
+                // that look like a face (the review, 22 December 2026).
+                icon: 'b-group',
                 onTap: () => pushSchool<void>(context, StudentsPage(auth: _auth, classId: str(c['id']))),
               ),
           ],
@@ -1193,7 +1195,7 @@ class _AccountNumbersPageState extends State<AccountNumbersPage> {
             TkCallout(
               leading: TkSquare('b-clock', color: look.teal),
               title: 'Issuing now: ${kobo(job['issued'])} of ${kobo(job['total'])}',
-              sub: '${kobo(job['failed'])} not issued · ${kobo(job['pending'])} waiting on the rail',
+              sub: '${kobo(job['failed'])} not issued · ${kobo(job['pending'])} waiting on the bank',
               color: look.teal,
             ),
           // Each count a row, its figure at the end ("Simple pages").
@@ -1201,17 +1203,17 @@ class _AccountNumbersPageState extends State<AccountNumbersPage> {
             inset: 56,
             children: [
               TkListRow(title: 'To issue now', icon: 'b-plus', square: look.teal, amount: '${kobo(p['to_issue'])}'),
-              TkListRow(title: 'Waiting on the rail', icon: 'b-clock', square: look.teal, amount: '${maps(p['waiting']).length}'),
+              TkListRow(title: 'Waiting on the bank', icon: 'b-clock', square: look.teal, amount: '${maps(p['waiting']).length}'),
               TkListRow(title: 'Cannot yet', icon: 'b-alert', square: look.orange, amount: '${maps(p['cannot']).length}'),
             ],
           ),
           if (maps(p['cannot']).isNotEmpty)
             TkSection(
               title: 'Cannot be issued yet',
-              children: [for (final c in maps(p['cannot']).take(30)) TkListRow(title: str(c['admission_number']), sub: str(c['reason']), onTap: () => pushSchool<void>(context, StudentPage(auth: widget.auth, id: str(c['student_id']))))],
+              children: [for (final c in maps(p['cannot']).take(30)) TkListRow(title: str(c['admission_number']), sub: bankWords(str(c['reason'])), onTap: () => pushSchool<void>(context, StudentPage(auth: widget.auth, id: str(c['student_id']))))],
             ),
           if (str(issuer?['requirement']).isNotEmpty) Text(str(issuer?['requirement']), style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-          if (str(issuer?['fee']).isNotEmpty) Text('The rail charges per payment, not per account: ${str(issuer?['fee'])}.', style: tkText(size: 13, color: t.muted)),
+          if (str(issuer?['fee']).isNotEmpty) Text('The bank charges per payment, not per account: ${str(issuer?['fee'])}.', style: tkText(size: 13, color: t.muted)),
           if (widget.auth.schoolManage && kobo(p['to_issue']) > 0 && !running)
             TkCta(label: _busy ? 'Issuing…' : 'Issue ${kobo(p['to_issue'])} account numbers', onTap: _busy ? null : _issue),
         ],
@@ -1633,3 +1635,8 @@ class _ChoicePill extends StatelessWidget {
     );
   }
 }
+
+
+/// The issuer's words for people: "the rail" (the payments rail an account
+/// number is issued on) said as "the bank" (the review, 22 December 2026).
+String bankWords(String s) => s.replaceAll('the rail', 'the bank').replaceAll('The rail', 'The bank');

@@ -383,8 +383,9 @@ void main() {
     expect(find.text('••3334 · Where you withdraw to · always ours'), findsOneWidget);
     expect(find.text('GTBank main'), findsOneWidget);
     expect(find.text('GTBank ••6789 · marked by Ada'), findsOneWidget);
-    expect(find.text('M••• (••4445): A loan: From Mama Bisi'), findsOneWidget);
-    expect(find.text('Marked 3 payments · by their account · made by Ada, 5 Nov 2026'), findsOneWidget);
+    expect(find.text('M••• ••4445'), findsOneWidget);
+    expect(find.textContaining('A loan: From Mama Bisi'), findsOneWidget);
+    expect(find.textContaining('Marked 3 payments · by their account · made by Ada, 5 Nov 2026'), findsOneWidget);
     expect(find.text('Said once · not a quick choice'), findsOneWidget);
     expect(find.textContaining('stopped by Bisi'), findsNothing, reason: 'stopped rules under the toggle');
     await looks(t, 'money-in-settings');
