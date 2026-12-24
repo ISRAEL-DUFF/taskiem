@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The everyday business juggle · thumbnails</title>
+<!-- YouTube thumbnails for the juggle film (script.md): ?v=jobs or hats at
+     1280 × 720, ?v=short at 1080 × 1920. ../launch/make-thumbnails.mjs juggle
+     draws them. -->
+<style>
+:root { --pine: #0d3b2e; --lime: #c8f169; --ink: #0e1a14; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #111; }
+.t { position: relative; width: 1280px; height: 720px; overflow: hidden; font-family: "Inter", system-ui, sans-serif; color: #fff; background: var(--pine); }
+.t.tall { width: 1080px; height: 1920px; }
+.bg { position: absolute; }
+h1 { position: absolute; margin: 0; font-weight: 900; letter-spacing: -.05em; line-height: .92; }
+em { font-style: normal; color: var(--lime); }
+.mark { position: absolute; width: 80px; height: 80px; }
+.tag { position: absolute; width: 330px; border-radius: 28px; background: #fff; color: var(--ink); overflow: hidden; box-shadow: 0 30px 60px -20px rgba(0,0,0,.7); text-align: center; font-weight: 900; font-size: 42px; line-height: 1; letter-spacing: -.045em; }
+.tag div { background: var(--pine); color: var(--lime); font-size: 23px; font-weight: 800; letter-spacing: -.01em; padding: 14px 0; margin-bottom: 20px; } .tag span { display: block; padding: 0 14px 24px; }
+.jobs .bg { left: 215px; top: -62px; width: 1400px; }
+.jobs .shade { position: absolute; inset: 0; background: linear-gradient(90deg, var(--pine) 0 32%, rgba(13,59,46,.8) 40%, rgba(13,59,46,0) 54%); }
+.jobs .num { position: absolute; left: 46px; top: 170px; font-size: 400px; font-weight: 900; letter-spacing: -.08em; line-height: .8; color: var(--lime); }
+.jobs h1 { left: 56px; top: 545px; font-size: 100px; text-shadow: 0 4px 30px rgba(13,59,46,.9); }
+.hats .bg { left: 0; top: -60px; width: 1280px; }
+.hats .shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(13,59,46,.96) 0 14%, rgba(13,59,46,0) 46%); }
+.hats h1 { left: 0; right: 0; bottom: 34px; text-align: center; font-size: 100px; }
+.short .bg { left: -790px; top: 310px; height: 1500px; }
+.short .shade { position: absolute; inset: 0; background: linear-gradient(180deg, var(--pine) 0 24%, rgba(13,59,46,0) 40%, rgba(13,59,46,0) 66%, var(--pine) 88%); }
+.short h1 { left: 70px; top: 170px; font-size: 150px; }
+</style>
+</head>
+<body>
+<script>
+const MARK = (s) => `<img class="mark" style="${s}" src="../../../docs/brand/relay/mark-reversed.svg" alt="Taskiem">`;
+const tag = (n, w, s) => `<div class="tag" style="${s}"><div>Job ${n}</div><span>${w}</span></div>`;
+const v = new URLSearchParams(location.search).get("v") || "jobs";
+document.body.innerHTML = {
+  jobs: `<div class="t jobs"><img class="bg" src="pictures/j06.jpg" alt=""><div class="shade"></div>${MARK("left:56px;top:44px")}<div class="num">16</div><h1>jobs. <em>One day.</em></h1></div>`,
+  hats: `<div class="t hats"><img class="bg" src="pictures/j01.jpg" alt=""><div class="shade"></div>${tag(1, "Salesperson", "left:36px;top:60px;rotate:-6deg")}${tag(2, "Accountant", "left:70px;top:300px;rotate:4deg")}${tag(3, "Stock manager", "right:36px;top:50px;rotate:5deg")}${tag(4, "Customer service", "right:60px;top:285px;rotate:-4deg")}<h1>One owner. <em>Every job.</em></h1></div>`,
+  short: `<div class="t tall short"><img class="bg" src="pictures/j06.jpg" alt=""><div class="shade"></div><h1><em>16 jobs.</em><br>One day.</h1>${tag(1, "Salesperson", "left:50px;top:1300px;rotate:-6deg")}${tag(2, "Accountant", "right:50px;top:1340px;rotate:5deg")}${tag(3, "Stock manager", "left:110px;top:1530px;rotate:4deg")}${tag(4, "Customer service", "right:80px;top:1560px;rotate:-4deg")}</div>`,
+}[v];
+</script>
+</body>
+</html>

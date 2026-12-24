@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>02 · Plans for the day</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="juggle.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 16400 };</script>
+<script>window.juggle = { from: 0 };</script>
+<script src="juggle.js"></script>
+<style>
+.pl { left: 70px; top: 330px; animation: k-pop .6s var(--spring) both, knock .8s cubic-bezier(.6,0,.9,.5) forwards; animation-delay: 1.9s, 14.9s; rotate: -3deg; }
+.ms { right: 70px; top: 150px; }
+.portrait .pl { left: 60px; top: 1070px; } .portrait .ms { right: 50px; top: 900px; }
+.square .pl { left: 36px; top: 560px; width: 380px; font-size: 24px; line-height: 44px; padding: 18px 24px 18px 60px; background: linear-gradient(90deg, transparent 42px, #eeb9b0 42px 44px, transparent 44px), repeating-linear-gradient(180deg, transparent 0 42px, #cfdaf0 42px 44px) 0 14px, #fcf9ee; } .square .pl b { font-size: 27px; } .square .ms { right: 32px; top: 500px; gap: 10px; }
+</style>
+</head>
+<body>
+<!-- Scene 2 (script.md): the shelves (6.2), then the plan she writes: customers (11.7), sales (12.9), a new product (14.4), a productive day (16.2). "Before you can even settle down" (17.5) the phone starts, and the plan is knocked off the frame (21.0). -->
+<div class="stage dark">
+<div class="clip shade" data-clip="shelf" data-at="0" data-out="4150" data-fade="250"></div>
+  <div class="clip shade" data-clip="plans" data-at="4100" data-out="11300" data-fade="250"></div>
+  <div class="clip shade" data-clip="settle" data-at="11250"></div>
+  <div class="page pop pl" style="--at:1.9s"><div class="in">
+    <p><b>Today's plan</b></p>
+    <p><span class="w" style="--at:5.4s">Attend to customers</span></p>
+    <p><span class="w" style="--at:6.6s">Make more sales</span></p>
+    <p><span class="w" style="--at:8.0s">Try the new honey</span></p>
+    <p><span class="w" style="--at:9.9s">Have a calm day</span></p>
+  </div></div>
+  <div class="msgs ms">
+    <div class="msg fall" style="--at:13.8s;--r:-2deg"><span class="av" style="background:#c8402a">MB</span><div><b>Mrs Bello</b>Are you open?</div></div>
+    <div class="msg fall" style="--at:14.3s;--r:1.5deg"><span class="av" style="background:#2f5bd3">CH</span><div><b>Chidi</b>Good morning. My order?</div></div>
+    <div class="msg fall" style="--at:14.8s;--r:-1deg"><span class="av" style="background:#8a5a00">BR</span><div><b>Bayo Rice Mills</b>Payment is due today</div></div>
+  </div>
+  <i class="sfx" data-sfx="buzz" data-at="13800"></i>
+  <i class="sfx" data-sfx="buzz" data-at="15100"></i>
+  <i class="sfx" data-sfx="whoosh" data-at="14900"></i>
+</div>
+</body>
+</html>

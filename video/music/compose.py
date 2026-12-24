@@ -202,6 +202,41 @@ def moments(scenes_dir, scene):
     return taps, bursts
 
 
+def sounds(scenes_dir, scene):
+    """Sounds a scene asks for by name: <i class="sfx" data-sfx="stamp" data-at="ms">."""
+    page = scenes_dir / f"{scene}.html"
+    if not page.exists():
+        return []
+    return [(k, int(m) / 1000) for k, m in re.findall(r'data-sfx="(\w+)" data-at="(\d+)"', page.read_text())]
+
+
+def stamp():
+    """A badge slapped on: a low thump and a click."""
+    t = tt(int(0.32 * SR))
+    f = 52 + 90 * np.exp(-t * 45)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 15) * 0.85
+    return x + rng.standard_normal(len(t)) * np.exp(-t * 160) * 0.35
+
+
+def buzz():
+    """A phone on a counter: two short shakes."""
+    t = tt(int(0.62 * SR))
+    on = ((t < 0.24) | ((t > 0.32) & (t < 0.56))).astype(float)
+    k = int(0.012 * SR)
+    on = np.convolve(on, np.ones(k) / k, "same")
+    x = np.sign(np.sin(2 * np.pi * 148 * t)) * 0.4 + np.sin(2 * np.pi * 296 * t) * 0.4
+    return np.convolve(x, np.ones(24) / 24, "same") * on * 0.30
+
+
+def whoosh():
+    t = tt(int(0.55 * SR))
+    x = np.convolve(rng.standard_normal(len(t)), np.ones(40) / 40, "same")
+    return x * np.sin(np.pi * np.clip(t / 0.55, 0, 1)) ** 3 * 1.1
+
+
+SOUNDS = {"stamp": stamp, "buzz": buzz, "whoosh": whoosh}
+
+
 def compose(film, scenes_dir, timeline, sfx=True):
     length = timeline["length"]
     scenes = timeline["scenes"]
@@ -257,6 +292,8 @@ def compose(film, scenes_dir, timeline, sfx=True):
     if sfx:
         for s in scenes:
             taps, bursts = moments(scenes_dir, s["scene"])
+            for k, a in sounds(scenes_dir, s["scene"]):
+                place(mix, s["start"] + a, SOUNDS[k](), gain=1.0)
             for a in taps:
                 place(mix, s["start"] + a, tock(), gain=1.0)
             for a in bursts:

@@ -5,7 +5,8 @@ Animated films of Taskiem's features, made from code. Each film comes as a
 app, and stills, all with music written for them. The first is the chat
 ([films/chat](films/chat/script.md)); the second, the pre-launch film
 "Introducing Taskiem" ([films/launch](films/launch/script.md)), is told over
-photographs with a voice-over.
+photographs with a voice-over; the third, "The everyday business juggle"
+([films/juggle](films/juggle/script.md)), over photographs that live.
 
 Nothing here is filmed or drawn in a video editor. Each scene is a web page
 animated with CSS, drawn from the design boards and the app as built, and
@@ -18,6 +19,7 @@ page and the scene rendered again.
 | `kit/title.html` | A short's opening line (scene `00-title`) | Shared |
 | `music/compose.py` | The music: an original Afro-pop instrumental, made note by note and written again for every cut | Shared |
 | `film.mjs`, `render.mjs`, `assemble.mjs`, `shorts.mjs`, `clips.mjs` | Find a film, render, join, make the shorts, make the clips and stills | Shared |
+| `motion/prep.py`, `motion/living.py` | Photographs that live: what is near and where the faces are, and the moving shots drawn from it | Shared |
 | `voice.mjs` | A film's voice-over: its subtitles from the take's word timings, and the mix over the music | Shared |
 | `films/<film>/script.md` | The script: scenes and their captions, the shorts | Per film |
 | `films/<film>/scenes/<nn>-<name>.html` | One scene each, numbered as in the script | Per film |
@@ -103,6 +105,41 @@ the scenes turn where the voice does.
 
 Stills that move are a kit part: `<div class="photo" style="--dur:6s;--z0:1.04;--z1:1.14;--o:30% 40%"><img …></div>`
 drifts slowly over its scene, and `.fade-io` dissolves one into the next.
+
+## Photographs that live
+
+`motion/living.py` turns one still into a moving shot, by geometry alone and
+on this machine: no frame is generated, and it costs no credits. The camera
+moves *through* the picture (near things pass faster than far ones, by a
+depth map); people breathe, turn their heads, blink, smile, talk; hands
+write and tap, phones shake; dust, steam and a bulb's flicker move the air.
+It cannot make someone walk or pick something up: what the still does not
+hold is not invented.
+
+1. `motion/prep.py` reads each still once: its depth map and its faces (see
+   the file for what to install). Look at what it found.
+2. Each shot is an entry in the film's `shots.json`: its still, its length,
+   the camera (`cam`, from and to: zoom and drift), where to look in each
+   format (`focus`; two points pan), and what lives in it: `face` (`blinks`,
+   `turns`, `nods`, `smiles`, `brows`, `talks`, `sighs`, `shut`, each with
+   its moment), `moves` for hands and things, `dust`, `steam`, `flicker`,
+   `glow`.
+3. Draw them, then use them in a scene:
+
+```sh
+python video/motion/living.py video/films/juggle video/out/juggle/live 16x9 [shot,shot]
+```
+
+```html
+<div class="clip shade" data-clip="sell" data-at="3950" data-out="7900"></div>
+```
+
+A scene that asks for a frame that is not drawn stops the render and says
+which. Keep the camera gentle: a `push` over 0.12, or a drift over 20,
+begins to stretch what is behind people.
+
+A scene can also ask for a sound by name, `<i class="sfx" data-sfx="stamp" data-at="ms">`
+(`stamp`, `buzz`, `whoosh`, in `music/compose.py`).
 
 ## Recording the real app
 

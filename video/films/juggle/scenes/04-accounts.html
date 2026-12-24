@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>04 · The accountant</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="juggle.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 15400 };</script>
+<script>window.juggle = { from: 1, have: ["sales"], get: [{ id: "accounts", at: 6050, worn: 1700 }], count: [[8100, 2]] };</script>
+<script src="juggle.js"></script>
+<style>
+.rec { right: 90px; top: 760px; animation: fall .55s cubic-bezier(.3,0,.3,1.35) both, k-gone .25s both; animation-delay: 3.3s, 5.7s; } .sl { right: 90px; top: 220px; } .shaken { --sh: 13.6s; }
+.portrait .rec { right: 60px; top: 1240px; } .portrait .sl { right: 60px; top: 1110px; }
+.square .rec { right: 36px; top: 780px; } .square .sl { right: 36px; top: 520px; }
+</style>
+</head>
+<body>
+<!-- Scene 4 (script.md): she remembers (35.3) the sales records (37.0); the badge on "accountant" (39.0); came in (41.2), expenses (42.2), payments to confirm (43.8), and what the business made (46.6): a question mark. -->
+<div class="stage dark">
+<div class="clip shade" data-clip="forgot" data-at="0" data-out="5050"></div>
+  <div class="clip shade" data-clip="books" data-at="5050" data-out="10200"></div>
+  <div class="clip shade" data-clip="books2" data-at="10200"></div>
+  <div class="bit b fall rec" style="--at:3.3s;--r:3deg">Sales book: last written <b>on Monday</b></div>
+  <div class="slip up sl" style="--at:8.0s">
+    <p class="show" style="--at:8.2s"><span>Came in</span><b data-count="186500" data-at="8200" data-dur="700" data-naira>₦186,500</b></p>
+    <p class="show" style="--at:9.1s"><span>Expenses</span><b>− <span data-count="61200" data-at="9100" data-dur="700" data-naira>₦61,200</span></b></p>
+    <p class="show" style="--at:10.6s"><span>To confirm</span><b>3 payments</b></p>
+    <p class="show" style="--at:13.2s"><span>Made</span><b style="color:#c8402a" class="shaken" >₦ ? ? ?</b></p>
+  </div>
+  <i class="sfx" data-sfx="stamp" data-at="6050"></i>
+  <i class="sfx" data-sfx="whoosh" data-at="5800"></i>
+  <i class="tap" data-at="8200" style="display:none"></i>
+  <i class="tap" data-at="9100" style="display:none"></i>
+  <i class="tap" data-at="10600" style="display:none"></i>
+</div>
+</body>
+</html>

@@ -56,9 +56,14 @@ if (phone) await page.addStyleTag({ content: "html, body, .stage { background: t
 const stage = page.locator(phone ? ".phone" : ".stage").first();
 const shot = (o) => stage.screenshot({ type: "png", omitBackground: phone, ...o });
 
+// A scene's frames are taken straight from the browser as near-lossless
+// JPEGs: a frame of photographs takes a third of a PNG's time.
+const cdp = phone ? null : await page.context().newCDPSession(page);
 async function frameAt(ms) {
   await page.evaluate((t) => window.seek(t), ms);
-  return shot();
+  if (!cdp) return shot();
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } });
+  return Buffer.from(data, "base64");
 }
 
 if (mode === "still") {
@@ -76,12 +81,14 @@ if (mode === "still") {
   // keeps the clear background.
   const codec = out.endsWith(".webm")
     ? ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30", "-auto-alt-ref", "0"]
-    : ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart"];
-  const ff = spawn("ffmpeg", ["-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", String(fps), "-i", "-", ...codec, out], {
+    : ["-vf", "scale=in_range=pc:out_range=tv", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-crf", "15", "-movflags", "+faststart"];
+  const ff = spawn("ffmpeg", ["-loglevel", "error", "-y", "-f", "image2pipe", "-c:v", cdp ? "mjpeg" : "png", "-framerate", String(fps), "-i", "-", ...codec, out], {
     stdio: ["pipe", "inherit", "inherit"],
   });
-  const frames = Math.ceil(((duration - from) / 1000) * fps);
-  for (let i = 0; i <= frames; i++) {
+  // Exactly its length: one frame more in each scene and the picture falls
+  // behind the voice.
+  const frames = Math.round(((duration - from) / 1000) * fps);
+  for (let i = 0; i < frames; i++) {
     const png = await frameAt(from + (i * 1000) / fps);
     if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once("drain", r));
   }

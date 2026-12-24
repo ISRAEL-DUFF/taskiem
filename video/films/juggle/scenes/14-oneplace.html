@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>14 · One place</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="juggle.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 12300 };</script>
+<script src="juggle.js"></script>
+<style>
+.brand { position: absolute; left: 150px; top: 210px; width: 820px; animation: slide .8s var(--ease) both; animation-delay: 6.1s; }
+@keyframes slide { from { transform: translateX(400px); } to { transform: none; } }
+.brand .mark { width: 190px; height: 190px; display: block; margin: 0 auto; } .brand .word { height: 62px; display: block; margin: 34px auto 0; } .brand h1 { margin: 50px 0 0; text-align: center; font-size: 78px; line-height: 1.02; font-weight: 900; letter-spacing: -.045em; } .brand h1 em { font-style: normal; color: var(--lime); }
+.one { position: absolute; right: 170px; top: 70px; width: 600px; padding: 34px 36px 26px; border-radius: 44px; background: #fff; color: var(--ink); box-shadow: 0 70px 120px -50px #000; }
+.one .top b { display: block; font-size: 38px; font-weight: 900; letter-spacing: -.035em; } .one .top span { font-size: 25px; color: var(--muted); font-weight: 600; } .one .top { margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 20px; height: 100px; border-top: 1px solid var(--line); font-size: 33px; font-weight: 700; letter-spacing: -.02em; }
+.row i { width: 64px; height: 64px; border-radius: 20px; background: var(--pine); display: grid; place-items: center; } .row i svg { width: 34px; height: 34px; } .row span { flex: 1; }
+@keyframes drop { from { opacity: 0; transform: translate(-520px, -120px) rotate(-24deg) scale(.7); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+.row { animation: drop .5s cubic-bezier(.2,.7,.2,1.1) both; animation-delay: var(--at); }
+.ck { width: 44px; height: 44px; border-radius: 50%; background: var(--lime); display: grid; place-items: center; animation: k-pop .4s var(--spring) both; animation-delay: calc(var(--at) + .35s); } .ck svg { width: 26px; height: 26px; }
+.portrait .brand { left: 60px; right: 60px; width: auto; top: 130px; animation-name: lift; } @keyframes lift { from { transform: translateY(420px); } to { transform: none; } } .portrait .brand .mark { width: 160px; height: 160px; } .portrait .brand .word { height: 54px; margin-top: 24px; } .portrait .brand h1 { margin-top: 30px; font-size: 74px; }
+.portrait .one { left: 110px; right: 110px; width: auto; top: 700px; } .portrait .row { height: 108px; }
+.square .brand { left: 40px; width: 470px; top: 220px; animation-name: slide2; } @keyframes slide2 { from { transform: translateX(265px); } to { transform: none; } } .square .brand .mark { width: 140px; height: 140px; } .square .brand .word { height: 46px; } .square .brand h1 { font-size: 46px; margin-top: 34px; }
+.square .one { right: 40px; top: 90px; width: 460px; padding: 26px 26px 16px; border-radius: 34px; } .square .one .top b { font-size: 30px; } .square .one .top span { font-size: 20px; } .square .row { height: 94px; font-size: 27px; } .square .row i { width: 54px; height: 54px; border-radius: 16px; }
+</style>
+</head>
+<body>
+<!-- Scene 14 (script.md): "at Taskiem" (131.4) the mark draws itself; "bringing important tasks together" (137.7) her jobs drop into one list; "in one place" (139.5). -->
+<div class="stage pine">
+<div class="brand">
+    <svg class="mark pop" viewBox="0 0 100 100" role="img" aria-label="Taskiem" style="--at:1.8s;--draw:2.4s"><rect width="100" height="100" rx="26" fill="#c8f169"/><path class="p1" pathLength="100" d="M27 40H61" stroke="#0d3b2e" stroke-width="11" stroke-linecap="round"/><path class="p2" pathLength="100" d="M42 22V58Q42 74 58 74H64" stroke="#0d3b2e" stroke-width="11" stroke-linecap="round" fill="none"/><circle cx="78" cy="74" r="7" fill="#0d3b2e"/></svg>
+    <img class="word up" style="--at:2.8s" src="../../../../web/public/brand/relay/wordmark-reversed.svg" alt="Taskiem">
+    <h1 class="up" style="--at:4.3s">A simpler,<br><em>more organised</em> way.</h1>
+  </div>
+  <div class="one up" style="--at:6.4s">
+      <div class="top"><b>Ngozi's Store</b><span>Everything, in one place</span></div>
+      <div class="row" style="--at:8.9s"><i></i><span data-job="sales"></span><b class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></b></div>
+      <div class="row" style="--at:9.18s"><i></i><span data-job="accounts"></span><b class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></b></div>
+      <div class="row" style="--at:9.46s"><i></i><span data-job="stock"></span><b class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></b></div>
+      <div class="row" style="--at:9.74s"><i></i><span data-job="care"></span><b class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></b></div>
+      <div class="row" style="--at:10.02s"><i></i><span data-job="delivery"></span><b class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></b></div>
+      <div class="row" style="--at:10.3s"><i></i><span data-job="supplier"></span><b class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#0d3b2e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></b></div>
+  </div>
+  <script>
+    addEventListener("DOMContentLoaded", () => document.querySelectorAll(".row").forEach((r) => {
+      const j = window.JOBS[r.querySelector("span").dataset.job];
+      r.querySelector("i").innerHTML = j[1].replace("currentColor", "#c8f169");
+      r.querySelector("span").textContent = j[2];
+    }));
+  </script>
+  <i class="burst" data-at="2800" style="left:-200px;top:0"></i>
+  <i class="tap" data-at="9150" style="display:none"></i>
+  <i class="tap" data-at="9430" style="display:none"></i>
+  <i class="tap" data-at="9710" style="display:none"></i>
+  <i class="tap" data-at="9990" style="display:none"></i>
+  <i class="tap" data-at="10270" style="display:none"></i>
+  <i class="tap" data-at="10550" style="display:none"></i>
+</div>
+</body>
+</html>

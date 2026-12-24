@@ -1,0 +1,101 @@
+/* The juggle film's own parts (script.md): the count of jobs, the staff
+   badges, and what floats over the live photographs. The kit does the rest.
+   Every part has its place at 16:9, 9:16 (.portrait) and 1:1 (.square), clear
+   of her face and of the burned-in subtitles. */
+.stage.dark { background: #0e1a14 !important; }
+.stage.pine { background: radial-gradient(60% 70% at 50% 45%, #17533f, #0d3b2e 60%, #092a21) !important; color: #fff; }
+
+/* The count: how many jobs so far. */
+.count { position: absolute; left: 56px; top: 52px; display: flex; align-items: center; gap: 20px; padding: 14px 26px 14px 14px; border-radius: 26px; background: rgba(13, 59, 46, .92); color: #fff; box-shadow: 0 24px 50px -24px rgba(0, 0, 0, .7); z-index: 6; }
+.count .n { position: relative; min-width: 92px; height: 84px; padding: 0 14px; border-radius: 18px; background: var(--lime); color: var(--pine); overflow: hidden; font-size: 64px; line-height: 84px; font-weight: 900; letter-spacing: -.05em; text-align: center; font-variant-numeric: tabular-nums; }
+.count .n span { position: absolute; inset: 0; }
+.count p { margin: 0; font-size: 27px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
+.portrait .count { left: 48px; top: 110px; }
+.square .count { left: 32px; top: 32px; gap: 14px; padding: 10px 20px 10px 10px; border-radius: 20px; }
+.square .count .n { min-width: 64px; height: 58px; line-height: 58px; font-size: 44px; border-radius: 13px; padding: 0 10px; }
+.square .count p { font-size: 20px; }
+
+/* The jobs already hers, under the count. */
+.rack { position: absolute; left: 56px; top: 190px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; z-index: 5; }
+.rack div { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 20px 0 6px; border-radius: 25px; background: rgba(255, 255, 255, .95); color: var(--ink); font-size: 23px; font-weight: 700; letter-spacing: -.015em; box-shadow: 0 14px 28px -16px rgba(0, 0, 0, .6); }
+.rack i { width: 38px; height: 38px; border-radius: 50%; background: var(--pine); display: grid; place-items: center; flex: none; }
+.rack i svg { width: 21px; height: 21px; }
+.portrait .rack { left: 48px; top: 250px; }
+.portrait .rack div, .square .rack div { padding: 0; width: 62px; height: 62px; border-radius: 31px; justify-content: center; font-size: 0; gap: 0; }
+.portrait .rack i { width: 48px; height: 48px; } .portrait .rack i svg { width: 27px; height: 27px; }
+.square .rack { left: 32px; top: 124px; gap: 8px; } .square .rack div { width: 50px; height: 50px; } .square .rack i { width: 40px; height: 40px; }
+
+/* A staff badge: the job she has just been given. */
+.badge { all: unset; position: absolute; z-index: 7; width: 400px; box-sizing: border-box; right: 120px; top: 150px; transform-origin: 50% -140px; color: var(--ink); font-family: "Inter", sans-serif; }
+.badge.left { right: auto; left: 420px; }
+.badge .strap { position: absolute; left: 50%; bottom: calc(100% - 26px); width: 34px; height: 400px; margin-left: -17px; background: repeating-linear-gradient(180deg, #c8f169 0 26px, #b6e052 26px 52px); }
+.badge .tagcard { position: relative; border-radius: 34px; background: #fff; overflow: hidden; box-shadow: 0 60px 90px -40px rgba(0, 0, 0, .75), 0 4px 10px rgba(0, 0, 0, .2); }
+.badge .hd { height: 104px; padding: 22px 30px 0; background: var(--pine); color: #fff; font-size: 24px; font-weight: 700; display: flex; justify-content: space-between; }
+.badge .hd::after { content: ""; position: absolute; left: 50%; top: 14px; width: 74px; height: 14px; margin-left: -37px; border-radius: 8px; background: #06231a; }
+.badge .hd b { color: var(--lime); font-weight: 800; }
+.badge .face { width: 150px; height: 150px; margin: -46px auto 0; position: relative; border-radius: 50%; border: 8px solid #fff; background: url(../../launch/pictures/ref-ngozi.jpg) 55% 36% / 245%; }
+.badge small { display: block; margin-top: 12px; text-align: center; font-size: 25px; color: var(--muted); font-weight: 600; }
+.badge h2 { margin: 4px 18px 34px; text-align: center; font-size: 50px; line-height: 1.02; font-weight: 900; letter-spacing: -.045em; }
+.portrait .badge, .portrait .badge.left { left: auto; right: 60px; top: 960px; transform-origin: 50% 50%; }
+.square .badge, .square .badge.left { left: auto; right: 36px; top: 440px; width: 300px; transform-origin: 50% 50%; }
+.portrait .badge .strap, .square .badge .strap { display: none; }
+.square .badge .hd { height: 74px; padding: 14px 22px 0; font-size: 18px; } .square .badge .hd::after { width: 54px; height: 10px; margin-left: -27px; top: 10px; }
+.square .badge .face { width: 110px; height: 110px; margin-top: -34px; border-width: 6px; } .square .badge small { font-size: 18px; margin-top: 6px; } .square .badge h2 { font-size: 36px; margin-bottom: 22px; }
+
+/* Words over a photograph. */
+.big { position: absolute; margin: 0; font-size: 104px; line-height: .98; font-weight: 900; letter-spacing: -.05em; color: #fff; text-shadow: 0 8px 40px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .35); }
+.big span { display: inline-block; }
+.big em { font-style: normal; color: var(--lime); }
+.where { position: absolute; left: 56px; bottom: 170px; display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; background: rgba(14, 26, 20, .7); color: #fff; font-size: 28px; font-weight: 600; z-index: 6; }
+.where::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--lime); }
+.portrait .where { left: 48px; bottom: 330px; font-size: 32px; } .square .where { left: 32px; bottom: 150px; font-size: 24px; }
+
+/* A page of her notebook. */
+.page { position: absolute; width: 480px; padding: 30px 34px 30px 70px; border-radius: 12px; color: #26306e; background: linear-gradient(90deg, transparent 50px, #eeb9b0 50px 52px, transparent 52px), repeating-linear-gradient(180deg, transparent 0 57px, #cfdaf0 57px 59px) 0 26px, #fcf9ee; box-shadow: 0 40px 70px -30px rgba(0, 0, 0, .7); font-size: 32px; line-height: 59px; font-weight: 600; font-style: italic; }
+.page b { font-style: normal; font-weight: 900; color: var(--ink); letter-spacing: -.03em; font-size: 36px; }
+.page p { margin: 0; white-space: nowrap; display: flex; justify-content: space-between; }
+.page .w { clip-path: inset(0 100% 0 0); animation: write .55s linear both; animation-delay: var(--at); }
+@keyframes write { to { clip-path: inset(0 -4% 0 0); } }
+
+/* A message or a notification landing. */
+.msgs { position: absolute; display: flex; flex-direction: column; gap: 16px; z-index: 4; }
+.msg { width: 470px; display: flex; gap: 16px; align-items: center; padding: 16px 20px; border-radius: 26px; background: rgba(255, 255, 255, .96); box-shadow: 0 30px 50px -28px rgba(0, 0, 0, .7); color: var(--ink); font-size: 26px; line-height: 1.22; letter-spacing: -.01em; }
+.msg .av { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 22px; flex: none; }
+.msg b { display: block; font-size: 21px; color: var(--muted); font-weight: 700; }
+.square .msg { width: 370px; font-size: 20px; padding: 11px 15px; border-radius: 20px; gap: 11px; } .square .msg .av { width: 44px; height: 44px; font-size: 16px; } .square .msg b { font-size: 16px; }
+
+/* What she says to a customer. */
+.say { position: absolute; padding: 18px 28px; border-radius: 30px 30px 30px 8px; background: #fff; color: var(--ink); font-size: 34px; font-weight: 700; letter-spacing: -.02em; box-shadow: 0 30px 50px -28px rgba(0, 0, 0, .7); z-index: 4; white-space: nowrap; }
+.say.q { background: var(--lime); border-radius: 30px 30px 8px 30px; }
+.square .say { font-size: 25px; padding: 13px 20px; border-radius: 22px; }
+
+/* A slip that keeps printing. */
+.slip { position: absolute; width: 440px; padding: 30px 30px 40px; background: #fffef9; color: var(--ink); font-size: 28px; font-weight: 600; box-shadow: 0 40px 70px -30px rgba(0, 0, 0, .7); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), 95% 100%, 90% calc(100% - 16px), 85% 100%, 80% calc(100% - 16px), 75% 100%, 70% calc(100% - 16px), 65% 100%, 60% calc(100% - 16px), 55% 100%, 50% calc(100% - 16px), 45% 100%, 40% calc(100% - 16px), 35% 100%, 30% calc(100% - 16px), 25% 100%, 20% calc(100% - 16px), 15% 100%, 10% calc(100% - 16px), 5% 100%, 0 calc(100% - 16px)); }
+.slip p { margin: 0; padding: 14px 0; display: flex; justify-content: space-between; gap: 20px; border-bottom: 2px dashed #d9d5c8; }
+.slip p:last-child { border: 0; font-size: 34px; font-weight: 900; letter-spacing: -.03em; }
+.slip b { font-weight: 800; }
+.square .slip { width: 340px; font-size: 21px; padding: 18px 22px 30px; } .square .slip p { padding: 9px 0; } .square .slip p:last-child { font-size: 26px; }
+
+/* Small slips of paper with one more job on each. */
+.bit { position: absolute; padding: 14px 24px; border-radius: 16px; background: #fff; color: var(--ink); font-size: 30px; font-weight: 800; letter-spacing: -.02em; box-shadow: 0 24px 40px -22px rgba(0, 0, 0, .7); z-index: 4; white-space: nowrap; }
+.bit.a { background: #fbf0c4; } .bit.b { background: #fde3d8; } .bit.c { background: #dce8fb; } .bit.d { background: #e3f4e1; }
+.square .bit { font-size: 22px; padding: 9px 16px; }
+
+/* The things she keeps in the air. */
+.ball { position: absolute; left: 0; top: 0; width: 148px; height: 148px; margin: -74px 0 0 -74px; border-radius: 50%; background: #fff; display: grid; place-items: center; align-content: center; color: var(--pine); font-size: 19px; font-weight: 800; letter-spacing: -.01em; box-shadow: 0 30px 50px -22px rgba(0, 0, 0, .6); }
+.ball svg { width: 62px; height: 62px; margin-bottom: 4px; }
+.ball.l { background: var(--lime); }
+.square .ball { width: 118px; height: 118px; margin: -59px 0 0 -59px; font-size: 15px; } .square .ball svg { width: 48px; height: 48px; }
+
+.mark path { stroke-dasharray: 100; animation: l-draw .8s var(--ease) both; animation-delay: var(--draw, .5s); }
+.mark .p2 { animation-delay: calc(var(--draw, .5s) + .2s); }
+.mark circle { transform-origin: 78px 74px; animation: l-dot .5s var(--spring) both; animation-delay: calc(var(--draw, .5s) + .8s); }
+@keyframes l-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes l-dot { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes fall { from { opacity: 0; transform: translateY(-160px) rotate(var(--r0, 0deg)); } 60% { opacity: 1; } to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
+.fall { animation: fall .55s cubic-bezier(.3, 0, .3, 1.35) both; animation-delay: var(--at); }
+@keyframes knock { to { transform: translate(60px, 1100px) rotate(24deg); } }
+@keyframes shake { 0%, 100% { translate: 0; } 20%, 60% { translate: -7px 2px; } 40%, 80% { translate: 7px -2px; } }
+.shaken { animation: shake .3s linear 2 both; animation-delay: var(--sh, 999s); }
+.kick { position: absolute; inset: 0; animation: kick .34s ease-out both; animation-delay: var(--k, 999s); }
+@keyframes kick { 0% { transform: none; } 18% { transform: scale(1.03) translateY(8px); } 100% { transform: none; } }

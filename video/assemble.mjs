@@ -79,6 +79,9 @@ for (const s of scenes) {
 
 // Join with a short dissolve between scenes (--cut for straight cuts).
 const fade = args.includes("--cut") ? 0 : 0.4;
+// A film with subtitles to burn is encoded once more after this: quick and
+// near lossless here.
+const joined = f.config.voice && !wanted && !title ? ["-preset", "veryfast", "-crf", "12"] : ["-crf", "18"];
 const final = path.join(out, `${name}-${size}.mp4`);
 const picture = path.join(out, `${name}-${size}.picture.mp4`);
 if (fade === 0) {
@@ -96,7 +99,7 @@ if (fade === 0) {
     parts.push(`[${last}][${i}:v]xfade=transition=fade:duration=${fade}:offset=${offset.toFixed(3)}[${outLabel}]`);
     last = outLabel;
   }
-  await run("ffmpeg", ["-loglevel", "error", "-y", ...inputs, "-filter_complex", parts.join(";"), "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", picture]);
+  await run("ffmpeg", ["-loglevel", "error", "-y", ...inputs, "-filter_complex", parts.join(";"), "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", ...joined, "-movflags", "+faststart", picture]);
 }
 
 // Captions: each scene's caption from script.md, for as long as its scene

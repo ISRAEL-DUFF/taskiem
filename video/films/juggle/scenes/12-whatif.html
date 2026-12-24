@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>12 · What if?</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="juggle.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 8300 };</script>
+<script src="juggle.js"></script>
+<style>
+.wi { position: absolute; left: 0; right: 0; top: 46%; margin: 0; text-align: center; font-size: 92px; line-height: 1; font-weight: 900; letter-spacing: -.05em; translate: 0 -50%; z-index: 3; text-shadow: 0 0 50px #0d3b2e, 0 0 50px #0d3b2e, 0 0 24px #0d3b2e; } .wi em { font-style: normal; color: var(--lime); }
+.portrait .wi { top: 43%; font-size: 100px; } .square .wi { font-size: 66px; }
+.ball { z-index: 2; }
+</style>
+</head>
+<body>
+<!-- Scene 12 (script.md): "something to think about" (113.8): her jobs in the air, faster than hands can catch; "didn't have to feel so overwhelming?" (118.4) and they slow into a calm ring. -->
+<div class="stage pine">
+<div class="ball " data-i="0" data-job="sales"></div>
+  <div class="ball l" data-i="1" data-job="accounts"></div>
+  <div class="ball " data-i="2" data-job="stock"></div>
+  <div class="ball l" data-i="3" data-job="care"></div>
+  <div class="ball " data-i="4" data-job="marketing"></div>
+  <div class="ball l" data-i="5" data-job="delivery"></div>
+  <div class="ball " data-i="6" data-job="supplier"></div>
+  <h1 class="wi up" style="--at:5.0s">What <em>if</em> it<br>didn't have to<br>feel like this?</h1>
+  <script>
+    // The juggle: each job rides a figure of eight, hand to hand, its speed
+    // falling to nothing; then all of them settle in a ring round the words.
+    addEventListener("DOMContentLoaded", () => {
+      const st = document.querySelector(".stage"), W = st.offsetWidth, H = st.offsetHeight;
+      const cx = W / 2, cy = H * (H > W ? 0.43 : 0.46), rx = Math.min(W * 0.36, H * 0.62), ry = H > W ? H * 0.23 : H * 0.36;
+      const balls = [...document.querySelectorAll(".ball")];
+      const len = window.scene.duration, calm0 = 4700, calm1 = 7100;
+      const smooth = (x) => ((x = Math.min(1, Math.max(0, x))), x * x * (3 - 2 * x));
+      balls.forEach((b, i) => {
+        const [name, svg, short] = window.JOBS[b.dataset.job];
+        b.innerHTML = svg + short;
+        const f = [];
+        let ph = i / balls.length;
+        const N = Math.round(len / 40);
+        for (let k = 0; k <= N; k++) {
+          const t = (k * len) / N, s = smooth((t - calm0) / (calm1 - calm0));
+          ph += (0.00052 * (1 - s) + 0.00003 * s) * (len / N);
+          const a = ph * 2 * Math.PI, up = (ph * 2) % 1;
+          const side = Math.floor(ph * 2) % 2 ? 1 : -1;
+          const jx = cx + side * (up * 2 - 1) * rx * 0.55 + 0.1 * rx * Math.sin(a * 3), jy = cy + ry * 1.02 - 4 * up * (1 - up) * ry * (2.0 + 0.12 * Math.sin(i * 2.1));
+          const ox = cx + rx * 1.12 * Math.cos(a), oy = cy + ry * 1.0 * Math.sin(a);
+          const x = jx + (ox - jx) * s, y = jy + (oy - jy) * s;
+          f.push({ transform: `translate(${x}px, ${y}px) rotate(${(1 - s) * 16 * Math.sin(a * 2 + i)}deg)`, opacity: Math.min(1, t / 250) });
+        }
+        b.animate(f, { duration: len, fill: "both" });
+      });
+    });
+  </script>
+</div>
+</body>
+</html>

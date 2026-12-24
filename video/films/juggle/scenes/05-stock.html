@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>05 · The stock manager</title>
+<link rel="stylesheet" href="../../../kit/kit.css">
+<link rel="stylesheet" href="juggle.css">
+<script src="../../../kit/kit.js"></script>
+<script>window.scene = { duration: 15300 };</script>
+<script>window.juggle = { from: 2, have: ["sales", "accounts"], get: [{ id: "stock", at: 12950, worn: 1550 }], count: [[14700, 3]] };</script>
+<script src="juggle.js"></script>
+<style>
+.portrait .badge { top: 1130px; }
+.st { right: 80px; top: 200px; width: 420px; } .lo { left: 110px; top: 610px; animation: fall .55s cubic-bezier(.3,0,.3,1.35) both, k-gone .2s both; animation-delay: 6.4s, 11.0s; } .ru { right: 120px; top: 640px; animation: fall .55s cubic-bezier(.3,0,.3,1.35) both, k-gone .2s both; animation-delay: 8.2s, 11.0s; }
+.portrait .st { right: 60px; top: 1060px; } .portrait .lo { left: 70px; top: 1300px; } .portrait .ru { right: 60px; top: 1420px; }
+.square .st { right: 36px; top: 560px; width: 330px; font-size: 24px; line-height: 44px; padding: 16px 22px 16px 58px; background: linear-gradient(90deg, transparent 42px, #eeb9b0 42px 44px, transparent 44px), repeating-linear-gradient(180deg, transparent 0 42px, #cfdaf0 42px 44px) 0 14px, #fcf9ee; } .square .st b { font-size: 27px; } .square .lo { left: 40px; top: 730px; } .square .ru { right: 36px; top: 800px; }
+</style>
+</head>
+<body>
+<!-- Scene 5 (script.md): "what about your stock?" (48.7); available (51.1), counted (51.9), running low (54.3); "Congratulations!" (59.7) and the badge nobody asked for (60.9). -->
+<div class="stage dark">
+<div class="clip shade" data-clip="stock" data-at="0" data-out="6200"></div>
+  <div class="clip shade" data-clip="low" data-at="6200" data-out="11200"></div>
+  <div class="clip shade" data-clip="congrats" data-at="11200"></div>
+  <div class="page pop-io st" style="--at:2.4s;--out:6.2s;rotate:2deg">
+    <p><b>Stock</b></p>
+    <p><span class="w" style="--at:3.0s">Tomato tins</span><span class="w" style="--at:3.3s">24</span></p>
+    <p><span class="w" style="--at:3.9s">Rice, 25kg</span><span class="w" style="--at:4.2s">6</span></p>
+    <p><span class="w" style="--at:4.6s">Milk tins</span><span class="w" style="--at:5.4s;color:#c8402a">2 !</span></p>
+  </div>
+  <div class="bit b fall lo" style="--at:6.4s;--r:-4deg">Only <b>2</b> left</div>
+  <div class="bit fall ru" style="--at:8.2s;--r:3deg">Mrs Bello wants <b>12</b></div>
+  <div class="confetti" data-at="11650"></div>
+  <i class="sfx" data-sfx="stamp" data-at="12950"></i>
+  <i class="sfx" data-sfx="whoosh" data-at="11600"></i>
+  <i class="burst" data-at="11700" style="left:50%;top:-200px"></i>
+</div>
+</body>
+</html>

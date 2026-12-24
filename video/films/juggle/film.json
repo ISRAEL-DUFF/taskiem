@@ -1,0 +1,8 @@
+{
+  "title": "The everyday business juggle",
+  "end": 16,
+  "voice": { "file": "vo/take1.mp3", "at": 0.5, "words": "vo/take1.words.json", "text": "vo/script.txt", "music": 0.5 },
+  "moods": { "1": "sparse", "2": "lift", "3": "build", "4": "full", "5": "full", "6": "peak", "7": "peak", "8": "low", "9": "build", "10": "lift", "11": "low", "12": "sparse", "13": "lift", "14": "full", "15": "peak" },
+  "clips": [],
+  "stills": { "01-count": 5700, "02-plans": 15100, "03-sales": 3900, "04-accounts": 13900, "05-stock": 13900, "06-care": 14800, "07-more": 7000, "08-rice": 4700, "09-again": 4200, "10-alone": 4600, "11-breath": 6500, "12-whatif": 7900, "13-calm": 3600, "14-oneplace": 11400, "15-owner": 5200, "16-end": 9500 }
+}

@@ -43,6 +43,34 @@
     }
   }
 
+  // A photograph that lives (motion/living.py): its frames, drawn to
+  // out/<film>/live/<name>-<size>/, shown one by one.
+  //   <div class="clip" data-clip="sell" data-at="0" data-out="4200" data-fade="300"></div>
+  // data-from starts it later in the shot; data-only="1x1" for a shot drawn
+  // in one size for every cut.
+  async function clips(ms) {
+    const jobs = [];
+    for (const el of document.querySelectorAll(".clip")) {
+      const at = Number(el.dataset.at || 0);
+      const out = Number(el.dataset.out || 1e9);
+      const fade = Number(el.dataset.fade || 0);
+      const on = ms >= at && ms <= out + fade;
+      el.style.visibility = on ? "visible" : "hidden";
+      if (!on) continue;
+      el.style.opacity = String(fade ? Math.min(1, (ms - at) / fade + (at === 0 ? 1 : 0), ms > out ? 1 - (ms - out) / fade : 1) : 1);
+      const n = Math.max(0, Math.round(((ms - at + Number(el.dataset.from || 0)) * 30) / 1000));
+      const film = location.pathname.split("/").at(-3);
+      const src = `../../../out/${film}/live/${el.dataset.clip}-${el.dataset.only || size || "16x9"}/${String(n).padStart(4, "0")}.jpg`;
+      let img = el.firstElementChild;
+      if (!img) el.append((img = new Image()));
+      if (img.getAttribute("src") !== src) {
+        img.src = src;
+        jobs.push(img.decode().catch(() => { throw new Error(`no frame ${src} (${el.dataset.clip}): draw it with motion/living.py, or its shot is too short`); }));
+      }
+    }
+    await Promise.all(jobs);
+  }
+
   // Shorthands a scene may use, expanded before anything plays:
   //   <header data-name="Rivers Foods Ltd" data-sub="Buys from you · linked" data-av="RF" data-tone="lime">
   //   <footer data-composer="Message, @ to tag">  (data-send="1": the send arrow, not the mic)
@@ -82,6 +110,7 @@
     }
     counters(ms);
     taps(ms);
+    await clips(ms);
     await document.fonts.ready;
   }
   window.seek = seek;
@@ -104,6 +133,7 @@
       if (ms < 40) for (const a of document.getAnimations()) a.currentTime = 0;
       counters(ms);
       taps(ms);
+      clips(ms).catch(() => {});
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
