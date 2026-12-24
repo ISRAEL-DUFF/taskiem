@@ -180,21 +180,31 @@ void main() {
   testWidgets('a person, a place, a text, a file, a bill and an own kind’s thing, each opened', (t) async {
     phone(t, 1240);
     await _open(t, _api());
-    Future<void> see(String title, String name, List<String> shown) async {
+    Future<void> see(String title, List<String> shown) async {
       await press(t, find.text(title));
       for (final w in shown) {
         expect(find.text(w), findsWidgets, reason: '$title: $w');
       }
-      await looks(t, name);
-      await _away(t);
     }
 
-    await see('Mum', 'saved-person-sheet', ['0803 123 4567', 'mum@example.ng', '21 Mar 1970']);
-    await see('Our warehouse', 'saved-place-sheet', ['12 Allen Avenue', 'Ikeja', '0803 555 0101']);
-    await see('Price list', 'saved-text-sheet', ['Copy the text']);
-    await see('Our shop', 'saved-file-one', ['shop.jpg', '117 KB', 'For flyers', 'Open']);
-    await see('Shop light', 'saved-bill-sheet', ['4510 2288 4410', 'Ikeja Electric', 'ADA OBI']);
-    await see('Delivery van', 'saved-van-sheet', ['LND 123 XY', '3 Mar 2027', '••••••2290', 'reg.pdf']);
+    await see('Mum', ['0803 123 4567', 'mum@example.ng', '21 Mar 1970']);
+    await looks(t, 'saved-person-sheet');
+    await _away(t);
+    await see('Our warehouse', ['12 Allen Avenue', 'Ikeja', '0803 555 0101']);
+    await looks(t, 'saved-place-sheet');
+    await _away(t);
+    await see('Price list', ['Copy the text']);
+    await looks(t, 'saved-text-sheet');
+    await _away(t);
+    await see('Our shop', ['shop.jpg', '117 KB', 'For flyers', 'Open']);
+    await looks(t, 'saved-file-one');
+    await _away(t);
+    await see('Shop light', ['4510 2288 4410', 'Ikeja Electric', 'ADA OBI']);
+    await looks(t, 'saved-bill-sheet');
+    await _away(t);
+    await see('Delivery van', ['LND 123 XY', '3 Mar 2027', '••••••2290', 'reg.pdf']);
+    await looks(t, 'saved-van-sheet');
+    await _away(t);
     await drain(t);
   });
 
