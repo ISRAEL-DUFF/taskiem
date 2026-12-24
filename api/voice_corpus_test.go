@@ -304,6 +304,10 @@ func TestVoiceSaidEveryday(t *testing.T) { saidCorpus(t, "../evals/voice/everyda
 // it in Pidgin, and shop talk that sounds like it.
 func TestVoiceSaidOffice(t *testing.T) { saidCorpus(t, "../evals/voice/office.jsonl") }
 
+// What a school's own people say (evals/voice/school.jsonl, VT8): the
+// bursar, the head, the front desk.
+func TestVoiceSaidSchool(t *testing.T) { saidCorpus(t, "../evals/voice/school.jsonl") }
+
 func saidCorpus(t *testing.T, path string) {
 	t.Helper()
 	cases := loadSaid(t, path)

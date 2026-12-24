@@ -39,6 +39,12 @@ func (s *Server) voiceEveryday(ctx context.Context, j voiceJob, ch chatChannel, 
 	if !ok {
 		return voiceOwn{}, false
 	}
+	if strings.HasPrefix(action, "school.") {
+		return voiceOwn{}, false // the school's words, read as its own already
+	}
+	if s.schoolSumOf(ctx, c, j.words) {
+		return voiceOwn{}, false // a parent's promise is no expense of the school's
+	}
 	w := s.everydayWorldOf(ctx, c)
 	rest, phrase, day := voiceDay(j.words, j.saidAt)
 	// take is a sentence read, as the words now say it. A record of

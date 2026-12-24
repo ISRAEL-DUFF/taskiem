@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT7 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§44](voice.md#44-staff-payroll-lists-saved-things-the-account-and-any-page-as-built-vt7)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT8 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§45](voice.md#45-schools-as-built-vt8)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -112,7 +112,7 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | **Automations** | Run, status | ✅ | tap / answer | VT7, built |
 | | Build, pause | ✅ (build needs AI) | continue in chat / tap | VT7, built |
 | **Schools** | Who owes, a balance, today's fees, a payment | ✅ | answer / at once | — |
-| | Remind parents, students in a class, clearance | ❌ | Send / answer | VT8 |
+| | Remind parents, students in a class, clearance | ✅ (VT8) | Send / answer | VT8 |
 | **Linked businesses** | Message one, order from one | ✅ | Send / tap | VT6, built |
 | **Account** | Switch business, language, plan, minutes left, help, a person | ◐ (switching is in the app; no person to pass to) | tap / answer | VT7, built |
 | **Any page** | "Open payroll", "take me to settings" | ✅ | a button that opens it | VT7, built |
@@ -185,9 +185,11 @@ Each action in §4. "What can you do?" answers with five things *this* person ca
 
 As built: [voice.md §44](voice.md#44-staff-payroll-lists-saved-things-the-account-and-any-page-as-built-vt7). **Score on 24 December 2026: 243 of 250** in `said.jsonl` (201 before). Seven of its expected answers were changed first, as they asked for what the practice shop cannot give: payroll is not connected there, nothing is saved, and one "undo that" now rightly drops the reminder before it. No sentence is still marked for VT7; the 7 left are the school's (VT8). On sentences nobody had built for, **about half** are read (39 of 70, then 35 of 70); those are now `office.jsonl`, and what is not read is marked for VT9. Still **27 of the 50 unseen** in `holdout.jsonl`: this step was not for sales and stock.
 
-### VT8: schools
+### VT8: schools: built
 
 Reminders to parents (held), students in a class, clearance, two students of one name, a payment naming the class.
+
+As built: [voice.md §45](voice.md#45-schools-as-built-vt8). **Score on 24 December 2026: 250 of 250** in `said.jsonl` (243 before), so no sentence there is marked open any more. Those were written with the plan, so it says only that what was planned is built. On school sentences nobody had built for, read once before any change: 20 of 60, then 38, 47 and 43 of 60 as it was widened, and **67 of 80** on the last set. All 320 are now `school.jsonl`. Two things asked for in schools are not built because Taskiem has nothing to do them with: a daily register, and a notice to a whole class's parents (question 3 for the founder in [schools-in-the-chat.md](schools-in-the-chat.md)).
 
 ### VT9: AI for the rest
 

@@ -648,6 +648,9 @@ func (s *Server) namedTyped(ctx context.Context, c *chat) (namedOut, bool, error
 	if c.said || c.plain || c.in.Forwarded || c.state != stateIdle || c.in.Reply != "" || c.in.Quoted != "" || c.in.Type != "" && c.in.Type != "text" {
 		return namedOut{}, false, nil
 	}
+	if _, _, ok, err := s.schoolRead(ctx, c, c.in.Text, false); ok || err != nil {
+		return namedOut{}, false, err // the school's words are the school's to read
+	}
 	return s.ownWords(ctx, c, c.in.Text, false)
 }
 

@@ -216,13 +216,13 @@
 {"id": "school-3", "area": "school", "world": "school", "say": "how much fees did we collect today", "want": {"state": ["answered"], "action": ["school.today"], "has": ["fees"]}}
 {"id": "school-4", "area": "school", "world": "school", "say": "Tolu Okafor paid 50,000 cash for school fees", "want": {"state": ["recorded"], "action": ["school.pay"], "has": ["₦50,000", "Tolu Okafor"]}}
 {"id": "school-5", "area": "school", "world": "school", "say": "Tolu's mother brought fifty thousand", "want": {"state": ["unsorted"], "action": ["school.pay"], "has": ["Cash"]}}
-{"id": "school-6", "area": "school", "world": "school", "say": "remind parents that owe fees", "want": {"state": ["held", "waiting"], "action": ["school.remind"]}, "open": "VT8"}
-{"id": "school-7", "area": "school", "world": "school", "say": "is Ike Okafor cleared for exams", "want": {"state": ["answered"], "action": ["school.clear"], "has": ["Ike Okafor"]}, "open": "VT8"}
-{"id": "school-8", "area": "school", "world": "school", "say": "how many students are in JSS 2", "want": {"state": ["answered"], "action": ["school.students"]}, "open": "VT8"}
-{"id": "school-9", "area": "school", "world": "school", "say": "Ada Obi in JSS 2 paid 20k transfer", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["school.pay"], "has": ["Ada Obi", "20,000"]}, "open": "VT8"}
-{"id": "school-10", "area": "school", "world": "school", "say": "mark Tolu absent today", "want": {"state": ["waiting", "unsorted"], "has": ["Tolu"]}, "open": "VT8"}
-{"id": "school-11", "area": "school", "world": "school", "say": "send a message to all JSS 2 parents that school closes Friday", "want": {"state": ["held", "unsorted"], "has": ["JSS 2"]}, "open": "VT8"}
-{"id": "school-12", "area": "school", "world": "school", "say": "show me students in JSS 1", "want": {"state": ["answered"], "action": ["school.students"], "has": ["JSS 1"]}, "open": "VT8"}
+{"id": "school-6", "area": "school", "world": "school", "say": "remind parents that owe fees", "want": {"state": ["held", "waiting"], "action": ["school.remind"]}}
+{"id": "school-7", "area": "school", "world": "school", "say": "is Ike Okafor cleared for exams", "want": {"state": ["answered"], "action": ["school.clear"], "has": ["Ike Okafor"]}}
+{"id": "school-8", "area": "school", "world": "school", "say": "how many students are in JSS 2", "want": {"state": ["answered"], "action": ["school.students"]}}
+{"id": "school-9", "area": "school", "world": "school", "say": "Ada Obi in JSS 2 paid 20k transfer", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["school.pay"], "has": ["Ada Obi", "20,000"]}}
+{"id": "school-10", "area": "school", "world": "school", "say": "mark Tolu absent today", "want": {"state": ["waiting", "unsorted"], "has": ["Tolu"]}}
+{"id": "school-11", "area": "school", "world": "school", "say": "send a message to all JSS 2 parents that school closes Friday", "want": {"state": ["held", "unsorted"], "has": ["JSS 2"]}}
+{"id": "school-12", "area": "school", "world": "school", "say": "show me students in JSS 1", "want": {"state": ["answered"], "action": ["school.students"], "has": ["JSS 1"]}}
 {"id": "not-done-1", "area": "not-done", "world": "shop", "say": "I will sell 2 bags of rice for 90,000 cash tomorrow", "want": {"state": ["note"], "has": ["has not happened"]}}
 {"id": "not-done-2", "area": "not-done", "world": "shop", "say": "I want to sell 2 bags of rice for 90,000 cash", "want": {"state": ["note"], "has": ["has not happened"]}}
 {"id": "not-done-3", "area": "not-done", "world": "shop", "say": "if I sell 2 bags of rice for 90,000 I will be happy", "want": {"state": ["note"], "has": ["has not happened"]}}

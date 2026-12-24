@@ -32,6 +32,11 @@ import (
 // the payroll, what is kept, the account or a page; false when it is none,
 // and is read as before.
 func (s *Server) ownWords(ctx context.Context, c *chat, text string, said bool) (namedOut, bool, error) {
+	// What a school says and Taskiem does not do (VT8): a daily register,
+	// a notice to a class's parents.
+	if n, ok, err := s.schoolCant(ctx, c, text, said); ok || err != nil {
+		return n, ok, err
+	}
 	n, ok, err := s.named(ctx, c, text, said)
 	if ok || err != nil {
 		return n, ok, err

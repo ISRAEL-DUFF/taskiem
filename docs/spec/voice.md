@@ -2581,3 +2581,27 @@ Fixed on the way:
 - The personal space (You) has no voice.
 - A reminder every month; a part refund; a document's expiry date saved in one sentence.
 - The words are read in English and Pidgin only (VT12).
+
+## 45. Schools, as built (VT8)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. It adds to what a school could already say (§29). `api/chat_school_said.go` reads sentences of a known shape and answers them. `api/chat_school_loose.go` reads the rest by their parts: the class, the student or parent and the amount wherever they are in the sentence, and what is asked of them. It is used only for what is said, never typed, and only in a business with a school.
+
+- **Reminders to parents.** "Remind all the parents that are owing", "remind JSS 2A", "abeg tell Ike's mother say the fees never complete". Held for Send, as before. The question names the parent it goes to ("Send it to Chika Okafor?"), not the child. To more than one family the screen says how many, how much in all, and whose message is shown.
+- **Students in a class.** "How many students are in JSS 2A", "read me the names in JSS 2B". Opens Students on that class.
+- **Clearance.** "Is Ike cleared for exams", "who can't write in JSS 2A", "which students are cleared". Says why: paid, part paid with what is left, nothing paid, on a plan, or allowed until a date. Opens the student, or Clearance on that class. Clearing a student by hand stays on the page, with its reason.
+- **Two students of one name** are asked about by name and class. A tap answers, and so does "the one in JSS 2". A class said in the sentence settles it, and so does the parent's name.
+- **Payments.** "Ada Obi in JSS 1 paid 20k transfer" is recorded as before. Told in one's own words ("Mrs Obi came this morning, she brought ten thousand cash for her daughter"), it is shown first and recorded on the tap. How it was paid is asked when not said. What was promised, has not been seen, was given back or was given out by the school is never a payment.
+- **Classes as they are heard**: "J S S two", "JSS2", "JSS 2, the A arm".
+- **Rights** are those of the school's pages: who may not see fees is told so, with no figure.
+
+**What it says it cannot do.** Taskiem keeps no daily register, so "mark Tolu absent" marks nothing and says so. It cannot write a notice to all the parents of a class, only fee reminders, and says that.
+
+**How well it reads.** 320 sentences were written in five sets by other AI agents that saw neither the rules nor the earlier sets. Each set was scored before anything was changed for it: 20 of 60 with sentence shapes alone, then 38, 47 and 43 of 60, and 67 of 80 for the last. So after the first set **about three in four** of what a school's people say in their own way was read (195 of 260), and the last set was the best. All 320 are in `evals/voice/school.jsonl` and 317 are right, a flattering figure as they were used while building. The other three are marked for VT9. In the last set none put a wrong record in the books, though one offered money given back as money in; it is now a note that says so.
+
+Fixed on the way:
+
+- "Hundred and fifty thousand", with no "a" or "one" before it, was heard as 50,000. It is 150,000. This was wrong for every business, not only schools.
+- "The maths teacher is asking for salary advance, 30k" was offered as money spent. It is a note.
+- "Ngozi paid us twice so I returned her five thousand" was offered as money in. It is a note.
+
+**Not yet:** the words are read in English and Pidgin only (VT12).

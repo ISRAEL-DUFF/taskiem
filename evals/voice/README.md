@@ -1,10 +1,11 @@
 # Voice sentences
 
-What owners say to Taskiem, and what should come of it. The words are given as text, so this measures what Taskiem does with them, not how well speech is heard. **Written by engineering, not taken from owners**; made-up names and numbers only. The rules are in [docs/spec/voice.md](../../docs/spec/voice.md) §38 to §44, the plan in [build-plan-voice-top-notch.md](../../docs/spec/build-plan-voice-top-notch.md).
+What owners say to Taskiem, and what should come of it. The words are given as text, so this measures what Taskiem does with them, not how well speech is heard. **Written by engineering, not taken from owners**; made-up names and numbers only. The rules are in [docs/spec/voice.md](../../docs/spec/voice.md) §38 to §45, the plan in [build-plan-voice-top-notch.md](../../docs/spec/build-plan-voice-top-notch.md).
 
 - `said.jsonl`: 250 sentences: the plan's 225, 15 of what did not happen (VT1) and 10 the menus teach (VT2).
 - `everyday.jsonl`: 146 more for VT3, sales to bills, written by another AI agent and used while building. Some of its expected answers were put right on review, where the sentence allowed another good end (a transfer or a new name may be asked about).
 - `office.jsonl`: 255 for VT7: staff, payroll, lists, saved things, the account and automations, and shop talk that sounds like them. Written in three sets by AI agents that saw neither the rules nor the earlier sets; each set was scored before anything was built for it (voice.md §44), then used while building.
+- `school.jsonl`: 320 for VT8: a school's bursar, head and front desk, and school talk that asks for nothing. Written in five sets the same way, each scored first (voice.md §45), then used while building.
 - `holdout.jsonl`: 50 more, written by a separate AI agent that was given only the business and this format, not the rules or `said.jsonl`. **Do not read them while building voice**: they show whether voice learnt the test or the language. Real owners' sentences should replace them (N3 in the plan).
 
 `go test -tags e2e ./api -run TestVoiceSaid -v` says each to a business that has what it speaks of and prints the score by area. It needs `TASKIEM_TEST_DATABASE_URL`, runs with the API's tests in CI, and AI is off.

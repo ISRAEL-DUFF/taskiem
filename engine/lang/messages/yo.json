@@ -13293,6 +13293,111 @@
       "text": "{list} wà lára àwọn àkójọ rẹ. Ṣí àwọn àkójọ rẹ láti rí i.",
       "reviewed": false,
       "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
+    },
+    "school.words.students": {
+      "text": "{who} ní akẹ́kọ̀ọ́ {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many students a class, or the school, has"
+    },
+    "school.words.students_one": {
+      "text": "{who} ní akẹ́kọ̀ọ́ 1.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with one student"
+    },
+    "school.words.students_none": {
+      "text": "{who} kò tíì ní akẹ́kọ̀ọ́ kankan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with no student"
+    },
+    "school.words.no_term": {
+      "text": "Kò sí sáà ẹ̀kọ́ tó ti bẹ̀rẹ̀, nítorí náà a kò lè fọwọ́ sí ẹnikẹ́ni síbẹ̀. Bẹ̀rẹ̀ sáà náà ní ojú-ìwé Schools.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): clearance asked for when no term has started"
+    },
+    "school.words.clear_yes": {
+      "text": "A ti fọwọ́ sí {name} ({class}) fún {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may sit the term's exams; {why} is a phrase"
+    },
+    "school.words.clear_no": {
+      "text": "A kò tíì fọwọ́ sí {name} ({class}) fún {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may not sit the term's exams yet; {why} is a phrase"
+    },
+    "school.words.clear_count": {
+      "text": "{who}: a ti fọwọ́ sí akẹ́kọ̀ọ́ {cleared} nínú {count} fún {term}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many of a class, or the school, may sit the term's exams"
+    },
+    "school.words.clear_not_head": {
+      "text": "Àwọn tí a kò tíì fọwọ́ sí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students not cleared"
+    },
+    "school.words.clear_yes_head": {
+      "text": "Àwọn tí a ti fọwọ́ sí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students cleared"
+    },
+    "school.words.clear_do": {
+      "text": "Ojú-ìwé Clearance ni a ti ń fọwọ́ sí akẹ́kọ̀ọ́, pẹ̀lú ìdí àti ọjọ́ tí yóò parí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to clear a student who may still owe; the clearance page opens"
+    },
+    "school.words.why.paid": {
+      "text": "owó ilé-ìwé ti pé",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared, after a colon"
+    },
+    "school.words.why.plan": {
+      "text": "ó ń tẹ̀lé ètò ìsanwó",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: a payment plan kept to, after a colon"
+    },
+    "school.words.why.override": {
+      "text": "ilé-ìwé fàyè gbà á títí di {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: allowed by the school until a day, after a colon"
+    },
+    "school.words.why.no_fees": {
+      "text": "kò sí owó ilé-ìwé fún sáà náà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: no fees for the term, after a colon"
+    },
+    "school.words.why.no_invoice": {
+      "text": "kò tíì sí ìwé owó fún sáà náà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: no invoice made yet, after a colon"
+    },
+    "school.words.why.part": {
+      "text": "a san díẹ̀, ó ku {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: some fees paid, after a colon"
+    },
+    "school.words.why.none": {
+      "text": "a kò tíì san nǹkan kan, gbèsè {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: nothing paid, after a colon"
+    },
+    "school.words.notice": {
+      "text": "N kò tíì lè kọ̀wé sí gbogbo òbí {who}. Mo lè fi ìránnilétí owó ilé-ìwé ránṣẹ́ sí wọn: sọ “remind {who} parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all parents of a class; {who} is the class"
+    },
+    "school.words.notice_all": {
+      "text": "N kò tíì lè kọ̀wé sí gbogbo òbí. Mo lè fi ìránnilétí ránṣẹ́ sí àwọn tó jẹ gbèsè: sọ “remind all parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all the school's parents"
+    },
+    "school.words.no_register": {
+      "text": "N kì í tọ́jú ìwé ìwọlé ojoojúmọ́, nítorí náà a kò sàmì sí {name}. Inú èsì kíláàsì ni a ń kọ iye ọjọ́ tí wọ́n wá ní sáà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.owes_one": {
+      "text": "{who} jẹ gbèsè {amount}: akẹ́kọ̀ọ́ 1, {overdue} ti kọjá àkókò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
     }
   }
 }

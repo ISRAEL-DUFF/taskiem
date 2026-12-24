@@ -36,8 +36,11 @@ import 'students_page.dart' show StudentPage, loadClasses;
 // --- Clearance ---
 
 class ClearancePage extends StatefulWidget {
-  const ClearancePage({super.key, required this.auth});
+  const ClearancePage({super.key, required this.auth, this.classId = ''});
   final Auth auth;
+
+  /// The class it opens on; '' for every class.
+  final String classId;
 
   @override
   State<ClearancePage> createState() => _ClearancePageState();
@@ -45,7 +48,7 @@ class ClearancePage extends StatefulWidget {
 
 class _ClearancePageState extends State<ClearancePage> {
   String _show = 'not';
-  String _class = '';
+  late String _class = widget.classId;
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   String? _error;

@@ -146,6 +146,9 @@ func (s *Server) everydayTyped(ctx context.Context, c *chat, loose bool) (string
 	if voiceSchoolSays(c.in.Text) && s.chatAreas(ctx, c).On(areas.Schools) {
 		return "", false // the school's words are the school's to read
 	}
+	if _, _, ok, _ := s.schoolRead(ctx, c, c.in.Text, false); ok {
+		return "", false
+	}
 	if typedRun.MatchString(strings.TrimSpace(c.in.Text)) {
 		return "", false // "run payroll" typed runs a workflow of that name
 	}

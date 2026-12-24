@@ -13558,6 +13558,111 @@
       "text": "{list} dey among your lists. Open your lists make you see am.",
       "reviewed": false,
       "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
+    },
+    "school.words.students": {
+      "text": "{who} get {count} students.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many students a class, or the school, has"
+    },
+    "school.words.students_one": {
+      "text": "{who} get 1 student.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with one student"
+    },
+    "school.words.students_none": {
+      "text": "{who} never get any student.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with no student"
+    },
+    "school.words.no_term": {
+      "text": "No term don start, so nobody fit get clearance yet. Start the term for the Schools page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): clearance asked for when no term has started"
+    },
+    "school.words.clear_yes": {
+      "text": "{name} ({class}) don clear for {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may sit the term's exams; {why} is a phrase"
+    },
+    "school.words.clear_no": {
+      "text": "{name} ({class}) never clear for {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may not sit the term's exams yet; {why} is a phrase"
+    },
+    "school.words.clear_count": {
+      "text": "{who}: {cleared} of {count} students don clear for {term}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many of a class, or the school, may sit the term's exams"
+    },
+    "school.words.clear_not_head": {
+      "text": "Those wey never clear:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students not cleared"
+    },
+    "school.words.clear_yes_head": {
+      "text": "Those wey don clear:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students cleared"
+    },
+    "school.words.clear_do": {
+      "text": "You go clear student for the Clearance page, with the reason and the day e go end.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to clear a student who may still owe; the clearance page opens"
+    },
+    "school.words.why.paid": {
+      "text": "school fees don complete",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared, after a colon"
+    },
+    "school.words.why.plan": {
+      "text": "dem dey follow payment plan",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: a payment plan kept to, after a colon"
+    },
+    "school.words.why.override": {
+      "text": "school allow am until {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: allowed by the school until a day, after a colon"
+    },
+    "school.words.why.no_fees": {
+      "text": "no school fees for the term",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: no fees for the term, after a colon"
+    },
+    "school.words.why.no_invoice": {
+      "text": "invoice for the term never dey",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: no invoice made yet, after a colon"
+    },
+    "school.words.why.part": {
+      "text": "dem pay part, e remain {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: some fees paid, after a colon"
+    },
+    "school.words.why.none": {
+      "text": "dem never pay anything, dem dey owe {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: nothing paid, after a colon"
+    },
+    "school.words.notice": {
+      "text": "I no fit write all the parents of {who} yet. I fit send dem school fees reminder: talk “remind {who} parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all parents of a class; {who} is the class"
+    },
+    "school.words.notice_all": {
+      "text": "I no fit write all the parents yet. I fit send reminder to those wey dey owe: talk “remind all parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all the school's parents"
+    },
+    "school.words.no_register": {
+      "text": "I no dey keep daily register, so I no mark anything for {name}. Days wey person come for the term dey enter the class results.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.owes_one": {
+      "text": "{who} dey owe {amount}: 1 student, {overdue} don pass time.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
     }
   }
 }

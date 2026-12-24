@@ -13292,6 +13292,111 @@
       "text": "{list} yana cikin jerinka. Buɗe jerinka don ganinsa.",
       "reviewed": false,
       "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
+    },
+    "school.words.students": {
+      "text": "{who} tana da ɗalibai {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many students a class, or the school, has"
+    },
+    "school.words.students_one": {
+      "text": "{who} tana da ɗalibi 1.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with one student"
+    },
+    "school.words.students_none": {
+      "text": "{who} ba ta da ɗalibai tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a class, or the school, with no student"
+    },
+    "school.words.no_term": {
+      "text": "Ba a fara zangon karatu ba, don haka ba za a iya tantance kowa ba tukuna. Fara zangon a shafin Schools.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): clearance asked for when no term has started"
+    },
+    "school.words.clear_yes": {
+      "text": "An amince wa {name} ({class}) don {term}: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may sit the term's exams; {why} is a phrase"
+    },
+    "school.words.clear_no": {
+      "text": "Ba a amince wa {name} ({class}) don {term} ba: {why}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): a student may not sit the term's exams yet; {why} is a phrase"
+    },
+    "school.words.clear_count": {
+      "text": "{who}: an amince wa ɗalibai {cleared} cikin {count} don {term}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): how many of a class, or the school, may sit the term's exams"
+    },
+    "school.words.clear_not_head": {
+      "text": "Waɗanda ba a amince musu ba:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students not cleared"
+    },
+    "school.words.clear_yes_head": {
+      "text": "Waɗanda aka amince musu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): heading the names of students cleared"
+    },
+    "school.words.clear_do": {
+      "text": "Ana amince wa ɗalibi ne a shafin Clearance, tare da dalili da ranar ƙarewa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to clear a student who may still owe; the clearance page opens"
+    },
+    "school.words.why.paid": {
+      "text": "an biya kuɗin makaranta duka",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared, after a colon"
+    },
+    "school.words.why.plan": {
+      "text": "ana bin tsarin biyan kuɗi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: a payment plan kept to, after a colon"
+    },
+    "school.words.why.override": {
+      "text": "makaranta ta yarda har zuwa {date}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: allowed by the school until a day, after a colon"
+    },
+    "school.words.why.no_fees": {
+      "text": "babu kuɗin makaranta a zangon",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is cleared: no fees for the term, after a colon"
+    },
+    "school.words.why.no_invoice": {
+      "text": "ba a yi lissafin zangon ba tukuna",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: no invoice made yet, after a colon"
+    },
+    "school.words.why.part": {
+      "text": "an biya wani ɓangare, saura {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: some fees paid, after a colon"
+    },
+    "school.words.why.none": {
+      "text": "ba a biya komai ba, ana bin {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): why a student is not cleared: nothing paid, after a colon"
+    },
+    "school.words.notice": {
+      "text": "Ba zan iya rubuta wa duk iyayen {who} ba tukuna. Zan iya tura musu tunatarwar kuɗin makaranta: ka ce “remind {who} parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all parents of a class; {who} is the class"
+    },
+    "school.words.notice_all": {
+      "text": "Ba zan iya rubuta wa duk iyaye ba tukuna. Zan iya tura tunatarwa ga waɗanda ake bi bashi: ka ce “remind all parents”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to send a message to all the school's parents"
+    },
+    "school.words.no_register": {
+      "text": "Ba na riƙe rajistar kullum, don haka ba a yi wa {name} alama ba. Ana saka kwanakin halarta na zango a sakamakon aji.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.owes_one": {
+      "text": "Ana bin {who} {amount}: ɗalibi 1, {overdue} ya wuce lokaci.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
     }
   }
 }

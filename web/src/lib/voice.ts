@@ -74,8 +74,10 @@ export interface VoiceAnswer {
     | "riders"
     | "bills"
     | "invoices"
+    | "school_students"
     | "school_debtors"
     | "school_student"
+    | "school_clearance"
     | "school_payments"
     | "school_results"
     | "delivery"
@@ -95,6 +97,9 @@ export interface VoiceReminder {
   /** The children it is about. */
   students?: { name: string; class?: string }[];
   owed_kobo?: number;
+  /** How many families it goes to; the guardian and message are the
+   * first's when several. */
+  families?: number;
   message?: string;
 }
 
@@ -161,6 +166,12 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): st
       const level = q.get("level");
       return level ? `/schools/debtors?level=${encodeURIComponent(level)}` : "/schools/debtors";
     }
+    case "school_students":
+    case "school_clearance": {
+      const page = see === "school_students" ? "/schools" : "/schools/clearance";
+      const cls = q.get("class");
+      return cls ? `${page}?class=${encodeURIComponent(cls)}` : page;
+    }
     case "school_student": {
       const id = q.get("id");
       return id ? `/schools/students/${encodeURIComponent(id)}` : "/schools";
@@ -207,6 +218,10 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
   switch (see) {
     case "school_debtors":
       return "See them in Debtors";
+    case "school_students":
+      return "See the students";
+    case "school_clearance":
+      return "See Clearance";
     case "school_student":
       return "See the student";
     case "school_payments":

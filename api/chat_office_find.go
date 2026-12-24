@@ -87,6 +87,7 @@ var officePages = []chatPage{
 	{"reports", "/reports", "Reports", []string{"reports", "report"}, perm(PermAuditRead)},
 	{"schools", "/schools", "Schools", []string{"schools", "school", "students", "student"}, permIn(PermSchoolRead, areas.Schools)},
 	{"fees", "/schools/debtors", "School debtors", []string{"school debtors", "fees owed", "school fees"}, permIn(PermSchoolRead, areas.Schools)},
+	{"clearance", "/schools/clearance", "Clearance", []string{"clearance", "exam clearance", "clearance list"}, permIn(PermSchoolRead, areas.Schools)},
 	{"results", "/schools/results", "Results", []string{"results", "report cards"}, permIn(PermSchoolRead, areas.Schools)},
 	{"desk", "/desk", "Desk", []string{"desk", "call desk"}, func(_ *Server, c *chat, on areas.State) bool {
 		return on.On(areas.Ecommerce) && c.p.Can(access.DeskWork+"|"+access.DeskManage)

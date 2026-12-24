@@ -15163,6 +15163,111 @@
       "text": "{list} is one of your lists. Open your lists to see it.",
       "reviewed": true,
       "context": "One of the business's lists asked for; a button opens the lists"
+    },
+    "school.words.students": {
+      "text": "{who} has {count} students.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): how many students a class, or the school, has"
+    },
+    "school.words.students_one": {
+      "text": "{who} has 1 student.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a class, or the school, with one student"
+    },
+    "school.words.students_none": {
+      "text": "{who} has no students yet.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a class, or the school, with no student"
+    },
+    "school.words.no_term": {
+      "text": "No term has started, so nobody can be cleared yet. Start the term on the Schools page.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): clearance asked for when no term has started"
+    },
+    "school.words.clear_yes": {
+      "text": "{name} ({class}) is cleared for {term}: {why}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a student may sit the term's exams; {why} is a phrase"
+    },
+    "school.words.clear_no": {
+      "text": "{name} ({class}) is not cleared for {term}: {why}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): a student may not sit the term's exams yet; {why} is a phrase"
+    },
+    "school.words.clear_count": {
+      "text": "{who}: {cleared} of {count} students cleared for {term}.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): how many of a class, or the school, may sit the term's exams"
+    },
+    "school.words.clear_not_head": {
+      "text": "Not cleared:",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): heading the names of students not cleared"
+    },
+    "school.words.clear_yes_head": {
+      "text": "Cleared:",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): heading the names of students cleared"
+    },
+    "school.words.clear_do": {
+      "text": "You clear a student on the Clearance page, with a reason and the date it ends.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to clear a student who may still owe; the clearance page opens"
+    },
+    "school.words.why.paid": {
+      "text": "fees fully paid",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared, after a colon"
+    },
+    "school.words.why.plan": {
+      "text": "keeping to a payment plan",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared: a payment plan kept to, after a colon"
+    },
+    "school.words.why.override": {
+      "text": "allowed by the school until {date}",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared: allowed by the school until a day, after a colon"
+    },
+    "school.words.why.no_fees": {
+      "text": "no fees for the term",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is cleared: no fees for the term, after a colon"
+    },
+    "school.words.why.no_invoice": {
+      "text": "no invoice for the term yet",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is not cleared: no invoice made yet, after a colon"
+    },
+    "school.words.why.part": {
+      "text": "part paid, {amount} left",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is not cleared: some fees paid, after a colon"
+    },
+    "school.words.why.none": {
+      "text": "nothing paid, {amount} owed",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): why a student is not cleared: nothing paid, after a colon"
+    },
+    "school.words.notice": {
+      "text": "I can't write to all the parents of {who} yet. I can send them fee reminders: say “remind {who} parents”.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to send a message to all parents of a class; {who} is the class"
+    },
+    "school.words.notice_all": {
+      "text": "I can't write to all the parents yet. I can send fee reminders to those who owe: say “remind all parents”.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to send a message to all the school's parents"
+    },
+    "school.words.no_register": {
+      "text": "I don't keep a daily register, so nothing was marked for {name}. Days present for the term go in the class's results.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): asked to mark a student absent or present"
+    },
+    "school.words.owes_one": {
+      "text": "{who} owes {amount}: 1 student, {overdue} overdue.",
+      "reviewed": true,
+      "context": "School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
     }
   }
 }

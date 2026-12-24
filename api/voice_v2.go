@@ -106,6 +106,19 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	if len(out) < 2 {
 		return nil
 	}
+	// One thing asked of a school, whose pieces only sound like others
+	// ("before we close today, JSS 1 A, the ones owing, let their parents
+	// know"): unless each piece is the school's, or one is surely
+	// something else.
+	if school && slices.ContainsFunc(out, func(t string) bool { return !voiceSchoolSays(t) }) && !slices.ContainsFunc(out, func(t string) bool {
+		t = voiceToRead(t)
+		_, a := everyday(t, own)
+		_, b := readNamed(t)
+		n, d := readOffice(t)
+		return !voiceSchoolSays(t) && (a || b || d && n.Sure)
+	}) && s.schoolOne(ctx, c, j.words) {
+		return nil
+	}
 	// One thing told in pieces ("she paid 50k and will pay the balance on
 	// Friday", "that invoice, Bisi has settled it"), unless each piece is a
 	// whole one.
@@ -167,7 +180,8 @@ type VoiceAnswer struct {
 	Figure string   `json:"figure,omitempty"`
 	Lines  []string `json:"lines,omitempty"`
 	// See is the page the answer is from: money, stock, orders, owing,
-	// bookings, riders, bills, invoices, school_debtors, school_student,
+	// bookings, riders, bills, invoices, school_students (class=),
+	// school_debtors, school_student, school_clearance (class=),
 	// school_payments, school_results.
 	See string `json:"see,omitempty"`
 	// SeeQuery is what to open the page on, as a query string ("class=<id>",

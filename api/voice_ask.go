@@ -123,6 +123,11 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		switch {
 		case rd.a.ID == "money.invoice" && who != "" && much != "":
 			return voiceQuestion{ask: "confirm", text: "Send " + who + " the invoice for " + much + "?"}
+		case e.reminder != nil && e.reminder.Families <= 1 && e.reminder.Guardian != nil && e.reminder.Guardian.Name != "":
+			// To the parent, never "to Ike Okafor", who is the child.
+			return voiceQuestion{ask: "confirm", text: "Send it to " + e.reminder.Guardian.Name + "?"}
+		case e.reminder != nil && e.reminder.Families > 1:
+			return voiceQuestion{ask: "confirm", text: "Send them?"}
 		case who != "":
 			return voiceQuestion{ask: "confirm", text: "Send it to " + who + "?"}
 		}
@@ -570,6 +575,10 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 			if out, ok := set("paid", "credit to "+answer); ok {
 				return out, true, nil
 			}
+		}
+		// Which student, by the class said ("the one in JSS 2").
+		if who := strings.TrimSpace(rd.er.Values["who"]); value == "" && who != "" && strings.HasPrefix(rd.a.ID, "school.") {
+			answer, j.words = schoolWhich(who, answer), schoolClassSaid(j.words)
 		}
 		if out, ok := set("who", answer); ok {
 			return out, false, nil

@@ -2368,7 +2368,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	} else if rest, phrase, day := voiceDay(j.words, j.saidAt); phrase != "" && !voiceNoteLead.MatchString(j.words) && !voiceIsQuestion(j.words) {
 		dj := j
 		dj.words = rest
-		if k, a, amt, r := s.voiceKind(ctx, dj, ch, addr); voiceRecords(k, a, r) {
+		if k, a, amt, r := s.voiceKind(ctx, dj, ch, addr); voiceRecords(k, a, r) || k == "waiting" && a == "school.pay" {
 			j.words, kind, action, amount, rd = rest, k, a, amt, r
 			dayPhrase, on = phrase, day
 		}
@@ -2385,7 +2385,11 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			end.action = ""
 			j.words = voiceToRead(heard)
 			end = s.voiceKeep(ctx, j, end, true)
-			end.line += voiceNotRecorded
+			if did != "money.spent" && voiceGaveBack.MatchString(j.words) {
+				end.line += voiceNotCameIn
+			} else {
+				end.line += voiceNotRecorded
+			}
 			s.voiceFinish(ctx, j, end)
 			return
 		}
@@ -2428,7 +2432,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// Asked of the notes ("what did Ada say about paying?"): answered from
 	// them (§25.2).
-	if (kind == "" || kind == "read") && voiceIsQuestion(j.words) && voiceAsksNotes(j.words) {
+	if (kind == "" || kind == "read") && voiceIsQuestion(j.words) && voiceAsksNotes(j.words) && !strings.HasPrefix(action, "school.") {
 		s.voiceFinish(ctx, j, s.voiceFromNotes(ctx, j, end))
 		return
 	}
@@ -2606,6 +2610,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			kind = "waiting"
 			end.reason = "Check it was heard right"
 		}
+	}
+	if kind == "waiting" && action == "school.pay" && dayPhrase != "" && !j.yes {
+		end.reason = "Said of " + dayPhrase + ": it would go under today"
 	}
 	// A total far from the things' own prices ("for 45" of a ₦45,000 bag)
 	// waits, with what it most likely was (VT1).
@@ -2900,14 +2907,15 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	if !ok {
 		return "", "", 0, voiceReading{}
 	}
+	// The school's words, as the school reads them (chat_school_words.go):
+	// before money in, which at a school is fees.
+	if kind, id, amount, rd, ok := s.voiceSchoolKind(ctx, c, j.words, j.forwarded); ok {
+		return kind, id, amount, rd
+	}
 	// Money that came from someone ("received 50,000 from Bisi"): for what
 	// they owe, asked first; never goods (VT1).
 	if _, kobo, _, ok := moneyFrom(j.words); ok {
 		return "waiting", "owe.paid", kobo, voiceReading{}
-	}
-	// The school's words, as the school reads them (chat_school_words.go).
-	if kind, id, amount, rd, ok := s.voiceSchoolKind(ctx, c, j.words, j.forwarded); ok {
-		return kind, id, amount, rd
 	}
 	// Airtime, data, electricity and TV (VC1): money out, as a payment is:
 	// prepared by the chat, never a Yes said for the person; paid only with

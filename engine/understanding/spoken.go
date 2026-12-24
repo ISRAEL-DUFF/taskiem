@@ -93,7 +93,7 @@ func spokenReps(text string) []spokenRep {
 			i = end + 1
 			continue
 		}
-		if n, end, ok := spokenAmount(lower, between, i, len(words)); ok {
+		if n, end, ok := spokenAmount(lower, between, i, len(words), spokenBare(text[:words[i][0]])); ok {
 			e := words[end][1]
 			// "five k", "fifty k": the k glued on, as typed.
 			if end+1 < len(words) && between(end, false) && lower(end+1) == "k" {
@@ -185,7 +185,11 @@ func spokenDigitRun(lower func(int) string, between func(int, bool) bool, i, n i
 // spokenAmount reads one number said in words from word i ("six thousand
 // five hundred and fifty", "a hundred", "one point two million"). A lone
 // unit is not read. It gives the figure and the last word used.
-func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int) (string, int, bool) {
+//
+// bare: a hundred or a thousand said with no number before it is one of
+// them ("the hundred and fifty thousand" is 150,000, never "the hundred
+// and" 50,000).
+func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int, bare bool) (string, int, bool) {
 	var total, group int64
 	seen, big := false, false
 	// scaled: the last word read was a scale ("five thousand thousand" is
@@ -199,6 +203,15 @@ func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int
 			break
 		}
 		switch {
+		case bare && j == i && (w == "hundred" || w == "thousand") && spokenGoesOn(lower, between, j, n):
+			if w == "hundred" {
+				group = 100
+			} else {
+				total = 1000
+			}
+			seen, big, scaled = true, true, w == "thousand"
+			end = j
+			continue
 		case (w == "a" || w == "an") && !seen && j+1 < n:
 			// "a hundred", "a thousand", "a million".
 			nx := lower(j + 1)
@@ -323,4 +336,34 @@ func spokenValue(w string) (int64, bool) {
 		}
 	}
 	return 0, false
+}
+
+var spokenSome = regexp.MustCompile(`(?i)(?:\d|\b(?:few|some|several|couple(?:\s+of)?|many|per|every|by|in)|%)[\s,-]*$`)
+
+// spokenBare reports whether a hundred after these words may be one
+// hundred: not after a figure ("5 hundred") or "a few".
+func spokenBare(before string) bool { return !spokenSome.MatchString(before) }
+
+// spokenGoesOn reports whether a bare hundred or thousand at j is part of a
+// longer number: "hundred and fifty", "hundred thousand", "thousand five
+// hundred".
+func spokenGoesOn(lower func(int) string, between func(int, bool) bool, j, n int) bool {
+	if j+1 >= n || !between(j, false) {
+		return false
+	}
+	nx := lower(j + 1)
+	if lower(j) == "thousand" {
+		_, unit := spokenUnits[nx]
+		return unit && j+2 < n && between(j+1, false) && lower(j+2) == "hundred"
+	}
+	if _, ok := spokenScales[nx]; ok || nx == "k" {
+		return true
+	}
+	if nx != "and" || j+2 >= n || !between(j+1, false) {
+		return false
+	}
+	nx = lower(j + 2)
+	_, u := spokenUnits[nx]
+	_, t := spokenTens[strings.SplitN(nx, "-", 2)[0]]
+	return u || t
 }

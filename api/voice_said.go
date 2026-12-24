@@ -272,7 +272,9 @@ func voiceMuddled(sale *saleChat) bool {
 
 const (
 	voiceNotRecorded = " · Not recorded: it has not happened"
-	voiceNotOwed     = " · Not added to your books: Taskiem keeps who owes you, and what you owe suppliers only from the goods you received"
+	// Given back, not come in (voiceGaveBack).
+	voiceNotCameIn = " · Not recorded: that is money given back, not money in"
+	voiceNotOwed   = " · Not added to your books: Taskiem keeps who owes you, and what you owe suppliers only from the goods you received"
 )
 
 // voiceRecords reports whether a reading, whole or lacking a value, is of
@@ -286,6 +288,14 @@ func voiceRecords(kind, action string, rd voiceReading) bool {
 var voiceTin = regexp.MustCompile(`(?i)\b(\d+|a|one|the|per|each)\s+can\b`)
 
 var voiceCounting = regexp.MustCompile(`(?i)\b(?:count|counted|counting)\b`)
+
+// voiceAskedFor is money someone asks for, not spent: "the maths teacher is
+// asking for salary advance, 30k".
+var voiceAskedFor = regexp.MustCompile(`(?i)\b(?:is|are|was|dey|keeps?|kept)\s+(?:still\s+)?(?:asking|begging|requesting)\s+(?:me\s+|us\s+)?for\b`)
+
+// voiceGaveBack is money given back to who had paid, which is not come in:
+// "Ngozi paid us twice so I returned her five thousand".
+var voiceGaveBack = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:(?:have|just|don|also|had\s+to)\s+)*(?:return(?:ed)?|refund(?:ed)?|g[ai]ve\s+(?:back|\S+\s+back)|sent\s+(?:back|\S+\s+back))\b`)
 
 // voiceNobody is an order that nobody do it ("make nobody sell on credit").
 var voiceNobody = regexp.MustCompile(`(?i)^\W*(?:abeg\s+|please\s+)?(?:make\s+(?:nobody|no\s+one|dem\s+no|una\s+no)|nobody\s+should|don't\s+let|no\s+let)\b`)
@@ -301,7 +311,8 @@ func voiceNotDone(words, action string) bool {
 	if !ok {
 		return false
 	}
-	if voiceNobody.MatchString(words) {
+	if voiceNobody.MatchString(words) || action == "money.spent" && voiceAskedFor.MatchString(words) ||
+		(action == "owe.paid" || action == "money.cash" || action == "school.pay") && voiceGaveBack.MatchString(words) {
 		return true
 	}
 	w := voiceTin.ReplaceAllString(voiceCurly.Replace(words), "$1 tin")

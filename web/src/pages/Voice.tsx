@@ -1205,13 +1205,22 @@ function ReminderHeld({ c }: { c: VoiceCommand }) {
   const r = c.reminder;
   const kids = r?.students ?? [];
   const message = r?.message || c.line;
+  const families = r?.families ?? 1;
   return (
     <div className="voice-reminder" data-testid="voice-reminder">
       {r && (
         <>
           <h2 className="voice-heard-label">To {r.to}</h2>
           <Items label={`To ${r.to}`}>
-            {r.guardian && (
+            {families > 1 && (
+              <Row
+                icon="members"
+                title={`${families} families`}
+                sub={<span className="sub">Each gets its own message</span>}
+                testid="voice-reminder-families"
+              />
+            )}
+            {families <= 1 && r.guardian && (
               <Row
                 icon="members"
                 title={r.guardian.name}
@@ -1227,7 +1236,7 @@ function ReminderHeld({ c }: { c: VoiceCommand }) {
                 icon="schools"
                 title={kids.length === 1 ? "1 child" : `${kids.length} children`}
                 side={r.owed_kobo != null ? <span className="item-figure">{naira(r.owed_kobo)}</span> : undefined}
-                sub={<span className="sub">{kids.map((k) => [k.name, k.class].filter(Boolean).join(" ")).join(" · ")}</span>}
+                sub={<span className="sub">{[...kids.slice(0, 6).map((k) => [k.name, k.class].filter(Boolean).join(" ")), ...(kids.length > 6 ? [`and ${kids.length - 6} more`] : [])].join(" · ")}</span>}
                 testid="voice-reminder-children"
               />
             )}
@@ -1236,7 +1245,7 @@ function ReminderHeld({ c }: { c: VoiceCommand }) {
       )}
       {message && (
         <>
-          <h2 className="voice-heard-label">The message</h2>
+          <h2 className="voice-heard-label">{families > 1 && r?.guardian ? `The message to ${r.guardian.name}` : "The message"}</h2>
           <p className="voice-reminder-message" data-testid="voice-reminder-message">
             {message}
           </p>
