@@ -46,3 +46,6 @@ The voice is ElevenLabs' "Ifeoma - Bold Nigerian Ads" (`eleven_v4`), an AI
 voice; the music `eleven_music_v2_5`; four sounds `eleven_text_to_sound_v3`;
 the rest are made in `mix.py`. `audio/` keeps the ones used. "Opay" is sent as
 `/ˈoʊ ˈpeɪ/`: written plainly it was read as "ope".
+
+For WhatsApp: the same film at 720 x 1280, 30 frames a second, about 2.3 Mbit/s
+(under 16 MB).
