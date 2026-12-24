@@ -190,7 +190,7 @@ func (s *Server) sayBillPrepared(ctx context.Context, c *chat, in billIn) error 
 	x, err := s.prepareBill(ctx, c.tenant.ID, c.p.UserID, in, c.p.Actor())
 	var pr payRefused
 	if errors.As(err, &pr) {
-		return c.say(ctx, s, s.billAskWords(c, in, pr))
+		return s.sayBillAsk(ctx, c, in, pr)
 	}
 	if err != nil {
 		return err
@@ -212,41 +212,70 @@ func (s *Server) sayBillPrepared(ctx context.Context, c *chat, in billIn) error 
 	return s.waOfferPayPin(ctx, c, x)
 }
 
-// billAskWords say what a purchase misses (which company, which plan or
-// bouquet, how much) with the choices, or why it was not prepared.
-func (s *Server) billAskWords(c *chat, in billIn, pr payRefused) string {
-	var names []string
+// sayBillAsk asks for what a purchase misses (which company, which plan or
+// bouquet, how much) with the choices as taps, the rest kept (pay_ask.go);
+// or says why it was not prepared.
+func (s *Server) sayBillAsk(ctx context.Context, c *chat, in billIn, pr payRefused) error {
+	var choices []VoiceChoice
 	switch v := pr.options.(type) {
 	case []biller:
 		for _, b := range v {
-			names = append(names, b.short())
+			choices = append(choices, VoiceChoice{Label: b.short(), Value: b.short()})
 		}
 	case []billProduct:
 		for _, p := range v {
-			name := p.Name
+			label := p.Name
 			if p.AmountKobo > 0 {
-				name += " " + invoicing.Naira(p.AmountKobo)
+				label += " " + invoicing.Naira(p.AmountKobo)
 			}
-			names = append(names, name)
+			choices = append(choices, VoiceChoice{Label: label, Value: p.Name})
 		}
 	}
+	words := billWordsPart(c.in.Text, in.smart)
 	switch pr.code {
 	case "which_biller", "which_product":
+		biller := pr.code == "which_biller"
+		var names []string
 		// Said by voice: asked with a tap each, the words said with it.
 		q := voiceQuestion{ask: "pick", text: pr.msg}
-		for i, n := range names {
-			choice := n
-			if v, ok := pr.options.([]billProduct); ok {
-				choice = v[i].Name
-			}
-			q.choices = append(q.choices, VoiceChoice{Label: n, Value: billWordsWith(c.in.Text, pr.code == "which_biller", choice)})
+		for _, ch := range choices {
+			names = append(names, ch.Label)
+			q.choices = append(q.choices, VoiceChoice{Label: ch.Label, Value: billWordsWith(words, biller, ch.Value)})
 		}
-		voiceAsk(c, q)
-		return c.t("wa.bill.which", "question", pr.msg, "choices", strings.Join(names, "; "))
+		text := c.t("wa.bill.which", "question", pr.msg, "choices", strings.Join(names, "; "))
+		if voiceAsk(c, q) || len(choices) == 0 {
+			return c.say(ctx, s, text)
+		}
+		p := payAsk{Need: payNeedChoice, Category: in.Category, Words: words, Biller: biller, Question: text, Choices: choices}
+		if err := s.saveSession(ctx, c, stateCollecting, chatData{PayAsk: &p}, waPendingTTL); err != nil {
+			return err
+		}
+		return s.sayTaps(ctx, c, text, choices)
 	case "amount":
-		return c.t("wa.bill.how_much", "what", billWhatShort(in.Category))
+		if in.AmountKobo > 0 {
+			break // too little or too much: said why
+		}
+		number, _ := billNumber(in.Customer)
+		network := in.Provider
+		if network == "" && in.Category == "airtime" {
+			network = saved.Network(number)
+		}
+		return s.askPay(ctx, c, payAsk{Need: payNeedAmount, Category: in.Category, Words: words, Number: number, Network: network})
 	}
-	return c.t("wa.pay.not", "reason", pr.msg)
+	return c.say(ctx, s, c.t("wa.pay.not", "reason", pr.msg))
+}
+
+// billWordsPart are a purchase's words with which of a Smarto's numbers it
+// is for said in them ("@adeyemi MTN"), so it is not asked twice.
+func billWordsPart(words string, smart *paymentSmart) string {
+	if smart == nil || smart.Label == "" || strings.Contains(strings.ToLower(words), strings.ToLower(smart.Label)) {
+		return words
+	}
+	at := "@" + smart.Name
+	if i := strings.Index(strings.ToLower(words), at); i >= 0 {
+		return words[:i+len(at)] + " " + smart.Label + words[i+len(at):]
+	}
+	return words
 }
 
 // billWordsWith are a purchase's words with the choice asked for put in:

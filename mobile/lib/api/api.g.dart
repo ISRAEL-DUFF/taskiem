@@ -21111,8 +21111,11 @@ class PaymentSmart {
 /// What was said for it, while it is not sent, to who may see that voice
 /// command.
 class PaymentVoice {
-  const PaymentVoice({this.check, required this.command, required this.heard, required this.saidAt});
+  const PaymentVoice({this.account, this.check, required this.command, required this.heard, required this.saidAt, this.saveAs});
 
+  /// The account number in full, for one said or typed (not a saved account):
+  /// to check by eye before paying.
+  final String? account;
   /// The amount is far over the usual, in words ("Much more than you usually
   /// send. Check the amount."); absent when it is not.
   final String? check;
@@ -21121,19 +21124,26 @@ class PaymentVoice {
   /// The words as heard.
   final String heard;
   final DateTime saidAt;
+  /// Once it is paid, the name offered to keep its account by (POST /v1/saved);
+  /// absent when it is saved already or this person may not keep it.
+  final String? saveAs;
 
   factory PaymentVoice.fromJson(Map<String, dynamic> j) => PaymentVoice(
+        account: j['account'] == null ? null : j['account'] as String,
         check: j['check'] == null ? null : j['check'] as String,
         command: j['command'] as String,
         heard: j['heard'] as String,
         saidAt: DateTime.parse(j['said_at'] as String),
+        saveAs: j['save_as'] == null ? null : j['save_as'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'account': ?account,
         'check': ?check,
         'command': command,
         'heard': heard,
         'said_at': saidAt.toUtc().toIso8601String(),
+        'save_as': ?saveAs,
       };
 }
 

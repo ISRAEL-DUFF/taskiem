@@ -98,6 +98,7 @@ const paths: Record<string, string> = {
   // Chat tools (chat-tools.md): a product, the tools button, stock, a price list.
   box: "M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10",
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+  bank: "M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18",
   store: "M4 20V10l8-6 8 6v10zM9 20v-6h6v6",
   tag: "M20 12l-8 8-9-9V3h8zM7.5 7.5h.01",
   // The shop (docs/spec/mobile-app-look.md, "The shop"): saved, the bag, shared.

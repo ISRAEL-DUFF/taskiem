@@ -87,7 +87,7 @@ export interface Payment {
    * confirmed (an hour), whether that has passed, and what was heard. */
   expires_at?: string;
   ran_out?: boolean;
-  voice?: { command: string; heard: string; said_at: string; /** The amount is far over the usual, in words. */ check?: string };
+  voice?: { command: string; heard: string; said_at: string; /** The amount is far over the usual, in words. */ check?: string; /** The account number in full, for one said (not a saved account). */ account?: string; /** The name offered to keep it by, once paid. */ save_as?: string };
 }
 
 /** What a payment from a person's wallet pays: an order ("Order MA-7KQ2
@@ -377,7 +377,7 @@ export function payWarnings(x: Payment): PayWarning[] {
     out.push({
       key: "first",
       tone: "warn",
-      words: "First payment to this account.",
+      words: x.voice?.account ? "First payment to this account. Check the name and number." : "First payment to this account.",
     });
   if (!x.account_name)
     out.push({
@@ -486,6 +486,7 @@ const FOR: PayField = {
   key: "for",
   label: "What is it for?",
   kind: "choice",
+  optional: true,
   choices: [
     "a bill",
     "wages",

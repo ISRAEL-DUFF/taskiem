@@ -9437,8 +9437,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Which bank the account dey? Send am again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Which bank {number} dey?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tap one, or type your own answer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "That one na {count} digits. Account number suppose get 10. Wetin be the number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} no be {bank} number. One digit fit wrong. Wetin be the number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} no get account {number}. Wetin be the number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "I no fit prepare am: {reason}",
@@ -9447,6 +9468,11 @@
     "wa.pay.prepared": {
       "text": "E don ready to pay {amount} to {to}, {bank} {account}, for {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "E don ready to pay {amount} to {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Na the first payment to this account be this.",
@@ -9632,7 +9658,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Pay {name} ({bank} {account}) how much, and for wetin?",
+      "text": "How much you wan pay {name} ({bank} {account})?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11484,11 +11510,12 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Talk am again with the one wey you choose.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
     },
     "wa.bill.how_much": {
-      "text": "How much {what}? Talk am again with the amount.",
+      "text": "How much {what} you want?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11948,7 +11975,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Na {name} account be dis ({bank} {account}). To pay, send how much and wetin e be for, like 5k for stock. To keep am for Saved, send save {save}.",
+      "text": "Na {name} account be dis ({bank} {account}). To pay, send how much, like 5k. To keep am for Saved, send save {save}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },

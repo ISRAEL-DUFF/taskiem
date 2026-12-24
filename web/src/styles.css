@@ -2820,6 +2820,13 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .voice-pay-heard svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .voice-pay-heard span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card .voice-pay-heard, .card .voice-pay-check { margin-top: 12px; }
+.voice-pay strong.voice-pay-number { font-size: 22px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.voice-pay-to { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.voice-pay-amounts { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-pay-amounts button { min-height: 44px; padding: 8px 18px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.voice-pay-form { display: grid; gap: 12px; min-width: 0; }
+.voice-pay-save { padding-top: 14px; border-top: 1px solid var(--border); }
+.voice-pay-save h3 { margin: 0; font-size: 17px; }
 .pay-code { display: flex; flex-direction: column; gap: 10px; }
 .pay-sent { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .pay-sent p { margin: 0; }

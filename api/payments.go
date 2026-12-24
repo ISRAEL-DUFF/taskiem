@@ -1707,6 +1707,7 @@ func (s *Server) getPayment(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
+	s.voiceSaveOffer(r.Context(), principalFrom(r.Context()), &x)
 	writeJSON(w, http.StatusOK, map[string]any{"payment": x})
 }
 
@@ -2083,6 +2084,7 @@ func (s *Server) payAgain(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, err)
 		return
 	}
+	s.voiceSaveOffer(ctx, p, &x)
 	writeJSON(w, http.StatusCreated, map[string]any{"payment": x})
 }
 

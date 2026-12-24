@@ -9155,8 +9155,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Kedu ụlọ akụ akaụntụ ahụ dị? Zipu ya ọzọ ya na ụlọ akụ ahụ, dịka: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Kedu ụlọ akụ {number} dị?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Pịa otu, ma ọ bụ dee nke gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Nke ahụ bụ ọnụọgụ {count}. Nọmba akaụntụ na-enwe 10. Gịnị bụ nọmba ahụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} abụghị nọmba {bank}. Otu ọnụọgụ nwere ike ịdị njọ. Gịnị bụ nọmba ahụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} enweghị akaụntụ {number}. Gịnị bụ nọmba ahụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "Edoziteghị ya: {reason}",
@@ -9165,6 +9186,11 @@
     "wa.pay.prepared": {
       "text": "Ọ dị njikere ịkwụ {amount} nye {to}, {bank} {account}, maka {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ọ dị njikere ịkwụ {amount} nye {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Nke a bụ ịkwụ ụgwọ mbụ n'akaụntụ a.",
@@ -9346,7 +9372,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Kwụọ {name} ({bank} {account}) ole, maka gịnị?",
+      "text": "Kwụọ {name} ({bank} {account}) ole?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11242,11 +11268,12 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Kwughachi ya na nhọrọ gị.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
     },
     "wa.bill.how_much": {
-      "text": "Ego ole bụ {what}? Kwughachi ya na ego ahụ.",
+      "text": "Ego ole bụ {what}?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11702,7 +11729,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Nke a bụ akaụntụ {name} ({bank} {account}). Ka ịkwụ ụgwọ, zitere ole na maka gịnị, dịka 5k for stock. Ka idebe ya na Saved, zitere save {save}.",
+      "text": "Nke a bụ akaụntụ {name} ({bank} {account}). Ka ịkwụ ụgwọ, zitere ole, dịka 5k. Ka idebe ya na Saved, zitere save {save}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },

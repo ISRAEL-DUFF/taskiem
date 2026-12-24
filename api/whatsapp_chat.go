@@ -322,6 +322,9 @@ type chatData struct {
 	// PayWho is a payment to a name no saved account has, waiting for who
 	// they are (payments_who.go).
 	PayWho *chatPayWho `json:"pay_who,omitempty"`
+	// PayAsk is a payment or a purchase waiting for the one thing it
+	// needs (pay_ask.go).
+	PayAsk *payAsk `json:"pay_ask,omitempty"`
 	// Void is an invoice to void, waiting for Yes (invoice_words.go).
 	Void *chatVoid `json:"void,omitempty"`
 	// NameBack is a Smarto left with one part, waiting for whether the
@@ -1221,6 +1224,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.data.Debt != nil && c.state != stateIdle {
 		return s.waDebtReply(ctx, c, text, cmd)
+	}
+	if c.data.PayAsk != nil && c.state != stateIdle {
+		return s.waPayAskReply(ctx, c, text, cmd)
 	}
 	if c.data.PayWho != nil && c.state != stateIdle {
 		return s.waPayWhoReply(ctx, c, text, cmd)

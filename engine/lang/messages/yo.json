@@ -9157,8 +9157,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Báńkì wo ni àkáǹtì náà wà? Ẹ tún un fi ránṣẹ́ pẹ̀lú báńkì náà, bíi: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Báńkì wo ni {number} wà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tẹ ọ̀kan, tàbí kọ tìrẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Nọ́ńbà {count} nìyẹn. Nọ́ńbà àkáǹtì máa ń jẹ́ 10. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} kì í ṣe nọ́ńbà {bank}. Nọ́ńbà kan lè má tọ̀nà. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} kò ní àkáǹtì {number}. Kí ni nọ́ńbà náà?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "A kò ṣètò rẹ̀: {reason}",
@@ -9167,6 +9188,11 @@
     "wa.pay.prepared": {
       "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}, fún {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ó ti ṣetán láti san {amount} sí {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Èyí ni ìsanwó àkọ́kọ́ sí àkáǹtì yìí.",
@@ -9348,7 +9374,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Sanwó fún {name} ({bank} {account}) mélòó, àti fún kí ni?",
+      "text": "Sanwó fún {name} ({bank} {account}) mélòó?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11244,11 +11270,12 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Tún sọ ọ́ pẹ̀lú èyí tí o yàn.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
     },
     "wa.bill.how_much": {
-      "text": "Èló ni {what}? Tún sọ ọ́ pẹ̀lú iye owó náà.",
+      "text": "Èló ni {what}?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11704,7 +11731,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye àti ohun tí ó jẹ́ fún ránṣẹ́, bíi 5k for stock. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
+      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye ránṣẹ́, bíi 5k. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },

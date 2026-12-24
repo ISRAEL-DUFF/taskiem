@@ -34,6 +34,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceCommandPage;
 import 'voice_mic.dart' show PhoneRecorder, VoiceRecorder, showAnswering;
+import 'voice_pay_ask.dart';
 import 'voice_queue.dart';
 
 /// A command's payment that ran out of its hour (`payment.ran_out`).
@@ -51,9 +52,10 @@ List<({String label, String value})> voicePayChoices(VoiceCommand c) => [
 ];
 
 /// Whether what was said is a payment this person can go on with now: one
-/// ready to pay, or one that only asks which account.
+/// ready to pay, or one that only asks for one thing (which account, how
+/// much, which bank, a number misheard).
 bool voicePayOpens(Auth auth, VoiceCommand c) =>
-    c.canSort && c.parts == 1 && auth.can('money.pay') && ((c.state == 'ready_to_pay' && c.j['made_id'] is String) || voicePayChoices(c).isNotEmpty);
+    c.canSort && c.parts == 1 && auth.can('money.pay') && ((c.state == 'ready_to_pay' && c.j['made_id'] is String) || voicePayChoices(c).isNotEmpty || payAskOf(c) != null);
 
 /// Whether its sheet opens by itself: the last thing said, within half a
 /// minute, the person still on the tab they said it on ([where]), nothing
@@ -70,7 +72,7 @@ bool voicePayNow(BuildContext context, VoiceQueue queue, VoiceCommand c, String 
 Future<void> openVoicePay(BuildContext context, Auth auth, VoiceCommand command, {void Function(String path)? onOpenPath, VoiceRecorder Function()? recorder}) async {
   VoiceCommand? c = command;
   for (var asked = 0; c != null && c.state != 'ready_to_pay'; asked++) {
-    if (voicePayChoices(c).isEmpty || asked > 4) {
+    if (voicePayChoices(c).isEmpty && payAskOf(c) == null || asked > 7) {
       if (c.answerable && context.mounted) await tkPush<void>(context, VoiceCommandPage(auth: auth, command: c, onOpenPath: onOpenPath));
       return;
     }
@@ -84,28 +86,31 @@ Future<void> openVoicePay(BuildContext context, Auth auth, VoiceCommand command,
 
 const _sayIt = 'say';
 
-/// Which account: a tap, or said. What it came to, or null when put away
-/// (it waits in To sort).
-Future<VoiceCommand?> _which(BuildContext context, Auth auth, VoiceCommand c, VoiceRecorder Function() recorder) async {
-  final kobo = (c.j['amount_kobo'] as num?)?.toInt() ?? 0;
-  final choices = voicePayChoices(c);
-  final picked = await pickOneOf(
-    context,
-    title: c.question,
-    icon: 'b-bank',
-    icons: const {_sayIt: 'b-mic'},
-    choices: [
-      for (final x in choices)
-        // "Opay: OPay ••5678": its label, then the account.
-        if (x.label.indexOf(': ') case final i when i > 0) (x.value, x.label.substring(0, i), x.label.substring(i + 2)) else (x.value, x.label, ''),
-      (_sayIt, 'Say which one', ''),
-    ],
-    note: kobo > 0 ? 'Sending ${naira(kobo)}.' : null,
-  );
+/// The one thing it asks: which account, or what it still needs (§39); a
+/// tap, typed or said. What it came to, or null when put away (it waits in
+/// To sort).
+Future<VoiceCommand?> _which(BuildContext context, Auth auth, VoiceCommand c, VoiceRecorder Function() recorder, {String? problem}) async {
+  final PayAnswer? picked;
+  final ask = payAskOf(c);
+  if (ask != null) {
+    String? wallet;
+    if (ask.need == 'amount') {
+      try {
+        wallet = _fromBalance(await auth.api.getPayBalance());
+      } on Object {
+        // The sheet shows no balance.
+      }
+      if (!context.mounted) return null;
+    }
+    picked = await askPayNeed(context, auth, c, wallet: wallet, problem: problem);
+  } else {
+    final v = await _pickAccount(context, c);
+    picked = v == null ? null : (value: v == _sayIt ? null : v, words: null, say: v == _sayIt);
+  }
   if (picked == null || !context.mounted) return null;
   try {
     final Object? res;
-    if (picked == _sayIt) {
+    if (picked.say) {
       Uint8List? said;
       await showAnswering(context, question: c.question, recorder: recorder(), onKept: (b, _) => said = b);
       final b = said;
@@ -113,7 +118,7 @@ Future<VoiceCommand?> _which(BuildContext context, Auth auth, VoiceCommand c, Vo
       if (b == null) return c;
       res = await auth.transport.upload('$voiceApi/${c.id}/answer', bytes: b, filename: 'answer.m4a', type: 'audio/mp4', endsSession: false);
     } else {
-      res = await auth.transport.send('POST', '$voiceApi/${c.id}/answer', body: {'value': picked});
+      res = await auth.transport.send('POST', '$voiceApi/${c.id}/answer', body: {'value': ?picked.value, 'words': ?picked.words});
     }
     var now = VoiceCommand((res as Map).cast<String, dynamic>());
     // An answer still being read is followed for a while.
@@ -124,11 +129,38 @@ Future<VoiceCommand?> _which(BuildContext context, Auth auth, VoiceCommand c, Vo
       if (got is Map) now = VoiceCommand(got.cast<String, dynamic>());
     }
     return now;
+  } on ApiError catch (e) {
+    if (!context.mounted) return null;
+    // Not an answer ("the usual one" for a bank): asked again, with why.
+    if (e.status == 400 && ask != null) return _which(context, auth, c, recorder, problem: e.message);
+    showTkToast(context, e.message, error: true);
+    return null;
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, errorWords(e), error: true);
     return null;
   }
 }
+
+/// Which of the accounts saved: its value, [_sayIt], or null.
+Future<String?> _pickAccount(BuildContext context, VoiceCommand c) {
+  final kobo = (c.j['amount_kobo'] as num?)?.toInt() ?? 0;
+  return pickOneOf(
+    context,
+    title: c.question,
+    icon: 'b-bank',
+    icons: const {_sayIt: 'b-mic'},
+    choices: [
+      for (final x in voicePayChoices(c))
+        // "Opay: OPay ••5678": its label, then the account.
+        if (x.label.indexOf(': ') case final i when i > 0) (x.value, x.label.substring(0, i), x.label.substring(i + 2)) else (x.value, x.label, ''),
+      (_sayIt, 'Say which one', ''),
+    ],
+    note: kobo > 0 ? 'Sending ${naira(kobo)}.' : null,
+  );
+}
+
+String _fromBalance(GetPayBalanceResponse b) =>
+    [if (b.wallet || b.from.isEmpty) 'From your wallet' else 'From ${b.from}', if (b.availableKobo is num) naira((b.availableKobo as num).toInt())].join(' · ');
 
 /// The payment [id], checked and paid on its sheet; prepared again first
 /// when its hour is up.
@@ -165,7 +197,14 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
       continue;
     }
     if (paid != null && context.mounted) {
-      final what = p.bill == null ? '${naira(paid.amountKobo)} to ${paid.payee}' : '${naira(paid.amountKobo)} ${billWhatShort(paid)}';
+      final account = p.voice?.account ?? '', name = p.voice?.saveAs ?? '';
+      if (account.isNotEmpty && name.isNotEmpty && paid.status != 'waiting_ok') {
+        final sent = '${naira(paid.amountKobo)} sent to ${nameWritten(paid.payee)}';
+        final kept = await showTkSheet<String>(context, (_) => TkAppLook(child: SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent)));
+        if (kept != null && context.mounted) showTkToast(context, 'Saved as @$kept');
+        return;
+      }
+      final what = p.bill == null ? '${naira(paid.amountKobo)} to ${nameWritten(paid.payee)}' : '${naira(paid.amountKobo)} ${billWhatShort(paid)}';
       showTkToast(context, '$what. ${paymentSentWords(paid)}', action: onOpenPath == null ? null : 'See', onAction: onOpenPath == null ? null : () => onOpenPath('/payments/${paid.id}'));
     }
     return;
@@ -182,7 +221,7 @@ Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth aut
     // The same payment in the last day: said on the sheet, then asked how
     // it is confirmed.
     if (c.again && c.pinOffered == null) await c.look();
-    final what = p.bill == null ? 'Send to ${p.payee}' : 'Buy ${billWhatShort(p)}';
+    final what = p.bill == null ? 'Send to ${nameWritten(p.payee)}' : 'Buy ${billWhatShort(p)}';
     final line = _fromWords(p, balance);
     String? problem;
     while (true) {
@@ -216,6 +255,7 @@ Future<({Payment? paid, Payment? ranOut})> _sheet(BuildContext context, Auth aut
               title: what,
               line: line,
               head: head(said),
+              tight: (p.voice?.account ?? '').isNotEmpty,
               note: ask.fingerprint ? 'Enter your PIN, or use your fingerprint' : 'Enter your PIN',
               fingerprint: ask.fingerprint,
               passkey: ask.passkey,
@@ -352,7 +392,10 @@ class VoicePayHead extends StatelessWidget {
     final bill = p.bill;
     final amount = naira(p.amountKobo);
     final name = bill == null ? paymentName(p) : (billName(p).isEmpty ? billWhatShort(p) : billName(p));
-    final where = bill == null ? paymentWhere(p) : billWho(p);
+    // A number said, not a saved account: in full and large, to check by
+    // eye against the one they gave.
+    final account = p.voice?.account ?? '';
+    final where = bill != null ? billWho(p) : (account.isEmpty ? paymentWhere(p) : p.bankName);
     final guess = bill?.networkGuess is String ? (bill!.networkGuess as String).trim() : '';
     final heard = p.voice?.heard ?? '';
     Widget warn(String words, {bool danger = false}) => Padding(
@@ -374,7 +417,7 @@ class VoicePayHead extends StatelessWidget {
       children: [
         Semantics(
           container: true,
-          label: '$amount to $name. $where.',
+          label: '$amount to $name. $where.${account.isEmpty ? '' : ' Account number ${groupedNumber(account)}.'}',
           excludeSemantics: true,
           child: Column(
             children: [
@@ -396,28 +439,21 @@ class VoicePayHead extends StatelessWidget {
                   ),
                 ],
               ),
+              if (account.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(groupedNumber(account), maxLines: 1, style: tkFigure(context, size: 24))),
+              ],
             ],
           ),
         ),
         if (problem != null) warn(problem!, danger: true),
         if (p.voice?.check != null) warn(p.voice!.check!),
         if (p.changedAccount == true) warn('The account changed since they were last paid. Check the new number with them by phone first.', danger: true),
-        if (p.firstPayment == true && bill == null) warn('First payment to this account. Check the name with them.'),
+        if (p.firstPayment == true && bill == null) warn(account.isEmpty ? 'First payment to this account. Check the name with them.' : 'First payment to this account. Check the name and number.'),
         if (guess.isNotEmpty) warn('The number looks like a $guess number; this buys ${bill!.biller}.'),
         if (again != null) warn('$again. Pay again only if this is a second payment.'),
         const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
-          decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-          child: Row(
-            children: [
-              TkIcon('b-mic', size: 18, stroke: 1.9, color: look.icon),
-              const SizedBox(width: 10),
-              Expanded(child: Text(heard.isEmpty ? 'Said by voice' : 'Heard: “$heard”', style: tkText(size: 14, lineHeight: 1.35, color: t.text))),
-              TkTextButton(label: 'Change', semantics: 'Change this payment', onTap: () => onChange(context)),
-            ],
-          ),
-        ),
+        HeardWords(heard, onChange: () => onChange(context)),
       ],
     );
   }

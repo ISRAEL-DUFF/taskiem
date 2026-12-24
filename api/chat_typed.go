@@ -57,15 +57,15 @@ func typedPatternsOf() map[string][]typedPattern {
 				}
 				continue
 			}
-			// With every value, and with the optional ones left out.
-			for _, withOptional := range []bool{true, false} {
-				v := map[string]string{}
-				for _, fl := range a.Fields {
-					if fl.Optional && !withOptional {
-						continue
-					}
-					v[fl.Key] = typedSentinel + fl.Key + typedSentinel
+			// With every value, then with the optional ones left out, the
+			// last first.
+			for with := optionalFields(a); with >= 0; with-- {
+				if with == 0 && (a.ID == "pay.person" || a.ID == "pay.account") {
+					// "send 20k to @ada gtbank for baby snacks" is not all a
+					// name: a payment's own reading does it (understoodAtOnce).
+					break
 				}
+				v := typedShape(a, with)
 				if p, ok := typedPatternOf(a, a.Make(v)); ok {
 					typedPatterns[a.ID] = append(typedPatterns[a.ID], p)
 				}
@@ -73,6 +73,33 @@ func typedPatternsOf() map[string][]typedPattern {
 		}
 	})
 	return typedPatterns
+}
+
+// optionalFields is how many of an action's values may be left out.
+func optionalFields(a chatAction) int {
+	n := 0
+	for _, fl := range a.Fields {
+		if fl.Optional {
+			n++
+		}
+	}
+	return n
+}
+
+// typedShape are an action's values as sentinels, with only the first
+// `with` of those that may be left out.
+func typedShape(a chatAction, with int) map[string]string {
+	v := map[string]string{}
+	for _, fl := range a.Fields {
+		if fl.Optional {
+			if with == 0 {
+				continue
+			}
+			with--
+		}
+		v[fl.Key] = typedSentinel + fl.Key + typedSentinel
+	}
+	return v
 }
 
 // typedPatternOf reads a command made with sentinels back as a pattern.
@@ -209,14 +236,10 @@ func typedValues(a chatAction, command string) map[string]string {
 		return nil
 	}
 	cmd := strings.Trim(strings.Join(strings.Fields(command), " "), " ?!.")
-	for _, withOptional := range []bool{true, false} {
-		v := map[string]string{}
-		for _, fl := range a.Fields {
-			if fl.Optional && !withOptional {
-				continue
-			}
-			v[fl.Key] = typedSentinel + fl.Key + typedSentinel
-		}
+	// With all that may be left out, then without the last of them, then
+	// the one before it: "send 5k to @chidi for a bill" has no note.
+	for with := optionalFields(a); with >= 0; with-- {
+		v := typedShape(a, with)
 		parts := strings.Split(a.Make(v), typedSentinel)
 		kinds := map[string]string{}
 		for _, fl := range a.Fields {

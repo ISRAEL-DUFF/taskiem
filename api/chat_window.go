@@ -191,6 +191,12 @@ func (s *Server) waitingWords(c *chat) string {
 			}
 		}
 		return w
+	case c.data.PayAsk != nil:
+		p := c.data.PayAsk
+		if p.Category != "" {
+			return "Buying: " + p.Words + "; asked: " + p.Need
+		}
+		return "Paying an account: " + p.words() + "; asked: " + p.Need
 	case c.data.Understand != nil && c.data.Understand.Action != "":
 		a, ok := chatActionByID(c.data.Understand.Action)
 		if !ok {

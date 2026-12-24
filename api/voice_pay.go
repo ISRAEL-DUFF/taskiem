@@ -35,6 +35,11 @@ type paymentVoice struct {
 	SaidAt  time.Time `json:"said_at"`
 	// Check: the amount is far from the usual, in words; "" when not.
 	Check string `json:"check,omitempty"`
+	// Account is the account number in full, for one said (not a saved
+	// account's): checked by eye before it is paid. SaveAs, once paid,
+	// the name to keep it by; "" when it is not to be offered.
+	Account string `json:"account,omitempty"`
+	SaveAs  string `json:"save_as,omitempty"`
 }
 
 // voicePayment is how the payment a command made stands.
@@ -181,6 +186,13 @@ func (s *Server) paymentVoiceTx(ctx context.Context, tx pgx.Tx, p *Principal, x 
 			return nil, err
 		}
 		out.Heard, _ = w.(string)
+	}
+	if x.Kind != "bill" && x.SavedID == nil && x.RiderID == nil && x.StaffID == nil && len(x.sealed) > 0 {
+		n, err := s.Store.PII.OpenTx(ctx, tx, p.TenantID, x.sealed)
+		if err != nil {
+			return nil, err
+		}
+		out.Account, _ = n.(string)
 	}
 	out.Check, err = voicePayCheckTx(ctx, tx, p.TenantID, x)
 	return &out, err

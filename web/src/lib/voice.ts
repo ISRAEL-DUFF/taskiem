@@ -3,6 +3,7 @@
 // words for Taskiem's questions. The phone has
 // the same words (mobile/lib/voice/voice_list.dart, voice_command.dart).
 
+import { naira } from "./invoices";
 import type { CustomerVoiceSettings } from "./customervoice";
 import type { VoiceDelivery } from "./ridervoice";
 
@@ -39,6 +40,8 @@ export interface VoiceCommand {
   choices?: { label: string; value: string }[];
   /** A payment said: how much it is. */
   amount_kobo?: number;
+  /** What a payment said still needs, while it is unsorted (§39). */
+  pay_ask?: PayAsk;
   /** How the payment it made stands now (§38). */
   payment?: { status: string; amount_kobo: number; expires_at?: string; ran_out: boolean };
   /** The notes an answer came from ("what did Ada say about paying?"). */
@@ -64,6 +67,20 @@ export interface VoiceCommand {
   wrong?: boolean;
   /** Delivered waits for the photo (state needs_photo): the delivery. */
   delivery_ref?: string;
+}
+
+/** The one thing a payment or a purchase said still needs; everything else
+ * said is kept (§39). */
+export interface PayAsk {
+  need: "amount" | "bank" | "number";
+  /** Why the number is asked: not 10 digits, its check digit does not fit
+   * the bank, or the bank has no such account. */
+  why?: "digits" | "bank" | "none";
+  category?: string;
+  amount_kobo?: number;
+  number?: string;
+  bank?: string;
+  network?: string;
 }
 
 export interface VoiceAnswer {
@@ -387,10 +404,42 @@ export const voiceClock = (secs: number) =>
 export const voicePayChoices = (c: Pick<VoiceCommand, "state" | "action" | "choices">) =>
   c.state === "unsorted" && (c.action?.startsWith("pay.") || c.action === "bills.buy") ? (c.choices ?? []).filter((x) => x.value !== "continue") : [];
 
+/** What a payment said still needs, or undefined. */
+export const payAskOf = (c: Pick<VoiceCommand, "state" | "pay_ask">) => (c.state === "unsorted" ? c.pay_ask : undefined);
+
+/** An account number or a phone as people read one out: 0123 456 784. */
+export const groupedNumber = (d: string) => [d.slice(0, 4), d.slice(4, 7), d.slice(7)].filter(Boolean).join(" ");
+
+/** "BAYO RICE MILLS" as people write it: Bayo Rice Mills. A name with
+ * small letters already is left as it is. */
+export const nameWritten = (n: string) => (n !== n.toUpperCase() ? n : n.toLowerCase().replace(/(^|[\s\-(])([^\s(])/g, (_, a: string, b: string) => a + b.toUpperCase()));
+
+/** The question's title, the line under it and why, in words. */
+export function payAskWords(a: PayAsk): { title: string; sub: string; why: string } {
+  const amount = a.amount_kobo ? naira(a.amount_kobo) : "";
+  const number = a.number ?? "";
+  const bank = a.bank ?? "";
+  if (a.need === "amount") return { title: `How much${a.category === "airtime" || a.category === "electricity" ? ` ${a.category}` : ""}?`, sub: "", why: "" };
+  if (a.need === "bank") return { title: "Which bank?", sub: amount ? `${amount} to ${groupedNumber(number)}` : groupedNumber(number), why: "" };
+  const sub = [amount, bank].filter(Boolean).join(" · ");
+  const n = number.length;
+  switch (a.why) {
+    case "digits":
+      return { title: n === 9 ? "A digit is missing" : n < 10 ? "Some digits are missing" : "Check the number", sub, why: `I heard ${n} digits. Account numbers have 10.` };
+    case "bank":
+      return { title: "Check the number", sub, why: `This is not ${/^[AEIO]/.test(bank) ? "an" : "a"} ${bank} number. One digit may be wrong.` };
+    case "none":
+      return { title: "Check the number", sub, why: `${bank} has no account with this number. One digit may be wrong.` };
+    default:
+      return { title: "Which account number?", sub, why: "" };
+  }
+}
+
 /** Whether what was said is a payment to go on with now: ready to pay, or
- * only asking which account. */
+ * only asking for one thing (which account, how much, which bank, a number
+ * misheard). */
 export const voicePayOpens = (c: VoiceCommand) =>
-  c.can_sort !== false && (c.parts ?? 1) === 1 && ((c.state === "ready_to_pay" && !!c.made_id) || voicePayChoices(c).length > 0);
+  c.can_sort !== false && (c.parts ?? 1) === 1 && ((c.state === "ready_to_pay" && !!c.made_id) || voicePayChoices(c).length > 0 || !!payAskOf(c));
 
 /** How long after it was said a payment may open its dialog by itself. */
 export const VOICE_JUST_SAID_MS = 30_000;

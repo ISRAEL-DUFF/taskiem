@@ -17,6 +17,7 @@ package api
 // missing, and the whole is read again, as if said so.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -58,6 +59,9 @@ type voiceReading struct {
 type voiceQuestion struct {
 	ask, text string
 	choices   []VoiceChoice
+	// pay: a payment waiting for one thing (pay_ask.go); its answer goes
+	// in the place of what was missing.
+	pay *payAsk
 }
 
 const (
@@ -606,6 +610,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	var j voiceJob
 	var ask string
 	var offered []VoiceChoice
+	var pay *payAsk
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if j, err = s.voiceSortable(r, tx, id, "unsorted", "waiting"); err != nil {
@@ -619,7 +624,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		offered = said.Choices
+		offered, pay = said.Choices, said.PayAsk
 		if heard == nil {
 			return nil
 		}
@@ -688,6 +693,26 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		// made from them.
 		r = r.WithContext(context.WithValue(r.Context(), voiceNewKey{}, true))
 		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		return
+	}
+	if pay != nil && ask == "pick" {
+		// What the payment needed, put with the rest (§39).
+		got, ok := s.payAskAnswered(r.Context(), p.TenantID, *pay, cmp.Or(in.Value, in.Words))
+		if !ok {
+			s.fail(w, r, fmt.Errorf("%w: %s", errBadRequest, map[string]string{payNeedAmount: "say or type an amount, like 500", payNeedBank: "that is not a bank Taskiem knows: choose it from the list"}[pay.Need]+
+				map[bool]string{true: "say or type the 10 digits of the account number"}[pay.Need == payNeedNumber]))
+			return
+		}
+		if got.Category == "" {
+			if next, more := payAskOf(got); more {
+				// Something still missing: asked next, the words as heard.
+				r = r.WithContext(context.WithValue(r.Context(), voicePayKey{}, next))
+				s.voiceSortAndReadAs(w, r, "", false, true, "unsorted", "waiting")
+				return
+			}
+			got.Words = got.words()
+		}
+		s.voiceSortAndReadAs(w, r, got.Words, false, true, "unsorted", "waiting")
 		return
 	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)

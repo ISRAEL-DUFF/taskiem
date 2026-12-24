@@ -135,30 +135,9 @@ func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading,
 	tenant := c.tenant.ID
 	// A saved account with this number: paid by its @name (the only way
 	// staff pay).
-	payee := ""
 	o := savedOwner{tenant: tenant, by: c.p.UserID}
-	if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
-		where, who := ownerWhere(o)
-		rows, err := tx.Query(ctx, `SELECT `+savedCols+` FROM saved_objects WHERE `+where+` AND kind = $2 AND details->>'last4' = $3`, who, saved.KindBankAccount, saved.Last4(number))
-		if err != nil {
-			return err
-		}
-		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (savedRow, error) { return scanSaved(r) })
-		if err != nil {
-			return err
-		}
-		for _, x := range list {
-			n, err := s.openSaved(ctx, tx, o, x.ID, x.Sealed)
-			if err != nil {
-				return err
-			}
-			if n == number {
-				payee = x.Name
-				return nil
-			}
-		}
-		return nil
-	}); err != nil {
+	payee, err := s.savedAccountWith(ctx, o, number)
+	if err != nil {
 		return err
 	}
 	if payee != "" {
@@ -171,9 +150,8 @@ func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading,
 	a, _ := chatActionByID("pay.account")
 	bank := strings.TrimSpace(reading.Details["bank_name"])
 	if bank == "" {
-		// Which bank: asked as Pay an account number asks it, the banks it
-		// can be with first.
-		return s.stepsStart(ctx, c, a, map[string]string{"number": number})
+		// Which bank, the banks it can be with as taps.
+		return s.askPay(ctx, c, payAsk{Need: payNeedBank, Number: number})
 	}
 	rl, err := s.payRail(ctx, tenant)
 	if err != nil {
@@ -186,7 +164,7 @@ func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading,
 	code, err := s.bankCodeFor(ctx, tenant, *rl, acct, false)
 	var pr payRefused
 	if errors.As(err, &pr) {
-		return s.stepsStart(ctx, c, a, map[string]string{"number": number})
+		return s.askPay(ctx, c, payAsk{Need: payNeedBank, Number: number})
 	}
 	if err != nil {
 		return err

@@ -33,7 +33,7 @@ var (
 	// "pay Chidi 5k [for <what>]", "pay Chidi Okeke 5,000": a name as said,
 	// one or two words, then the amount (VC2).
 	payPlainWords = regexp.MustCompile(`(?is)^\s*pay\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*)?)\s+(\S+)(?:\s+for\s+(.+?))?\s*$`)
-	payDigits     = regexp.MustCompile(`\d[\d -]{8,14}\d`)
+	payUBA        = regexp.MustCompile(`(?i)\bunited bank for africa\b`)
 )
 
 // payNotNames are words after "pay" that are a thing paid for, never
@@ -57,11 +57,16 @@ type payCommand struct {
 	// Said is the name as said when it is not a saved account's own
 	// ("Chidi", "Chidi Okeke"); For the words after "for", as said.
 	Said, For string
+	// Digits are an account number said with a digit lost or too many
+	// (AccountNumber then ""); BankWords what stands with a number and
+	// names no bank Taskiem knows.
+	Digits, BankWords string
 }
 
 // readPayWords reads a payment from the words; ok false when they are not
 // one.
 func readPayWords(text string) (payCommand, bool) {
+	text = payUBA.ReplaceAllString(text, "UBA") // its "for" is not what the payment is for
 	var amount, who, what string
 	plain := false
 	if m := payNameWords.FindStringSubmatch(text); m != nil {
@@ -90,13 +95,22 @@ func readPayWords(text string) (payCommand, bool) {
 		return x, true
 	}
 	who = strings.TrimSpace(strings.TrimRight(who, ".!?"))
-	if d := payDigits.FindString(who); d != "" {
-		n, err := saved.AccountNumber(d)
-		if err != nil {
-			return payCommand{}, false
+	if d := payRun.FindString(who); len(digitsOf(d)) >= 7 && !strings.HasPrefix(who, "@") {
+		rest := strings.Join(strings.Fields(strings.Replace(who, d, " ", 1)), " ")
+		x.BankName = saved.BankNamed(rest)
+		if x.BankName == "" {
+			x.BankWords = rest
 		}
-		x.AccountNumber = n
-		x.BankName = saved.BankNamed(strings.Replace(who, d, " ", 1))
+		n, err := saved.AccountNumber(d)
+		switch {
+		case err == nil:
+			x.AccountNumber = n
+		case len(digitsOf(d)) > 10 && x.BankName == "":
+			// A phone number, or something else: not an account's.
+			return payCommand{}, false
+		default:
+			x.Digits = digitsOf(d)
+		}
 	} else {
 		// "@adeyemi opay", "@adeyemi's gtb", "@adeyemi ending 5485": the
 		// name, the rest saying which of a Smarto's accounts (saved.Pick
@@ -185,8 +199,28 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	if !ok {
 		return false, nil
 	}
-	if cmd.AccountNumber != "" && cmd.BankName == "" {
-		return true, c.say(ctx, s, c.t("wa.pay.which_bank"))
+	if cmd.BankWords != "" {
+		// A bank only the payments account's own list has.
+		cmd.BankName = s.payBankNamed(ctx, c.tenant.ID, cmd.BankWords)
+	}
+	if cmd.Digits != "" || cmd.AccountNumber != "" && cmd.BankName == "" {
+		// Only what is missing is asked, the rest kept (pay_ask.go).
+		if cmd.AccountNumber != "" {
+			name, err := s.savedAccountWith(ctx, chatOwner(c), cmd.AccountNumber)
+			if err != nil {
+				return true, err
+			}
+			if name != "" {
+				cmd.Payee, cmd.AccountNumber = name, ""
+			}
+		}
+		if cmd.Payee == "" {
+			if !payOwner(c) {
+				return true, c.say(ctx, s, c.t("wa.pay.fwd.staff"))
+			}
+			p, _ := payAskOf(payAsk{AmountKobo: cmd.AmountKobo, Number: cmd.AccountNumber + cmd.Digits, Bank: cmd.BankName, For: cmd.For})
+			return true, s.askPay(ctx, c, p)
+		}
 	}
 	if cmd.Said != "" && cmd.AccountNumber == "" {
 		// Words another action reads ("pay supplier Dangote 50k"): that
@@ -228,6 +262,9 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 		x, err = s.preparePayment(ctx, c.tenant.ID, c.p.UserID, owner, in, c.p.Actor())
 	}
 	if errors.As(err, &pr) {
+		if p, ok := payNumberAsk(pr, cmd); ok {
+			return true, s.askPay(ctx, c, p)
+		}
 		return true, c.say(ctx, s, c.t("wa.pay.not", "reason", pr.msg))
 	}
 	if err != nil {
@@ -312,6 +349,10 @@ func (s *Server) payPreparedWords(c *chat, x payment) string {
 		what = x.PurposeNote
 	}
 	lines := []string{c.t("wa.pay.prepared", "amount", invoicing.Naira(x.AmountKobo), "to", whatsapp.SafeText(to), "bank", x.BankName, "account", x.Account, "for", whatsapp.SafeText(what))}
+	if x.Purpose == "other" && x.PurposeNote == "" {
+		// Not said what for, and not asked: not spoken of.
+		lines[0] = c.t("wa.pay.prepared_plain", "amount", invoicing.Naira(x.AmountKobo), "to", whatsapp.SafeText(to), "bank", x.BankName, "account", x.Account)
+	}
 	// The fee and the balance after, before it is confirmed (Settled 4),
 	// and the route when it is wallet to wallet (Settled 7).
 	var fee int64

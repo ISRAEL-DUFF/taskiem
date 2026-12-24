@@ -16,6 +16,12 @@ func TestReadPayWords(t *testing.T) {
 		{"transfer 45k to 0123456789 gtbank for stock bought", payCommand{AmountKobo: 4500000, AccountNumber: "0123456789", BankName: "Guaranty Trust Bank", Purpose: "stock", For: "stock bought"}},
 		{"send 5k to 0123 456 789 first bank for the generator", payCommand{AmountKobo: 500000, AccountNumber: "0123456789", BankName: "First Bank of Nigeria", Purpose: "other", PurposeNote: "the generator", For: "the generator"}},
 		{"send 5k to 0123456789", payCommand{AmountKobo: 500000, AccountNumber: "0123456789", Purpose: "other"}},
+		// A digit lost or too many, a bank Taskiem does not know, and one
+		// with "for" in its name (voice.md §39).
+		{"send 3k to 012345678 access bank", payCommand{AmountKobo: 300000, Digits: "012345678", BankName: "Access Bank", Purpose: "other"}},
+		{"send 3k to 01234567890 access bank", payCommand{AmountKobo: 300000, Digits: "01234567890", BankName: "Access Bank", Purpose: "other"}},
+		{"send 3k to 0123456784 bayo microfinance", payCommand{AmountKobo: 300000, AccountNumber: "0123456784", BankWords: "bayo microfinance", Purpose: "other"}},
+		{"send 3k to 0123456784 united bank for africa", payCommand{AmountKobo: 300000, AccountNumber: "0123456784", BankName: "United Bank for Africa", Purpose: "other"}},
 		// A name as said, found among the saved accounts or asked about (VC2).
 		{"send 5k to Ada Obi", payCommand{AmountKobo: 500000, Purpose: "other", Said: "Ada Obi"}},
 		{"pay Chidi 5k for transport", payCommand{AmountKobo: 500000, Purpose: "delivery", Said: "Chidi", For: "transport"}},

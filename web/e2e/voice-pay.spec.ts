@@ -231,3 +231,107 @@ test("Change: the usual form, filled in; the one said waits until it is sent", a
   await look(page, "web-voice-pay-change");
   expect(calls).toEqual([]);
 });
+
+test("a digit missing, one misheard, then the payment in full; paid, kept by a name", async ({ page }) => {
+  const number = "0123456784";
+  const { calls } = await start(
+    page,
+    {
+      state: "unsorted",
+      made_id: undefined,
+      ask: "pick",
+      action: "pay.account",
+      words: "send 3k to 012345678 Access Bank",
+      question: "That is 9 digits.",
+      pay_ask: { need: "number", why: "digits", amount_kobo: 300_000, number: "012345678", bank: "Access Bank" },
+      choices: [{ label: "Continue in chat", value: "continue" }],
+    },
+    {
+      saved_id: null,
+      smart: undefined,
+      payee: "BAYO RICE MILLS",
+      account_name: "BAYO RICE MILLS",
+      bank_name: "Access Bank",
+      account: "••6784",
+      amount_kobo: 300_000,
+      first_payment: true,
+      voice: { command: "c", heard: "send 3k to 0123456784 Access Bank", said_at: new Date().toISOString(), account: number, save_as: "bayo" },
+    },
+  );
+  let saved: unknown;
+  await page.route("**/v1/saved", async (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    saved = r.request().postDataJSON();
+    return json(r, 201, { saved: { id: "s9", kind: "bank_account", name: "bayo", title: "Bayo Rice Mills" } });
+  });
+  await say(page);
+  const nine = page.getByRole("dialog", { name: "A digit is missing" });
+  await expect(nine).toBeVisible({ timeout: 10_000 });
+  await expect(nine).toContainText("₦3,000 · Access Bank");
+  await expect(nine).toContainText("I heard 9 digits. Account numbers have 10.");
+  await expect(nine.getByLabel("Account number")).toHaveValue("0123 456 78");
+  await expect(nine.getByRole("button", { name: "Say the number again" })).toBeVisible();
+  await look(page, "web-voice-pay-digit");
+  await nine.getByRole("button", { name: "Check the number" }).click();
+  await expect(nine.getByRole("alert")).toContainText("That is 9 digits");
+  expect(calls).toEqual([]);
+  await nine.getByLabel("Account number").fill("0123 456 784");
+  await nine.getByRole("button", { name: "Check the number" }).click();
+  const box = page.getByRole("dialog", { name: "Send to Bayo Rice Mills" });
+  await expect(box.getByTestId("voice-pay-account")).toHaveText("0123 456 784");
+  expect(calls[0]?.body).toEqual({ words: number });
+  await look(page, "web-voice-pay-account");
+  await box.getByTestId("voice-pay-confirm").click();
+  await box.getByLabel(/PIN/).first().fill("4829");
+  await box.getByTestId("pay-pin-confirm").click();
+  const keep = box.getByTestId("voice-pay-save");
+  await expect(keep).toContainText("Next time, say “send 3k to Bayo”.");
+  await look(page, "web-voice-pay-save");
+  await keep.getByRole("button", { name: "Save" }).click();
+  await expect(box.getByTestId("voice-pay-saved")).toHaveText("Saved as @bayo");
+  expect(saved).toEqual({ kind: "bank_account", name: "bayo", title: "Bayo Rice Mills", bank_name: "Access Bank", account_number: number });
+});
+
+test("how much airtime: another amount typed; which bank: the ones that fit", async ({ page }) => {
+  const airtime = {
+    state: "unsorted",
+    made_id: undefined,
+    ask: "pick",
+    action: "bills.buy",
+    words: "recharge this MTN phone number 08031234567",
+    question: "How much airtime?",
+    pay_ask: { need: "amount", category: "airtime", number: "08031234567", network: "MTN" },
+    choices: [100, 200, 500, 1000, 2000].map((n) => ({ label: `₦${n.toLocaleString("en")}`, value: String(n) })),
+  };
+  const { calls } = await start(page, airtime);
+  // The first answer leaves the bank to ask.
+  const bank = {
+    ...airtime,
+    action: "pay.account",
+    pay_ask: { need: "bank", amount_kobo: 300_000, number: "0123456784" },
+    choices: ["Access Bank", "First Bank", "UBA"].map((b) => ({ label: b, value: b })),
+  };
+  await page.route("**/v1/voice/commands/*/answer", (r) => {
+    const body = r.request().postDataJSON() as Record<string, unknown>;
+    if (body.words !== "750") return r.fallback();
+    const id = new URL(r.request().url()).pathname.split("/").at(-2);
+    return json(r, 200, { said_at: new Date().toISOString(), can_sort: true, ...bank, id });
+  });
+  await say(page);
+  const much = page.getByRole("dialog", { name: "How much airtime?" });
+  await expect(much).toBeVisible({ timeout: 10_000 });
+  await expect(much).toContainText("From your wallet · ₦215,000");
+  await expect(much).toContainText("0803 123 4567");
+  await expect(much.getByRole("group", { name: "Amounts" }).getByRole("button")).toHaveText(["₦100", "₦200", "₦500", "₦1,000", "₦2,000"]);
+  await look(page, "web-voice-pay-how-much");
+  await much.getByRole("button", { name: "Another amount" }).click();
+  await much.getByLabel("Amount in naira").fill("750");
+  await much.getByRole("button", { name: "Continue" }).click();
+  const which = page.getByRole("dialog", { name: "Which bank?" });
+  await expect(which).toContainText("₦3,000 to 0123 456 784");
+  await expect(which).toContainText("These banks fit the number.");
+  await look(page, "web-voice-pay-bank");
+  await which.getByRole("button", { name: "UBA" }).click();
+  await expect(page.getByRole("dialog", { name: "Send to Mum" })).toBeVisible();
+  expect(calls.at(-1)?.body).toEqual({ value: "UBA" });
+});

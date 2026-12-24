@@ -39,6 +39,10 @@ class _Pays {
   bool pin = true;
   bool offline = false;
   Map<String, dynamic>? answered;
+
+  /// Several answers, one after the other: a map, or a refusal.
+  final answers = <Object>[];
+  final saved = <Object?>[];
   int paid = 0;
 
   Map<String, dynamic> add(String id, {int kobo = 200000, String? check, bool ranOut = false, bool first = false}) => payments[id] = {
@@ -89,7 +93,30 @@ class _Pays {
     }
     if (at == 'POST /v1/payments/$id/cancel') return {'payment': payments[id]!..['status'] = 'cancelled'};
     if (at == 'GET /v1/payments/$id' && payments[id] != null) return {'payment': payments[id]};
-    if (at == 'POST /v1/voice/commands/c1/answer') return answered;
+    if (at == 'POST /v1/voice/commands/c1/answer') {
+      bodies[at] = jsonDecode(r.body);
+      return answers.isEmpty ? answered : answers.removeAt(0);
+    }
+    if (at == 'GET /v1/payments/banks') {
+      return {
+        'from': 'Taskiem wallet',
+        'banks': [
+          for (final b in ['Access Bank', 'Wema Bank']) {'code': b, 'name': b, 'likely': b == 'Access Bank'},
+        ],
+      };
+    }
+    if (at == 'POST /v1/saved') {
+      final b = (jsonDecode(r.body) as Map).cast<String, dynamic>();
+      saved.add(b);
+      if (b['name'] == 'taken') return _err(409, {'error': 'Taken', 'name_taken': true});
+      return http.Response(
+        jsonEncode({
+          'saved': {'id': 's9', 'kind': 'bank_account', 'name': b['name'], 'title': b['title'], 'hint': 'Access Bank ••6784', 'owner': 'business', 'details': {}, 'to_change': true, 'check': {'state': 'ok'}, 'created_at': '2026-12-24T09:16:00Z', 'updated_at': '2026-12-24T09:16:00Z'},
+        }),
+        201,
+        headers: _json,
+      );
+    }
     if (at == 'GET /v1/saved') {
       return {
         'limit': 100,
@@ -184,6 +211,22 @@ VoiceCommand _which() => VoiceCommand({
   'choices': [
     {'label': 'Opay: OPay ••5678', 'value': 't:1'},
     {'label': 'Access: Access Bank ••2222', 'value': 't:2'},
+    {'label': 'Continue in chat', 'value': 'continue'},
+  ],
+});
+
+/// A payment said that still needs one thing.
+VoiceCommand _needs(Map<String, dynamic> ask, {List<String> choices = const [], String words = 'send 3k to 0123456784'}) => VoiceCommand({
+  'id': 'c1',
+  'said_at': '2026-12-24T09:15:00Z',
+  'state': 'unsorted',
+  'action': ask['category'] == null ? 'pay.account' : 'bills.buy',
+  'words': words,
+  'ask': 'pick',
+  'question': 'Which bank is 0123 456 784 with?',
+  'pay_ask': ask,
+  'choices': [
+    for (final c in choices) {'label': c, 'value': c.replaceAll(RegExp('[₦,]'), '')},
     {'label': 'Continue in chat', 'value': 'continue'},
   ],
 });
@@ -301,6 +344,129 @@ void main() {
     await settle(t);
     expect(s.calls, contains('POST /v1/voice/commands/c1/answer'));
     expect(find.text('Send to Mum'), findsOneWidget);
+  });
+
+  testWidgets('airtime with no amount: the usual ones, or another typed', (t) async {
+    final ask = _needs({'need': 'amount', 'category': 'airtime', 'number': '08031234567', 'network': 'MTN'}, choices: ['₦100', '₦200', '₦500', '₦1,000', '₦2,000'], words: 'recharge this MTN phone number 08031234567');
+    final s = _Pays()
+      ..add('p1')
+      ..answers.addAll([ask.j, _ready().j]);
+    await open(t, s.auth(), ask);
+    expect(find.text('How much airtime?'), findsOneWidget);
+    expect(find.text('From your wallet · ₦186,500'), findsOneWidget);
+    expect(find.text('0803 123 4567'), findsOneWidget);
+    expect(find.text('Say the amount'), findsOneWidget);
+    expect(find.text('Continue in chat'), findsNothing);
+    await expectPressable(t);
+    await looks(t, 'voice-pay-how-much');
+    await t.tap(find.text('₦1,000'));
+    await settle(t);
+    expect(s.bodies.values.last, {'value': '1000'});
+    await t.tap(find.text('Another amount'));
+    await settle(t);
+    await looks(t, 'voice-pay-another-amount');
+    await t.tap(find.text('Continue'));
+    await settle(t);
+    expect(find.text('Type how much, like 500.'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), '750');
+    await t.tap(find.text('Continue'));
+    await settle(t);
+    expect(s.bodies.values.last, {'words': '750'});
+    expect(find.text('Send to Mum'), findsOneWidget);
+  });
+
+  testWidgets('no bank said: the ones the number fits, or another', (t) async {
+    final ask = _needs({'need': 'bank', 'amount_kobo': 300000, 'number': '0123456784'}, choices: ['Access Bank', 'First Bank', 'UBA']);
+    final s = _Pays()
+      ..add('p1')
+      ..answers.addAll([ask.j, _ready().j]);
+    await open(t, s.auth(), ask);
+    expect(find.text('Which bank?'), findsOneWidget);
+    expect(find.text('₦3,000 to 0123 456 784'), findsOneWidget);
+    expect(find.text('These banks fit the number.'), findsOneWidget);
+    await expectPressable(t);
+    await looks(t, 'voice-pay-bank');
+    await t.tap(find.text('UBA'));
+    await settle(t);
+    expect(s.bodies.values.last, {'value': 'UBA'});
+    await t.tap(find.text('Another bank'));
+    await settle(t);
+    await t.tap(find.text('Wema Bank').last);
+    await settle(t);
+    expect(s.bodies.values.last, {'words': 'Wema Bank'});
+    expect(find.text('Send to Mum'), findsOneWidget);
+  });
+
+  testWidgets('a digit missing, then one misheard: the number put right', (t) async {
+    final s = _Pays()
+      ..add('p1')
+      ..answers.addAll([
+        _needs({'need': 'number', 'why': 'bank', 'amount_kobo': 300000, 'number': '0123456789', 'bank': 'Access Bank'}, words: 'send 3k to 0123456789 Access Bank').j,
+        http.Response(jsonEncode({'error': 'That is not an account number.'}), 400, headers: _json),
+        _ready().j,
+      ]);
+    await open(t, s.auth(), _needs({'need': 'number', 'why': 'digits', 'amount_kobo': 300000, 'number': '012345678', 'bank': 'Access Bank'}, words: 'send 3k to 012345678 Access Bank'));
+    expect(find.text('A digit is missing'), findsOneWidget);
+    expect(find.text('₦3,000 · Access Bank'), findsOneWidget);
+    expect(find.text('I heard 9 digits. Account numbers have 10.'), findsOneWidget);
+    expect(find.text('0123 456 78'), findsOneWidget);
+    await expectPressable(t);
+    await looks(t, 'voice-pay-digit-missing');
+    // Still nine: said here, nothing sent.
+    await t.tap(find.text('Check the number'));
+    await settle(t);
+    expect(find.text('That is 9 digits. Account numbers have 10.'), findsOneWidget);
+    expect(s.bodies, isEmpty);
+    await t.enterText(find.byType(EditableText), '0123 456 789');
+    await t.tap(find.text('Check the number').last);
+    await settle(t);
+    expect(s.bodies.values.last, {'words': '0123456789'});
+    expect(find.text('This is not an Access Bank number. One digit may be wrong.'), findsOneWidget);
+    await looks(t, 'voice-pay-check-number');
+    // Refused as no answer: asked again, with why.
+    await t.tap(find.text('Check the number').last);
+    await settle(t);
+    expect(find.text('That is not an account number.'), findsOneWidget);
+    expect(find.text('This is not an Access Bank number. One digit may be wrong.'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), '0123456784');
+    await t.tap(find.text('Check the number').last);
+    await settle(t);
+    expect(find.text('Send to Mum'), findsOneWidget);
+  });
+
+  testWidgets('an account number said: in full over the PIN; once paid, kept by a name', (t) async {
+    final s = _Pays();
+    final p = s.add('p1', kobo: 300000, first: true)
+      ..['saved_id'] = null
+      ..['payee'] = 'BAYO RICE MILLS'
+      ..['account_name'] = 'BAYO RICE MILLS'
+      ..['bank_name'] = 'Access Bank'
+      ..['account'] = '••6784';
+    p['voice'] = {'command': 'c1', 'heard': 'send 3k to 0123456784 Access Bank', 'said_at': '2026-12-24T09:15:00Z', 'account': '0123456784', 'save_as': 'bayo'};
+    await open(t, s.auth(), _ready());
+    expect(find.text('Send to Bayo Rice Mills'), findsOneWidget);
+    expect(find.text('0123 456 784'), findsOneWidget);
+    expect(find.text('First payment to this account. Check the name and number.'), findsOneWidget);
+    await looks(t, 'voice-pay-account');
+    await typePin(t, '4829');
+    await settle(t);
+    expect(s.paid, 1);
+    expect(find.text('Save this account?'), findsOneWidget);
+    expect(find.text('₦3,000 sent to Bayo Rice Mills'), findsOneWidget);
+    expect(find.text('Next time, say “send 3k to Bayo”.'), findsOneWidget);
+    await expectPressable(t);
+    await looks(t, 'voice-pay-save');
+    await t.enterText(find.byType(EditableText), '@taken');
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(find.text('That name is taken: choose another.'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), '@bayo');
+    await t.tap(find.text('Save'));
+    await settle(t);
+    final b = s.saved.last! as Map;
+    expect([b['kind'], b['name'], b['title'], b['bank_name'], b['account_number']], ['bank_account', 'bayo', 'Bayo Rice Mills', 'Access Bank', '0123456784']);
+    expect(find.text('Saved as @bayo'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
   });
 
   testWidgets('Change: the usual form, filled in; the one said waits until it is sent', (t) async {

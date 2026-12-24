@@ -9156,8 +9156,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "A wane banki asusun yake? Sake aika da bankin, kamar: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "A wane banki {number} yake?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Taɓa ɗaya, ko rubuta naka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Wannan lambobi {count} ne. Lambar asusu tana da 10. Mece ce lambar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} ba lambar {bank} ba ce. Wata lamba ɗaya na iya zama kuskure. Mece ce lambar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} ba shi da asusu {number}. Mece ce lambar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "Ba a shirya ba: {reason}",
@@ -9166,6 +9187,11 @@
     "wa.pay.prepared": {
       "text": "An shirya biyan {amount} ga {to}, {bank} {account}, don {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "An shirya biyan {amount} ga {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Wannan ne biya na farko zuwa wannan asusun.",
@@ -9347,7 +9373,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "A biya {name} ({bank} {account}) nawa, kuma domin me?",
+      "text": "A biya {name} ({bank} {account}) nawa?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11243,11 +11269,12 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Sake faɗa tare da zaɓinka.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
     },
     "wa.bill.how_much": {
-      "text": "{what} nawa? Sake faɗa tare da adadin.",
+      "text": "{what} nawa?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11703,7 +11730,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa kuma domin me, kamar 5k for stock. Don ajiye shi a Saved, aika save {save}.",
+      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa, kamar 5k. Don ajiye shi a Saved, aika save {save}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },

@@ -2484,3 +2484,58 @@ chat's Ready to pay card, confirmed there.
 (`openVoicePay`, `voicePayNow`); web `pages/VoicePay.tsx`, opened from
 `voice.tsx`. Tests: `api/voice_pay_sheet_test.go`,
 `mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.
+
+## 39. Only what is missing (24 December 2026)
+
+"Send 3k to this account number 0123456784", "recharge this MTN phone number
+0803 123 4567": what was said is kept, and only the one thing missing or in
+doubt is asked. Nothing is ever paid by an answer: the sheet of §38, with
+the PIN, is always last.
+
+**The questions**, each its own sheet on the phone, in the payment's own
+dialog on the web, and a message with buttons in the Taskiem chat; answered
+by a tap, typed or said:
+- **How much airtime?** ₦100, ₦200, ₦500, ₦1,000, ₦2,000, Another amount, Say
+  the amount (electricity from ₦1,000). For an account, the amount typed or
+  said.
+- **Which bank?** The banks the number's check digit fits, those paid most
+  first, four at most; Another bank; Say the bank.
+- **A digit is missing.** "I heard 9 digits. Account numbers have 10.": the
+  number to put right, or say again.
+- **Check the number.** When the bank says it has no such account, or could
+  not be asked and the check digit does not fit the bank. The check digit
+  alone never refuses a number the bank accepts: it misses some wrong
+  numbers, and some banks (OPay) have no code to check with.
+
+Two things missing are asked one after the other. An answer that is not one
+("the usual one" for a bank) is asked again, with why. Another command in
+the chat lets the question go.
+
+**What is it for?** is no longer asked, by voice or in the chat. The payment
+forms still show it, and it may be left empty.
+
+**The number in full.** For a number said (not a saved account, a rider, staff
+or a bill) the payment's `voice.account` has the whole number: large, in
+groups, under the bank's name for it, "Check the name and number." Everyone
+else, and every list, sees its last four digits as before.
+
+**Save this account?** Once it is paid, the account is offered a name to call
+it up by ("Next time, say “send 3k to Bayo”."), saved in a tap
+(`voice.save_as`): only to who may manage saved things, and not when it is
+saved already. A number already saved is paid as that saved account.
+
+**The model reads before a note is kept.** Words no command was read in were
+kept as a note at once. Now the model (where the plan and the business have
+it) reads them first, the numbers masked as in the chat: something to do is
+done as if typed in the chat, with its tap or PIN; talk, a doubt, or no
+answer stays a note. Words that start as a note ("note that …") and forwarded
+ones are never sent to it for this.
+
+**Who.** Only an owner pays an account number; staff pay saved accounts.
+
+**Where.** `pay_ask` on the voice command, `account` and `save_as` on the
+payment's `voice` (`api/openapi/openapi.yaml`). Server `api/pay_ask.go` (one
+structure for the chat and voice), `voiceMeansCommand` in
+`api/voice_commands.go`; phone `voice/voice_pay_ask.dart`; web
+`pages/VoicePayAsk.tsx`. Tests: `api/pay_ask_test.go`,
+`mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.

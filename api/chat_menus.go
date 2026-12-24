@@ -433,9 +433,10 @@ func (s *Server) stepsStart(ctx context.Context, c *chat, a chatAction, given ma
 func (s *Server) stepsNext(ctx context.Context, c *chat, a chatAction, st *chatSteps, before string) error {
 	var next *chatField
 	for i := range a.Fields {
-		if a.ID == "pay.account" && a.Fields[i].Key == "note" {
-			// Its note is taken when said ("22k for Taskiem survey") and
-			// written on its form; never one more question.
+		if k := a.Fields[i].Key; (a.ID == "pay.account" || a.ID == "pay.person") && (k == "for" || k == "note") {
+			// What it is for and its note are taken when said ("22k for
+			// Taskiem survey") and written on its form; never one more
+			// question.
 			continue
 		}
 		if _, ok := st.Values[a.Fields[i].Key]; !ok {

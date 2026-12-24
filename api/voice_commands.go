@@ -45,6 +45,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
@@ -155,6 +156,8 @@ type voiceChannel struct {
 	// a question's taps (VC0 vc-ask-one): each pressed again on the
 	// reading again.
 	taps *voiceQuestion
+	// model is the model's reading of the words, once (askModel).
+	model *modelRead
 }
 
 // voiceAsk keeps a question the chat asked of a voice reading, with its
@@ -379,6 +382,8 @@ type VoiceCommand struct {
 	Wrong       bool           `json:"wrong"`
 	// AmountKobo: a payment said, how much it is.
 	AmountKobo int64 `json:"amount_kobo,omitempty"`
+	// PayAsk: what a payment said still needs (pay_ask.go).
+	PayAsk *VoicePayAsk `json:"pay_ask,omitempty"`
 	// Payment: how the payment it made stands now (voice_pay.go).
 	Payment   *voicePayment  `json:"payment,omitempty"`
 	answerRaw map[string]any `json:"-"`
@@ -788,6 +793,9 @@ func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *
 		v.Continued = said.Continued
 		v.Reminder = said.Reminder
 		v.AmountKobo = said.AmountKobo
+		if v.State == "unsorted" {
+			v.PayAsk = said.PayAsk.shown()
+		}
 		v.Delivery = said.Delivery
 		v.Wrong = voiceWrongOpen(*v)
 		if v.State == "needs_photo" && v.Delivery != nil {
@@ -841,6 +849,8 @@ type voiceSaid struct {
 	Continued string `json:"continued,omitempty"`
 	// AmountKobo: a payment asked about, how much it is.
 	AmountKobo int64 `json:"amount_kobo,omitempty"`
+	// PayAsk: what a payment waits for (pay_ask.go).
+	PayAsk *payAsk `json:"pay_ask,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -878,7 +888,7 @@ func (s *Server) voiceSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, said voiceSaid) error {
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
-	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" {
+	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" || said.PayAsk != nil {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -2033,7 +2043,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 				return err
 			}
 		}
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, AmountKobo: e.payKobo}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, AmountKobo: e.payKobo, PayAsk: e.q.pay}); err != nil {
 			return err
 		}
 		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
@@ -2200,6 +2210,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	j.words = understanding.SpokenNumbers(j.words)
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
+	if asks, ok := s.voicePayAsks(ctx, j, ch, addr, end); ok {
+		s.voiceFinish(ctx, j, asks)
+		return
+	}
 	var madeKind string
 	var madeID *uuid.UUID
 	hold := false
@@ -2223,7 +2237,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// Said to be kept ("note…"), or no action read and nothing asked: a
 	// note, or talk not meant for Taskiem (§25.2); never not understood.
-	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceActionLead.MatchString(j.words) {
+	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceActionLead.MatchString(j.words) &&
+		!s.voiceMeansCommand(ctx, j, ch, addr) {
 		if said {
 			end.action = ""
 		}
@@ -2474,6 +2489,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// taps, each the words said that way (VC1).
 	if q := ch.takeAsked(); q != nil && end.state != "ready_to_pay" && end.madeID == nil {
 		end.state, end.line, end.reason, end.q = "unsorted", "", q.text, *q
+		if q.pay != nil {
+			end.action, end.payKobo = "pay.account", q.pay.AmountKobo
+			if q.pay.Category != "" {
+				end.action = "bills.buy"
+			}
+		}
 	}
 	// No payments account yet (VC2): where to set one up, never a dead end.
 	if strings.Contains(end.line, "Connect a payments account first") && !strings.Contains(end.line, "Settings › Payments") {
@@ -2502,6 +2523,38 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		}
 	}
 	s.voiceFinish(ctx, j, end)
+}
+
+// voiceMeansCommand has the chat's model read words no command of
+// Taskiem's was read in, before they are kept as a note ("abeg run 500 MTN
+// card for 0803…"): true when it reads something to do, which the chat
+// then does as if typed, waiting for the person's tap or proof. Talk, and
+// anything it cannot place, stays a note.
+func (s *Server) voiceMeansCommand(ctx context.Context, j voiceJob, ch *voiceChannel, addr string) bool {
+	if j.forwarded {
+		return false
+	}
+	c, ok := s.voiceChatOf(ctx, j, ch, addr, j.words)
+	if !ok || s.ownForm(ctx, c, j.words) {
+		return false
+	}
+	if can, err := s.modelCanRead(ctx, c); !can || err != nil {
+		return false
+	}
+	c.engine, c.engineText = s.engineReadChat(ctx, c, j.words), j.words
+	got, err := s.askModel(ctx, c, j.words)
+	if got == nil || err != nil || got.outcome != "valid" {
+		return false
+	}
+	switch got.res.Kind {
+	case understand.Action, understand.Command, understand.Tool:
+		return true
+	case understand.Ask:
+		// Asked for what is missing of a payment or a purchase: only with
+		// the number it is for in the words, or talk would be questioned.
+		return accountRun(j.words) != ""
+	}
+	return false
 }
 
 // voiceChatOf is the chat of who said a command, in its business, as the
@@ -2593,7 +2646,7 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	if p, ok := readPayWords(j.words); ok {
 		if eng := engineRead(j.words, s.chatActionsFor(ctx, c), understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(engineSaid(understanding.Read(j.words, understanding.Options{}), s.chatActionsFor(ctx, c))))}); eng.Action == "" {
 			action := "pay.person"
-			if p.AccountNumber != "" {
+			if p.AccountNumber != "" || p.Digits != "" {
 				action = "pay.account"
 			}
 			return "pay", action, p.AmountKobo, voiceReading{}

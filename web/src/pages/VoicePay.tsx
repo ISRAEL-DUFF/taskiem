@@ -7,16 +7,17 @@
 // again. Closed, nothing is sent and it waits in To sort.
 
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, get, post } from "../api";
+import { ApiError, get, post, upload } from "../api";
 import { Icon } from "../icons";
 import { billWhat, isBill } from "../lib/billbuy";
 import { naira } from "../lib/invoices";
 import { messageFill, type PayReading } from "../lib/paymessage";
 import { PAY_FIELDS, payeeName, payWarnings, purposeOf, type PayBalance, type Payment } from "../lib/payments";
 import type { SavedThing } from "../lib/saved";
-import { VOICE_API, reading, voicePayChoices, type VoiceCommand, type VoiceList } from "../lib/voice";
+import { VOICE_API, groupedNumber, nameWritten, payAskOf, payAskWords, reading, voicePayChoices, type VoiceCommand, type VoiceList } from "../lib/voice";
 import { ErrorBox, fmtTime, Items, Modal, Skeleton } from "../ui";
 import { PaySheet, payWords, Sent, usePayConfirm } from "./PaySheet";
+import { SaveAccountAsk, VoicePayAsk, walletWords, type PayAnswer } from "./VoicePayAsk";
 
 const paymentPath = (id: string) => `/v1/payments/${encodeURIComponent(id)}`;
 
@@ -63,6 +64,7 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [form, setForm] = useState<PayReading>();
+  const [asked, setAsked] = useState(0);
   const made = c.state === "ready_to_pay" ? c.made_id : undefined;
 
   const read = useCallback(
@@ -115,6 +117,35 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
     );
   }
 
+  // One answer: what the command came to, still asking or ready to pay.
+  const answer = (a: PayAnswer) =>
+    void act(async () => {
+      const at = `${VOICE_API}/${encodeURIComponent(c.id)}/answer`;
+      let now: VoiceCommand;
+      if ("file" in a) {
+        const form = new FormData();
+        form.append("file", a.file, a.file.name);
+        now = await upload<VoiceCommand>(at, form);
+      } else now = await post<VoiceCommand>(at, a);
+      // An answer still being read is followed for a while.
+      for (let i = 0; reading(now) && i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        now = (await get<VoiceList>(`${VOICE_API}?ids=${c.id}`)).commands[0] ?? now;
+      }
+      if (now.state !== "ready_to_pay" && voicePayChoices(now).length === 0 && !payAskOf(now)) throw new Error(now.question || now.reason || "Open it in To sort to finish it.");
+      setC(now);
+      setAsked((n) => n + 1);
+    });
+
+  // What it still needs (§39).
+  const ask = payAskOf(c);
+  if (!made && ask)
+    return (
+      <Modal title={payAskWords(ask).title} onClose={onClose} hold={busy}>
+        <VoicePayAsk key={asked} c={c} ask={ask} wallet={walletWords(!balance || balance.wallet ? "your wallet" : balance.from, balance?.available_kobo)} busy={busy} error={error} onAnswer={answer} />
+      </Modal>
+    );
+
   // Which account first.
   if (!made) {
     const choices = voicePayChoices(c);
@@ -130,18 +161,7 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
                     type="button"
                     className="item which-row"
                     disabled={busy}
-                    onClick={() =>
-                      void act(async () => {
-                        let now = await post<VoiceCommand>(`${VOICE_API}/${encodeURIComponent(c.id)}/answer`, { value: ch.value });
-                        // An answer still being read is followed for a while.
-                        for (let i = 0; reading(now) && i < 15; i++) {
-                          await new Promise((r) => setTimeout(r, 1000));
-                          now = (await get<VoiceList>(`${VOICE_API}?ids=${c.id}`)).commands[0] ?? now;
-                        }
-                        if (now.state !== "ready_to_pay" && voicePayChoices(now).length === 0) throw new Error(now.question || now.reason || "Open it in To sort to finish it.");
-                        setC(now);
-                      })
-                    }
+                    onClick={() => answer({ value: ch.value })}
                   >
                     <span className="list-icon" aria-hidden="true">
                       <Icon name="money" />
@@ -163,13 +183,14 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
   }
 
   const bill = isBill(x);
-  const title = !x ? "Payment" : x.ran_out ? "This payment ran out" : bill ? `Buy ${billWhat(x)}` : `Send to ${x.payee}`;
+  const title = !x ? "Payment" : x.ran_out ? "This payment ran out" : bill ? `Buy ${billWhat(x)}` : `Send to ${nameWritten(x.payee)}`;
   const available = balance?.available_kobo ?? x?.balance_kobo;
   return (
     <Modal title={title} onClose={onClose} hold={busy || pay.busy}>
       <div className="voice-pay" data-testid="voice-pay">
         {!x && !error && <Skeleton rows={3} label="Loading the payment…" />}
         {x && sent && <Sent x={sent} />}
+        {x && sent && sent.status !== "waiting_ok" && x.voice?.account && x.voice.save_as && <SaveAccountAsk x={x} account={x.voice.account} name={x.voice.save_as} onClose={onClose} />}
         {x && !sent && x.ran_out && (
           <>
             <p>
@@ -201,7 +222,13 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
             </strong>
             <div className="pay-check voice-pay-who">
               <strong data-testid="pay-name">{payeeName(x)}</strong>
-              <span className="pay-check-sub">{[payeeName(x) !== x.payee && !x.payee.includes(x.account) ? x.payee : "", x.bank_name, x.account].filter(Boolean).join(" · ")}</span>
+              <span className="pay-check-sub">{x.voice?.account ? x.bank_name : [payeeName(x) !== x.payee && !x.payee.includes(x.account) ? x.payee : "", x.bank_name, x.account].filter(Boolean).join(" · ")}</span>
+              {/* A number said: in full and large, to check by eye. */}
+              {x.voice?.account && (
+                <strong className="voice-pay-number" data-testid="voice-pay-account">
+                  {groupedNumber(x.voice.account)}
+                </strong>
+              )}
             </div>
             {payWarnings(x).map((w) => (
               <p key={w.key} className={`pay-warn ${w.tone}`}>
