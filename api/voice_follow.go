@@ -395,7 +395,7 @@ func (s *Server) voiceLetGo(ctx context.Context, j voiceJob, ids ...uuid.UUID) s
 // follow put in when it changes or repeats an earlier one.
 func (s *Server) voiceFollowing(ctx context.Context, j voiceJob) (out voiceJob, end voiceEnd, done bool) {
 	f := j.follow
-	if f != nil && f.As != "" {
+	if f != nil && f.As != "" || j.ai != "" {
 		return j, end, false
 	}
 	end = voiceEnd{words: j.words}

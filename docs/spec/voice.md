@@ -2605,3 +2605,33 @@ Fixed on the way:
 - "Ngozi paid us twice so I returned her five thousand" was offered as money in. It is a note.
 
 **Not yet:** the words are read in English and Pidgin only (VT12).
+
+## 46. The AI reader, as built (VT9)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not measured with a real model yet**: that needs the AI account's key (below). `api/voice_ai.go` asks and checks, `api/voice_ai_acts.go` is the list of what may be picked, and `engine/ai/voiceread` is the only part that speaks to the model.
+
+**It comes last.** Every rule is tried first. Only what would have been kept as a note, or answered with "what did you mean?", goes to the model. It is not asked about: a sentence said as a note, a greeting, one or two words, an answer to a question, a reply to a message, or what someone else sent.
+
+**It picks; it does not write.** The model is given the things voice can do (94, fewer for a shop, which is not told the school ones), each with an id, its values and an example, and answers with one id and the values, or nothing. Taskiem then makes its own command of them and reads it as it reads any other, with that person's rights and limits. The list is one for shops and one for schools, so the provider can keep it between sentences.
+
+**What stops a wrong answer:**
+
+- Every word of a value must be in what was said. A name, a thing or an amount that is not there is dropped, and asked for ("How much?"). "Cash", "transfer" and the like count only when they were said.
+- What has not happened is refused: "I will", "if she comes", "I almost", "we owe", "she gave it back".
+- **Nothing is recorded before Yes**, even where the business lets voice record at once: the line says "Check it was read right". An invoice is made on the Yes and then waits for Send. A message waits for Send, a payment for the PIN.
+- Yes does the command that was shown. The model is not asked again.
+- What was said is what is kept, with the command beside it.
+
+**When it is not there** (no model, a plan without AI, the month's AI used up, more than 40 in an hour for one person, no answer in 8 seconds, or an answer that cannot be used), the sentence ends as it did before.
+
+**What is sent:** the words, with long numbers replaced by a placeholder and phones and emails masked, as the typed chat does. A customer's name in the sentence is sent, as in the typed chat; the rule that customers' names never go to the speech service (D16) is unchanged. The call is recorded (kind `voice`) with its tokens and no words ([AI](../ai.md#data-handling)).
+
+**Fixed on the way:**
+
+- With AI on, spoken questions the rules answer ("how many garri do we have?", "how much profit did I make?") went to the AI's table reader first and got "I couldn't answer that from your tables". The rules now come first. The table reader is asked only when nothing else could read the question, and when it cannot answer, voice asks what was meant.
+- With AI on, spoken words also went to the typed chat's reader, which could start a command of its own choice. Spoken words now go only to the reader here.
+- "Save Musa's address, 12 Allen Avenue" asked for a Yes without showing the address. It is shown.
+
+**Measuring it.** `TestVoiceAIEval` says all 1,021 sentences with no model and with each model named, and reports how many more are right, how many were read wrong and shown, any wrong record (which fails the run), the tokens, the cost and the time. With a model that reads nothing, about 100 of the 1,021 reach the reader and no score changes. To run it: GitHub, Actions, *ai-eval*, *Run workflow*, suite **voice**. It needs the repository secret `ANTHROPIC_API_KEY`.
+
+**Plans.** Shop and Shop Plus have no AI allowance today (`ai_monthly_tokens` is 0, `deploy/plans.yaml`), so there voice works by the rules alone. Whether they get the reader is D3, to be decided on the measured cost.

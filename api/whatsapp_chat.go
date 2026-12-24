@@ -248,6 +248,12 @@ type chat struct {
 	// done, tapped (chat_said.go).
 	said, tapped, actedNow bool
 	tapFirst               string
+	// guessed: nothing read what was said, and a topic its words point to
+	// was shown instead (topicByWords).
+	guessed bool
+	// tables: said, and read by nothing (voice_ai.go), so it may be a
+	// question over the business's tables.
+	tables bool
 	// plain is that its words are already the chat's own, made of what was
 	// typed (chat_everyday.go): never read so again.
 	plain bool
@@ -1378,8 +1384,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.state == stateIdle {
 		// The person's own words go to the model first; a command in its
 		// own form is read by the commands below (chat_understand.go).
-		if done, err := s.waUnderstandFirst(ctx, c, typed); done || err != nil {
-			return err
+		// Said, the model comes last, and shows what it read (voice_ai.go).
+		if !c.said {
+			if done, err := s.waUnderstandFirst(ctx, c, typed); done || err != nil {
+				return err
+			}
 		}
 		// What the business turned off is not a command here: its words pass
 		// on as ordinary chat (docs/spec/business-areas.md).
@@ -1662,14 +1671,15 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	c.unread = true
 	// Not recognised: a typed request for a tool, read by the model, is
 	// answered with its form, filled in (chat_tool_requests.go).
-	if c.state == stateIdle && !matched && !c.understood {
+	if c.state == stateIdle && !matched && !c.understood && !c.said {
 		if done, err := s.waToolRequest(ctx, c, text); done || err != nil {
 			return err
 		}
 	}
 	// Not recognised: in English, a question naming a table goes to the
-	// model as one (chat_tables_ask.go).
-	if c.state == stateIdle && !matched {
+	// model as one (chat_tables_ask.go). Said, everything voice's rules read
+	// comes first: they answer what a table of the business's cannot.
+	if c.state == stateIdle && !matched && !c.said {
 		if done, err := s.waAskFallback(ctx, c, text, cmd); done || err != nil {
 			return err
 		}
@@ -1678,7 +1688,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// (engine/ai/intent); it never confirms anything. With tools of the
 	// business's own, the model below, which is told them beside every
 	// command, reads it instead (tools_read.go).
-	if c.state == stateIdle && !matched && !c.understood && !s.hasModelTools(ctx, c) {
+	if c.state == stateIdle && !matched && !c.understood && !c.said && !s.hasModelTools(ctx, c) {
 		if m := s.waModelIntent(ctx, c, typed); m.Intent != lang.IntentNone {
 			if done, err := s.waIntent(ctx, c, m); done || err != nil {
 				return err
@@ -1701,7 +1711,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
-	if c.state == stateIdle && !c.understood && !c.modelTried {
+	if c.state == stateIdle && !c.understood && !c.modelTried && !c.said {
 		if done, err := s.waUnderstand(ctx, c, typed); done || err != nil {
 			return err
 		}
@@ -1731,10 +1741,17 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	// Said, and nothing else read it: a question over the tables.
+	if c.tables && c.state == stateIdle && !matched && !c.understood {
+		if done, err := s.waAskFallback(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+	}
 	// No model could read it: a topic its words point to, as its menu
 	// (chat-menus.md §8.3).
 	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
 		if t, ok := s.topicByWords(ctx, c, text); ok {
+			c.guessed = true
 			return s.sayMenu(ctx, c, chatMenuMsg{Topic: t.ID, Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(t), t.Name))})
 		}
 	}

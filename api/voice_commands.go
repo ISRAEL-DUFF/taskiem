@@ -888,6 +888,9 @@ type voiceSaid struct {
 	// to those before it: given again when the words are (voice_replies.go).
 	Asked   string       `json:"asked,omitempty"`
 	Replies []voiceReply `json:"replies,omitempty"`
+	// AI is Taskiem's command of what the model read (voice_ai.go): what
+	// Yes does, and an answer completes.
+	AI string `json:"ai,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -926,7 +929,7 @@ func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
 	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" ||
-		said.As != "" || said.Follow != nil {
+		said.As != "" || said.Follow != nil || said.AI != "" {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -1399,7 +1402,7 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 		if err != nil {
 			return j, err
 		}
-		j.found, j.asked, j.replies = said.Found, said.Asked, said.Replies
+		j.found, j.asked, j.replies, j.ai = said.Found, said.Asked, said.Replies, said.AI
 		if follows == nil {
 			return j, nil
 		}
@@ -1576,10 +1579,13 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 		j.follow = picked
 	}
 	if words != "" && !answered {
-		j.follow, j.replies = nil, nil // put right by hand: read from the start
+		j.follow, j.replies, j.ai = nil, nil, "" // put right by hand: read from the start
 	}
 	j.asRead()
-	if words != "" {
+	switch {
+	case words != "" && j.ai != "":
+		j.ai = words // what was said is kept, and its reading completed
+	case words != "":
 		j.words = words
 	}
 	if j.follow != nil && j.follow.As != "" {
@@ -1931,6 +1937,10 @@ type voiceJob struct {
 	// those before it (voice_replies.go).
 	asked   string
 	replies []voiceReply
+	// ai is Taskiem's command of what the model read of the words
+	// (voice_ai.go), read in their place; aiTried, that it came to nothing.
+	ai      string
+	aiTried bool
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -2055,6 +2065,8 @@ type voiceEnd struct {
 	// asked, replies: voiceSaid's.
 	asked   string
 	replies []voiceReply
+	// ai: voiceSaid's.
+	ai string
 }
 
 // voiceFinish keeps what a command came to, while this reading still
@@ -2063,6 +2075,9 @@ type voiceEnd struct {
 // whatever becomes of the request that read it.
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 	ctx = context.WithoutCancel(ctx)
+	if e.state == "waiting" && e.action == "saved.add" {
+		e.line = voiceLines(e.line, 4) // what is saved, to check it was heard right
+	}
 	e.line, e.reason = voiceLine(e.line), voiceLine(e.reason)
 	kept := false
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{j.tenant}, func(tx pgx.Tx) error {
@@ -2127,7 +2142,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai}); err != nil {
 			return err
 		}
 		// One that waited and this one takes the place of: nothing to do.
@@ -2236,9 +2251,13 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	s.chatHooks()
 	// A rider's step (voice_riders.go): read against the deliveries they
 	// hold, before the words are split ("delivered, collected 18,500").
-	if end, ok := s.voiceRider(ctx, j); ok {
-		s.voiceFinish(ctx, j, end)
-		return
+	// Neither it nor what follows is of a command the model picked
+	// (voice_ai.go): the words themselves were read for them first.
+	if j.ai == "" {
+		if end, ok := s.voiceRider(ctx, j); ok {
+			s.voiceFinish(ctx, j, end)
+			return
+		}
 	}
 	// Said about the last thing said (VT4, voice_follow.go): undone, put
 	// right, repeated.
@@ -2255,7 +2274,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// Several things said at once (§27): each read as one of its own, in
 	// the order said. Only as first heard: put right by hand or answered,
 	// a thing is read as it is.
-	if j.parts == 0 && j.follow == nil && j.by == uuid.Nil && !j.answered && !voiceNoteLead.MatchString(j.words) {
+	if j.parts == 0 && j.follow == nil && j.ai == "" && j.by == uuid.Nil && !j.answered && !voiceNoteLead.MatchString(j.words) {
 		if segs := s.voiceSplit(ctx, j); len(segs) > 1 {
 			jobs, err := s.voiceMakeParts(ctx, j, segs)
 			if err == nil {
@@ -2314,6 +2333,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.words, end.follow = j.follow.heard, j.follow
 	}
 	heard := j.words
+	if j.ai != "" {
+		j.words, end.ai = j.ai, j.ai
+	}
 	j.words = voiceToRead(j.words)
 	asFound := false
 	if reply, _ := ctx.Value(voiceReplyKey{}).(string); j.found != "" && (j.yes || reply != "") {
@@ -2329,7 +2351,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// on is the day the record was said to be of (VT1); zero for today.
 	var on time.Time
 	say := func(text string) (*chat, error) {
-		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true, said: true, tapped: j.yes}
+		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true, said: true, tables: j.aiTried, tapped: j.yes}
 		c.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 		return c, s.converse(ctx, c, j.user)
 	}
@@ -2426,6 +2448,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceAsksDoing(j.words) && !voiceChatWord(j.words) {
 		if said {
 			end.action = ""
+		} else if s.voiceByAI(ctx, j, ch, addr, heard) {
+			return
 		}
 		s.voiceFinish(ctx, j, s.voiceKeep(ctx, j, end, said))
 		return
@@ -2587,6 +2611,16 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			yes = false
 		}
 	}
+	// Read by the model (VT9): shown before anything is made of it, the
+	// draft of an invoice too, which is then made and held for Send.
+	if j.ai != "" {
+		switch {
+		case !yes && (kind == "at_once" || kind == "unsure" || kind == "held" && voiceHeldMakes[action]):
+			kind, end.reason, shown = "waiting", "Check it was read right", kind == "at_once"
+		case kind == "held" && voiceHeldMakes[action]:
+			yes = false
+		}
+	}
 	// A big figure is not sure (D21): it waits for a tap.
 	if kind == "at_once" && !j.yes {
 		big, atOnce := s.voiceBigFigure(ctx, j.tenant)
@@ -2737,6 +2771,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.state, end.reason = "unsorted", last()
 	default:
 		end.state, end.line = "answered", last()
+	}
+	if (notRead || c.guessed && c.state == stateIdle) && madeID == nil && s.voiceByAI(ctx, j, ch, addr, heard) {
+		return
+	}
+	if j.ai != "" && end.state == "answered" {
+		end.reason = "" // nothing to check: it was only answered
 	}
 	if madeID != nil && end.madeID == nil {
 		// Whatever state it ends in, what was made is kept with it (an
@@ -3154,7 +3194,10 @@ func voiceLearnt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) int64 {
 
 // voiceLine is a chat answer as one quiet line: its first lines, without
 // the chat's marks, 200 characters at most.
-func voiceLine(text string) string {
+func voiceLine(text string) string { return voiceLines(text, 2) }
+
+// voiceLines is voiceLine with its first n lines.
+func voiceLines(text string, n int) string {
 	text = strings.NewReplacer("*", "", "_", "", "~", "", "```", "").Replace(strings.TrimSpace(text))
 	lines := strings.Split(text, "\n")
 	var kept []string
@@ -3162,7 +3205,7 @@ func voiceLine(text string) string {
 		if l = strings.TrimSpace(l); l != "" {
 			kept = append(kept, l)
 		}
-		if len(kept) == 2 {
+		if len(kept) == n {
 			break
 		}
 	}

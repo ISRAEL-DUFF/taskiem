@@ -11,6 +11,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/ai"
+	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
 
 // The voice sentences (evals/voice/README.md; docs/spec/voice.md §39,
@@ -176,8 +182,26 @@ func TestVoiceSaidUnseen(t *testing.T) {
 // each is said, and the names it puts in the words ({ref}).
 func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, *strings.Replacer) {
 	t.Helper()
+	return saidWorldRead(t, world, email, nil)
+}
+
+// saidWorldRead is saidWorld with a model to read what voice cannot
+// (voice_ai.go), nil for none.
+func saidWorldRead(t *testing.T, world, email string, model ai.Provider) (func(string) map[string]any, *strings.Replacer) {
+	t.Helper()
 	none := strings.NewReplacer()
+	reads := func(srv *api.Server, env *rt.Env, o *client) {
+		if model == nil {
+			return
+		}
+		srv.AI = &api.AISettings{Provider: model}
+		tenant := uuid.MustParse(o.must(200, "GET", "/v1/me", nil)["tenant_id"].(string))
+		if err := env.Store.SetLimits(t.Context(), tenant, map[string]any{"ai_monthly_tokens": int64(1_000_000_000)}, "operator"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	rig := func(g *voiceRig) func(string) map[string]any {
+		reads(g.w.srv, g.w.env, g.owner)
 		return func(s string) map[string]any { return g.say(t, g.owner, s) }
 	}
 	switch world {
@@ -200,6 +224,7 @@ func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, 
 		}
 		// Tunde's own words, with one task given.
 		g.answer(t, g.say(t, g.owner, "tell Tunde to sweep the shop"), "yes")
+		reads(g.w.srv, g.w.env, g.owner)
 		return func(s string) map[string]any { return g.say(t, tunde, s) }, none
 	case "bookings":
 		g := saidRig(t, email)
@@ -220,6 +245,7 @@ func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, 
 		w, ada, _, _, _ := linkedRider(t)
 		rv := newRiderVoice(w)
 		ref, ref2 := w.order(t, "none"), w.order(t, "none")
+		reads(w.srv, w.env, ada)
 		return func(s string) map[string]any { return ada.riderSay(t, rv, "", s) }, strings.NewReplacer("{ref}", ref, "{ref2}", ref2)
 	}
 	t.Fatalf("no world %q", world)
@@ -269,6 +295,12 @@ func supplied(t *testing.T, o *client, supplier, item string, n, cost int) strin
 // order written, and gives each with what came of it.
 func saidScore(t *testing.T, cases []saidCase, each func(t *testing.T, c saidCase, v map[string]any)) {
 	t.Helper()
+	saidScoreRead(t, cases, func(string) ai.Provider { return nil }, each)
+}
+
+// saidScoreRead is saidScore with a model for each area's business.
+func saidScoreRead(t *testing.T, cases []saidCase, model func(area string) ai.Provider, each func(t *testing.T, c saidCase, v map[string]any)) {
+	t.Helper()
 	by := map[string][]saidCase{}
 	var areas []string
 	for _, c := range cases {
@@ -281,8 +313,9 @@ func saidScore(t *testing.T, cases []saidCase, each func(t *testing.T, c saidCas
 		for _, a := range areas {
 			t.Run(a, func(t *testing.T) {
 				t.Parallel()
-				say, names := saidWorld(t, by[a][0].World, a+"@"+strings.ToLower(strings.Split(t.Name(), "/")[0])+".test")
+				say, names := saidWorldRead(t, by[a][0].World, a+"@"+strings.ToLower(strings.Split(t.Name(), "/")[0])+".test", model(a))
 				for _, c := range by[a] {
+					c.Want.Has = slices.Clone(c.Want.Has) // the cases may be said again, to another business
 					for i, h := range c.Want.Has {
 						c.Want.Has[i] = names.Replace(h)
 					}

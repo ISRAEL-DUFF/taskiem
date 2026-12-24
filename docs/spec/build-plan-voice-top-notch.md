@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT8 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§45](voice.md#45-schools-as-built-vt8)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT9 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§46](voice.md#46-the-ai-reader-as-built-vt9)), VT9 still to be measured with a real model; the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -191,9 +191,11 @@ Reminders to parents (held), students in a class, clearance, two students of one
 
 As built: [voice.md §45](voice.md#45-schools-as-built-vt8). **Score on 24 December 2026: 250 of 250** in `said.jsonl` (243 before), so no sentence there is marked open any more. Those were written with the plan, so it says only that what was planned is built. On school sentences nobody had built for, read once before any change: 20 of 60, then 38, 47 and 43 of 60 as it was widened, and **67 of 80** on the last set. All 320 are now `school.jsonl`. Two things asked for in schools are not built because Taskiem has nothing to do them with: a daily register, and a notice to a whole class's parents (question 3 for the founder in [schools-in-the-chat.md](schools-in-the-chat.md)).
 
-### VT9: AI for the rest
+### VT9: AI for the rest: built, not measured
 
 After VT3 to VT8, what is still not read goes to the AI reader: it picks an action from the list and copies values from the words. It may not invent a name or an amount, and what it reads always asks before recording. Measured on the test: how many more are right, how many wrong, the cost of each command, the time added. Then D3 is decided on figures.
+
+As built: [voice.md §46](voice.md#46-the-ai-reader-as-built-vt9). The measuring run is ready and waits for the AI key (N6). Of the 1,021 sentences, about 100 reach the reader; the rules read the rest.
 
 ### VT10: hearing
 
@@ -238,7 +240,7 @@ VT1 to VT8's words in Yoruba, Hausa and Igbo, checked by native speakers, then c
 | N3 | **20 to 50 real sentences** owners have said or typed, names changed | VT2's test | During VT1 |
 | N4 | A native speaker each for Pidgin, Yoruba, Hausa and Igbo | VT1's and VT12's words | Pidgin first |
 | N5 | iswallet's staging account | Bills by voice, end to end | During VT3 |
-| N6 | AI switched on for a staging business | VT9 | Before VT9 |
+| N6 | The AI key as the repository secret `ANTHROPIC_API_KEY`, for the measuring run; then AI switched on for a staging business | VT9 | Now |
 
 ### 6.1 The recordings
 
@@ -267,7 +269,7 @@ VT1 to VT8's words in Yoruba, Hausa and Igbo, checked by native speakers, then c
 | --- | --- | --- |
 | D1 | "I will sell…", "I need to spend…": what becomes of it? | A note with its day. Never a record. |
 | D2 | "We owe Bisi 40,000": Taskiem keeps bills from linked businesses, but I found no place for this. | In VT1, a note that says it was not added to the books. Then build "Who I owe" as its own feature. |
-| D3 | AI reading for voice on every plan, Shop and Shop Plus too? | Decide after VT9 measures how much it adds and costs. |
+| D3 | AI reading for voice on every plan, Shop and Shop Plus too? | Decide when the voice measuring run has been made (voice §46). Neither has any AI allowance today. |
 | D4 | "Undo that" and "no, it was 3": at once, or a tap first? | At once within ten minutes, saying what changed, with a way back. A tap for a big amount. |
 | D5 | §4's list of what is never done by voice? | As listed; voice opens the page. |
 | D6 | Which missing features to build, and in what order? | Who I owe, customer returns, a booking made by the owner. One message to all customers later, with its own limits. |

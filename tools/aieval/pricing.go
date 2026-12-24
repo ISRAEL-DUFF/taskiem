@@ -17,10 +17,13 @@ type Price struct {
 
 // defaultPrices are Anthropic's published first-party prices for the
 // models the suite is run with (the claude-api reference's model table,
-// October 2026). Another provider's rate card goes in with -price.
+// December 2026). Another provider's rate card goes in with -price.
 var defaultPrices = map[string]Price{
+	"claude-opus-5-6":   {In: 4, Out: 20, CacheRead: 0.20},
 	"claude-opus-5-5":   {In: 4, Out: 20, CacheRead: 0.20},
+	"claude-sonnet-5-6": {In: 2, Out: 10, CacheRead: 0.10},
 	"claude-sonnet-5-5": {In: 2, Out: 10, CacheRead: 0.20},
+	"claude-haiku-5-5":  {In: 0.10, Out: 0.50}, // prompts up to 100,000 tokens
 	"claude-opus-5":     {In: 5, Out: 25},
 	"claude-fable-5-1":  {In: 10, Out: 50, CacheRead: 0.25},
 }

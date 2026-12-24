@@ -746,6 +746,9 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j.asRead()
+	if j.ai != "" {
+		j.words = j.ai // read by the model: its reading is what is completed
+	}
 	if ask == "chat" && j.words != "" {
 		// The chat's question (VC0): a tap is its button or menu number,
 		// words its reply, pressed or typed after the words are said again.
