@@ -437,8 +437,8 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
               title: 'What it pays',
               inset: 56,
               children: [
-                TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-send', trailing: Text(naira(me.oneKobo), style: tkOpenAmount(color: TkTheme.tokens(context).text))),
-                TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', trailing: Text(naira(me.dayKobo), style: tkOpenAmount(color: TkTheme.tokens(context).text))),
+                TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-send', amountKobo: me.oneKobo),
+                TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', amountKobo: me.dayKobo),
               ],
             ),
           TkSection(

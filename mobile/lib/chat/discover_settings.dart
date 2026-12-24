@@ -519,7 +519,7 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text(_days[i], style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: _open[i] ? t.text : t.muted))),
+                        Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(_days[i], style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: _open[i] ? t.text : t.muted)))),
                         Text(_open[i] ? 'Open' : 'Closed', style: tkText(size: 14, color: t.muted)),
                         const SizedBox(width: 12),
                         TkSwitch(label: '${_days[i]} open', on: _open[i], onChanged: (v) => setState(() => _open[i] = v)),

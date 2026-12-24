@@ -787,6 +787,7 @@ class _TelegramPageState extends _Section<TelegramPage> {
               if (!linking)
                 TkListRow(
                   title: rests ? 'Link again' : 'Link another account instead',
+                  titleLines: 2,
                   sub: 'Your code or password first',
                   icon: 'b-swap',
                   trailing: const TkGoes(),
