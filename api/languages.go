@@ -231,7 +231,11 @@ func (s *Server) waLanguage(ctx context.Context, c *chat, arg string) error {
 		}
 		return c.say(ctx, s, c.t("lang.unavailable", "name", name, "languages", langNames(c.lang.On)))
 	}
-	if err := s.setNumberLang(ctx, c.addr, info.Tag, "command"); err != nil {
+	addr := c.addr
+	if strings.HasPrefix(addr, voiceAddrPrefix) && c.p != nil {
+		addr = webAddr(c.p.UserID) // said by voice: their own chat with Taskiem
+	}
+	if err := s.setNumberLang(ctx, addr, info.Tag, "command"); err != nil {
 		return err
 	}
 	c.lang.Tag = info.Tag

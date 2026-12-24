@@ -12897,6 +12897,401 @@
       "text": "Kedu ụgwọ {name} ị chọrọ ịkwụ?",
       "reviewed": false,
       "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
+    },
+    "wa.office.and_more": {
+      "text": "na {count} ndị ọzọ",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the first few names of a longer list"
+    },
+    "wa.office.can": {
+      "text": "Lee ihe ise ị nwere ike ikwu na {org}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading five example sentences the person can say; the examples follow, in English"
+    },
+    "wa.office.done_none": {
+      "text": "Ị nweghị ọrụ mepere emepe dị ka “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone said a task is done, but none of their open tasks is like it"
+    },
+    "wa.office.done_which": {
+      "text": "Kedu ọrụ emechara?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several open tasks fit what was said to be done; the choices follow"
+    },
+    "wa.office.end_ask": {
+      "text": "Kwụsị {name}? Ọ gaghị arụ ọrụ ọzọ ruo mgbe ị bipụtara ya ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_denied": {
+      "text": "Ị nweghị ike ịkwụsị ọrụ akpaaka na {org}. Jụọ onye na-ebipụta ha.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to stop an automation"
+    },
+    "wa.office.end_in_app": {
+      "text": "A na-elekọta {name} na Git, ya mere kwụsị ya n'ime ngwa ahụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation kept in Git cannot be stopped from the chat; a link follows"
+    },
+    "wa.office.end_none": {
+      "text": "Enweghị ọrụ akpaaka aha ya bụ {name} na-arụ ọrụ ebe a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop an automation, and none by that name is running"
+    },
+    "wa.office.end_two": {
+      "text": "Ọrụ akpaaka abụọ na-aza {name}. Kwụsị nke ị bu n'uche na peeji a:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two automations have the one name; a link to them follows"
+    },
+    "wa.office.end_which": {
+      "text": "Kedu ọrụ akpaaka m ga-akwụsị?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.end_yes": {
+      "text": "Kwụsị ya",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: stop the automation"
+    },
+    "wa.office.ended": {
+      "text": "A kwụsịla {name}. Bipụta ya ọzọ mgbe ị chọrọ ka ọ laghachi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation was stopped"
+    },
+    "wa.office.handover": {
+      "text": "A na-enyefe oge ọrụ na peeji nke ya, ebe a na-agụ ego.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asked to hand over their shift; the page opens from here"
+    },
+    "wa.office.handover_to": {
+      "text": "Iji nyefee {name}, mepee peeji ahụ ma gụọ ego. Họrọzie ha ebe ahụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, with the person who takes over named"
+    },
+    "wa.office.how_invite": {
+      "text": "Iji kpọọ mmadụ, kwuo ma ọ bụ dee “add Kemi as cashier” na nọmba ekwentị ya. Ị nwekwara ike ime ya na peeji Staff.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how to bring in staff. The quoted sentence is typed or said in English"
+    },
+    "wa.office.in_an_hour": {
+      "text": "N'ime otu awa",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded one hour from now"
+    },
+    "wa.office.this_evening": {
+      "text": "N'uhuruchi a",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded this evening"
+    },
+    "wa.office.tomorrow_morning": {
+      "text": "Echi n'ụtụtụ",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded tomorrow morning"
+    },
+    "wa.office.invite_phone": {
+      "text": "Kedu nọmba ekwentị {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no phone number said"
+    },
+    "wa.office.invite_role": {
+      "text": "Gịnị ka {name} ga-eme ebe a?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no role said; the choices follow"
+    },
+    "wa.office.link_who": {
+      "text": "Onye ka njikọ ịkwụ ụgwọ {amount} bụ maka ya? Ọ na-eso akwụkwọ ọnụahịa n'aha ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
+    },
+    "wa.office.list_new": {
+      "text": "Ndepụta ọhụrụ: {list}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: make a new list of that name"
+    },
+    "wa.office.list_none": {
+      "text": "Ị nweghị ndepụta aha ya bụ {list}. Ebee ka m ga-etinye {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add to a list that is not here; the lists there are follow"
+    },
+    "wa.office.list_which": {
+      "text": "Kedu ndepụta m ga-etinye {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add, when two or more lists fit the name said; the choices follow"
+    },
+    "wa.office.message_ask": {
+      "text": "Ziga {name} ozi a? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a customer"
+    },
+    "wa.office.message_denied": {
+      "text": "Ị nweghị ike izigara ndị ahịa {org} ozi. Jụọ onye nwe ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to message a customer"
+    },
+    "wa.office.message_left": {
+      "text": "Ezighị ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was not sent, as asked"
+    },
+    "wa.office.message_long": {
+      "text": "Ozi ahụ toro ogologo. Biko mee ka ọ dị mkpụmkpụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer is too long"
+    },
+    "wa.office.message_nobody": {
+      "text": "Ahụghị m mkparịta ụka gị na onye ahịa {name}. Onye ga-enweta “{text}”? Enwere m ike idegara ndị ahịa zitere gị ozi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer no conversation is found with"
+    },
+    "wa.office.message_not": {
+      "text": "Ezigaghị ya {name}. {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer did not go; {reason} is a sentence"
+    },
+    "wa.office.message_sent": {
+      "text": "Ezigala ya {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was sent"
+    },
+    "wa.office.message_which": {
+      "text": "Onye ga-enweta “{text}”?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer whose name fits two or more; the choices follow"
+    },
+    "wa.office.minutes": {
+      "text": "Ị nwere nkeji olu {left} fọdụrụ n'ọnwa a. I jirila {used} n'ime {limit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes of the business this month"
+    },
+    "wa.office.minutes_day": {
+      "text": "Taa ị ka nwere ike ikwu okwu ruo nkeji {left}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes the person has left today"
+    },
+    "wa.office.minutes_free": {
+      "text": "I jirila nkeji olu {used} n'ọnwa a. Enweghị oke kwa ọnwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes used, where the plan has no monthly limit"
+    },
+    "wa.office.never": {
+      "text": "A naghị eji olu eme nke ahụ, iji chekwaa gị. Ị nwere ike ime ya na peeji {page}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something never done by voice, such as changing a bank account; {page} is a page's name"
+    },
+    "wa.office.no_account": {
+      "text": "Echekwaghị nọmba akaụntụ gị. Iji chekwaa ya, kwuo “save my account number” na nọmba na aha ụlọ akụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for one's own account number, and none is saved"
+    },
+    "wa.office.on_team": {
+      "text": "{name} nọ n'otu gị ugbua. A na-agbanwe ihe ọ ga-eme na peeji Staff.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to add someone who already works here"
+    },
+    "wa.office.page": {
+      "text": "Lee {page}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by name; a link or a button to it follows"
+    },
+    "wa.office.page_denied": {
+      "text": "Ị nweghị ike imepe {page} na {org}. Jụọ onye nwe ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by someone who may not open it"
+    },
+    "wa.office.paid_none": {
+      "text": "Enweghị ụgwọ a kwụrụ {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No payments were made; {when} is this week, today and so on"
+    },
+    "wa.office.paid_out": {
+      "text": "Ị kwụrụ {amount} {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was paid out; {when} is this week, today and so on; the people follow"
+    },
+    "wa.office.paid_waiting": {
+      "text": "Ka na-apụ ma ọ bụ na-eche: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payments not finished yet"
+    },
+    "wa.office.payees": {
+      "text": "Akaụntụ echekwara: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the accounts saved to pay"
+    },
+    "wa.office.payees_none": {
+      "text": "Echekwabeghị akaụntụ ụlọ akụ ọ bụla a ga-akwụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who one has saved to pay, and no account is saved"
+    },
+    "wa.office.payroll_empty": {
+      "text": "Ọ dịbeghị onye nọ na ndepụta ụgwọ ọnwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nobody is on payroll yet"
+    },
+    "wa.office.payroll_off": {
+      "text": "Ejikọbeghị Payroll ebe a. Buru ụzọ jikọọ Payrolla na peeji Payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something of payroll was asked, and payroll is not connected"
+    },
+    "wa.office.payroll_off_who": {
+      "text": "Ejikọbeghị Payroll ebe a, ya mere ọ nweghị ihe gbanwere maka {name}. Buru ụzọ jikọọ Payrolla na peeji Payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it was about one person"
+    },
+    "wa.office.payroll_team": {
+      "text": "Ndị nọ na ụgwọ ọnwa: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the names of those on payroll"
+    },
+    "wa.office.phone_of": {
+      "text": "Nọmba ekwentị {name} bụ {phone}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The phone number of a customer who has written to the business"
+    },
+    "wa.office.refund_which": {
+      "text": "A na-akwụghachi ego n'iwu akwụrụ ụgwọ ya. Kedu iwu {name} ka {amount} bụ maka ya? Kwuo nọmba ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A refund to a customer with no order found to put it on"
+    },
+    "wa.office.refund_whole": {
+      "text": "Enweghị m ike ịkwụghachi {name} naanị {amount}. A na-akwụghachi ego iwu ahụ niile: {order}. Kwụghachi ya niile?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A part refund was asked, and only a whole order can be refunded here"
+    },
+    "wa.office.refund_yes": {
+      "text": "Kwụghachi ya niile",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: refund the whole order"
+    },
+    "wa.office.remind_ask": {
+      "text": "Ka m chetara gị {line}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_left": {
+      "text": "Edobeghị ncheta.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was not set, as asked"
+    },
+    "wa.office.remind_past": {
+      "text": "Oge ahụ agafeela. Olee mgbe m ga-echetara gị: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for a time already gone; {what} is what it is about"
+    },
+    "wa.office.remind_set": {
+      "text": "M ga-echetara gị {line}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_what": {
+      "text": "Gịnị ka m ga-echetara gị?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with nothing said of what it is for"
+    },
+    "wa.office.remind_when": {
+      "text": "Olee mgbe m ga-echetara gị: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with no time said; {what} is what it is about"
+    },
+    "wa.office.run_none": {
+      "text": "Enweghị ọrụ akpaaka aha ya bụ {name} ebe a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to run an automation, and none by that name is here"
+    },
+    "wa.office.run_which": {
+      "text": "Kedu ọrụ akpaaka m ga-eme ka ọ rụọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.save_name": {
+      "text": "Kedu aha m ga-eji chekwaa nke a: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to save, with no name said for it"
+    },
+    "wa.office.saved_none": {
+      "text": "Enweghị m {what} echekwara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for something not in Saved; {what} is such as Bisi's address"
+    },
+    "wa.office.saved_which": {
+      "text": "Kedu {what} ị bu n'uche?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several saved things fit what was asked; the choices follow"
+    },
+    "wa.office.share_none": {
+      "text": "Enweghị m {what} echekwara, ya mere ọ nweghị ihe ezigara {to}. Buru ụzọ chekwaa ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to share something not in Saved"
+    },
+    "wa.office.sign_in": {
+      "text": "A naghị eji olu abanye, iji chekwaa gị. Mepee Taskiem na kọmputa gị wee banye ebe ahụ. Ị nwekwara ike idetara m “sign in” na WhatsApp maka njikọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to sign in on a computer. The quoted word is typed in English"
+    },
+    "wa.office.stop_none": {
+      "text": "Ị nweghị ncheta dị ka “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop a reminder one does not have"
+    },
+    "wa.office.stop_which": {
+      "text": "Kedu ncheta m ga-akwụsị?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several reminders fit what was said; the choices follow"
+    },
+    "wa.office.stopped": {
+      "text": "Agaghị m echetara gị ọzọ: {what}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was stopped"
+    },
+    "wa.office.task_nobody": {
+      "text": "Ọ dịghị onye aha ya bụ {name} n'otu gị. Onye ga-eme nke a: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone not on the team; the choices follow"
+    },
+    "wa.office.task_which": {
+      "text": "Kedu {name} ga-eme nke a: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for a name two or more on the team have; the choices follow"
+    },
+    "wa.office.message_all": {
+      "text": "Enweghị m ike idegara ndị ahịa gị niile n'otu oge. Kpọọ aha otu onye ahịa, m ga-edegara ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
+    },
+    "wa.office.no_human": {
+      "text": "Enweghị m ike ijikọ gị na mmadụ site ebe a. Gwa m ihe ị chọrọ, ma ọ bụ kwuo “what can you do?” ka ị hụ ihe atụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
+    },
+    "wa.office.task_alone": {
+      "text": "Onye aha ya bụ {name} anọbeghị n'otu gị, ya mere enweghị m ike inye ọrụ a: {what}. Buru ụzọ kpọọ ya: kwuo “add {name} as cashier” na nọmba ekwentị ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone, when nobody else is on the team yet; {what} is the task. The quoted words are said in English"
+    },
+    "wa.office.switch": {
+      "text": "Ị na-arụ ọrụ na {org}. Azụmahịa gị:\n{list}\nIji rụọ ọrụ na nke ọzọ, pịa {org} n'elu ngwa ahụ wee họrọ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business; it is changed in the app. {list} is the person's businesses"
+    },
+    "wa.office.one_business": {
+      "text": "Ị na-arụ ọrụ na {org}. Ọ bụ naanị ya bụ azụmahịa ị nwere ebe a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business, by someone with only this one"
+    },
+    "wa.office.remind_monthly": {
+      "text": "Enwere m ike ichetara gị otu ugboro, kwa ụbọchị ma ọ bụ kwa izu, ọ bụghị kwa ọnwa ugbu a. Kedu ụbọchị m ga-echetara gị: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for every month or year; {what} is what it is about"
+    },
+    "wa.office.save_what": {
+      "text": "Gịnị bụ {what} nke {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to keep for someone, not said yet; {what} is such as phone number"
+    },
+    "wa.office.list_see": {
+      "text": "{list} so na ndepụta gị. Mepee ndepụta gị ka ị hụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
     }
   }
 }

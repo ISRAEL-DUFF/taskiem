@@ -40,6 +40,8 @@ type namedOut struct {
 	More bool
 	// Tell is said, and nothing done.
 	Tell string
+	// Open is the page it is done on, opened from what is told (VT7).
+	Open *chatPage
 	// Values are the action's, for one whose command acts with no question:
 	// typed in the person's own words, it is asked first (waCommand).
 	Values map[string]string
@@ -653,6 +655,9 @@ func (s *Server) namedTyped(ctx context.Context, c *chat) (namedOut, bool, error
 // choice is the command for it, pressed.
 func (s *Server) namedSays(ctx context.Context, c *chat, n namedOut) error {
 	if n.Ask == "" {
+		if n.Open != nil {
+			n.Tell += s.linkLine(c, n.Open.path)
+		}
 		return c.say(ctx, s, n.Tell)
 	}
 	if len(n.Choices) == 0 {

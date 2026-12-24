@@ -2544,3 +2544,40 @@ Fixed on the way:
 - "Received 20 bags of rice from Dangote" is counted against Dangote's order. Before, only an item that had Dangote saved as its supplier was; otherwise the order stayed open and what is owed was missed.
 
 **Not yet:** where an order is to go works for linked suppliers only. Money owed to someone who is not a supplier is a note, not in the books (plan decision D2). The words are read in English and Pidgin only (VT12).
+
+## 44. Staff, payroll, lists, saved things, the account and any page, as built (VT7)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_office_said.go` reads the sentence, `api/chat_office_loose.go` reads the ways people say it aloud, `api/chat_office_find.go` finds who and what is meant, and the sentence goes on as the chat's own command. What had no command before is in `api/chat_office_do.go`. The day and time are taken out of the words in `api/when_said.go`.
+
+- **Tasks.** "Tell Tunde to sweep the shop tomorrow by 8am", "every Monday by eight, Tunde should sweep the front": shown with who and when, and given on the tap. Two of one name are asked about, and so is a name no one here has. "What are my tasks", "I have finished sweeping" (the task meant is found by its words), "what is waiting for my approval".
+- **Reminders to oneself.** "Remind me to call Bisi tomorrow at 10", "every evening". The time is asked for when not said. It is told in the app, and by push where that is on, when it is due. "My reminders" lists them and "stop reminding me to…" ends one. They are tasks to oneself, so nobody else is told and no right is needed. Once, every day or every week; every month is asked for as one day.
+- **At work.** "I just reach shop" asks to clock in, "I'm closing for today" to clock out. Who is at work, whether one person has come, and handing over a shift, which opens the page to count the cash.
+- **Bringing someone in.** "Add Kemi as cashier" asks for the phone number. "How do I add my staff" says how.
+- **Payroll.** Who is on it, add someone, a bonus, a deduction, leave someone out, pay salaries. Each is the chat's own payroll step, with its approvals. "Who have I paid this week", "the people I pay".
+- **Customers.** "Send Bisi a message that her cake is ready" is shown as she will read it and waits for Send. A payment link for an amount is an invoice. A refund is of the whole order: a part said is answered so.
+- **Lists.** See them, make one, add to one. A list not found is offered as a new one.
+- **Saved things.** A phone number, address or account number asked for, saved or shared, and when a document expires.
+- **Automations.** Run and stop one by its name (stop asks first), what ran, and "every Friday remind people who owe me", which goes to the builder where AI is set up.
+- **The account.** The plan, voice minutes left, the language of one's own chat, and "what can you do?", answered with five things this person can say in this business.
+- **Any page by its name.** "Open payroll" answers with a button that opens it. Opening is one tap: a recording is read on the server, so the app does not jump away by itself. A page this person may not see is said to be so.
+- **Never by voice, its page instead** (plan decision D5): passwords, PINs and passkeys, bank accounts, what a member may do or removing them, approving payroll or a payment, API keys and connections, and closing the account.
+- **As people say it.** Said, not typed, a sentence is also tried without the words around it ("Oga, … abeg"), with the time first, without a reason after it ("…, we don pay everybody") and in Pidgin. A part is left out only when it has no figure, no time and nothing to be done or recorded in it. "Clock me in, sold 2 bags of rice" is still two things. Typed, only the plainer sentences are read.
+- **On the phone**, a page the app has opens over the command. One it does not have (billing, automations, members, settings, reports) is said to be in the browser, and no button opens something else in its place. The buttons to Stock, Bookings and Riders under an answer opened Today before; they now open their own pages.
+- **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
+
+**How well it reads.** 210 office sentences and 45 of shop talk were written in three sets by other AI agents that saw neither the rules nor the earlier sets. Before it was widened, about 15 of the first 70 came out right. After each round the next set was scored before anything was changed for it: 39 of 70, then 35 of 70. So **about half of what people say in their own way is read**, the same as for sales and stock (§40). All 255 are now in `evals/voice/office.jsonl` and 218 are right, but that figure is flattering as they were used while building. The rest are marked for VT9. None put a wrong record in the books.
+
+Fixed on the way:
+
+- "Indomie don finish, only one carton remain" was counted as none left. It is counted as 1.
+- "Change language" said by voice claimed a change that was never made.
+- A date in a command could show its year as money when undone.
+
+**Not yet:**
+
+- There is no person to pass someone to: Taskiem has no support contact to give. Voice says so.
+- One message to every customer (plan decision D6). Voice says it writes to one at a time.
+- Switching business is done in the app, at the top of the screen. Voice lists the businesses and says so.
+- The personal space (You) has no voice.
+- A reminder every month; a part refund; a document's expiry date saved in one sentence.
+- The words are read in English and Pidgin only (VT12).

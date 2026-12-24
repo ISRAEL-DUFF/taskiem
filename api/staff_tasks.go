@@ -307,12 +307,13 @@ func newTaskTx(ctx context.Context, tx pgx.Tx, tenant, giver uuid.UUID, in staff
 		id, tenant, in.What, giver, in.ToUser, in.ToRole, due, in.Photo, kind, lid, lname, repeat); err != nil {
 		return nil, nil, err
 	}
-	// Given already due soon, or late: told now, so not nudged or told late as well.
+	// Given already due soon, or late: told now, so not nudged or told late
+	// as well. A reminder to oneself is told when it is due.
 	for _, k := range []struct {
 		key  string
 		when time.Duration
 	}{{"task-nudge:", taskNudge}, {"task-late:", 0}} {
-		if due != nil && !due.After(now.Add(k.when)) {
+		if due != nil && !in.self(giver) && !due.After(now.Add(k.when)) {
 			if _, err := tx.Exec(ctx, `INSERT INTO staff_notices (tenant_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, k.key+id.String()); err != nil {
 				return nil, nil, err
 			}
@@ -941,7 +942,7 @@ func returnTasksTx(ctx context.Context, tx pgx.Tx, tenant, user, by uuid.UUID) (
 // staffTaskTick makes repeats' tasks, nudges, and tells givers of late
 // tasks, for one business.
 func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.Time) error {
-	var made, nudge, late []staffTask
+	var made, nudge, late, own []staffTask
 	day := now.In(storefront.Lagos)
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Repeats falling due today: today's task, from the day's start.
@@ -979,7 +980,14 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 				return err
 			}
 			t, err := taskTx(ctx, tx, id, now)
-			if err == nil {
+			if err == nil && t.selfTask() {
+				// Told at its time, not at the start of the day; yesterday's
+				// is let go.
+				if _, err := tx.Exec(ctx, `UPDATE staff_tasks SET state = 'cancelled', photo_asked = NULL, updated_at = now()
+					WHERE tenant_id = $1 AND repeat_id = $2 AND id <> $3 AND state = 'open'`, tenant, x.id, id); err != nil {
+					return err
+				}
+			} else if err == nil {
 				made = append(made, t)
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return err
@@ -1017,7 +1025,12 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 		}
 		for _, t := range open {
 			key, list := "task-nudge:"+t.ID.String(), &nudge
-			if t.Late {
+			if t.selfTask() {
+				if t.DueAt.After(now) {
+					continue
+				}
+				list = &own
+			} else if t.Late {
 				key, list = "task-late:"+t.ID.String(), &late
 			}
 			tag, err := tx.Exec(ctx, `INSERT INTO staff_notices (tenant_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenant, key)
@@ -1035,6 +1048,9 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 	}
 	for _, t := range made {
 		s.tellNewTask(ctx, tenant, t, false)
+	}
+	for _, t := range own {
+		s.tellReminder(ctx, tenant, t)
 	}
 	for _, t := range nudge {
 		if h := t.holder(); h != nil {
@@ -1456,6 +1472,9 @@ func clockOf(h, m, ampm string) (int, int, bool) {
 	return hour, minute, hour <= 23 && minute <= 59
 }
 
+// taskDayAt is the hour a task given for a day alone is due.
+const taskDayAt = 18
+
 // parseTaskWords reads "deliver Rivers Foods' order by 3pm", "every day
 // at 7am: count the cash float", "clean the freezer by 5pm tomorrow, with
 // a photo" into a task; the words left are what is to be done.
@@ -1511,7 +1530,18 @@ func parseTaskWords(words string, now time.Time) (staffTaskIn, bool) {
 				}
 			}
 			in.DueAt = &due
-			words = strings.TrimSpace(words[:m[0]])
+			rest := strings.TrimSpace(words[:m[0]])
+			// "sweep the shop tomorrow by 8am": the day is before the time.
+			if left, w, ok := takeWhen(words, now, taskDayAt); ok && w.Due != nil && left != "" && len(left) < len(rest) {
+				in.DueAt, rest = w.Due, left
+			}
+			words = rest
+		}
+	}
+	// "count the stock tomorrow", "open up every morning" (when_said.go).
+	if in.DueAt == nil && in.Repeat == nil {
+		if rest, w, ok := takeWhen(words, now, taskDayAt); ok && rest != "" && w.said() {
+			in.DueAt, in.Repeat, words = w.Due, w.Repeat, rest
 		}
 	}
 	in.What = strings.TrimRight(strings.TrimSpace(words), ",.:;")
@@ -1645,6 +1675,9 @@ func (s *Server) waTaskReply(ctx context.Context, c *chat, cmd string) error {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
 		}
+		if ct.In.self(c.p.UserID) {
+			return c.say(ctx, s, c.t("wa.office.remind_left"))
+		}
 		return c.say(ctx, s, "No task made.")
 	default:
 		// Anything else lets the task go and is read as a new message.
@@ -1656,8 +1689,9 @@ func (s *Server) waTaskReply(ctx context.Context, c *chat, cmd string) error {
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
-	if !c.p.Can(taskGive) {
-		return c.say(ctx, s, "Only those who run the business give tasks.")
+	own := ct.In.self(c.p.UserID)
+	if !own && !c.p.Can(taskGive) {
+		return c.say(ctx, s, taskNotYours)
 	}
 	var t *staffTask
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
@@ -1678,6 +1712,9 @@ func (s *Server) waTaskReply(ctx context.Context, c *chat, cmd string) error {
 	// form count where they are read).
 	if a, ok := chatActionByID("staff.give"); ok && ct.Typed && s.mayAct(c, s.chatAreas(ctx, c), a) {
 		s.actionUsed(ctx, c, a.ID)
+	}
+	if own {
+		return c.say(ctx, s, c.t("wa.office.remind_set", "line", ct.Line))
 	}
 	if t == nil {
 		return c.say(ctx, s, "Done: "+ct.Line+". Each time it falls due, it is a task of its own.")

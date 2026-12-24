@@ -21,6 +21,7 @@ import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
+import 'package:taskiem/chat/team_pages.dart' show TasksPage;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
@@ -1278,6 +1279,59 @@ void main() {
     await t.tap(find.text('See today’s money'));
     expect(opened, ['/money']);
     await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
+  testWidgets('a page asked for by name: its button, or where it is when the phone has none (VT7)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    final opened = <String>[];
+    Future<void> show(String name, String path) async {
+      final asked = VoiceCommand({
+        ...s.cmd('b1b1b1b1-0000-4000-8000-0000000000d7'),
+        'state': 'answered',
+        'words': 'open $name',
+        'line': 'Here is $name.',
+        'answer': {
+          'lines': ['Here is $name.'],
+          'see': 'page',
+          'see_query': Uri(queryParameters: {'path': path, 'name': name}).query,
+        },
+      });
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(
+        TaskiemApp(
+          mode: TkMode.light,
+          home: VoiceCommandPage(auth: q.auth, command: asked, onOpenPath: opened.add, now: () => DateTime.utc(2026, 11, 2, 12)),
+        ),
+      );
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pumpAndSettle();
+    }
+
+    await show('Approvals', '/approvals');
+    await t.ensureVisible(find.text('Open Approvals'));
+    await t.tap(find.text('Open Approvals'));
+    expect(opened, ['/approvals']);
+    // One the app has: over this one, not the tab it falls to.
+    await show('Tasks', '/tasks');
+    await t.ensureVisible(find.text('Open Tasks'));
+    await t.tap(find.text('Open Tasks'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(TasksPage), findsOneWidget);
+    expect(opened, ['/approvals']);
+    // One it has not: said, with no button that opens another page.
+    await show('Billing', '/settings/billing');
+    expect(find.text('Open Billing'), findsNothing);
+    expect(find.textContaining('Billing is not in the phone app yet'), findsOneWidget);
+    // Not a page of Taskiem's: nothing to open.
+    await show('Evil', '//evil.test');
+    expect(find.text('Open Evil'), findsNothing);
+    expect(voicePageOf('path=https%3A%2F%2Fevil.test'), isNull);
+    expect(voicePageOf('path=%2Fpayroll&name=Payroll'), (path: '/payroll', name: 'Payroll'));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
     q.dispose();
   });
 

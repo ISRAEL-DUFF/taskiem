@@ -56,7 +56,7 @@ import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
-import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, owingChanged;
+import 'owing.dart' show DebtPaidChatCard, DebtPaidData, DebtorsCardData, DebtorsChatCard, WhoOwesPage, owingChanged;
 import 'payments_page.dart' show SentPaymentsPage;
 import 'approval_card.dart' show ApprovalChatCard;
 import 'diary_fold.dart';
@@ -76,7 +76,11 @@ import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
 import 'saved_accounts.dart' show SavedAccountsPage;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
-import 'purchases_page.dart' show openPurchase;
+import 'price_lists_page.dart' show PriceListsPage;
+import 'purchases_page.dart' show SuppliersPage, openPurchase;
+import 'riders_page.dart' show RidersPage;
+import 'stock_page.dart' show StockPage;
+import 'table_tool.dart' show TablesPage;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
 import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
@@ -93,6 +97,7 @@ import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
 import '../school/students_page.dart' show StudentsPage;
+import '../voice/voice_settings.dart' show VoiceSettingsPage;
 
 /// TaskiemChat.tsx EVERY_MS: what is newer, every 5 seconds (20 with the
 /// stream connected).
@@ -2158,6 +2163,18 @@ Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? 
   '/payments' => SentPaymentsPage(auth: auth, backLabel: backLabel),
   '/pages' => PagesPage(auth: auth, backLabel: backLabel),
   '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
+  '/tasks' => TasksPage(auth: auth, backLabel: backLabel),
+  '/staff' => StaffPage(auth: auth),
+  '/tables' => TablesPage(auth: auth),
+  '/money/owed' => WhoOwesPage(auth: auth),
+  '/storefront/stock' => StockPage(auth: auth, backLabel: backLabel),
+  '/storefront/suppliers' => SuppliersPage(auth: auth),
+  '/storefront/price-lists' => PriceListsPage(auth: auth),
+  '/storefront/orders' => StorefrontOrdersPage(auth: auth),
+  '/storefront/bookings' => BookingsPage(auth: auth),
+  '/storefront/riders' => RidersPage(auth: auth),
+  '/storefront/deliveries' => DeliveriesPage(auth: auth),
+  '/settings/voice' => VoiceSettingsPage(auth: auth),
   // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
   _ => payrollPageOf(auth, path, backLabel: backLabel, live: live),
 };

@@ -12897,6 +12897,401 @@
       "text": "Wane lissafin {name} kake so ka biya?",
       "reviewed": false,
       "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
+    },
+    "wa.office.and_more": {
+      "text": "da ƙarin {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the first few names of a longer list"
+    },
+    "wa.office.can": {
+      "text": "Ga abubuwa biyar da za ka iya faɗa a {org}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading five example sentences the person can say; the examples follow, in English"
+    },
+    "wa.office.done_none": {
+      "text": "Ba ka da buɗaɗɗen aiki kamar “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone said a task is done, but none of their open tasks is like it"
+    },
+    "wa.office.done_which": {
+      "text": "Wane aiki aka gama?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several open tasks fit what was said to be done; the choices follow"
+    },
+    "wa.office.end_ask": {
+      "text": "A dakatar da {name}? Ba zai sake aiki ba sai ka sake wallafa shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_denied": {
+      "text": "Ba za ka iya dakatar da ayyukan atomatik a {org} ba. Tambayi wanda yake wallafa su.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to stop an automation"
+    },
+    "wa.office.end_in_app": {
+      "text": "Ana kula da {name} a Git, don haka ka dakatar da shi a cikin manhajar.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation kept in Git cannot be stopped from the chat; a link follows"
+    },
+    "wa.office.end_none": {
+      "text": "Babu aikin atomatik mai suna {name} da ke aiki a nan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop an automation, and none by that name is running"
+    },
+    "wa.office.end_two": {
+      "text": "Ayyukan atomatik biyu suna da suna {name}. Dakatar da wanda kake nufi a wannan shafi:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two automations have the one name; a link to them follows"
+    },
+    "wa.office.end_which": {
+      "text": "Wane aikin atomatik zan dakatar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.end_yes": {
+      "text": "Dakatar",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: stop the automation"
+    },
+    "wa.office.ended": {
+      "text": "An dakatar da {name}. Sake wallafa shi idan kana so ya dawo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation was stopped"
+    },
+    "wa.office.handover": {
+      "text": "Ana miƙa aikin zaman ne a shafinsa, inda ake ƙirga kuɗi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asked to hand over their shift; the page opens from here"
+    },
+    "wa.office.handover_to": {
+      "text": "Don miƙa wa {name}, buɗe shafin ka ƙirga kuɗin. Sannan ka zaɓe su a can.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, with the person who takes over named"
+    },
+    "wa.office.how_invite": {
+      "text": "Don gayyatar wani, faɗa ko rubuta “add Kemi as cashier” tare da lambar wayarsa. Za ka iya yi a shafin Staff ma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how to bring in staff. The quoted sentence is typed or said in English"
+    },
+    "wa.office.in_an_hour": {
+      "text": "Nan da awa ɗaya",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded one hour from now"
+    },
+    "wa.office.this_evening": {
+      "text": "Yau da yamma",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded this evening"
+    },
+    "wa.office.tomorrow_morning": {
+      "text": "Gobe da safe",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded tomorrow morning"
+    },
+    "wa.office.invite_phone": {
+      "text": "Menene lambar wayar {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no phone number said"
+    },
+    "wa.office.invite_role": {
+      "text": "Me {name} zai yi a nan?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no role said; the choices follow"
+    },
+    "wa.office.link_who": {
+      "text": "Wa za a yi wa hanyar biyan {amount}? Tana zuwa da lissafi da sunansa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
+    },
+    "wa.office.list_new": {
+      "text": "Sabon jeri: {list}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: make a new list of that name"
+    },
+    "wa.office.list_none": {
+      "text": "Ba ka da jeri mai suna {list}. Ina zan ƙara {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add to a list that is not here; the lists there are follow"
+    },
+    "wa.office.list_which": {
+      "text": "Wane jeri zan ƙara {name} a ciki?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add, when two or more lists fit the name said; the choices follow"
+    },
+    "wa.office.message_ask": {
+      "text": "A aika wa {name} wannan? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a customer"
+    },
+    "wa.office.message_denied": {
+      "text": "Ba za ka iya aika wa abokan cinikin {org} saƙo ba. Tambayi mai shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to message a customer"
+    },
+    "wa.office.message_left": {
+      "text": "Ba a aika ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was not sent, as asked"
+    },
+    "wa.office.message_long": {
+      "text": "Saƙon ya yi tsayi da yawa. Don Allah ka gajarta shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer is too long"
+    },
+    "wa.office.message_nobody": {
+      "text": "Ban sami hira da abokin ciniki {name} ba. Wa za a aika wa “{text}”? Zan iya rubuta wa waɗanda suka taɓa aiko maka saƙo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer no conversation is found with"
+    },
+    "wa.office.message_not": {
+      "text": "Ba a aika wa {name} ba. {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer did not go; {reason} is a sentence"
+    },
+    "wa.office.message_sent": {
+      "text": "An aika wa {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was sent"
+    },
+    "wa.office.message_which": {
+      "text": "Wa zai karɓi “{text}”?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer whose name fits two or more; the choices follow"
+    },
+    "wa.office.minutes": {
+      "text": "Kana da mintuna {left} na murya da suka rage a wannan wata. Ka yi amfani da {used} cikin {limit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes of the business this month"
+    },
+    "wa.office.minutes_day": {
+      "text": "Yau har yanzu za ka iya yin magana na mintuna {left}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes the person has left today"
+    },
+    "wa.office.minutes_free": {
+      "text": "Ka yi amfani da mintuna {used} na murya a wannan wata. Babu iyaka na wata.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes used, where the plan has no monthly limit"
+    },
+    "wa.office.never": {
+      "text": "Ba a yin wannan da murya, don kare ka. Za ka iya yi a shafin {page}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something never done by voice, such as changing a bank account; {page} is a page's name"
+    },
+    "wa.office.no_account": {
+      "text": "Ba a adana lambar asusunka ba. Don adanawa, faɗa “save my account number” da lambar da sunan banki.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for one's own account number, and none is saved"
+    },
+    "wa.office.on_team": {
+      "text": "{name} yana cikin ƙungiyarka tuni. Ana canza abin da zai iya yi a shafin Staff.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to add someone who already works here"
+    },
+    "wa.office.page": {
+      "text": "Ga {page}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by name; a link or a button to it follows"
+    },
+    "wa.office.page_denied": {
+      "text": "Ba za ka iya buɗe {page} a {org} ba. Tambayi mai shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by someone who may not open it"
+    },
+    "wa.office.paid_none": {
+      "text": "Babu biyan da aka yi {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No payments were made; {when} is this week, today and so on"
+    },
+    "wa.office.paid_out": {
+      "text": "Ka biya {amount} {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was paid out; {when} is this week, today and so on; the people follow"
+    },
+    "wa.office.paid_waiting": {
+      "text": "Ana kan aikawa ko ana jira: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payments not finished yet"
+    },
+    "wa.office.payees": {
+      "text": "Asusun da aka adana: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the accounts saved to pay"
+    },
+    "wa.office.payees_none": {
+      "text": "Ba a adana asusun banki da za a biya ba tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who one has saved to pay, and no account is saved"
+    },
+    "wa.office.payroll_empty": {
+      "text": "Babu kowa a jerin albashi tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nobody is on payroll yet"
+    },
+    "wa.office.payroll_off": {
+      "text": "Ba a haɗa Payroll a nan ba tukuna. Fara haɗa Payrolla a shafin Payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something of payroll was asked, and payroll is not connected"
+    },
+    "wa.office.payroll_off_who": {
+      "text": "Ba a haɗa Payroll a nan ba tukuna, don haka ba a canza komai na {name} ba. Fara haɗa Payrolla a shafin Payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it was about one person"
+    },
+    "wa.office.payroll_team": {
+      "text": "A jerin albashi: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the names of those on payroll"
+    },
+    "wa.office.phone_of": {
+      "text": "Lambar wayar {name} ita ce {phone}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The phone number of a customer who has written to the business"
+    },
+    "wa.office.refund_which": {
+      "text": "Ana mayar da kuɗi ne a kan odar da aka biya. Wace odar {name} ce ta {amount}? Faɗi lambarta.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A refund to a customer with no order found to put it on"
+    },
+    "wa.office.refund_whole": {
+      "text": "Ba zan iya mayar wa {name} {amount} kaɗai ba. Ana mayar da kuɗin odar gaba ɗaya: {order}. A mayar da duka?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A part refund was asked, and only a whole order can be refunded here"
+    },
+    "wa.office.refund_yes": {
+      "text": "Mayar da duka",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: refund the whole order"
+    },
+    "wa.office.remind_ask": {
+      "text": "In tunatar da kai {line}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_left": {
+      "text": "Ba a saita tunatarwa ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was not set, as asked"
+    },
+    "wa.office.remind_past": {
+      "text": "Lokacin ya wuce. Yaushe zan tunatar da kai: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for a time already gone; {what} is what it is about"
+    },
+    "wa.office.remind_set": {
+      "text": "Zan tunatar da kai {line}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_what": {
+      "text": "Me zan tunatar da kai?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with nothing said of what it is for"
+    },
+    "wa.office.remind_when": {
+      "text": "Yaushe zan tunatar da kai: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with no time said; {what} is what it is about"
+    },
+    "wa.office.run_none": {
+      "text": "Babu aikin atomatik mai suna {name} a nan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to run an automation, and none by that name is here"
+    },
+    "wa.office.run_which": {
+      "text": "Wane aikin atomatik zan gudanar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.save_name": {
+      "text": "Da wane suna zan adana wannan: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to save, with no name said for it"
+    },
+    "wa.office.saved_none": {
+      "text": "Ba ni da {what} a adane.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for something not in Saved; {what} is such as Bisi's address"
+    },
+    "wa.office.saved_which": {
+      "text": "Wane {what} kake nufi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several saved things fit what was asked; the choices follow"
+    },
+    "wa.office.share_none": {
+      "text": "Ba ni da {what} a adane, don haka ba a aika wa {to} komai ba. Fara adana shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to share something not in Saved"
+    },
+    "wa.office.sign_in": {
+      "text": "Ba a shiga da murya, don kare ka. Buɗe Taskiem a kwamfutarka ka shiga a can. Hakanan za ka iya rubuta mini “sign in” a WhatsApp don samun hanya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to sign in on a computer. The quoted word is typed in English"
+    },
+    "wa.office.stop_none": {
+      "text": "Ba ka da tunatarwa kamar “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop a reminder one does not have"
+    },
+    "wa.office.stop_which": {
+      "text": "Wace tunatarwa zan dakatar?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several reminders fit what was said; the choices follow"
+    },
+    "wa.office.stopped": {
+      "text": "Ba zan ƙara tunatar da kai ba: {what}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was stopped"
+    },
+    "wa.office.task_nobody": {
+      "text": "Babu mai suna {name} a ƙungiyarka. Wa zai yi wannan: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone not on the team; the choices follow"
+    },
+    "wa.office.task_which": {
+      "text": "Wane {name} zai yi wannan: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for a name two or more on the team have; the choices follow"
+    },
+    "wa.office.message_all": {
+      "text": "Ba zan iya rubuta wa duk abokan cinikinka a lokaci ɗaya ba. Faɗi suna ɗaya, zan rubuta masa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
+    },
+    "wa.office.no_human": {
+      "text": "Ba zan iya haɗa ka da mutum daga nan ba. Faɗa mini abin da kake bukata, ko ka ce “what can you do?” don ganin misalai.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
+    },
+    "wa.office.task_alone": {
+      "text": "Babu mai suna {name} a ƙungiyarka tukuna, don haka ba zan iya ba da wannan aikin ba: {what}. Fara gayyatarsa: ka ce “add {name} as cashier” tare da lambar wayarsa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone, when nobody else is on the team yet; {what} is the task. The quoted words are said in English"
+    },
+    "wa.office.switch": {
+      "text": "Kana aiki a {org}. Kasuwancinka:\n{list}\nDon yin aiki a wani, taɓa {org} a saman manhajar ka zaɓa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business; it is changed in the app. {list} is the person's businesses"
+    },
+    "wa.office.one_business": {
+      "text": "Kana aiki a {org}. Shi kaɗai ne kasuwancinka a nan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business, by someone with only this one"
+    },
+    "wa.office.remind_monthly": {
+      "text": "Zan iya tunatar da kai sau ɗaya, kowace rana ko kowane mako, ba kowane wata ba tukuna. Wace rana zan tunatar da kai: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for every month or year; {what} is what it is about"
+    },
+    "wa.office.save_what": {
+      "text": "Menene {what} na {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to keep for someone, not said yet; {what} is such as phone number"
+    },
+    "wa.office.list_see": {
+      "text": "{list} yana cikin jerinka. Buɗe jerinka don ganinsa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
     }
   }
 }

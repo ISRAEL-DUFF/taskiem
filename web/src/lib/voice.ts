@@ -78,7 +78,8 @@ export interface VoiceAnswer {
     | "school_student"
     | "school_payments"
     | "school_results"
-    | "delivery";
+    | "delivery"
+    | "page";
   /** What the page opens on (V4, §29): "class=<id>", "id=<student>",
    * "tab=to_check", "class=<id>&term=<id>". */
   see_query?: string;
@@ -177,6 +178,11 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): st
       const ref = q.get("ref");
       return ref ? `/trade-orders?ref=${encodeURIComponent(ref)}` : "/trade-orders";
     }
+    case "page": {
+      // A page asked for by name (VT7): one of this app's, nowhere else.
+      const path = q.get("path") ?? "";
+      return /^\/(?![/\\])/.test(path) ? path : "/home";
+    }
     case "money":
       return "/money";
     case "invoices":
@@ -209,6 +215,10 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
       return new URLSearchParams(query).get("class") ? "Check the class" : "Check the results";
     case "delivery":
       return new URLSearchParams(query).get("ref") ? "See the delivery" : "See your deliveries";
+    case "page": {
+      const name = new URLSearchParams(query).get("name");
+      return name ? `Open ${name}` : "Open it";
+    }
     case "money":
       return "See your money";
     case "invoices":
@@ -670,10 +680,11 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
       text: several
         ? `From one voice note, ${voicePartWords(c) || `${c.part ?? 1} of ${cs.length}`}: ${n.text}`
         : n.text,
-      link: c.answer?.see?.startsWith("school_")
+      link:
+        c.answer?.see?.startsWith("school_") || c.answer?.see === "page"
         ? {
             to: voiceSeePath(c.answer.see, c.answer.see_query, c.words),
-            text: c.answer.see === "school_results" ? "Check" : "See",
+            text: c.answer.see === "school_results" ? "Check" : c.answer.see === "page" ? "Open" : "See",
           }
         : { to: `/voice/${c.id}`, text: n.linkText },
       undo:

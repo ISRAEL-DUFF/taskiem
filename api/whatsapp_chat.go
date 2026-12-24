@@ -368,6 +368,8 @@ type chatData struct {
 	// Task is a task said in chat, waiting for the giver's yes
 	// (staff_tasks.go).
 	Task *chatTask `json:"task,omitempty"`
+	// Message is words to a customer, waiting for Send (chat_office_do.go).
+	Message *chatMessage `json:"message,omitempty"`
 	// Link is a link to another business being asked for (chat_links.go).
 	Link *chatLink `json:"link,omitempty"`
 	// TableMake is a data table being made, or a column added
@@ -1338,6 +1340,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if c.data.Share != nil {
 			return s.waShareReply(ctx, c, cmd)
 		}
+		if c.data.Message != nil {
+			return s.waMessageReply(ctx, c, cmd)
+		}
 		if c.data.Booking != nil {
 			switch cmd {
 			case "yes", "y", "confirm":
@@ -1444,6 +1449,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 		// "my prices", "what do i owe Dangote" (chat_shop_find.go).
 		if done, err := s.waShopSaidCommand(ctx, c, text, cmd); done || err != nil {
+			return err
+		}
+		// "payroll team", "voice minutes", "stop automation …"
+		// (chat_office_do.go).
+		if done, err := s.waOfficeSaidCommand(ctx, c, text, cmd); done || err != nil {
 			return err
 		}
 		// A message to a linked business (link_chat.go): "ask Dangote …",

@@ -105,15 +105,21 @@ func (l voiceLast) told() string {
 	t := strings.TrimRight(voiceLineLead.ReplaceAllString(voiceFirstLine(l.line), ""), ".")
 	if t == "" || l.pending() || l.kind == "stock" || strings.HasPrefix(l.action, "stock.") {
 		t = voicePretty(l.as)
+		if m := officeRemindCmd.FindStringSubmatch(l.as); m != nil {
+			t = "remind me: " + m[2]
+		}
 	}
 	return voiceClip(strings.TrimSpace(t), 90)
 }
+
+// voiceDateGoesOn is after a year that is a date's: "2026" of 2026-12-25.
+var voiceDateGoesOn = regexp.MustCompile(`^-\d{2}-\d{2}`)
 
 // voicePretty writes the sums in a record's words as naira.
 func voicePretty(as string) string {
 	counts, sums, part := voiceNums(as, 0)
 	for _, c := range counts {
-		if c.unit == "" && c.n >= 1000 {
+		if c.unit == "" && c.n >= 1000 && !voiceDateGoesOn.MatchString(as[c.to:]) {
 			c.kobo = c.n * 100
 			sums = append(sums, c)
 		}

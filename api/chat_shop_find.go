@@ -28,14 +28,18 @@ import (
 )
 
 // ownWords reads a sentence in people's own words: of an order, a rider or
-// a booking first, then of the shop and who it buys from; false when it is
-// neither, and is read as before.
+// a booking first, then of the shop and who it buys from, then of the staff,
+// the payroll, what is kept, the account or a page; false when it is none,
+// and is read as before.
 func (s *Server) ownWords(ctx context.Context, c *chat, text string, said bool) (namedOut, bool, error) {
 	n, ok, err := s.named(ctx, c, text, said)
 	if ok || err != nil {
 		return n, ok, err
 	}
-	return s.shopWords(ctx, c, text, said)
+	if n, ok, err = s.shopWords(ctx, c, text, said); ok || err != nil {
+		return n, ok, err
+	}
+	return s.officeWords(ctx, c, text, said)
 }
 
 // shopKept are typed commands that do as they always did: "ask Dangote …"

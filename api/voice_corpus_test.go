@@ -188,6 +188,19 @@ func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, 
 		out := g.owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Salary reminders", "definition": json.RawMessage(salaryRemindersFlow)})
 		g.owner.must(200, "POST", "/v1/workflows/"+out["id"].(string)+"/versions/1/publish", nil)
 		return rig(g), none
+	case "office", "staff":
+		g := saidShop(t, email)
+		tunde := g.staffNamed(t, "tunde", "Tunde Bello", "cashier")
+		g.staffNamed(t, "kemi", "Kemi Ojo", "cashier")
+		out := g.owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Salary reminders", "definition": json.RawMessage(salaryRemindersFlow)})
+		g.owner.must(200, "POST", "/v1/workflows/"+out["id"].(string)+"/versions/1/publish", nil)
+		g.owner.must(201, "POST", "/v1/tables", map[string]any{"name": "wholesale_customers", "columns": []map[string]any{{"name": "name", "type": "text", "required": true}, {"name": "phone", "type": "text"}}})
+		if world == "office" {
+			return rig(g), none
+		}
+		// Tunde's own words, with one task given.
+		g.answer(t, g.say(t, g.owner, "tell Tunde to sweep the shop"), "yes")
+		return func(s string) map[string]any { return g.say(t, tunde, s) }, none
 	case "bookings":
 		g := saidRig(t, email)
 		o := g.owner
@@ -285,6 +298,11 @@ func TestVoiceSaidCorpus(t *testing.T) { saidCorpus(t, "../evals/voice/said.json
 // What owners say in their own way (evals/voice/everyday.jsonl, VT3): no
 // two said alike, a third of them in Pidgin.
 func TestVoiceSaidEveryday(t *testing.T) { saidCorpus(t, "../evals/voice/everyday.jsonl") }
+
+// What is said to the office (evals/voice/office.jsonl, VT7): staff,
+// payroll, lists, saved things, the account and automations, a quarter of
+// it in Pidgin, and shop talk that sounds like it.
+func TestVoiceSaidOffice(t *testing.T) { saidCorpus(t, "../evals/voice/office.jsonl") }
 
 func saidCorpus(t *testing.T, path string) {
 	t.Helper()

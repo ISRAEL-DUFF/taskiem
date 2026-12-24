@@ -77,6 +77,11 @@ describe("voice words", () => {
     expect(voiceSeePath("bills")).toBe("/bills");
     expect(voiceSeeWords("owing")).toBe("See who owes you");
     expect(voiceSeeWords(undefined)).toBe("See it");
+    // A page asked for by name (VT7), and only one of this app's.
+    expect(voiceSeePath("page", "name=Payroll&path=%2Fpayroll")).toBe("/payroll");
+    expect(voiceSeePath("page", "name=Hand+over&path=%2Fchat%3Ftool%3Dhandover%26with%3Dtaskiem")).toBe("/chat?tool=handover&with=taskiem");
+    expect(voiceSeeWords("page", "name=Hand+over&path=%2Fchat")).toBe("Open Hand over");
+    for (const bad of ["", "path=https%3A%2F%2Fevil.test", "path=%2F%2Fevil.test", "path=%2F%5Cevil.test", "path=javascript%3Aalert(1)"]) expect(voiceSeePath("page", bad)).toBe("/home");
   });
 });
 

@@ -75,6 +75,10 @@ var chatActsNow = []chatActNow{
 	actNow(regexp.MustCompile(`(?i)^\s*(?:sign out everywhere|log out everywhere|sign out all|sign out of the web)[\s.!]*$`), "Sign out everywhere?"),
 	actNow(regexp.MustCompile(`(?i)^\s*(?:done|it'?s done|it is done|finished|task done)(?:\s+\d{1,2})?[\s.!]*$`), "Mark your task done?"),
 	actNow(taskCantRe, "Send your task back as not done?"),
+	actNow(taskDoneCmd, "Mark this task done: $1?"),
+	actNow(stopRemindCmd, "Stop reminding you: $1?"),
+	actNow(stopAutoCmd, "Stop $1? It will not run again until you publish it again."),
+	actNow(changeLangCmd, "Change the language of your chat with me to $1?"),
 }
 
 // saidWaits reports whether a command said, not yet tapped, acts with no

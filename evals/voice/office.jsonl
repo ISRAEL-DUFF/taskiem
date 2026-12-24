@@ -1,0 +1,255 @@
+{"id": "office-1-task-1", "area": "office-task", "world": "office", "say": "Abeg tell Tunde make e arrange the garri bags before we close", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "garri bags"]}}
+{"id": "office-1-task-2", "area": "office-task", "world": "office", "say": "I want Kemi to count all the Indomie cartons tomorrow morning", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "count all"]}}
+{"id": "office-1-task-3", "area": "office-task", "world": "office", "say": "Every Monday by eight, Tunde should sweep the front of the shop", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "every mon at 08:00"]}}
+{"id": "office-1-task-4", "area": "office-task", "world": "office", "say": "Um, give Kemi the job of calling Bisi about her balance", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "Bisi"]}}
+{"id": "office-1-task-5", "area": "office-task", "world": "office", "say": "Tunde, delivery to Musa, Friday, two o'clock. Put am for him", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "Musa"]}, "open": "VT9"}
+{"id": "office-1-task-6", "area": "office-task", "world": "office", "say": "Make Kemi dey balance the cash book every evening, no skip", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "every day at 18:00"]}}
+{"id": "office-1-task-7", "area": "office-task", "world": "office", "say": "There's rice coming this afternoon, let Tunde be the one to receive it", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "receive it", "rice"]}}
+{"id": "office-2-task-1", "area": "office-task", "world": "office", "say": "Tunde needs to offload those rice bags tomorrow by eight, put am for him.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "offload those rice bags, by"]}}
+{"id": "office-2-task-2", "area": "office-task", "world": "office", "say": "Kemi go dey arrange Indomie cartons every Monday morning, give am that work.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "every mon at 08:00"]}}
+{"id": "office-2-task-3", "area": "office-task", "world": "office", "say": "Abeg make Tunde carry Bisi garri go her house this evening.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "Bisi garri"]}}
+{"id": "office-2-task-4", "area": "office-task", "world": "office", "say": "Kemi, count stock, Friday, five o'clock. Her job.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "count stock"]}}
+{"id": "office-2-task-5", "area": "office-task", "world": "office", "say": "You know how the floor be after market day, let Tunde sweep the whole store every Saturday before we open.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "sweep the whole store"]}}
+{"id": "office-2-task-6", "area": "office-task", "world": "office", "say": "I want Kemi to call Musa about his order.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "call Musa"]}}
+{"id": "office-2-task-7", "area": "office-task", "world": "office", "say": "Um, give Tunde the job of locking up the back door nightly.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "back door"]}}
+{"id": "office-3-task-1", "area": "office-task", "world": "office", "say": "Abeg make Tunde arrange those garri bags before noon today.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "garri bags"]}}
+{"id": "office-3-task-2", "area": "office-task", "world": "office", "say": "I want Kemi to count the Indomie cartons every Monday morning.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "every mon at 08:00"]}}
+{"id": "office-3-task-3", "area": "office-task", "world": "office", "say": "Tunde, delivery to Madam Bisi, put am for him list for tomorrow.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "delivery to Madam Bisi"]}, "open": "VT9"}
+{"id": "office-3-task-4", "area": "office-task", "world": "office", "say": "So, um, Kemi should call our rice supplier by Friday, make sure.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "rice supplier, by"]}}
+{"id": "office-3-task-5", "area": "office-task", "world": "office", "say": "Give Tunde work: sweep front, every day, seven o'clock.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "every day at 07:00"]}}
+{"id": "office-3-task-6", "area": "office-task", "world": "office", "say": "You know that shelf wey dey lean? Let Kemi fix am Saturday.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Kemi", "shelf"]}}
+{"id": "office-3-task-7", "area": "office-task", "world": "office", "say": "Since I'm travelling and nobody else will remember, Tunde needs to lock the back store each evening.", "want": {"state": ["waiting"], "action": ["staff.give"], "has": ["Tunde", "back store, every day"]}}
+{"id": "office-1-mytasks-1", "area": "office-mytasks", "world": "staff", "say": "So what am I supposed to do today?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-1-mytasks-2", "area": "office-mytasks", "world": "staff", "say": "Oga, I don finish the garri arrangement wey you give me", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-1-mytasks-3", "area": "office-mytasks", "world": "staff", "say": "Any work for me this afternoon or I'm free?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-1-mytasks-4", "area": "office-mytasks", "world": "staff", "say": "I've delivered Musa's rice, you can tick it off", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-1-mytasks-5", "area": "office-mytasks", "world": "staff", "say": "Wetin remain for my side before I go house?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-1-mytasks-6", "area": "office-mytasks", "world": "staff", "say": "Kemi here, the stock counting is done, all forty-two cartons", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-1-mytasks-7", "area": "office-mytasks", "world": "staff", "say": "Show me my own jobs for this week", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-2-mytasks-1", "area": "office-mytasks", "world": "staff", "say": "Wetin I suppose do today?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-2-mytasks-2", "area": "office-mytasks", "world": "staff", "say": "I have finished packing Ngozi's rice, you can tick it off.", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-2-mytasks-3", "area": "office-mytasks", "world": "staff", "say": "Is there anything Oga left for me this morning?", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-2-mytasks-4", "area": "office-mytasks", "world": "staff", "say": "I don sweep the store finish.", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-2-mytasks-5", "area": "office-mytasks", "world": "staff", "say": "My jobs for this week, what are they?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-2-mytasks-6", "area": "office-mytasks", "world": "staff", "say": "Okay so that delivery to Musa is done, he collected everything and even signed.", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-2-mytasks-7", "area": "office-mytasks", "world": "staff", "say": "Anything still pending on my side before I go?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-3-mytasks-1", "area": "office-mytasks", "world": "staff", "say": "Wetin I suppose do this afternoon sef?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-3-mytasks-2", "area": "office-mytasks", "world": "staff", "say": "Anything waiting for me before I close?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-3-mytasks-3", "area": "office-mytasks", "world": "staff", "say": "That rice offloading, I don do am finish.", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-3-mytasks-4", "area": "office-mytasks", "world": "staff", "say": "Okay so the fridge has been cleaned, you can tick it.", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-3-mytasks-5", "area": "office-mytasks", "world": "staff", "say": "My jobs for tomorrow, what are they looking like?", "want": {"state": ["answered"], "action": ["staff.mine"]}}
+{"id": "office-3-mytasks-6", "area": "office-mytasks", "world": "staff", "say": "Delivered to Ngozi already. Mark it.", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-3-mytasks-7", "area": "office-mytasks", "world": "staff", "say": "Did madam drop any assignment for me while I was out?", "want": {"state": ["answered"], "action": ["staff.mine"]}, "open": "VT9"}
+{"id": "office-1-remind-1", "area": "office-remind", "world": "office", "say": "Remind me to buy diesel for the generator by four", "want": {"state": ["unsorted", "waiting"], "has": ["diesel for the generator?"]}}
+{"id": "office-1-remind-2", "area": "office-remind", "world": "office", "say": "Abeg no let me forget say I need call Ngozi", "want": {"state": ["unsorted", "waiting"], "has": ["call Ngozi"]}}
+{"id": "office-1-remind-3", "area": "office-remind", "world": "office", "say": "Every last Friday of the month, remind me about the shop rent", "want": {"state": ["unsorted"], "has": ["shop rent", "every month"]}}
+{"id": "office-1-remind-4", "area": "office-remind", "world": "office", "say": "What and what did I ask you to remind me about?", "want": {"state": ["answered"], "action": ["saved.reminders"]}}
+{"id": "office-1-remind-5", "area": "office-remind", "world": "office", "say": "That daily reminder for the padlock, you can stop it now", "want": {"state": ["answered"], "has": ["no reminder"]}}
+{"id": "office-1-remind-6", "area": "office-remind", "world": "office", "say": "Tomorrow morning, make you remind me make I go bank", "want": {"state": ["waiting"], "has": ["08:00: go bank"]}}
+{"id": "office-1-remind-7", "area": "office-remind", "world": "office", "say": "I need a nudge every evening to switch off the freezer", "want": {"state": ["waiting"], "has": ["every day at 18:00"]}}
+{"id": "office-2-remind-1", "area": "office-remind", "world": "office", "say": "Remind me to buy diesel tomorrow morning.", "want": {"state": ["waiting"], "has": ["08:00: buy diesel"]}}
+{"id": "office-2-remind-2", "area": "office-remind", "world": "office", "say": "Abeg no let me forget to call the rice supplier.", "want": {"state": ["unsorted", "waiting"], "has": ["call the rice supplier"]}}
+{"id": "office-2-remind-3", "area": "office-remind", "world": "office", "say": "Every month end, nudge me about the shop rent, this landlord no dey joke at all.", "want": {"state": ["unsorted"], "has": ["shop rent", "every month"]}}
+{"id": "office-2-remind-4", "area": "office-remind", "world": "office", "say": "What have I asked you to remind me about?", "want": {"state": ["answered"], "action": ["saved.reminders"]}}
+{"id": "office-2-remind-5", "area": "office-remind", "world": "office", "say": "That NEPA bill reminder, stop it, I don pay.", "want": {"state": ["answered"], "has": ["no reminder"]}}
+{"id": "office-2-remind-6", "area": "office-remind", "world": "office", "say": "Four o'clock, remind me, bank.", "want": {"state": ["unsorted", "waiting"], "has": ["bank"]}}
+{"id": "office-2-remind-7", "area": "office-remind", "world": "office", "say": "Each evening around seven I want to hear that I should cash up.", "want": {"state": ["waiting"], "has": ["every day at 19:00"]}, "open": "VT9"}
+{"id": "office-3-remind-1", "area": "office-remind", "world": "office", "say": "Nudge me around four to ring Musa about his balance.", "want": {"state": ["waiting"], "has": ["16:00: ring Musa"]}}
+{"id": "office-3-remind-2", "area": "office-remind", "world": "office", "say": "No let me forget say I need buy diesel.", "want": {"state": ["unsorted", "waiting"], "has": ["buy diesel"]}}
+{"id": "office-3-remind-3", "area": "office-remind", "world": "office", "say": "Every month ending, just poke my memory about shop rent.", "want": {"state": ["unsorted"], "has": ["shop rent", "every month"]}, "open": "VT9"}
+{"id": "office-3-remind-4", "area": "office-remind", "world": "office", "say": "What and what did I ask you to remind me?", "want": {"state": ["answered"], "action": ["saved.reminders"]}}
+{"id": "office-3-remind-5", "area": "office-remind", "world": "office", "say": "That one about the generator man, forget am, I don see him.", "want": {"state": ["answered"], "has": ["no reminder"]}, "open": "VT9"}
+{"id": "office-3-remind-6", "area": "office-remind", "world": "office", "say": "Tomorrow morning, eight thereabout, make you tell me to go bank.", "want": {"state": ["waiting"], "has": ["tomorrow at 08:00", "go bank"]}, "open": "VT9"}
+{"id": "office-3-remind-7", "area": "office-remind", "world": "office", "say": "Please stop disturbing me about the NEPA bill, it's been paid.", "want": {"state": ["answered"], "has": ["no reminder"]}}
+{"id": "office-1-clock-1", "area": "office-clock", "world": "office", "say": "Good morning, I just reach shop now", "want": {"state": ["waiting"], "has": ["Clock in"]}}
+{"id": "office-1-clock-2", "area": "office-clock", "world": "office", "say": "Okay I'm closing for the day, see you tomorrow", "want": {"state": ["waiting"], "has": ["Clock out"]}}
+{"id": "office-1-clock-3", "area": "office-clock", "world": "office", "say": "Who dey shop right now?", "want": {"state": ["answered"], "has": ["clocked in"]}}
+{"id": "office-1-clock-4", "area": "office-clock", "world": "office", "say": "I'm handing over to Kemi, my shift don end", "want": {"state": ["answered"], "action": ["sales.handover"], "has": ["Kemi"]}}
+{"id": "office-1-clock-5", "area": "office-clock", "world": "office", "say": "Has Tunde come in this morning at all?", "want": {"state": ["answered"], "has": ["clocked in"]}}
+{"id": "office-1-clock-6", "area": "office-clock", "world": "office", "say": "Sign me in, traffic for Ojota nearly finish me", "want": {"state": ["waiting"], "has": ["Clock in"]}}
+{"id": "office-1-clock-7", "area": "office-clock", "world": "office", "say": "I dey comot now, mark am say I don close", "want": {"state": ["waiting"], "has": ["Clock out"]}}
+{"id": "office-2-clock-1", "area": "office-clock", "world": "office", "say": "I don reach shop.", "want": {"state": ["waiting"], "has": ["Clock in"]}}
+{"id": "office-2-clock-2", "area": "office-clock", "world": "office", "say": "Okay I'm heading home now, see you people tomorrow.", "want": {"state": ["waiting"], "has": ["Clock out"]}}
+{"id": "office-2-clock-3", "area": "office-clock", "world": "office", "say": "Who dey work right now?", "want": {"state": ["answered"], "has": ["clocked in"]}}
+{"id": "office-2-clock-4", "area": "office-clock", "world": "office", "say": "I'm handing over to Kemi, my shift don end.", "want": {"state": ["answered"], "action": ["sales.handover"], "has": ["Kemi"]}}
+{"id": "office-2-clock-5", "area": "office-clock", "world": "office", "say": "Just got in, sorry, traffic for Ojota was mad.", "want": {"state": ["waiting"], "has": ["Clock in"]}}
+{"id": "office-2-clock-6", "area": "office-clock", "world": "office", "say": "Has Tunde come in this morning or not?", "want": {"state": ["answered"], "has": ["clocked in"]}}
+{"id": "office-2-clock-7", "area": "office-clock", "world": "office", "say": "Closing for the day. Sign me out.", "want": {"state": ["waiting"], "has": ["Clock out"]}}
+{"id": "office-3-clock-1", "area": "office-clock", "world": "office", "say": "I don land shop, mark me present.", "want": {"state": ["waiting"], "has": ["Clock in"]}}
+{"id": "office-3-clock-2", "area": "office-clock", "world": "office", "say": "Right, I'm heading home for the day, sign me out.", "want": {"state": ["waiting"], "has": ["Clock out"]}}
+{"id": "office-3-clock-3", "area": "office-clock", "world": "office", "say": "Who and who dey shop now now?", "want": {"state": ["answered"], "has": ["clocked in"]}}
+{"id": "office-3-clock-4", "area": "office-clock", "world": "office", "say": "Kemi dey take over from me, I don hand give am.", "want": {"state": ["answered"], "action": ["sales.handover"], "has": ["Kemi"]}}
+{"id": "office-3-clock-5", "area": "office-clock", "world": "office", "say": "Just got in, traffic for Ojota was terrible.", "want": {"state": ["waiting"], "has": ["Clock in"]}}
+{"id": "office-3-clock-6", "area": "office-clock", "world": "office", "say": "Has Tunde resumed this morning or not yet?", "want": {"state": ["answered"], "has": ["clocked in"]}}
+{"id": "office-3-clock-7", "area": "office-clock", "world": "office", "say": "Shift over. Passing everything to Tunde.", "want": {"state": ["answered"], "action": ["sales.handover"], "has": ["Tunde"]}, "open": "VT9"}
+{"id": "office-1-payroll-1", "area": "office-payroll", "world": "office", "say": "Who and who dey collect salary for this shop?", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-1-payroll-2", "area": "office-payroll", "world": "office", "say": "Put Kemi on the salary list, sixty thousand a month", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-1-payroll-3", "area": "office-payroll", "world": "office", "say": "Give Tunde five thousand extra this month, he tried well well", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-1-payroll-4", "area": "office-payroll", "world": "office", "say": "Remove two thousand from Kemi pay, she break one crate", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-1-payroll-5", "area": "office-payroll", "world": "office", "say": "Oya, it's month end, let's pay everybody their money", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-1-payroll-6", "area": "office-payroll", "world": "office", "say": "Who has collected their pay this week?", "want": {"state": ["answered"], "action": ["pay.list"]}}
+{"id": "office-1-payroll-7", "area": "office-payroll", "world": "office", "say": "Tunde don get him money this week abi e never?", "want": {"state": ["answered"], "action": ["pay.list"]}}
+{"id": "office-2-payroll-1", "area": "office-payroll", "world": "office", "say": "Who and who dey collect salary for this shop?", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-2-payroll-2", "area": "office-payroll", "world": "office", "say": "Put Kemi on the salary list, sixty thousand monthly.", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-2-payroll-3", "area": "office-payroll", "world": "office", "say": "Tunde try well well this December, add five thousand bonus for am.", "want": {"state": ["answered"], "action": ["pay.payroll"], "has": ["Tunde"]}}
+{"id": "office-2-payroll-4", "area": "office-payroll", "world": "office", "say": "Remove two thousand from Kemi pay, she broke one crate of eggs.", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-2-payroll-5", "area": "office-payroll", "world": "office", "say": "Oya pay everybody their salary.", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-2-payroll-6", "area": "office-payroll", "world": "office", "say": "Who have we paid this week?", "want": {"state": ["answered"], "action": ["pay.list"]}}
+{"id": "office-2-payroll-7", "area": "office-payroll", "world": "office", "say": "Tunde collected ten thousand advance last week, so comot am from his month end money.", "want": {"state": ["answered"], "action": ["pay.payroll"], "has": ["Tunde"]}}
+{"id": "office-3-payroll-1", "area": "office-payroll", "world": "office", "say": "Which people are we currently paying salary to?", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-3-payroll-2", "area": "office-payroll", "world": "office", "say": "Put the new girl, Kemi, inside the salary people.", "want": {"state": ["answered"], "action": ["pay.payroll"], "has": ["Kemi"]}, "open": "VT9"}
+{"id": "office-3-payroll-3", "area": "office-payroll", "world": "office", "say": "Tunde worked really hard this December, give am extra ten thousand.", "want": {"state": ["answered"], "action": ["pay.payroll"], "has": ["Tunde"]}}
+{"id": "office-3-payroll-4", "area": "office-payroll", "world": "office", "say": "Remove five thousand from Kemi money, she break the scale.", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-3-payroll-5", "area": "office-payroll", "world": "office", "say": "Month don end, oya pay everybody.", "want": {"state": ["answered"], "action": ["pay.payroll"]}}
+{"id": "office-3-payroll-6", "area": "office-payroll", "world": "office", "say": "Out of my staff, who has collected money this week?", "want": {"state": ["answered"], "action": ["pay.list"]}, "open": "VT9"}
+{"id": "office-3-payroll-7", "area": "office-payroll", "world": "office", "say": "Tunde took an advance of three thousand, subtract it from his salary.", "want": {"state": ["answered"], "action": ["pay.payroll"], "has": ["Tunde"]}}
+{"id": "office-1-invite-1", "area": "office-invite", "world": "office", "say": "I just employed one new girl, how I go take put am here?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-invite-2", "area": "office-invite", "world": "office", "say": "Add my nephew to the team so he can use the app", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-invite-3", "area": "office-invite", "world": "office", "say": "How do I bring a new salesboy on board?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-invite-4", "area": "office-invite", "world": "office", "say": "I want Kemi's replacement to have her own login, set it up", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-invite-5", "area": "office-invite", "world": "office", "say": "Send invite give the new driver, I get him number", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-invite-6", "area": "office-invite", "world": "office", "say": "We've got a new cashier starting Monday, she needs access", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-invite-7", "area": "office-invite", "world": "office", "say": "Can my wife join this thing and see the shop too?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-1", "area": "office-invite", "world": "office", "say": "I just employed one boy, how do I bring him inside this app?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-2", "area": "office-invite", "world": "office", "say": "Add my sister to the team, she'll be helping with sales.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-3", "area": "office-invite", "world": "office", "say": "New girl dey start Monday, make she join us for here.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-4", "area": "office-invite", "world": "office", "say": "Send an invite to my accountant so he can see things.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-5", "area": "office-invite", "world": "office", "say": "Invite new staff.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-6", "area": "office-invite", "world": "office", "say": "Please how person go take join my business on this thing?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-2-invite-7", "area": "office-invite", "world": "office", "say": "My nephew wants to work weekends here, can you sign him up as staff?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-1", "area": "office-invite", "world": "office", "say": "I just hired one boy, how he go enter this app?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-2", "area": "office-invite", "world": "office", "say": "Bring my sister onboard so she can help with the books.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-3", "area": "office-invite", "world": "office", "say": "Is there a way for my new cashier to get her own login?", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-4", "area": "office-invite", "world": "office", "say": "Add one person to my team, I go give you him number.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-5", "area": "office-invite", "world": "office", "say": "My nephew starts Monday, set him up as staff here.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-6", "area": "office-invite", "world": "office", "say": "Send invitation to the new driver make e join us.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-3-invite-7", "area": "office-invite", "world": "office", "say": "Manager. New one. Needs access.", "want": {"state": ["answered"], "has": ["Staff page"]}}
+{"id": "office-1-saved-1", "area": "office-saved", "world": "office", "say": "What's that account number for our rice supplier again?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["rice supplier"]}}
+{"id": "office-1-saved-2", "area": "office-saved", "world": "office", "say": "Save this one, Musa dey stay number twelve Allen Avenue", "want": {"state": ["waiting"], "action": ["saved.add"]}}
+{"id": "office-1-saved-3", "area": "office-saved", "world": "office", "say": "Send Bisi our shop account number make she transfer", "want": {"state": ["answered"], "action": ["saved.share"]}}
+{"id": "office-1-saved-4", "area": "office-saved", "world": "office", "say": "Please keep Ngozi's new phone line, I'll read it out", "want": {"state": ["unsorted", "waiting"], "action": ["saved.add"], "has": ["Ngozi"]}}
+{"id": "office-1-saved-5", "area": "office-saved", "world": "office", "say": "When is our food permit going to expire?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["food permit saved"]}}
+{"id": "office-1-saved-6", "area": "office-saved", "world": "office", "say": "Abeg give me Tunde number, my phone don off", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["Tunde"]}}
+{"id": "office-1-saved-7", "area": "office-saved", "world": "office", "say": "The shop licence runs out in March, note that down somewhere", "want": {"state": ["unsorted", "waiting"], "action": ["saved.add"]}, "open": "VT9"}
+{"id": "office-2-saved-1", "area": "office-saved", "world": "office", "say": "What is that our rice supplier account number again?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["rice supplier"]}}
+{"id": "office-2-saved-2", "area": "office-saved", "world": "office", "say": "Keep this for me, Musa lives at twelve Adeniyi Street, behind the filling station.", "want": {"state": ["waiting"], "action": ["saved.add"]}, "open": "VT9"}
+{"id": "office-2-saved-3", "area": "office-saved", "world": "office", "say": "Send Ngozi our shop account details make she transfer.", "want": {"state": ["answered"], "action": ["saved.share"]}}
+{"id": "office-2-saved-4", "area": "office-saved", "world": "office", "say": "Bisi phone number, abeg.", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["Bisi"]}}
+{"id": "office-2-saved-5", "area": "office-saved", "world": "office", "say": "When my NAFDAC paper go expire sef?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["NAFDAC"]}}
+{"id": "office-2-saved-6", "area": "office-saved", "world": "office", "say": "Save the generator man number, zero eight zero three, five five two, one nine four seven.", "want": {"state": ["waiting"], "action": ["saved.add"]}}
+{"id": "office-2-saved-7", "area": "office-saved", "world": "office", "say": "A customer is asking where we are, share the shop address with her.", "want": {"state": ["answered", "unsorted"], "action": ["saved.share"]}, "open": "VT9"}
+{"id": "office-3-saved-1", "area": "office-saved", "world": "office", "say": "What's the account number we tell customers to transfer into?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["account number"]}, "open": "VT9"}
+{"id": "office-3-saved-2", "area": "office-saved", "world": "office", "say": "Keep this for me: the rice dealer dey for Mile 12, shop twenty.", "want": {"state": ["unsorted", "waiting"], "action": ["saved.add"]}, "open": "VT9"}
+{"id": "office-3-saved-3", "area": "office-saved", "world": "office", "say": "Forward our shop address to Ngozi, she's lost again.", "want": {"state": ["answered"], "action": ["saved.share"], "has": ["to Ngozi."]}}
+{"id": "office-3-saved-4", "area": "office-saved", "world": "office", "say": "When is our NAFDAC paper going to run out?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["NAFDAC"]}}
+{"id": "office-3-saved-5", "area": "office-saved", "world": "office", "say": "Abeg bring Musa phone number, I wan call am.", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["no Musa"]}}
+{"id": "office-3-saved-6", "area": "office-saved", "world": "office", "say": "Hold on to this number for the generator repairer, zero eight zero three.", "want": {"state": ["unsorted", "waiting"], "action": ["saved.add"]}, "open": "VT9"}
+{"id": "office-3-saved-7", "area": "office-saved", "world": "office", "say": "The fire certificate, e don expire abi e still dey?", "want": {"state": ["answered"], "action": ["saved.ask"], "has": ["fire certificate"]}, "open": "VT9"}
+{"id": "office-1-lists-1", "area": "office-lists", "world": "office", "say": "Let me see the wholesale customers", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-1-lists-2", "area": "office-lists", "world": "office", "say": "Add Musa to wholesale, he's buying in bags now", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}}
+{"id": "office-1-lists-3", "area": "office-lists", "world": "office", "say": "I want a new list for people wey dey owe us", "want": {"state": ["unsorted"], "action": ["lists.new"]}}
+{"id": "office-1-lists-4", "area": "office-lists", "world": "office", "say": "Make another list, call it things to buy from Mile Twelve", "want": {"state": ["unsorted"], "action": ["lists.new"]}}
+{"id": "office-1-lists-5", "area": "office-lists", "world": "office", "say": "Put Ngozi inside that wholesale people own", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}}
+{"id": "office-1-lists-6", "area": "office-lists", "world": "office", "say": "Which lists do we even have on this phone?", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-1-lists-7", "area": "office-lists", "world": "office", "say": "Palm oil and crayfish, join them to the market list", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}}
+{"id": "office-2-lists-1", "area": "office-lists", "world": "office", "say": "Show me the Wholesale customers list.", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-2-lists-2", "area": "office-lists", "world": "office", "say": "Put Ngozi inside wholesale customers.", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}}
+{"id": "office-2-lists-3", "area": "office-lists", "world": "office", "say": "I want a fresh list for things we need from Mile Twelve market.", "want": {"state": ["unsorted"], "action": ["lists.new"]}}
+{"id": "office-2-lists-4", "area": "office-lists", "world": "office", "say": "Who and who dey for our wholesale people?", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-2-lists-5", "area": "office-lists", "world": "office", "say": "Start one list of people wey dey always price too much.", "want": {"state": ["unsorted"], "action": ["lists.new"]}}
+{"id": "office-2-lists-6", "area": "office-lists", "world": "office", "say": "Musa don start buying by the bag now, so he belongs with the wholesale ones.", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}, "open": "VT9"}
+{"id": "office-2-lists-7", "area": "office-lists", "world": "office", "say": "What lists do I even have here?", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-3-lists-1", "area": "office-lists", "world": "office", "say": "Let me see everybody inside Wholesale customers.", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-3-lists-2", "area": "office-lists", "world": "office", "say": "Ngozi buys in bulk now, join her to the wholesale people.", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}}
+{"id": "office-3-lists-3", "area": "office-lists", "world": "office", "say": "Open a fresh list for people wey owe us.", "want": {"state": ["unsorted"], "action": ["lists.new"]}}
+{"id": "office-3-lists-4", "area": "office-lists", "world": "office", "say": "I need somewhere to group all my suppliers together, can you?", "want": {"state": ["unsorted"], "action": ["lists.new"]}, "open": "VT9"}
+{"id": "office-3-lists-5", "area": "office-lists", "world": "office", "say": "Musa too, add am for Wholesale.", "want": {"state": ["unsorted", "waiting"], "action": ["lists.add"]}}
+{"id": "office-3-lists-6", "area": "office-lists", "world": "office", "say": "How many lists have I even got on this thing?", "want": {"state": ["answered"], "action": ["lists.all"]}}
+{"id": "office-3-lists-7", "area": "office-lists", "world": "office", "say": "Make one new list, call am Christmas buyers.", "want": {"state": ["unsorted"], "action": ["lists.new"]}}
+{"id": "office-1-account-1", "area": "office-account", "world": "office", "say": "Switch me to my other business, the provision store one", "want": {"state": ["answered"], "action": ["account.switch"]}}
+{"id": "office-1-account-2", "area": "office-account", "world": "office", "say": "You fit dey yarn me for Pidgin from now?", "want": {"state": ["answered"], "action": ["account.lang"]}}
+{"id": "office-1-account-3", "area": "office-account", "world": "office", "say": "Which plan am I paying for at the moment?", "want": {"state": ["answered"], "action": ["account.plan"]}}
+{"id": "office-1-account-4", "area": "office-account", "world": "office", "say": "How many voice minutes do I still have?", "want": {"state": ["answered"], "has": ["minutes"]}}
+{"id": "office-1-account-5", "area": "office-account", "world": "office", "say": "Honestly, what else can this app do for me?", "want": {"state": ["answered"], "has": ["five things"]}}
+{"id": "office-1-account-6", "area": "office-account", "world": "office", "say": "Carry me go the settings side", "want": {"state": ["answered"], "has": ["Here is Settings"]}}
+{"id": "office-1-account-7", "area": "office-account", "world": "office", "say": "I'd like to see the reports page, please", "want": {"state": ["answered"], "has": ["Here is Reports"]}}
+{"id": "office-2-account-1", "area": "office-account", "world": "office", "say": "Switch me over to my other business, the frozen food one.", "want": {"state": ["answered"], "action": ["account.switch"]}}
+{"id": "office-2-account-2", "area": "office-account", "world": "office", "say": "You fit dey talk Pidgin with me?", "want": {"state": ["answered"], "action": ["account.lang"]}}
+{"id": "office-2-account-3", "area": "office-account", "world": "office", "say": "Which plan am I on, and how much is it costing me?", "want": {"state": ["answered"], "action": ["account.plan"]}}
+{"id": "office-2-account-4", "area": "office-account", "world": "office", "say": "How many voice minutes remain for me?", "want": {"state": ["answered"], "has": ["minutes"]}}
+{"id": "office-2-account-5", "area": "office-account", "world": "office", "say": "Honestly I'm new to all this, what exactly can you help me do?", "want": {"state": ["answered"], "has": ["five things"]}}
+{"id": "office-2-account-6", "area": "office-account", "world": "office", "say": "Open the settings page.", "want": {"state": ["answered"], "has": ["Here is Settings"]}}
+{"id": "office-2-account-7", "area": "office-account", "world": "office", "say": "Carry me go the reports side.", "want": {"state": ["answered"], "has": ["Here is Reports"]}}
+{"id": "office-3-account-1", "area": "office-account", "world": "office", "say": "Carry me go my other business, the provisions one.", "want": {"state": ["answered"], "action": ["account.switch"]}}
+{"id": "office-3-account-2", "area": "office-account", "world": "office", "say": "Abeg dey yarn Pidgin with me from now.", "want": {"state": ["answered"], "action": ["account.lang"]}}
+{"id": "office-3-account-3", "area": "office-account", "world": "office", "say": "Which subscription am I on, and can I upgrade?", "want": {"state": ["answered"], "action": ["account.plan"]}}
+{"id": "office-3-account-4", "area": "office-account", "world": "office", "say": "How many minutes of talking remain for me?", "want": {"state": ["answered"], "has": ["minutes"]}}
+{"id": "office-3-account-5", "area": "office-account", "world": "office", "say": "Honestly I'm still new, what sort of things can you handle for me?", "want": {"state": ["answered"], "has": ["five things"]}}
+{"id": "office-3-account-6", "area": "office-account", "world": "office", "say": "Take me to the settings side.", "want": {"state": ["answered"], "has": ["Here is Settings"]}}
+{"id": "office-3-account-7", "area": "office-account", "world": "office", "say": "I wan see that sales page, show me.", "want": {"state": ["answered"], "has": ["Here is"]}}
+{"id": "office-1-auto-1", "area": "office-auto", "world": "office", "say": "Run the salary reminders thing now", "want": {"state": ["held"], "action": ["auto.run"]}}
+{"id": "office-1-auto-2", "area": "office-auto", "world": "office", "say": "Stop that salary reminders for now, we don pay everybody", "want": {"state": ["waiting"], "action": ["auto.status"]}}
+{"id": "office-1-auto-3", "area": "office-auto", "world": "office", "say": "Did Salary reminders go out this morning?", "want": {"state": ["answered"], "action": ["auto.status"]}}
+{"id": "office-1-auto-4", "area": "office-auto", "world": "office", "say": "I want the app to send me sales total every night by itself", "want": {"state": ["answered"], "action": ["auto.build"]}}
+{"id": "office-1-auto-5", "area": "office-auto", "world": "office", "say": "Make e dey text wholesale people every Saturday automatically", "want": {"state": ["answered"], "action": ["auto.build"]}}
+{"id": "office-1-auto-6", "area": "office-auto", "world": "office", "say": "So that automatic one for salaries, e run last month so?", "want": {"state": ["answered"], "action": ["auto.status"]}}
+{"id": "office-1-auto-7", "area": "office-auto", "world": "office", "say": "Can you set something up that checks low stock every Wednesday?", "want": {"state": ["answered"], "action": ["auto.build"]}}
+{"id": "office-2-auto-1", "area": "office-auto", "world": "office", "say": "Run Salary reminders now.", "want": {"state": ["held"], "action": ["auto.run"]}}
+{"id": "office-2-auto-2", "area": "office-auto", "world": "office", "say": "Abeg pause that Salary reminders thing for now.", "want": {"state": ["waiting"], "action": ["auto.status"]}}
+{"id": "office-2-auto-3", "area": "office-auto", "world": "office", "say": "Did Salary reminders go out this morning?", "want": {"state": ["answered"], "action": ["auto.status"]}}
+{"id": "office-2-auto-4", "area": "office-auto", "world": "office", "say": "Every Friday evening I want the week's sales sent to me without me asking.", "want": {"state": ["answered"], "action": ["auto.build"]}}
+{"id": "office-2-auto-5", "area": "office-auto", "world": "office", "say": "Make something wey go dey message debtors every two weeks by itself.", "want": {"state": ["answered"], "action": ["auto.build"]}}
+{"id": "office-2-auto-6", "area": "office-auto", "world": "office", "say": "That automatic salary one, e don work today?", "want": {"state": ["answered"], "action": ["auto.status"]}}
+{"id": "office-2-auto-7", "area": "office-auto", "world": "office", "say": "Can we set it so whenever month reach twenty-fifth, staff get a message automatically about timesheets?", "want": {"state": ["answered"], "action": ["auto.build"]}}
+{"id": "office-3-auto-1", "area": "office-auto", "world": "office", "say": "Did the Salary reminders thing go out yesterday?", "want": {"state": ["answered"], "action": ["auto.status"]}}
+{"id": "office-3-auto-2", "area": "office-auto", "world": "office", "say": "Fire Salary reminders now, don't wait for the date.", "want": {"state": ["held"], "action": ["auto.run"]}}
+{"id": "office-3-auto-3", "area": "office-auto", "world": "office", "say": "Pause that salary alert for this month, please.", "want": {"state": ["waiting"], "action": ["auto.status"]}, "open": "VT9"}
+{"id": "office-3-auto-4", "area": "office-auto", "world": "office", "say": "I want debtors to get message every Friday without me lifting finger.", "want": {"state": ["answered"], "action": ["auto.build"]}, "open": "VT9"}
+{"id": "office-3-auto-5", "area": "office-auto", "world": "office", "say": "Can it be sending me the day's sales by itself each night?", "want": {"state": ["answered"], "action": ["auto.build"]}, "open": "VT9"}
+{"id": "office-3-auto-6", "area": "office-auto", "world": "office", "say": "Salary reminders, e run at all so?", "want": {"state": ["answered"], "action": ["auto.status"]}}
+{"id": "office-3-auto-7", "area": "office-auto", "world": "office", "say": "Abeg set am make stock report dey come every Sunday on its own.", "want": {"state": ["answered"], "action": ["auto.build"]}, "open": "VT9"}
+{"id": "office-1-other-1", "area": "office-other", "world": "office", "say": "Bisi just bought two bags of rice, she paid cash", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["₦90,000"]}}
+{"id": "office-1-other-2", "area": "office-other", "world": "office", "say": "Abeg add three thousand to wetin Musa dey owe", "want": {"state": ["unsorted"], "action": ["owe.add"], "has": ["Musa"]}}
+{"id": "office-1-other-3", "area": "office-other", "world": "office", "say": "I spent eight thousand on transport to bring the garri", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦8,000"]}}
+{"id": "office-1-other-4", "area": "office-other", "world": "office", "say": "Indomie don finish o, only one carton remain", "want": {"state": ["waiting"], "action": ["stock.count"], "has": ["→ 1 "]}}
+{"id": "office-1-other-5", "area": "office-other", "world": "office", "say": "This customer dey remind me of my late uncle, true", "want": {"state": ["note"]}}
+{"id": "office-1-other-6", "area": "office-other", "world": "office", "say": "We open late today because of rain", "want": {"state": ["note"]}}
+{"id": "office-1-other-7", "area": "office-other", "world": "office", "say": "Give am one paint of garri, na five thousand", "want": {"state": ["unsorted", "waiting"]}}
+{"id": "office-1-other-8", "area": "office-other", "world": "office", "say": "Ngozi has cleared everything she was owing, finally", "want": {"state": ["answered"], "action": ["owe.paid"], "has": ["Ngozi"]}}
+{"id": "office-1-other-9", "area": "office-other", "world": "office", "say": "That generator no gree stop to dey smoke since morning", "want": {"state": ["note"]}}
+{"id": "office-1-other-10", "area": "office-other", "world": "office", "say": "We run out of small change again, customers dey vex", "want": {"state": ["note"]}}
+{"id": "office-1-other-11", "area": "office-other", "world": "office", "say": "I gave the okada man seven hundred to run one errand", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦700"]}}
+{"id": "office-1-other-12", "area": "office-other", "world": "office", "say": "Note am say the new rice get small stones inside", "want": {"state": ["note"]}}
+{"id": "office-1-other-13", "area": "office-other", "world": "office", "say": "Twenty cartons of Indomie just landed from the supplier", "want": {"state": ["waiting"], "action": ["stock.add"], "has": ["120"]}}
+{"id": "office-1-other-14", "area": "office-other", "world": "office", "say": "Tell you what, this December market na wa", "want": {"state": ["note", "nothing"]}, "open": "VT9"}
+{"id": "office-1-other-15", "area": "office-other", "world": "office", "say": "Musa took one bag on credit, he go pay Friday", "want": {"state": ["unsorted", "waiting"], "action": ["sales.sell"], "has": ["credit"]}, "open": "VT9"}
+{"id": "office-2-other-1", "area": "office-other", "world": "office", "say": "Make I give you two cups of garri or three?", "want": {"state": ["note", "nothing", "unsorted"]}}
+{"id": "office-2-other-2", "area": "office-other", "world": "office", "say": "I just sold five cartons of Indomie to Bisi.", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["5 cartons"]}}
+{"id": "office-2-other-3", "area": "office-other", "world": "office", "say": "Musa still dey owe us eight thousand for that rice.", "want": {"state": ["unsorted"], "action": ["owe.add"], "has": ["Musa"]}}
+{"id": "office-2-other-4", "area": "office-other", "world": "office", "say": "Put fuel for generator, three thousand five hundred.", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦3,500"]}, "open": "VT9"}
+{"id": "office-2-other-5", "area": "office-other", "world": "office", "say": "The garri don almost finish o.", "want": {"state": ["note"]}}
+{"id": "office-2-other-6", "area": "office-other", "world": "office", "say": "Let her have it for forty-two thousand, she's a good customer.", "want": {"state": ["note"]}}
+{"id": "office-2-other-7", "area": "office-other", "world": "office", "say": "We closed with one hundred and twelve thousand today.", "want": {"state": ["note"]}}
+{"id": "office-2-other-8", "area": "office-other", "world": "office", "say": "The goods from Kano never reach.", "want": {"state": ["note"]}}
+{"id": "office-2-other-9", "area": "office-other", "world": "office", "say": "Ngozi send the money, I don see alert.", "want": {"state": ["note"]}}
+{"id": "office-2-other-10", "area": "office-other", "world": "office", "say": "Please help me remember say Bisi prefers the short grain rice.", "want": {"state": ["note", "unsorted"]}}
+{"id": "office-2-other-11", "area": "office-other", "world": "office", "say": "This rain no go let person sell anything today.", "want": {"state": ["note"]}}
+{"id": "office-2-other-12", "area": "office-other", "world": "office", "say": "Twelve bags of rice just entered, the driver brought them.", "want": {"state": ["waiting"], "action": ["stock.add"], "has": ["112"]}}
+{"id": "office-2-other-13", "area": "office-other", "world": "office", "say": "We paid the okada man one thousand five hundred to run that delivery.", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦1,500"]}}
+{"id": "office-2-other-14", "area": "office-other", "world": "office", "say": "Na so so price everything dey go up, I tire.", "want": {"state": ["note"]}}
+{"id": "office-2-other-15", "area": "office-other", "world": "office", "say": "Make a note, one Indomie carton came torn, supplier must replace it.", "want": {"state": ["note"]}}
+{"id": "office-3-other-1", "area": "office-other", "world": "office", "say": "Musa just carry two bags of rice, he go pay next week.", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["on credit", "Musa"]}}
+{"id": "office-3-other-2", "area": "office-other", "world": "office", "say": "We don finish garri completely, not one paint remaining.", "want": {"state": ["waiting"], "action": ["stock.count"], "has": ["→ 0"]}, "open": "VT9"}
+{"id": "office-3-other-3", "area": "office-other", "world": "office", "say": "I spent two thousand five hundred on keke to bring goods.", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦2,500"]}}
+{"id": "office-3-other-4", "area": "office-other", "world": "office", "say": "Bisi wants to leave her change with us till Saturday.", "want": {"state": ["note"]}}
+{"id": "office-3-other-5", "area": "office-other", "world": "office", "say": "Start her with three cartons of Indomie, she's paying cash.", "want": {"state": ["waiting"], "action": ["sales.sell"], "has": ["3 cartons"]}}
+{"id": "office-3-other-6", "area": "office-other", "world": "office", "say": "This work no easy at all today, my leg dey pain me.", "want": {"state": ["note"]}}
+{"id": "office-3-other-7", "area": "office-other", "world": "office", "say": "The number of bags wey enter today na fifteen.", "want": {"state": ["unsorted", "waiting"], "has": ["15"]}, "open": "VT9"}
+{"id": "office-3-other-8", "area": "office-other", "world": "office", "say": "Ngozi has finally cleared everything she was owing.", "want": {"state": ["answered"], "action": ["owe.paid"], "has": ["Ngozi"]}}
+{"id": "office-3-other-9", "area": "office-other", "world": "office", "say": "Open one bag of rice and sell am in cups.", "want": {"state": ["note", "unsorted"]}, "open": "VT9"}
+{"id": "office-3-other-10", "area": "office-other", "world": "office", "say": "Note that the Indomie man said he'll join us for church Sunday.", "want": {"state": ["note"]}}
+{"id": "office-3-other-11", "area": "office-other", "world": "office", "say": "Sold one half bag garri to one woman, transfer.", "want": {"state": ["unsorted"], "has": ["sell"]}}
+{"id": "office-3-other-12", "area": "office-other", "world": "office", "say": "Three cartons spoil because rain enter the store.", "want": {"state": ["unsorted", "waiting"], "action": ["stock.adjust"], "has": ["3"]}, "open": "VT9"}
+{"id": "office-3-other-13", "area": "office-other", "world": "office", "say": "Price of rice don go up again o, na wa.", "want": {"state": ["note"]}, "open": "VT9"}
+{"id": "office-3-other-14", "area": "office-other", "world": "office", "say": "Customer returned a torn bag, I gave her money back.", "want": {"state": ["note"]}}
+{"id": "office-3-other-15", "area": "office-other", "world": "office", "say": "Leave the small scale by the door, I dey come.", "want": {"state": ["note", "nothing"]}}

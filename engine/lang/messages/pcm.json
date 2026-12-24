@@ -13163,6 +13163,401 @@
       "text": "Which {name} bill you want pay?",
       "reviewed": false,
       "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
+    },
+    "wa.office.and_more": {
+      "text": "and {count} more dey",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the first few names of a longer list"
+    },
+    "wa.office.can": {
+      "text": "See five things you fit talk for {org}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading five example sentences the person can say; the examples follow, in English"
+    },
+    "wa.office.done_none": {
+      "text": "You no get any open task like “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone said a task is done, but none of their open tasks is like it"
+    },
+    "wa.office.done_which": {
+      "text": "Which task you don finish?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several open tasks fit what was said to be done; the choices follow"
+    },
+    "wa.office.end_ask": {
+      "text": "Make I stop {name}? E no go run again until you publish am again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an automation is stopped"
+    },
+    "wa.office.end_denied": {
+      "text": "You no fit stop automations for {org}. Ask person wey dey publish dem.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to stop an automation"
+    },
+    "wa.office.end_in_app": {
+      "text": "Na Git dem dey manage {name}, so stop am inside the app.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation kept in Git cannot be stopped from the chat; a link follows"
+    },
+    "wa.office.end_none": {
+      "text": "No automation wey dem dey call {name} dey on here.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop an automation, and none by that name is running"
+    },
+    "wa.office.end_two": {
+      "text": "Two automations dey answer {name}. Stop the one you mean for this page:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two automations have the one name; a link to them follows"
+    },
+    "wa.office.end_which": {
+      "text": "Which automation make I stop?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.end_yes": {
+      "text": "Stop am",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: stop the automation"
+    },
+    "wa.office.ended": {
+      "text": "{name} don stop. Publish am again when you want am back.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An automation was stopped"
+    },
+    "wa.office.handover": {
+      "text": "You go hand over your shift for the page, na there dem dey count the cash.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asked to hand over their shift; the page opens from here"
+    },
+    "wa.office.handover_to": {
+      "text": "To hand over to {name}, open the page and count the cash. Then choose dem there.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, with the person who takes over named"
+    },
+    "wa.office.how_invite": {
+      "text": "To invite person, talk or type “add Kemi as cashier” with dem phone number. You fit do am for the Staff page too.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how to bring in staff. The quoted sentence is typed or said in English"
+    },
+    "wa.office.in_an_hour": {
+      "text": "For one hour time",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded one hour from now"
+    },
+    "wa.office.this_evening": {
+      "text": "Dis evening",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded this evening"
+    },
+    "wa.office.tomorrow_morning": {
+      "text": "Tomorrow for morning",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: be reminded tomorrow morning"
+    },
+    "wa.office.invite_phone": {
+      "text": "Wetin be {name} phone number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no phone number said"
+    },
+    "wa.office.invite_role": {
+      "text": "Wetin {name} go dey do here?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to invite, with no role said; the choices follow"
+    },
+    "wa.office.link_who": {
+      "text": "Who the {amount} payment link be for? E dey come with invoice for their name.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
+    },
+    "wa.office.list_new": {
+      "text": "New list wey be {list}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: make a new list of that name"
+    },
+    "wa.office.list_none": {
+      "text": "You no get list wey dem dey call {list}. Where make I add {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add to a list that is not here; the lists there are follow"
+    },
+    "wa.office.list_which": {
+      "text": "Which list make I add {name} put?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to add, when two or more lists fit the name said; the choices follow"
+    },
+    "wa.office.message_ask": {
+      "text": "Make I send {name} this one? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a customer"
+    },
+    "wa.office.message_denied": {
+      "text": "You no fit message customers for {org}. Ask the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone without the right asked to message a customer"
+    },
+    "wa.office.message_left": {
+      "text": "I no send am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was not sent, as asked"
+    },
+    "wa.office.message_long": {
+      "text": "That message too long. Abeg make am short.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer is too long"
+    },
+    "wa.office.message_nobody": {
+      "text": "I no see any customer chat with {name}. Who go get “{text}”? I fit write customers wey don message you before.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer no conversation is found with"
+    },
+    "wa.office.message_not": {
+      "text": "E no go reach {name}. {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer did not go; {reason} is a sentence"
+    },
+    "wa.office.message_sent": {
+      "text": "I don send am give {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message to a customer was sent"
+    },
+    "wa.office.message_which": {
+      "text": "Who go get “{text}”?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A message for a customer whose name fits two or more; the choices follow"
+    },
+    "wa.office.minutes": {
+      "text": "You get {left} voice minutes wey remain this month. You don use {used} out of {limit}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes of the business this month"
+    },
+    "wa.office.minutes_day": {
+      "text": "Today you fit still talk for {left} minutes.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes the person has left today"
+    },
+    "wa.office.minutes_free": {
+      "text": "You don use {used} voice minutes this month. No monthly limit dey.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Voice minutes used, where the plan has no monthly limit"
+    },
+    "wa.office.never": {
+      "text": "We no dey do that one with voice, to keep you safe. You fit do am for the {page} page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something never done by voice, such as changing a bank account; {page} is a page's name"
+    },
+    "wa.office.no_account": {
+      "text": "You never save your account number. To save am, talk “save my account number” with the number and the bank.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for one's own account number, and none is saved"
+    },
+    "wa.office.on_team": {
+      "text": "{name} dey your team already. You fit change wetin dem fit do for the Staff page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to add someone who already works here"
+    },
+    "wa.office.page": {
+      "text": "See {page} here.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by name; a link or a button to it follows"
+    },
+    "wa.office.page_denied": {
+      "text": "You no fit open {page} for {org}. Ask the owner.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A page asked for by someone who may not open it"
+    },
+    "wa.office.paid_none": {
+      "text": "No payment don comot {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No payments were made; {when} is this week, today and so on"
+    },
+    "wa.office.paid_out": {
+      "text": "You don pay {amount} comot {when}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was paid out; {when} is this week, today and so on; the people follow"
+    },
+    "wa.office.paid_waiting": {
+      "text": "Still dey go or dey wait: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payments not finished yet"
+    },
+    "wa.office.payees": {
+      "text": "Accounts wey you save: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the accounts saved to pay"
+    },
+    "wa.office.payees_none": {
+      "text": "You never save any bank account to pay.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who one has saved to pay, and no account is saved"
+    },
+    "wa.office.payroll_empty": {
+      "text": "Nobody dey payroll yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nobody is on payroll yet"
+    },
+    "wa.office.payroll_off": {
+      "text": "Payroll never connect here. First connect Payrolla for the Payroll page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something of payroll was asked, and payroll is not connected"
+    },
+    "wa.office.payroll_off_who": {
+      "text": "Payroll never connect here, so nothing change for {name}. First connect Payrolla for the Payroll page.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it was about one person"
+    },
+    "wa.office.payroll_team": {
+      "text": "People wey dey payroll: {count}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the names of those on payroll"
+    },
+    "wa.office.phone_of": {
+      "text": "{name} phone number na {phone}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The phone number of a customer who has written to the business"
+    },
+    "wa.office.refund_which": {
+      "text": "Refund dey go on the order wey dem pay for. Which {name} order the {amount} be for? Talk the number.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A refund to a customer with no order found to put it on"
+    },
+    "wa.office.refund_whole": {
+      "text": "I no fit give {name} only {amount} back. Refund here dey return the whole order money: {order}. Make I refund everything?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A part refund was asked, and only a whole order can be refunded here"
+    },
+    "wa.office.refund_yes": {
+      "text": "Refund everything",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: refund the whole order"
+    },
+    "wa.office.remind_ask": {
+      "text": "Make I remind you {line}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_left": {
+      "text": "I no set any reminder.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was not set, as asked"
+    },
+    "wa.office.remind_past": {
+      "text": "That time don pass. When make I remind you: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for a time already gone; {what} is what it is about"
+    },
+    "wa.office.remind_set": {
+      "text": "I go remind you {line}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder is set; {line} is when and what"
+    },
+    "wa.office.remind_what": {
+      "text": "Wetin make I remind you?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with nothing said of what it is for"
+    },
+    "wa.office.remind_when": {
+      "text": "Which time make I remind you: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder with no time said; {what} is what it is about"
+    },
+    "wa.office.run_none": {
+      "text": "No automation wey dem dey call {name} dey here.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to run an automation, and none by that name is here"
+    },
+    "wa.office.run_which": {
+      "text": "Which automation make I run?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several automations fit the name said; the choices follow"
+    },
+    "wa.office.save_name": {
+      "text": "Which name make I use save this one: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to save, with no name said for it"
+    },
+    "wa.office.saved_none": {
+      "text": "I no get {what} for Saved.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for something not in Saved; {what} is such as Bisi's address"
+    },
+    "wa.office.saved_which": {
+      "text": "Which {what} you mean?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several saved things fit what was asked; the choices follow"
+    },
+    "wa.office.share_none": {
+      "text": "I no get {what} for Saved, so I no send {to} anything. First save am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to share something not in Saved"
+    },
+    "wa.office.sign_in": {
+      "text": "You no fit sign in with voice, to keep you safe. Open Taskiem for your computer and sign in there. You fit also type “sign in” give me for WhatsApp to get link.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to sign in on a computer. The quoted word is typed in English"
+    },
+    "wa.office.stop_none": {
+      "text": "You no get reminder like “{what}”.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to stop a reminder one does not have"
+    },
+    "wa.office.stop_which": {
+      "text": "Which reminder make I stop?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Several reminders fit what was said; the choices follow"
+    },
+    "wa.office.stopped": {
+      "text": "I no go remind you again: {what}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder was stopped"
+    },
+    "wa.office.task_nobody": {
+      "text": "Nobody wey dem dey call {name} dey your team. Who go do this one: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone not on the team; the choices follow"
+    },
+    "wa.office.task_which": {
+      "text": "Which {name} go do this one: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for a name two or more on the team have; the choices follow"
+    },
+    "wa.office.message_all": {
+      "text": "I no fit write all your customers at once. Call one customer name, I go write dem.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
+    },
+    "wa.office.no_human": {
+      "text": "I no fit connect you to person from here. Tell me wetin you need, or talk “what can you do?” make you see examples.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
+    },
+    "wa.office.task_alone": {
+      "text": "Nobody wey dem dey call {name} dey your team yet, so I no fit give this work: {what}. First invite dem: talk “add {name} as cashier” with dem phone number.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A task for someone, when nobody else is on the team yet; {what} is the task. The quoted words are said in English"
+    },
+    "wa.office.switch": {
+      "text": "You dey work for {org}. Your businesses:\n{list}\nTo work for another one, press {org} for top of the app and choose am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business; it is changed in the app. {list} is the person's businesses"
+    },
+    "wa.office.one_business": {
+      "text": "You dey work for {org}. Na the only business you get here.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked by voice to change business, by someone with only this one"
+    },
+    "wa.office.remind_monthly": {
+      "text": "I fit remind you one time, every day or every week, I never fit do every month yet. Which day make I remind you: {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A reminder asked for every month or year; {what} is what it is about"
+    },
+    "wa.office.save_what": {
+      "text": "Wetin be {name} {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Something to keep for someone, not said yet; {what} is such as phone number"
+    },
+    "wa.office.list_see": {
+      "text": "{list} dey among your lists. Open your lists make you see am.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: One of the business's lists asked for; a button opens the lists"
     }
   }
 }

@@ -2347,6 +2347,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	named, isNamed := namedOut{Cmd: j.found, Kind: "waiting", Action: j.foundDoes}, true
 	if !asFound {
 		named, isNamed = s.voiceNamed(ctx, j, ch, addr, action)
+	} else if j.state == "held" {
+		named.Kind = "held" // a run or a message: sent by the tap, not recorded
 	}
 	if isNamed && named.Cmd == "" {
 		s.voiceFinish(ctx, j, voiceNamedAsks(j, named, end))

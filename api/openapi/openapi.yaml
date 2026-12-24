@@ -71947,11 +71947,11 @@ components:
             see:
               type: string
               description: The page the answer is from; a school's words open its own pages (§29).
-              enum: [money, stock, orders, owing, bookings, riders, bills, invoices, school_debtors, school_student, school_payments, school_results, delivery]
+              enum: [money, stock, orders, owing, bookings, riders, bills, invoices, school_debtors, school_student, school_payments, school_results, delivery, page]
             see_query:
               type: string
               maxLength: 200
-              description: 'What to open the page on, as a query string: class=<class id> or level=<class name> (school_debtors), id=<student id> (school_student), tab=to_check or class=<class id>&term=<term id> (school_results), ref=<reference> (delivery: a rider''s delivery, by the business''s reference). Absent for the page as it opens.'
+              description: 'What to open the page on, as a query string: class=<class id> or level=<class name> (school_debtors), id=<student id> (school_student), tab=to_check or class=<class id>&term=<term id> (school_results), ref=<reference> (delivery: a rider''s delivery, by the business''s reference), path=<path in this app>&name=<what it is called> (page). Absent for the page as it opens.'
         delivery:
           type: object
           description: 'A rider''s step said by voice (docs/spec/voice.md §9.3, §33; made_kind delivery_step, made_id the rider''s delivery order): the delivery it moved, or the one it waits on (ask photo), or, asking about cash, the delivery asked about. Kept sealed with what the command came to.'

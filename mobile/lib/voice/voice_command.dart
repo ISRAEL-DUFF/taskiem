@@ -16,6 +16,8 @@ import 'package:flutter/widgets.dart';
 import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure, pickAction;
+import '../chat/sell_sheet.dart' show showHandoverSheet;
+import '../chat/taskiem.dart' show appPageOf, openAppPage;
 import '../chat/words.dart' show whenWords;
 import '../school/school_words.dart' show lagosClock;
 import '../kit/filters.dart' show TkAnswers;
@@ -422,6 +424,42 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     if (mounted) await _reload();
   }
 
+  /// Pages the app's tabs do not have: opened over this one.
+  static const _overThis = {'/storefront/stock', '/storefront/bookings', '/storefront/riders'};
+
+  /// Pages that are a tab, or the chat, of the app's own.
+  static const _byTab = {'/home', '/chat', '/approvals', '/money/wallet', '/money/transactions'};
+
+  /// The page asked for by name (VT7): its button, or, where the phone has
+  /// no such page, where it is.
+  List<Widget> _page(String query) {
+    final p = voicePageOf(query);
+    if (p == null) return const [];
+    final open = widget.onOpenPath;
+    final VoidCallback? go;
+    if (p.path == voiceHandoverPath) {
+      go = () => unawaited(showHandoverSheet(context, auth: widget.auth));
+    } else if (_byTab.contains(p.path) && open != null) {
+      go = () => open(p.path);
+    } else if (appPageOf(widget.auth, p.path) != null) {
+      go = () => openAppPage(context, widget.auth, p.path);
+    } else {
+      go = null;
+    }
+    if (go == null) {
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+          child: Text(
+            '${p.name.isEmpty ? 'That page' : p.name} is not in the phone app yet. Open Taskiem in a browser to see it.',
+            style: tkText(size: 15, lineHeight: 1.35, color: TkTheme.tokens(context).muted),
+          ),
+        ),
+      ];
+    }
+    return [const SizedBox(height: 20), TkCta(label: p.name.isEmpty ? 'Open it' : 'Open ${p.name}', onTap: go)];
+  }
+
   /// A question answered (§27, drawing 5): the figure, what is in it, and
   /// the page it is from. Nothing was recorded.
   List<Widget> _answer(VoiceCommand c) {
@@ -475,7 +513,19 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       ] else if (deliveryRef.isNotEmpty) ...[
         const SizedBox(height: 20),
         TkCta(label: 'See the delivery', onTap: () => unawaited(_openDelivery(deliveryRef))),
-      ] else if (see != null && open != null) ...[const SizedBox(height: 20), TkCta(label: voiceSeeWords(a.see), onTap: () => open(see))],
+      ] else if (a.see == 'page')
+        ..._page(a.seeQuery)
+      else if (see != null && open != null) ...[
+        const SizedBox(height: 20),
+        TkCta(
+          label: voiceSeeWords(a.see),
+          onTap: () {
+            // A page that is no tab's own: over this one.
+            if (_overThis.contains(see) && openAppPage(context, widget.auth, see)) return;
+            open(see);
+          },
+        ),
+      ],
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
         child: Text(
@@ -877,14 +927,31 @@ String voicePartIcon(VoiceCommand p) => switch (p.state) {
   _ => p.reading ? 'b-clock' : 'b-check',
 };
 
+/// The handover's own place, as the answer's link has it.
+const voiceHandoverPath = '/chat?with=taskiem&tool=handover';
+
+/// The page an answer opens by name ("path=/payroll&name=Payroll"); null
+/// when it is no page of Taskiem's.
+({String path, String name})? voicePageOf(String query) {
+  final Map<String, String> q;
+  try {
+    q = Uri.splitQueryString(query);
+  } on Object {
+    return null;
+  }
+  final path = q['path'] ?? '';
+  if (!path.startsWith('/') || path.startsWith('//') || path.contains(r'\')) return null;
+  return (path: path, name: q['name'] ?? '');
+}
+
 /// The page a question's answer is from, on the phone.
 String? voiceSeePath(String see) => switch (see) {
   'money' => '/money',
   'invoices' || 'owing' => '/invoices',
-  'stock' => '/stock',
-  'orders' => '/orders',
-  'bookings' => '/bookings',
-  'riders' => '/riders',
+  'stock' => '/storefront/stock',
+  'orders' => '/storefront/orders',
+  'bookings' => '/storefront/bookings',
+  'riders' => '/storefront/riders',
   'bills' => '/bills',
   _ => null,
 };

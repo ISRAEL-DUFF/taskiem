@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT6 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§43](voice.md#43-products-the-shop-page-suppliers-and-linked-businesses-as-built-vt6)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT7 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§44](voice.md#44-staff-payroll-lists-saved-things-the-account-and-any-page-as-built-vt7)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -79,7 +79,7 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | **Sales** | Record a sale | ✅ | at once | VT3, built |
 | | Sale part paid, by transfer said after, on another day | ✅ | tap | VT3, built |
 | | Today's, this week's, best sellers, what a person sold | ✅ | answer | VT3, built |
-| | Hand over a shift | ❌ | tap | VT7 |
+| | Hand over a shift | ✅ | tap | VT7, built |
 | **Stock** | Add, count, take off, how many, what is low | ✅ | at once / answer | VT3, built |
 | | Finished, "don finish", eaten, stolen, given out | ✅ | at once | VT3, built |
 | | Something new to count | ✅ | tap | VT3, built |
@@ -95,8 +95,8 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | | List unpaid, has it been paid | ✅ | answer | VT3, built |
 | **Paying** | A person, an account | ✅ | Pay | — |
 | | Airtime, data, light, TV, "my" number or meter | ✅ | Pay | VT3, built |
-| | Payments made, saved payees | ❌ | answer | VT7 |
-| **Payroll** | Who is on it, add someone, bonus, deduction, pay | ❌ | tap, then its approvals | VT7 |
+| | Payments made, saved payees | ✅ | answer | VT7, built |
+| **Payroll** | Who is on it, add someone, bonus, deduction, pay | ✅ | tap, then its approvals | VT7, built |
 | **Orders** | Open orders, one order, ready, delivered, paid, refund | ✅ | answer / Send | VT5, built |
 | | Accept, decline, cancel | ✅ | tap | VT5, built |
 | **Riders** | Who is free, add, give, take back, today's deliveries, offer all | ✅ | answer / tap | VT5, built |
@@ -105,18 +105,18 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | **Products** | Add, price, up or down by, hide, show, add a service, price lists | ✅ | tap / answer | VT6, built |
 | **Shop page** | See it, its link, hours, close, open, other pages | ✅ | answer / tap | VT6, built |
 | **Suppliers** | List, add, order, goods received, pay, deliver to, bills | ✅ | answer / tap | VT6, built |
-| **Staff** | Give a task, my tasks, done, approvals waiting | ◐ | Send / answer | VT7 |
-| | Clock in and out, who is at work, invite someone | ❌ | at once / answer / tap | VT7 |
-| **Lists** | See, find, add, make | ❌ | answer / tap | VT7 |
-| **Saved things** | Save, ask, share, remind me, my reminders, import | ❌ | tap / answer / Send | VT7 |
-| **Automations** | Run, status | ◐ | tap / answer | VT7 |
-| | Build, pause | ❌ (build needs AI) | continue in chat / tap | VT7 |
+| **Staff** | Give a task, my tasks, done, approvals waiting | ✅ | Send / answer | VT7, built |
+| | Clock in and out, who is at work, invite someone | ✅ | at once / answer / tap | VT7, built |
+| **Lists** | See, find, add, make | ✅ | answer / tap | VT7, built |
+| **Saved things** | Save, ask, share, remind me, my reminders, import | ✅ (import opens its page) | tap / answer / Send | VT7, built |
+| **Automations** | Run, status | ✅ | tap / answer | VT7, built |
+| | Build, pause | ✅ (build needs AI) | continue in chat / tap | VT7, built |
 | **Schools** | Who owes, a balance, today's fees, a payment | ✅ | answer / at once | — |
 | | Remind parents, students in a class, clearance | ❌ | Send / answer | VT8 |
 | **Linked businesses** | Message one, order from one | ✅ | Send / tap | VT6, built |
-| **Account** | Switch business, language, plan, minutes left, help, a person | ❌ | tap / answer | VT7 |
-| **Any page** | "Open payroll", "take me to settings" | ❌ | opens it | VT7 |
-| **Personal space (You)** | Pay a person or account; save, ask, remind | not tested | Pay / answer | VT7 |
+| **Account** | Switch business, language, plan, minutes left, help, a person | ◐ (switching is in the app; no person to pass to) | tap / answer | VT7, built |
+| **Any page** | "Open payroll", "take me to settings" | ✅ | a button that opens it | VT7, built |
+| **Personal space (You)** | Pay a person or account; save, ask, remind | ❌ (no voice there) | Pay / answer | not yet |
 
 **The 55 with no spoken reading.** Sales: week, handover. Stock: low, new, count (some words were added by hand in VC4). Products: add, service, price lists. Page: see, hours, shut, other pages. Orders: open, refund. Riders: list, add, today, offer all. Bookings: today. Suppliers: list, received, add, deliver, bills. Money: week, invoices. Paying: list, payroll, payees. Debts: list. Staff: mine, approvals. Lists: all, find, add, new. Automations: status, build, run. Saved: all, add, reminders, share, import. School: students, debtors, balance, today, remind, pay, clearance (the school's own word reader covers some). Account: switch, language, sign in, plan.
 
@@ -179,9 +179,11 @@ Every action in §4 for the three, and messages and orders to linked businesses.
 
 As built: [voice.md §43](voice.md#43-products-the-shop-page-suppliers-and-linked-businesses-as-built-vt6). **Score on 24 December 2026: 201 of 250** in `said.jsonl` (182 before): all 19 sentences marked for this step. Still **27 of the 50 unseen**: this step was for the shop and its suppliers, not for new ways to say the everyday things. The practice shop was given a published page and an unpaid delivery from Dangote so that the sentences have something to be about.
 
-### VT7: staff, payroll, lists, saved things, account, any page
+### VT7: staff, payroll, lists, saved things, account, any page: built
 
 Each action in §4. "What can you do?" answers with five things *this* person can say in *this* business. "Open payroll" opens it. What §4 says is never by voice opens its page.
+
+As built: [voice.md §44](voice.md#44-staff-payroll-lists-saved-things-the-account-and-any-page-as-built-vt7). **Score on 24 December 2026: 243 of 250** in `said.jsonl` (201 before). Seven of its expected answers were changed first, as they asked for what the practice shop cannot give: payroll is not connected there, nothing is saved, and one "undo that" now rightly drops the reminder before it. No sentence is still marked for VT7; the 7 left are the school's (VT8). On sentences nobody had built for, **about half** are read (39 of 70, then 35 of 70); those are now `office.jsonl`, and what is not read is marked for VT9. Still **27 of the 50 unseen** in `holdout.jsonl`: this step was not for sales and stock.
 
 ### VT8: schools
 

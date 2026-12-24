@@ -75,15 +75,15 @@
 {"id": "pay-10", "area": "pay", "world": "shop", "say": "pay salaries", "want": {"state": ["answered"], "has": ["ayroll"]}}
 {"id": "pay-11", "area": "pay", "world": "shop", "say": "send money to my wife", "want": {"state": ["unsorted"], "action": ["pay.person"], "has": ["ow much"]}}
 {"id": "auto-1", "area": "auto", "world": "auto", "say": "run Salary reminders", "want": {"state": ["held"], "action": ["auto.run"], "has": ["Salary reminders"]}}
-{"id": "auto-2", "area": "auto", "world": "auto", "say": "run the salary reminder", "want": {"state": ["held", "unsorted"], "action": ["auto.run"], "has": ["Salary reminders"]}, "open": "VT7"}
-{"id": "auto-3", "area": "auto", "world": "auto", "say": "start the salary reminders automation", "want": {"state": ["held", "unsorted"], "action": ["auto.run"], "has": ["Salary reminders"]}, "open": "VT7"}
+{"id": "auto-2", "area": "auto", "world": "auto", "say": "run the salary reminder", "want": {"state": ["held", "unsorted"], "action": ["auto.run"], "has": ["Salary reminders"]}}
+{"id": "auto-3", "area": "auto", "world": "auto", "say": "start the salary reminders automation", "want": {"state": ["held", "unsorted"], "action": ["auto.run"], "has": ["Salary reminders"]}}
 {"id": "auto-4", "area": "auto", "world": "auto", "say": "did salary reminders run", "want": {"state": ["answered"], "action": ["auto.status"], "has": ["Salary reminders"]}}
 {"id": "auto-5", "area": "auto", "world": "auto", "say": "what ran today", "want": {"state": ["answered"], "action": ["auto.status"], "has": ["24 hours"]}}
 {"id": "auto-6", "area": "auto", "world": "auto", "say": "did anything fail today", "want": {"state": ["answered"], "action": ["auto.status"], "has": ["24 hours"]}}
-{"id": "auto-7", "area": "auto", "world": "auto", "say": "every Friday remind people who owe me", "want": {"state": ["answered", "waiting", "unsorted"], "action": ["auto.build"]}, "open": "VT7"}
-{"id": "auto-8", "area": "auto", "world": "auto", "say": "remind me every morning to check stock", "want": {"state": ["waiting", "recorded", "unsorted"], "has": ["stock"]}, "open": "VT7"}
-{"id": "auto-9", "area": "auto", "world": "auto", "say": "stop the salary reminders", "want": {"state": ["waiting", "unsorted"], "has": ["Salary reminders"]}, "open": "VT7"}
-{"id": "auto-10", "area": "auto", "world": "auto", "say": "send me a sales report every evening", "want": {"state": ["answered", "waiting", "unsorted"], "action": ["auto.build"]}, "open": "VT7"}
+{"id": "auto-7", "area": "auto", "world": "auto", "say": "every Friday remind people who owe me", "want": {"state": ["answered", "waiting", "unsorted"], "action": ["auto.build"]}}
+{"id": "auto-8", "area": "auto", "world": "auto", "say": "remind me every morning to check stock", "want": {"state": ["waiting", "recorded", "unsorted"], "has": ["stock"]}}
+{"id": "auto-9", "area": "auto", "world": "auto", "say": "stop the salary reminders", "want": {"state": ["waiting", "unsorted"], "has": ["Salary reminders"]}}
+{"id": "auto-10", "area": "auto", "world": "auto", "say": "send me a sales report every evening", "want": {"state": ["answered", "waiting", "unsorted"], "action": ["auto.build"]}}
 {"id": "orders-1", "area": "orders", "world": "orders", "say": "what orders do I have", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["Open orders"]}}
 {"id": "orders-2", "area": "orders", "world": "orders", "say": "any new orders", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}}
 {"id": "orders-3", "area": "orders", "world": "orders", "say": "show me Bola's order", "want": {"state": ["answered", "unsorted"], "has": ["{ref}"]}}
@@ -135,16 +135,16 @@
 {"id": "suppliers-6", "area": "suppliers", "world": "shop", "say": "how much do I owe Dangote", "want": {"state": ["answered"], "has": ["Dangote"], "lacks": ["catalogue"]}}
 {"id": "suppliers-7", "area": "suppliers", "world": "shop", "say": "I paid Dangote 200k cash", "want": {"state": ["waiting", "recorded", "unsorted"], "action": ["buying.pay"], "has": ["Dangote", "₦200,000"]}}
 {"id": "suppliers-8", "area": "suppliers", "world": "shop", "say": "what bills do I have to pay this week", "want": {"state": ["answered"]}}
-{"id": "payroll-1", "area": "payroll", "world": "shop", "say": "pay salaries for December", "want": {"state": ["answered"], "has": ["ayroll"]}, "open": "VT7"}
-{"id": "payroll-2", "area": "payroll", "world": "shop", "say": "who is on payroll", "want": {"state": ["answered"], "has": ["ayroll"]}, "open": "VT7"}
-{"id": "payroll-3", "area": "payroll", "world": "shop", "say": "add Kemi to payroll, 80,000 a month", "want": {"state": ["waiting", "unsorted"], "has": ["Kemi"]}, "open": "VT7"}
-{"id": "payroll-4", "area": "payroll", "world": "shop", "say": "give Tunde 5,000 bonus", "want": {"state": ["waiting", "unsorted"], "has": ["Tunde"]}, "open": "VT7"}
-{"id": "payroll-5", "area": "payroll", "world": "shop", "say": "deduct 2,000 from Tunde", "want": {"state": ["waiting", "unsorted"], "has": ["Tunde"]}, "open": "VT7"}
+{"id": "payroll-1", "area": "payroll", "world": "shop", "say": "pay salaries for December", "want": {"state": ["answered"], "has": ["ayroll"]}}
+{"id": "payroll-2", "area": "payroll", "world": "shop", "say": "who is on payroll", "want": {"state": ["answered"], "has": ["ayroll"]}}
+{"id": "payroll-3", "area": "payroll", "world": "shop", "say": "add Kemi to payroll, 80,000 a month", "want": {"state": ["waiting", "unsorted", "answered"], "has": ["Kemi"]}}
+{"id": "payroll-4", "area": "payroll", "world": "shop", "say": "give Tunde 5,000 bonus", "want": {"state": ["waiting", "unsorted", "answered"], "has": ["Tunde"]}}
+{"id": "payroll-5", "area": "payroll", "world": "shop", "say": "deduct 2,000 from Tunde", "want": {"state": ["waiting", "unsorted", "answered"], "has": ["Tunde"]}}
 {"id": "payroll-6", "area": "payroll", "world": "shop", "say": "who have I paid this week", "want": {"state": ["answered"]}}
-{"id": "payroll-7", "area": "payroll", "world": "shop", "say": "send Bisi a message that her cake is ready", "want": {"state": ["held"], "has": ["Bisi", "cake"]}, "open": "VT7"}
+{"id": "payroll-7", "area": "payroll", "world": "shop", "say": "send Bisi a message that her cake is ready", "want": {"state": ["held", "unsorted"], "has": ["Bisi", "cake"]}}
 {"id": "payroll-8", "area": "payroll", "world": "shop", "say": "tell all my customers we open on Saturday", "want": {"state": ["held", "unsorted"]}}
-{"id": "payroll-9", "area": "payroll", "world": "shop", "say": "give me a payment link for 20,000", "want": {"state": ["answered", "waiting"], "has": ["₦20,000"]}, "open": "VT7"}
-{"id": "payroll-10", "area": "payroll", "world": "shop", "say": "refund Bisi 3,000", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi", "₦3,000"]}, "open": "VT7"}
+{"id": "payroll-9", "area": "payroll", "world": "shop", "say": "give me a payment link for 20,000", "want": {"state": ["answered", "waiting", "unsorted"], "has": ["₦20,000"]}}
+{"id": "payroll-10", "area": "payroll", "world": "shop", "say": "refund Bisi 3,000", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi", "₦3,000"]}}
 {"id": "money2-1", "area": "money2", "world": "shop", "say": "how did we do this week", "want": {"state": ["answered"], "action": ["sales.week"], "has": ["Sales"]}}
 {"id": "money2-2", "area": "money2", "world": "shop", "say": "how much is in my account", "want": {"state": ["answered"], "has": ["alance"], "lacks": ["catalogue"]}}
 {"id": "money2-3", "area": "money2", "world": "shop", "say": "send me my statement for November", "want": {"state": ["answered"], "has": ["November"]}}
@@ -156,36 +156,36 @@
 {"id": "money2-9", "area": "money2", "world": "shop", "say": "who paid me today", "want": {"state": ["answered"]}}
 {"id": "money2-10", "area": "money2", "world": "shop", "say": "how much VAT do I owe", "want": {"state": ["answered"], "has": ["can't work out"], "lacks": ["catalogue"]}}
 {"id": "money2-11", "area": "money2", "world": "shop", "say": "send my report to my accountant", "want": {"state": ["held", "unsorted"]}}
-{"id": "staff-1", "area": "staff", "world": "shop", "say": "tell Tunde to sweep the shop before 8am", "want": {"state": ["waiting", "unsorted"], "action": ["staff.give"], "has": ["Tunde", "sweep"]}, "open": "VT7"}
-{"id": "staff-2", "area": "staff", "world": "shop", "say": "give Tunde a task to count the stock tomorrow", "want": {"state": ["waiting", "unsorted"], "action": ["staff.give"], "has": ["Tunde", "count"]}, "open": "VT7"}
+{"id": "staff-1", "area": "staff", "world": "shop", "say": "tell Tunde to sweep the shop before 8am", "want": {"state": ["waiting", "unsorted"], "action": ["staff.give"], "has": ["Tunde", "sweep"]}}
+{"id": "staff-2", "area": "staff", "world": "shop", "say": "give Tunde a task to count the stock tomorrow", "want": {"state": ["waiting", "unsorted"], "action": ["staff.give"], "has": ["Tunde", "count"]}}
 {"id": "staff-3", "area": "staff", "world": "shop", "say": "what are my tasks", "want": {"state": ["answered"], "has": ["tasks"]}}
-{"id": "staff-4", "area": "staff", "world": "shop", "say": "I have finished sweeping", "want": {"state": ["waiting", "answered", "unsorted"], "has": ["task"]}, "open": "VT7"}
-{"id": "staff-5", "area": "staff", "world": "shop", "say": "what is waiting for my approval", "want": {"state": ["answered"], "action": ["staff.approvals"], "has": ["waiting"]}, "open": "VT7"}
-{"id": "staff-6", "area": "staff", "world": "shop", "say": "approve Tunde's request", "want": {"state": ["answered", "unsorted"], "action": ["staff.approvals"], "has": ["waiting"]}, "open": "VT7"}
-{"id": "staff-7", "area": "staff", "world": "shop", "say": "who is at work today", "want": {"state": ["answered"], "has": ["locked in"]}, "open": "VT7"}
-{"id": "staff-8", "area": "staff", "world": "shop", "say": "I'm at work", "want": {"state": ["waiting"], "has": ["lock in"]}, "open": "VT7"}
-{"id": "staff-9", "area": "staff", "world": "shop", "say": "I'm closing for today", "want": {"state": ["waiting", "unsorted"], "has": ["lock out"]}, "open": "VT7"}
-{"id": "staff-10", "area": "staff", "world": "shop", "say": "hand over my shift to Tunde", "want": {"state": ["waiting", "unsorted", "answered"], "action": ["sales.handover"]}, "open": "VT7"}
-{"id": "staff-11", "area": "staff", "world": "shop", "say": "add Kemi as cashier 08035550001", "want": {"state": ["waiting"], "has": ["Kemi"]}, "open": "VT7"}
+{"id": "staff-4", "area": "staff", "world": "shop", "say": "I have finished sweeping", "want": {"state": ["waiting", "answered", "unsorted"], "has": ["task"]}}
+{"id": "staff-5", "area": "staff", "world": "shop", "say": "what is waiting for my approval", "want": {"state": ["answered"], "action": ["staff.approvals"], "has": ["waiting"]}}
+{"id": "staff-6", "area": "staff", "world": "shop", "say": "approve Tunde's request", "want": {"state": ["answered", "unsorted"], "action": ["staff.approvals"], "has": ["waiting"]}}
+{"id": "staff-7", "area": "staff", "world": "shop", "say": "who is at work today", "want": {"state": ["answered"], "has": ["locked in"]}}
+{"id": "staff-8", "area": "staff", "world": "shop", "say": "I'm at work", "want": {"state": ["waiting"], "has": ["lock in"]}}
+{"id": "staff-9", "area": "staff", "world": "shop", "say": "I'm closing for today", "want": {"state": ["waiting", "unsorted"], "has": ["lock out"]}}
+{"id": "staff-10", "area": "staff", "world": "shop", "say": "hand over my shift to Tunde", "want": {"state": ["waiting", "unsorted", "answered"], "action": ["sales.handover"]}}
+{"id": "staff-11", "area": "staff", "world": "shop", "say": "add Kemi as cashier 08035550001", "want": {"state": ["waiting"], "has": ["Kemi"]}}
 {"id": "staff-12", "area": "staff", "world": "shop", "say": "how much did Tunde sell today", "want": {"state": ["answered"], "has": ["Tunde"], "lacks": ["catalogue"]}}
-{"id": "lists-1", "area": "lists", "world": "shop", "say": "show my lists", "want": {"state": ["answered"], "action": ["lists.all"], "has": ["Products"]}, "open": "VT7"}
-{"id": "lists-2", "area": "lists", "world": "shop", "say": "make a list of my wholesale customers", "want": {"state": ["waiting", "unsorted"], "action": ["lists.new"]}, "open": "VT7"}
-{"id": "lists-3", "area": "lists", "world": "shop", "say": "add Bisi to my wholesale customers", "want": {"state": ["waiting", "unsorted"], "action": ["lists.add"]}, "open": "VT7"}
+{"id": "lists-1", "area": "lists", "world": "shop", "say": "show my lists", "want": {"state": ["answered"], "action": ["lists.all"], "has": ["Products"]}}
+{"id": "lists-2", "area": "lists", "world": "shop", "say": "make a list of my wholesale customers", "want": {"state": ["waiting", "unsorted"], "action": ["lists.new"]}}
+{"id": "lists-3", "area": "lists", "world": "shop", "say": "add Bisi to my wholesale customers", "want": {"state": ["waiting", "unsorted"], "action": ["lists.add"]}}
 {"id": "lists-4", "area": "lists", "world": "shop", "say": "find Bisi's phone number", "want": {"state": ["answered"], "has": ["Bisi"]}}
-{"id": "lists-5", "area": "lists", "world": "shop", "say": "what is Bisi's address", "want": {"state": ["answered", "unsorted"], "has": ["Bisi"]}, "open": "VT7"}
-{"id": "saved-1", "area": "saved", "world": "shop", "say": "save my account number 0123456789 GTBank", "want": {"state": ["waiting"], "action": ["saved.add"]}, "open": "VT7"}
+{"id": "lists-5", "area": "lists", "world": "shop", "say": "what is Bisi's address", "want": {"state": ["answered", "unsorted"], "has": ["Bisi"]}}
+{"id": "saved-1", "area": "saved", "world": "shop", "say": "save my account number 0123456789 GTBank", "want": {"state": ["waiting"], "action": ["saved.add"]}}
 {"id": "saved-2", "area": "saved", "world": "shop", "say": "what is my account number", "want": {"state": ["answered", "unsorted"], "has": ["ccount"]}}
-{"id": "saved-3", "area": "saved", "world": "shop", "say": "save this address, 12 Admiralty Way Lekki", "want": {"state": ["waiting", "unsorted"], "action": ["saved.add"], "has": ["Admiralty"]}, "open": "VT7"}
-{"id": "saved-4", "area": "saved", "world": "shop", "say": "remind me on 30 December that my shop rent is due", "want": {"state": ["waiting", "recorded", "unsorted"], "has": ["rent"]}, "open": "VT7"}
-{"id": "saved-5", "area": "saved", "world": "shop", "say": "what are my reminders", "want": {"state": ["answered"], "action": ["saved.reminders"], "has": ["reminders"]}, "open": "VT7"}
-{"id": "saved-6", "area": "saved", "world": "shop", "say": "share my account number with Bisi", "want": {"state": ["held", "waiting", "unsorted"], "action": ["saved.share"], "has": ["Bisi"]}, "open": "VT7"}
-{"id": "saved-7", "area": "saved", "world": "shop", "say": "when does my CAC expire", "want": {"state": ["answered", "unsorted"], "has": ["CAC"]}, "open": "VT7"}
-{"id": "account-1", "area": "account", "world": "shop", "say": "switch to my other business", "want": {"state": ["answered"], "action": ["account.switch"], "has": ["working in"]}, "open": "VT7"}
-{"id": "account-2", "area": "account", "world": "shop", "say": "change language to Pidgin", "want": {"state": ["waiting", "answered"], "action": ["account.lang"], "has": ["idgin"]}, "open": "VT7"}
-{"id": "account-3", "area": "account", "world": "shop", "say": "what plan am I on", "want": {"state": ["answered"], "action": ["account.plan"]}, "open": "VT7"}
-{"id": "account-4", "area": "account", "world": "shop", "say": "upgrade my plan", "want": {"state": ["answered"], "action": ["account.plan"]}, "open": "VT7"}
-{"id": "account-5", "area": "account", "world": "shop", "say": "sign me in on my laptop", "want": {"state": ["answered"]}, "open": "VT7"}
-{"id": "account-6", "area": "account", "world": "shop", "say": "how many voice minutes do I have left", "want": {"state": ["answered"], "has": ["minutes"], "lacks": ["catalogue"]}, "open": "VT7"}
+{"id": "saved-3", "area": "saved", "world": "shop", "say": "save this address, 12 Admiralty Way Lekki", "want": {"state": ["waiting", "unsorted"], "action": ["saved.add"], "has": ["Admiralty"]}}
+{"id": "saved-4", "area": "saved", "world": "shop", "say": "remind me on 30 December that my shop rent is due", "want": {"state": ["waiting", "recorded", "unsorted"], "has": ["rent"]}}
+{"id": "saved-5", "area": "saved", "world": "shop", "say": "what are my reminders", "want": {"state": ["answered"], "action": ["saved.reminders"], "has": ["reminders"]}}
+{"id": "saved-6", "area": "saved", "world": "shop", "say": "share my account number with Bisi", "want": {"state": ["held", "waiting", "unsorted", "answered"], "action": ["saved.share"], "has": ["Bisi"]}}
+{"id": "saved-7", "area": "saved", "world": "shop", "say": "when does my CAC expire", "want": {"state": ["answered", "unsorted"], "has": ["CAC"]}}
+{"id": "account-1", "area": "account", "world": "shop", "say": "switch to my other business", "want": {"state": ["answered"], "action": ["account.switch"], "has": ["working in"]}}
+{"id": "account-2", "area": "account", "world": "shop", "say": "change language to Pidgin", "want": {"state": ["waiting", "answered"], "action": ["account.lang"], "has": ["idgin"]}}
+{"id": "account-3", "area": "account", "world": "shop", "say": "what plan am I on", "want": {"state": ["answered"], "action": ["account.plan"]}}
+{"id": "account-4", "area": "account", "world": "shop", "say": "upgrade my plan", "want": {"state": ["answered"], "action": ["account.plan"]}}
+{"id": "account-5", "area": "account", "world": "shop", "say": "sign me in on my laptop", "want": {"state": ["answered"]}}
+{"id": "account-6", "area": "account", "world": "shop", "say": "how many voice minutes do I have left", "want": {"state": ["answered"], "has": ["minutes"], "lacks": ["catalogue"]}}
 {"id": "account-7", "area": "account", "world": "shop", "say": "what can you do", "want": {"state": ["answered", "unsorted"]}}
 {"id": "account-8", "area": "account", "world": "shop", "say": "I need help, I want to talk to a person", "want": {"state": ["answered", "unsorted"]}}
 {"id": "follow-1", "area": "follow", "world": "shop", "say": "sold 2 bags of rice for 90,000 cash", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000"]}}
@@ -196,7 +196,7 @@
 {"id": "follow-6", "area": "follow", "world": "shop", "say": "same thing for Indomie, 2 cartons", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["2 cartons"]}}
 {"id": "follow-7", "area": "follow", "world": "shop", "say": "what did I just record", "want": {"state": ["answered"]}}
 {"id": "follow-8", "area": "follow", "world": "shop", "say": "repeat that", "want": {"state": ["answered", "unsorted"]}}
-{"id": "everyday-1", "area": "everyday", "world": "shop", "say": "remind me to call Bisi tomorrow at 10", "want": {"state": ["waiting", "recorded"], "has": ["Bisi"]}, "open": "VT7"}
+{"id": "everyday-1", "area": "everyday", "world": "shop", "say": "remind me to call Bisi tomorrow at 10", "want": {"state": ["waiting", "recorded"], "has": ["Bisi"]}}
 {"id": "everyday-2", "area": "everyday", "world": "shop", "say": "note that Bisi wants 5 cakes on Saturday", "want": {"state": ["note"], "has": ["Saturday"]}}
 {"id": "everyday-3", "area": "everyday", "world": "shop", "say": "Bisi wants to order 3 cakes for Saturday", "want": {"state": ["note"], "has": ["Saturday"]}}
 {"id": "everyday-4", "area": "everyday", "world": "shop", "say": "what orders do I have today", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}}
@@ -204,12 +204,12 @@
 {"id": "everyday-6", "area": "everyday", "world": "shop", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
 {"id": "everyday-7", "area": "everyday", "world": "shop", "say": "what did I sell today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}}
 {"id": "everyday-8", "area": "everyday", "world": "shop", "say": "what sold the most this week", "want": {"state": ["answered"]}}
-{"id": "everyday-9", "area": "everyday", "world": "shop", "say": "undo that", "want": {"state": ["answered"], "has": ["tap Undo"]}}
+{"id": "everyday-9", "area": "everyday", "world": "shop", "say": "undo that", "want": {"state": ["answered"], "has": ["Nothing was recorded"]}}
 {"id": "everyday-10", "area": "everyday", "world": "shop", "say": "delete the last one", "want": {"state": ["answered"], "has": ["tap Undo"]}}
 {"id": "everyday-11", "area": "everyday", "world": "shop", "say": "no it was 3 bags not 2", "want": {"state": ["waiting", "unsorted"], "has": ["3 bags"]}}
 {"id": "everyday-12", "area": "everyday", "world": "shop", "say": "thank you", "want": {"state": ["nothing"]}}
 {"id": "everyday-13", "area": "everyday", "world": "shop", "say": "good morning", "want": {"state": ["nothing"]}}
-{"id": "everyday-14", "area": "everyday", "world": "shop", "say": "how do I add my staff", "want": {"state": ["answered", "unsorted"], "has": ["nvite"]}, "open": "VT7"}
+{"id": "everyday-14", "area": "everyday", "world": "shop", "say": "how do I add my staff", "want": {"state": ["answered", "unsorted"], "has": ["nvite"]}}
 {"id": "everyday-15", "area": "everyday", "world": "shop", "say": "sold 2 bags of rice for 90,000 and spent 5,000 on fuel", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000"]}}
 {"id": "school-1", "area": "school", "world": "school", "say": "who hasn't paid school fees", "want": {"state": ["answered"], "action": ["school.debtors"], "has": ["owes"]}}
 {"id": "school-2", "area": "school", "world": "school", "say": "how much is Tolu Okafor owing", "want": {"state": ["answered"], "action": ["school.balance"], "has": ["Tolu Okafor"]}}

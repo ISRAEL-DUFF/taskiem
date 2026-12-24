@@ -70,6 +70,15 @@ func voiceNamedAsks(j voiceJob, n namedOut, end voiceEnd) voiceEnd {
 	end.action = n.Action
 	if n.Ask == "" {
 		end.state, end.line = "answered", n.Tell
+		if n.Open != nil || strings.Contains(n.Tell, "\n") {
+			end.answer = voiceAnswerFrom(n.Action, []string{n.Tell})
+			if end.answer == nil {
+				end.answer = &VoiceAnswer{}
+			}
+			if n.Open != nil {
+				end.answer.See, end.answer.SeeQuery = "page", pageQuery(*n.Open)
+			}
+		}
 		return end
 	}
 	end.state, end.reason = "unsorted", n.Ask
@@ -115,7 +124,7 @@ func voiceNamedAnswer(words, answer string) (string, bool) {
 func voiceShopAnswer(words, answer string) (string, bool) {
 	n, ok := readShop(words)
 	if !ok {
-		return "", false
+		return voiceOfficeAnswer(words, answer)
 	}
 	if x, whole := readShop(answer); whole && x.Do != linkedTell {
 		return answer, true
@@ -136,6 +145,56 @@ func voiceShopAnswer(words, answer string) (string, bool) {
 		name = n.Who
 	}
 	return voiceOtherName(words, name, answer)
+}
+
+// voiceOfficeAnswer is the same for the staff, the payroll, the lists and
+// what is kept (VT7).
+func voiceOfficeAnswer(words, answer string) (string, bool) {
+	n, ok := readOffice(words)
+	if !ok {
+		wide := readOfficeWide(words, func(string) bool { return true })
+		if len(wide) == 0 {
+			return "", false
+		}
+		n = wide[0]
+	}
+	if _, whole := readOffice(answer); whole {
+		return answer, true
+	}
+	if _, whole := readNamed(answer); whole {
+		return answer, true
+	}
+	said := strings.Trim(answer, " .,!?")
+	switch n.Do {
+	case officeRemind:
+		if loMonthly.MatchString(n.What) {
+			return "remind me to " + notMonthly(n.What) + " " + said, true
+		}
+		return "", false // when, or what: added to the words
+	case officeInvite:
+		if n.Phone == "" && phoneInRe.MatchString(said) || n.Role == "" && officeRole(said) != "" {
+			return words + " " + said, true
+		}
+	case officeLink:
+		if n.Who == "" {
+			return "payment link for " + saidNaira(n.Kobo) + " to " + said, true
+		}
+	case officeRefund:
+		if ref := namedRef.FindString(said); ref != "" {
+			return "refund order " + strings.ToUpper(ref), true
+		}
+	case officeSaveWhat:
+		return saveNamed(n.Who, said), true
+	case officeSave:
+		if n.Who == "" {
+			return saveNamed(strings.TrimPrefix(strings.ToLower(said), "as "), n.What), true
+		}
+	case officeListAdd:
+		return "add " + n.Who + " to the " + regexp.MustCompile(`(?i)^(?:to\s+)?(?:my|the|our)\s+|\s+list$`).ReplaceAllString(said, "") + " list", true
+	case officeTask, officeMessage, officeDetail:
+		return voiceOtherName(words, n.Who, answer)
+	}
+	return "", false
 }
 
 // voiceOtherName is the words with the name answered in the place of the

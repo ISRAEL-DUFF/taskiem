@@ -305,6 +305,17 @@ var everydayShapes = []everydayShape{
 	}},
 
 	// --- stock gone ---
+	// "indomie don finish, only one carton remain": what is left is counted.
+	{re: evRe(`(.{2,40}?)\s+(?:is|are|has|have|don|dey)?\s*(?:almost\s+|nearly\s+)?(?:finished|finish|sold\s+out|exhausted)(?:\s+o+)?[\s,.;]+(?:but\s+|e\s+)?(?:remain\s+|(?:it's|na)\s+)?(?:only|just)\s+(\d{1,4}|an?|one)\s+(?:(?:\p{L}+)\s+)?(?:(?:is|are|dey|don)\s+)?(?:remain(?:s|ing)?|left)`), to: func(m []string, w everydayWorld) (everydayRead, bool) {
+		name, n := evThing(m[1]), m[2]
+		if name == "" || w.has == nil || !w.has(name) {
+			return everydayRead{}, false
+		}
+		if n[0] > '9' {
+			n = "1"
+		}
+		return everydayRead{Say: "count " + name + " " + n, Kind: "at_once", Action: "stock.count", Tap: true}, true
+	}},
 	// "rice is finished", "indomie don finish", "we have run out of rice".
 	{re: evRe(`(.{2,40}?)\s+(?:is|are|has|have|don|dey)?\s*(?:finished|finish|sold\s+out|exhausted)(?:\s+(?:for|from)\s+(?:the\s+)?(?:shop|store|shelf))?|(?:` + evMe + `)?(?:run|ran)\s+out\s+of\s+(.{2,40}?)|(?:we\s+are\s+|we're\s+)?out\s+of\s+(.{2,40}?)|no\s+more\s+(.{2,40}?)(?:\s+(?:left|again|for\s+shop))?`), to: func(m []string, w everydayWorld) (everydayRead, bool) {
 		name := evThing(m[1] + m[2] + m[3] + m[4])

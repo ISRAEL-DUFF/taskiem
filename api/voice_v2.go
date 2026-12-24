@@ -61,6 +61,9 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	if n, ok := readShop(j.words); ok && n.Do != linkedTell {
 		return nil
 	}
+	if n, ok := readOffice(j.words); ok && n.Sure {
+		return nil
+	}
 	says := func(t string) bool {
 		t = voiceToRead(t)
 		if _, ok := everyday(t, own); ok {
@@ -70,6 +73,9 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 			return true
 		}
 		if n, ok := readShop(t); ok && n.Do != linkedTell {
+			return true
+		}
+		if n, ok := readOffice(t); ok && n.Sure {
 			return true
 		}
 		if voiceSaysLast(t) {
@@ -165,7 +171,8 @@ type VoiceAnswer struct {
 	// school_payments, school_results.
 	See string `json:"see,omitempty"`
 	// SeeQuery is what to open the page on, as a query string ("class=<id>",
-	// "id=<student>", "tab=to_check"); "" for the page as it opens.
+	// "id=<student>", "tab=to_check"); "" for the page as it opens. For
+	// see "page", the page itself: "path=/payroll&name=Payroll" (VT7).
 	SeeQuery string `json:"see_query,omitempty"`
 }
 

@@ -416,11 +416,13 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   const second = "0192e2e0-0000-7000-8000-0000000a2a02";
   const asked = "0192e2e0-0000-7000-8000-0000000a2a03";
   const beingRead = "0192e2e0-0000-7000-8000-0000000a2a04";
+  const noPage = "0192e2e0-0000-7000-8000-0000000a2a05";
   const all = "sold 2 rice and 1 beans 6500 cash and spent 12k on diesel";
   const read = new Map<string, Record<string, unknown>>([
     [first, command({ id: first, part: 1, parts: 2, all_words: all, words: "sold 2 rice and 1 beans 6500 cash", line: "Sale recorded: 2 Rice, 1 Beans, ₦6,500 cash", made_kind: "sale", made_id: "0192e2e0-0000-7000-8000-0000000b2b01", can_undo: true, has_recording: true })],
     [second, command({ id: second, part: 2, parts: 2, part_of: first, all_words: all, words: "spent 12k on diesel", line: "Recorded ₦12,000 spent on diesel", made_kind: "money", made_id: "0192e2e0-0000-7000-8000-0000000b2b02", can_undo: true, has_recording: true })],
     [asked, command({ id: asked, state: "answered", words: "how much came in today?", line: "Sales today: ₦48,500", action: "sales.today", answer: { figure: "₦48,500", see: "money", lines: ["Sales today: ₦48,500", "12 sales · 9 cash, 3 transfer", "Biggest: Rice, ₦25,000"] } })],
+    [noPage, command({ id: noPage, state: "answered", words: "remove Kemi from staff", line: "That is not done by voice, to keep you safe.", answer: { lines: ["That is not done by voice, to keep you safe."] } })],
   ]);
   await page.route("**/v1/voice/commands**", async (route) => {
     const url = new URL(route.request().url());
@@ -490,6 +492,11 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   await narrow(page, "a question answered");
   await page.getByTestId("voice-see").click();
   await expect(page).toHaveURL(/\/money$/);
+
+  // An answer with no page of its own has no button to one.
+  await page.goto(`/voice/${noPage}`);
+  await expect(page.getByTestId("voice-answer")).toContainText("not done by voice");
+  await expect(page.getByTestId("voice-see")).toHaveCount(0);
 
   // Settings › Voice › Names I listen for.
   await page.goto("/settings/voice");
