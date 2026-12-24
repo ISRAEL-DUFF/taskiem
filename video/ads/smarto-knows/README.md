@@ -33,9 +33,9 @@ Things the words must keep to:
 - The rice had been bought from this supplier once before; the first time,
   Taskiem also asks how to treat the item.
 - With two accounts that fit, Taskiem always asks which.
-- Not understood yet by the built-in readers, so not in the film:
+- Not in the film, because the built-in readers learned them after it was made:
   "deliver 2 bags of rice to @ade" (no supplier), "recharge @ade N500 MTN
-  airtime" (needs "to @ade").
+  airtime" and "send a 50k invoice to @ade for ...".
 
 ## Making it again
 

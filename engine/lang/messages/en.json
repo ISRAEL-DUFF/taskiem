@@ -3874,6 +3874,16 @@
       "reviewed": true,
       "context": "A saved place has no phone, and the business has no delivery number"
     },
+    "wa.deliver.which_supplier": {
+      "text": "Who should it come from? {items} is sold by:\n{list}\nReply with the number.",
+      "reviewed": true,
+      "context": "Things to deliver to a saved place, sold by several linked suppliers, numbered: which to order from"
+    },
+    "wa.deliver.no_supplier": {
+      "text": "None of your linked suppliers' price lists has {items}. Say who it comes from: *deliver {items} from @supplier to @{name}*",
+      "reviewed": true,
+      "context": "Things to deliver to a saved place that no linked supplier's shared prices have"
+    },
     "wa.deliver.not": {
       "text": "Not changed: {reason}",
       "reviewed": true,
@@ -9798,6 +9808,11 @@
       "text": "*{name}* shares no price list with you. Ask them to, or send *order from {name}*.",
       "reviewed": true,
       "context": "No linked supplier of that name shares prices"
+    },
+    "wa.prices.which": {
+      "text": "*{name}* has more than one that fits: {list}. Send it again with the full name.",
+      "reviewed": true,
+      "context": "An order names an item in words that several of the supplier's items fit; name is the supplier"
     },
     "wa.prices.no_item": {
       "text": "*{name}*'s prices have no *{item}*. Send *prices from {name}* to see them.",

@@ -368,6 +368,9 @@ type chatData struct {
 	// SavedPick is a command waiting for which of two saved things of one
 	// name (saved_pick.go).
 	SavedPick *chatSavedPick `json:"saved_pick,omitempty"`
+	// SupplierPick is things to deliver to a saved place, waiting for which
+	// supplier (deliver_words.go).
+	SupplierPick *chatSupplierPick `json:"supplier_pick,omitempty"`
 	// ToolPick is two of the business's tools that fit a message, waiting
 	// for a number (tools_read.go).
 	ToolPick *chatToolPick `json:"tool_pick,omitempty"`
@@ -1238,6 +1241,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 	}
+	if c.data.SupplierPick != nil && c.state != stateIdle {
+		if done, err := s.waSupplierPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
+	}
 	if c.data.ToolPick != nil && c.state != stateIdle {
 		// A number picks a tool; anything else lets the pick go
 		// (tools_read.go).
@@ -1368,6 +1376,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// is made from the links too (saved_deliver.go).
 		if s.Purchases.Ready() && s.Stock.Ready() {
 			if done, err := s.waDeliverToSaved(ctx, c, text); done || err != nil {
+				return err
+			}
+			// "deliver 2 bags of rice to @ade" (deliver_words.go).
+			if done, err := s.waDeliverItems(ctx, c, text); done || err != nil {
 				return err
 			}
 		}

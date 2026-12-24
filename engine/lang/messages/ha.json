@@ -3427,6 +3427,14 @@
       "text": "@{name} ba shi da lambar waya don mai kai kaya. Ƙara ɗaya a shafin Saved, sannan ka sake gwadawa.",
       "reviewed": false
     },
+    "wa.deliver.which_supplier": {
+      "text": "Daga wa za a kawo? Masu sayar da {items}:\n{list}\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Babu {items} a jerin farashin masu kawo maka kaya da kuke haɗe. Faɗi daga wa: *deliver {items} from @supplier to @{name}*",
+      "reviewed": false
+    },
     "wa.deliver.not": {
       "text": "Ba a canza ba: {reason}",
       "reviewed": false
@@ -8281,6 +8289,10 @@
     },
     "wa.prices.none": {
       "text": "*{name}* ba su raba jerin farashi da kai ba. Ka tambaye su, ko ka aika *order from {name}*.",
+      "reviewed": false
+    },
+    "wa.prices.which": {
+      "text": "*{name}* na da fiye da ɗaya da ya dace: {list}. Sake aikawa da cikakken suna.",
       "reviewed": false
     },
     "wa.prices.no_item": {

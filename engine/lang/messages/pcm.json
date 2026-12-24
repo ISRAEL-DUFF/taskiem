@@ -3541,6 +3541,14 @@
       "text": "@{name} no get phone for the rider. Add one for am for the Saved page, then try again.",
       "reviewed": false
     },
+    "wa.deliver.which_supplier": {
+      "text": "Who e go come from? Who dey sell {items}:\n{list}\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "{items} no dey any of your linked suppliers' price lists. Talk who e go come from: *deliver {items} from @supplier to @{name}*",
+      "reviewed": false
+    },
     "wa.deliver.not": {
       "text": "E no change: {reason}",
       "reviewed": false
@@ -8527,6 +8535,10 @@
     },
     "wa.prices.none": {
       "text": "*{name}* never share price list with you. Ask dem, or send *order from {name}*.",
+      "reviewed": false
+    },
+    "wa.prices.which": {
+      "text": "*{name}* get pass one wey fit: {list}. Send am again with the full name.",
       "reviewed": false
     },
     "wa.prices.no_item": {

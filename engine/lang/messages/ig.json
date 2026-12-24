@@ -3426,6 +3426,14 @@
       "text": "@{name} enweghị nọmba ekwentị maka onye na-ebuga ihe. Tinye otu na ya na peeji Saved, wee nwaa ọzọ.",
       "reviewed": false
     },
+    "wa.deliver.which_supplier": {
+      "text": "Ònye ka ọ ga-esi n'aka ya? Ndị na-ere {items}:\n{list}\nZaa na nọmba ya.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Ọ dịghị {items} n'ndepụta ọnụahịa nke ndị na-ebubata gị i jikọtara. Kwuo onye ọ ga-esi n'aka ya: *deliver {items} from @supplier to @{name}*",
+      "reviewed": false
+    },
     "wa.deliver.not": {
       "text": "Agbanweghị ya: {reason}",
       "reviewed": false
@@ -8280,6 +8288,10 @@
     },
     "wa.prices.none": {
       "text": "*{name}* ekesaghị ndepụta ọnụahịa gị. Jụọ ha, ma ọ bụ zipu *order from {name}*.",
+      "reviewed": false
+    },
+    "wa.prices.which": {
+      "text": "*{name}* nwere ihe karịrị otu dabara: {list}. Zigharịa ya na aha zuru ezu.",
       "reviewed": false
     },
     "wa.prices.no_item": {

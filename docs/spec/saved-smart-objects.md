@@ -143,6 +143,12 @@ A phone's network from its prefix is a guess (numbers move between networks), so
 
 **One detail from two parts.** A person part carries one phone and one address of its own; a place part is an address too. A Smarto with a person part (his address: Yaba) and a place part (Office, Ikeja) has two addresses for a delivery: both are candidates, labelled "home (from his details)" and "office", and the order above picks or asks. The same for phones (a person's phone and an account with a provider for a phone), and for a made-up kind with a bank account field, which is an account part like a saved account.
 
+How it is said (from 24 December 2026, with no model needed):
+
+- **The person first too**: "recharge @adeyemi N500 MTN airtime", "top up @adeyemi 1k", "send @adeyemi 500 airtime", as "recharge N500 MTN airtime to @adeyemi".
+- **An invoice as people ask for it**: "send a 50k invoice to @adeyemi for cleaning services rendered", "send @adeyemi an invoice of 50k for cleaning", as "invoice @adeyemi 50k for cleaning".
+- **A delivery with no supplier said**: "deliver 2 bags of rice to @adeyemi" is an order to a linked supplier whose shared prices have everything asked. One has it: that one. Several: Taskiem asks which, with what each would cost. None: it says how to name one ("deliver 2 bags of rice from @supplier to @adeyemi"). The draft names the supplier, the total and the address, and is sent only on Yes. It does not take from the business's own stock.
+
 ### 6.3 Money is never guessed
 
 A payment to a Smarto is a payment to its account part, with every check of [paying people from the chat](chat-pay-people.md): the bank's checked name shown large, the changed-account and first-payment warnings, the PIN or passkey, the owner's OK over a limit. The card says which part was taken ("Adeyemi · GTB ••6789"), so a default the owner forgot is seen before paying. When it was not the one they meant, **Change** on the card lists the other accounts.

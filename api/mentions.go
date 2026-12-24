@@ -334,7 +334,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 			for k, h := range which[0] {
 				list[k] = h.Name
 			}
-			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(part.Text), "list", whatsapp.SafeText(strings.Join(list, ", "))))
+			return true, c.say(ctx, s, c.t("wa.prices.which", "name", whatsapp.SafeText(l.Name), "list", whatsapp.SafeText(strings.Join(list, ", "))))
 		case len(bad) > 0:
 			return true, c.say(ctx, s, c.t("wa.prices.no_item", "name", whatsapp.SafeText(l.Name), "item", whatsapp.SafeText(bad[0])))
 		case len(got) == 0:
