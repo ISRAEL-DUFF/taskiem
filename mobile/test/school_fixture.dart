@@ -36,7 +36,7 @@ Future<http.Response?> schoolServer(http.Request req) async {
         {'index': 1, 'existing': false, 'guardians': [{'name': 'Shola Adewale', 'phone': '0805'}], 'students': ['Tobi']},
       ]});
   }
-  if (m != 'GET') return _j({});
+  if (m != 'GET' && p != '/v1/settings/schools') return _j({});
   if (p == '/v1/schools/accounts/jobs') return _j({'jobs': []});
   if (p.endsWith('/promotion')) {
     return _j({'session': '2026/2027', 'done': false, 'promoted_at': null,
@@ -133,11 +133,12 @@ Future<http.Response?> schoolServer(http.Request req) async {
     return _j({'sessions': [{'id': 'SE', 'label': '2026/2027', 'terms': [
       {'id': 'T1', 'name': 'First term', 'starts_on': '2026-09-07', 'ends_on': '2026-12-18', 'fees_due_on': '2026-09-21', 'state': 'current', 'enrolled': 418},
       {'id': 'T2', 'name': 'Second term', 'starts_on': '2027-01-11', 'ends_on': '2027-04-09', 'fees_due_on': '2027-01-25', 'state': 'planned', 'enrolled': 0},
+      {'id': 'T3', 'name': 'Third term', 'starts_on': '2027-04-27', 'ends_on': '2027-07-24', 'fees_due_on': '2027-05-11', 'state': 'planned', 'enrolled': 0, 'last_of_session': true},
     ]}]});
   }
   if (p == '/v1/settings/schools') {
     return _j({'enabled': true, 'cash_threshold_naira': 20000, 'discount_threshold_naira': 10000, 'family_link_days': 7, 'plan_grace_days': 3,
-      'issuing': {'connection': 'iswallet (main)', 'siblings_share_credit': false}, 'reminder_wording': {'2': 'Yours'}, 'reminder_defaults': {}});
+      'issuing': {'connection': 'iswallet (main)', 'siblings_share_credit': false}, 'reminder_wording': {'2': 'The balance of {balance} for {child} is now past its day. Please pay it, or tell us the day you will. {link}'}, 'reminder_defaults': {'1': 'A friendly reminder: {balance} is outstanding on {child}’s school fees, due {due_date}.', '3': 'Final notice: {balance} is still outstanding on {child}’s school fees.'}});
   }
   if (p.startsWith('/v1/schools/closes/')) {
     return _j({'close': {'day': '2026-11-16', 'ran_at': '2026-11-16T23:04:00Z', 'ran_by': 'platform', 'reconciles': false, 'problems': 2,

@@ -499,7 +499,11 @@ class TkHeadButton extends StatelessWidget {
 
 /// Chips across, scrolling sideways: one on (a period, a filter).
 class TkChips<T> extends StatelessWidget {
-  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true, this.opens = const {}});
+  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true, this.opens = const {}, this.subs = const {}});
+
+  /// The open look: a quiet line under a choice's words (what a class
+  /// pays).
+  final Map<T, String> subs;
 
   /// Those that open a choice of their own (Category): a small caret after
   /// their words in the open look.
@@ -537,7 +541,7 @@ class TkChips<T> extends StatelessWidget {
                 button: true,
                 selected: v == on,
                 enabled: !off.containsKey(v),
-                label: words,
+                label: (subs[v] ?? '').isEmpty ? words : '$words, ${subs[v]}',
                 hint: off[v],
                 excludeSemantics: true,
                 onTap: off.containsKey(v) ? null : () => onPick(v),
@@ -549,6 +553,9 @@ class TkChips<T> extends StatelessWidget {
                     child: () {
                       final ink = v == on ? t.text : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.muted);
                       final said = Text(words, style: tkText(size: 15.5, weight: v == on ? 600 : 500, lineHeight: 1.35, color: ink));
+                      if ((subs[v] ?? '').isNotEmpty) {
+                        return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [said, Text(subs[v]!, style: tkText(size: 13, lineHeight: 1.35, color: t.muted))]);
+                      }
                       return opens.contains(v) ? Row(mainAxisSize: MainAxisSize.min, children: [said, const SizedBox(width: 4), TkIcon('b-caret', size: 14, stroke: 2, color: ink)]) : said;
                     }(),
                   ),

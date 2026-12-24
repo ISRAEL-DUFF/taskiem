@@ -72,16 +72,16 @@ void main() {
 
   testWidgets('receipts: each with its amount and what is left', (t) async {
     await open(t, (c) => ReceiptsPage(auth: c.auth));
-    expect(find.text('R-00433 · INV-0412'), findsOneWidget);
+    expect(find.textContaining('R-00433'), findsOneWidget);
     await looks(t, 'school-receipts');
   });
 
   testWidgets('classes and terms, then one term', (t) async {
     await open(t, (c) => TermsPage(auth: c.auth));
-    expect(find.text('First term'), findsOneWidget);
+    expect(find.text('First term'), findsNWidgets(2), reason: 'in the year, and over its fees and invoices');
     expect(find.text('JSS 1A'), findsOneWidget);
     await looks(t, 'school-terms');
-    await t.tap(find.text('First term'));
+    await t.tap(find.text('First term').first);
     await settle(t);
     expect(find.text('Invoices'), findsOneWidget);
     await looks(t, 'school-term');
@@ -95,7 +95,7 @@ void main() {
 
   testWidgets('account numbers: issued of all, who cannot yet', (t) async {
     await open(t, (c) => AccountNumbersPage(auth: c.auth));
-    expect(find.text('402 of 418'), findsOneWidget);
+    expect(find.bySemanticsLabel('402 of 418 issued'), findsOneWidget);
     await looks(t, 'school-account-numbers');
   });
 

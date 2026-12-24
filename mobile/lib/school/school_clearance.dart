@@ -173,8 +173,10 @@ class _ClearancePageState extends State<_ClearancePageOpen> {
       sub: sub,
       subLines: 5,
       amountKobo: left > 0 ? left : null,
-      status: o != null ? 'By override' : (clearanceWords[st] ?? st),
-      statusTone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
+      amountSub: st == 'cleared' ? (o != null ? 'By override' : 'Cleared') : null,
+      amountSubColor: TkLook.of(context).accent,
+      status: st == 'cleared' ? null : (clearanceWords[st] ?? st),
+      statusTone: st == 'partly_paid' ? CardTone.warn : CardTone.danger,
       // Withdraw in red words under the row, never in the middle of it.
       foot: o != null && o['in_force'] == true && _auth.schoolApprove
           ? TkInWords(label: 'Withdraw the clearance', semantics: 'Withdraw the clearance of ${nameOr(s)}', size: 15, danger: true, flush: true, onTap: () => _withdraw(o))

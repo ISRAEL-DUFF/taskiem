@@ -231,10 +231,13 @@ void main() {
   });
 
   testWidgets('a class’s fees: the classes across the top, an amount changed and saved', (t) async {
-    final sent = await open(t, (c) => ClassFeesSheet(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}, termName: 'First term · 2026/2027'));
-    expect(find.text('JSS 1A fees'), findsOneWidget);
-    expect(find.text('Required · collected for WAEC'), findsOneWidget);
-    expect(find.text('Every student pays ₦190,000, of which ₦15,000 is for WAEC; ₦35,000 more is optional.'), findsOneWidget);
+    final sent = await open(t, (c) => ClassFeesPage(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}));
+    expect(find.text('Fees for First term'), findsOneWidget);
+    expect(find.text('Collected for WAEC'), findsOneWidget);
+    expect(find.text('Every student pays'), findsOneWidget);
+    expect(find.text('₦190,000'), findsNWidgets(2), reason: 'under the class’s name, and what the items come to');
+    expect(find.text('₦15,000 of it is for WAEC'), findsOneWidget);
+    expect(find.text('₦35,000 more is optional'), findsOneWidget);
     await t.enterText(find.byType(EditableText).first, '160,000');
     await t.pump();
     await t.tap(find.text('Save JSS 1A’s fees'));

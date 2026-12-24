@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 import 'package:flutter/widgets.dart';
 
+import 'forms.dart' show NairaGroups;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'open.dart';
@@ -202,7 +203,11 @@ class TkTwoFields extends StatelessWidget {
 /// How many of a thing, typed at its row's end (a count of the shelf): the
 /// figure on a short line of its own.
 class TkCountBox extends StatefulWidget {
-  const TkCountBox({super.key, required this.controller, required this.label});
+  const TkCountBox({super.key, required this.controller, required this.label, this.money = false, this.enabled = true});
+
+  /// An amount in naira: ₦ before it, its thousands apart.
+  final bool money;
+  final bool enabled;
   final TextEditingController controller;
   final String label;
 
@@ -223,16 +228,18 @@ class _TkCountBoxState extends State<TkCountBox> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final on = _focus.hasFocus;
-    final style = tkText(size: 23, weight: 700, color: t.text);
+    final money = widget.money;
+    final style = tkText(size: money ? 19 : 23, weight: 700, color: t.text);
     return Semantics(
       label: widget.label,
       textField: true,
+      enabled: widget.enabled,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _focus.requestFocus,
+        onTap: widget.enabled ? _focus.requestFocus : null,
         child: ConstrainedBox(
           // As wide as six figures at the text size in force.
-          constraints: BoxConstraints(minWidth: 82, maxWidth: math.max(110, tkWordsWide(context, '000000', style) + 8), minHeight: 48),
+          constraints: BoxConstraints(minWidth: 82, maxWidth: math.max(110, tkWordsWide(context, money ? '₦10,000,000' : '000000', style) + 8), minHeight: 48),
           child: IntrinsicWidth(
             child: Container(
               alignment: Alignment.centerRight,
@@ -244,17 +251,21 @@ class _TkCountBoxState extends State<TkCountBox> {
                     listenable: widget.controller,
                     builder: (context, _) => widget.controller.text.isNotEmpty || on ? const SizedBox.shrink() : ExcludeSemantics(child: Text('–', style: tkText(size: 23, color: t.muted))),
                   ),
-                  EditableText(
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (money) ListenableBuilder(listenable: widget.controller, builder: (context, _) => widget.controller.text.isEmpty && !on ? const SizedBox.shrink() : ExcludeSemantics(child: Text('₦', style: style))),
+                    Flexible(child: EditableText(
                     controller: widget.controller,
+                    readOnly: !widget.enabled,
                     focusNode: _focus,
                     textAlign: TextAlign.right,
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                    inputFormatters: money ? [FilteringTextInputFormatter.allow(RegExp(r'[\d,.]')), NairaGroups()] : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
                     style: style,
                     cursorColor: t.text,
                     backgroundCursorColor: t.muted,
                     showCursor: !TkField.debugHideCaret,
-                  ),
+                  )),
+                  ]),
                 ],
               ),
             ),

@@ -19,11 +19,14 @@ import 'tap_area.dart' show TapArea;
 /// the line's end, the figure with its words after it ("of 418 students"),
 /// a line under, a bar.
 class TkPageFigure extends StatelessWidget {
-  const TkPageFigure({super.key, required this.label, this.labelInk, this.end = '', required this.figure, this.after = '', this.line = '', this.level, this.levelInk, this.levelSaid, this.semanticsLabel, this.children = const []});
+  const TkPageFigure({super.key, required this.label, this.labelInk, this.end = '', this.endInk, required this.figure, this.after = '', this.line = '', this.level, this.levelInk, this.levelSaid, this.semanticsLabel, this.children = const []});
   final String label, end, figure, after, line;
 
   /// [label] in a colour, bold: how the thing stands ("Collecting").
   final Color? labelInk;
+
+  /// [end] in a colour, bold (Current).
+  final Color? endInk;
 
   /// 0 to 1: how far, as a bar.
   final double? level;
@@ -50,7 +53,7 @@ class TkPageFigure extends StatelessWidget {
               spacing: 10,
               children: [
                 if (label.isNotEmpty) Text(label, style: labelInk == null ? small : small.merge(tkStandOut(labelInk!))),
-                if (end.isNotEmpty) Text(end, style: small),
+                if (end.isNotEmpty) Text(end, style: endInk == null ? small : small.merge(tkStandOut(endInk!))),
               ],
             ),
             const SizedBox(height: 2),
@@ -212,6 +215,97 @@ class TkVerdict extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What comes in order down a line, each with its own action at its end (a
+/// year's terms: Current, Start): a ring each, the name, its lines under.
+class TkRailRows extends StatelessWidget {
+  const TkRailRows(this.rows, {super.key});
+  final List<({String title, List<String> lines, Widget? end, VoidCallback? onTap})> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final first = MediaQuery.textScalerOf(context).scale(16.5) * 1.3;
+    final line = ColoredBox(color: look.line, child: const SizedBox(width: 2));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, r) in rows.indexed)
+          Stack(
+            children: [
+              if (i > 0) Positioned(left: 10, top: 0, height: first / 2 + 1, child: line),
+              if (i < rows.length - 1) Positioned(left: 10, top: 8 + first / 2 + 7, bottom: 0, child: line),
+              Positioned(
+                left: 4,
+                top: 8 + first / 2 - 7,
+                child: Container(width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: look.on, width: 2.4))),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(34, 8, 4, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        button: r.onTap != null,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: r.onTap,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(r.title, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+                                for (final x in r.lines) Text(x, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (r.end != null) Padding(padding: const EdgeInsets.only(left: 12), child: r.end),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// What a list comes to, under it: its words and the lines under them, the
+/// figure at the end; under them where it does not fit.
+class TkComesTo extends StatelessWidget {
+  const TkComesTo({super.key, required this.words, this.lines = const [], required this.figure});
+  final String words, figure;
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final quiet = tkText(size: 14.5, lineHeight: 1.45, color: t.muted);
+    final big = tkOpenFigure(size: 30, color: t.text);
+    final said = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(words, style: quiet), for (final x in lines) Text(x, style: quiet)]);
+    return MergeSemantics(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.only(top: 18),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final amount = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: big));
+            final wide = tkWordsWide(context, figure, big);
+            if (box.maxWidth - wide < 130 || MediaQuery.textScalerOf(context).scale(14.5) > 19) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [said, const SizedBox(height: 4), amount]);
+            return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: said), const SizedBox(width: 12), Text(figure, maxLines: 1, style: big)]);
+          },
         ),
       ),
     );

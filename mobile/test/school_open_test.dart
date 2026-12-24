@@ -14,6 +14,7 @@ import 'package:taskiem/school/close_page.dart';
 import 'package:taskiem/school/school_chasing.dart';
 import 'package:taskiem/school/school_clearance.dart';
 import 'package:taskiem/school/school_money.dart';
+import 'package:taskiem/school/school_setup.dart';
 import 'package:taskiem/school/school_tab.dart';
 import 'package:taskiem/school/students_page.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -170,9 +171,11 @@ void main() {
     await looks(t, 'school-students');
     await tap(t, find.bySemanticsLabel('Add a student'));
     await looks(t, 'school-add-student');
-    await t.enterText(find.byType(EditableText).at(0), 'Zara Bello');
-    await t.enterText(find.byType(EditableText).at(1), 'JSS1A/090');
-    await tap(t, find.bySemanticsLabel('Class').last);
+    // The first box is the page's own search, behind the sheet.
+    await t.enterText(find.byType(EditableText).at(1), 'Zara Bello');
+    await t.enterText(find.byType(EditableText).at(2), 'JSS1A/090');
+    await tap(t, find.text('JSS 1A'));
+    await looks(t, 'school-class-pick');
     await tap(t, find.text('JSS 1B').last);
     await tap(t, find.text('Add the student'));
     expect(sent.single.body, {'name': 'Zara Bello', 'admission_number': 'JSS1A/090', 'class_id': 'c1'});
@@ -251,6 +254,100 @@ void main() {
     await looks(t, 'school-close');
     expect(find.text('Close yesterday again'), findsOneWidget);
     await expectPressable(t);
+  });
+
+  testWidgets('terms: adding one, the next of the year, its days to choose', (t) async {
+    final sent = await open(t, (c) => TermsPage(auth: c.auth));
+    await tap(t, find.bySemanticsLabel('Add a class, term or session'));
+    await looks(t, 'school-add');
+    await tap(t, find.text('A class'));
+    await t.enterText(find.byType(EditableText).at(0), 'JSS 1');
+    await t.enterText(find.byType(EditableText).at(1), 'C');
+    await t.pump();
+    await looks(t, 'school-add-class');
+    await tap(t, find.text('Add JSS 1C'));
+    expect((sent.single.body! as Map)['arm'], 'C');
+    expect(find.text('JSS 1C added'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    await settle(t);
+    await tap(t, find.bySemanticsLabel('Add a class, term or session'));
+    await tap(t, find.text('A term'));
+    await looks(t, 'school-add-term');
+  });
+
+  testWidgets('a term’s days changed: what else it holds is left as it is', (t) async {
+    final sent = await open(t, (c) => TermsPage(auth: c.auth), height: 1200);
+    await tap(t, find.text('Second term'));
+    await tap(t, find.text('Change'));
+    await looks(t, 'school-change-term');
+    await tap(t, find.text('Save'));
+    expect(sent.single.path, '/v1/schools/terms/T2');
+    expect(sent.single.body, {'name': 'Second term', 'starts_on': '2027-01-11', 'ends_on': '2027-04-09', 'fees_due_on': '2027-01-25'});
+    expect(find.text('Classes and terms'), findsOneWidget, reason: 'back at the terms, read again');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a class’s fees: an item changed on its sheet, and asked before it is lost', (t) async {
+    final sent = await open(t, (c) => ClassFeesPage(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}), height: 1100);
+    await looks(t, 'school-fees');
+    await expectPressable(t);
+    await tap(t, find.text('Bus, Ikeja route'));
+    await looks(t, 'school-fee-item');
+    await tap(t, find.text('Remove this item'));
+    expect(find.text('Bus, Ikeja route'), findsNothing);
+    await tap(t, find.text('JSS 1B'));
+    expect(find.text('Leave JSS 1A’s changes?'), findsOneWidget);
+    await tap(t, find.text('Stay'));
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('Leave JSS 1A’s changes?'), findsOneWidget, reason: 'back asks too');
+    await tap(t, find.text('Stay'));
+    await tap(t, find.text('Save JSS 1A’s fees'));
+    expect(((sent.single.body! as Map)['items'] as List).length, 4);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('invoice the term: what it will do, who is not in it, then sent', (t) async {
+    final sent = await open(t, (c) => TermsPage(auth: c.auth), height: 1100);
+    await tap(t, find.text('First term').first);
+    await tap(t, find.text('Invoice the term'));
+    await looks(t, 'school-invoice-term');
+    sent.clear();
+    await tap(t, find.text('Keep as drafts'));
+    await tap(t, find.text('Invoice 6 as drafts'));
+    expect(sent.single.body, {'confirm': 'h', 'send': false});
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('promotion: one chosen to repeat, sent with it', (t) async {
+    final sent = await open(t, (c) => PromotionPage(auth: c.auth, session: const {'id': 'SE', 'label': '2026/2027'}));
+    await tap(t, find.text('Bolu Ade'));
+    await looks(t, 'school-promotion-choice');
+    await tap(t, find.text('Repeat'));
+    await looks(t, 'school-promotion');
+    await expectPressable(t);
+    await tap(t, find.text('Promote 2026/2027…'));
+    await tap(t, find.text('Promote'));
+    expect(sent.single.body, {'exceptions': {'S2': 'repeat'}});
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('school settings: an amount and a reminder’s words, back to the default ones', (t) async {
+    final sent = await open(t, (c) => SchoolSettingsPage(auth: c.auth), height: 1300);
+    await looks(t, 'school-settings-full');
+    await tap(t, find.text('Cash at or above'));
+    await looks(t, 'school-amount');
+    await t.enterText(find.byType(EditableText), '25,000');
+    await t.pump();
+    await tap(t, find.text('Save'));
+    expect((sent.last.body! as Map)['cash_threshold_naira'], 25000);
+    await t.pump(const Duration(seconds: 6));
+    await settle(t);
+    await tap(t, find.text('2 Firmer'));
+    await looks(t, 'school-wording');
+    await tap(t, find.text('Use the default words'));
+    expect(((sent.last.body! as Map)['reminder_wording'] as Map)['2'], '');
+    await t.pump(const Duration(seconds: 6));
   });
 }
 
