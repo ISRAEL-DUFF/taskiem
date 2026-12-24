@@ -655,7 +655,7 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
   /// from my wallet beside the pay page; else the pay page.
   Future<void> _pay(DoorOrder o) async {
     if (o.payFromWallet != true) return payOrder(context, widget.d, o.reference);
-    final way = await pickPayWay(context, title: 'Pay ${naira(o.dueKobo)}', ways: const ['wallet', 'page']);
+    final way = await pickPayWay(context, title: 'Pay ${naira(o.dueKobo)}', sub: 'Order ${o.reference} from ${widget.d.name}', ways: const ['wallet', 'page']);
     if (way == null || !mounted) return;
     if (way == 'page') return payOrder(context, widget.d, o.reference);
     final business = widget.d.chat?.business ?? '';

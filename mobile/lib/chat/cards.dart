@@ -15,6 +15,7 @@ import '../kit/kit.dart';
 import '../kit/look.dart' show tkTabular;
 import '../kit/motion.dart';
 import '../kit/tap_area.dart';
+import '../kit/open.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bill_pay_now.dart' show BillsLive;
@@ -48,6 +49,7 @@ class CardFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final open = TkOpen.on(context);
     final st = pill ?? cardStatus(current ?? card, now);
     final steps = stepsFor(card);
     final step = st.step;
@@ -66,18 +68,18 @@ class CardFrame extends StatelessWidget {
             child: Text(
               cardKicker(card),
               semanticsLabel: cardKicker(card),
-              maxLines: 1,
+              maxLines: open ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: tkText(size: 13, weight: 600, color: t.muted),
             ),
           ),
           const SizedBox(width: 8),
-          CardPill(st.word, st.tone),
+          open ? CardStands(st.word, st.tone, size: 13) : CardPill(st.word, st.tone),
         ],
       ),
       // The amount large (Inter Tight), else what happened.
       if (amount != null)
-        Text(naira(amount), style: tkDisplay(size: 26, lineHeight: 1.15, letterSpacing: -0.9, color: t.text))
+        Text(naira(amount), style: open ? tkOpenAmount(size: 22, weight: 700, color: t.text) : tkDisplay(size: 26, lineHeight: 1.15, letterSpacing: -0.9, color: t.text))
       else
         Text(breakAfterHyphens(title), style: tkText(size: 15.5, weight: 600, color: t.text)),
       if (line.isNotEmpty) Text(line, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
@@ -290,6 +292,39 @@ class CardPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
       child: Text(word, maxLines: 1, style: tkText(size: 12, weight: 700, color: ink)),
+    );
+  }
+}
+
+/// How it stands, in words, in the open look (no pill): a dot before it (green while it goes
+/// well, amber when it wants a look).
+class CardStands extends StatelessWidget {
+  const CardStands(this.word, this.tone, {super.key, this.size = 15});
+  final String word;
+  final CardTone tone;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final dot = switch (tone) {
+      CardTone.warn => look.orangeInk,
+      CardTone.danger => look.redInk,
+      _ => look.lime,
+    };
+    final ink = switch (tone) {
+      CardTone.warn => look.orangeInk,
+      CardTone.danger => look.redInk,
+      CardTone.lime => look.accent,
+      CardTone.plain => TkTheme.tokens(context).muted,
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(child: Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle))),
+        const SizedBox(width: 8),
+        Flexible(child: Text(word, style: tkText(size: size, weight: 550, lineHeight: 1.35, color: ink))),
+      ],
     );
   }
 }

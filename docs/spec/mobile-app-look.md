@@ -21,8 +21,9 @@ Transactions with them: they are the same pages); later the same day **Add
 money, Send (the form, Confirm, Sent), buying airtime, data, electricity and
 TV, Bills to pay, Withdraw (its confirming, the withdrawal account,
 automatic transfers) and the PIN's sheet** (on You too: they are the same
-pages, and so its own withdrawal's Confirm); and for the bottom bar under
-every tab. Every other page keeps the calm look below until it is
+pages, and so its own withdrawal's Confirm); then **one bill, the ways to pay
+it, the transfer sheet** (a customer's too, paying an invoice), **Paid outside
+Taskiem and Query this bill**; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
 moved over.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
@@ -58,6 +59,9 @@ pushed from an open screen is not under its `TkOpen`.
 | A note on a page (`TkCallout`) | No box: a bare icon, its words, amber or red only where it warns or failed |
 | Confirming money, and after (`TkReceiptTop`, `TkReceiptLines`, `TkReceiptWords`) | As one transaction's receipt: who it goes to (a face of 68) or how it stands (a mark on a pale round), a few words, the amount at 40, the name at 21, the bank; the lines between two dashed ones; what to look at first in amber; how it is confirmed; then **After paying** as rows. A meter's token on one line at 25.5 with Copy |
 | Bills to pay | The green holds what is left to pay, the week ahead as bars (`TkPineBars`), and the next bill with a lime **Pay**; then To pay, Paid, and last Paying bills (the switch, Pay from, Who approves) |
+| One bill | What is left to pay on the green, by when at its end (red once late), how much is paid as a bar, the lime **Pay** with its ways in words under it. Then by transfer (while a number is out), what holds it up as notes, Or pay them yourself (the number at 29 with Copy), What it is for with the total at 26, and **About this bill**: On Things we have, Paid outside Taskiem, Query this bill. Paid, paid but not confirmed, or cancelled: no green, a receipt's top |
+| Paying by transfer (`TransferCard`) | On a sheet or the bill's page: Send exactly at 34; the bank, the number (27) and the name between two dashed lines, each with Copy; how long the number is good for as a note, amber in its last five minutes. In a chat it stays the card it was |
+| Messages about it (`DocThread`) | A face, who and when, and the words under them, on the page; an invoice sent there with its kind, state and amount, no card; the reply on a line with Send at its end |
 | Withdraw | How much? on the green at 44, what the wallet holds under it with **All of it**; then To your bank with Change, and who approves it |
 | The PIN's sheet | Titled by what it pays ("Pay ₦45,000 to Chidi Okeke"); four dots, Enter your PIN, and digits of 29 with no boxes |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |

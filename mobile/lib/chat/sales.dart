@@ -628,7 +628,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final wallet = invoice != null
         ? WalletPays.invoice(chat: rel.id, invoice: invoice, what: p.title)
         : (rel.business.isEmpty ? null : WalletPays.order(business: rel.business, reference: order!, what: p.title));
-    final way = wallet == null ? 'transfer' : await pickPayWay(context, title: 'Pay ${naira(pay.amountKobo)}', ways: const ['transfer', 'wallet'], customer: true);
+    final way = wallet == null ? 'transfer' : await pickPayWay(context, title: 'Pay ${naira(pay.amountKobo)}', sub: p.titleParty.isEmpty ? '' : 'To ${p.titleParty}', ways: const ['transfer', 'wallet'], customer: true);
     if (way == null || !mounted) return;
     if (way == 'wallet') {
       await payFromWallet(context, _auth, wallet!, amountKobo: pay.amountKobo);

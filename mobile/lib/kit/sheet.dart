@@ -885,7 +885,8 @@ class TkCta extends StatelessWidget {
 
   Widget _draw(BuildContext context, VoidCallback? onTap) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
+    // On the page's green, lime in either theme.
+    final dark = TkTheme.of(context).mode == TkMode.dark || TkLook.of(context).onPine;
     // Off: a soft grey button with grey words (not the accent faded, which
     // read as a broken olive).
     final (bg, ink) = onTap == null

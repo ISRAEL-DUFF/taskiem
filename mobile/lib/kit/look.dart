@@ -16,7 +16,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'open.dart';
-import 'mobile.dart' show TkListRow, TkPanel;
+import 'mobile.dart' show TkListRow, TkPanel, tkAmountFits, tkWordsWide;
 import 'tap_area.dart';
 
 bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -1147,8 +1147,76 @@ class TkBill extends StatelessWidget {
   final String totalLabel;
   final String total;
 
+  /// The open look: on the page itself, its lines and money as an order's.
+  Widget _open(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final style = tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text);
+    final money = tkOpenAmount(color: t.text);
+    // Beside a long amount a name would break: every amount goes under its
+    // name then, so they read alike.
+    final room = MediaQuery.sizeOf(context).width - 40 - 12;
+    final below = lines.any((l) => !tkAmountFits(context, l.amount, money) || tkWordsWide(context, l.name, style, word: true) + tkWordsWide(context, l.amount, money) > room);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final l in lines)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // How many, quiet after the name.
+                            if (RegExp(r'^(.+)( × [\d.,]+)$').firstMatch(l.name) case final m?)
+                              Text.rich(TextSpan(text: m[1], children: [TextSpan(text: m[2], style: TextStyle(color: t.muted, fontWeight: FontWeight.w400))]), style: style)
+                            else
+                              Text(l.name, style: style),
+                            if (l.sub.isNotEmpty) Text(l.sub, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                          ],
+                        ),
+                      ),
+                      ?l.under,
+                      if (below) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(l.amount, maxLines: 1, softWrap: false, style: money)),
+                    ],
+                  ),
+                ),
+                if (!below) ...[const SizedBox(width: 12), Text(l.amount, style: money)],
+              ],
+            ),
+          ),
+        const SizedBox(height: 7),
+        const TkOpenLine(),
+        const SizedBox(height: 13),
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                Text(totalLabel, style: tkText(size: 16, color: t.muted)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(total, maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: t.text))),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (TkOpen.on(context)) return _open(context);
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     return Container(

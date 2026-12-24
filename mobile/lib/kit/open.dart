@@ -693,6 +693,49 @@ class TkCheckedName extends StatelessWidget {
   }
 }
 
+/// Something to copy where it is shown (an account number to pay into, a
+/// bank): its quiet [label], the words themselves, large when it is what
+/// the page is about ([figure]), and Copy at the end.
+class TkCopyLine extends StatelessWidget {
+  const TkCopyLine({super.key, this.label = '', required this.words, required this.copy, required this.onCopy, this.figure = 0, this.spoken});
+  final String label, words;
+
+  /// What Copy says to a screen reader ("Copy the account number").
+  final String copy;
+  final VoidCallback onCopy;
+
+  /// How large, for a number; 0 for words.
+  final double figure;
+
+  /// How the words are read out (a number digit by digit).
+  final String? spoken;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Row(
+      children: [
+        Expanded(
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (label.isNotEmpty) Text(label, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                if (figure > 0)
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(words, maxLines: 1, semanticsLabel: spoken, style: tkOpenFigure(size: figure, color: t.text)))
+                else
+                  Text(words, semanticsLabel: spoken, style: tkText(size: 16.5, weight: 500, lineHeight: 1.35, color: t.text)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        TkInWords(label: 'Copy', semantics: copy, icon: 'b-copy', worded: true, size: 15, onTap: onCopy),
+      ],
+    );
+  }
+}
+
 /// The week ahead (or any few stretches) as bars on the page's green: lime
 /// where there is something, a thin line where there is not, each named.
 class TkPineBars extends StatelessWidget {

@@ -12,7 +12,10 @@ import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
+import '../kit/look.dart' show TkFace;
+import '../kit/mobile.dart' show TkSection, tkInitials;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../theme/theme.dart';
@@ -23,10 +26,13 @@ import 'words.dart' show cardLine, clock;
 /// The thread of one document: an order (ours), a purchase, an invoice or
 /// a bill.
 class DocThread extends StatefulWidget {
-  const DocThread({super.key, required this.auth, required this.doc, required this.reference, this.now, this.follow = true});
+  const DocThread({super.key, required this.auth, required this.doc, required this.reference, this.them = '', this.now, this.follow = true});
   final Auth auth;
   final String doc;
   final String reference;
+
+  /// The other business, for a message with no name of its own on it.
+  final String them;
   final DateTime Function()? now;
 
   /// Read again every 10 seconds (the web's EVERY_MS × 2).
@@ -101,6 +107,41 @@ class _DocThreadState extends State<DocThread> with Polling {
     if (cards.isEmpty) return const SizedBox.shrink();
     final anchor = cards.last;
     final now = (widget.now ?? DateTime.now)();
+    if (TkOpen.on(context)) {
+      return TkSection(
+        title: 'Messages about it',
+        // One piece: no hairline between what was said.
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final m in list) Padding(padding: const EdgeInsets.only(top: 8, bottom: 10), child: _OpenLine(m: m, them: widget.them, now: now)),
+                if (_error != null) TkErrorBox(_error!),
+                if (widget.auth.can('chat.trade'))
+                  Semantics(
+                    label: 'Reply about ${widget.reference}',
+                    child: TkTextBox(
+                      controller: _text,
+                      // With large text only the word fits before Send.
+                      hint: MediaQuery.textScalerOf(context).scale(10) > 13 ? 'Reply' : 'Reply about ${widget.reference}',
+                      max: 4000,
+                      voice: false,
+                      end: TkInWords(
+                        label: 'Send',
+                        semantics: 'Send the reply about ${widget.reference}',
+                        size: 15,
+                        onTap: _busy || _text.text.trim().isEmpty ? null : () => _send(anchor),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     return TkPageCard(
       title: 'Messages about it',
       children: [
@@ -132,6 +173,65 @@ class _DocThreadState extends State<DocThread> with Polling {
   }
 }
 
+/// What a message holds, in words: its photo or file, and what was said.
+List<Widget> _said(TkTokens t, LinkMessage m, double size) {
+  final a = m.attachment;
+  final words = (m.body ?? '').trim();
+  return [
+    if (a != null)
+      Text(
+        a.kind == 'photo' ? 'A photo' : (a.kind == 'voice' ? 'A voice note' : ((a.name ?? '').isEmpty ? 'A file' : a.name!)),
+        style: tkText(size: size, weight: 600, color: t.text),
+      ),
+    if (words.isNotEmpty) Text(words, style: tkText(size: size, lineHeight: 1.45, color: t.text)),
+  ];
+}
+
+/// One message in the open look: whose it is and when, and under them what
+/// was said, or the card's own words, on the page itself.
+class _OpenLine extends StatelessWidget {
+  const _OpenLine({required this.m, required this.them, required this.now});
+  final LinkMessage m;
+  final String them;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final card = m.card;
+    final sender = (m.senderName ?? '').trim();
+    final who = m.mine ? 'You' : (sender.isNotEmpty ? sender : (them.isEmpty ? 'They' : them));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TkFace(tkInitials(m.mine && sender.isNotEmpty ? sender : who), size: 38),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(who, style: tkText(size: 15, weight: 550, lineHeight: 1.35, color: t.text))),
+                  const SizedBox(width: 10),
+                  Text(clock(m.createdAt), style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                ],
+              ),
+              if (card != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: CardFrame(card: card, title: cardLine(card, m.mine, 'They'), mine: m.mine, now: now, actions: const []),
+                )
+              else
+                ..._said(t, m, 15.5),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// One message of the thread: a card as the conversation draws it (its
 /// buttons are this screen's), or a bubble of words; theirs on the left,
 /// ours on the right, its time under.
@@ -145,8 +245,6 @@ class _Line extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final mine = m.mine;
     final card = m.card;
-    final a = m.attachment;
-    final words = (m.body ?? '').trim();
     final stamp = Text(clock(m.createdAt), style: tkText(size: 11, color: t.muted));
     final Widget inside = card != null
         ? CardFrame(card: card, title: cardLine(card, mine, 'They'), mine: mine, now: now, actions: const [])
@@ -154,12 +252,7 @@ class _Line extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!mine && (m.senderName ?? '').isNotEmpty) Text(m.senderName!, style: tkText(size: 13, weight: 600, color: t.muted)),
-              if (a != null)
-                Text(
-                  a.kind == 'photo' ? 'A photo' : (a.kind == 'voice' ? 'A voice note' : ((a.name ?? '').isEmpty ? 'A file' : a.name!)),
-                  style: tkText(size: 15, weight: 600, color: t.text),
-                ),
-              if (words.isNotEmpty) Text(words, style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
+              ..._said(t, m, 15),
             ],
           );
     return Align(

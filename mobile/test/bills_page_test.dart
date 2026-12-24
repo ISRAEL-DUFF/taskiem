@@ -86,7 +86,7 @@ void main() {
     'waiting': ?waiting,
   };
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? bill, Map<String, dynamic>? settings, bool fail = false}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? bill, Map<String, dynamic>? settings, bool fail = false, List<Map<String, Object?>> thread = const []}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 2600);
     t.view.devicePixelRatio = 1;
@@ -107,6 +107,7 @@ void main() {
               });
             }
             if (p == '/v1/bills/pay/settings') return ok(st);
+            if (p == '/v1/link-chats/thread' && thread.isNotEmpty) return ok({'messages': thread});
             if (p == '/v1/money/labels') return ok({'labels': <Object>[], 'suggestions': <Object>[]});
             if (p.startsWith('/v1/stock/purchases/')) {
               sent.add('GET $p');
@@ -257,13 +258,67 @@ void main() {
     expect(find.bySemanticsLabel('Record it'), findsOneWidget);
   });
 
+  testWidgets('a bill as it looks: to pay, queried with a payment under way, paid, cancelled; its two sheets', (t) async {
+    final full = _bill()
+      ..['ways_to_pay'] = ['transfer', 'taskiem', 'checkout']
+      ..['lines'] = [
+        {'description': 'Rice 50kg', 'quantity': 2, 'unit_kobo': 7300000, 'purchase_id': 'po-1', 'seller_item_id': 'si-1'},
+        {'description': 'Delivery', 'quantity': 1, 'unit_kobo': 1000000, 'purchase_id': 'po-1'},
+      ];
+    const thread = [
+      {'id': 'm1', 'link': 'L1', 'kind': 'card', 'mine': false, 'created_at': '2026-11-12T09:00:00Z', 'card': {'doc': 'bill', 'event': 'sent', 'reference': 'INV-0042', 'id': 'B1', 'amount_kobo': 15600000}},
+      {'id': 'm2', 'link': 'L1', 'kind': 'text', 'mine': false, 'sender_name': 'Bayo', 'body': 'The second bag comes on Friday.', 'created_at': '2026-11-12T09:05:00Z'},
+    ];
+    Future<void> go(Map<String, dynamic> b, String name, double tall, {List<Map<String, Object?>> thread = const [], DateTime Function() now = _picturedOn}) async {
+      await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false, now: now), bill: b, thread: thread);
+      t.view.physicalSize = Size(390, tall);
+      await settle(t);
+      await looks(t, name);
+    }
+
+    await go(full, 'bill', 1500, thread: thread);
+    expect(find.text('due tomorrow'), findsOneWidget);
+    expect(find.text('Pay by transfer, or 2 other ways.'), findsOneWidget);
+    expect(find.text('The second bag comes on Friday.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send the reply about INV-0042'), findsOneWidget);
+
+    await go({...full, 'ways_to_pay': <String>[], 'disputed': true, 'paying_kobo': 2000000, 'sent_kobo': 7000000, 'declared_paid_kobo': 1000000}, 'bill-queried', 1300, now: () => DateTime(2026, 11, 25));
+    expect(find.text('was due 20 Nov'), findsOneWidget);
+    expect(find.text('₦20,000 is under way'), findsOneWidget);
+    expect(find.textContaining('You sent ₦70,000 from Taskiem'), findsOneWidget);
+    expect(find.text('You said you paid ₦10,000 outside Taskiem.'), findsOneWidget);
+
+    await go({...full, 'ways_to_pay': <String>[], 'status': 'paid', 'paid_kobo': 15600000, 'due_kobo': 0}, 'bill-paid', 844);
+    expect(find.bySemanticsLabel('Paid in full: ₦156,000. Nothing left to pay'), findsOneWidget);
+    expect(find.text('Paid outside Taskiem'), findsNothing);
+
+    // Sent, the supplier has still to say so; cancelled by the supplier.
+    await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: {...full, 'ways_to_pay': <String>[], 'due_kobo': 0, 'uncounted_kobo': 10000000});
+    expect(find.bySemanticsLabel('Paid, not confirmed: ₦156,000. Waiting for Bayo Rice Mills to confirm it'), findsOneWidget);
+    await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: {...full, 'ways_to_pay': <String>[], 'status': 'void', 'due_kobo': 0});
+    expect(find.bySemanticsLabel('Cancelled: ₦156,000. Bayo Rice Mills cancelled this invoice'), findsOneWidget);
+
+    for (final (row, name) in [('Paid outside Taskiem', 'bill-outside'), ('Query this bill', 'bill-query')]) {
+      await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false, now: _picturedOn), bill: full);
+      t.view.physicalSize = const Size(390, 1300);
+      await settle(t);
+      await t.tap(find.text(row));
+      t.view.physicalSize = const Size(390, 844);
+      await settle(t);
+      await t.enterText(find.byType(EditableText).last, name == 'bill-query' ? 'Only one bag came. The other is still to be delivered.' : '25000');
+      await settle(t);
+      await looks(t, name);
+    }
+  });
+
   testWidgets('a queried bill says so, and is not paid from Taskiem', (t) async {
     await open(
       t,
       (c) => BillPage(auth: c.auth, id: 'B1', follow: false),
       bill: _bill(disputed: true),
     );
-    expect(find.text('You queried this bill. It is not paid from Taskiem until Bayo Rice Mills settles the query.'), findsOneWidget);
+    expect(find.text('You queried this bill'), findsOneWidget);
+    expect(find.text('It is not paid from Taskiem until Bayo Rice Mills settles the query.'), findsOneWidget);
     expect(find.bySemanticsLabel('Query this bill'), findsNothing);
   });
 
@@ -292,7 +347,7 @@ void main() {
     // the row goes, as on an order to a supplier.
     final auth = (t.widget(find.byType(BillPage)) as BillPage).auth;
     auth.me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': auth.me!.permissions.where((x) => x != 'table.read').toList()});
-    (t.element(find.byType(BillPage)) as StatefulElement).markNeedsBuild();
+    t.element(find.byType(BillPage)).markNeedsBuild();
     await t.pump();
     expect(auth.can('table.read'), isFalse);
     expect(find.text('On Things we have'), findsNothing);
