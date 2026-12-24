@@ -17,7 +17,7 @@ import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkInWords;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../kit/open_stock.dart' show TkFieldNote;
+import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/theme.dart';
@@ -367,17 +367,18 @@ class _GroupSheetState extends State<_GroupSheet> {
                 key: ObjectKey(c),
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  // Large text: one under the other, the price whole.
                   Expanded(
-                    flex: 5,
-                    child: TkKitField(
-                      label: 'Choice ${j + 1}',
-                      child: TkTextBox(controller: c.name, max: 40, voice: false, hint: j == 0 ? 'Small' : 'Large'),
+                    child: TkTwoFields(
+                      TkKitField(
+                        label: 'Choice ${j + 1}',
+                        child: TkTextBox(controller: c.name, max: 40, voice: false, hint: j == 0 ? 'Small' : 'Large'),
+                      ),
+                      TkMoneyField(label: 'Adds', controller: c.price, hint: '0'),
+                      wide: 5 / 3,
+                      gap: big ? 12 : 18,
+                      end: true,
                     ),
-                  ),
-                  SizedBox(width: big ? 12 : 18),
-                  Expanded(
-                    flex: 3,
-                    child: TkMoneyField(label: 'Adds', controller: c.price, hint: '0'),
                   ),
                   if (g.choices.length > 1)
                     Padding(

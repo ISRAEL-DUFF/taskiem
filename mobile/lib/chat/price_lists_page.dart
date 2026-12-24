@@ -18,6 +18,7 @@ import 'groups.dart' show askSure, pickAction;
 import '../kit/page.dart';
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine, TkWordsLine, tkOpenFigure;
 import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/sheet.dart' show TkKitField;
 import '../kit/shop_art.dart' show TkGoodsArt;
 import '../kit/mobile.dart';
@@ -474,19 +475,11 @@ class _ListItemsState extends State<_ListItems> {
     final sizes = sized ? sizesOf(_all, id) : const <Map<String, dynamic>>[];
     return TkFormGroup(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 5,
-              child: TkKitField(label: 'Price', child: TkTextBox(controller: r.price, money: true, prefix: '₦')),
-            ),
-            const SizedBox(width: 22),
-            Expanded(
-              flex: 2,
-              child: TkKitField(label: 'At least', child: TkTextBox(controller: r.min, digits: 6)),
-            ),
-          ],
+        // Large text: one under the other, the price whole.
+        TkTwoFields(
+          TkKitField(label: 'Price', child: TkTextBox(controller: r.price, money: true, prefix: '₦')),
+          TkKitField(label: 'At least', child: TkTextBox(controller: r.min, digits: 6)),
+          wide: 5 / 2,
         ),
         if (sized)
           TkFormRow(
@@ -521,13 +514,12 @@ class _ListItemsState extends State<_ListItems> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  flex: 2,
-                  child: TkKitField(label: 'From', child: TkTextBox(controller: r.breaks[k].qty, digits: 6)),
-                ),
-                const SizedBox(width: 22),
-                Expanded(
-                  flex: 5,
-                  child: TkKitField(label: 'Price for more', child: TkTextBox(controller: r.breaks[k].price, money: true, prefix: '₦')),
+                  child: TkTwoFields(
+                    TkKitField(label: 'From', child: TkTextBox(controller: r.breaks[k].qty, digits: 6)),
+                    TkKitField(label: 'Price for more', child: TkTextBox(controller: r.breaks[k].price, money: true, prefix: '₦')),
+                    wide: 2 / 5,
+                    end: true,
+                  ),
                 ),
                 TkHeadButton(
                   icon: 'b-x',

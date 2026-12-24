@@ -176,10 +176,16 @@ class TkDoneOf extends StatelessWidget {
 /// Two short fields side by side (Name and Unit); one under the other with
 /// large text. [wide] is how much wider the first is.
 class TkTwoFields extends StatelessWidget {
-  const TkTwoFields(this.first, this.second, {super.key, this.wide = 1});
+  const TkTwoFields(this.first, this.second, {super.key, this.wide = 1, this.gap = 22, this.end = false});
   final Widget first;
   final Widget second;
   final double wide;
+
+  /// Between them.
+  final double gap;
+
+  /// Level at their boxes, not their labels.
+  final bool end;
 
   @override
   Widget build(BuildContext context) {
@@ -187,8 +193,8 @@ class TkTwoFields extends StatelessWidget {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, const SizedBox(height: 17), second]);
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [Expanded(flex: (10 * wide).round(), child: first), const SizedBox(width: 22), Expanded(flex: 10, child: second)],
+      crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [Expanded(flex: (30 * wide).round(), child: first), SizedBox(width: gap), Expanded(flex: 30, child: second)],
     );
   }
 }
