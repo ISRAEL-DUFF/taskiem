@@ -36,9 +36,15 @@ and a recorded sale; then **products, stock, bookings and suppliers**
 lists, services, Other pages and their items, Stock and one item, counting
 the shelf, Sell, scanning, To make today, Things we have, Bookings, one
 booking, the hours and days off, Supplies, an order to a supplier, Suppliers
-and what you buy from them; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over: the pages behind You's Settings (privacy, the PIN, blocked
-people, saved addresses…), Archived, New chat, message requests, and the
+and what you buy from them; then the school, Payroll, Team and Tasks; then
+**Settings and Voice** (24 December 2026): a business's Settings and what it
+opens (Notifications, App lock, WhatsApp, Telegram and Slack, Passkeys, Your
+phones, the PIN, the fingerprint, Change number, a way to sign in, Customer
+chats, Order notifications, Discover, Ratings), Voice's settings, the Voice
+list, a voice note, the notes, the listening sheets and typing by voice; and
+for the bottom bar under every tab. Every other page keeps the calm look below until it is
+moved over: Saved things, Orders settings and Money's settings, the pages
+behind You's Settings (privacy, blocked people, saved addresses…), Archived, New chat, message requests, and the
 business's own **Find a business**, which shares Discover's parts
 (`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
 and must look as it did when they change.
@@ -132,6 +138,14 @@ pushed from an open screen is not under its `TkOpen`.
 | Team | How many of how many are in today on the green (`TkPineFigure`), each a face with a dot (lime in, amber late, teal gone, grey off) and the time (`TkFaceUnder`), scrolling to the edge; who is late with Call in words; Tasks as a row; the staff with In, Late, Gone or Off; Waiting to join with Send again in words |
 | One staff member | Their face in the head (`TkPageScreen(lead:)`), Today, This week, This month over the hours worked; the week as seven rounds (`TkWeekRounds`: lime came, amber late, red missed; a day the server does not say is left empty); Call, WhatsApp and Pay as round buttons; Sales, Tasks and Till as rows, then Their job, Where we pay them, and Remove last in red words. Their usual hours in a sheet: a day ticked on, its two times pressed to change (`TkTimes`) |
 | Tasks | Yours, Everyone's and Repeating on the green, how many of how many are done with a bar and its key (`TkPineKey`); each task a ring (amber when late, filled once done: `TkTaskRing`) with **Done** or **I'll do it** filled, Remind in words on someone else's. Giving one: what is to be done typed as large as a title (`TkTextBox(title:)`), who it is for as faces, then a role, then when |
+| Settings | Whose they are at the top (`TkWhose`: the face, the name large, the role), then rows with their icon and how each stands in words at the end (`TkEndWords`, `TkEndGoes`: Linked, On, 3); a choice of a few is a sheet of ticked words (`showTkPick`). Notifications and Passkeys have pages of their own; App lock is a sheet. Something blocked by the phone says so in amber with **Open the phone's settings** (`openPhoneSettings`) |
+| WhatsApp, Telegram, Slack | Linked: the number or name large on the green with since when (`TkPineLinked`); not linked: what it does in large words (`TkPageSays`) and one button; steps down a line, numbered (`TkStepsDown`) |
+| The PIN, the fingerprint, a number changed | One thing a page: a few bars for the steps (`TkStepBars`), the question large, dots on a line, the other ways as words in the middle (`TkMiddleWords`) |
+| Voice's settings | This month's minutes on the green with how much of the limit (`TkPineFigure(endInk:)`), then switches, Hearing, Recordings and Typing by voice as rows. Staff see how each stands in words, no switch and no minutes |
+| Voice | Questions, Notes, Everything, Waiting to send as words over the page; what one tap sends or pays first, then what I ask, its answers in outlined pills (`TkAnswers(strong: true)`); Notes and Everything by day. Nothing: one large mark and a line (`TkEmpty(mark:)`). Waiting to send: each recording its own row, why Taskiem did not take one, and Try sending now (only while one can still go) |
+| A voice note | The recording and what was said together on the green: a lime button and its wave (`TkVoiceWave`), the words large in Geologica; a question's figure there too. Under it what it came to or waits for as rows, one filled button, the others in words side by side, the line that explains it, and Delete the recording last. A question to answer: the question large, its answers, **Answer by voice**, Type it, then the other ways as rows |
+| Listening | A green sheet up from the bottom (`TkGreenSheet`): Listening…, how many wait to be sent in amber, the wave in lime, the time large, Cancel and Done. Held: the same, with Slide left to cancel and Let go to send either side of the lit microphone, wherever it sits (`micUp`). No microphone: why, and Open settings |
+| Typing by voice | What is typed stays in the box; under it a green panel (`TkGreenPanel`) with the wave, the time and Done |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
@@ -303,10 +317,8 @@ out". Waiting for the customer: Send again under the total.
 parts as rows with their figures at the end (`answerPart`). An answer not
 sent is one amber line. What a held voice note made is a row (what, who,
 its amount: `voiceLineParts`), its note in About. Voice notes waiting on
-the phone for the network are one row ("3 voice notes to send · Recorded
-13:04 to 13:20 · sent once online", `voiceWaitingLine`) with Try now,
-opening each with its own time; those Taskiem refused keep a row each,
-with why. Names sent with a voice note say so in grey, never a green
+the phone for the network were one row; in the open look each is its own
+row with its time ("Voice", above); those Taskiem refused say why. Names sent with a voice note say so in grey, never a green
 "sent". A class's scores in doubt: the button says "Settle 2 to submit".
 
 **Nothing a page shows is left out, again (22 December 2026).** What the

@@ -56,7 +56,12 @@ pages and sheets (a tool's form in the chat's tools sheet too: `_openForms`,
 student, money, clearance, the gate, the close, terms and fees, results and
 their set-up, scores read aloud, a reminder said by voice), and Payroll, Team
 and Tasks with all their pages and sheets (`PayrollChatCard` and the other
-payroll cards in a chat stay the chat's): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+payroll cards in a chat stay the chat's), and a business's Settings with what
+it opens (Notifications, App lock, WhatsApp, Telegram, Slack, Passkeys, Your
+phones, the PIN, the fingerprint, Change number, a way to sign in, Customer
+chats, Discover, Ratings), and Voice (its settings, the list, a voice note,
+notes, the listening sheets, typing by voice; not Saved things, Orders
+settings or Money's settings): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -156,6 +161,9 @@ kit part changed must be looked at in both.
 | In the open look: a sheet's figure or whose it is at its top; two answers at a row's end; a mark there; where money went; done | `TkSheetFigure`, `TkSheetName`, `TkFormSheet(lead:)`; `TkEndActs`; `TkEndMark`; `TkPaidInto`; `TkDoneSheet` (`kit/open_pay.dart`) |
 | In the open look: a code asked for before something is done in Payrolla | `PayrollCodeStep` (`chat/payroll_code.dart`), on `CodeBoxes(lined: true)` |
 | In the open look: words a sheet is about, typed as large as its title; a row that is done or off | `TkTextBox(title: 23)`; `TkListRow(quiet: true)`; the time a late thing was due, amber: `subStartColor:` |
+| In the open look: settings | `TkWhose` (whose they are), `TkEndWords` / `TkEndGoes` (how a row stands, how many, at its end), `showTkPick` (one of a few in a sheet, `TkPickRow`s), `TkPageSays` (a page's own words, large), `TkPineLinked` (what is linked, on the green), `TkStepsDown` (steps to do, numbered), `TkStepBars`, `TkMiddleWords` (another way, in words in the middle) (`kit/open_settings.dart`); blocked by the phone: `openPhoneSettings()` (`chat/pick_problem.dart`) |
+| In the open look: sound and what was said | `TkVoiceWave` (bars, `played:`), `TkToldWords` (words that will be sent, with a line down their side), `TkGreenSheet` (the sheet that listens; put it in a `TkOpen`), `TkGreenPanel` (`kit/open_voice.dart`); a recording on the green is `VoiceRecording`, which draws itself lime there |
+| In the open look: likely answers to a question that is the page's point; words shown in outline; nothing there; a row that waits | `TkAnswers(strong: true)`; `TkPills(lined: true)`; `TkEmpty(mark: 'b-…')`; `TkListRow(waits: true)` (its icon amber; `iconColor:` for another) |
 | A section's count that is more than a number ("2 of 4") | `TkSection(countWords:)` |
 | A sheet on the School side | `schoolSheet(context, sheet)` (`school/school_tab.dart`): true when it changed something; words it gives back are said as a toast |
 | A number that may be left with nothing in it | `TkStepper(mayBlank: true, blank:, onCleared:)` |
