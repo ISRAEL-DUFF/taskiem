@@ -70824,7 +70824,7 @@ components:
               description: 'The amount is far over the usual, in words ("Much more than you usually send. Check the amount."); absent when it is not.'
             account:
               type: string
-              description: 'The account number in full, for one said or typed (not a saved account): to check by eye before paying.'
+              description: 'The account number in full, or a purchase''s phone, meter or smartcard number, for one said or typed (not a saved thing''s): to check by eye before paying.'
             save_as:
               type: string
               description: 'Once it is paid, the name offered to keep its account by (POST /v1/saved); absent when it is saved already or this person may not keep it.'
@@ -72022,6 +72022,9 @@ components:
             network:
               type: string
               description: "A phone's network, as said or by its number (airtime)."
+            problem:
+              type: string
+              description: 'Why the last answer could not be prepared, in words ("Only ₦500 is available…"): shown with the question asked again.'
         payment:
           type: object
           additionalProperties: false

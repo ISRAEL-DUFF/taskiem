@@ -31,6 +31,8 @@ describe("who owes you", () => {
   });
   it("says due dates as people do", () => {
     expect(dueDay("2026-12-17", now)).toBe("today");
+    // The days are Lagos's, wherever the browser is: 23:30 UTC is tomorrow there.
+    expect(dueDay("2026-12-18", new Date("2026-12-17T23:30:00Z"))).toBe("today");
     expect(dueDay("2026-12-22", now)).toBe("Tue");
     expect(dueDay("2026-11-09", now)).toBe("9 Nov");
     expect(partLine({ invoice_id: "i", number: "INV-0007", description: "", due_on: "2026-12-04", days_late: 13, due_kobo: 1, pays_kobo: 1, full: true }, now)).toBe("due 4 Dec · 13 days late");

@@ -282,6 +282,15 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 			return s.waNameBackReply(ctx, c, cmd)
 		}
 	}
+	// What a payment waits for (which bank, how much, whose account).
+	if c.p.youHeld == "" && c.state != stateIdle {
+		switch {
+		case c.data.PayAsk != nil:
+			return s.waPayAskReply(ctx, c, text, cmd)
+		case c.data.PayWho != nil:
+			return s.waPayWhoReply(ctx, c, text, cmd)
+		}
+	}
 	if c.state != stateIdle && (cmd == "yes" || cmd == "no") {
 		// Something of a business's left waiting: let go.
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/saved"
 )
 
 // voicePayWaits is how long a payment said by voice can be confirmed.
@@ -35,8 +36,9 @@ type paymentVoice struct {
 	SaidAt  time.Time `json:"said_at"`
 	// Check: the amount is far from the usual, in words; "" when not.
 	Check string `json:"check,omitempty"`
-	// Account is the account number in full, for one said (not a saved
-	// account's): checked by eye before it is paid. SaveAs, once paid,
+	// Account is the account number in full, or a purchase's phone, meter
+	// or smartcard number, for one said (not a saved thing's): checked by
+	// eye before it is paid. SaveAs, once paid,
 	// the name to keep it by; "" when it is not to be offered.
 	Account string `json:"account,omitempty"`
 	SaveAs  string `json:"save_as,omitempty"`
@@ -187,12 +189,16 @@ func (s *Server) paymentVoiceTx(ctx context.Context, tx pgx.Tx, p *Principal, x 
 		}
 		out.Heard, _ = w.(string)
 	}
-	if x.Kind != "bill" && x.SavedID == nil && x.RiderID == nil && x.StaffID == nil && len(x.sealed) > 0 {
+	if x.SavedID == nil && x.RiderID == nil && x.StaffID == nil && len(x.sealed) > 0 {
 		n, err := s.Store.PII.OpenTx(ctx, tx, p.TenantID, x.sealed)
 		if err != nil {
 			return nil, err
 		}
 		out.Account, _ = n.(string)
+		if x.Kind == "bill" && x.Payee != saved.Masked(out.Account) {
+			// A saved thing's number, found by its name.
+			out.Account = ""
+		}
 	}
 	out.Check, err = voicePayCheckTx(ctx, tx, p.TenantID, x)
 	return &out, err

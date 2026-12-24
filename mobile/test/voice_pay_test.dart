@@ -434,6 +434,38 @@ void main() {
     expect(find.text('Send to Mum'), findsOneWidget);
   });
 
+  testWidgets('a phone number not whole, an amount refused: asked again with why; then said it ended', (t) async {
+    const why = 'That is not a phone number: one has 11 digits, like 0803 123 4567.';
+    const short = 'Only ₦300 is available: this needs ₦50,000.';
+    Map<String, dynamic> airtime(Map<String, dynamic> over) => _needs({'category': 'airtime', 'network': 'MTN', ...over}, words: 'buy MTN airtime for 0803123456').j;
+    final s = _Pays()
+      ..add('p1')
+      ..answers.addAll([
+        airtime({'need': 'amount', 'number': '08031234567', 'problem': short}),
+        {'id': 'c1', 'said_at': '2026-12-24T09:15:00Z', 'state': 'answered', 'action': 'bills.buy', 'words': 'x', 'line': 'Not prepared: MTN did not answer.'},
+      ]);
+    await open(t, s.auth(), VoiceCommand(airtime({'need': 'number', 'number': '0803123456', 'problem': why})));
+    expect(find.text('Check the phone number'), findsOneWidget);
+    expect(find.text('Phone number'), findsOneWidget);
+    expect(find.text(why), findsOneWidget);
+    await expectPressable(t);
+    await looks(t, 'voice-pay-phone-number');
+    await t.tap(find.text('Check the number'));
+    await settle(t);
+    expect(find.text('That is 10 digits. Phone numbers have 11.'), findsOneWidget);
+    expect(s.bodies, isEmpty);
+    await t.enterText(find.byType(EditableText), '0803 123 4567');
+    await t.tap(find.text('Check the number'));
+    await settle(t);
+    expect(s.bodies.values.last, {'words': '08031234567'});
+    expect(find.text(short), findsOneWidget);
+    await t.enterText(find.byType(EditableText), '100');
+    await t.tap(find.text('Continue'));
+    await settle(t);
+    expect(find.text('Not prepared: MTN did not answer.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
   testWidgets('an account number said: in full over the PIN; once paid, kept by a name', (t) async {
     final s = _Pays();
     final p = s.add('p1', kobo: 300000, first: true)

@@ -73,7 +73,14 @@ Future<void> openVoicePay(BuildContext context, Auth auth, VoiceCommand command,
   VoiceCommand? c = command;
   for (var asked = 0; c != null && c.state != 'ready_to_pay'; asked++) {
     if (voicePayChoices(c).isEmpty && payAskOf(c) == null || asked > 7) {
-      if (c.answerable && context.mounted) await tkPush<void>(context, VoiceCommandPage(auth: auth, command: c, onOpenPath: onOpenPath));
+      if (!context.mounted) return;
+      if (c.answerable) {
+        await tkPush<void>(context, VoiceCommandPage(auth: auth, command: c, onOpenPath: onOpenPath));
+      } else if (asked > 0) {
+        // The answer ended it with nothing to pay: said why.
+        final why = c.j['line'];
+        showTkToast(context, why is String && why.isNotEmpty ? why : 'It could not be prepared. Say it again.', error: true);
+      }
       return;
     }
     if (!context.mounted) return;
@@ -198,7 +205,7 @@ Future<void> _payIt(BuildContext context, Auth auth, String id, void Function(St
     }
     if (paid != null && context.mounted) {
       final account = p.voice?.account ?? '', name = p.voice?.saveAs ?? '';
-      if (account.isNotEmpty && name.isNotEmpty && paid.status != 'waiting_ok') {
+      if (account.isNotEmpty && name.isNotEmpty && !const {'waiting_ok', 'failed', 'rejected', 'reversed', 'cancelled'}.contains(paid.status)) {
         final sent = '${naira(paid.amountKobo)} sent to ${nameWritten(paid.payee)}';
         final kept = await showTkSheet<String>(context, (_) => TkAppLook(child: SaveAccountSheet(auth: auth, payment: p, account: account, name: name, sent: sent)));
         if (kept != null && context.mounted) showTkToast(context, 'Saved as @$kept');
@@ -345,9 +352,12 @@ Future<void> _change(BuildContext context, Auth auth, Payment p) async {
       }
       final payFor = payPurposes.where((x) => x.$2 == p.purpose && x.$2 != 'other').firstOrNull?.$1;
       var r = ReadPaymentResponse(found: true, payee: name, amountKobo: p.amountKobo, payFor: payFor);
-      if (name.isEmpty) {
-        // A number said: read again from the words heard (the payment only
-        // shows its last digits).
+      final said = p.voice?.account ?? '';
+      if (name.isEmpty && said.isNotEmpty) {
+        r = ReadPaymentResponse(found: true, accountNumber: said, bankName: p.bankName, amountKobo: p.amountKobo, payFor: payFor);
+      } else if (name.isEmpty) {
+        // Read again from the words heard (the payment only shows its last
+        // digits).
         final read = await auth.api.readPayment(body: ReadPaymentRequest(text: p.voice?.heard ?? ''));
         r = ReadPaymentResponse(found: read.found, accountNumber: read.accountNumber, bankName: read.bankName ?? p.bankName, amountKobo: p.amountKobo, payFor: payFor);
       }
@@ -395,7 +405,7 @@ class VoicePayHead extends StatelessWidget {
     // A number said, not a saved account: in full and large, to check by
     // eye against the one they gave.
     final account = p.voice?.account ?? '';
-    final where = bill != null ? billWho(p) : (account.isEmpty ? paymentWhere(p) : p.bankName);
+    final where = account.isNotEmpty ? p.bankName : (bill != null ? billWho(p) : paymentWhere(p));
     final guess = bill?.networkGuess is String ? (bill!.networkGuess as String).trim() : '';
     final heard = p.voice?.heard ?? '';
     Widget warn(String words, {bool danger = false}) => Padding(
@@ -417,7 +427,7 @@ class VoicePayHead extends StatelessWidget {
       children: [
         Semantics(
           container: true,
-          label: '$amount to $name. $where.${account.isEmpty ? '' : ' Account number ${groupedNumber(account)}.'}',
+          label: '$amount to $name. $where.${account.isEmpty ? '' : ' ${bill == null ? 'Account number' : 'Number'} ${groupedNumber(account)}.'}',
           excludeSemantics: true,
           child: Column(
             children: [

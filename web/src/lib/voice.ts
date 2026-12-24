@@ -81,6 +81,8 @@ export interface PayAsk {
   number?: string;
   bank?: string;
   network?: string;
+  /** Why the last answer could not be prepared, in words. */
+  problem?: string;
 }
 
 export interface VoiceAnswer {
@@ -414,6 +416,19 @@ export const groupedNumber = (d: string) => [d.slice(0, 4), d.slice(4, 7), d.sli
  * small letters already is left as it is. */
 export const nameWritten = (n: string) => (n !== n.toUpperCase() ? n : n.toLowerCase().replace(/(^|[\s\-(])([^\s(])/g, (_, a: string, b: string) => a + b.toUpperCase()));
 
+/** What a purchase's number is; undefined for an account's. */
+export const buyNumberName = (category?: string) =>
+  category ? (({ electricity: "meter number", tv: "smartcard number" } as Record<string, string>)[category] ?? "phone number") : undefined;
+
+/** What is wrong with a number typed, before it is sent; undefined when
+ * nothing is. */
+export function numberProblem(d: string, category?: string): string | undefined {
+  const what = buyNumberName(category);
+  if (!what) return d.length === 10 ? undefined : `That is ${d.length} digits. Account numbers have 10.`;
+  if (what === "phone number") return d.length === 11 ? undefined : `That is ${d.length} digits. Phone numbers have 11.`;
+  return d.length >= 8 ? undefined : `That is ${d.length} digits. Type the whole ${what}.`;
+}
+
 /** The question's title, the line under it and why, in words. */
 export function payAskWords(a: PayAsk): { title: string; sub: string; why: string } {
   const amount = a.amount_kobo ? naira(a.amount_kobo) : "";
@@ -421,6 +436,8 @@ export function payAskWords(a: PayAsk): { title: string; sub: string; why: strin
   const bank = a.bank ?? "";
   if (a.need === "amount") return { title: `How much${a.category === "airtime" || a.category === "electricity" ? ` ${a.category}` : ""}?`, sub: "", why: "" };
   if (a.need === "bank") return { title: "Which bank?", sub: amount ? `${amount} to ${groupedNumber(number)}` : groupedNumber(number), why: "" };
+  const what = buyNumberName(a.category);
+  if (what) return { title: number ? `Check the ${what}` : `Which ${what}?`, sub: [amount, a.network, a.category === "tv" ? "TV" : a.category].filter(Boolean).join(" ").replace(/^[a-z]/, (l) => l.toUpperCase()), why: "" };
   const sub = [amount, bank].filter(Boolean).join(" · ");
   const n = number.length;
   switch (a.why) {

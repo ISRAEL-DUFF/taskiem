@@ -98,6 +98,12 @@ class DueRow extends StatelessWidget {
 /// The day and the time picked: [on] '' for no due date.
 typedef DuePick = ({String on, String at});
 
+/// The day in Lagos at [now], as a date alone.
+DateTime _lagosDay(DateTime now) {
+  final l = now.toUtc().add(const Duration(hours: 1));
+  return DateTime(l.year, l.month, l.day);
+}
+
 /// "When is it due?": the day, and a time of it if wanted. Null when
 /// closed; `on: ''` when the due date was taken off.
 Future<DuePick?> pickDue(BuildContext context, {String on = '', String at = '', DateTime? now}) => showTkSheet<DuePick>(
@@ -150,7 +156,7 @@ class _DueSheet extends StatefulWidget {
 }
 
 class _DueSheetState extends State<_DueSheet> {
-  late DateTime _day = DateTime.tryParse(widget.on) ?? DateTime(widget.now.year, widget.now.month, widget.now.day);
+  late DateTime _day = DateTime.tryParse(widget.on) ?? _lagosDay(widget.now);
   late bool _timed = widget.at.isNotEmpty;
   late String _at = widget.at.isEmpty ? dueTimeFirst : widget.at;
 

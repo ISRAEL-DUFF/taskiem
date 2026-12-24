@@ -1139,6 +1139,11 @@
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "When is it due?",
+      "reviewed": true,
+      "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "For what? Send skip if nothing.",
       "reviewed": true,
@@ -13003,6 +13008,11 @@
       "text": "{question} {choices}.",
       "reviewed": true,
       "context": "A purchase needs a company or a plan: the question, and the choices"
+    },
+    "wa.bill.which_number": {
+      "text": "Which {what}?",
+      "reviewed": true,
+      "context": "A purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
       "text": "How much {what}?",

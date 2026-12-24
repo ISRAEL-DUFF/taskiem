@@ -194,9 +194,9 @@ func (s *Server) waitingWords(c *chat) string {
 	case c.data.PayAsk != nil:
 		p := c.data.PayAsk
 		if p.Category != "" {
-			return "Buying: " + p.Words + "; asked: " + p.Need
+			return strings.Join(strings.Fields("Buying "+nairaOr(p.AmountKobo)+" "+billWhatShort(p.Category)+" for "+p.Number), " ") + "; asked: " + p.Need
 		}
-		return "Paying an account: " + p.words() + "; asked: " + p.Need
+		return strings.Join(strings.Fields("Paying an account: "+nairaOr(p.AmountKobo)+" to "+p.Number+" "+p.Bank), " ") + "; asked: " + p.Need
 	case c.data.Understand != nil && c.data.Understand.Action != "":
 		a, ok := chatActionByID(c.data.Understand.Action)
 		if !ok {

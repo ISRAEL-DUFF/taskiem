@@ -286,7 +286,7 @@ func (s *Server) billsDueDailyLine(ctx context.Context, l lang.Tag, tenant uuid.
 	var kobo int64
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*)::int, COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint,
-			count(*) FILTER (WHERE due_on < (now() AT TIME ZONE 'Africa/Lagos')::date)::int
+			count(*) FILTER (WHERE due_on + COALESCE(due_time, '24:00') <= (now() AT TIME ZONE 'Africa/Lagos'))::int
 			FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND due_on IS NOT NULL
 			AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3`, tenant).Scan(&n, &kobo, &overdue)
 	})

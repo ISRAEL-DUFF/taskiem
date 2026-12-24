@@ -2,7 +2,7 @@
 // api/debtors.go): what a customer owes said as the founder's drawings say
 // it, the same words as the phone app's owing.dart.
 
-import { atClock, clockWords } from "./due";
+import { atClock, clockWords, lagosNow } from "./due";
 import { naira } from "./invoices";
 
 /** A customer who owes (GET /v1/debtors, /v1/debtors/search). */
@@ -103,17 +103,16 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** A due date as said: today, tomorrow, the weekday within the week, else
- * "20 Dec". */
+ * "20 Dec"; the days Lagos's. */
 export function dueDay(on: string, now: Date = new Date()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(on);
   if (!m) return on;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((d.getTime() - today.getTime()) / 86400000);
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const days = Math.round((d.getTime() - Date.parse(`${lagosNow(now).toISOString().slice(0, 10)}T00:00:00Z`)) / 86400000);
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
-  if (days > 1 && days < 7) return DAYS[d.getDay()] ?? on;
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  if (days > 1 && days < 7) return DAYS[d.getUTCDay()] ?? on;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
 /** Past its due day, or the time of it a debt is due by. */

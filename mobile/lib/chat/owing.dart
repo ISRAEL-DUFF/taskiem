@@ -79,10 +79,10 @@ DateTime Function() owingNow = DateTime.now;
 /// A due date as said: "today", "tomorrow", the weekday within the week,
 /// else "20 Dec".
 String dueDay(String on, DateTime now) {
-  final d = DateTime.tryParse(on);
+  final d = DateTime.tryParse(on.length >= 10 ? '${on.substring(0, 10)}T00:00:00Z' : on);
   if (d == null) return on;
-  final today = DateTime(now.year, now.month, now.day);
-  final days = DateTime(d.year, d.month, d.day).difference(today).inDays;
+  final lagos = now.toUtc().add(const Duration(hours: 1));
+  final days = d.difference(DateTime.utc(lagos.year, lagos.month, lagos.day)).inDays;
   if (days == 0) return 'today';
   if (days == 1) return 'tomorrow';
   if (days > 1 && days < 7) return _days[d.weekday - 1];

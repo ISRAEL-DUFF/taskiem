@@ -1053,6 +1053,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "Olee mgbe a ga-akwụ ya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "Maka gịnị? Zipu skip ma ọ bụrụ na ọ dịghị.",
       "reviewed": false,
@@ -11304,6 +11309,11 @@
       "text": "{question} {choices}.",
       "reviewed": false,
       "same": true
+    },
+    "wa.bill.which_number": {
+      "text": "Kedu {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
       "text": "Ego ole bụ {what}?",

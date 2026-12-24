@@ -955,6 +955,13 @@ func normalizeCommand(s string) string {
 }
 
 func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
+	// A payment asked about, its question answered (pay_ask.go).
+	if p, ok := payGoOf(ctx); ok {
+		return s.payAskGo(ctx, c, p)
+	}
+	if done, err := s.payAnsStale(ctx, c); done || err != nil {
+		return err
+	}
 	if c.p != nil && c.p.you {
 		// The Taskiem chat on You reads only what You has (you_chat.go).
 		return s.waYouCommand(ctx, c)

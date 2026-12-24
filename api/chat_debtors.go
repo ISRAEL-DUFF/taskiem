@@ -334,6 +334,33 @@ func dueSaid(said string, now time.Time) (rest, on, at string, ok bool) {
 	return said, "", "", false
 }
 
+// dueAnswers are the shapes the model gives a day in, for when a debt is
+// due in words dueSaid does not read ("by weekend", "by Monday morning").
+var dueAnswers = []string{"by 2026-12-25 (a day, YYYY-MM-DD)", "by 2026-12-25 17:00 (a day and a time of it, when they said one)"}
+
+var dueAnswerRe = regexp.MustCompile(`^by (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?$`)
+
+// debtDue is dueSaid, and the model's reading of an end like "by weekend"
+// that it does not read; what it is for and no day for the rest.
+func (s *Server) debtDue(ctx context.Context, c *chat, said string) (rest, on, at string) {
+	now := time.Now().In(lagosTZ)
+	rest, on, at, ok := dueSaid(said, now)
+	locs := dueWordsRe.FindAllStringIndex(rest, -1)
+	if ok || len(locs) == 0 {
+		return rest, on, at
+	}
+	last := locs[len(locs)-1]
+	m := dueAnswerRe.FindStringSubmatch(s.modelAnswer(ctx, c, strings.TrimSpace(rest[last[0]:]),
+		"By when must this debt be paid? Today is "+now.Format("Monday 2006-01-02, 15:04")+" in Lagos.", dueAnswers))
+	if m == nil {
+		return rest, "", ""
+	}
+	if _, err := time.Parse(time.DateOnly, m[1]); err != nil || m[1] < now.Format(time.DateOnly) || m[2] != "" && !invoicing.ValidDueTime(m[2]) {
+		return rest, "", ""
+	}
+	return strings.TrimRight(strings.TrimSpace(rest[:last[0]]), ", "), m[1], m[2]
+}
+
 // waDebtCommand reads the debtor book's words in English; false for text
 // that is none of them.
 func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (bool, error) {
@@ -542,7 +569,7 @@ func (s *Server) waOwes(ctx context.Context, c *chat, name string, kobo int64, d
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
 	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo}
-	d.Description, d.DueOn, d.DueTime, _ = dueSaid(desc, time.Now())
+	d.Description, d.DueOn, d.DueTime = s.debtDue(ctx, c, desc)
 	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err

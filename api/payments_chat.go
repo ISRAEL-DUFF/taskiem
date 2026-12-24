@@ -58,9 +58,11 @@ type payCommand struct {
 	// ("Chidi", "Chidi Okeke"); For the words after "for", as said.
 	Said, For string
 	// Digits are an account number said with a digit lost or too many
-	// (AccountNumber then ""); BankWords what stands with a number and
-	// names no bank Taskiem knows.
+	// (AccountNumber then ""); BankWords what stands with a number: its
+	// bank, as said.
 	Digits, BankWords string
+	// asked: it answers a question already asked (pay_ask.go).
+	asked bool
 }
 
 // readPayWords reads a payment from the words; ok false when they are not
@@ -95,12 +97,16 @@ func readPayWords(text string) (payCommand, bool) {
 		return x, true
 	}
 	who = strings.TrimSpace(strings.TrimRight(who, ".!?"))
+	nine := nineBank.MatchString(who)
+	if nine {
+		who = strings.TrimSpace(nineBank.ReplaceAllString(who, " "))
+	}
 	if d := payRun.FindString(who); len(digitsOf(d)) >= 7 && !strings.HasPrefix(who, "@") {
-		rest := strings.Join(strings.Fields(strings.Replace(who, d, " ", 1)), " ")
-		x.BankName = saved.BankNamed(rest)
-		if x.BankName == "" {
-			x.BankWords = rest
+		x.BankWords = strings.Join(strings.Fields(strings.Replace(who, d, " ", 1)), " ")
+		if nine {
+			x.BankWords = nineBankName
 		}
+		x.BankName = saved.BankNamed(x.BankWords)
 		n, err := saved.AccountNumber(d)
 		switch {
 		case err == nil:
@@ -200,25 +206,32 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 		return false, nil
 	}
 	if cmd.BankWords != "" {
-		// A bank only the payments account's own list has.
+		// The payments account's own list first: it has banks Taskiem does
+		// not know, some with a known one's name in theirs.
 		cmd.BankName = s.payBankNamed(ctx, c.tenant.ID, cmd.BankWords)
 	}
 	if cmd.Digits != "" || cmd.AccountNumber != "" && cmd.BankName == "" {
 		// Only what is missing is asked, the rest kept (pay_ask.go).
-		if cmd.AccountNumber != "" {
-			name, err := s.savedAccountWith(ctx, chatOwner(c), cmd.AccountNumber)
+		var banks []string
+		if cmd.AccountNumber != "" && !bankWord.MatchString(cmd.BankWords) {
+			have, err := s.savedAccountsWith(ctx, chatOwner(c), cmd.AccountNumber)
 			if err != nil {
 				return true, err
 			}
-			if name != "" {
-				cmd.Payee, cmd.AccountNumber = name, ""
+			if len(have) == 1 {
+				cmd.Payee, cmd.AccountNumber = have[0].name, ""
+			} else {
+				// The same number saved at two banks: which.
+				for _, x := range have {
+					banks = append(banks, x.bank)
+				}
 			}
 		}
 		if cmd.Payee == "" {
-			if !payOwner(c) {
+			if !payOwner(c) && len(banks) == 0 {
 				return true, c.say(ctx, s, c.t("wa.pay.fwd.staff"))
 			}
-			p, _ := payAskOf(payAsk{AmountKobo: cmd.AmountKobo, Number: cmd.AccountNumber + cmd.Digits, Bank: cmd.BankName, For: cmd.For})
+			p, _ := payAskOf(payAsk{AmountKobo: cmd.AmountKobo, Number: cmd.AccountNumber + cmd.Digits, Bank: cmd.BankName, Banks: banks, For: cmd.For})
 			return true, s.askPay(ctx, c, p)
 		}
 	}
@@ -242,6 +255,14 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 			return true, s.waAskPayWho(ctx, c, cmd.Said, cmd.AmountKobo, cmd.For, like)
 		}
 	}
+	return s.waPayPrepare(ctx, c, cmd, text)
+}
+
+// bankWord is a word that says a bank was named, known or not.
+var bankWord = regexp.MustCompile(`(?i)\b(?:bank|mfb|psb|microfinance)\b`)
+
+// waPayPrepare prepares a payment whose parts are all known and says so.
+func (s *Server) waPayPrepare(ctx context.Context, c *chat, cmd payCommand, text string) (bool, error) {
 	in := payIn{Payee: cmd.Payee, PayeeWords: text, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
 		Purpose: cmd.Purpose, PurposeNote: cmd.PurposeNote, Note: cmd.Note, From: "chat", Where: "taskiem"}
 	owner := slices.Contains(c.p.Roles, "owner")
@@ -264,6 +285,18 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	if errors.As(err, &pr) {
 		if p, ok := payNumberAsk(pr, cmd); ok {
 			return true, s.askPay(ctx, c, p)
+		}
+		if cmd.asked && cmd.AccountNumber != "" {
+			// The answer could not be prepared: asked again, with why.
+			p := payAsk{Problem: pr.msg, AmountKobo: cmd.AmountKobo, Number: cmd.AccountNumber, Bank: cmd.BankName, For: cmd.For}
+			switch pr.code {
+			case "short", "amount":
+				p.Need, p.AmountKobo = payNeedAmount, 0
+				return true, s.askPay(ctx, c, p)
+			case "bank_unknown":
+				p.Need, p.Bank = payNeedBank, ""
+				return true, s.askPay(ctx, c, p)
+			}
 		}
 		return true, c.say(ctx, s, c.t("wa.pay.not", "reason", pr.msg))
 	}

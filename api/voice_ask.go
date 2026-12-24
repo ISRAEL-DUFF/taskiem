@@ -665,7 +665,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	if in.Value == voiceContinue && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceContinue }) {
 		// Option B (VC0): what was said goes on in the person's chat with
 		// Taskiem.
-		s.voiceContinueChat(w, r, j)
+		s.voiceContinueChat(w, r, j, pay)
 		return
 	}
 	if ask == "chat" && j.words != "" {
@@ -695,24 +695,41 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
 		return
 	}
+	if pay != nil && ask == "pick" && heard != nil {
+		// Heard while the same question was answered another way: that
+		// answer stands.
+		var now voiceSaid
+		if err := s.tx(r, func(tx pgx.Tx) (err error) {
+			now, err = s.voiceSaidTx(r.Context(), tx, p.TenantID, id)
+			return err
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if now.PayAsk == nil || now.PayAsk.ID != pay.ID {
+			s.fail(w, r, fmt.Errorf("%w: this was answered already: look at it again", errConflict))
+			return
+		}
+	}
 	if pay != nil && ask == "pick" {
 		// What the payment needed, put with the rest (§39).
 		got, ok := s.payAskAnswered(r.Context(), p.TenantID, *pay, cmp.Or(in.Value, in.Words))
 		if !ok {
-			s.fail(w, r, fmt.Errorf("%w: %s", errBadRequest, map[string]string{payNeedAmount: "say or type an amount, like 500", payNeedBank: "that is not a bank Taskiem knows: choose it from the list"}[pay.Need]+
-				map[bool]string{true: "say or type the 10 digits of the account number"}[pay.Need == payNeedNumber]))
+			why := map[string]string{payNeedAmount: "say or type an amount, like 500", payNeedBank: "that is not a bank Taskiem knows: choose it from the list",
+				payNeedChoice: "tap one of the choices"}[pay.Need]
+			if pay.Need == payNeedNumber {
+				why = "say or type the 10 digits of the account number"
+				if pay.Category != "" {
+					why = "say or type the whole " + buyNumberWhat(pay.Category)
+				}
+			}
+			s.fail(w, r, fmt.Errorf("%w: %s", errBadRequest, why))
 			return
 		}
-		if got.Category == "" {
-			if next, more := payAskOf(got); more {
-				// Something still missing: asked next, the words as heard.
-				r = r.WithContext(context.WithValue(r.Context(), voicePayKey{}, next))
-				s.voiceSortAndReadAs(w, r, "", false, true, "unsorted", "waiting")
-				return
-			}
-			got.Words = got.words()
-		}
-		s.voiceSortAndReadAs(w, r, got.Words, false, true, "unsorted", "waiting")
+		// Prepared from its parts, or asked what is still missing: the
+		// words stay as heard.
+		r = r.WithContext(payGoWith(r.Context(), got))
+		s.voiceSortAndReadAs(w, r, "", false, true, "unsorted", "waiting")
 		return
 	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
@@ -764,7 +781,7 @@ func (s *Server) voiceAnswerAudio(w http.ResponseWriter, r *http.Request) (voice
 // Telegram), else the Taskiem chat in the app and on the web. Only who
 // said it, in their own chat; never while that chat waits on another
 // question, nor for one that made something (undo or keep it first).
-func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voiceJob) {
+func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voiceJob, pay *payAsk) {
 	p := principalFrom(r.Context())
 	if p.UserID != j.user {
 		s.fail(w, r, fmt.Errorf("%w: only who said it can go on with it, in their own chat", errForbidden))
@@ -814,10 +831,16 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	// Said in the chat first; the command marked continued only once it
 	// is there, so a failure leaves it to sort, to continue again.
 	in := whatsapp.Inbound{Type: "text", Text: understanding.SpokenNumbers(j.words)}
+	on := context.WithoutCancel(ctx)
+	if pay != nil {
+		// What was answered already is kept: only what it still needs is
+		// asked there.
+		on = payGoWith(on, *pay)
+	}
 	if fromChat {
-		err = s.converse(context.WithoutCancel(ctx), &chat{ch: ch, addr: addr, in: in}, j.user)
+		err = s.converse(on, &chat{ch: ch, addr: addr, in: in}, j.user)
 	} else {
-		_, err = s.taskiemRun(context.WithoutCancel(ctx), p, in, nil)
+		_, err = s.taskiemRun(on, p, in, nil)
 	}
 	if err != nil {
 		s.Logger.Warn("voice: going on in the chat", "err", err)

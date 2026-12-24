@@ -182,7 +182,7 @@ The **Invoices** platform connector (`invoices@1`, no connection needed) acts on
 
 | Action | Does |
 | --- | --- |
-| `create` | A draft, from `customer` and `amount_kobo` (with `description`) or `lines`, optionally `due_on`, `note` and the payment settings. A retry of the step finds the invoice it made rather than taking another number |
+| `create` | A draft, from `customer` and `amount_kobo` (with `description`) or `lines`, optionally `due_on` (and `due_time`), `note` and the payment settings. A retry of the step finds the invoice it made rather than taking another number |
 | `send` | Sends it, as above |
 | `get` | Its status, total, what was paid and what is still due |
 | `void` | Voids it, with a `reason` |

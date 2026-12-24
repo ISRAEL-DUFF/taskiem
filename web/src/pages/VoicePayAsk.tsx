@@ -12,7 +12,7 @@ import { networkKey } from "../lib/billbuy";
 import { naira } from "../lib/invoices";
 import { payeeName, type Payment } from "../lib/payments";
 import { cleanName, nameProblem, type SavedThing } from "../lib/saved";
-import { VOICE_MAX_SECONDS, groupedNumber, nameWritten, payAskWords, type PayAsk, type VoiceCommand } from "../lib/voice";
+import { VOICE_MAX_SECONDS, buyNumberName, groupedNumber, nameWritten, numberProblem, payAskWords, type PayAsk, type VoiceCommand } from "../lib/voice";
 import { ErrorBox, Items, errorText } from "../ui";
 import { NetworkMark } from "./NetworkMark";
 import { BankPicker } from "./PaySheet";
@@ -48,6 +48,8 @@ export function VoicePayAsk({ c, ask, wallet, busy, error, onAnswer }: { c: Voic
     void note.start();
   };
   const w = payAskWords(ask);
+  const what = buyNumberName(ask.category) ?? "account number";
+  const numberLabel = what.charAt(0).toUpperCase() + what.slice(1);
   // A refusal of the answer is said under its field; anything else below.
   const refused = error instanceof ApiError && error.status === 400 ? errorText(error) : undefined;
   const submit = (e: FormEvent) => {
@@ -55,7 +57,8 @@ export function VoicePayAsk({ c, ask, wallet, busy, error, onAnswer }: { c: Voic
     if (busy) return;
     if (ask.need === "number") {
       const d = typed.replace(/\D/g, "");
-      if (d.length !== 10) return setProblem(`That is ${d.length} digits. Account numbers have 10.`);
+      const wrong = numberProblem(d, ask.category);
+      if (wrong) return setProblem(wrong);
       return onAnswer({ words: d });
     }
     if (!/[1-9]/.test(typed)) return setProblem("Type how much, like 500.");
@@ -111,8 +114,8 @@ export function VoicePayAsk({ c, ask, wallet, busy, error, onAnswer }: { c: Voic
       <form className="voice-pay-form" onSubmit={submit} noValidate>
         {ask.need === "number" ? (
           <>
-            <KitField label="Account number" error={problem ?? refused}>
-              <input inputMode="numeric" autoComplete="off" maxLength={14} value={typed} onChange={(e) => type(e.target.value)} data-testid="voice-pay-number" />
+            <KitField label={numberLabel} error={problem ?? refused}>
+              <input inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => type(e.target.value)} data-testid="voice-pay-number" />
             </KitField>
             <p className="voice-pay-heard">
               <Icon name="mic" />
@@ -139,6 +142,12 @@ export function VoicePayAsk({ c, ask, wallet, busy, error, onAnswer }: { c: Voic
   return (
     <div className="voice-pay" data-testid="voice-pay-ask">
       {(ask.need === "amount" ? wallet : w.sub) && <p className="hint">{ask.need === "amount" ? wallet : w.sub}</p>}
+      {/* The last answer could not be prepared: why, then asked again. */}
+      {ask.problem && !refused && (
+        <p className="pay-warn danger" role="alert">
+          {ask.problem}
+        </p>
+      )}
       {w.why && <p>{w.why}</p>}
       {ask.need === "amount" && ask.number && (
         <div className="voice-pay-to">

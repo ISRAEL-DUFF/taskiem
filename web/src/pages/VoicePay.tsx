@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, get, post, upload } from "../api";
 import { Icon } from "../icons";
-import { billWhat, isBill } from "../lib/billbuy";
+import { billWhat, guessWords, isBill } from "../lib/billbuy";
 import { naira } from "../lib/invoices";
 import { messageFill, type PayReading } from "../lib/paymessage";
 import { PAY_FIELDS, payeeName, payWarnings, purposeOf, type PayBalance, type Payment } from "../lib/payments";
@@ -52,6 +52,8 @@ async function filled(x: Payment): Promise<PayReading> {
   let payee = x.smart?.name;
   if (!payee && x.saved_id) payee = (await get<{ saved: SavedThing[] }>("/v1/saved")).saved.find((s) => s.id === x.saved_id)?.name;
   if (payee) return { found: true, payee, amount_kobo: x.amount_kobo, pay_for };
+  // A number said: the payment has it in full.
+  if (x.voice?.account) return { found: true, account_number: x.voice.account, bank_name: x.bank_name, amount_kobo: x.amount_kobo, pay_for };
   const read = await post<PayReading>("/v1/payments/read", { text: x.voice?.heard ?? "" });
   return { found: true, account_number: read.account_number, bank_name: read.bank_name ?? x.bank_name, amount_kobo: x.amount_kobo, pay_for };
 }
@@ -132,7 +134,7 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
         await new Promise((r) => setTimeout(r, 1000));
         now = (await get<VoiceList>(`${VOICE_API}?ids=${c.id}`)).commands[0] ?? now;
       }
-      if (now.state !== "ready_to_pay" && voicePayChoices(now).length === 0 && !payAskOf(now)) throw new Error(now.question || now.reason || "Open it in To sort to finish it.");
+      if (now.state !== "ready_to_pay" && voicePayChoices(now).length === 0 && !payAskOf(now)) throw new Error(now.line || now.question || now.reason || "It could not be prepared. Say it again.");
       setC(now);
       setAsked((n) => n + 1);
     });
@@ -185,12 +187,13 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
   const bill = isBill(x);
   const title = !x ? "Payment" : x.ran_out ? "This payment ran out" : bill ? `Buy ${billWhat(x)}` : `Send to ${nameWritten(x.payee)}`;
   const available = balance?.available_kobo ?? x?.balance_kobo;
+  const guess = guessWords(x?.bill);
   return (
     <Modal title={title} onClose={onClose} hold={busy || pay.busy}>
       <div className="voice-pay" data-testid="voice-pay">
         {!x && !error && <Skeleton rows={3} label="Loading the payment…" />}
         {x && sent && <Sent x={sent} />}
-        {x && sent && sent.status !== "waiting_ok" && x.voice?.account && x.voice.save_as && <SaveAccountAsk x={x} account={x.voice.account} name={x.voice.save_as} onClose={onClose} />}
+        {x && sent && !["waiting_ok", "failed", "rejected", "reversed", "cancelled"].includes(sent.status) && x.voice?.account && x.voice.save_as && <SaveAccountAsk x={x} account={x.voice.account} name={x.voice.save_as} onClose={onClose} />}
         {x && !sent && x.ran_out && (
           <>
             <p>
@@ -221,8 +224,8 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
               {naira(x.amount_kobo)}
             </strong>
             <div className="pay-check voice-pay-who">
-              <strong data-testid="pay-name">{payeeName(x)}</strong>
-              <span className="pay-check-sub">{x.voice?.account ? x.bank_name : [payeeName(x) !== x.payee && !x.payee.includes(x.account) ? x.payee : "", x.bank_name, x.account].filter(Boolean).join(" · ")}</span>
+              <strong data-testid="pay-name">{bill && x.voice?.account && !x.account_name ? x.bank_name : payeeName(x)}</strong>
+              <span className="pay-check-sub">{x.voice?.account ? (bill && !x.account_name ? "" : x.bank_name) : [payeeName(x) !== x.payee && !x.payee.includes(x.account) ? x.payee : "", x.bank_name, x.account].filter(Boolean).join(" · ")}</span>
               {/* A number said: in full and large, to check by eye. */}
               {x.voice?.account && (
                 <strong className="voice-pay-number" data-testid="voice-pay-account">
@@ -230,6 +233,7 @@ export function VoicePay({ command, onClose }: { command: VoiceCommand; onClose:
                 </strong>
               )}
             </div>
+            {guess && <p className="pay-warn warn">{guess}</p>}
             {payWarnings(x).map((w) => (
               <p key={w.key} className={`pay-warn ${w.tone}`}>
                 {w.words}

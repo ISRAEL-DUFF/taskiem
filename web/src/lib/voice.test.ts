@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupedNumber, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
+import { groupedNumber, numberProblem, nameWritten, payAskOf, payAskWords, voicePayChoices, voicePayOpens, voicePayRanOut, heldWords, toSort, voiceAboutPath, voiceAboutWords, voiceClock, voiceDayWords, voiceFillPath, voiceMadePath, voiceMinutes, voiceMonthOver, voiceMonthWords, voiceNotice, voiceSortWords, voiceStateWords, voiceTitle, voiceUndoWords, voicePartWords, voiceSeePath, voiceSeeWords, voiceFirstOf, type VoiceCommand } from "./voice";
 
 const cmd = (over: Partial<VoiceCommand> = {}): VoiceCommand => ({
   id: "c1",
@@ -150,6 +150,12 @@ describe("paying by voice (§38)", () => {
     expect(payAskWords({ ...ask, why: "none" }).why).toBe("Access Bank has no account with this number. One digit may be wrong.");
     expect(payAskWords({ need: "bank", amount_kobo: 300000, number: "0123456784" })).toEqual({ title: "Which bank?", sub: "₦3,000 to 0123 456 784", why: "" });
     expect(payAskWords({ need: "amount", category: "airtime", number: "08031234567" }).title).toBe("How much airtime?");
+    expect(payAskWords({ need: "number", category: "airtime", amount_kobo: 50000, number: "0803123456" })).toEqual({ title: "Check the phone number", sub: "₦500 airtime", why: "" });
+    expect(payAskWords({ need: "number", category: "electricity" }).title).toBe("Which meter number?");
+    expect(numberProblem("0803123456", "airtime")).toBe("That is 10 digits. Phone numbers have 11.");
+    expect(numberProblem("08031234567", "airtime")).toBeUndefined();
+    expect(numberProblem("012345678")).toBe("That is 9 digits. Account numbers have 10.");
+    expect(numberProblem("45012345678", "electricity")).toBeUndefined();
   });
   it("writes a number and a name as people do", () => {
     expect(groupedNumber("08031234567")).toBe("0803 123 4567");

@@ -2210,10 +2210,6 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	j.words = understanding.SpokenNumbers(j.words)
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
-	if asks, ok := s.voicePayAsks(ctx, j, ch, addr, end); ok {
-		s.voiceFinish(ctx, j, asks)
-		return
-	}
 	var madeKind string
 	var madeID *uuid.UUID
 	hold := false
@@ -2224,7 +2220,19 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// What the words say, as the engine reads them, before anything is
 	// done: it decides whether a Yes may be said for the person.
-	kind, action, amount, rd := s.voiceKind(ctx, j, ch, addr)
+	var kind, action string
+	var amount int64
+	var rd voiceReading
+	if g, ok := ctx.Value(payGoKey{}).(*payGo); ok {
+		// A payment whose question was answered (pay_ask.go): prepared
+		// from its parts, the words not read again.
+		kind, action, amount = "pay", "pay.account", g.ask.AmountKobo
+		if g.ask.Category != "" {
+			action = "bills.buy"
+		}
+	} else {
+		kind, action, amount, rd = s.voiceKind(ctx, j, ch, addr)
+	}
 	end.action = action
 	if kind == "pay" {
 		end.payKobo = amount

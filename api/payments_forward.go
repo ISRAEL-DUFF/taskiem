@@ -136,19 +136,31 @@ func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading,
 	// A saved account with this number: paid by its @name (the only way
 	// staff pay).
 	o := savedOwner{tenant: tenant, by: c.p.UserID}
-	payee, err := s.savedAccountWith(ctx, o, number)
+	have, err := s.savedAccountsWith(ctx, o, number)
 	if err != nil {
 		return err
+	}
+	bank := strings.TrimSpace(reading.Details["bank_name"])
+	payee := ""
+	var banks []string
+	for _, x := range have {
+		if banks = append(banks, x.bank); bank == "" && len(have) == 1 || bank != "" && sameBankName(x.bank, bank) {
+			payee = x.name
+			break
+		}
 	}
 	if payee != "" {
 		a, _ := chatActionByID("pay.person")
 		return s.payStepsWith(ctx, c, a, map[string]string{"who": payee}, c.t("wa.pay.fwd.saved", "name", "@"+payee))
 	}
+	if bank == "" && len(have) > 1 {
+		// The same number saved at two banks: which.
+		return s.askPay(ctx, c, payAsk{Need: payNeedBank, Number: number, Banks: banks})
+	}
 	if !owner {
 		return c.say(ctx, s, c.t("wa.pay.fwd.staff"))
 	}
 	a, _ := chatActionByID("pay.account")
-	bank := strings.TrimSpace(reading.Details["bank_name"])
 	if bank == "" {
 		// Which bank, the banks it can be with as taps.
 		return s.askPay(ctx, c, payAsk{Need: payNeedBank, Number: number})

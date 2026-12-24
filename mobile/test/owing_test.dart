@@ -226,6 +226,8 @@ void main() {
       expect(owesLine(d, _now), words);
     }
     expect(dueDay('2026-12-18', _now), 'tomorrow');
+    // The days are Lagos's, wherever the phone is: 23:30 UTC is tomorrow there.
+    expect(dueDay('2026-12-18', DateTime.utc(2026, 12, 17, 23, 30)), 'today');
     expect(dueDay('2026-12-22', _now), 'Tue');
     expect(dueDay('2026-11-09', _now), '9 Nov');
     pickedNames['phone:x'] = 'Xenos cloud technologies';

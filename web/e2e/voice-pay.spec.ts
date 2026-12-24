@@ -72,7 +72,10 @@ async function start(page: Page, said: Record<string, unknown>, first: Record<st
   await page.route("**/v1/voice/settings", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
-    return route.fulfill({ response: res, json: { ...(await res.json()), available: true } });
+    // Left for another page while this was asked: its answer is gone with it.
+    const body = (await res.json().catch(() => undefined)) as Record<string, unknown> | undefined;
+    if (!body) return route.abort().catch(() => undefined);
+    return route.fulfill({ response: res, json: { ...body, available: true } });
   });
   let command: Record<string, unknown> | undefined;
   let now = payment(first);
@@ -334,4 +337,54 @@ test("how much airtime: another amount typed; which bank: the ones that fit", as
   await which.getByRole("button", { name: "UBA" }).click();
   await expect(page.getByRole("dialog", { name: "Send to Mum" })).toBeVisible();
   expect(calls.at(-1)?.body).toEqual({ value: "UBA" });
+});
+
+test("a phone number not whole, then an amount refused: asked again with why", async ({ page }) => {
+  const airtime = {
+    state: "unsorted",
+    made_id: undefined,
+    ask: "pick",
+    action: "bills.buy",
+    words: "buy MTN airtime for 0803123456",
+    question: "Which phone number?",
+    pay_ask: { need: "number", category: "airtime", number: "0803123456", network: "MTN", problem: "That is not a phone number: one has 11 digits, like 0803 123 4567." },
+    choices: [],
+  };
+  const { calls } = await start(page, airtime, {
+    kind: "bill",
+    payee: "••4567",
+    saved_id: null,
+    smart: undefined,
+    account: "••4567",
+    account_name: null,
+    bank_name: "MTN",
+    bill: { category: "airtime", biller: "MTN", customer: "••4567", customer_field: "phone" },
+    voice: { command: "c", heard: "buy MTN airtime for 0803123456", said_at: new Date().toISOString(), account: "08031234567" },
+  });
+  const short = "Only ₦300 is available: this needs ₦50,000.";
+  await page.route("**/v1/voice/commands/*/answer", (r) => {
+    const body = r.request().postDataJSON() as Record<string, unknown>;
+    if (body.words !== "08031234567" && body.words !== "50000") return r.fallback();
+    const id = new URL(r.request().url()).pathname.split("/").at(-2);
+    const pay_ask = { need: "amount", category: "airtime", number: "08031234567", network: "MTN", ...(body.words === "50000" ? { problem: short } : {}) };
+    return json(r, 200, { said_at: new Date().toISOString(), can_sort: true, ...airtime, pay_ask, choices: [{ label: "₦100", value: "100" }], id });
+  });
+  await say(page);
+  const which = page.getByRole("dialog", { name: "Check the phone number" });
+  await expect(which.getByRole("alert")).toContainText("one has 11 digits");
+  await look(page, "web-voice-pay-phone");
+  await which.getByLabel("Phone number").fill("0803 123 456");
+  await which.getByRole("button", { name: "Check the number" }).click();
+  await expect(which).toContainText("That is 10 digits. Phone numbers have 11.");
+  await which.getByLabel("Phone number").fill("0803 123 4567");
+  await which.getByRole("button", { name: "Check the number" }).click();
+  const much = page.getByRole("dialog", { name: "How much airtime?" });
+  await much.getByRole("button", { name: "Another amount" }).click();
+  await much.getByLabel("Amount in naira").fill("50000");
+  await much.getByRole("button", { name: "Continue" }).click();
+  await expect(much.getByRole("alert")).toContainText(short);
+  await much.getByRole("button", { name: "₦100" }).click();
+  await expect(page.getByTestId("voice-pay-account")).toHaveText("0803 123 4567");
+  expect(calls.at(-1)?.body).toEqual({ value: "100" });
+  await look(page, "web-voice-pay-phone-full");
 });

@@ -34,12 +34,27 @@ import 'voice_queue.dart';
 typedef PayAnswer = ({String? value, String? words, bool say});
 
 /// What the command still needs (`pay_ask`), or null.
-({String need, String why, String category, int kobo, String number, String bank, String network})? payAskOf(VoiceCommand c) {
+({String need, String why, String category, int kobo, String number, String bank, String network, String problem})? payAskOf(VoiceCommand c) {
   final a = c.j['pay_ask'];
   if (c.state != 'unsorted' || a is! Map || !const {'amount', 'bank', 'number'}.contains(a['need'])) return null;
   String s(String k) => a[k] as String? ?? '';
-  return (need: s('need'), why: s('why'), category: s('category'), kobo: (a['amount_kobo'] as num?)?.toInt() ?? 0, number: s('number'), bank: s('bank'), network: s('network'));
+  return (need: s('need'), why: s('why'), category: s('category'), kobo: (a['amount_kobo'] as num?)?.toInt() ?? 0, number: s('number'), bank: s('bank'), network: s('network'), problem: s('problem'));
 }
+
+/// What a purchase's number is; an account's when it is none.
+String askedNumberName(String category) => switch (category) {
+  '' => 'account number',
+  'electricity' => 'meter number',
+  'tv' => 'smartcard number',
+  _ => 'phone number',
+};
+
+/// What is wrong with a number typed, before it is sent, or null.
+String? askedNumberProblem(String d, String category) => switch (askedNumberName(category)) {
+  'account number' => d.length == 10 ? null : 'That is ${d.length} digits. Account numbers have 10.',
+  'phone number' => d.length == 11 ? null : 'That is ${d.length} digits. Phone numbers have 11.',
+  final what => d.length >= 8 ? null : 'That is ${d.length} digits. Type the whole $what.',
+};
 
 /// An account number or a phone as people read one out: 0123 456 784.
 String groupedNumber(String d) => [
@@ -106,7 +121,7 @@ class _PayAskSheetState extends State<PayAskSheet> {
   /// Another amount: typed in place of the usual ones.
   late bool _typing = _ask.need == 'amount' && _choices.isEmpty;
   bool _busy = false;
-  late String? _error = widget.problem;
+  late String? _error = widget.problem ?? (_ask.problem.isEmpty ? null : _ask.problem);
 
   List<({String label, String value})> get _choices => [
     for (final x in widget.command.choices)
@@ -138,7 +153,8 @@ class _PayAskSheetState extends State<PayAskSheet> {
 
   void _number() {
     final d = _typed.text.replaceAll(RegExp(r'\D'), '');
-    if (d.length != 10) return setState(() => _error = 'That is ${d.length} digits. Account numbers have 10.');
+    final wrong = askedNumberProblem(d, _ask.category);
+    if (wrong != null) return setState(() => _error = wrong);
     _give(words: d);
   }
 
@@ -218,12 +234,20 @@ class _PayAskSheetState extends State<PayAskSheet> {
         ];
       default:
         final n = a.number.length;
+        final what = askedNumberName(a.category);
         title = switch (a.why) {
+          _ when a.category.isNotEmpty => n > 0 ? 'Check the $what' : 'Which $what?',
           'digits' when n < 10 => n == 9 ? 'A digit is missing' : 'Some digits are missing',
           '' => 'Which account number?',
           _ => 'Check the number',
         };
-        sub = [if (a.kobo > 0) naira(a.kobo), if (a.bank.isNotEmpty) a.bank].join(' · ');
+        sub = a.category.isEmpty
+            ? [if (a.kobo > 0) naira(a.kobo), if (a.bank.isNotEmpty) a.bank].join(' · ')
+            : [
+                if (a.kobo > 0) naira(a.kobo),
+                if (a.network.isNotEmpty) a.network,
+                a.category == 'tv' ? 'TV' : a.category,
+              ].join(' ').replaceFirstMapped(RegExp('^[a-z]'), (m) => m[0]!.toUpperCase());
         final an = RegExp('^[AEIO]').hasMatch(a.bank) ? 'an' : 'a';
         final why = switch (a.why) {
           'digits' => 'I heard $n digits. Account numbers have 10.',
@@ -234,8 +258,8 @@ class _PayAskSheetState extends State<PayAskSheet> {
         kids = [
           if (why.isNotEmpty) ...[Text(why, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)), gap],
           TkKitField(
-            label: 'Account number',
-            child: TkTextBox(controller: _typed, phone: true, max: 14),
+            label: '${what[0].toUpperCase()}${what.substring(1)}',
+            child: TkTextBox(controller: _typed, phone: true, max: 24),
           ),
           if (_error != null) _problem(t),
           gap,

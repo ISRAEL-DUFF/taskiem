@@ -21118,8 +21118,9 @@ class PaymentSmart {
 class PaymentVoice {
   const PaymentVoice({this.account, this.check, required this.command, required this.heard, required this.saidAt, this.saveAs});
 
-  /// The account number in full, for one said or typed (not a saved account):
-  /// to check by eye before paying.
+  /// The account number in full, or a purchase's phone, meter or smartcard
+  /// number, for one said or typed (not a saved thing's): to check by eye
+  /// before paying.
   final String? account;
   /// The amount is far over the usual, in words ("Much more than you usually
   /// send. Check the amount."); absent when it is not.

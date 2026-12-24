@@ -235,7 +235,7 @@ func ListBillsPageTx(ctx context.Context, tx pgx.Tx, status string, limit, offse
 		where = `status = 'void'`
 	}
 	rows, err := tx.Query(ctx, `SELECT `+billCols+` FROM bills WHERE `+where+`
-		ORDER BY status IN ('paid', 'void'), due_on NULLS LAST, created_at DESC, id LIMIT $1 OFFSET $2`, limit, offset)
+		ORDER BY status IN ('paid', 'void'), due_on NULLS LAST, due_time NULLS LAST, created_at DESC, id LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}

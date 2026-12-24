@@ -94,6 +94,9 @@ String dueWords(String dueOn, DateTime now, [Object? at]) {
 /// pm".
 String dueWithWord(Map<String, dynamic> b, DateTime now) => 'due ${dueWords(_str(b['due_on']), now, b['due_time'])}'.replaceFirst('due late', 'late');
 
+/// A bill's due day and time to sort by: a day alone ends after its times.
+String _byDue(Map<String, dynamic> b) => '${_str(b['due_on'])} ${_str(b['due_time']).isEmpty ? '24:00' : _str(b['due_time'])}';
+
 /// What falls due each day of the week ahead, today first (what is late
 /// counted today).
 List<({String label, int kobo})> weekDue(List<Map<String, dynamic>> bills, DateTime now) {
@@ -333,7 +336,7 @@ class _BillsPageState extends State<BillsPage> with Polling {
     final now = _now;
     final list = _open;
     final toPay = (list ?? const <Map<String, dynamic>>[]).where((b) => b['status'] != 'void' && _int(b['due_kobo']) > 0).toList()
-      ..sort((a, b) => _str(a['due_on']).isEmpty ? 1 : (_str(b['due_on']).isEmpty ? -1 : _str(a['due_on']).compareTo(_str(b['due_on']))));
+      ..sort((a, b) => _str(a['due_on']).isEmpty ? 1 : (_str(b['due_on']).isEmpty ? -1 : _byDue(a).compareTo(_byDue(b))));
     final week = weekDue(toPay, now);
     final next = toPay.isEmpty ? null : toPay.first;
     return TkPageScreen(

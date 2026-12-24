@@ -470,6 +470,26 @@ func TestChatCreditTermsOwnTime(t *testing.T) {
 	if r := answer(asked(), "let them have ten days please"); !strings.Contains(r, "Customers now have 10 days") {
 		t.Errorf("by the model: %q", r)
 	}
+	// When a debt is due, in words only the model reads.
+	soon := time.Now().UTC().Add(time.Hour).AddDate(0, 0, 1)
+	owes := func(said string) string {
+		w.srv.ResetLimiters()
+		w.say(t, on, "cancel")
+		return w.say(t, on, "Musa owes 7,000 "+said)
+	}
+	reply = `{"kind":"command","command":"by ` + soon.Format(time.DateOnly) + ` 09:00","reply":""}`
+	if r := owes("for rice by first thing next morning"); !strings.Contains(r, "₦7,000? Due tomorrow, 9:00 am.") {
+		t.Errorf("due by the model: %q", r)
+	}
+	// Not a day, or one past: nothing is taken.
+	for _, cmd := range []string{"cannot", "by weekend", "by 2020-01-01", "by " + soon.Format(time.DateOnly) + " 25:00"} {
+		reply = `{"kind":"command","command":"` + cmd + `","reply":""}`
+		if r := owes("for rice by the bag"); !strings.Contains(r, "₦7,000") || strings.Contains(r, "am.") || strings.Contains(r, "2020") {
+			t.Errorf("%q: %q", cmd, r)
+		}
+	}
+	w.say(t, on, "cancel")
+
 	reply = `{"kind":"command","command":"who owes me","reply":""}`
 	if r := answer(asked(), "let them have some time"); !strings.Contains(r, "1 to 365 days") {
 		t.Errorf("another command from the model: %q", r)

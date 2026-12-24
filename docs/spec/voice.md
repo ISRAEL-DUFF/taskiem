@@ -2507,15 +2507,30 @@ by a tap, typed or said:
   alone never refuses a number the bank accepts: it misses some wrong
   numbers, and some banks (OPay) have no code to check with.
 
+- **Check the phone number.** Airtime and data go to a whole phone number
+  only (11 digits, 0803 123 4567); a meter or smartcard the company does not
+  have is asked for again. What was said after the number ("… for
+  08031234567 500") is the amount.
+
 Two things missing are asked one after the other. An answer that is not one
-("the usual one" for a bank) is asked again, with why. Another command in
-the chat lets the question go.
+("the usual one" for a bank) is asked again, with why; so is one that could
+not be prepared (more than there is, less than is sold, not whole naira:
+`problem`). Another command in the chat lets the question go. An answer goes
+in the place of what was missing and the payment is prepared from its parts:
+nothing is read again from words put together, and what was heard stays as
+it was heard. A button tapped under an earlier question answers nothing.
+The questions are the same on You.
+
+**Which bank, exactly.** A bank by its whole name in the payments account's
+own list comes before the closest one Taskiem knows ("Sterling Mobile" is not
+Sterling Bank). A bank's name in passing ("I don't have access to it"), or
+two of them, is no answer. A number saved at two banks is asked about.
 
 **What is it for?** is no longer asked, by voice or in the chat. The payment
 forms still show it, and it may be left empty.
 
-**The number in full.** For a number said (not a saved account, a rider, staff
-or a bill) the payment's `voice.account` has the whole number: large, in
+**The number in full.** For a number said (an account, or a purchase's phone,
+meter or smartcard; not a saved thing's, a rider's or staff's) the payment's `voice.account` has the whole number: large, in
 groups, under the bank's name for it, "Check the name and number." Everyone
 else, and every list, sees its last four digits as before.
 

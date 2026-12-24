@@ -373,13 +373,15 @@ export function payWarnings(x: Payment): PayWarning[] {
       tone: "warn",
       words: `You paid ${x.payee} ${naira(x.amount_kobo)} in the last day. Pay again only if you mean to.`,
     });
-  if (x.first_payment)
+  const bill = x.kind === "bill" || !!x.bill;
+  // A purchase goes to a phone or a meter, not to a bank account.
+  if (x.first_payment && !bill)
     out.push({
       key: "first",
       tone: "warn",
       words: x.voice?.account ? "First payment to this account. Check the name and number." : "First payment to this account.",
     });
-  if (!x.account_name)
+  if (!x.account_name && !bill)
     out.push({
       key: "unchecked",
       tone: "warn",
