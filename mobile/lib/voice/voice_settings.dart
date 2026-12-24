@@ -132,6 +132,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
       final may = edit && (on || always);
       return TkListRow(
         title: title,
+        titleLines: 2,
         sub: sub,
         subLines: 2,
         icon: icon,

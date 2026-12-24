@@ -796,7 +796,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                         : (madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null);
                     return TkListRow(
                       title: did.what,
-                      sub: [did.who, if (c.state != 'held') did.state].where((w) => w.isNotEmpty).join(' · '),
+                      // "Ready to pay" is the page's own title.
+                      sub: [if (did.who != 'ready to pay') did.who, if (c.state != 'held') did.state].where((w) => w.isNotEmpty).join(' · '),
                       amount: did.amount.isEmpty ? null : did.amount,
                       semanticsLabel: did.what == c.line ? null : c.line,
                       titleLines: 4,

@@ -20,7 +20,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'open.dart';
-import 'open_money.dart' show TkWrong;
+import 'open_money.dart' show TkGoes, TkWrong;
 import 'open_pay.dart' show TkEndActs, TkTimes;
 import 'open_settings.dart' show TkEndGoes, TkEndWords;
 import 'open_stock.dart' show TkCountBox;
@@ -1176,7 +1176,7 @@ class TkListRow extends StatelessWidget {
     final figureWide = shown == null || !wraps ? 0.0 : tkWordsWide(context, shown, amountStyle) + (amountLead.isEmpty ? 0 : tkWordsWide(context, amountLead, tkText(size: 14)));
     final stateWide = status == null || !wraps ? 0.0 : math.min(tkWordsWide(context, status!, tkText(size: 13.5, weight: 500)), MediaQuery.sizeOf(context).width * 0.38);
     final pressWide = wraps && trailing != null ? _endWide(context, trailing!) : 0.0;
-    final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) || (figureWide > 0 && figureWide + 10 + pressWide > room);
+    final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) || (figureWide > 0 && figureWide + 10 + (trailing is TkGoes ? 28 : pressWide) > room);
     final stateBelow = stateWide > 0 && stateWide + 10 + pressWide > room;
     final subWide = amountSub == null || !wraps ? 0.0 : tkWordsWide(context, amountSub!, tkText(size: 14));
     final subBelow = subWide > 0 && subWide + 10 + pressWide > room;

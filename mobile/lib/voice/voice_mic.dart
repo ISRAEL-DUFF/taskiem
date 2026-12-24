@@ -802,25 +802,19 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
           : Padding(
               padding: const EdgeInsets.only(top: 24),
               child: refused != null
-                  ? Row(
-                      children: [
-                        Expanded(flex: 10, child: TkHearingButton('Done', semantics: 'Done, nothing recorded', bare: _blocked, filled: !_blocked, onTap: () => unawaited(_end(keep: false)))),
-                        if (_blocked) ...[
-                          const SizedBox(width: 12),
-                          Expanded(flex: 17, child: TkHearingButton('Open settings', semantics: 'Open the phone’s settings', filled: true, onTap: () => unawaited(openPhoneSettings()))),
-                        ],
-                      ],
+                  ? _Buttons(
+                      quiet: _blocked ? TkHearingButton('Done', semantics: 'Done, nothing recorded', bare: true, onTap: () => unawaited(_end(keep: false))) : null,
+                      main: _blocked
+                          ? TkHearingButton('Open settings', semantics: 'Open the phone’s settings', filled: true, onTap: () => unawaited(openPhoneSettings()))
+                          : TkHearingButton('Done', semantics: 'Done, nothing recorded', filled: true, onTap: () => unawaited(_end(keep: false))),
                     )
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(flex: 10, child: TkHearingButton('Cancel', semantics: 'Cancel, keep nothing', bare: true, onTap: () => unawaited(_end(keep: false)))),
-                            const SizedBox(width: 12),
-                            Expanded(flex: 17, child: TkHearingButton('Done', filled: true, onTap: () => unawaited(_end(keep: true)))),
-                          ],
+                        _Buttons(
+                          quiet: TkHearingButton('Cancel', semantics: 'Cancel, keep nothing', bare: true, onTap: () => unawaited(_end(keep: false))),
+                          main: TkHearingButton('Done', filled: true, onTap: () => unawaited(_end(keep: true))),
                         ),
                         const SizedBox(height: 14),
                         Text('Stops by itself when you stop talking', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft)),
@@ -847,6 +841,22 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   }
 }
 
+/// The way out in words beside the filled button; with large text under it.
+class _Buttons extends StatelessWidget {
+  const _Buttons({required this.quiet, required this.main});
+  final Widget? quiet;
+  final Widget main;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = quiet;
+    if (q == null || MediaQuery.textScalerOf(context).scale(10) > 14) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [main, ?q]);
+    }
+    return Row(children: [Expanded(flex: 10, child: q), const SizedBox(width: 12), Expanded(flex: 17, child: main)]);
+  }
+}
+
 /// How to throw it away and how to send it, either side of the microphone
 /// that is held (which stays lit between them).
 class _HeldFoot extends StatelessWidget {
@@ -859,7 +869,11 @@ class _HeldFoot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final small = tkText(size: 15, lineHeight: 1.35, color: TkPine.white.withValues(alpha: 0.86));
-    return Padding(
+    // Beside the microphone there is only so much room: larger text grows
+    // here only as far as it fits.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Padding(
       // Around the microphone's middle, whatever bar it sits in.
       padding: EdgeInsets.only(top: 34, bottom: max(0, (micUp ?? 52 + MediaQuery.paddingOf(context).bottom) - 32)),
       child: ConstrainedBox(
@@ -881,6 +895,7 @@ class _HeldFoot extends StatelessWidget {
                   Expanded(child: Text('Let go to send', textAlign: TextAlign.end, style: small.copyWith(color: tkLookOpenPine.limeInk).merge(tkStandOut()))),
                 ],
               ),
+      ),
       ),
     );
   }
