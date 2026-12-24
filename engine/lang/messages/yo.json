@@ -6560,6 +6560,16 @@
       "text": "Ìsanwó tó kẹ́yìn: {amount} ní {date}.",
       "reviewed": false
     },
+    "wa.cannot.profit": {
+      "text": "Mi ò tíì lè ṣírò èrè tàbí owó orí. Mo lè sọ ohun tí o tà àti ohun tí o ná fún ọ: béèrè *how did we do this week*, tàbí *how much did we spend this month*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "Mi ò tíì lè sọ àwọn tó wá sí ojú ìwé rẹ. Mo lè fi ohun tó tìdí rẹ̀ jáde hàn ọ́: sọ *orders*, tàbí *how did we do this week*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
     "wa.debt.i_owe": {
       "text": "Gbèsè tí o jẹ nìyẹn, nítorí náà a kò fi sínú ìwé rẹ: Taskiem ń tọ́jú àwọn tó jẹ ọ́ ní gbèsè, kò tíì máa tọ́jú àwọn tí o jẹ ní gbèsè. Fún owó tí o san, sọ *spent 5,000 on fuel*.",
       "reviewed": false,

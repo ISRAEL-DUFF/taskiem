@@ -767,6 +767,11 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.approvals.none"))
 	}
 	for _, t := range targets {
+		if c.said {
+			// Asked by voice: the approvals, with their buttons, go to the
+			// person's Taskiem chat, where they can be pressed.
+			t.addr = webAddr(c.p.UserID)
+		}
 		if err := s.waSendApproval(ctx, c.tenant, t, true); err != nil {
 			return err
 		}
@@ -776,6 +781,9 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 		if err := s.sendSchoolApprovalItem(ctx, whatsapp.OutboxItem{Tenant: c.tenant.ID, Channel: c.ch.Name(), Kind: outboxSchoolApproval, User: c.p.UserID, Run: &req}); err != nil && !errors.Is(err, whatsapp.ErrNothingToSend) {
 			return err
 		}
+	}
+	if c.said {
+		return c.say(ctx, s, fmt.Sprintf("%d waiting for you: in your Taskiem chat, to approve or decline there.", len(targets)+len(school)))
 	}
 	return nil
 }

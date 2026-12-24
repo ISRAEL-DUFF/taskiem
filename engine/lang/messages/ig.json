@@ -6558,6 +6558,16 @@
       "text": "Ịkwụ ụgwọ ikpeazụ {amount} na {date}.",
       "reviewed": false
     },
+    "wa.cannot.profit": {
+      "text": "Enweghị m ike ịgbakọ uru ma ọ bụ ụtụ isi ugbu a. Enwere m ike ịgwa gị ihe i rere na ihe i mefuru: jụọ *how did we do this week*, ma ọ bụ *how much did we spend this month*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "Enweghị m ike ịgwa gị ndị letara ibe gị ugbu a. Enwere m ike igosi gị ihe si na ya pụta: kwuo *orders*, ma ọ bụ *how did we do this week*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
     "wa.debt.i_owe": {
       "text": "Nke a bụ ụgwọ i ji, ya mere etinyeghị ya n'akwụkwọ gị: Taskiem na-edebe ndị ji gị ụgwọ, ọ naghị edebe ndị i ji ụgwọ ugbu a. Maka ego ị kwụrụ, kwuo *spent 5,000 on fuel*.",
       "reviewed": false,

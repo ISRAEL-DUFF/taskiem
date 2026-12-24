@@ -257,10 +257,27 @@ func voiceAsksPerson(c *chat) bool {
 	return c != nil && c.data.Shop != nil && c.data.Shop.Action == "stock_new"
 }
 
+// voiceToldOf starts as something asked for does, and tells instead:
+// "close to 20 people came", "Mark came late".
+var voiceToldOf = regexp.MustCompile(`(?i)^\s*(?:close\s+to|open\s+market|mark\s+(?:is|was|has|came|come|said|says|will|don|dey|did)|change\s+(?:is|was|remain|dey|don))\b`)
+
+// voiceAsksDoing reports whether the words ask for something to be done.
+func voiceAsksDoing(words string) bool {
+	return voiceActionLead.MatchString(words) && !voiceToldOf.MatchString(words)
+}
+
 // voiceActionLead are words that start with what to do (VC0
 // vc-not-note): never kept as a note; read by the chat, and asked about
 // or continued in the chat when it does not do them.
-var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|void|refund|give|order|sell|sold|spent|create|set\s*up)\b`)
+var voiceActionLead = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:build|run|pay|send|transfer|buy|recharge|top\s*up|invoice|bill|count|add|record|remind|book|cancel|void|refund|give|order|sell|sold|spent|create|set\s*up` +
+	// Asked for, whether or not Taskiem can do it (VT2): asked about,
+	// never kept as if it were done.
+	`|renew|upgrade|switch|change|find|share|approve|reject|hand\s+over|turn\s+o(?:n|ff)|show|make|remove|delete|undo|repeat|reverse` +
+	`|sign\s+(?:me\s+)?(?:in|out)|open|close|reopen|move|mark|tell|ask|stop|start|increase|reduce|raise|hide|update|edit|publish|save` +
+	`|deduct|accept|take|bank|pause|resume|unhide|restock|help|i\s+(?:need|want)\s+(?:help|to\s+talk))\b`)
+
+// voiceUndoAsked: "undo that", "delete the last one", "cancel that sale".
+var voiceUndoAsked = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:undo|reverse|(?:delete|remove|cancel)\s+(?:that|it|this|the\s+last))\b`)
 
 // voiceHesitation is a sound made while thinking, never a word of what is
 // said: "um so I sold 2 bags" sells no "um".
@@ -2214,7 +2231,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// on is the day the record was said to be of (VT1); zero for today.
 	var on time.Time
 	say := func(text string) (*chat, error) {
-		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true}
+		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true, said: true, tapped: j.yes}
 		c.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 		return c, s.converse(ctx, c, j.user)
 	}
@@ -2278,7 +2295,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// Said to be kept ("note…"), or no action read and nothing asked: a
 	// note, or talk not meant for Taskiem (§25.2); never not understood.
-	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceActionLead.MatchString(j.words) {
+	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceAsksDoing(j.words) && !voiceChatWord(j.words) {
 		if said {
 			end.action = ""
 		}
@@ -2358,6 +2375,13 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		s.voiceFinish(ctx, j, end)
 		return
 	}
+	if c.tapFirst != "" {
+		// It would act there and then: asked first (VT2), nothing done.
+		end.state, end.line, end.reason = "waiting", c.tapFirst, "Waiting for your tap"
+		end.q = voiceQuestion{ask: "confirm", text: c.tapFirst, choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
+		s.voiceFinish(ctx, j, end)
+		return
+	}
 	said := ch.take()
 	last := func() string {
 		if len(said) == 0 {
@@ -2417,10 +2441,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// A sale on credit to a name that is no customer's own: who it is, is
 	// asked before the debt is made, once its price is settled.
+	notRead := false
 	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || j.yes)
 	switch {
 	case askWho:
 		end.state, end.reason = "unsorted", "Not a customer's name as it was heard"
+	case c.actedNow && c.state == stateIdle && len(said) > 0 && !notUnderstood():
+		// What the chat says it did, or why it did not: no more claimed.
+		end.state, end.line = "answered", last()
 	case personAnswered && c.state == stateIdle && len(said) > 0 && !notUnderstood():
 		end.state, end.line = "recorded", last()
 	case voiceConfirming(c) && voiceAsksPerson(c):
@@ -2491,6 +2519,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.state, end.reason = "unsorted", last()
 	case notUnderstood() || len(said) == 0:
 		end.state, end.reason = "unsorted", "Not understood"
+		notRead = true
 	case kind == "pay":
 		end.state, end.line = "answered", last()
 		if m := voicePaymentLink.FindStringSubmatch(strings.Join(said, "\n")); m != nil {
@@ -2549,6 +2578,15 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	if q, ok := s.voiceNewCustomer(ctx, j, c); ok && end.state == "unsorted" {
 		end.q = q
+	}
+	// Asked for and read by nothing: said so plainly (VT2).
+	if notRead && end.q.ask == "words" {
+		switch {
+		case voiceUndoAsked.MatchString(j.words):
+			end.q.text = "I can't undo by voice yet. Open what you said in your voice list and tap Undo. Or tell me what to record instead."
+		case voiceAsksDoing(j.words) && !voiceHalfRecord(j.words):
+			end.q.text = "I can't do that by voice yet, or I heard it wrong. What did you mean?"
+		}
 	}
 	if askWho {
 		end.q = s.voiceCreditWho(ctx, j, c.askWho, c.askNames)
@@ -2697,7 +2735,9 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	plain := understanding.Read(j.words, understanding.Options{})
 	said := engineSaid(plain, actions)
 	if len(said) == 0 {
-		return "", "", 0, voiceReading{}
+		// The chat's own command, said in full (VT2, voice_typed.go).
+		kind, id := s.voiceTyped(ctx, c, j.words)
+		return kind, id, 0, voiceReading{}
 	}
 	er := engineRead(j.words, actions, understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(said))})
 	// Someone else's words sent on: never done at once (§16).
@@ -2721,11 +2761,17 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 			// Whole once its one figure is the amount, or answered whole:
 			// what it says is read as said.
 			if whole := bare && len(half.Missing) == 0; !whole && (len(miss) > 0 || !j.answered) {
+				if kind, id := s.voiceTyped(ctx, c, j.words); kind != "" {
+					return kind, id, 0, voiceReading{}
+				}
 				return "", "", 0, voiceReading{er: half, a: said[0], ok: true}
 			}
 			er, a, ok = half, said[0], true
 		}
 		if !ok {
+			if kind, id := s.voiceTyped(ctx, c, j.words); kind != "" {
+				return kind, id, 0, voiceReading{}
+			}
 			return "", "", 0, voiceReading{er: er}
 		}
 	}

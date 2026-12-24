@@ -127,6 +127,13 @@ func moneyFrom(text string) (who string, kobo int64, how string, ok bool) {
 	return m[4], kobo, how, true
 }
 
+// isMoneyFrom reports whether words say money came from someone, not
+// goods.
+func isMoneyFrom(text string) bool {
+	_, _, _, ok := moneyFrom(text)
+	return ok
+}
+
 // debtWho is who a debt sentence names, without the words people put
 // between a name and "owes" ("Ada still owes me 5k": Ada).
 func debtWho(name string) string {

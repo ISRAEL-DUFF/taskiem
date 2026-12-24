@@ -7699,6 +7699,16 @@
       "reviewed": true,
       "context": "a customer's last payment"
     },
+    "wa.cannot.profit": {
+      "text": "I can't work out profit or tax yet. I can tell you what you sold and what you spent: ask *how did we do this week*, or *how much did we spend this month*.",
+      "reviewed": true,
+      "context": "Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "I can't tell you who visited your page yet. I can show you what came of it: say *orders*, or *how did we do this week*.",
+      "reviewed": true,
+      "context": "Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
     "wa.debt.i_owe": {
       "text": "That is what you owe, so it was not added to your books: Taskiem keeps who owes you, not yet who you owe. For money you paid, say *spent 5,000 on fuel*.",
       "reviewed": true,

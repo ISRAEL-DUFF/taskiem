@@ -138,7 +138,9 @@ With four fixes from the hearing test (VT10): full stops, small numbers in words
 | `vt-odd-price` | An amount far from the item's price (₦45 for a ₦45,000 bag) waits: "₦45, or ₦45,000?" as taps. | Both taps. |
 | `vt-day` | "Yesterday", "on Monday" set the record's day, or ask. | The day in the books. |
 
-### VT2: nothing lost, and a test that stays
+### VT2: nothing lost, and a test that stays: built
+
+As built: [voice.md §39](voice.md). **Score on 24 December 2026: 104 of 250** in `evals/voice/said.jsonl` (79 of §1's 225, all 25 of VT1's and the menus'), and **10 of the 50 unseen**. Every sentence not yet right is marked with the phase that is to fix it. §1's 62 were marked by hand and more kindly, so the two are not to be compared; from here on this score is the one to watch. The unseen score is much the lower: most of what people say in their own way is still not read, which is VT3's work. None of the 300 put a wrong record in the books.
 
 | Task | Fix | Test |
 | --- | --- | --- |

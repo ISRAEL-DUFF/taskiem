@@ -84,9 +84,16 @@ func voiceTokens(s string) []string {
 	return strings.FieldsFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
+// voiceGreeting is a greeting and no more: talk, though it names a part of
+// the day.
+var voiceGreeting = regexp.MustCompile(`(?i)^\s*good\s+(?:morning|afternoon|evening|night|day)(?:\s+(?:o|oh|sir|ma|everyone|everybody|all))?[\s.!]*$`)
+
 // voiceIsNote reports whether words said with no action read are kept as
 // a note: said as one ("note…", "remember…"), or about the business.
 func voiceIsNote(words string, links int, about *time.Time) bool {
+	if voiceGreeting.MatchString(words) {
+		return false
+	}
 	if voiceNoteLead.MatchString(words) || links > 0 || about != nil {
 		return true
 	}

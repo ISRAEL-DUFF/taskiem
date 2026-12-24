@@ -6738,6 +6738,16 @@
       "text": "Last pay {amount} on {date}.",
       "reviewed": false
     },
+    "wa.cannot.profit": {
+      "text": "I never fit calculate profit or tax yet. I fit tell you wetin you sell and wetin you spend: ask *how did we do this week*, or *how much did we spend this month*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "I never fit tell you who visit your page yet. I fit show you wetin come out from am: talk *orders*, or *how did we do this week*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
     "wa.debt.i_owe": {
       "text": "Na wetin you dey owe be dat, so we no put am for your book: Taskiem dey keep who dey owe you, e never dey keep who you dey owe. For money wey you pay, talk *spent 5,000 on fuel*.",
       "reviewed": false,

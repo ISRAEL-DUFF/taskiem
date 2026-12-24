@@ -382,7 +382,7 @@ func (s *Server) waPurchaseCommand(ctx context.Context, c *chat, text, cmd strin
 		return true, s.waOrderItem(ctx, c, orderItemRe.FindStringSubmatch(text))
 	case orderFromRe.MatchString(text):
 		return true, s.waOrderFrom(ctx, c, orderFromRe.FindStringSubmatch(text)[1])
-	case receivedRe.MatchString(text):
+	case receivedRe.MatchString(text) && !isMoneyFrom(text):
 		return s.waReceived(ctx, c, receivedRe.FindStringSubmatch(text)[1])
 	case paidRe.MatchString(text):
 		return s.waPaidSupplier(ctx, c, paidRe.FindStringSubmatch(text))

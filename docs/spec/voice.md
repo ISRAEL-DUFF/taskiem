@@ -2452,3 +2452,18 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hea
 - **A story before a sale** ("I went to the bank and sold 2 bags") adds nothing to it. A sale naming something that is no thing ("90,000 cash, not 80") waits.
 
 **Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once, true or not; the words are kept as a note (VT12). Money the business owes cannot be kept (D2).
+
+## 39. Nothing lost, as built (VT2)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md).
+
+- **The chat's commands are tried before words become a note** (`api/voice_typed.go`). "Close shop", "my tasks", "approvals", "stock", "hours mon-sat 8-6" do said what they do typed, read by the menus' own patterns, so a command the menus gain is read too. So are a topic alone ("suppliers"), "who is in", "sales today" and "my plan". "Sign in" is not taken by voice: its link is a key.
+- **A command that acts typed with no question waits for a tap when said** (`api/chat_said.go`): offering an order to a rider, taking it back, confirming a rider's fee, adding a rider, sending an order to a supplier or a message to a linked business, a price to a customer, follow-ups and fronts on or off, checking in, clocking in or out, publishing an automation, signing out everywhere. It holds whichever way the command is reached, the model's reading too. Before this, "order TK-A1B2C3 to Musa" said was offered at once. After the tap the line is what the chat says it did, or why it did not. **A new command that acts with no question must be added there.**
+- **What is asked for is never kept as if it were done.** Words that start with something to do ("renew my DStv", "undo that") are never a note or *Kept, nothing to do*. When nothing reads them, voice says it cannot do that yet or heard it wrong, and asks. "Undo that" says where Undo is.
+- **What cannot be told yet is said, with the nearest thing that can** (`wa.cannot.*`), typed too: profit, VAT and tax; who visited the page.
+- **"How much…" looks for a product only when it may be one.** "How much money came in" is no longer "Nothing in your catalogue is called money came in".
+- **Approvals asked for by voice** go to the person's Taskiem chat, where they can be pressed. Before, this failed when something was waiting.
+- **"Received 50,000 from Bisi"** is money in a shop that keeps suppliers too (VT1 had missed that one).
+- **The sentences are a test that stays**: [evals/voice](../../evals/voice/README.md).
+
+**Not yet:** a record said in words not read ("transport 2,000", "rice is finished") is still kept as a note (VT3).

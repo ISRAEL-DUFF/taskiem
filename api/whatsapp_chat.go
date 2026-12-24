@@ -241,6 +241,12 @@ type chat struct {
 	askWho           string
 	askNames         []string // the customers it is close to, best first
 	newWho, whoLater bool
+	// said is a voice command's words, not typed ones; tapped, that the
+	// person tapped Yes to them. tapFirst is what to ask of a command that
+	// acts with no question, not done until tapped; actedNow, that one was
+	// done, tapped (chat_said.go).
+	said, tapped, actedNow bool
+	tapFirst               string
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).
@@ -991,6 +997,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			err = s.sayMainOffer(ctx, c, m)
 		}
 	}()
+	// Said, not typed, and it would act there and then: a tap first.
+	if s.saidWaits(ctx, c, strings.TrimSpace(text), cmd) {
+		return nil
+	}
 	// Commands in the person's language and in English (engine/lang);
 	// yes, no and cancel are only ever matched from the word lists.
 	m, matched := lang.MatchIntent(text, c.lang.Match())
@@ -1645,6 +1655,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// owe?").
 	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
 		if done, err := s.waEngineRest(ctx, c); done || err != nil {
+			return err
+		}
+	}
+	// Asked for, and not something Taskiem can tell yet (chat_said.go).
+	if c.state == stateIdle && !c.understood && c.modelCannot == "" {
+		if done, err := s.waCannotYet(ctx, c, text); done || err != nil {
 			return err
 		}
 	}

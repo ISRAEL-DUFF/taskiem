@@ -105,6 +105,13 @@ func (s *Server) waStockCommand(ctx context.Context, c *chat, text, cmd string) 
 		if !ok {
 			return false, nil
 		}
+		if notAnItem.MatchString(name) {
+			// "how much money came in", "how much do I owe Dangote": asked
+			// of the business, unless an item is called that.
+			if ok, err := s.stockHas(ctx, c, name); err != nil || !ok {
+				return false, err
+			}
+		}
 		return true, s.waStockShow(ctx, c, name)
 	case words[0] == "stock" && len(words) >= 2:
 		if _, err := strconv.ParseInt(words[len(words)-1], 10, 64); err == nil {

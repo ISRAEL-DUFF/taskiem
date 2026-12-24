@@ -1,0 +1,30 @@
+# Voice sentences
+
+What owners say to Taskiem, and what should come of it. The words are given as text, so this measures what Taskiem does with them, not how well speech is heard. **Written by engineering, not taken from owners**; made-up names and numbers only. The rules are in [docs/spec/voice.md](../../docs/spec/voice.md) §38 and §39, the plan in [build-plan-voice-top-notch.md](../../docs/spec/build-plan-voice-top-notch.md).
+
+- `said.jsonl`: 250 sentences: the plan's 225, 15 of what did not happen (VT1) and 10 the menus teach (VT2).
+- `holdout.jsonl`: 50 more, written by a separate AI agent that was given only the business and this format, not the rules or `said.jsonl`. **Do not read them while building voice**: they show whether voice learnt the test or the language. Real owners' sentences should replace them (N3 in the plan).
+
+`go test -tags e2e ./api -run TestVoiceSaid -v` says each to a business that has what it speaks of and prints the score by area. It needs `TASKIEM_TEST_DATABASE_URL`, runs with the API's tests in CI, and AI is off.
+
+## The gate
+
+- A sentence that was right and is not any more fails.
+- `open` marks one that is wrong today, with the step of the plan that is to fix it. It may fail. Once it is right the test fails until the mark is taken off, so the score only rises.
+- A sentence that puts in the books what it should not fails, whatever its mark.
+- Of the unseen 50 only the number right is printed. It may not fall under `voiceUnseenFloor` (`api/voice_corpus_test.go`); raise that when the number rises.
+
+## Format
+
+```json
+{"id": "sales-1", "area": "sales", "world": "shop", "say": "sold 2 bags of rice for 90,000 cash", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000"], "lacks": []}, "open": "VT3"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `area` | What it is scored under. An area's sentences are said in order to one business, so a later one may lean on an earlier one |
+| `world` | The business: `shop`, `auto` (an automation), `bookings`, `school`, `orders` (orders and a rider; `{ref}` and `{ref2}` are its orders) |
+| `want.state` | Any of: `recorded`, `held` (ready, sent on Send), `ready_to_pay`, `waiting` (for a Yes), `answered`, `unsorted` (asks back), `note`, `nothing` (talk) |
+| `want.action` | Any of these actions of the catalogue (`api/chat_actions.go`); left out when it does not matter |
+| `want.has`, `want.lacks` | What the reply, its question and its choices must and must not show |
+| `open` | The step that is to put it right; left out when it is right |

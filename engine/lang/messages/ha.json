@@ -6559,6 +6559,16 @@
       "text": "Biyan ƙarshe {amount} a ranar {date}.",
       "reviewed": false
     },
+    "wa.cannot.profit": {
+      "text": "Ban iya lissafin riba ko haraji ba tukuna. Zan iya gaya maka abin da ka sayar da abin da ka kashe: tambaya *how did we do this week*, ko *how much did we spend this month*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+    },
+    "wa.cannot.visits": {
+      "text": "Ban iya gaya maka waɗanda suka ziyarci shafinka ba tukuna. Zan iya nuna maka abin da ya biyo baya: ka ce *orders*, ko *how did we do this week*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
+    },
     "wa.debt.i_owe": {
       "text": "Wannan bashin da kai ka ci ne, don haka ba a saka shi a littafinka ba: Taskiem yana ajiye waɗanda suke da bashinka, bai fara ajiye waɗanda kake da bashinsu ba. Don kuɗin da ka biya, ka ce *spent 5,000 on fuel*.",
       "reviewed": false,

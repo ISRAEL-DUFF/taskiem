@@ -1,0 +1,285 @@
+//go:build e2e
+
+package api_test
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// The voice sentences (evals/voice/README.md; docs/spec/voice.md §39,
+// VT2): what owners say, and what should come of it, each said to a
+// business that has what it speaks of. A sentence marked open is one
+// voice gets wrong today, with the step that is to fix it: it is run and
+// not failed, and once it does pass, its mark must go, so the score only
+// ever rises. One thing no sentence may do, open or not: put in the books
+// what it should not (saidCase.wrongRecord).
+
+type saidCase struct {
+	ID    string `json:"id"`
+	Area  string `json:"area"`
+	World string `json:"world"`
+	Say   string `json:"say"`
+	Want  struct {
+		State  []string `json:"state"`
+		Action []string `json:"action,omitempty"`
+		Has    []string `json:"has,omitempty"`
+		Lacks  []string `json:"lacks,omitempty"`
+	} `json:"want"`
+	Open string `json:"open,omitempty"`
+}
+
+var saidStates = []string{"recorded", "held", "ready_to_pay", "waiting", "answered", "unsorted", "note", "nothing"}
+
+func loadSaid(t *testing.T, path string) []saidCase {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	var out []saidCase
+	seen := map[string]bool{}
+	sc := bufio.NewScanner(f)
+	for n := 1; sc.Scan(); n++ {
+		var c saidCase
+		d := json.NewDecoder(strings.NewReader(sc.Text()))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&c); err != nil {
+			t.Fatalf("%s line %d: %v", path, n, err)
+		}
+		if c.ID == "" || c.Say == "" || seen[c.ID] || len(c.Want.State) == 0 || slices.ContainsFunc(c.Want.State, func(s string) bool { return !slices.Contains(saidStates, s) }) {
+			t.Fatalf("%s line %d: no id or words, the id twice, or a state there is not", path, n)
+		}
+		seen[c.ID] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+// saidText is all a person sees of what came of it: the line, the
+// question and its choices.
+func saidText(v map[string]any) string {
+	out := []string{}
+	for _, k := range []string{"line", "question"} {
+		if s, ok := v[k].(string); ok {
+			out = append(out, s)
+		}
+	}
+	choices, _ := v["choices"].([]any)
+	for _, c := range choices {
+		out = append(out, fmt.Sprint(c.(map[string]any)["label"]))
+	}
+	return strings.Join(out, "\n")
+}
+
+// miss is why what came of it is not what should; "" when it is.
+func (c saidCase) miss(v map[string]any) string {
+	state, _ := v["state"].(string)
+	action, _ := v["action"].(string)
+	text := strings.ToLower(saidText(v))
+	if !slices.Contains(c.Want.State, state) {
+		return "state " + state
+	}
+	if len(c.Want.Action) > 0 && !slices.Contains(c.Want.Action, action) {
+		return "action " + action
+	}
+	for _, h := range c.Want.Has {
+		if !strings.Contains(text, strings.ToLower(h)) {
+			return "without " + h
+		}
+	}
+	for _, l := range c.Want.Lacks {
+		if strings.Contains(text, strings.ToLower(l)) {
+			return "with " + l
+		}
+	}
+	return ""
+}
+
+// wrongRecord reports whether something was made that should not have
+// been: a record where none was wanted, or not the one wanted.
+func (c saidCase) wrongRecord(v map[string]any) bool {
+	if v["made_id"] == nil {
+		return false
+	}
+	return c.miss(v) != ""
+}
+
+// worse is why what came of it fails the gate; "" when it does not.
+func (c saidCase) worse(v map[string]any) string {
+	miss := c.miss(v)
+	switch {
+	case c.wrongRecord(v):
+		return "in the books and should not be (" + miss + ")"
+	case miss != "" && c.Open == "":
+		return miss
+	case miss == "" && c.Open != "":
+		return "right now: take its open mark (" + c.Open + ") off"
+	}
+	return ""
+}
+
+// The gate fails on a worse score, on a sentence put right and still
+// marked open, and on a wrong record whatever its mark.
+func TestVoiceSaidGate(t *testing.T) {
+	c := saidCase{Say: "sold 2 bags of rice for 90,000 cash"}
+	c.Want.State, c.Want.Has = []string{"recorded"}, []string{"₦90,000"}
+	right := map[string]any{"state": "recorded", "line": "Recorded: ₦90,000", "made_id": "x"}
+	wrong := map[string]any{"state": "recorded", "line": "Recorded: ₦90", "made_id": "x"}
+	lost := map[string]any{"state": "note", "line": "Kept as a note"}
+	for _, x := range []struct {
+		open  string
+		came  map[string]any
+		fails bool
+	}{{"", right, false}, {"", lost, true}, {"", wrong, true}, {"VT3", lost, false}, {"VT3", right, true}, {"VT3", wrong, true}} {
+		c.Open = x.open
+		if got := c.worse(x.came); (got != "") != x.fails {
+			t.Errorf("open %q, %v: %q", x.open, x.came["line"], got)
+		}
+	}
+}
+
+// voiceUnseenFloor is how many of the unseen sentences
+// (evals/voice/holdout.jsonl) came out right at the last count: it may
+// rise, never fall. They were written by another reader, not from the
+// rules, and what they say is never printed: only how many are right, and
+// the id of one that puts in the books what it should not.
+const voiceUnseenFloor = 10
+
+func TestVoiceSaidUnseen(t *testing.T) {
+	cases := loadSaid(t, "../evals/voice/holdout.jsonl")
+	var mu sync.Mutex
+	good := 0
+	saidScore(t, cases, func(t *testing.T, c saidCase, v map[string]any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if c.miss(v) == "" {
+			good++
+		} else if c.wrongRecord(v) {
+			t.Errorf("%s: in the books and should not be", c.ID)
+		}
+	})
+	t.Logf("unseen: %d of %d", good, len(cases))
+	if good < voiceUnseenFloor {
+		t.Errorf("the unseen sentences: %d right, %d before", good, voiceUnseenFloor)
+	}
+}
+
+// saidWorld is the business the sentences of a world are said to: how
+// each is said, and the names it puts in the words ({ref}).
+func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, *strings.Replacer) {
+	t.Helper()
+	none := strings.NewReplacer()
+	rig := func(g *voiceRig) func(string) map[string]any {
+		return func(s string) map[string]any { return g.say(t, g.owner, s) }
+	}
+	switch world {
+	case "shop":
+		g := saidRig(t, email)
+		withPurchases(g.w.world)
+		g.owner.must(201, "POST", "/v1/stock/suppliers", map[string]any{"name": "Dangote", "phone": "0803 123 4888"})
+		// Its shop page, with the products stock keeps still on it.
+		page := map[string]any{"slug": strings.Split(strings.ReplaceAll(email, ".", "-"), "@")[0] + "-shop", "draft": map[string]any{"name": "Ada Stores"}}
+		had := g.owner.must(200, "GET", "/v1/storefront", nil)
+		if sf, ok := had["storefront"].(map[string]any); ok {
+			had = sf
+		}
+		if had["catalogue_table"] == nil {
+			t.Fatalf("the shop's products are on no page: %v", had)
+		}
+		page["catalogue_table"], page["catalogue_columns"] = had["catalogue_table"], had["catalogue_columns"]
+		g.owner.must(200, "PUT", "/v1/storefront", page)
+		return rig(g), none
+	case "auto":
+		g := saidRig(t, email)
+		out := g.owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Salary reminders", "definition": json.RawMessage(salaryRemindersFlow)})
+		g.owner.must(200, "POST", "/v1/workflows/"+out["id"].(string)+"/versions/1/publish", nil)
+		return rig(g), none
+	case "bookings":
+		g := saidRig(t, email)
+		o := g.owner
+		tbl := o.must(201, "POST", "/v1/tables", map[string]any{"name": "services", "columns": []map[string]any{{"name": "name", "type": "text", "required": true}, {"name": "price", "type": "number"}, {"name": "minutes", "type": "integer"}}})["id"].(string)
+		o.must(201, "POST", "/v1/tables/"+tbl+"/rows", map[string]any{"row": map[string]any{"name": "Haircut", "price": "3000", "minutes": 30}}, "Idempotency-Key", "s1")
+		o.must(200, "PUT", "/v1/storefront", map[string]any{"slug": "said-salon", "draft": map[string]any{"name": "Ada Stores"}})
+		var every []any
+		for range 7 {
+			every = append(every, []any{map[string]any{"open": "09:00", "close": "17:00"}})
+		}
+		o.must(200, "PUT", "/v1/storefront/bookings", map[string]any{"services_table": tbl, "services_columns": map[string]any{"name": "name", "price": "price", "duration": "minutes"}, "availability": map[string]any{"days": every}})
+		return rig(g), none
+	case "school":
+		r := newSchoolWordsRig(t, email)
+		return rig(r.g), none
+	case "orders":
+		w, ada, _, _, _ := linkedRider(t)
+		rv := newRiderVoice(w)
+		ref, ref2 := w.order(t, "none"), w.order(t, "none")
+		return func(s string) map[string]any { return ada.riderSay(t, rv, "", s) }, strings.NewReplacer("{ref}", ref, "{ref2}", ref2)
+	}
+	t.Fatalf("no world %q", world)
+	return nil, nil
+}
+
+// saidScore says each area's sentences to a business of its own, in the
+// order written, and gives each with what came of it.
+func saidScore(t *testing.T, cases []saidCase, each func(t *testing.T, c saidCase, v map[string]any)) {
+	t.Helper()
+	by := map[string][]saidCase{}
+	var areas []string
+	for _, c := range cases {
+		if by[c.Area] == nil {
+			areas = append(areas, c.Area)
+		}
+		by[c.Area] = append(by[c.Area], c)
+	}
+	t.Run("said", func(t *testing.T) {
+		for _, a := range areas {
+			t.Run(a, func(t *testing.T) {
+				t.Parallel()
+				say, names := saidWorld(t, by[a][0].World, a+"@"+strings.ToLower(strings.Split(t.Name(), "/")[0])+".test")
+				for _, c := range by[a] {
+					for i, h := range c.Want.Has {
+						c.Want.Has[i] = names.Replace(h)
+					}
+					each(t, c, say(names.Replace(c.Say)))
+				}
+			})
+		}
+	})
+}
+
+func TestVoiceSaidCorpus(t *testing.T) {
+	cases := loadSaid(t, "../evals/voice/said.jsonl")
+	var mu sync.Mutex
+	good, of := map[string]int{}, map[string]int{}
+	saidScore(t, cases, func(t *testing.T, c saidCase, v map[string]any) {
+		miss := c.miss(v)
+		mu.Lock()
+		of[c.Area]++
+		if miss == "" {
+			good[c.Area]++
+		}
+		mu.Unlock()
+		came := fmt.Sprintf("%s %q: %v/%v %q", c.ID, c.Say, v["state"], v["action"], saidText(v))
+		if bad := c.worse(v); bad != "" {
+			t.Errorf("%s: %s", bad, came)
+		} else if miss != "" {
+			t.Logf("open (%s), %s: %s", c.Open, miss, came)
+		} else {
+			t.Logf("good: %s", came)
+		}
+	})
+	all, allOf := 0, 0
+	for a, n := range of {
+		all, allOf = all+good[a], allOf+n
+		t.Logf("score %-12s %3d of %3d", a, good[a], n)
+	}
+	t.Logf("score %-12s %3d of %3d", "all", all, allOf)
+}
