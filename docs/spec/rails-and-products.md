@@ -144,6 +144,8 @@ Each capability has one input and one output shape, defined by Taskiem in `schem
 | `collect_push` | `amount_kobo`, `currency`, `msisdn`, `description` | `payment_id`, `status` | idempotent or reconcilable |
 | `get_payment` | `payment_id` (as `collect_link` answered it, or as a payment event carried it) | `status` (`paid` \| `pending` \| `failed` \| `refunded`), `amount_kobo`, `currency`, `paid_at` | read |
 | `virtual_account` | `customer {name, email, phone, bvn}` | `account_number`, `bank_name`, `account_name`, `reference` (what `virtual_account.credited` carries) | idempotent preferred; unsafe allowed and declared |
+| `list_settlements` | `since`, `until` | `settlements[] {settlement_id, status (paid \| pending \| failed \| unknown), net_kobo, gross_kobo, fee_kobo, currency, settled_at}`, `truncated`: what the rail paid to the business's own bank ([reconciliation](reconciliation-plan.md)) | read |
+| `settlement_payments` | `settlement_id` | `payments[] {reference, amount_kobo, fee_kobo, currency, occurred_at}`, `truncated` | read |
 | `refund` | `payment_id`, `amount_kobo` (optional: partial), `reason` | `refund_id`, `status` (`refunded` \| `pending` \| `failed`), `amount_kobo` | idempotent or reconcilable |
 
 Events, normalised the same way (§4.5): `payout.settled`, `payout.failed`, `payout.reversed`, `payment.received`, `payment.returned` (added by T1), `virtual_account.credited`, `pos.sale` (added by T2: a POS terminal's transaction with its `status`, approved, pending, declined or reversed, from `moniepoint_pos@1` and `opay_business@1`).

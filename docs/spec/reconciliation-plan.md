@@ -1,6 +1,6 @@
 # Reconciliation: the design and the plan
 
-Date: 24 December 2026 · Status: **approved**; R0 is built, R1 is next. The choices made are in [§8](#8-decisions-made).
+Date: 24 December 2026 · Status: **approved**; R0 is built, R1 is being built. The choices made are in [§8](#8-decisions-made).
 
 What exists today is in [the money log](../money-log.md), [matching](../matching.md), [leaks](../leaks.md) and [POS terminals](../strategy/pos-terminals.md). This plan is about what is missing.
 
@@ -154,6 +154,25 @@ Each phase is useful by itself and ends with a test an owner would recognise.
 - Money accounts, payouts, payout lines and arrivals (§3.4), pairing (§3.6), the states and their leaks (§3.7), the working-day calendar.
 - **Paystack first**, end to end. It is the best evidence (§3.5, first kind), any business can open an account, and it needs no agreement with a partner.
 - **Done when:** the example in §3.2 comes out right in all four cases, and an undo puts everything back.
+
+**How it is built**, one step at a time:
+
+| Step | What | State |
+| --- | --- | --- |
+| 1 | The Paystack connection reads its payouts and the payments in each (`list_settlements`, `settlement_payments`) | Built, 24 December 2026 |
+| 2 | Taskiem keeps them: read back every few hours over an overlapping window, each payout once, its payments joined to the money log by reference | Next |
+| 3 | Each payout checked against its sales: missing, charged too much, taken back | |
+| 4 | Each payout found in the bank statement, paired when certain, offered when not, undone when wrong | |
+| 5 | Late, short and overcharged become leaks; the working-day calendar | |
+| 6 | The web, the app and the chat | |
+
+**What was learned about Paystack** (24 December 2026):
+
+- Its reference has two calls: the settlements, and the payments in one. The fields read (`total_processed`, `total_fees`, `effective_amount`, `status`, `settlement_date`) are named by a published client (pypaystack2); Paystack's own pages refuse automated reading. **To confirm on a live account:** that `effective_amount` is what reaches the bank, the words `status` takes, and whether the path ends in `/transactions` (its reference) or `/transaction` (its SDK); both are tried, and a status not known is never taken as paid.
+- No field names the bank account paid. The owner says which account Paystack pays into.
+- Automatic payouts arrive the next working day in Nigeria ([Paystack support](https://support.paystack.com/en/articles/2123586)).
+- A business can choose [manual payouts](https://support.paystack.com/hc/en-us/articles/11399428430108-Manual-payouts) and leave its money with Paystack. So a sale in no payout yet is **held by Paystack**, never late: only a payout Paystack says it made can be late.
+- Shares of a payment that go to subaccounts are other people's money and are left out.
 
 ### R2. Every connected provider's payouts
 
