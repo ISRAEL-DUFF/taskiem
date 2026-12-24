@@ -23,7 +23,7 @@ Settled with the founder on 20 December 2026:
 - **Music** is our own (`music/compose.py`), with a tock for each tap and a
   chime for each good moment, mixed under the voice.
 
-About 1 minute 59 seconds: the voice-over (take 2) is 1:55, with half a
+About 1 minute 58 seconds: the voice-over (take 2) is 1:55, with half a
 second before it and the end card held 3 seconds after. The 16:9 times below
 are take 2's, from its word timings (`vo/take2.words.json`), half a second in. Each scene is `scenes/<nn>-<name>.html`. The assembler reads the
 caption from this table: keep its five columns. The caption is the short
@@ -44,7 +44,7 @@ from the voice-over's own word timings, so the film works muted.
 | 10 | 1:16–1:23 | Voice | "How many bags of rice do I have?" → "3 left, below your reorder level of 5", **Reorder 10 from Bayo Rice Mills**; "spent 12,000 on diesel" → **Expense saved**; a transfer lands: **₦22,300 from Tunde Adeyemi, matched** | Ask about stock, expenses or payments. |
 | 11 | 1:23–1:32 | Who for | Three quick businesses, each with its card: a shop (S11), a restaurant kitchen (S12), a salon (S13) | A shop, a growing business, your daily operations. |
 | 12 | 1:32–1:47 | Closing | Ngozi serves a queue of customers, relaxed and smiling (S14); hands over a bag, her phone face-down on the counter (S15) | Customers to serve, a business to grow. |
-| 13 | 1:47–1:59 | End | The mark draws itself; the wordmark; **Run your business from the chat.**; **www.taskiem.ng** | Run your business from the chat. |
+| 13 | 1:47–1:58 | End | The mark draws itself; the wordmark; **Run your business from the chat.**; **www.taskiem.ng** | Run your business from the chat. |
 
 ## The voice-over
 
@@ -123,14 +123,13 @@ text on anything but the sign.
 node video/assemble.mjs launch --name intro --jobs 4    # out/launch/intro-16x9.mp4 and .srt
 ```
 
-- **16:9** first cut made on 20 December 2026 (re-made on 21 December with
-  scene 7's cards in place and the end card's full hold): 1:59, 1920 × 1080, the voice
-  over the music at −16 LUFS, the subtitles burned in up to the end card
-  (and in `intro-16x9.srt`). A transcription of the finished cut puts
-  every key word within 0.05 s of its scene's moment. Renders in about
-  15 minutes on four cores (`--keep` reuses the scenes: about 3).
-- **9:16** (1080 × 1920) and **1:1** (1080 × 1080), made on 21 December
-  2026, 1:59 each at −16 LUFS, from the same scenes
+- **16:9**: 1:58, 1920 × 1080, the voice over the music at −16 LUFS, the
+  subtitles burned in up to the end card (and in `intro-16x9.srt`). First
+  made on 20 December 2026; use the cut of 24 December: before it every
+  scene was a frame too long, and the picture ended about 0.4 s behind the
+  voice. Each scene now starts within 0.05 s of its planned moment.
+- **9:16** (1080 × 1920) and **1:1** (1080 × 1080), re-made on
+  24 December 2026, 1:58 each at −16 LUFS, from the same scenes
   (`--size 9x16`, `--size 1x1`): the stills recrop themselves (`--focus`);
   the scenes with floating parts place them for each size (`.portrait …`,
   `.square …` in each scene); in 9:16 the photo, the mark or the words sit
