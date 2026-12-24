@@ -245,7 +245,8 @@ theme has.
   screenshot tests (`test/looks_test.dart`). If you changed how a screen
   looks **on purpose**, update its pictures
   (`flutter test test/looks_test.dart --update-goldens`, on Linux), look at
-  the new ones, and say so in the PR.
+  the new ones, and say so in the PR. They are lossless WebP (`test/looks.dart`
+  writes them); commit only the ones you meant to change.
 - Its row in `docs/spec/app-screens-to-redesign.md` is marked done.
 
 ## Running things
