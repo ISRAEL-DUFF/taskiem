@@ -119,7 +119,7 @@ const liftEls=T.lifts.map(l=>{const s=el(ph,'liftShadow'),e=el(ph,'lift'),i=new 
   i.style.left=-l.x*3+'px';i.style.top=-l.y*3+'px';
   const m=T.marks.map(()=>{const k=el(e,'mark');return k});return{l,s,e,i,m}});
 const ringEls=T.taps.map(()=>[el(ph,'ring'),el(ph,'ring'),el(ph,'ring')]);
-function camAt(t){const c=T.cam;if(t<=c[0][0])return c[0].slice(1);for(let i=0;i<c.length-1;i++)if(t<c[i+1][0]){const d=c[i+1][0]-c[i][0],u=(t-c[i][0])/d;
+function camAt(t){const c=T.cam;if(t<=c[0][0])return c[0].slice(1);for(let i=0;i<c.length-1;i++)if(t<c[i+1][0]){if(c[i+1][4]-c[i][4]>3000)return c[i].slice(1);/* out on the left, in from the right: never across */const d=c[i+1][0]-c[i][0],u=(t-c[i][0])/d;
   const e=c[i][5]>2000||Math.abs(c[i][4]-540)>900?out(u):c[i+1][5]>2000||Math.abs(c[i+1][4]-540)>900?inn(u):io(u);return c[i].slice(1).map((v,k)=>lerp(v,c[i+1][k+1],e))}return c.at(-1).slice(1)}
 function focusAt(t){const c=T.focus;if(t<=c[0][0])return[0,0,0];for(let i=0;i<c.length-1;i++)if(t<c[i+1][0]){const u=io((t-c[i][0])/(c[i+1][0]-c[i][0]));return[1,2,3].map(k=>lerp(c[i][k],c[i+1][k],u))}return[0,0,0]}
 function frameAt(t){for(const f of T.foot)if(t>=f.a&&t<f.b)return[f.film,Math.round(lerp(f.f0,f.f1,(t-f.a)/(f.b-f.a)))];return null}
@@ -275,7 +275,7 @@ function cover(){
   endEl.style.display='none';nameEl.style.display='';nameEl.style.transform='translate3d(512px,800px,40px) rotateX(9deg) rotateY(-14deg) scale(1.0)';
   [[205,1120,-16,-9],[430,1185,-8,4],[655,1185,6,-4],[880,1120,16,9]].forEach(([x,y,ry,rz],i)=>put(K[i],x+[-14,-6,6,14][i],y,30,6,ry,rz,.72,.28));
   if(!cov){cov=el($('#words'));cov.innerHTML=`<div class="mid" style="top:262px"><span class="pill" style="background:#0d3b2e;padding:22px 48px 20px">${window.WORDMARK}</span></div><div class="mid" style="top:500px;font-weight:800;font-size:104px;letter-spacing:-.045em;color:#0d3b2e">One name.</div>
-   <div class="mid" style="top:1400px;font-weight:900;font-size:122px;letter-spacing:-.055em;color:#0d3b2e">Pay. Recharge.</div><div class="mid" style="top:1530px;font-weight:900;font-size:122px;letter-spacing:-.055em;color:#0d3b2e">Deliver. Invoice.</div>`;cov.querySelector('svg').style.cssText='width:250px;display:block'}
+   <div class="mid" style="top:1400px;font-weight:900;font-size:122px;letter-spacing:-.055em;color:#0d3b2e">Pay.&ensp;Recharge.</div><div class="mid" style="top:1530px;font-weight:900;font-size:122px;letter-spacing:-.055em;color:#0d3b2e">Deliver.&ensp;Invoice.</div>`;cov.querySelector('svg').style.cssText='width:250px;display:block'}
 }
 window.seek=async t=>{if(t==='cover')return cover();drawBg(t);drawWall(t);await drawPhone(t);drawTiles(t);drawTop(t);drawEnd(t);drawWords(t);drawFg(t)};
 </script>

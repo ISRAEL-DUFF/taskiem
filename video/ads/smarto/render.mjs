@@ -20,7 +20,8 @@ else {
     const t = n / TL.fps, sub = TL.blur.some(([x, y]) => t >= x && t < y) ? TL.sub || 4 : 1, id = String(n).padStart(5, "0");
     for (let k = 0; k < sub; k++) jobs.push({ t: t + (k / sub) * (0.75 / TL.fps), f: sub > 1 ? `b${id}_${k}.jpg` : `f${id}.jpg` });
   }
-  jobs = jobs.filter((j) => !existsSync(path.join(work, j.f)));
+  // what is there already is kept, a blurred picture put together too
+  jobs = jobs.filter((j) => !existsSync(path.join(work, j.f)) && !existsSync(path.join(work, j.f.replace(/^b(\d+)_\d/, "f$1"))));
 }
 const total = jobs.length, t0 = Date.now();
 let done = 0;
