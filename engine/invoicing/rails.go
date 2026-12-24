@@ -259,7 +259,7 @@ func (r *RegistryRails) Call(ctx context.Context, tenant uuid.UUID, rl Rail, cap
 // callPurpose is what the vault records a call's credentials were read for,
 // for capabilities other than an invoice's payment.
 var callPurpose = map[string]string{"virtual_account": "schools.account", "list_credits": "money.lookback",
-	"list_settlements": "money.settlements", "settlement_payments": "money.settlements"}
+	"list_settlements": "money.settlements", "settlement_payments": "money.settlements", "list_sales": "money.settlements"}
 
 // Capable lists the tenant's active prod connections whose rail maps
 // capability, by connector and name.

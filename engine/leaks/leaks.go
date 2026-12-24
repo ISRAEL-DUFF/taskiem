@@ -249,6 +249,11 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				` + settledBy + ` || ' says it paid ' || ` + nairaSQL("s.net_kobo") + ` || ' to your bank on ' || ` + settledOn + ` || ', and you said it did not arrive. Ask it about payout ' || s.settlement_id
 				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
 				WHERE s.tenant_id = $1 AND s.currency = 'NGN' AND s.net_kobo > 0 AND s.missing_at IS NOT NULL`},
+			// A sale on a terminal whose company pays each into the business's
+			// account with it, that the business says did not reach it.
+			{"sale_missing", `SELECT x.entry_id::text || ':' || floor(extract(epoch FROM x.missing_at))::bigint, x.entry_id, NULL::uuid, x.kobo,
+				x.name || ' says a sale of ' || ` + nairaSQL("x.kobo") + ` || ' on ' || to_char(x.at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' was paid, and you said it did not reach your ' || x.name || ' account. Ask it about ' || x.reference
+				FROM (` + settlements.MissingSQL + `) x`},
 			{"not_paid_out", `SELECT u.entry_id::text, u.entry_id, NULL::uuid, u.kobo,
 				` + nairaSQL("u.kobo") + ` || ' a customer paid through ' || u.name || ' on ' || to_char(u.at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' (' || u.reference || ') is in none of its payouts, though later payments are'
 				FROM (` + settlements.UnpaidSQL + `) u

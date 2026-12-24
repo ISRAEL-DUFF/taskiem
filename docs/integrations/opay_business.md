@@ -32,7 +32,7 @@ Every request is `{paramContent, sign}` with the headers `clientAuthKey`, `versi
 | `get_balance` | `POST /openApi/merchant/queryMerchantBalance` | read | The connection test; `available_balance` in kobo (OPay gives kobo here) |
 | `get_transaction` | `POST /openApi/order/queryDetail` (`orderType: PAY`) | read | Any transaction by OPay's `orderNo`; the shape of a notification |
 | `get_terminal` | `POST /openApi/tn/queryBySn` | read | The dedicated account (TN) bound to a terminal's serial, with status |
-| `list_terminal_transactions` | `POST /openApi/tn/queryTransactionRecords` | read | A terminal's successful inbound transactions between two Nigerian days at most seven apart; pages of 100; `all` fetches up to 1,000; looks the TN up when not given |
+| `list_terminal_transactions` | `POST /openApi/tn/queryTransactionRecords` | read | A terminal's successful inbound transactions between two Nigerian days at most seven apart; pages of 100; `all` fetches up to 1,000; looks the TN up when not given. The `list_sales` capability |
 | `request_payment` | `POST /openApi/order/checkout/createOrder` (`sceneEnum: CASH_API`) | idempotent write | Asks a terminal for `amount` kobo; key is `out_order_no`; needs `sub_scene` |
 | `get_payment_request` | `POST /openApi/order/checkout/qryOrderDetail` | read | A terminal order by `out_order_no` or `order_no`, with `pay_type` and `sn` |
 
@@ -59,6 +59,8 @@ Because the connection's public key is the trigger's "secret", a connection with
 [`pos-opay-sales-record`](../templates.md) keeps every notification in the `pos_sales` table (the same table as Moniepoint's, with `fee` and `settled` filled); `pos-opay-nightly-sync` and `pos-opay-backfill` use `list_terminal_transactions` to add a terminal's successful payments the notifications missed, tonight or for past days; `pos-opay-settlement-check` is the evening gross-against-net message with the balance. The evening summary, the alert and the cash-up over `pos_sales` need no change.
 
 **Money log.** OPay's documentation names no type for a cash withdrawal, so one would be recorded as a sale until a real account shows how it is told apart. Each decrypted notification is also the normalised event `pos.sale` (reference `payNo`, else `orderNo`; `amount_kobo`, `fee_kobo` and `settled_kobo` from the naira text; `status` approved, pending, declined or reversed; `sn`, the time, how the customer paid, `senderName`), so sales reach Taskiem's money log as well as `pos_sales`. The mapping reads the plain notification, so the delivery must be decrypted before it is normalised; the envelope as received is no event.
+
+**Days of sales, and sales missed.** Money › Paid to your bank shows each day's sales, charges and what reached the OPay account, and asks OPay every 3 hours for the sales of each terminal the log has heard of ([money log](../money-log.md#terminals-paid-sale-by-sale)).
 
 ## To confirm with OPay before go-live
 

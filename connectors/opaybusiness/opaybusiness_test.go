@@ -540,3 +540,15 @@ func TestRoundTripsOPaysOwnExamples(t *testing.T) {
 func TestCapabilities(t *testing.T) {
 	fixture.Capabilities(t, func(base string) *connector.Connector { return New(Options{BaseURL: base}) })
 }
+
+// A terminal's sales are asked for by Nigerian days.
+func TestSalesReadBack(t *testing.T) {
+	srv := fakeOPay(t, exchange{path: "/openApi/tn/queryBySn", code: "00000", data: map[string]any{"sn": "S1", "tn": "6119787331"}},
+		exchange{path: "/openApi/tn/queryTransactionRecords", want: map[string]any{"headMerchantId": "256622040884147", "merchantId": "256622040884148", "tn": "6119787331", "sn": "S1",
+			"startTime": "20261221", "endTime": "20261224", "status": "SUCCESS", "pageNum": 1, "pageSize": 100}, code: "00000", data: map[string]any{"records": []any{}, "total": 0}})
+	got, err := connector.CallCapability(context.Background(), New(Options{BaseURL: srv.URL}), "list_sales", map[string]any{"terminal": "S1", "since": "2026-12-20T23:30:00Z", "until": "2026-12-24T09:00:00Z"},
+		connector.Request{Credentials: creds(t), HTTP: srv.Client(), Attempt: 1}, func(string) (string, error) { return ref, nil })
+	if err != nil || got["truncated"] != false || len(got["sales"].([]any)) != 0 {
+		t.Errorf("%v %v", got, err)
+	}
+}

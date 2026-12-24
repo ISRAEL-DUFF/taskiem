@@ -13,11 +13,15 @@ import { moneyAccess } from "../lib/money";
 import { PAYOUTS_PATH, canBeMissing, heldLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutTo, payoutsPath, toAsk, unheardLine, type Payout, type PayoutList, type PayoutOne } from "../lib/payouts";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { TERMINAL_DAYS_PATH, type TerminalDays } from "../lib/terminals";
 import { MoneyTabs } from "./Money";
+import { TerminalDaysSection } from "./MoneyTerminals";
 
 export function MoneyPayouts() {
   const { can } = useAuth();
   const first = useLoad(() => get<PayoutList>(PAYOUTS_PATH), []);
+  const terminals = useLoad(() => get<TerminalDays>(TERMINAL_DAYS_PATH), []);
+  const onTerminals = (terminals.data?.days.length ?? 0) > 0;
   const [older, setOlder] = useState<Payout[]>([]);
   const [more, setMore] = useState<boolean | null>(null);
   const act = useAction();
@@ -28,7 +32,7 @@ export function MoneyPayouts() {
     <>
       <PageHeader title="Paid to your bank" description="What each payment company says it paid to your bank account, and what it still holds for you. You do not need a bank statement. If a payout did not arrive, open it and say so." />
       <MoneyTabs />
-      <ErrorBox error={first.error} />
+      <ErrorBox error={first.error ?? terminals.error} />
       {!d && !first.error && <Skeleton rows={4} label="Loading the payouts…" />}
       {d?.sources.filter((s) => s.failing).map((s) => (
         <p key={s.channel} className="warning" role="note" data-testid="payouts-failing">
@@ -84,7 +88,8 @@ export function MoneyPayouts() {
           <ErrorBox error={act.error} />
         </section>
       )}
-      {d && list.length === 0 && (
+      {terminals.data && <TerminalDaysSection first={terminals.data} />}
+      {d && list.length === 0 && (terminals.data || terminals.error) && !(onTerminals && d.sources.length === 0) && (
         <EmptyState
           icon="money"
           action={
@@ -95,7 +100,7 @@ export function MoneyPayouts() {
             ) : undefined
           }
         >
-          {d.sources.length === 0 ? "Connect Paystack, Flutterwave or Moniepoint, and each payout to your bank shows here, with the sales in it." : "No payouts yet. Each one shows here when it is made."}
+          {d.sources.length === 0 ? "Connect Paystack, Flutterwave, Moniepoint or OPay, and what each one paid you shows here, with the sales in it." : "No payouts yet. Each one shows here when it is made."}
         </EmptyState>
       )}
       {read && <p className="hint">Last checked: {fmtTime(read)}</p>}

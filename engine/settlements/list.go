@@ -144,10 +144,11 @@ func SayMissing(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, missing bo
 	return err
 }
 
-// Sources are the connections whose payouts were read at least once.
+// Sources are the connections whose payouts were read at least once; those
+// of terminals paid sale by sale are TerminalSources.
 func Sources(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Source, error) {
 	rows, err := tx.Query(ctx, `SELECT channel, COALESCE(NULLIF(name, ''), split_part(channel, '/', 1)), last_ok_at, failures >= 3
-		FROM money_settlement_reads WHERE tenant_id = $1 ORDER BY channel`, tenant)
+		FROM money_settlement_reads WHERE tenant_id = $1 AND split_part(channel, '/', 1) <> ALL ($2) ORDER BY channel`, tenant, directIDs())
 	if err != nil {
 		return nil, err
 	}

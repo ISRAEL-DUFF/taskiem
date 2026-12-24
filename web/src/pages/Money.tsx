@@ -10,6 +10,7 @@ import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useActio
 import { Icon } from "../icons";
 import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyParts";
 import { LastPayoutLine } from "./MoneyPayouts";
+import { LastTerminalDayLine } from "./MoneyTerminals";
 import { SpendingCard } from "./MoneySpending";
 import { MoneyInByKind, ReasonPicker, useReasons } from "./MoneyIn";
 import { explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
@@ -325,6 +326,7 @@ export function MoneyOverview() {
               </Link>
             )}
             <LastPayoutLine />
+            <LastTerminalDayLine />
             <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
               <span className="list-icon">
                 <Icon name="transactions" />

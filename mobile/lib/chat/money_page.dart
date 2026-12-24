@@ -43,6 +43,7 @@ import 'labels_page.dart' show LabelsPage;
 import 'payouts_page.dart' show PaidOutSection, PayoutPage, PayoutsPage, payoutsPath;
 import 'settlements.dart' show MoneyMoved, TerminalsSection;
 import 'spending.dart' show SpendingCard;
+import 'terminals_page.dart' show terminalDaysPath;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_in_settings.dart' show MoneyInSettingsPage;
@@ -302,6 +303,10 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
   /// What payment companies paid to the bank, and still hold.
   Map<String, dynamic>? _payouts;
 
+  /// The newest day on terminals that pay straight into the business's
+  /// account.
+  Map<String, dynamic>? _terminalDay;
+
   int _asked = 0;
 
   /// The period's last few transactions (Recent), as a bank app's home.
@@ -390,6 +395,12 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
       if (mounted) setState(() => _payouts = r);
     } on Object {
       // No payouts shown; the rest of the page stands.
+    }
+    try {
+      final r = (await widget.auth.transport.send('GET', terminalDaysPath) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _terminalDay = _maps(r['days']).firstOrNull);
+    } on Object {
+      // Nor the terminals.
     }
   }
 
@@ -583,9 +594,10 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         ),
         // What the payment companies paid to the bank, on their own word
         // (docs/spec/reconciliation-plan.md, R1).
-        if (_payouts case final Map<String, dynamic> x when _maps(x['settlements']).isNotEmpty || _maps(x['held']).isNotEmpty)
+        if (_terminalDay != null || _maps(_payouts?['settlements']).isNotEmpty || _maps(_payouts?['held']).isNotEmpty)
           PaidOutSection(
-            payouts: x,
+            payouts: _payouts,
+            day: _terminalDay,
             onOpen: (id) => _openPayouts(PayoutPage(auth: widget.auth, id: id, now: widget.now, backLabel: 'Back to Money')),
             onAll: () => _openPayouts(PayoutsPage(auth: widget.auth, now: widget.now)),
           ),
@@ -1005,6 +1017,7 @@ String leakKindWords(String kind) => switch (kind) {
   'payout_late' => 'Payout not on time',
   'payout_missing' => 'Payout you did not get',
   'not_paid_out' => 'Sale left out of your payouts',
+  'sale_missing' => 'Sale you did not get',
   _ => kind.replaceAll('_', ' '),
 };
 

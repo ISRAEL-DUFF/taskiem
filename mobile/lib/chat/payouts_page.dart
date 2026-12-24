@@ -20,6 +20,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'groups.dart' show askSure;
 import 'money_sheets.dart' show dateLabel;
+import 'terminals_page.dart' show TerminalDayPage, terminalDayRow, terminalDaysPath, terminalTitle;
 import 'transactions_page.dart' show MoneyTransactionPage;
 import 'words.dart' show naira, whenWords;
 
@@ -136,18 +137,21 @@ Widget heldRow(BuildContext context, Map<String, dynamic> h, {String? title, Voi
   onTap: onTap,
 );
 
-/// Money's part: the last payout and what is still held; nothing until
-/// there is one or the other.
+/// Money's part: the last payout, what is still held, and the terminals'
+/// last day; nothing until there is one of them.
 class PaidOutSection extends StatelessWidget {
-  const PaidOutSection({super.key, required this.payouts, required this.onOpen, required this.onAll});
+  const PaidOutSection({super.key, required this.payouts, this.day, required this.onOpen, required this.onAll});
   final Map<String, dynamic>? payouts;
+
+  /// The terminals' newest day ([terminalDaysPath]).
+  final Map<String, dynamic>? day;
   final void Function(String id) onOpen;
   final VoidCallback onAll;
 
   @override
   Widget build(BuildContext context) {
     final list = _maps(payouts?['settlements']), held = _maps(payouts?['held']);
-    if (list.isEmpty && held.isEmpty) return const SizedBox.shrink();
+    if (list.isEmpty && held.isEmpty && day == null) return const SizedBox.shrink();
     return TkSection(
       title: 'Paid to your bank',
       inset: 56,
@@ -156,6 +160,7 @@ class PaidOutSection extends StatelessWidget {
       children: [
         if (list.isNotEmpty) payoutRow(context, list.first, onTap: () => onOpen(_str(list.first['id']))),
         for (final h in held) heldRow(context, h, title: '${_str(h['name'])} still holds', onTap: onAll),
+        if (day case final Map<String, dynamic> d) terminalDayRow(context, d, title: '${_str(d['name'])} terminals', onTap: onAll),
       ],
     );
   }
@@ -177,6 +182,11 @@ class _PayoutsPageState extends State<PayoutsPage> {
   bool _busy = false;
   String? _error;
 
+  /// The days on terminals that pay straight into the business's account.
+  List<Map<String, dynamic>> _days = const [];
+  List<Map<String, dynamic>> _terminals = const [];
+  String _next = '';
+
   @override
   void initState() {
     super.initState();
@@ -185,8 +195,19 @@ class _PayoutsPageState extends State<PayoutsPage> {
 
   Future<void> _load() async {
     try {
-      final r = (await widget.auth.transport.send('GET', payoutsPath) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_all = r, _list = _maps(r['settlements']), _more = r['more'] == true, _error = null));
+      final got = await Future.wait([widget.auth.transport.send('GET', payoutsPath), widget.auth.transport.send('GET', terminalDaysPath)]);
+      final r = (got[0] as Map).cast<String, dynamic>(), d = (got[1] as Map).cast<String, dynamic>();
+      if (mounted) {
+        setState(() {
+          _all = r;
+          _list = _maps(r['settlements']);
+          _more = r['more'] == true;
+          _days = _maps(d['days']);
+          _terminals = _maps(d['sources']);
+          _next = _str(d['next']);
+          _error = null;
+        });
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -203,6 +224,22 @@ class _PayoutsPageState extends State<PayoutsPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _olderDays() async {
+    setState(() => _busy = true);
+    try {
+      final r = (await widget.auth.transport.send('GET', terminalDaysPath, query: {'before': _next}) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => (_days = [..._days, ..._maps(r['days'])], _next = _str(r['next'])));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _openDay(Map<String, dynamic> d) async {
+    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => TerminalDayPage(auth: widget.auth, day: _str(d['day']), channel: _str(d['channel']), now: widget.now)));
+    if (mounted) await _load();
+  }
+
   Future<void> _open(String id) async {
     await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => PayoutPage(auth: widget.auth, id: id, now: widget.now)));
     if (mounted) await _load(); // said missing, or that it came
@@ -214,7 +251,7 @@ class _PayoutsPageState extends State<PayoutsPage> {
     final look = TkLook.of(context);
     final a = _all;
     final held = _maps(a?['held']), sources = _maps(a?['sources']);
-    final read = [for (final s in sources) ?DateTime.tryParse(_str(s['last_ok_at']))]..sort();
+    final read = [for (final s in [...sources, ..._terminals]) ?DateTime.tryParse(_str(s['last_ok_at']))]..sort();
     return TkPageScreen(
       title: 'Paid to your bank',
       backLabel: 'Back to Money',
@@ -223,7 +260,7 @@ class _PayoutsPageState extends State<PayoutsPage> {
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
         if (a == null && _error == null) const TkLoading(rows: 4, label: 'Loading the payouts…'),
-        for (final s in sources.where((s) => s['failing'] == true))
+        for (final s in [...sources, ..._terminals].where((s) => s['failing'] == true))
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
             title: '${_str(s['name'])} has not answered lately',
@@ -234,9 +271,14 @@ class _PayoutsPageState extends State<PayoutsPage> {
         if (held.isNotEmpty) TkSection(title: 'Not paid out yet', inset: 56, children: [for (final h in held) heldRow(context, h)]),
         if (_list.isNotEmpty) TkSection(title: 'Payouts', inset: 56, children: [for (final p in _list) payoutRow(context, p, onTap: () => _open(_str(p['id'])))]),
         if (_more) Center(child: TkSmallButton(label: _busy ? 'Loading…' : 'Show older', onPressed: _busy ? null : _older)),
-        if (a != null && _list.isEmpty)
+        if (_days.isNotEmpty) ...[
+          TkSection(title: terminalTitle(_days), inset: 56, children: [for (final d in _days) terminalDayRow(context, d, onTap: () => _openDay(d))]),
+          Text('Sales on these terminals do not wait for a payout: each one goes straight into your account with the company.', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+        ],
+        if (_next.isNotEmpty) Center(child: TkSmallButton(label: _busy ? 'Loading…' : 'Show older days', onPressed: _busy ? null : _olderDays)),
+        if (a != null && _list.isEmpty && !(_days.isNotEmpty && sources.isEmpty))
           sources.isEmpty
-              ? const TkEmpty(calm: true, icon: 'b-bank', title: 'No payouts to show', line: 'Connect Paystack, Flutterwave or Moniepoint on the web, and each payout to your bank shows here.')
+              ? const TkEmpty(calm: true, icon: 'b-bank', title: 'No payouts to show', line: 'Connect Paystack, Flutterwave, Moniepoint or OPay on the web, and what each one paid you shows here.')
               : const TkEmpty(calm: true, icon: 'b-bank', title: 'No payouts yet', line: 'Each one shows here when it is made.'),
         if (read.isNotEmpty) Text('Last checked: ${whenWords(read.last, (widget.now ?? DateTime.now)())}', style: tkText(size: 13, color: t.muted)),
       ],

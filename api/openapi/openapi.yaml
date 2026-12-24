@@ -2911,6 +2911,173 @@ paths:
                 $ref: '#/components/schemas/MoneySettlement'
         default:
           $ref: '#/components/responses/Error'
+  /v1/money/terminal-days:
+    get:
+      operationId: listMoneyTerminalDays
+      tags:
+      - Invoices
+      summary: What POS terminals paid into the business's accounts, by day
+      description: "For the companies whose terminals pay each sale straight into the business's own account with them (OPay, Moniepoint; docs/spec/reconciliation-plan.md R2): each day (in Lagos) and connection, newest first, 7 days at a time: the sales, cash withdrawn, charges and what reached the account, read from the money log. next is what to give as before for the older days, empty when there are none. sources come with the first page only: the companies asked every 3 hours for sales no notice brought (OPay), and when each last answered."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: before
+        in: query
+        description: A day such as 2026-12-23, for those older than it
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The days
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, next, sources]
+                properties:
+                  days:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyTerminalDay'
+                  next:
+                    type: string
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name, last_ok_at, failing]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        last_ok_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        failing:
+                          type: boolean
+                          description: The last three reads or more failed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-days/{day}:
+    get:
+      operationId: getMoneyTerminalDay
+      tags:
+      - Invoices
+      summary: One day's sales on a company's terminals
+      description: "The day added up, and its sales and cash withdrawals, the first 500, newest first. A sale declined or reversed is not listed."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: day
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: channel
+        in: query
+        required: true
+        description: The connection, such as opay_business/main
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The day
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [day, sales]
+                properties:
+                  day:
+                    $ref: '#/components/schemas/MoneyTerminalDay'
+                  sales:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneyTerminalSale'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-sales/{entry}:
+    get:
+      operationId: getMoneyTerminalSale
+      tags:
+      - Invoices
+      summary: One sale on a terminal
+      description: "The sale, and ask: words to send the company about it."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The sale's movement in the money log
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyTerminalSale'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/terminal-sales/{entry}/missing:
+    post:
+      operationId: sayMoneyTerminalSaleMissing
+      tags:
+      - Invoices
+      summary: Say a terminal's sale did not reach the account
+      description: "missing true: the company says the sale was approved and it is not in the business's account with it; a leak of kind sale_missing opens until it is taken back (missing false), reversed or closed. 409 when the company does not say the sale is finished. Audited (money.sale_missing)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The sale's movement in the money log
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [missing]
+              properties:
+                missing:
+                  type: boolean
+      responses:
+        '200':
+          description: The sale as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyTerminalSale'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/settlements/review:
     post:
       operationId: reviewMoneySettlements
@@ -79129,6 +79296,96 @@ components:
             - integer
             - 'null'
             description: The whole payment's amount
+    MoneyTerminalDay:
+      type: object
+      description: What a company's POS terminals took in a day, paid sale by sale into the business's own account with it
+      required: [day, channel, name, sales, sales_kobo, withdrawals, withdrawn_kobo, fee_kobo, taken_kobo, reached_kobo, untold, pending, missing]
+      properties:
+        day:
+          type: string
+          format: date
+          description: In Lagos
+        channel:
+          type: string
+        name:
+          type: string
+          description: The company, such as OPay
+        sales:
+          type: integer
+        sales_kobo:
+          type: integer
+          description: What customers paid
+        withdrawals:
+          type: integer
+        withdrawn_kobo:
+          type: integer
+          description: What customers withdrew in cash; it is paid into the account too
+        fee_kobo:
+          type: integer
+          description: The charges, where the company says
+        taken_kobo:
+          type: integer
+          description: What else was taken off
+        reached_kobo:
+          type: integer
+          description: What reached the account; a sale whose charge is not told is in it whole
+        untold:
+          type: integer
+          description: Those whose charge and net the company did not say
+        pending:
+          type: integer
+          description: Those not finished; in no figure
+        missing:
+          type: integer
+          description: Those the business said did not reach the account
+    MoneyTerminalSale:
+      type: object
+      description: A sale or a cash withdrawal on a POS terminal
+      required: [entry_id, channel, name, kind, status, reference, amount_kobo, occurred_at]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+          description: The movement in the money log
+        channel:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [pos_sale, pos_withdrawal]
+        status:
+          type: string
+          enum: [settled, pending]
+        reference:
+          type: string
+        terminal:
+          type: string
+          description: Its serial number
+        terminal_name:
+          type: string
+          description: What the business calls it
+        method:
+          type: string
+          enum: [card, transfer, wallet, ussd, qr, other]
+        amount_kobo:
+          type: integer
+        fee_kobo:
+          type: integer
+        reached_kobo:
+          type: integer
+          description: What reached the account, where the company says
+        occurred_at:
+          type: string
+          format: date-time
+        missing_at:
+          type: string
+          format: date-time
+        missing_by:
+          type: string
+        ask:
+          type: string
+          description: Words to send the company; with one sale only
     MoneySettlement:
       type: object
       description: What a payment company paid, or is about to pay, to the business's bank at once
@@ -79193,7 +79450,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [unmatched, overdue, duplicate, overpaid, void_paid, fee, rider_owes, stock_short, stock_negative, stock_count, payout_late, payout_missing, not_paid_out]
+          enum: [unmatched, overdue, duplicate, overpaid, void_paid, fee, rider_owes, stock_short, stock_negative, stock_count, payout_late, payout_missing, not_paid_out, sale_missing]
         entry_id:
           type: string
           format: uuid

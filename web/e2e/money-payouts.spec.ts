@@ -96,6 +96,79 @@ test("payouts are listed, one is opened, said not to have arrived, and taken bac
 test("with nothing connected, it says what to do", async ({ page }) => {
   await signIn(page);
   await page.goto("/money/payouts");
-  await expect(page.getByText("Connect Paystack, Flutterwave or Moniepoint, and each payout")).toBeVisible();
+  await expect(page.getByText("Connect Paystack, Flutterwave, Moniepoint or OPay")).toBeVisible();
   await look(page, "payouts-none");
+});
+
+const OPAY = { channel: "opay_business/main", name: "OPay", sales: 14, sales_kobo: 18_650_000, withdrawals: 0, withdrawn_kobo: 0, fee_kobo: 93_250, taken_kobo: 0, reached_kobo: 18_556_750, untold: 0, pending: 1, missing: 0 };
+const MONIE = { ...OPAY, channel: "moniepoint_pos/shop", name: "Moniepoint", sales: 9, sales_kobo: 7_420_000, withdrawals: 3, withdrawn_kobo: 4_500_000, fee_kobo: 0, reached_kobo: 11_920_000, untold: 12, pending: 0 };
+const SALE = {
+  entry_id: "66666666-6666-4666-8666-666666666666", channel: "opay_business/main", name: "OPay", kind: "pos_sale", status: "settled", reference: "2334345345345245", terminal: "2033ABCD", terminal_name: "Counter 1",
+  method: "card", amount_kobo: 1_000_000, fee_kobo: 5_000, reached_kobo: 995_000, occurred_at: "2026-12-21T13:10:00Z",
+};
+
+test("terminals show each day into the account, and a sale said not to have reached it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  let missing = false;
+  const sale = () => ({ ...SALE, ask: "Hello OPay. A sale of ₦10,000 on terminal 2033ABCD, reference 2334345345345245, is approved on your record. It has not reached our account with you.", ...(missing ? { missing_at: ago(0), missing_by: "user:1" } : {}) });
+  const today = () => ({ ...OPAY, day: "2026-12-21", missing: missing ? 1 : 0 });
+  const sent: unknown[] = [];
+  await page.route("**/v1/money/terminal-days*", (r) =>
+    r.fulfill(json(
+      r.request().url().includes("before=")
+        ? { days: [{ ...OPAY, day: "2026-12-14" }], next: "", sources: [] }
+        : { days: [today(), { ...MONIE, day: "2026-12-21" }, { ...OPAY, day: "2026-12-20" }], next: "2026-12-20", sources: [{ channel: "opay_business/main", name: "OPay", last_ok_at: ago(0), failing: false }] },
+    )));
+  await page.route("**/v1/money/terminal-days/2026-12-21*", (r) =>
+    r.fulfill(json(
+      r.request().url().includes("moniepoint")
+        ? { day: { ...MONIE, day: "2026-12-21" }, sales: [{ ...SALE, entry_id: "7", name: "Moniepoint", kind: "pos_withdrawal", fee_kobo: undefined, reached_kobo: undefined }] }
+        : { day: today(), sales: [sale(), { ...SALE, entry_id: "8", status: "pending", reference: "2334345345345300", method: "transfer", fee_kobo: undefined, reached_kobo: undefined }] },
+    )));
+  await page.route(`**/v1/money/terminal-sales/${SALE.entry_id}`, (r) => r.fulfill(json(sale())));
+  await page.route(`**/v1/money/terminal-sales/${SALE.entry_id}/missing`, async (r) => {
+    const b = r.request().postDataJSON() as { missing: boolean };
+    sent.push(b);
+    missing = b.missing;
+    await r.fulfill(json(sale()));
+  });
+
+  await page.goto("/money");
+  await expect(page.getByTestId("overview-terminals")).toContainText("Into your OPay account");
+  await page.getByTestId("overview-terminals").click();
+  await expect(page.getByRole("heading", { name: "Into your Moniepoint and OPay accounts" })).toBeVisible();
+  await expect(page.getByTestId("terminal-day").first()).toContainText("₦185,567.50");
+  await expect(page.getByTestId("terminal-day").nth(1)).toContainText("Before charges");
+  await expect(page.getByText("Connect Paystack")).toHaveCount(0);
+  await look(page, "terminals");
+  await page.getByRole("button", { name: "Show older days" }).click();
+  await expect(page.getByTestId("terminal-day")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Show older days" })).toHaveCount(0);
+
+  await page.getByTestId("terminal-day").nth(1).getByRole("link").click();
+  await expect(page.getByTestId("terminal-hero")).toContainText("does not tell Taskiem its charges");
+  await expect(page.getByTestId("terminal-sum")).not.toContainText("charges");
+  await look(page, "terminal-day-moniepoint");
+  await page.getByRole("link", { name: "Back to Paid to your bank" }).click();
+  await page.getByTestId("terminal-day").first().getByRole("link").click();
+  await expect(page.getByTestId("terminal-sum")).toContainText("− ₦932.50");
+  await expect(page.getByText("1 is not finished yet, and is not counted here.")).toBeVisible();
+  await look(page, "terminal-day");
+
+  await page.getByTestId("terminal-sale").first().getByRole("link").click();
+  await expect(page.getByTestId("sale-hero")).toContainText("OPay says ₦9,950 of this reached your OPay account");
+  await expect(page.getByTestId("sale-ask")).toHaveCount(0);
+  await look(page, "terminal-sale");
+  await page.getByTestId("sale-missing").click();
+  await expect(page.getByRole("dialog")).toContainText("₦9,950 in your OPay app around 14:10");
+  await page.getByRole("button", { name: "It did not arrive" }).click();
+  await expect(page.getByTestId("sale-ask")).toContainText("2334345345345245");
+  await look(page, "terminal-sale-missing");
+  await page.getByRole("link", { name: "Back to OPay, 21 Dec 2026" }).click();
+  await expect(page.getByTestId("terminal-hero")).toContainText("1 you didn't get");
+  await page.getByTestId("terminal-sale").first().getByRole("link").click();
+  await page.getByRole("button", { name: "It has arrived" }).click();
+  await expect(page.getByTestId("sale-ask")).toHaveCount(0);
+  expect(sent).toEqual([{ missing: true }, { missing: false }]);
 });

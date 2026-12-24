@@ -83,6 +83,7 @@ void main() {
     return Fixture('chats').auth(
       also: (req) async {
         final p = req.url.path;
+        if (p == '/v1/money/terminal-days') return ok({'days': <Object>[], 'next': '', 'sources': <Object>[]});
         if (!p.startsWith(payoutsPath)) return null;
         if (p == '$payoutsPath/24/missing') {
           sent.add(req.body);

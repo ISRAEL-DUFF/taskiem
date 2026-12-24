@@ -446,6 +446,48 @@
         }
       }
     },
+    "list_sales": {
+      "title": "List a POS terminal's sales",
+      "description": "The sales one terminal took over a window of time, each with the fields of pos.sale and the same reference, so a sale whose event never arrived is found by reading back and recorded once. Ask at most seven days at a time. truncated is true when the rail had more than was read.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["terminal", "since", "until"],
+        "properties": {
+          "terminal": { "type": "string", "description": "The terminal's serial number, as pos.sale carries it" },
+          "since": { "type": "string", "description": "From when, RFC 3339" },
+          "until": { "type": "string", "description": "Until when, RFC 3339" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sales"],
+        "properties": {
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reference", "amount_kobo", "status"],
+              "properties": {
+                "reference": { "type": "string" },
+                "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+                "fee_kobo": { "type": "integer" },
+                "settled_kobo": { "type": "integer", "description": "What reached the business's account" },
+                "status": { "enum": ["approved", "pending", "declined", "reversed"] },
+                "terminal": { "type": "string" },
+                "occurred_at": { "type": "string", "description": "RFC 3339" },
+                "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"] },
+                "payer_name": { "type": "string", "x-pii": "name" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
     "refund": {
       "title": "Refund a payment",
       "classes": ["idempotent_write", "reconcilable_write"],

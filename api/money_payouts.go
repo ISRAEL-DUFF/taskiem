@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/settlements"
 )
 
@@ -29,7 +30,10 @@ func (s *Server) runSettlements(ctx context.Context) {
 	if rails == nil || s.Registry == nil {
 		return
 	}
-	reader := &settlements.Reader{Pool: s.Store.Pool, Rails: rails, Logger: s.Logger, Connectors: s.settlementConnectors}
+	reader := &settlements.Reader{Pool: s.Store.Pool, Rails: rails, Logger: s.Logger, Connectors: s.settlementConnectors, Log: s.Invoices.MoneyLog}
+	if reader.Log == nil {
+		reader.Log = &moneylog.Log{Pool: s.Store.Pool, PII: s.Store.PII}
+	}
 	every(ctx, time.Minute, func() {
 		if err := reader.Tick(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("money: payouts", "err", err)
@@ -38,13 +42,14 @@ func (s *Server) runSettlements(ctx context.Context) {
 }
 
 // settlementConnectors are the connectors that list their payouts, or the
-// payments in one they said they made.
+// payments in one they said they made, or a terminal's sales.
 func (s *Server) settlementConnectors() []string {
 	var ids []string
 	for _, c := range s.Registry.List() {
 		_, lists := c.Manifest.Capabilities["list_settlements"]
 		_, payments := c.Manifest.Capabilities["settlement_payments"]
-		if (lists || payments) && !slices.Contains(ids, c.Manifest.ID) {
+		_, sales := c.Manifest.Capabilities["list_sales"]
+		if (lists || payments || sales) && !slices.Contains(ids, c.Manifest.ID) {
 			ids = append(ids, c.Manifest.ID)
 		}
 	}

@@ -71,6 +71,16 @@ Payment companies hold what customers paid and send it to the business's bank in
 
 API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
 
+### Terminals paid sale by sale
+
+OPay and Moniepoint pay each terminal sale into the business's own account with them, so there is no payout. The same page shows each **day of sales** under **Into your OPay account**, read from the log:
+
+- **A day** is what customers paid, cash given out, the charges, and what reached the account. Sales not finished are counted apart. Moniepoint does not tell its charges, so its days say **Before charges**.
+- **I didn't get this** is said of one sale, by someone with `invoice.manage`. It is a [leak](leaks.md) until they take it back or the company reverses the sale.
+- **Sales no notice brought.** OPay is asked every 3 hours for each terminal's sales (the `list_sales` capability): 28 days back at first, never before it was connected, then the last two days again. One found is recorded once (`source` is `lookup`), and the owners are told, once a day. Only a terminal the log has already heard of can be asked about. Moniepoint has no such list.
+
+API: `GET /v1/money/terminal-days` (`before` for older), `GET /v1/money/terminal-days/{day}?channel=`, `GET /v1/money/terminal-sales/{entry}`, `POST /v1/money/terminal-sales/{entry}/missing` with `{"missing": true}`.
+
 ## Where to see it
 
 The log is copied to a data table named `money_log`, a [kept table](data-tables.md#kept-tables): it can be read, searched and exported like any table, and read by workflows and templates, but no person or workflow can add, change or delete its rows through Taskiem. Copying happens within a minute of the entry being recorded; a business without data tables yet keeps its entries until it has them.

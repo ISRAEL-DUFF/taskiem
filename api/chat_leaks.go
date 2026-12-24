@@ -91,6 +91,8 @@ func leakTitle(kind string, kobo int64) string {
 		return n + " not paid out on time"
 	case "payout_missing":
 		return n + " you did not get"
+	case "sale_missing":
+		return n + " of a sale you did not get"
 	case "not_paid_out":
 		return n + " left out of your payouts"
 	}

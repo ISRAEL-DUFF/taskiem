@@ -54,6 +54,8 @@ Moniepoint posts one event per terminal transaction to the subscription's URL. R
 
 **Money log.** A cash withdrawal is the normalised event `pos.withdrawal`, never a sale ([POS terminals](../money-log.md#pos-terminals-sales-withdrawals-and-payouts)). Card purchases and transfers to the terminal are the normalised event `pos.sale` (reference `transactionReference`, `amount_kobo`, `status` approved, pending, declined or reversed, terminal, time, card or transfer, the payer's name from `metaData`), so they reach Taskiem's money log as well as `pos_sales`, and a `capability_event` trigger can start on them; bill payments, airtime, pay codes and collections are services sold from the account and are not sales.
 
+**Days of sales.** Money › Paid to your bank shows each day's sales and withdrawals, before charges: the notice carries neither the charge nor when the money lands ([money log](../money-log.md#terminals-paid-sale-by-sale)).
+
 ## To confirm with Moniepoint before go-live
 
 1. **Card purchases in the webhook.** The documentation lists `V1_POS_PURCHASE_TRANSACTION`; a third-party guide shows only Withdrawal, Transfer and POS Transfers as subscription choices. A sandbox transaction, or a written answer from pos-integrations@moniepoint.com, settles whether walk-up card sales are delivered.

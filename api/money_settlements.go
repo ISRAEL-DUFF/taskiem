@@ -23,6 +23,10 @@ func (s *Server) moneySettlementRoutes(r chi.Router) {
 	r.With(read).Get("/money/settlements", s.listSettlements) // money_payouts.go
 	r.With(read).Get("/money/settlements/{id}", s.getSettlement)
 	r.With(manage, s.tenantWide).Post("/money/settlements/{id}/missing", s.saySettlementMissing)
+	r.With(read).Get("/money/terminal-days", s.listTerminalDays) // money_terminal_days.go
+	r.With(read).Get("/money/terminal-days/{day}", s.getTerminalDay)
+	r.With(read).Get("/money/terminal-sales/{entry}", s.getTerminalSale)
+	r.With(manage, s.tenantWide).Post("/money/terminal-sales/{entry}/missing", s.sayTerminalSaleMissing)
 	r.With(manage, s.tenantWide).Put("/money/terminals", s.nameTerminal)
 }
 

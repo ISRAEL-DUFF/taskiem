@@ -14,6 +14,7 @@ A leak is money a business may be losing: money that came in and belongs to noth
 | **Fee above the agreed rate** | A payment whose fee is above the rate the owner set for its connection | The difference |
 | **Payout late or failed** | A payment company's payout a whole working day past the day it gave, that it does not say it has paid; or one it says failed ([payouts](money-log.md#payouts-to-the-businesss-bank)) | The payout |
 | **Payout did not arrive** | A payout the company says it paid to the bank, and someone here said "I didn't get this" | The payout |
+| **Sale did not arrive** | A sale on an OPay or Moniepoint terminal the company says went through, and someone here said "I didn't get this" ([terminals](money-log.md#terminals-paid-sale-by-sale)) | The sale |
 | **Sale not paid out** | A payment through a company that lists its payouts, in none of them, though payments more than 5 days newer were paid out | The payment |
 | **Cash a rider owes** | Cash a rider took at the door and has not handed in, above the business's limit ([dispatch](dispatch.md#paying-at-the-door)) | What they owe |
 | **Sold more than the stock** | A sale of more of an item than the stock held ([stock](stock.md#counts-shrinkage-and-leaks)) | What was sold beyond it, at cost |

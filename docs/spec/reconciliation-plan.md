@@ -1,6 +1,6 @@
 # Reconciliation: the design and the plan
 
-Date: 24 December 2026 · Status: **approved**; R0 and R1 are built (R1 not yet tried on a live account), R2 is being built. The choices made are in [§8](#8-decisions-made).
+Date: 24 December 2026 · Status: **approved**; R0, R1 and most of R2 are built (none yet tried on a live account). The choices made are in [§8](#8-decisions-made).
 
 What exists today is in [the money log](../money-log.md), [matching](../matching.md), [leaks](../leaks.md) and [POS terminals](../strategy/pos-terminals.md). This plan is about what is missing.
 
@@ -192,10 +192,13 @@ What this cannot see: a customer's transfer straight into the shop's own bank ac
 | --- | --- | --- |
 | Flutterwave | Listed, with the payments in each. A payout can go to the business's **balance with Flutterwave** instead of its bank (`destination`): the page says so, and does not offer "I didn't get this" for it | Built, 24 December 2026 |
 | Monnify (Moniepoint's gateway) | Told: its settlement notice makes the payout (`settlement.paid`), then the payments in it are read by its reference. No list of payouts was found, and a notice can be missed, so nothing is said of what Monnify still holds or left out. The shop must point Monnify's Settlement URL at Taskiem | Built, 24 December 2026 |
-| OPay | By payment | Not built |
-| Moniepoint and OPay terminals | "The provider is the bank" (§3.3): each sale's amount against what landed | Not built |
+| OPay terminals | "The provider is the bank" (§3.3): each sale goes into the business's OPay account by itself, so there is no payout. A **day of sales** is shown instead: customers paid, OPay's charges, what reached the account. "I didn't get this" is said of one sale. OPay is asked every 3 hours for each known terminal's sales, so one whose notice was missed is found | Built, 24 December 2026 |
+| Moniepoint terminals | The same days and sales, **before charges**: Moniepoint tells neither its charges nor when a sale lands, and has no list of past sales to ask for. The page says so | Built, 24 December 2026 |
+| OPay Checkout (online) | By payment | Not built |
 
 - To confirm on live accounts: Flutterwave's status words, and that `autowallet` is its balance; that Monnify's `settlementReference` finds the payments, and that its amount is what reaches the bank.
+- To confirm on a live OPay account: that `SUCCESS` means the money is in the account; whether a terminal's list holds card sales or only transfers to the terminal's own number; how far back it goes. A terminal is known only once one of its sales was heard, so a shop whose notices never worked finds nothing this way.
+- To confirm on a live Moniepoint account: whether card sales reach us, its charges, and when a sale lands (its site says at once; one guide says the next day).
 - The gaps in what is heard: OPay Checkout's callback, and Interswitch, Remita and Lenco.
 - **Done when:** each company's payouts show with how they are known.
 

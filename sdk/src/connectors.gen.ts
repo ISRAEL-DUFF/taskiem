@@ -4408,6 +4408,30 @@ export type CapabilityListCreditsOutput = {
   }>;
   truncated?: boolean;
 };
+/** List a POS terminal's sales: input */
+export interface CapabilityListSalesInput {
+  /** From when, RFC 3339 */
+  since: Val<string>;
+  /** The terminal's serial number, as pos.sale carries it */
+  terminal: Val<string>;
+  /** Until when, RFC 3339 */
+  until: Val<string>;
+}
+/** List a POS terminal's sales: output */
+export type CapabilityListSalesOutput = {
+  sales: Array<{
+    amount_kobo: number;
+    fee_kobo?: number;
+    method?: "card" | "transfer" | "wallet" | "ussd" | "qr" | "other";
+    occurred_at?: string;
+    payer_name?: string;
+    reference: string;
+    settled_kobo?: number;
+    status: "approved" | "pending" | "declined" | "reversed";
+    terminal?: string;
+  }>;
+  truncated?: boolean;
+};
 /** List what the payment company paid to the business's bank: input */
 export interface CapabilityListSettlementsInput {
   /** From when, RFC 3339 */
@@ -4676,6 +4700,8 @@ export const rail = {
   list_billers: (input: CapabilityListBillersInput, extra?: CapabilityExtra): StepSpec => capability("list_billers", input, extra),
   /** List money paid into customers' account numbers */
   list_credits: (input: CapabilityListCreditsInput, extra?: CapabilityExtra): StepSpec => capability("list_credits", input, extra),
+  /** List a POS terminal's sales */
+  list_sales: (input: CapabilityListSalesInput, extra?: CapabilityExtra): StepSpec => capability("list_sales", input, extra),
   /** List what the payment company paid to the business's bank */
   list_settlements: (input: CapabilityListSettlementsInput, extra?: CapabilityExtra): StepSpec => capability("list_settlements", input, extra),
   /** Quote a payout's fee */
@@ -4726,6 +4752,7 @@ export const CAPABILITY_HELPERS: Record<string, string> = {
   list_bill_products: "rail.list_bill_products",
   list_billers: "rail.list_billers",
   list_credits: "rail.list_credits",
+  list_sales: "rail.list_sales",
   list_settlements: "rail.list_settlements",
   pay_bank: "pay.bank",
   pay_bill: "pay.bill",
@@ -4762,6 +4789,7 @@ export const CAPABILITY_RAILS: Record<string, readonly string[]> = {
   list_bill_products: ["iswallet@1"],
   list_billers: ["iswallet@1"],
   list_credits: ["flutterwave@1", "iswallet@1", "paystack@1"],
+  list_sales: ["opay_business@1"],
   list_settlements: ["flutterwave@1", "paystack@1"],
   pay_bank: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
   pay_bill: ["iswallet@1"],

@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
 const (
@@ -48,17 +49,20 @@ const (
 const (
 	capList     = "list_settlements"
 	capPayments = "settlement_payments"
+	capSales    = "list_sales"
 )
 
 // Reader reads payouts back from the rails that list them.
 type Reader struct {
 	Pool  *pgxpool.Pool
 	Rails invoicing.CapabilityRails
-	// Connectors are the ids of the connectors that map list_settlements
-	// or settlement_payments.
+	// Connectors are the ids of the connectors that map list_settlements,
+	// settlement_payments or list_sales.
 	Connectors func() []string
-	Logger     *slog.Logger
-	Now        func() time.Time
+	// Log records the sales list_sales finds that no notice brought.
+	Log    *moneylog.Log
+	Logger *slog.Logger
+	Now    func() time.Time
 }
 
 func (r *Reader) now() time.Time {
@@ -151,6 +155,15 @@ func (r *Reader) Look(ctx context.Context, tenant uuid.UUID, channel string) err
 				return r.failed(ctx, tenant, channel, err)
 			}
 			return r.read(ctx, tenant, channel, rail, now, nil)
+		}
+		if errors.Is(err, invoicing.ErrNoRail) {
+			// One that pays each sale by itself: its sales are read back.
+			if rail, err = r.Rails.ResolveChannel(ctx, tenant, channel, capSales); err == nil {
+				if err := r.readSales(ctx, tenant, channel, rail, now); err != nil {
+					return r.failed(ctx, tenant, channel, err)
+				}
+				return r.read(ctx, tenant, channel, rail, now, nil)
+			}
 		}
 		if errors.Is(err, invoicing.ErrNoRail) {
 			return nil // disconnected since, or a rail that says nothing
