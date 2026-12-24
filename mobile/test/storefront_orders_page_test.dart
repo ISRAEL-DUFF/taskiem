@@ -307,7 +307,8 @@ void main() {
       await settle(t);
       expect(find.text('Main'), findsNothing, reason: 'the place it is at is not a choice');
       expect(find.text('12 Allen Avenue'), findsOneWidget);
-      await snap(t, 'order-move-place-picker-${mode.name}');
+      expect(find.text('Now at Main'), findsNWidgets(2), reason: 'the row under it, and over the sheet’s title');
+      if (mode == TkMode.light) await looks(t, 'order-move-place');
       await t.tap(find.text('Ikeja branch'));
       await settle(t);
       expect(r.sent, contains('POST /v1/orders/OR-5K2Q/place {"place_id":"$ikeja"}'));

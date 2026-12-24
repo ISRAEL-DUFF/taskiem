@@ -756,13 +756,13 @@ class TkSection extends StatelessWidget {
     final open = TkOpen.on(context);
     final t = TkTheme.tokens(context);
     // Large text: what acts at the heading's end goes under it where it would
-    // split a word of it.
+    // split a word of it, or squeeze it into more than three lines.
     final end = trailing;
     final under = open &&
         title != null &&
         end != null &&
         MediaQuery.textScalerOf(context).scale(10) > 12 &&
-        _endWide(context, end) + tkWordsWide(context, title!, tkOpenType(title!, size: 22), word: true) + (count == null && countWords == null ? 0 : tkWordsWide(context, ' ${countWords ?? count}', tkOpenType('$count', size: 22))) + 16 > MediaQuery.sizeOf(context).width - 44;
+        _endWide(context, end) + math.max(tkWordsWide(context, title!, tkOpenType(title!, size: 22), word: true), tkWordsWide(context, title!, tkOpenType(title!, size: 22)) / 2.6) + (count == null && countWords == null ? 0 : tkWordsWide(context, ' ${countWords ?? count}', tkOpenType('$count', size: 22))) + 16 > MediaQuery.sizeOf(context).width - 44;
     final room = EdgeInsets.only(top: open ? 18 : 14, bottom: 4);
     final rows = children.isEmpty && empty != null
         ? [
@@ -933,6 +933,7 @@ class TkListRow extends StatelessWidget {
     this.over = '',
     this.amountLead = '',
     this.after = '',
+    this.afterInk,
     this.subEnd = '',
     this.subEndColor,
     this.subStartColor,
@@ -964,6 +965,9 @@ class TkListRow extends StatelessWidget {
 
   /// Quiet, right after the title (what it is counted in: Rice, bag).
   final String after;
+
+  /// [after] in a colour, as a tag (Main place).
+  final Color? afterInk;
 
   /// Words that end [sub], dark and bold (a page's Off).
   final String subEnd;
@@ -1185,7 +1189,7 @@ class TkListRow extends StatelessWidget {
     final stateBelow = stateWide > 0 && stateWide + 10 + pressWide > room;
     final up = open && stateUp && status != null && !stateBelow;
     final subWide = amountSub == null || !wraps ? 0.0 : tkWordsWide(context, amountSub!, tkText(size: 14));
-    final subBelow = subWide > 0 && subWide + 10 + pressWide > room;
+    final subBelow = subWide > 0 && subWide + 10 + (trailing is TkGoes ? 28 : pressWide) > room;
     final pressBelow = pressWide > 0 && pressWide + 10 + (below ? 0 : figureWide) > room;
     final (pillBg, pillInk) = statusAccent != null ? (statusAccent!.fill.withValues(alpha: 0.16), statusAccent!.ink) : switch (statusTone) {
       CardTone.lime => (look.lime.withValues(alpha: 0.18), t.muted),
@@ -1194,7 +1198,7 @@ class TkListRow extends StatelessWidget {
       CardTone.plain => (t.tkSoft, t.muted),
     };
     final name = Text.rich(
-      TextSpan(text: title, children: [if (after.isNotEmpty) TextSpan(text: ' $after', style: TextStyle(fontWeight: FontWeight.w400, color: t.muted))]),
+      TextSpan(text: title, children: [if (after.isNotEmpty) TextSpan(text: afterInk == null ? ' $after' : '  $after', style: afterInk == null ? TextStyle(fontWeight: FontWeight.w400, color: t.muted) : tkStandOut(afterInk!).copyWith(fontSize: 14))]),
       // A setting's words wrap beside its switch, as drawn.
       maxLines: wraps ? math.max(12, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
       overflow: TextOverflow.ellipsis,

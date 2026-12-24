@@ -1,5 +1,5 @@
 // Places (a busy day, phase 7; the founder's drawing "Places for businesses
-// with several", 17 December 2026): the business's branches and pickup
+// with several", 17 December 2026; the open look, 24 December 2026): the business's branches and pickup
 // points, from Orders settings. The list, in its order (the first serves
 // an area two serve; Reorder puts it in order with up and down, the main
 // place too: PUT /v1/order-places {order}) (each place's address, whether
@@ -18,19 +18,24 @@ import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitch, errorWords;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/hours.dart' show tkHoursDiffer, tkHoursSummary, tkHoursWeek, tkWeekDays;
 import '../kit/kit.dart';
+import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkOpen, tkStandOut;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWordsFoot, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_saved.dart' show TkSoftRound, showTkGoRows;
+import '../kit/open_settings.dart' show TkEndWords, TkNotLoaded, TkTurn;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
-import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'discover_settings.dart' show DiscoverHoursSheet;
-import 'give_task.dart' show TkPillChoice;
-import '../kit/open.dart' show TkOpen;
 import 'groups.dart' show askSure, pickOneOf;
 
 const orderPlacesApi = '/v1/order-places';
@@ -78,6 +83,28 @@ String staffPlacesWords(Map<String, dynamic> s, List<Map<String, dynamic>> place
       if (ids.contains(_str(p['id']))) _str(p['name']),
   ];
   return names.isEmpty ? 'All places' : names.join(', ');
+}
+
+/// A place's own hours as its row says them: when it is open ("Mon to Sat,
+/// 08:00 to 18:30"), and the days it is not ("Closed on Sunday").
+(String, String) placeHoursWords(Map<String, dynamic>? hours) {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  final week = tkHoursWeek(hours);
+  var line = tkHoursSummary(week).replaceAll('–', ' to ');
+  if (line.isEmpty) return ('Closed every day', '');
+  final open = [for (var i = 0; i < week.length; i++) if (!week[i].closed) i];
+  // Too many different days for a line: the first one's, and how many more.
+  if (line == tkHoursDiffer) line = '${tkWeekDays[open.first]} ${week[open.first].words.replaceAll('–', ' to ')} and ${open.length - 1} more days';
+  final shut = [for (var i = 0; i < week.length; i++) if (week[i].closed) days[i]];
+  return (
+    line,
+    switch (shut.length) {
+      0 => 'Open every day',
+      1 => 'Closed on ${shut.single}',
+      2 => 'Closed on ${shut.join(' and ')}',
+      _ => 'Closed on the other ${shut.length} days',
+    },
+  );
 }
 
 /// The place chip's choice (the Orders tab, To make today): one of
@@ -188,69 +215,81 @@ class _PlacesPageState extends State<PlacesPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  /// What the list is, quiet, and what acts on it at the line's end.
+  Widget _says(BuildContext context, String words, [Widget? end]) => tkOnLine(
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(words, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted))),
+        if (end != null) ...[const SizedBox(width: 14), end],
+      ],
+    ),
+  );
+
+  /// One place: its turn (which gets an order first) where there are
+  /// several, its name, and what it takes.
+  Widget _row(BuildContext context, Map<String, dynamic> p, int i, {required bool several}) => TkListRow(
+    key: ValueKey('place ${_str(p['id'])}'),
+    title: _str(p['name']),
+    titleLines: 2,
+    after: p['main'] == true ? 'Main place' : '',
+    afterInk: TkLook.of(context).accent,
+    sub: [placeLine(p), placeAreasLine(p, _staff)].where((x) => x.isNotEmpty).join('\n'),
+    subLines: 5,
+    face: several ? TkTurn(i + 1) : const TkSoftRound('b-store'),
+    trailing: const TkGoes(),
+    onTap: () => unawaited(_open(p)),
+  );
+
+  Widget _page(BuildContext context) {
     final order = _order;
     final places = order ?? _places;
     final main = places == null ? null : mainPlace(places);
     final several = (places?.length ?? 0) > 1;
-    if (order != null) return _reorder(order);
+    if (order != null) return _reorder(context, order);
     return TkPageScreen(
       title: 'Places',
       backLabel: 'Back to Orders settings',
       onRefresh: _load,
-      action: places == null ? null : TkHeadButton(icon: 'b-plus', label: 'Add a place', onTap: () => unawaited(_open(null))),
+      foot: places == null ? null : TkCta(label: 'Add a place', icon: 'b-plus', waits: false, onTap: () => unawaited(_open(null))),
       children: [
-        if (places == null && _error != null) TkSection(empty: _error, children: const []),
+        if (places == null && _error != null) TkNotLoaded('Couldn’t load your places', why: _error!, onTry: () => unawaited(_load())),
         if (places == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your places…'),
         if (places != null) ...[
-          TkSection(
-            title: 'Where you make and hand over orders',
-            inset: 56,
-            trailing: several ? TkTextButton(label: 'Reorder', semantics: 'Put your places in order', onTap: () => setState(() => _order = [...places])) : null,
-            children: [
-              for (final p in places)
-                () {
-                  final second = placeAreasLine(p, _staff);
-                  return TkListRow(
-                    key: ValueKey('place ${_str(p['id'])}'),
-                    title: _str(p['name']),
-                    titleLines: 2,
-                    sub: placeLine(p),
-                    subLines: 2,
-                    under: second.isEmpty ? null : Text(second, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                    icon: 'b-store',
-                    square: TkLook.of(context).teal,
-                    status: p['main'] == true ? 'Main' : null,
-                    chevron: false,
-                    onTap: () => unawaited(_open(p)),
-                  );
-                }(),
-            ],
+          _says(
+            context,
+            'Where you make and hand over orders',
+            several ? TkInWords(label: 'Reorder', semantics: 'Put your places in order', size: 15, room: const EdgeInsets.only(left: 10, bottom: 8), onTap: () => setState(() => _order = [...places])) : null,
           ),
+          TkSection(inset: 74, children: [for (final (i, p) in places.indexed) _row(context, p, i, several: several)]),
           if (several && main != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text(
-                'A new order goes to the first place that serves the customer’s area, or to the pickup point they choose. Anything else goes to ${_str(main['name'])}.',
-                style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted),
-              ),
+            TkSection(
+              children: [
+                TkListRow(
+                  title: 'Which place gets an order',
+                  titleLines: 2,
+                  sub: 'The first place that serves the customer’s area, or the pickup point they choose. Anything else goes to ${_str(main['name'])}.',
+                  subLines: 8,
+                  icon: 'b-flow',
+                ),
+              ],
             ),
           if (several)
             TkSection(
+              title: 'Staff',
               inset: 56,
               children: [
                 TkListRow(
                   title: 'Staff by place',
                   sub: 'Who sees which place’s orders',
                   icon: 'b-people',
-                  square: TkLook.of(context).teal,
-                  chevron: false,
+                  trailing: const TkGoes(),
                   onTap: () => unawaited(_staffPage()),
                 ),
               ],
             ),
-          TkCta(label: 'Add a place', onTap: () => unawaited(_open(null))),
         ],
       ],
     );
@@ -258,7 +297,7 @@ class _PlacesPageState extends State<PlacesPage> {
 
   /// Reorder: the places with up and down at each, the main place too;
   /// Done saves the order, Cancel leaves it.
-  Widget _reorder(List<Map<String, dynamic>> order) {
+  Widget _reorder(BuildContext context, List<Map<String, dynamic>> order) {
     void cancel() {
       if (!_saving) setState(() => _order = null);
     }
@@ -270,36 +309,43 @@ class _PlacesPageState extends State<PlacesPage> {
         if (!popped) cancel();
       },
       child: TkPageScreen(
-      title: 'Reorder places',
-      backLabel: 'Back to Places',
-      onBack: cancel,
-      children: [
-        TkSection(
-          title: 'First serves an area first',
-          inset: 56,
-          children: [
-            for (final (i, p) in order.indexed)
-              TkListRow(
-                key: ValueKey('order ${_str(p['id'])}'),
-                title: _str(p['name']),
-                titleLines: 2,
-                sub: i == 0 ? 'First' : '${i + 1}${_nth(i + 1)}',
-                icon: 'b-store',
-                status: p['main'] == true ? 'Main' : null,
-                chevron: false,
-                merge: false,
-                trailing: TkUpDown(
-                  what: _str(p['name']),
-                  onUp: _saving || i == 0 ? null : () => _move(i, -1),
-                  onDown: _saving || i == order.length - 1 ? null : () => _move(i, 1),
-                ),
-              ),
-          ],
+        title: 'Reorder places',
+        backLabel: 'Back to Places',
+        onBack: cancel,
+        foot: TkWordsFoot(
+          label: 'Cancel',
+          semantics: 'Leave the order as it was',
+          onTap: _saving ? null : cancel,
+          cta: TkCta(label: _saving ? 'Saving…' : 'Done', waits: false, onTap: _saving ? null : () => unawaited(_saveOrder())),
         ),
-        TkCta(label: _saving ? 'Saving…' : 'Done', waits: false, onTap: _saving ? null : () => unawaited(_saveOrder())),
-        Center(child: TkTextButton(label: 'Cancel', semantics: 'Leave the order as it was', onTap: _saving ? null : cancel)),
-      ],
-    ),
+        children: [
+          _says(context, 'The first to serve an area gets its orders'),
+          TkSection(
+            inset: 74,
+            children: [
+              for (final (i, p) in order.indexed)
+                TkListRow(
+                  key: ValueKey('order ${_str(p['id'])}'),
+                  title: _str(p['name']),
+                  titleLines: 2,
+                  after: p['main'] == true ? 'Main place' : '',
+                  afterInk: TkLook.of(context).accent,
+                  sub: _str(p['address']).trim(),
+                  subLines: 3,
+                  face: TkTurn(i + 1),
+                  merge: false,
+                  // Its turn, which its round shows.
+                  semanticsLabel: i == 0 ? 'First' : '${i + 1}${_nth(i + 1)}',
+                  trailing: TkUpDown(
+                    what: _str(p['name']),
+                    onUp: _saving || i == 0 ? null : () => _move(i, -1),
+                    onDown: _saving || i == order.length - 1 ? null : () => _move(i, 1),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -348,6 +394,9 @@ class _PlacePageState extends State<PlacePage> {
   bool _switching = false;
   String? _error;
 
+  /// Who works where, read again after Staff by place.
+  late List<Map<String, dynamic>>? _staff = widget.staff;
+
   Auth get _auth => widget.auth;
   bool get _new => widget.place == null;
   String get _id => _str(widget.place?['id']);
@@ -366,8 +415,19 @@ class _PlacePageState extends State<PlacePage> {
   }
 
   Future<void> _pickHours() async {
-    final hours = await showTkSheet<Map<String, dynamic>>(context, (_) => DiscoverHoursSheet(hours: _hours, crumb: _name.text.trim().isEmpty ? 'Place' : _name.text.trim()));
+    final hours = await showTkOpenSheet<Map<String, dynamic>>(context, (_) => DiscoverHoursSheet(hours: _hours, crumb: _name.text.trim().isEmpty ? 'Place' : _name.text.trim()));
     if (hours != null && mounted) setState(() => (_hours = hours, _hoursChanged = true));
+  }
+
+  Future<void> _staffPage() async {
+    await tkPush<void>(context, StaffByPlacePage(auth: _auth));
+    if (!mounted) return;
+    try {
+      final r = _map(await _auth.transport.send('GET', orderStaffApi));
+      if (mounted) setState(() => _staff = _maps(r['staff']));
+    } on Object catch (_) {
+      // As it was.
+    }
   }
 
   Future<void> _save() async {
@@ -443,24 +503,35 @@ class _PlacePageState extends State<PlacePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final accent = TkLook.of(context).accent;
     final place = _place;
     final main = mainPlace(widget.places);
-    final week = tkHoursSummary(tkHoursWeek(_hours));
+    final isMain = widget.place?['main'] == true;
+    final (open, shut) = placeHoursWords(_hours);
     final here = [
-      for (final s in widget.staff ?? const <Map<String, dynamic>>[])
+      for (final s in _staff ?? const <Map<String, dynamic>>[])
         if (s['every_place'] != true && _strs(s['places']).contains(_id)) _str(s['name']).split(' ').first,
     ];
-    final title = _new ? 'New place' : _str(widget.place?['name']);
+    final cta = TkCta(label: _busy ? 'Saving…' : (_new ? 'Add this place' : 'Save'), onTap: _busy || _name.text.trim().isEmpty ? null : () => unawaited(_save()));
     return TkPageScreen(
-      title: title,
+      // Its name is the page's first line, typed large.
+      title: _new ? 'New place' : 'Place',
       backLabel: 'Back to Places',
+      action: isMain ? Padding(padding: const EdgeInsets.only(right: 14), child: Text('Main place', textAlign: TextAlign.end, style: tkText(size: 15, lineHeight: 1.3, color: accent).merge(tkStandOut(accent)))) : null,
+      foot: _error == null
+          ? cta
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(_error!)), cta],
+            ),
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 80, voice: false, hint: 'Lekki shop')),
+            TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 80, voice: false, title: 25, hint: 'Lekki shop')),
             TkKitField(label: 'Address', child: TkTextBox(controller: _address, max: 200, voice: false, hint: '4 Admiralty Way, Lekki Phase 1')),
           ],
         ),
@@ -474,7 +545,6 @@ class _PlacePageState extends State<PlacePage> {
               sub: 'Shown as a pickup point at checkout',
               subLines: 3,
               icon: 'b-bag',
-              chevron: false,
               trailing: TkSwitch(label: 'Customers can pick up here', on: _pickup, onChanged: _busy ? null : (v) => setState(() => _pickup = v)),
             ),
             TkListRow(
@@ -483,60 +553,59 @@ class _PlacePageState extends State<PlacePage> {
               sub: widget.zones.isEmpty ? 'Your shop has no delivery areas yet' : 'From your delivery areas',
               subLines: 3,
               icon: 'b-truck',
-              chevron: false,
               merge: false,
               under: widget.zones.isEmpty
                   ? null
                   : Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final z in widget.zones)
-                            TkPillChoice(
-                              label: z,
-                              large: true,
-                              on: _zones.contains(z),
-                              semantics: '$z, ${_zones.contains(z) ? 'served here' : 'not served here'}',
-                              onTap: () => setState(() => _zones.contains(z) ? _zones.remove(z) : _zones.add(z)),
-                            ),
-                        ],
+                      padding: const EdgeInsets.only(top: 9),
+                      child: TkChoiceChips<String>(
+                        label: 'Delivery areas it serves',
+                        chips: [for (final z in widget.zones) (z, z)],
+                        said: {for (final z in widget.zones) z: '$z, ${_zones.contains(z) ? 'served here' : 'not served here'}'},
+                        on: '',
+                        ons: _zones,
+                        onPick: (z) => setState(() => _zones.contains(z) ? _zones.remove(z) : _zones.add(z)),
                       ),
                     ),
             ),
           ],
         ),
         TkSection(
-          title: 'How it runs',
+          title: 'Opening hours',
           inset: 56,
           children: [
             TkListRow(
-              title: 'Opening hours',
-              sub: _hours == null ? 'Your shop’s hours' : (week.isEmpty ? 'Closed every day' : week),
+              title: _hours == null ? 'Your shop’s hours' : open,
+              titleLines: 3,
+              sub: _hours == null ? 'Choose others for this place' : shut,
               subLines: 3,
               icon: 'b-clock',
-              square: look.teal,
-              chevron: false,
-              semanticsLabel: 'Opening hours: ${_hours == null ? 'your shop’s' : (week.isEmpty ? 'closed every day' : week)}. Change them',
+              trailing: const TkGoes(),
+              semanticsLabel: 'Opening hours: ${_hours == null ? 'your shop’s' : open}. Change them',
               onTap: _busy ? null : () => unawaited(_pickHours()),
             ),
             if (_hours != null)
               TkListRow(
                 title: 'Use your shop’s hours',
+                sub: 'In place of these',
                 icon: 'b-store',
-                square: look.teal,
-                chevron: false,
+                trailing: TkEndWords('Use', ink: accent),
                 onTap: _busy ? null : () => setState(() => (_hours = null, _hoursChanged = true)),
               ),
-            if (place != null) ...[
+          ],
+        ),
+        if (place != null)
+          TkSection(
+            title: 'How it runs',
+            lead: const TkQuiet('Saved at once'),
+            inset: 56,
+            children: [
               TkListRow(
                 title: 'Accept orders by itself',
                 titleLines: 3,
                 sub: place['auto_accept'] == true ? 'Every order is accepted the moment it comes in' : 'Every order waits for someone',
                 subLines: 4,
                 icon: 'b-bolt',
-                chevron: false,
                 trailing: TkSwitch(
                   label: 'Accept orders by itself',
                   on: place['auto_accept'] == true,
@@ -549,7 +618,6 @@ class _PlacePageState extends State<PlacePage> {
                 sub: place['show_wait'] == true ? 'On: their order says how long it usually takes' : 'Off: customers see the stage only',
                 subLines: 4,
                 icon: 'b-eye',
-                chevron: false,
                 trailing: TkSwitch(
                   label: 'Show customers the usual wait',
                   on: place['show_wait'] == true,
@@ -559,34 +627,34 @@ class _PlacePageState extends State<PlacePage> {
                 ),
               ),
             ],
-          ],
-        ),
+          ),
         if (!_new && widget.places.length > 1)
           TkSection(
+            title: 'Staff here',
             inset: 56,
             children: [
               TkListRow(
-                title: 'Staff here',
-                sub: here.isEmpty ? 'Everyone who works every place' : here.join(', '),
-                subLines: 2,
+                title: here.isEmpty ? 'Everyone who works every place' : here.join(', '),
+                titleLines: 4,
+                sub: 'Choose who works here',
                 icon: 'b-people',
-                square: look.teal,
-                chevron: false,
-                onTap: () => unawaited(tkPush<void>(context, StaffByPlacePage(auth: _auth))),
+                trailing: const TkGoes(),
+                onTap: () => unawaited(_staffPage()),
               ),
+              if (!isMain)
+                TkListRow(
+                  title: 'Close this place',
+                  sub: main == null ? '' : 'Its open orders move to ${_str(main['name'])}. The main place can’t be closed.',
+                  subLines: 5,
+                  icon: 'b-x',
+                  danger: true,
+                  onTap: _busy ? null : () => unawaited(_close()),
+                ),
             ],
           ),
-        if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
-        TkCta(label: _busy ? 'Saving…' : (_new ? 'Add this place' : 'Save'), onTap: _busy || _name.text.trim().isEmpty ? null : () => unawaited(_save())),
-        if (!_new && widget.place?['main'] != true) ...[
-          Center(child: TkTextButton(label: 'Close this place', danger: true, onTap: _busy ? null : () => unawaited(_close()))),
-          if (main != null)
-            Text(
-              'Its open orders move to ${_str(main['name'])}. The main place can’t be closed.',
-              textAlign: TextAlign.center,
-              style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-            ),
-        ],
+        // The only one, and not the main place (none is said to be).
+        if (!_new && widget.places.length <= 1 && !isMain)
+          TkSection(children: [TkListRow(title: 'Close this place', icon: 'b-x', danger: true, onTap: _busy ? null : () => unawaited(_close()))]),
       ],
     );
   }
@@ -626,7 +694,7 @@ class _StaffByPlacePageState extends State<StaffByPlacePage> {
 
   Future<void> _choose(Map<String, dynamic> s) async {
     final name = _str(s['name']).split(' ').first;
-    final picked = await showTkSheet<List<String>>(context, (_) => StaffPlacesSheet(name: name, places: _places, now: _strs(s['places'])));
+    final picked = await showTkOpenSheet<List<String>>(context, (_) => StaffPlacesSheet(name: name, places: _places, now: _strs(s['places'])));
     if (picked == null || !mounted) return;
     final user = _str(s['user_id']);
     try {
@@ -642,41 +710,49 @@ class _StaffByPlacePageState extends State<StaffByPlacePage> {
     }
   }
 
+  /// Some places only, not every one (a closed place's name is gone: then
+  /// it is every place, as it is said).
+  bool _some(Map<String, dynamic> s) => s['every_place'] != true && staffPlacesWords(s, _places) != 'All places';
+
+  Widget _row(Map<String, dynamic> s) {
+    final every = s['every_place'] == true;
+    final name = _str(s['name']);
+    final shown = _str(s['user_id']) == _auth.me?.user?.id ? '$name (you)' : name;
+    final where = staffPlacesWords(s, _places);
+    return TkListRow(
+      key: ValueKey('staff ${_str(s['user_id'])}'),
+      title: shown,
+      titleLines: 2,
+      // Its section says who sees every place.
+      sub: [roleWords(_str(s['role'])), if (_some(s)) where].join(' · '),
+      subLines: 4,
+      face: TkFace(tkInitials(name), size: 46, name: name),
+      trailing: every ? null : const TkGoes(),
+      semanticsLabel: every ? null : '$shown, $where. Choose their places',
+      onTap: every ? null : () => unawaited(_choose(s)),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final staff = _staff;
-    final me = _auth.me?.user?.id;
+    final some = [for (final s in staff ?? const <Map<String, dynamic>>[]) if (_some(s)) s];
+    final all = [for (final s in staff ?? const <Map<String, dynamic>>[]) if (!_some(s)) s];
     return TkPageScreen(
       title: 'Staff by place',
-      sub: 'Each sees their places’ orders only',
       backLabel: 'Back to Places',
       onRefresh: _load,
       children: [
-        if (staff == null && _error != null) TkSection(empty: _error, children: const []),
+        if (staff == null && _error != null) TkNotLoaded('Couldn’t load your staff', why: _error!, onTry: () => unawaited(_load())),
         if (staff == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your staff…'),
-        if (staff != null)
-          TkSection(
-            empty: 'No one else works the orders yet',
-            children: [
-              for (final s in staff)
-                () {
-                  final every = s['every_place'] == true;
-                  final name = _str(s['name']);
-                  final shown = _str(s['user_id']) == me ? '$name (you)' : name;
-                  return TkListRow(
-                    key: ValueKey('staff ${_str(s['user_id'])}'),
-                    title: shown,
-                    titleLines: 2,
-                    sub: '${roleWords(_str(s['role']))} · ${staffPlacesWords(s, _places)}',
-                    subLines: 3,
-                    face: TkFace(tkInitials(name)),
-                    chevron: false,
-                    semanticsLabel: every ? null : '$shown, ${staffPlacesWords(s, _places)}. Choose their places',
-                    onTap: every ? null : () => unawaited(_choose(s)),
-                  );
-                }(),
-            ],
-          ),
+        if (staff != null && staff.isEmpty) const TkEmpty(mark: 'b-people', ring: true, title: 'No one else works the orders yet', line: 'Each sees their places’ orders only.'),
+        if (staff != null && staff.isNotEmpty) ...[
+          const TkQuiet('Each sees their places’ orders only.'),
+          if (some.isNotEmpty) TkSection(title: 'Sees some places', count: some.length, inset: 66, children: [for (final s in some) _row(s)]),
+          if (all.isNotEmpty) TkSection(title: 'Sees every place', count: all.length, inset: 66, children: [for (final s in all) _row(s)]),
+        ],
       ],
     );
   }
@@ -697,50 +773,37 @@ class StaffPlacesSheet extends StatefulWidget {
 class _StaffPlacesSheetState extends State<StaffPlacesSheet> {
   late final Set<String> _on = {...widget.now};
 
+  Widget _choice(String title, String sub, {required bool on, required VoidCallback onTap}) => Semantics(
+    checked: on,
+    child: TkListRow(title: title, titleLines: 3, sub: sub, subLines: 3, strong: on, leading: const SizedBox.shrink(), trailing: TkTaskRing(done: on), onTap: onTap),
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final all = _on.isEmpty;
-    return TkFormSheet(
-      title: '${widget.name}’s places',
-      action: 'Save',
-      onAction: () => Navigator.of(context).pop([
-        for (final p in widget.places)
-          if (_on.contains(_str(p['id']))) _str(p['id']),
-      ]),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('Owners and managers always see every place', style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
-        ),
-        TkSection(
-          inset: 16,
-          children: [
-            Semantics(
-              selected: all,
-              child: TkListRow(
-                title: 'All places',
-                leading: const SizedBox.shrink(),
-                chevron: false,
-                trailing: TkRoundTick(all),
-                onTap: () => setState(_on.clear),
-              ),
+  Widget build(BuildContext context) => TkFormSheet(
+    title: '${widget.name}’s places',
+    sub: 'Owners and managers always see every place.',
+    fit: true,
+    action: 'Save',
+    onAction: () => Navigator.of(context).pop([
+      for (final p in widget.places)
+        if (_on.contains(_str(p['id']))) _str(p['id']),
+    ]),
+    children: [
+      TkPanel(
+        inset: 12,
+        children: [
+          _choice('All places', '', on: _on.isEmpty, onTap: () => setState(_on.clear)),
+          for (final p in widget.places)
+            _choice(
+              _str(p['name']),
+              _str(p['address']).trim(),
+              on: _on.contains(_str(p['id'])),
+              onTap: () => setState(() => _on.contains(_str(p['id'])) ? _on.remove(_str(p['id'])) : _on.add(_str(p['id']))),
             ),
-            for (final p in widget.places)
-              Semantics(
-                selected: _on.contains(_str(p['id'])),
-                child: TkListRow(
-                  title: _str(p['name']),
-                  leading: const SizedBox.shrink(),
-                  chevron: false,
-                  trailing: TkRoundTick(_on.contains(_str(p['id']))),
-                  onTap: () => setState(() => _on.contains(_str(p['id'])) ? _on.remove(_str(p['id'])) : _on.add(_str(p['id']))),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+        ],
+      ),
+    ],
+  );
 }
 
 // --- an order handed to another place ---
@@ -755,12 +818,12 @@ Future<String?> moveOrderToPlace(BuildContext context, {required Auth auth, requ
       if (_str(p['id']) != now) p,
   ];
   if (others.isEmpty) return null;
-  final pick = await pickOneOf(
+  final at = _str(places.where((p) => _str(p['id']) == now).firstOrNull?['name']);
+  final pick = await showTkGoRows(
     context,
     title: 'Move to another place',
-    // Places to take it to, not a setting: an icon each, no ticks.
-    icon: 'b-store',
-    choices: [for (final p in others) (_str(p['id']), _str(p['name']), _str(p['address']).trim())],
+    crumb: at.isEmpty ? null : 'Now at $at',
+    rows: [for (final p in others) (key: _str(p['id']), words: _str(p['name']), sub: _str(p['address']).trim(), icon: 'b-store')],
   );
   if (pick == null || !context.mounted) return null;
   final name = _str(others.where((p) => _str(p['id']) == pick).firstOrNull?['name']);

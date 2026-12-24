@@ -14,14 +14,18 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show MoneyAccountant, MoneyAccountantIn, MoneyAccountantSendRequest, MoneyAccountantSent;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkField, TkTextButton;
-import '../kit/list.dart' show TkLoading;
+import '../kit/kit.dart' show TkErrorBox, TkTextButton;
+import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkStatTiles;
-import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoundTick, TkSection;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkSection;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/open_money.dart' show TkQuiet, TkSending, showTkOpenSheet;
+import '../kit/open_pay.dart' show TkTaskRing;
+import '../kit/open_saved.dart' show TkShownFact;
+import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
 import 'cards.dart' show CardButton;
 import 'words.dart' show naira;
@@ -155,7 +159,7 @@ class _MoneyWeekChatCardState extends State<MoneyWeekChatCard> {
 
   Future<void> _send() async {
     final c = widget.card;
-    final sent = await showTkSheet<MoneyAccountantSent>(context, (_) => AccountantSheet(auth: widget.auth, from: c.from, to: c.to));
+    final sent = await showTkOpenSheet<MoneyAccountantSent>(context, (_) => AccountantSheet(auth: widget.auth, from: c.from, to: c.to));
     if (sent == null || !mounted) return;
     showTkToast(context, 'Emailed to ${sent.name}');
     widget.onSent?.call();
@@ -251,13 +255,14 @@ class AccountantSheet extends StatefulWidget {
   State<AccountantSheet> createState() => _AccountantSheetState();
 }
 
-class _AccountantSheetState extends State<AccountantSheet> {
+class _AccountantSheetState extends State<AccountantSheet> with TkSending {
   MoneyAccountant? _saved;
-  String? _error;
+
+  /// Why it could not be read.
+  String? _unread;
   final _name = TextEditingController();
   final _email = TextEditingController();
   List<String> _files = const [];
-  bool _busy = false;
 
   bool get _sending => widget.from != null && widget.to != null;
   bool get _manage => widget.auth.can('invoice.manage');
@@ -276,6 +281,7 @@ class _AccountantSheetState extends State<AccountantSheet> {
   }
 
   Future<void> _load() async {
+    if (_unread != null) setState(() => _unread = null);
     try {
       final a = await widget.auth.api.getMoneyAccountant();
       if (!mounted) return;
@@ -286,74 +292,79 @@ class _AccountantSheetState extends State<AccountantSheet> {
         _files = [...a.files];
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) setState(() => _unread = errorWords(e));
     }
   }
 
   void _toggle(String key) {
-    if (!_manage) return;
+    if (!_manage || busy) return;
     final on = !_files.contains(key);
     setState(() => _files = [for (final (k, _) in accountantFiles) if (k == key ? on : _files.contains(k)) k]);
   }
 
   Future<void> _go() async {
-    if (_busy) return;
+    if (busy) return;
     final problem = accountantProblem(_name.text, _email.text, _files);
-    if (problem != null) {
-      showTkToast(context, problem, error: true);
-      return;
-    }
-    setState(() => _busy = true);
-    try {
+    if (problem != null) return setState(() => error = problem);
+    await sending(() async {
       Object? out;
       if (_manage && accountantChanged(_saved, _name.text, _email.text, _files)) {
-        out = await widget.auth.api.putMoneyAccountant(body: MoneyAccountantIn(name: _name.text, email: _email.text.trim(), files: _files));
+        out = _saved = await widget.auth.api.putMoneyAccountant(body: MoneyAccountantIn(name: _name.text, email: _email.text.trim(), files: _files));
       }
       if (_sending) out = await widget.auth.api.sendMoneyAccountant(body: MoneyAccountantSendRequest(from: widget.from!, to: widget.to!));
-      if (mounted) Navigator.of(context).pop(out ?? _saved);
-    } on Object catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showTkToast(context, errorWords(e), error: true);
-      }
-    }
+      return out ?? _saved;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final saved = _saved;
     final none = saved != null && !saved.saved && !_manage;
+    // Nothing to do here but look: one button, which shuts it.
+    final look = none || (!_sending && !_manage);
+    void shut() => Navigator.of(context).pop();
+    final (action, onAction) = _unread != null
+        ? ('Try again', () => unawaited(_load()))
+        : look
+        ? ('Done', shut)
+        : (busy ? (_sending ? 'Emailing…' : 'Saving…') : (_sending ? 'Email the files' : 'Save'), saved == null || busy ? null : () => unawaited(_go()));
     return TkFormSheet(
       title: _sending ? 'Send to your accountant' : 'Your accountant',
-      action: _busy ? (_sending ? 'Emailing…' : 'Saving…') : (_sending ? 'Email the files' : 'Save'),
-      onAction: saved == null || none || (!_sending && !_manage) ? null : () => unawaited(_go()),
-      second: 'Cancel',
-      onSecond: () => Navigator.of(context).pop(),
+      // The week the files are of.
+      crumb: _sending ? weekWords(widget.from!, widget.to!) : null,
+      fit: true,
+      wrong: error,
+      action: action,
+      onAction: onAction,
+      second: look && _unread == null ? null : 'Cancel',
+      secondUnder: true,
+      onSecond: shut,
       children: [
-        if (_error != null)
-          Text(_error!, style: tkText(size: 14, color: t.danger))
+        if (_unread != null)
+          TkErrorBox(_unread!)
         else if (saved == null)
           const TkLoading()
+        else if (none)
+          const TkEmpty(mark: 'b-mail', ring: true, title: 'None yet', line: 'Someone who manages money adds your accountant in Money’s settings.')
         else ...[
-          if (_manage) ...[
-            TkField(label: 'Name', controller: _name, autofill: const [], onChanged: (_) => setState(() {})),
-            TkField(label: 'Email', controller: _email, keyboard: TextInputType.emailAddress, autofill: const [], onChanged: (_) => setState(() {})),
-          ] else ...[
-            TkKitField(label: 'Name', field: false, child: Text(saved.name.isEmpty ? 'None yet' : saved.name, style: tkText(size: 16, color: t.text))),
-            TkKitField(label: 'Email', field: false, child: Text(saved.email.isEmpty ? 'None yet' : saved.email, style: tkText(size: 16, color: t.text))),
-          ],
+          if (_manage)
+            TkFormGroup(
+              children: [
+                TkKitField(label: 'Name', child: TkTextBox(controller: _name, voice: false)),
+                TkKitField(label: 'Email', child: TkTextBox(controller: _email, email: true, voice: false)),
+              ],
+            )
+          else
+            TkPanel(inset: 12, children: [TkShownFact(label: 'Name', words: saved.name), TkShownFact(label: 'Email', words: saved.email)]),
           TkSection(
             title: 'Files',
+            inset: 56,
             children: [
               for (final (k, label) in accountantFiles)
-                TkListRow(title: label, icon: k == 'statement' ? 'b-file' : 'b-table', chevron: false, trailing: TkRoundTick(_files.contains(k)), semanticsLabel: '$label, ${_files.contains(k) ? 'chosen' : 'not chosen'}', onTap: _manage ? () => _toggle(k) : null),
+                TkListRow(title: label, titleLines: 2, icon: k == 'statement' ? 'b-file' : 'b-table', trailing: TkTaskRing(done: _files.contains(k)), semanticsLabel: '$label, ${_files.contains(k) ? 'chosen' : 'not chosen'}', onTap: _manage ? () => _toggle(k) : null),
             ],
           ),
-          Text(
-            none ? "Someone who manages money adds your accountant in Money's settings." : "Saved in Money's settings. Next week's files go to this email.",
-            style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted),
-          ),
+          TkQuiet(_manage ? 'Saved in Money’s settings. Next week’s files go to this email.' : 'Someone who manages money can change these.'),
         ],
       ],
     );
@@ -389,7 +400,7 @@ class _AccountantRowState extends State<AccountantRow> {
   }
 
   Future<void> _open() async {
-    final got = await showTkSheet<Object>(context, (_) => AccountantSheet(auth: widget.auth));
+    final got = await showTkOpenSheet<Object>(context, (_) => AccountantSheet(auth: widget.auth));
     if (got is MoneyAccountant && mounted) {
       setState(() => _a = got);
       showTkToast(context, 'Your accountant is saved');

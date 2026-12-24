@@ -44,9 +44,12 @@ chats, Order notifications, Discover, Ratings), Voice's settings, the Voice
 list, a voice note, the notes, the listening sheets and typing by voice; then
 **Saved things** (24 December 2026) on both sides with every sheet, a
 business's own kinds, Smartos, importing a file and saving from a chat, and
-**Saved addresses**; and
+**Saved addresses**; then **Orders settings and Money's settings**
+(24 December 2026): Orders settings and its sheets, Places, one place, its
+hours, Staff by place, moving an order, Labels, Money not for an invoice and
+Your accountant; and
 for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over: Orders settings and Money's settings, the pages
+moved over: the pages
 behind You's Settings (privacy, blocked people…), Archived, New chat, message requests, and the
 business's own **Find a business**, which shares Discover's parts
 (`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
@@ -150,6 +153,9 @@ pushed from an open screen is not under its `TkOpen`.
 | Listening | A green sheet up from the bottom (`TkGreenSheet`): Listening…, how many wait to be sent in amber, the wave in lime, the time large, Cancel and Done. Held: the same, with Slide left to cancel and Let go to send either side of the lit microphone, wherever it sits (`micUp`). No microphone: why, and Open settings |
 | Typing by voice | What is typed stays in the box; under it a green panel (`TkGreenPanel`) with the wave, the time and Done |
 | Saved things | A find box, the kinds as words over a line, then each thing: a face for someone or an account, else its mark on a soft round (`TkSoftRound`), its **@name** green before its hint, Checked or Not checked on the title's line (`SavedRow`). Two that may be one stand first with both faces and Group, Not now in words. The business's own kinds as rows; **Save something** filled at the foot beside Import a file. What the page means is in its ⋯, About this page (`showTkAbout`); staff see who may change them. Nothing found by a name: Save @that-name |
+| Orders settings | On the green, **how an order moves here**: To accept, the stages used in the shop's own names, Done, a segment each (the shop's lime), and whether orders are accepted by themselves. Then Accepting (it was Auto-accept), Customers, Stages you use (**Rename** in words on each; **Add a second step**, or the step with **Change**), Your day (its two times from chips), and Places last with one place, first with several, whose switches are on their own pages |
+| Places, one place | Each numbered in its turn (`TkTurn`), the main one tagged **Main place**; Reorder in words beside the page's line; which place gets an order and Staff by place as rows; **Add a place** filled at the foot (no + in the head). A place: its name as large as a title, Orders it takes, Opening hours in words ("Mon to Sat, 08:00 to 18:30"), How it runs (saved at once), Staff here, Close this place in red; Save at the foot. Staff by place: Sees some places, then Sees every place |
+| Labels, Money not for an invoice, Your accountant | A label is a tag, a bar under it for how often beside the one used most; Rename and Merge in a sheet. Money not for an invoice: a payer always treated one way has **Stop** on its title's line, **Show stopped** beside the heading; Matched by itself opens its amount, with likely ones as chips; what the page means is in its ⋯. Your accountant fits its sheet; someone who may only look sees it with Done |
 | A saved thing | Pressed, its own sheet: each fact with its word at the end (`TkShownFact`): **Show** asks for the passkey and the number opens on its line, large and in groups, then Copy; Open for a file; a sealed one with a lock. Then the runs that read it, Change, and Remove in red with what it does. A Smarto: its parts under Accounts, People, with counts and Main; a part pressed has its own sheet |
 | Saving one, a kind, a file of them | The name typed large after a green @ that is always there (`SavedNameBox`: one typed or pasted is taken off), what the bank calls the number under it, optional fields said so. A kind's fields are rows, each pressed for its own sheet (what it is, Required, Sensitive, Never share, Move it up, Remove this field). A file: a dashed place to choose it (`TkDashedBox`), then To save and Saved already, or What to fix by line; then how it came out (`TkCameOut`) |
 | Saved addresses | A home or a pin on a soft round, the address over two lines, Default in green on the title's line; the form with its name large and the area beside the phone, what is wrong with the phone under the two |
@@ -1001,6 +1007,9 @@ Orders tab is upgraded in place (`chat/orders_tab.dart`), not replaced:
 
 ### Orders settings (16 December 2026)
 
+(How it looks now: "The open look", 24 December 2026. What it does is as
+here.)
+
 A busy day, phase 3 (docs/spec/busy-day.md; the drawing's "7 · Orders
 settings"). `OrdersSettingsPage` (`chat/orders_settings.dart`), opened by a
 grey gear in the Orders tab's head ("Orders settings"), shown only to those
@@ -1038,6 +1047,9 @@ accept. Auto-accept is on." while any place accepts by itself.
 
 
 ### Places (17 December 2026)
+
+(How it looks now: "The open look", 24 December 2026. What it does is as
+here.)
 
 A busy day, phase 7 (docs/spec/busy-day.md; the drawing "Places for
 businesses with several"). `chat/order_places.dart`:

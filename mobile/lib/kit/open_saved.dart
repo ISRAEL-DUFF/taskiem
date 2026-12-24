@@ -163,11 +163,12 @@ class TkShownTick extends StatelessWidget {
 /// What to do next, as rows with an icon each and an arrow (Save
 /// something: a bank account, a person…). The key of the one pressed, or
 /// null when put away.
-Future<String?> showTkGoRows(BuildContext context, {required String title, required List<({String key, String words, String sub, String icon})> rows}) => showTkOpenSheet<String>(
+Future<String?> showTkGoRows(BuildContext context, {required String title, String? crumb, required List<({String key, String words, String sub, String icon})> rows}) => showTkOpenSheet<String>(
   context,
   (context) => TkAppLook(
     child: TkSheet(
       title: title,
+      crumb: crumb,
       fit: true,
       body: ListView(
         shrinkWrap: true,
@@ -179,6 +180,28 @@ Future<String?> showTkGoRows(BuildContext context, {required String title, requi
               for (final r in rows) TkListRow(title: r.words, titleLines: 2, sub: r.sub, icon: r.icon, trailing: const TkGoes(), onTap: () => Navigator.of(context).pop(r.key)),
             ],
           ),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// What a page is, in its own words, a part to each paragraph: behind its
+/// three dots (`TkPageScreen(menu: [('About this page', …)])`).
+Future<void> showTkAboutWords(BuildContext context, {required String title, required List<String> words}) => showTkOpenSheet<void>(
+  context,
+  (context) => TkAppLook(
+    child: TkSheet(
+      title: title,
+      fit: true,
+      bareFooter: true,
+      footer: TkCta(label: 'Got it', onTap: () => Navigator.of(context).pop()),
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+        children: [
+          for (final (i, w) in words.indexed)
+            Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 16), child: Text(w, style: tkText(size: 16, lineHeight: 1.5, color: TkTheme.tokens(context).text))),
         ],
       ),
     ),
@@ -224,7 +247,7 @@ Future<void> showTkAbout(BuildContext context, {required String title, required 
 /// What may be done with one thing, under its picture and names: rows with
 /// an icon each, the one that takes it away red and last. The key of the one
 /// pressed, or null when put away.
-Future<String?> showTkActs(BuildContext context, {required String title, String at = '', String? sub, Widget? lead, required List<({String key, String words, String sub, String icon, bool danger})> rows}) => showTkOpenSheet<String>(
+Future<String?> showTkActs(BuildContext context, {required String title, String at = '', String? sub, Widget? lead, bool goes = false, required List<({String key, String words, String sub, String icon, bool danger})> rows}) => showTkOpenSheet<String>(
   context,
   (context) => TkAppLook(
     child: TkSheet(
@@ -239,7 +262,7 @@ Future<String?> showTkActs(BuildContext context, {required String title, String 
         children: [
           TkPanel(
             inset: 56,
-            children: [for (final r in rows) TkListRow(title: r.words, titleLines: 2, sub: r.sub, icon: r.icon, danger: r.danger, onTap: () => Navigator.of(context).pop(r.key))],
+            children: [for (final r in rows) TkListRow(title: r.words, titleLines: 2, sub: r.sub, icon: r.icon, danger: r.danger, trailing: goes ? const TkGoes() : null, onTap: () => Navigator.of(context).pop(r.key))],
           ),
         ],
       ),

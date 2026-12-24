@@ -23,7 +23,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
-import 'support.dart' show loadFonts, snap;
+import 'support.dart' show loadFonts;
 
 const _json = {'content-type': 'application/json; charset=utf-8'};
 
@@ -402,14 +402,15 @@ void main() {
     await settle(t);
     expect(find.text('Matched by itself'), findsOneWidget);
     expect(find.text('Shows from ₦50,000'), findsOneWidget);
-    // Not kept as a picture: the page's own rows from before are cut at
-    // this width (looks.dart fails on that), so it is looked at by snap.
-    await snap(t, 'chat-money-in-setting');
-    await t.tap(find.text('Change'));
+    await t.tap(find.text('Matched by itself'));
     await settle(t);
     expect(find.text('Show money that matched by itself from'), findsOneWidget);
     expect(find.text('Money that needs your answer always shows'), findsOneWidget);
-    await snap(t, 'chat-money-in-setting-sheet');
+    await looks(t, 'money-in-show-from');
+    // One of the amounts offered, then one typed.
+    await t.tap(find.bySemanticsLabel('Any amount'));
+    await t.pump();
+    expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, '0');
     await t.enterText(find.byType(EditableText), '100,000');
     await t.tap(find.text('Save'));
     await settle(t);

@@ -379,8 +379,9 @@ void main() {
     await tapRow(t, 'Money that is not for an invoice');
     await settle(t);
     expect(find.text('Recognise my own money'), findsOneWidget);
-    expect(find.text('Moniepoint'), findsOneWidget);
-    expect(find.text('••3334 · Where you withdraw to · always ours'), findsOneWidget);
+    expect(find.text('Moniepoint ••3334'), findsOneWidget);
+    expect(find.text('Where you withdraw to'), findsOneWidget);
+    expect(find.text('Always ours'), findsOneWidget);
     expect(find.text('GTBank main'), findsOneWidget);
     expect(find.text('GTBank ••6789 · marked by Ada'), findsOneWidget);
     expect(find.text('M••• ••4445'), findsOneWidget);
@@ -419,6 +420,7 @@ void main() {
     expect(find.text('Stopped'), findsNWidgets(2));
     expect(find.textContaining('stopped by Bisi, 8 Nov 2026'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Stop treating')), findsNothing);
+    await looks(t, 'money-in-settings-stopped');
   });
 
   testWidgets('settings: refused in plain words; staff see and hide words; a reader only sees', (t) async {
@@ -436,6 +438,7 @@ void main() {
 
     final s = await open(t, (a) => MoneyInSettingsPage(auth: a), owner: false);
     expect(find.text('Only an owner changes what Taskiem recognises.'), findsOneWidget);
+    await looks(t, 'money-in-settings-staff');
     expect(on(t, 'Recognise my own money'), isFalse);
     expect(on(t, 'This is our account: Access savings'), isFalse);
     expect(find.bySemanticsLabel(RegExp('^Stop treating')), findsNothing);

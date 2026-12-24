@@ -7,15 +7,23 @@
 // Everyone with invoice.read sees it; an owner turns the switch, marks
 // accounts and stops rules; invoice.manage hides words.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
-import '../kit/forms.dart' show TkMoneyField, TkSwitch, errorWords, nairaKobo, nairaText;
-import '../kit/kit.dart' show TkTextButton;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show TkSwitch, errorWords, nairaKobo, nairaText;
+import '../kit/icon.dart' show TkIcon;
+import '../kit/kit.dart' show TkErrorBox;
 import '../kit/list.dart' show TkLoading;
-import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoute, TkSection;
-import '../kit/sheet.dart' show showTkSheet;
+import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
+import '../kit/open_saved.dart' show showTkAboutWords;
+import '../kit/open_settings.dart' show TkEndWords, TkNotLoaded;
+import '../kit/sheet.dart' show TkKitField;
+import 'approve.dart' show TkTextBox;
 import 'money_in_card.dart' show showMatchedWords;
 import 'words.dart' show naira;
 import '../kit/modal.dart' show showTkToast;
@@ -148,7 +156,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
   }
 
   Future<void> _changeShowFrom() async {
-    final kobo = await showTkSheet<int>(context, (_) => _ShowFromSheet(kobo: _showFrom ?? 5000000));
+    final kobo = await showTkOpenSheet<int>(context, (_) => _ShowFromSheet(kobo: _showFrom ?? 5000000));
     if (kobo == null || !mounted) return;
     final r = await _send('show-from', 'PUT', moneySettingsPath, {'show_matched_from_kobo': kobo});
     if (r == null || !mounted) return;
@@ -195,34 +203,50 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
   String _accountName(Map<String, dynamic> a) => _str(a['title']).isNotEmpty ? _str(a['title']) : _str(a['name']);
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final accent = TkLook.of(context).accent;
     final on = _recognise;
-    final accounts = _accounts;
-    final rules = _rules;
-    final words = _words;
+    final accounts = _accounts ?? const <Map<String, dynamic>>[];
+    final rules = _rules ?? const <Map<String, dynamic>>[];
+    final words = _words ?? const <Map<String, dynamic>>[];
     final w = _withdrawal;
+    final showFrom = _showFrom ?? 5000000;
     return TkPageScreen(
       title: 'Money not for an invoice',
       backLabel: 'Back to Money',
-      description:
-          'Taskiem marks money in on its own only when it is certain it is not owed: from an owner’s own wallet on You, from the business’s own accounts, or from a payer an owner said to always treat the same way. Each says why and can be undone.',
+      menu: [
+        (
+          'About this page',
+          () => unawaited(
+            showTkAboutWords(
+              context,
+              title: 'Money not for an invoice',
+              words: const [
+                'Taskiem marks money in on its own only when it is certain it is not owed: from an owner’s own wallet on You, from the business’s own accounts, or from a payer an owner said to always treat the same way. Each says why and can be undone.',
+              ],
+            ),
+          ),
+        ),
+      ],
       onRefresh: _load,
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (_error != null && on == null) TkNotLoaded('Couldn’t load the settings', why: _error!, onTry: () => unawaited(_load())),
+        if (_error != null && on != null) TkErrorBox(_error!),
         if (on == null && _error == null) const TkLoading(rows: 4, label: 'Loading the settings…'),
         if (on != null) ...[
-          if (!_owner) Text('Only an owner changes what Taskiem recognises.', style: tkText(size: 13.5, color: t.muted)),
+          if (!_owner) const TkQuiet('Only an owner changes what Taskiem recognises.'),
           TkSection(
             inset: 56,
             children: [
               TkListRow(
                 key: const ValueKey('recognise'),
                 title: 'Recognise my own money',
+                titleLines: 3,
                 sub: on ? 'From your own wallet and accounts' : 'Off: nothing is marked or suggested',
+                subLines: 3,
                 icon: 'b-check-ring',
-                square: look.teal,
                 trailing: TkSwitch(label: 'Recognise my own money', on: on, onChanged: _owner && !_busy.contains('recognise') ? _setRecognise : null),
               ),
             ],
@@ -239,12 +263,11 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
                 // and the toast's): "Show money that matched by itself
                 // from ₦50,000".
                 title: 'Matched by itself',
-                sub: (_showFrom ?? 5000000) <= 0 ? 'Shows, whatever the amount' : 'Shows from ${naira(_showFrom ?? 5000000)}',
+                sub: showFrom <= 0 ? 'Shows, whatever the amount' : 'Shows from ${naira(showFrom)}',
                 icon: 'b-chat',
-                square: look.teal,
-                chevron: false,
+                semanticsLabel: _owner ? 'Change the amount' : null,
                 onTap: _owner && !_busy.contains('show-from') ? _changeShowFrom : null,
-                trailing: _owner ? TkTextButton(label: 'Change', semantics: 'Change the amount', onTap: _busy.contains('show-from') ? null : _changeShowFrom) : null,
+                trailing: _owner ? const TkGoes() : null,
               ),
             ],
           ),
@@ -255,108 +278,133 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
               if (w != null)
                 TkListRow(
                   key: const ValueKey('withdrawal'),
-                  title: _str(w['bank_name']).isEmpty ? 'The account you withdraw to' : _str(w['bank_name']),
-                  sub: [_str(w['account']), 'Where you withdraw to · always ours'].where((x) => x.isNotEmpty).join(' · '),
+                  title: _str(w['bank_name']).isEmpty ? 'The account you withdraw to' : [_str(w['bank_name']), _str(w['account'])].where((x) => x.isNotEmpty).join(' '),
+                  titleLines: 3,
+                  sub: _str(w['bank_name']).isEmpty ? _str(w['account']) : 'Where you withdraw to',
+                  subLines: 3,
                   icon: 'b-bank',
-                  square: look.violet,
-                  chevron: false,
+                  trailing: TkEndWords('Always ours', ink: accent),
                 ),
-              for (final a in accounts ?? const <Map<String, dynamic>>[])
+              for (final a in accounts)
                 TkListRow(
                   key: ValueKey('account ${a['id']}'),
                   title: _accountName(a),
+                  titleLines: 3,
                   sub: [
                     [_str(a['bank_name']), _str(a['account'])].where((x) => x.isNotEmpty).join(' '),
                     if (a['ours'] == true && _str(a['marked_by_name']).isNotEmpty) 'marked by ${_str(a['marked_by_name'])}',
                   ].where((x) => x.isNotEmpty).join(' · '),
+                  subLines: 4,
                   icon: 'b-bank',
-                  square: look.violet,
                   trailing: TkSwitch(
                     label: 'This is our account: ${_accountName(a)}',
                     on: a['ours'] == true,
                     onChanged: _owner && !_busy.contains('ours ${a['id']}') ? (v) => _setOurs(a, v) : null,
                   ),
                 ),
-              if (w == null && (accounts ?? const []).isEmpty)
-                TkListRow(title: 'No accounts yet', sub: 'Save your other bank accounts to mark them as ours', icon: 'b-bank', square: t.muted, chevron: false),
+              if (w == null && accounts.isEmpty) const TkListRow(title: 'No accounts yet', sub: 'Save your other bank accounts to mark them as ours', subLines: 3, icon: 'b-bank'),
+              if (_auth.can('saved.manage'))
+                TkListRow(
+                  title: 'Save another bank account',
+                  titleLines: 3,
+                  icon: 'b-plus',
+                  accent: true,
+                  semanticsLabel: 'Save another bank account, in Saved',
+                  onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SavedAccountsPage(auth: _auth, mine: false))).then((_) => _load()),
+                ),
             ],
           ),
-          if (_auth.can('saved.manage'))
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TkTextButton(
-                label: 'Save another bank account',
-                semantics: 'Save another bank account, in Saved',
-                onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SavedAccountsPage(auth: _auth, mine: false))).then((_) => _load()),
-              ),
-            ),
           TkSection(
             title: 'Payers we always treat the same way',
             inset: 56,
+            trailing: TkInWords(
+              label: _stopped ? 'Hide stopped' : 'Show stopped',
+              semantics: _stopped ? 'Hide stopped rules' : 'Show stopped rules',
+              size: 15,
+              room: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+              onTap: _toggleStopped,
+            ),
             children: [
-              for (final r in rules ?? const <Map<String, dynamic>>[])
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TkListRow(
-                      key: ValueKey('rule ${r['id']}'),
-                      title: rulePayer(r),
-                      titleLines: 2,
-                      sub: [ruleWhat(r), ruleLine(r)].where((x) => x.isNotEmpty).join('\n'),
-                      subLines: 5,
-                      semanticsLabel: '${ruleTitle(r)}. ${ruleLine(r)}${_str(r['stopped_at']).isNotEmpty ? '. Stopped' : ''}',
-                      icon: reasonIcon(_str(r['reason'])),
-                      square: look.teal,
-                      chevron: false,
-                      status: _str(r['stopped_at']).isNotEmpty ? 'Stopped' : null,
-                    ),
-                    if (_owner && _str(r['stopped_at']).isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 50),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TkTextButton(label: 'Stop', semantics: 'Stop treating ${_str(r['payer'])}’s money this way', danger: true, onTap: () => _stop(r)),
-                        ),
-                      ),
-                  ],
-                ),
-              if ((rules ?? const []).isEmpty)
-                TkListRow(
-                  title: _stopped ? 'No rules' : 'None yet',
-                  sub: 'Tick Always when you say what a payment was',
-                  icon: 'b-flow',
-                  square: t.muted,
-                  chevron: false,
-                ),
+              for (final r in rules) _rule(context, r),
+              if (rules.isEmpty) TkListRow(title: _stopped ? 'No rules' : 'None yet', sub: 'Tick Always when you say what a payment was', subLines: 3, icon: 'b-flow'),
             ],
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkTextButton(label: _stopped ? 'Hide stopped' : 'Show stopped', semantics: _stopped ? 'Hide stopped rules' : 'Show stopped rules', onTap: _toggleStopped),
           ),
           TkSection(
             title: 'Your own words',
             inset: 56,
             children: [
-              for (final x in words ?? const <Map<String, dynamic>>[])
+              for (final x in words)
                 TkListRow(
                   key: ValueKey('words ${x['words']}'),
                   title: _str(x['words']),
-                  sub: [wordUses(_int(x['uses'])), if (x['hidden'] == true) 'not a quick choice'].join(' · '),
+                  titleLines: 3,
+                  sub: [wordUses(_int(x['uses'])), x['hidden'] == true ? 'not a quick choice' : 'a quick choice'].join(' · '),
+                  subLines: 3,
                   icon: 'b-note',
-                  square: look.teal,
                   trailing: TkSwitch(
                     label: 'Show ${_str(x['words'])} as a quick choice',
                     on: x['hidden'] != true,
                     onChanged: _manage && !_busy.contains('words ${x['words']}') ? (v) => _setHidden(x, !v) : null,
                   ),
                 ),
-              if ((words ?? const []).isEmpty)
-                TkListRow(title: 'None yet', sub: 'Words typed for Other show here', icon: 'b-note', square: t.muted, chevron: false),
+              if (words.isEmpty) const TkListRow(title: 'None yet', sub: 'Words typed for Other show here', subLines: 3, icon: 'b-note'),
             ],
           ),
         ],
       ],
+    );
+  }
+
+  /// A payer always treated one way: who, with Stop at its line's end (or
+  /// that it was stopped), what their money is, and how it came about.
+  Widget _rule(BuildContext context, Map<String, dynamic> r) {
+    final t = TkTheme.tokens(context);
+    final stopped = _str(r['stopped_at']).isNotEmpty;
+    final what = ruleWhat(r), line = ruleLine(r);
+    // One stopped is quiet, its words still read.
+    final ink = stopped ? t.muted : t.text;
+    return KeyedSubtree(
+      key: ValueKey('rule ${r['id']}'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 15, 4, 15),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(child: SizedBox(width: 28, child: Center(child: TkIcon(reasonIcon(_str(r['reason'])), size: 26, stroke: 1.7, duo: true, color: stopped ? t.muted : TkLook.of(context).icon)))),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      ExcludeSemantics(child: Text(rulePayer(r), style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: ink))),
+                      if (stopped)
+                        ExcludeSemantics(child: Text('Stopped', style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.muted)))
+                      else if (_owner)
+                        TkInWords(label: 'Stop', semantics: 'Stop treating ${_str(r['payer'])}’s money this way', danger: true, size: 15, onTap: () => _stop(r)),
+                    ],
+                  ),
+                  Semantics(
+                    label: '${ruleTitle(r)}. $line${stopped ? '. Stopped' : ''}',
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (what.isNotEmpty) Text(what, style: tkText(size: 15, lineHeight: 1.45, color: ink)),
+                        if (line.isNotEmpty) Text(line, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -375,10 +423,19 @@ class _ShowFromSheetState extends State<_ShowFromSheet> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _amount.addListener(() => setState(() => _error = null));
+  }
+
+  @override
   void dispose() {
     _amount.dispose();
     super.dispose();
   }
+
+  /// The amounts offered, in kobo; none is any amount.
+  static const _quick = [0, 1000000, 5000000, 10000000];
 
   void _save() {
     final kobo = nairaKobo(_amount.text);
@@ -392,9 +449,26 @@ class _ShowFromSheetState extends State<_ShowFromSheet> {
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Money in the chat',
+    fit: true,
     action: 'Save',
     onAction: _save,
-    foot: 'Money that needs your answer always shows',
-    children: [TkMoneyField(label: 'Show money that matched by itself from', controller: _amount, error: _error)],
+    children: [
+      tkOnLine(
+        TkKitField(
+          label: 'Show money that matched by itself from',
+          hint: 'Money that needs your answer always shows',
+          error: _error,
+          child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31),
+        ),
+      ),
+      tkOnLine(
+        TkChoiceChips<int>(
+          label: 'Amounts',
+          chips: [for (final k in _quick) (k, k == 0 ? 'Any amount' : naira(k))],
+          on: nairaKobo(_amount.text) ?? -1,
+          onPick: (k) => _amount.text = nairaText(k),
+        ),
+      ),
+    ],
   );
 }

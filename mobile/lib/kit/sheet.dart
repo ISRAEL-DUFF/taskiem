@@ -264,7 +264,13 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
     final overlay = widget.overlay;
     final semanticsLabel = widget.semanticsLabel;
     final count = widget.count;
-    final lead = widget.lead;
+    // Large text: the mark gives way where it would split a word of the title.
+    final lead = widget.lead != null &&
+            TkOpen.on(context) &&
+            MediaQuery.textScalerOf(context).scale(10) > 12 &&
+            tkWordsWide(context, title, tkOpenType(title, size: 25), word: true) > MediaQuery.sizeOf(context).width - 170
+        ? null
+        : widget.lead;
     final sub = widget.sub;
     final bareFooter = widget.bareFooter;
     // Back: out of the deepest step open inside, else the sheet's own.

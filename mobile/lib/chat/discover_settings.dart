@@ -504,12 +504,9 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
     });
   }
 
+  /// A line between the days, each time typed on a line of its own width.
   @override
-  Widget build(BuildContext context) => TkOpen.on(context) ? _openSheet(context) : _calmSheet(context);
-
-  /// As drawn over Discover: a line between the days, each time typed on a
-  /// line of its own width.
-  Widget _openSheet(BuildContext context) {
+  Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final wide = MediaQuery.textScalerOf(context).scale(19) * 3.1;
     Widget time(String said, TextEditingController c, String hint) => SizedBox(
@@ -570,68 +567,6 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
           ],
         ),
         const TkQuiet('A day can open more than once, as with a break at midday.'),
-      ],
-    );
-  }
-
-  Widget _calmSheet(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkFormSheet(
-      title: 'Opening hours',
-      crumb: widget.crumb,
-      action: 'Save',
-      onAction: _save,
-      children: [
-        TkFormGroup(
-          children: [
-            for (var i = 0; i < 7; i++)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text(_days[i], style: tkText(size: 15, weight: 600, color: t.text))),
-                      Text(_open[i] ? 'Open' : 'Closed', style: tkText(size: 13, color: t.muted)),
-                      const SizedBox(width: 8),
-                      TkSwitch(label: '${_days[i]} open', on: _open[i], onChanged: (v) => setState(() => _open[i] = v)),
-                    ],
-                  ),
-                  if (_open[i]) ...[
-                    for (var k = 0; k < _openings[i].length; k++)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: TkKitField(
-                                label: k == 0 ? 'Opens' : 'Opens again',
-                                child: TkTextBox(controller: _openings[i][k].from, height: 44, size: 16, hint: '09:00', max: 5),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TkKitField(label: 'Closes', child: TkTextBox(controller: _openings[i][k].to, height: 44, size: 16, hint: '18:00', max: 5)),
-                            ),
-                            if (_openings[i].length > 1) ...[
-                              const SizedBox(width: 4),
-                              TkHeadButton(icon: 'b-x', label: 'Take away ${_days[i]}’s opening ${k + 1}', onCard: true, onTap: () => _remove(i, k)),
-                            ],
-                          ],
-                        ),
-                      ),
-                    if (_openings[i].length < _most)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TkLinkButton(label: 'Add an opening on ${_days[i]}', onPressed: () => _add(i)),
-                      ),
-                  ],
-                ],
-              ),
-          ],
-        ),
-        Text('A day can open more than once, as with a break at midday.', style: tkText(size: 13, color: t.muted)),
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }

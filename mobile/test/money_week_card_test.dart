@@ -16,8 +16,10 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/money_week_card.dart';
 import 'package:taskiem/kit/kit.dart' show TkField;
-import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRoundTick;
+import 'package:taskiem/kit/mobile.dart' show TkListRow;
+import 'package:taskiem/kit/open_pay.dart' show TkTaskRing;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
+import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -82,7 +84,7 @@ void phone(WidgetTester t, [double tall = 900]) {
 
 /// Whether a file's row in the sheet is ticked.
 bool tickOn(WidgetTester t, String file) =>
-    t.widget<TkRoundTick>(find.descendant(of: find.widgetWithText(TkListRow, file), matching: find.byType(TkRoundTick))).on;
+    t.widget<TkTaskRing>(find.descendant(of: find.widgetWithText(TkListRow, file), matching: find.byType(TkTaskRing))).done;
 
 const _week = {
   'from': '2026-12-01',
@@ -157,11 +159,11 @@ void main() {
     await t.tap(find.text('Send to my accountant'));
     await settle(t);
     expect(find.text('Send to your accountant'), findsOneWidget);
-    expect(find.text("Saved in Money's settings. Next week's files go to this email."), findsOneWidget);
+    expect(find.text("Saved in Money’s settings. Next week’s files go to this email."), findsOneWidget);
     expect(tickOn(t, 'Statement (PDF)'), isTrue);
     expect(tickOn(t, 'Accounting journal (CSV)'), isFalse);
-    await t.enterText(find.descendant(of: find.widgetWithText(TkField, 'Name'), matching: find.byType(EditableText)), 'Bola Adeyemi');
-    await t.enterText(find.descendant(of: find.widgetWithText(TkField, 'Email'), matching: find.byType(EditableText)), 'bola@example.com');
+    await t.enterText(find.descendant(of: find.widgetWithText(TkKitField, 'Name'), matching: find.byType(EditableText)), 'Bola Adeyemi');
+    await t.enterText(find.descendant(of: find.widgetWithText(TkKitField, 'Email'), matching: find.byType(EditableText)), 'bola@example.com');
     await t.pump();
     await looks(t, 'money-week-sheet');
 
@@ -211,8 +213,8 @@ void main() {
     expect(find.text('Their name, email and the files to send'), findsOneWidget);
     await t.tap(find.text('Your accountant'));
     await settle(t);
-    await t.enterText(find.descendant(of: find.widgetWithText(TkField, 'Name'), matching: find.byType(EditableText)), 'Bola Adeyemi');
-    await t.enterText(find.descendant(of: find.widgetWithText(TkField, 'Email'), matching: find.byType(EditableText)), 'bola@example.com');
+    await t.enterText(find.descendant(of: find.widgetWithText(TkKitField, 'Name'), matching: find.byType(EditableText)), 'Bola Adeyemi');
+    await t.enterText(find.descendant(of: find.widgetWithText(TkKitField, 'Email'), matching: find.byType(EditableText)), 'bola@example.com');
     await t.tap(find.text('Accounting journal (CSV)'));
     await t.pump();
     expect(tickOn(t, 'Accounting journal (CSV)'), isTrue);
@@ -221,5 +223,42 @@ void main() {
     expect(api.sent('PUT', '/v1/money/accountant').single['files'], ['statement', 'log', 'invoices', 'journal']);
     expect(find.text('Bola Adeyemi · 4 files'), findsOneWidget);
     expect(api.sent('POST', '/v1/money/accountant/send'), isEmpty);
+  });
+
+  testWidgets('Your accountant: what is wrong said in the sheet; who may only look has no Save; none yet', (t) async {
+    phone(t);
+    final api = _Api();
+    var saved = Map<String, Object>.from(_none);
+    api.routes['GET /v1/money/accountant'] = (_) => saved;
+    Future<void> open(Auth auth) async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Money', children: [AccountantRow(auth: auth)])));
+      await settle(t);
+      await t.tap(find.text('Your accountant'));
+      await settle(t);
+    }
+
+    await open(api.auth());
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(find.text("Write your accountant's name"), findsOneWidget);
+    expect(api.sent('PUT', '/v1/money/accountant'), isEmpty);
+
+    await open(api.auth(permissions: const ['invoice.read']));
+    expect(find.text('None yet'), findsOneWidget);
+    await looks(t, 'accountant-none');
+    await t.tap(find.text('Done'));
+    await settle(t);
+    expect(find.text('None yet'), findsNothing);
+
+    saved = {'name': 'Bola Adeyemi', 'email': 'bola@example.com', 'files': ['statement', 'log'], 'saved': true};
+    await open(api.auth(permissions: const ['invoice.read']));
+    expect(find.text('Bola Adeyemi'), findsOneWidget);
+    expect(find.text('Someone who manages money can change these.'), findsOneWidget);
+    expect(find.text('Save'), findsNothing);
+    await t.tap(find.text('Invoices (CSV)'));
+    await t.pump();
+    expect(tickOn(t, 'Invoices (CSV)'), isFalse);
+    await looks(t, 'accountant-read');
   });
 }

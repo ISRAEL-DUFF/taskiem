@@ -24,6 +24,7 @@ import 'package:taskiem/chat/your_orders.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/shop.dart' show ShopBag;
@@ -528,7 +529,7 @@ void main() {
           builder: (context) => GestureDetector(
             onTap: () async => got = await Navigator.of(context).push<Map<String, dynamic>>(
               PageRouteBuilder(
-                pageBuilder: (_, _, _) => const DiscoverHoursSheet(hours: {
+                pageBuilder: (_, _, _) => const TkOpen(child: DiscoverHoursSheet(hours: {
                   'days': [
                     [
                       {'open': '08:00', 'close': '12:00'},
@@ -539,7 +540,7 @@ void main() {
                     ],
                     [], [], [], [], [],
                   ],
-                }),
+                })),
               ),
             ),
             child: const Text('open'),
@@ -548,10 +549,14 @@ void main() {
       ));
       await press(t, find.text('open'));
       expect(find.text('14:00'), findsOneWidget, reason: 'the second opening shows');
-      expect(find.text('Opens again'), findsOneWidget);
-      await press(t, find.text('Add an opening on Tuesday'));
-      await typeIn(t, field('Closes').at(3), '20:00');
-      await typeIn(t, field('Opens again').at(1), '18:00');
+      expect(find.bySemanticsLabel(RegExp('^Monday opens again')), findsOneWidget);
+      Finder box(String value) => find.byWidgetPredicate((w) => w is EditableText && w.controller.text == value);
+      await press(t, find.bySemanticsLabel('Add an opening on Tuesday'));
+      // It starts where the last one shut, and shuts when it is said.
+      expect(box('17:00'), findsNWidgets(2));
+      await t.enterText(box(''), '20:00');
+      await t.enterText(box('17:00').last, '18:00');
+      await t.pump();
       await press(t, find.bySemanticsLabel('Take away Monday’s opening 1'));
       await press(t, find.text('Save'));
       expect((got!['days'] as List)[0], [

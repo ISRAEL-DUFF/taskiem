@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'filters.dart' show TkChoiceChips;
 import 'icon.dart' show TkIcon;
+import 'list.dart' show TkEmpty;
 import 'look.dart' show TkFace;
 import 'mobile.dart' show TkListRow, TkPanel, tkInitials, tkWordsWide;
 import 'open.dart';
@@ -319,3 +321,51 @@ class TkStepBars extends StatelessWidget {
     ),
   );
 }
+
+/// A page that could not be read, in its middle: [title] ("Couldn’t load
+/// your places"), why under it, and Try again.
+class TkNotLoaded extends StatelessWidget {
+  const TkNotLoaded(this.title, {super.key, required this.why, required this.onTry});
+  final String title, why;
+  final VoidCallback onTry;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    container: true,
+    explicitChildNodes: true,
+    child: TkEmpty(mark: 'b-alert', ring: true, amber: true, title: title, line: why, action: TkMiddleWords('Try again', onTap: onTry)),
+  );
+}
+
+/// A row's turn among others that are in an order (which place gets an
+/// order first), on a soft round where a face would be.
+class TkTurn extends StatelessWidget {
+  const TkTurn(this.n, {super.key});
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 46,
+    height: 46,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: TkLook.of(context).soft, shape: BoxShape.circle),
+    child: Text('$n', textScaler: TextScaler.noScaling, style: tkOpenAmount(size: 17, weight: 700, color: TkLook.of(context).icon)),
+  );
+}
+
+/// One of a few short words to choose in a sheet, as chips (an hour, how
+/// long): a tap chooses and shuts it. Null when put away.
+Future<T?> showTkPickChips<T extends Object>(BuildContext context, {required String title, String? sub, required List<(T, String)> chips, required T value}) => showTkOpenSheet<T>(
+  context,
+  (context) => TkSheet(
+    title: title,
+    sub: sub,
+    fit: true,
+    body: ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 30 + MediaQuery.paddingOf(context).bottom),
+      children: [TkChoiceChips<T>(label: title, chips: chips, on: value, onPick: (v) => Navigator.of(context).pop(v))],
+    ),
+  ),
+);

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'icon.dart';
-import 'open.dart' show TkOpen;
+import 'open.dart' show TkOpen, tkOpenEdge;
 import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -449,7 +449,9 @@ class TkAddRound extends StatelessWidget {
   }
 }
 
-/// (faint), each said with [what] ("Move Lekki shop up").
+/// Up and down at a row's end, to put a list in order: the first cannot go
+/// up nor the last down (faint), each said with [what] ("Move Lekki shop up").
+/// In the open look each has a round of its own.
 class TkUpDown extends StatelessWidget {
   const TkUpDown({super.key, required this.what, this.onUp, this.onDown});
 
@@ -476,7 +478,18 @@ class TkUpDown extends StatelessWidget {
             width: 48,
             height: 48,
             child: Center(
-              child: RotatedBox(quarterTurns: up ? 0 : 2, child: TkIcon('b-up', size: 20, color: onTap == null ? look.line : t.muted)),
+              child: TkOpen.on(context)
+                  ? Opacity(
+                      opacity: onTap == null ? 0.35 : 1,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: tkOpenEdge(context), width: 1.5)),
+                        child: RotatedBox(quarterTurns: up ? 3 : 1, child: TkIcon('chevron', size: 21, color: look.icon)),
+                      ),
+                    )
+                  : RotatedBox(quarterTurns: up ? 0 : 2, child: TkIcon('b-up', size: 20, color: onTap == null ? look.line : t.muted)),
             ),
           ),
         ),

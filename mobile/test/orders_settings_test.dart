@@ -178,17 +178,21 @@ void main() {
     final s = _Server();
     await show(t, OrdersSettingsPage(auth: auth(s)));
     expect(find.text('Orders settings'), findsOneWidget);
-    for (final w in ['Auto-accept', 'Customers', 'Stages you use', 'Your day']) {
+    for (final w in ['Accepting', 'Customers', 'Stages you use', 'Your day', 'How an order moves here']) {
       expect(find.text(w), findsOneWidget, reason: w);
     }
     expect(find.text('Accept every order by itself'), findsOneWidget);
     expect(find.text('Every order waits for someone'), findsOneWidget);
     expect(find.text('Main'), findsNothing, reason: 'a one-place business never sees places');
-    expect(find.text('Preparing'), findsOneWidget);
-    expect(find.text('Second step'), findsOneWidget);
-    expect(find.text('None'), findsOneWidget);
-    expect(find.text('Ready'), findsOneWidget);
-    expect(find.text('On the way'), findsOneWidget);
+    // On the green, and its own row.
+    expect(find.text('Preparing'), findsNWidgets(2));
+    expect(find.text('Add a second step'), findsOneWidget);
+    expect(find.text('After Preparing, such as Sewing'), findsOneWidget);
+    expect(find.text('Ready'), findsNWidgets(2));
+    expect(find.text('On the way'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('To accept, then Preparing, then Ready, then On the way, then Done'), findsOneWidget);
+    expect(find.text('Every order waits for someone to accept it.'), findsOneWidget);
+    expect(find.text('After accepting · Rename', findRichText: true), findsOneWidget);
     expect(find.text('The day ends at'), findsOneWidget);
     expect(find.text('10:00 pm'), findsOneWidget);
     expect(find.text('Let go of an order after'), findsOneWidget);
@@ -199,16 +203,17 @@ void main() {
   testWidgets('two places: the switches on each place’s page, saved at once with a toast', (t) async {
     final s = _Server(two: true, auto: true);
     await show(t, OrdersSettingsPage(auth: auth(s)));
-    expect(find.text('Auto-accept'), findsNothing, reason: 'several places: each one’s on its page');
-    expect(find.text('2 places'), findsOneWidget);
-    await tap(t, find.text('Places'));
+    expect(find.text('Accepting'), findsNothing, reason: 'several places: each one’s on its page');
+    expect(find.text('2 places · each has its own switches'), findsOneWidget);
+    expect(find.text('Accepted by itself at 1 of your 2 places.'), findsOneWidget);
+    await looks(t, 'orders-settings-places');
+    await tap(t, find.text('Places').last);
     expect(find.text('Where you make and hand over orders'), findsOneWidget);
-    expect(find.text('Main'), findsNWidgets(2), reason: 'the place and its pill');
-    expect(find.text('12 Allen Avenue · Pickup here'), findsOneWidget);
-    expect(find.text('Ikeja, Ogba · 2 staff'), findsOneWidget);
+    expect(find.text('Main  Main place', findRichText: true), findsOneWidget, reason: 'the place and its tag');
+    expect(find.text('12 Allen Avenue · Pickup here\nIkeja, Ogba · 2 staff'), findsOneWidget);
     expect(find.textContaining('Anything else goes to Main.'), findsOneWidget);
     expect(find.text('Staff by place'), findsOneWidget);
-    await snap(t, 'places');
+    await looks(t, 'places');
     await tap(t, find.text('Ikeja branch'));
     expect(find.text('Every order waits for someone'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Accept orders by itself'));
@@ -232,7 +237,7 @@ void main() {
     await tap(t, find.text('Ikeja branch'));
     expect(find.text('Delivery areas it serves'), findsOneWidget);
     expect(find.text('Close this place'), findsOneWidget);
-    await snap(t, 'place-page');
+    await looks(t, 'place-page');
     await tap(t, find.bySemanticsLabel('Lekki, not served here'));
     await tap(t, find.bySemanticsLabel('Ogba, served here'));
     await tap(t, find.bySemanticsLabel('Customers can pick up here'));
@@ -240,9 +245,12 @@ void main() {
     await tap(t, find.bySemanticsLabel(RegExp('^Opening hours: your shop’s')));
     expect(find.text('Opening hours'), findsWidgets);
     await tap(t, find.bySemanticsLabel('Monday open'));
+    await looks(t, 'place-hours');
     await tap(t, find.bySemanticsLabel('Save').last);
-    expect(find.text('Mon, 09:00–18:00'), findsOneWidget);
+    expect(find.text('Mon, 09:00 to 18:00'), findsOneWidget);
+    expect(find.text('Closed on the other 6 days'), findsOneWidget);
     expect(find.text('Use your shop’s hours'), findsOneWidget);
+    await looks(t, 'place-own-hours');
     await tap(t, find.bySemanticsLabel('Save'));
     expect(
       s.sent.last,
@@ -250,15 +258,17 @@ void main() {
       '"hours":{"days":[[{"open":"09:00","close":"18:00"}],[],[],[],[],[],[]]}}',
     );
     expect(find.text('Delivery only'), findsNothing, reason: 'address first');
-    expect(find.text('12 Allen Avenue · Delivery only'), findsOneWidget);
+    expect(find.textContaining('12 Allen Avenue · Delivery only'), findsOneWidget);
     // The main place: no Close.
-    await tap(t, find.text('Main').first);
+    await tap(t, find.text('Main  Main place', findRichText: true));
     expect(find.text('Close this place'), findsNothing);
+    expect(find.text('Main place'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Back to Places'));
     // A new place.
     await tap(t, find.bySemanticsLabel('Add a place'));
     expect(find.text('New place'), findsOneWidget);
     expect(find.text('Accept orders by itself'), findsNothing, reason: 'its switches once it is there');
+    await looks(t, 'place-new');
     await t.enterText(find.byType(EditableText).first, 'Lekki shop');
     await settle(t);
     await tap(t, find.bySemanticsLabel('Lekki, not served here'));
@@ -267,7 +277,7 @@ void main() {
     expect(find.text('Lekki shop'), findsOneWidget);
     // Closed, after asking.
     await tap(t, find.text('Lekki shop'));
-    await tap(t, find.bySemanticsLabel('Close this place'));
+    await tap(t, find.bySemanticsLabel(RegExp('^Close this place')));
     expect(find.text('Close Lekki shop?'), findsOneWidget);
     expect(find.text('Its open orders move to Main.'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Close it'));
@@ -282,10 +292,11 @@ void main() {
       s.places.add({'id': _lekki, 'name': 'Lekki shop', 'pickup': false, 'zones': <String>['Lekki'], 'main': false, 'auto_accept': false});
       await show(t, PlacesPage(auth: auth(s)), height: 1100, mode: mode);
       expect(find.textContaining('first place that serves'), findsOneWidget);
+      expect(find.text('Which place gets an order'), findsOneWidget);
       await tap(t, find.bySemanticsLabel('Put your places in order'));
       expect(find.text('Reorder places'), findsOneWidget);
       expect(t.widget<Semantics>(find.ancestor(of: find.bySemanticsLabel('Move Main up'), matching: find.byType(Semantics)).first).properties.enabled, isNot(true), reason: 'the first cannot go up');
-      await snap(t, 'places-reorder-${mode.name}');
+      if (mode == TkMode.light) await looks(t, 'places-reorder');
       // Lekki shop to the top, Main down one.
       await tap(t, find.bySemanticsLabel('Move Lekki shop up'));
       await tap(t, find.bySemanticsLabel('Move Lekki shop up'));
@@ -295,7 +306,7 @@ void main() {
       expect(s.sent.last, 'PUT /v1/order-places {"order":["$_lekki","$_ikeja","$_main"]}');
       expect(find.text('Places put in order'), findsOneWidget);
       expect(find.text('Reorder places'), findsNothing);
-      final ys = [for (final n in ['Lekki shop', 'Ikeja branch', 'Main']) t.getTopLeft(find.text(n).first).dy];
+      final ys = [for (final n in ['Lekki shop', 'Ikeja branch', 'Main  Main place']) t.getTopLeft(find.text(n, findRichText: true).first).dy];
       expect(ys, orderedEquals([...ys]..sort()), reason: 'shown in the new order');
       await t.pump(const Duration(seconds: 4));
     });
@@ -321,19 +332,22 @@ void main() {
   testWidgets('staff by place: who runs the shop has no sheet; a member’s places saved', (t) async {
     final s = _Server(two: true);
     await show(t, StaffByPlacePage(auth: auth(s)));
-    expect(find.text('Owner · All places'), findsOneWidget);
-    expect(find.text('Staff · All places'), findsOneWidget);
-    await snap(t, 'staff-page');
+    expect(find.text('Sees every place'), findsOneWidget);
+    expect(find.text('Sees some places'), findsNothing);
+    expect(find.text('Owner'), findsOneWidget);
+    expect(find.text('Staff'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Bola Ade.*Choose their places')), findsNothing);
     await tap(t, find.bySemanticsLabel(RegExp('^Ada Obi, All places. Choose their places')));
     expect(find.text('Ada’s places'), findsOneWidget);
-    expect(find.text('Owners and managers always see every place'), findsOneWidget);
-    await snap(t, 'staff-sheet');
+    expect(find.text('Owners and managers always see every place.'), findsOneWidget);
     await tap(t, find.text('Ikeja branch'));
+    await looks(t, 'staff-by-place-sheet');
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'PUT /v1/order-staff/$_ada {"place_ids":["$_ikeja"]}');
     expect(find.text('Staff · Ikeja branch'), findsOneWidget);
+    expect(find.text('Sees some places'), findsOneWidget);
     await t.pump(const Duration(seconds: 4));
+    await looks(t, 'staff-by-place');
     // All places again: none.
     await tap(t, find.bySemanticsLabel(RegExp('^Ada Obi, Ikeja branch')));
     await tap(t, find.text('All places'));
@@ -346,11 +360,11 @@ void main() {
     final s = _Server();
     await show(t, OrdersSettingsPage(auth: auth(s)));
     expect(find.text('Add a branch or pickup point'), findsOneWidget);
-    await tap(t, find.text('Places'));
-    expect(find.text('Main'), findsNWidgets(2));
+    await tap(t, find.text('Places').last);
+    expect(find.text('Main  Main place', findRichText: true), findsOneWidget);
     expect(find.text('Staff by place'), findsNothing, reason: 'one place: nothing to choose');
     expect(find.textContaining('Anything else goes to'), findsNothing);
-    expect(find.bySemanticsLabel('Add a place'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Add a place'), findsOneWidget);
   });
 
   testWidgets('customers: how long orders usually take, a switch per place saved at once', (t) async {
@@ -388,23 +402,27 @@ void main() {
     await show(t, OrdersSettingsPage(auth: auth(s)));
     await tap(t, find.bySemanticsLabel(RegExp('^Rename Preparing')));
     expect(find.text('Name the working stage'), findsOneWidget);
-    await snap(t, 'orders-settings-rename');
+    await looks(t, 'orders-settings-rename');
     await t.enterText(find.byType(EditableText), 'Cooking');
     await settle(t);
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'PUT /v1/order-settings {"working_name":"Cooking"}');
-    expect(find.text('Cooking'), findsOneWidget);
+    expect(find.text('Cooking'), findsNWidgets(2));
     // A second step after it.
     await tap(t, find.bySemanticsLabel(RegExp('^Second step: none')));
     await t.enterText(find.byType(EditableText), 'Packing');
     await settle(t);
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'PUT /v1/order-settings {"working2_name":"Packing"}');
-    expect(find.text('Packing'), findsOneWidget);
+    expect(find.text('Packing'), findsNWidgets(2));
+    expect(find.text('Second step · Change', findRichText: true), findsOneWidget);
+    await looks(t, 'orders-settings-two-steps');
     // Each stage off; the last refused with the server's words.
     await tap(t, find.bySemanticsLabel('Use Cooking'));
     expect(s.sent.last, 'PUT /v1/order-settings {"working_on":false}');
-    expect(find.text('Second step'), findsNothing, reason: 'only with the working stage on');
+    expect(find.textContaining('Second step', findRichText: true), findsNothing, reason: 'only with the working stage on');
+    expect(find.text('Add a second step'), findsNothing);
+    expect(find.bySemanticsLabel('To accept, then Ready, then On the way, then Done'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Use Ready'));
     expect(s.sent.last, 'PUT /v1/order-settings {"ready_on":false}');
     await tap(t, find.bySemanticsLabel('Use On the way'));
@@ -418,7 +436,7 @@ void main() {
     final s = _Server();
     await show(t, OrdersSettingsPage(auth: auth(s)));
     await tap(t, find.bySemanticsLabel(RegExp('^The day ends at')));
-    await snap(t, 'orders-settings-day-end');
+    await looks(t, 'orders-settings-day-end');
     await tap(t, find.text('1:00 am'));
     expect(s.sent.last, 'PUT /v1/order-settings {"day_end":"01:00"}');
     expect(find.text('1:00 am'), findsOneWidget);
@@ -449,6 +467,39 @@ void main() {
     expect(find.bySemanticsLabel('To accept 0'), findsOneWidget);
     expect(find.bySemanticsLabel('Orders settings'), findsNothing);
     expect(find.text('Nothing here now'), findsOneWidget);
+  });
+
+  testWidgets('settings that could not be read: said, and tried again', (t) async {
+    final s = _Server();
+    var down = true;
+    final f = Fixture('chats');
+    final a = f.auth(also: (r) async => down && r.url.path == '/v1/order-settings' ? s.ok({'error': 'That did not go.'}, 500) : s.answer(r));
+    await show(t, OrdersSettingsPage(auth: a));
+    expect(find.text('Couldn’t load your settings'), findsOneWidget);
+    await looks(t, 'orders-settings-error');
+    down = false;
+    await tap(t, find.bySemanticsLabel('Try again'));
+    expect(find.text('Your day'), findsOneWidget);
+  });
+
+  test('a place’s own hours in words', () {
+    Map<String, dynamic> week(List<String> days) => {
+      'days': [for (final d in days) if (d.isEmpty) <Object>[] else [{'open': d.split('-').first, 'close': d.split('-').last}]],
+    };
+    const x = '08:00-18:30';
+    expect(placeHoursWords(week([x, x, x, x, x, x, ''])), ('Mon to Sat, 08:00 to 18:30', 'Closed on Sunday'));
+    expect(placeHoursWords(week([x, x, x, x, x, '', ''])), ('Mon to Fri, 08:00 to 18:30', 'Closed on Saturday and Sunday'));
+    expect(placeHoursWords(week([x, x, x, x, x, x, x])), ('Every day, 08:00 to 18:30', 'Open every day'));
+    expect(placeHoursWords(week(['', '', '', '', '', '', ''])).$1, 'Closed every day');
+    expect(placeHoursWords(week([x, '09:00-17:00', '10:00-17:00', x, x, x, x])).$1, 'Mon 08:00 to 18:30 and 6 more days');
+  });
+
+  testWidgets('places, a place and staff at large text on a small phone: nothing cut off', (t) async {
+    final s = _Server(two: true);
+    final a = auth(s);
+    for (final home in [PlacesPage(auth: a), PlacePage(auth: a, place: s.places.last, places: s.places, zones: s.zones, staff: s.staff), StaffByPlacePage(auth: a)]) {
+      await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: home), drive: settle);
+    }
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
