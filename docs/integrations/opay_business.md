@@ -21,6 +21,8 @@ OPay's offline APIs are enabled per business: OPay's own onboarding says a sales
 
 `CheckCredentials` refuses keys that cannot be read before anything is saved; `get_balance` is the connection test. Every field is Developer Tools in the OPay Business dashboard (Integration → Developer Tools), reached by a Super Admin.
 
+For owners, step by step: [Connect your OPay terminals](../guide/opay-terminals.md).
+
 ## The envelope
 
 Every request is `{paramContent, sign}` with the headers `clientAuthKey`, `version: V1.0.1`, `bodyFormat: JSON` and `timestamp` (milliseconds, valid five minutes): `paramContent` is the plaintext JSON (keys sorted, compact) encrypted with OPay's public key in PKCS #1 v1.5 blocks and Base64-encoded; `sign` is SHA256withRSA by the business's private key over `paramContent` followed by the timestamp. Every answer is `{code, message, sign, timestamp, data}`: `sign` is OPay's over the other fields sorted as `name=value` joined with `&` (nulls left out), checked with OPay's public key **before the code is believed**, even a refusal; `data` is decrypted with the business's private key. The algorithms are what the documentation's samples and OPay's own integration use (`crypto.go`).

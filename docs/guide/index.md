@@ -6,6 +6,8 @@ Plain how-tos for running your business on Taskiem: no code and no technical ste
 - [Your first workflow](start.md): pick a template or describe what you want.
 - [Templates](templates.md): filling in a template's details.
 - [Connecting your apps](connections.md): Paystack, Google Sheets, WhatsApp and the rest.
+- [Connect your OPay terminals](opay-terminals.md): every sale on your OPay POS terminals in Taskiem by itself, step by step, with a test to check it.
+- [Connect your Moniepoint terminals](moniepoint-terminals.md): the same for Moniepoint POS terminals.
 - [Paying people](paying-people.md): staff and suppliers by bank and account number.
 - [Sell more than one thing](sell-more-than-one-thing.md): more pages beside your shop (a menu, hire, a hall, tickets, classes, quotes), each with its own list and form.
 - [Busy days and branches](busy-days-and-branches.md): hundreds of orders a day without a flooded chat: your stages, accepting and taking many at once, orders that accept themselves, what is made daily and "We're out for today", your branches and who works where, and a practice run before a real rush.

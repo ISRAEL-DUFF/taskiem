@@ -13,11 +13,11 @@ This is a **different product from Monnify**, Moniepoint's online payment gatewa
 | `webhook_secret` | Optional; needed to receive transactions. POS Apps Developer → Webhooks → *Get API Secret*, after the subscription below is created |
 | `environment` | `sandbox` for a client created in Moniepoint's Sandbox environment (one per business); anything else is live |
 
-**What the owner does in Moniepoint Business**, as the connection screen says it:
+**What the owner does in Moniepoint Business**, as the connection screen says it (for owners, step by step: [Connect your Moniepoint terminals](../guide/moniepoint-terminals.md)):
 
 1. Settings → POS Terminal Configuration → POS Terminal Features: turn on **ERP Integration** and apply.
 2. Settings → POS Apps Developer → **API Clients**: create a client, name it, choose the environment (Sandbox to try things, Production for real terminals), and copy the id and the secret. The secret cannot be shown again; if it leaks, delete the client and create another.
-3. POS Apps Developer → **Webhooks** → New Subscription: paste Taskiem's address for the connection (below), tick the transaction types, submit, then **Get API Secret** and copy it.
+3. POS Apps Developer → **Webhooks** → New Subscription: paste Taskiem's address for the connection (below), tick the transaction types, submit, then **Get API Secret**, copy it, and save it with **Set webhook secret** on the connection: the address is shown only once the connection is saved, so the secret always comes after. Tick each type by itself; the catch-all `V1_POS_TRANSACTION` in Moniepoint's list is not one the trigger reads.
 4. Terminals must run app version **1.11.0 or later** for webhooks (1.7.2 for payment requests).
 
 Taskiem checks the client id and secret with `check_access` before the connection is saved.
@@ -58,13 +58,13 @@ Moniepoint posts one event per terminal transaction to the subscription's URL. R
 
 ## To confirm with Moniepoint before go-live
 
-1. **Card purchases in the webhook.** The documentation lists `V1_POS_PURCHASE_TRANSACTION`; a third-party guide shows only Withdrawal, Transfer and POS Transfers as subscription choices. A sandbox transaction, or a written answer from pos-integrations@moniepoint.com, settles whether walk-up card sales are delivered.
+1. **Card purchases in the webhook.** The documentation lists `V1_POS_PURCHASE_TRANSACTION`, and so does Moniepoint's own API description (api.pos.moniepoint.com/v3/api-docs, read 24 December 2026) among the types a subscription can ask for; a third-party guide shows only Withdrawal, Transfer and POS Transfers as subscription choices. A sandbox transaction, or a written answer from pos-integrations@moniepoint.com, settles whether walk-up card sales are delivered.
 2. **The unit of the push request's `amount`.** The webhook documents kobo; the push example (`11000`) does not say. The connector sends kobo.
 3. **The sandbox host.** `channel.moniepoint.com` is the documented base URL; the connector's `sandbox` environment uses the development host the push-payment reference links to (`moniepoint-pos-backend-service.development.moniepoint.com`), to be confirmed for clients created in the Sandbox environment.
 4. **`merchantReference` limits** (length and characters): the connector sends 36 characters of `a-z0-9_`.
 5. **`transactionStatus` values** beyond `PENDING`, `COMPLETED` and `APPROVED` (declined, reversed, failed), and the response codes that mean them: the templates treat anything that is neither approved nor pending as not gone through.
 6. **`transactionTime`'s format and time zone**, which the documentation shows two ways.
 7. **Whether one business may create several webhook subscriptions** (one per Taskiem connection), and the longest URL accepted.
-8. **The subscription management API** (POS as a Platform: API keys with `webhook:write`, `POST /v1/webhook-subscriptions` on `posapi.development.moniepoint.com`): with it Taskiem could create the subscription itself (`registration: remote`) and spare the owner step 3.
+8. **The subscription management API** (POS as a Platform: API keys with `webhook:write`, `POST /v1/webhook-subscriptions` on `posapi.development.moniepoint.com`): with it Taskiem could create the subscription itself (`registration: remote`) and spare the owner step 3. The API description also has `GET /v1/webhook-subscription-events` (what was sent to a subscription, by day and status) and `POST /v1/webhook-subscription-events/resend` (send again what is `PENDING` or `FAILED`): a way to find sales whose notice was missed, which Taskiem does not use yet. Both need the subscription's id and an API key with `webhook:read` or `webhook:write`; whether a business's own API client can have those is to confirm.
 9. **Moniepoint's webhook source addresses**, if the deployment should also filter by IP.
 10. **A sandbox client** for the nightly checks ([needs people, P15](../needs-people.md)).

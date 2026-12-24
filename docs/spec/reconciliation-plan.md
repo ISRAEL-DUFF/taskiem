@@ -133,8 +133,16 @@ Checked by search on 24 December 2026. "To confirm" means no first-hand source w
 | Moniepoint POS | Notices (built); **card sales to confirm** | None. Moniepoint advertises instant payment into the business's own account | No: its export only |
 | OPay Business | Notices (built); **walk-up sales to confirm** | By payment. Timing to confirm | Yes, seven days at a time |
 | Nomba | Documented, including terminals (not built) | To confirm | To confirm |
-| PalmPay | No public documents found | Unknown | Unknown |
+| PalmPay | Transfers in: notices for its business account and virtual accounts (not built). **Sales on its terminals: none documented** | Not by API. Its dashboard shows each sale's settlement (at once, next day or next working day, as agreed) and exports it | Transfers in: yes, 30 days at a time |
 | Banks, through Mono | Statements and balances (connector built, not used) | n/a | Yes |
+
+**PalmPay** (docs.palmpay.com, read 24 December 2026; the first search had missed it). What helps and what does not:
+
+- *Pay In Order Notification* and *Bulk Query Pay In Order* tell of money sent to the merchant's account or its virtual accounts: enough to record transfers and to find missed ones. Whether a transfer to a terminal's own account number is among them is to confirm.
+- *Pay With POS* lets software ask a terminal for a payment and hear or look up what became of **that** request, by our own order number. It says nothing of a sale the cashier keys in on the terminal.
+- *Pos Notification* runs the other way: a bank tells PalmPay of a transfer. It is of no use to us.
+- So a card sale at a PalmPay terminal reaches Taskiem only if the shop starts each sale from Taskiem, or if PalmPay offers something it does not publish. That is the question for PalmPay.
+- Access is not self-serve: PalmPay approves the business and turns each product on. Requests and notices are signed with RSA over an MD5 (SHA1WithRSA), kobo amounts, the notice answered with the plain word `success`.
 
 **Two cautions about bank data.** Mono is now part of Flutterwave; one public tracker lists Kuda and OPay among its Nigerian institutions but not Moniepoint or PalmPay, and says nothing of business accounts. And the Central Bank's open banking system, planned for August 2025, had no confirmed launch in anything found. So **statement upload has to be good in its own right**, not a stopgap.
 
@@ -227,7 +235,7 @@ Optional: nothing before it needs a statement, and no shop is asked for one.
 
 ### R6. More places, easier to join
 
-- Nomba, whose terminals are documented. PalmPay and the banks' own terminals by statement, until they offer more.
+- Nomba, whose terminals are documented. PalmPay's transfers in, by its notices; its terminals' card sales, and the banks' own terminals, by statement until they offer more.
 - Connecting from the phone: one guided page for each provider, with pictures, tested before it is saved, that ends "We heard your first sale".
 - **Done when:** nine shops in ten connect without help.
 
