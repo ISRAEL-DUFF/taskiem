@@ -463,7 +463,7 @@ ChatAction refundPayAction(String reference) => ChatAction.fromJson({
 ChatAction staffPayAction(String name) => ChatAction.fromJson({
   'id': 'pay.staff',
   'title': 'Pay $name',
-  'line': 'To the account linked to them',
+  'line': 'To the account linked to them, outside payroll',
   'icon': 'money',
   'does': 'asks',
   'opens': 'form',

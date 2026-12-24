@@ -305,8 +305,10 @@ void main() {
     expect(body['pay'], {'gross_kobo': 30000000, 'basic_kobo': 20000000, 'housing_kobo': 5000000, 'transport_kobo': 0, 'pensionable': false});
     expect(body['start_date'], '2026-12-01');
     expect(body['bank'], {'bank_code': '057', 'account_number': '3333333333'});
-    await t.tap(find.text('Done'));
+    // Put away with the phone's Back, not Done: the card still hears.
+    await t.binding.handlePopRoute();
     await settle(t);
+    expect(find.text('Done'), findsNothing);
     expect(find.text('Added to payroll'), findsOneWidget);
     expect(find.text('Added Musa Ali — Zenith Bank ••3333'), findsOneWidget);
     await looks(t, 'payroll-add-card-done');

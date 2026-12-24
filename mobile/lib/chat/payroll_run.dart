@@ -48,6 +48,21 @@ Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).p
 /// payroll's card in the chat.
 Future<T?> _sheet<T>(BuildContext context, Widget sheet) => showTkOpenSheet<T>(context, (_) => sheet);
 
+/// Why Payrolla could not work the payroll out after a change to it (the
+/// change itself stands); null when it did.
+String? payrollNotWorkedOut(Object? answer) {
+  final wrong = switch (answer) {
+    ComputePayrollRunResponse(:final computeError) => computeError,
+    PreparePayrollRunResponse(:final computeError) => computeError,
+    AdjustPayrollRunResponse(:final computeError) => computeError,
+    UnadjustPayrollRunResponse(:final computeError) => computeError,
+    ExcludePayrollRunResponse(:final computeError) => computeError,
+    PutBackPayrollRunResponse(:final computeError) => computeError,
+    _ => null,
+  };
+  return (wrong ?? '').isEmpty ? null : wrong;
+}
+
 /// The decision next for one who may decide: approve a payroll waiting
 /// for approval, lock an approved one.
 String? payrollNextDecision(String status) => switch (status) { 'COMPUTED' => 'approve', 'APPROVED' => 'lock', _ => null };
@@ -90,10 +105,13 @@ int? payrollKobo(String typed) {
 /// Approve or Lock and pay: Payrolla sends the person a code, they type it
 /// here, and it is sent to Payrolla once. Closes with what to say.
 class PayrollCodeSheet extends StatefulWidget {
-  const PayrollCodeSheet({super.key, required this.auth, required this.run, required this.action});
+  const PayrollCodeSheet({super.key, required this.auth, required this.run, required this.action, this.lines = const []});
   final Auth auth;
   final PayrollRun run;
   final String action;
+
+  /// Each person's pay: those that failed are what paying them again pays.
+  final List<GetPayrollRunResponseLinesItem> lines;
 
   @override
   State<PayrollCodeSheet> createState() => _PayrollCodeSheetState();
@@ -157,6 +175,7 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> with TkSending {
     final day = shortDay(r.payDate);
     final wait = busy || _asking;
     final asks = sent == null || _needNew;
+    final failed = widget.lines.where((l) => l.state == 'failed').toList();
     return TkFormSheet(
       fit: true,
       title: payrollActionWords(action),
@@ -168,7 +187,10 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> with TkSending {
       onSecond: wait ? null : () => asks ? Navigator.of(context).pop() : unawaited(_send()),
       children: [
         // On which day, but where the note under it says so.
-        TkSheetFigure(naira(r.totalNetKobo), line: 'to ${peopleCount(r.employeeCount)}${action == 'approve' && day.isNotEmpty ? ' on $day' : ''}'),
+        if (action != 'retry_failed')
+          TkSheetFigure(naira(r.totalNetKobo), line: 'to ${peopleCount(r.employeeCount)}${action == 'approve' && day.isNotEmpty ? ' on $day' : ''}')
+        else if (failed.isNotEmpty)
+          TkSheetFigure(naira(failed.fold(0, (n, l) => n + l.netKobo)), line: 'to ${peopleCount(failed.length)}, of ${naira(r.totalNetKobo)} to ${peopleCount(r.employeeCount)}'),
         if (action == 'lock')
           TkCallout(
             key: const ValueKey('payroll-lock-warning'),
@@ -320,8 +342,7 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending 
       return;
     }
     await sending(() async {
-      await widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: _type, amountKobo: kobo, reason: reason, key: _key));
-      return true;
+      return widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: _type, amountKobo: kobo, reason: reason, key: _key));
     });
   }
 
@@ -406,8 +427,7 @@ class _PayrollLineSheetState extends State<PayrollLineSheet> with TkSending {
       return;
     }
     await sending(() async {
-      await widget.auth.api.excludePayrollRun(run: widget.run, body: ExcludePayrollRunRequest(employeeId: widget.line.employeeId, reason: reason, key: _key));
-      return true;
+      return widget.auth.api.excludePayrollRun(run: widget.run, body: ExcludePayrollRunRequest(employeeId: widget.line.employeeId, reason: reason, key: _key));
     });
   }
 
@@ -521,9 +541,10 @@ class _PayrollRunPageState extends State<_RunOpen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await fn();
+      final out = await fn();
       if (!mounted) return;
-      showTkToast(context, said);
+      final wrong = payrollNotWorkedOut(out);
+      showTkToast(context, wrong ?? said, error: wrong != null);
       await _load();
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -533,7 +554,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
   }
 
   Future<void> _decide(PayrollRun r, String action) async {
-    final words = await _sheet<String>(context, action == 'reject' ? PayrollRejectSheet(auth: _auth, run: r) : PayrollCodeSheet(auth: _auth, run: r, action: action));
+    final words = await _sheet<String>(context, action == 'reject' ? PayrollRejectSheet(auth: _auth, run: r) : PayrollCodeSheet(auth: _auth, run: r, action: action, lines: _got?.lines ?? const []));
     if (words == null || !mounted) return;
     setState(() => _said = words);
     await _load();
@@ -546,15 +567,19 @@ class _PayrollRunPageState extends State<_RunOpen> {
       await _push(context, PayslipPage(auth: _auth, payslip: l.payslipId, own: false, backLabel: 'Back to the payroll'));
       return;
     }
-    if (changed == true && mounted) {
-      showTkToast(context, '${l.name} left out this month');
+    if (changed is ExcludePayrollRunResponse && mounted) {
+      final wrong = payrollNotWorkedOut(changed);
+      showTkToast(context, wrong ?? '${l.name} left out this month', error: wrong != null);
       await _load();
     }
   }
 
   Future<void> _adjust(List<GetPayrollRunResponseLinesItem> lines) async {
-    final added = await _sheet<bool>(context, PayrollAdjustSheet(auth: _auth, run: _run, lines: lines));
-    if (added == true && mounted) await _load();
+    final added = await _sheet<AdjustPayrollRunResponse>(context, PayrollAdjustSheet(auth: _auth, run: _run, lines: lines));
+    if (added == null || !mounted) return;
+    final wrong = payrollNotWorkedOut(added);
+    if (wrong != null) showTkToast(context, wrong, error: true);
+    await _load();
   }
 
   Future<void> _cancel(PayrollRun r) async {
@@ -822,6 +847,7 @@ class _PayrollRunPageState extends State<_RunOpen> {
                             act: TkInWords(
                               label: 'Remove',
                               danger: true,
+                              room: const EdgeInsets.fromLTRB(20, 4, 0, 11),
                               semantics: 'Remove ${a.name}’s ${a.type}',
                               onTap: _busy ? null : () => unawaited(_do(() => _auth.api.unadjustPayrollRun(run: _run, id: a.id, key: payrollKey()), 'Removed')),
                             ),
@@ -914,13 +940,20 @@ class _PayrollPrepareState extends State<PayrollPrepare> {
       final changed = widget.onChanged;
       final nav = Navigator.of(context);
       changed();
+      final wrong = payrollNotWorkedOut(out);
+      if (wrong != null) showTkToast(context, wrong, error: true);
       await nav.push(TkRoute<void>(pageBuilder: (_, _, _) => PayrollRunPage(auth: auth, run: out.run.runId, summary: out.run)));
       changed();
     } on Object catch (e) {
       final existing = e is ApiError && e.body['run_id'] is String ? e.body['run_id'] as String : null;
       if (!mounted) return;
       showTkToast(context, errorWords(e), error: existing == null);
-      if (existing != null) await _push(context, PayrollRunPage(auth: widget.auth, run: existing));
+      if (existing != null) {
+        // The page behind did not know of it.
+        final changed = widget.onChanged;
+        await _push(context, PayrollRunPage(auth: widget.auth, run: existing));
+        changed();
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1020,7 +1053,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
 
   Future<void> _decide(PayrollRun r, String action) async {
     final words = await _sheet<String>(
-        context, action == 'reject' ? PayrollRejectSheet(auth: widget.auth, run: r) : PayrollCodeSheet(auth: widget.auth, run: r, action: action));
+        context, action == 'reject' ? PayrollRejectSheet(auth: widget.auth, run: r) : PayrollCodeSheet(auth: widget.auth, run: r, action: action, lines: _got?.lines ?? const []));
     if (words == null || !mounted) return;
     setState(() => _said = words);
     await _load();

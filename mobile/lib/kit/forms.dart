@@ -612,6 +612,7 @@ class TkSwitch extends StatelessWidget {
         label: label,
         enabled: onChanged != null,
         excludeSemantics: true,
+        onTap: onChanged == null ? null : () => onChanged!(!on),
         child: GestureDetector(
           onTap: onChanged == null ? null : () => onChanged!(!on),
           child: Opacity(

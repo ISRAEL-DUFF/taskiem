@@ -595,6 +595,20 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
   bool busy = false;
   String? error;
 
+  /// For a sheet that stays to show what was done: [f], still told to who
+  /// opened it (its error too) when it is put away, before or after it is done.
+  Future<R> keeping<R extends Object>(Future<R> f) async {
+    final away = context.getInheritedWidgetOfExactType<_AwayOf>()?.away;
+    final route = ModalRoute.of(context);
+    away?.going = f;
+    try {
+      return await f;
+    } on Object {
+      if (mounted && (route?.isActive ?? true)) away?.going = null;
+      rethrow;
+    }
+  }
+
   /// Does it and shuts the sheet with what [f] gave; what went wrong is said
   /// in the sheet, which stays.
   Future<void> sending(Future<Object?> Function() f) async {

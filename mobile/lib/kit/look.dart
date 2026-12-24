@@ -794,7 +794,7 @@ class TkCallout extends StatelessWidget {
                 words,
                 if (foot != null) Padding(padding: const EdgeInsets.only(left: 44), child: foot),
                 if (press != null && beneath)
-                  Padding(padding: const EdgeInsets.only(left: 44, top: 9), child: Align(alignment: Alignment.centerLeft, child: TkInWords(label: button!, semantics: semantics, size: 15, flush: true, onTap: onPressed)))
+                  Padding(padding: const EdgeInsets.only(left: 44), child: Align(alignment: Alignment.centerLeft, child: TkInWords(label: button!, semantics: semantics, size: 15, flush: true, room: const EdgeInsets.fromLTRB(0, 9, 14, 12), onTap: onPressed)))
                 else if (press != null && large) ...[const SizedBox(height: 8), press],
               ],
             )

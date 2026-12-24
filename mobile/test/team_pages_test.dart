@@ -13,6 +13,7 @@ import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/team_pages.dart';
+import 'package:taskiem/kit/open_pay.dart' show TkTimes, TkWeekRounds;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -93,6 +94,7 @@ final _figures = {
   'period': 'week',
   'minutes': 485,
   'shifts': 1,
+  'came_days': ['2026-11-10'],
   'late_days': ['2026-11-10'],
   'missed_days': [],
   'sales': {
@@ -291,6 +293,16 @@ void main() {
     expect(find.text('Not set'), findsOneWidget);
     await t.ensureVisible(find.bySemanticsLabel('Monday to'));
     await t.pumpAndSettle();
+    // A press a little over the time, and one on "to" beside it, choose the
+    // time: neither falls to the row, which would take Monday off.
+    final at = t.getRect(find.descendant(of: find.byType(TkTimes).first, matching: find.text('16:00')));
+    for (final p in [Offset(at.center.dx, at.top - 9), Offset(at.left - 14, at.center.dy)]) {
+      await t.tapAt(p);
+      await t.pumpAndSettle();
+      expect(find.text('OK'), findsOneWidget);
+      await t.tap(find.text('Cancel').last);
+      await t.pumpAndSettle();
+    }
     await t.tap(find.bySemanticsLabel('Monday to'));
     await t.pumpAndSettle();
     expect(find.text('OK'), findsOneWidget);
@@ -308,6 +320,28 @@ void main() {
       'PUT /v1/staff/U2/profile {"title":"Cashier","note":"","pay_kobo":8000000,"pay_per":"month","rota":[{"day":"mon","start":"08:00","end":"16:00"},{"day":"tue","start":"08:00","end":"16:00"}]}',
     );
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a person’s week: a day is green only where the server says they came', (t) async {
+    final f = Fixture('chats');
+    final auth = f.auth(
+      also: (req) async => switch (req.url.path) {
+        '/v1/staff/U2' => http.Response(jsonEncode({
+          ..._person,
+          'profile': {
+            ...(_person['profile']! as Map).cast<String, dynamic>(),
+            'rota': [for (final d in ['mon', 'tue', 'wed', 'thu', 'fri']) {'day': d, 'start': '14:00', 'end': '22:00'}],
+          },
+        }), 200, headers: {'content-type': 'application/json'}),
+        // Two clockings on Monday, today's shift not begun: shifts say 2.
+        '/v1/staff/U2/figures' => http.Response(jsonEncode({..._figures, 'shifts': 2, 'came_days': ['2026-11-09'], 'late_days': <String>[], 'missed_days': <String>[]}), 200, headers: {'content-type': 'application/json'}),
+        _ => null,
+      },
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: StaffPersonPage(auth: auth, user: 'U2', now: () => _now)));
+    await settle(t);
+    final days = t.widget<TkWeekRounds>(find.byType(TkWeekRounds)).days;
+    expect([for (final d in days) d.said], ['Monday in on time', '', '', '', '', '', '']);
   });
 
   /// A staff member's page at 360 wide, with [account] linked (or none)
@@ -520,7 +554,7 @@ void main() {
         'rota': [for (final d in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat']) {'day': d, 'start': '08:00', 'end': '16:00'}],
       },
     };
-    final figures = {..._figures, 'minutes': 1390, 'shifts': 3, 'late_days': ['2026-11-10'], 'missed_days': ['2026-11-11'], 'tasks': {'done': 3, 'done_late': 1, 'cant': 0, 'open': 1, 'late': 0}};
+    final figures = {..._figures, 'minutes': 1390, 'shifts': 3, 'came_days': ['2026-11-09', '2026-11-10', '2026-11-12'], 'late_days': ['2026-11-10'], 'missed_days': ['2026-11-11'], 'tasks': {'done': 3, 'done_late': 1, 'cant': 0, 'open': 1, 'late': 0}};
     Map<String, dynamic> task(String id, String what, {String? user, String? person, String? role, String? due, String state = 'open', bool late = false, bool photo = false, String? done, String? url, String? why}) => {
       'id': id, 'what': what, 'given_by': 'U1', 'giver': 'Ada', 'to_user': ?user, 'person': ?person, 'to_role': ?role, 'due_at': ?due, 'photo': photo, 'state': state, 'late': late, 'created_at': '2026-11-12T08:00:00Z', 'done_at': ?done, 'photo_url': ?url, 'cant_why': ?why,
     };

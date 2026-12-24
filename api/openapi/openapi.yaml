@@ -50162,7 +50162,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [period, from, to, minutes, shifts, late_days, missed_days, sales, handovers, orders, tasks]
+                required: [period, from, to, minutes, shifts, came_days, late_days, missed_days, sales, handovers, orders, tasks]
                 properties:
                   period:
                     type: string
@@ -50177,6 +50177,12 @@ paths:
                     type: integer
                   shifts:
                     type: integer
+                  came_days:
+                    type: array
+                    description: The days they clocked in, late or not.
+                    items:
+                      type: string
+                      format: date
                   late_days:
                     type: array
                     items:

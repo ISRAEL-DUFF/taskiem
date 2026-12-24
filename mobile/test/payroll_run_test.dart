@@ -19,6 +19,8 @@ import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/payroll_page.dart';
 import 'package:taskiem/chat/payroll_run.dart';
+import 'package:taskiem/chat/words.dart' show naira;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -363,6 +365,33 @@ void main() {
     expect(find.text('Pays on 28 Nov'), findsOneWidget);
     final keys = [for (final p in ['approve', 'lock']) ...api.sent('POST', '/v1/payroll/runs/$_run/$p').map((b) => b['key'])];
     expect(keys.toSet().length, keys.length, reason: 'each try at a code has its own key');
+  });
+
+  testWidgets('Recalculate says why when Payrolla could not work it out', (t) async {
+    phone(t, 1400);
+    final api = _Api();
+    final s = _State()
+      ..status = 'DRAFT'
+      ..draftPrepare = true;
+    _stand(api, s);
+    api.routes['POST /v1/payroll/runs/$_run/compute'] = (_) => {'run': _summary(s), 'compute_error': 'Zainab Bello has no tax state in Payrolla.'};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
+    await settle(t);
+    await t.tap(find.text('Recalculate').first);
+    await settle(t);
+    expect(find.text('Zainab Bello has no tax state in Payrolla.'), findsOneWidget);
+    expect(find.text('Worked out again'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('Pay the failed ones again: the code is asked for what they come to, not the whole payroll', (t) async {
+    phone(t);
+    final s = _State();
+    final lines = [for (final (i, l) in _lines(s).indexed) GetPayrollRunResponseLinesItem.fromJson({...l, 'state': i == 0 ? 'failed' : (i == 1 ? 'returned' : 'paid')})];
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: PayrollCodeSheet(auth: _Api().auth(), run: PayrollRun.fromJson(_summary(s)), action: 'retry_failed', lines: lines))));
+    await settle(t);
+    expect(find.text(naira(lines.first.netKobo)), findsOneWidget);
+    expect(find.textContaining('to 1 person, of '), findsOneWidget);
   });
 
   testWidgets('reject with a note; the preparer refused in words; the card in the chat', (t) async {

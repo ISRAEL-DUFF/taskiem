@@ -150,7 +150,9 @@ class TkTimes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    Widget one(String said, String time, VoidCallback onTap) => TapArea(
+    // As tall as a finger, "to" the second's: a press just beside a time is
+    // on it, not on the row (which turns the day off).
+    Widget one(String said, String time, VoidCallback onTap, {bool second = false}) => TapArea(
       child: Semantics(
         button: true,
         label: said,
@@ -160,10 +162,19 @@ class TkTimes extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.only(bottom: 2),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tkOpenEdge(context), width: 1.5))),
-            child: Text(time, maxLines: 1, softWrap: false, style: tkOpenAmount(color: t.text)),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(second ? 0 : 14, 12, 0, 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (second) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text('to', style: tkText(size: 14, lineHeight: 1.35, color: t.muted))),
+                Container(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tkOpenEdge(context), width: 1.5))),
+                  child: Text(time, maxLines: 1, softWrap: false, style: tkOpenAmount(color: t.text)),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -172,8 +183,7 @@ class TkTimes extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         one('$what from', from, onFrom),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: ExcludeSemantics(child: Text('to', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)))),
-        one('$what to', to, onTo),
+        one('$what to', to, onTo, second: true),
       ],
     );
   }

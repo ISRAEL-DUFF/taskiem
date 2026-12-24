@@ -500,6 +500,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
                     titleLines: 2,
                     sub: [_inviteWho(x), if (left.isNotEmpty) left].where((s) => s.isNotEmpty).join(' · '),
                     subLines: 4,
+                    merge: false,
                     onTap: _busy ? null : () => _invite(x, who),
                     semanticsLabel: '$who, waiting to join',
                     trailing: TkInWords(label: 'Send again', size: 15, semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
@@ -517,9 +518,11 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
 
   /// "5 days left", or that it was not sent.
   String _left(Map<String, dynamic> x) {
+    // Its days run even when the message never went.
+    if (_str(x['sent_at']).isEmpty) return 'not sent yet';
     final left = DateTime.tryParse(_str(x['expires_at']))?.difference(_now);
     if (left != null && !left.isNegative) return left.inDays == 0 ? 'its last day' : '${left.inDays == 1 ? '1 day' : '${left.inDays} days'} left';
-    return _str(x['sent_at']).isEmpty ? 'not sent yet' : '';
+    return '';
   }
 
   /// Whether a time falls on [day] (the clock's today), else today.
@@ -766,7 +769,8 @@ class _StaffPersonPageState extends State<_PersonOpen> {
     final saved = await showTkOpenSheet<bool>(context, (_) => _EditProfile(auth: widget.page.auth, path: _path, profile: pr, name: name));
     if (saved == true && mounted) {
       showTkToast(context, 'Saved');
-      await _load();
+      // Late and missed days are counted by the hours just changed.
+      await Future.wait([_load(), _loadFigures()]);
     }
   }
 
@@ -1051,7 +1055,7 @@ class _StaffPersonPageState extends State<_PersonOpen> {
       children: [
         if (f != null && _period == 'week') ...[
           const SizedBox(height: 16),
-          TkWeekRounds(_week(p, shifts, lateDays, missed)),
+          TkWeekRounds(_week(p, _strs(f['came_days']), lateDays, missed)),
           if (lateDays.isNotEmpty || missed.isNotEmpty)
             TkPineKey(top: 14, [
               if (lateDays.isNotEmpty) (color: TkPine.late, words: 'Late', n: null),
@@ -1063,36 +1067,25 @@ class _StaffPersonPageState extends State<_PersonOpen> {
     );
   }
 
-  /// This week's days, Monday first: late, missed, and those they came on in
-  /// time. The server says which were late and missed; a day before today
-  /// they were due and neither is one they came on, as far as their shifts
-  /// allow (someone who joined on Wednesday was not due on Monday).
-  List<({String letter, String date, String said, Color? fill, bool faint})> _week(Map<String, dynamic> p, int shifts, List<String> late, List<String> missed) {
+  /// This week's days, Monday first: late, missed, and those they came, as
+  /// the server says each (`came_days`): a day it does not name stays empty.
+  List<({String letter, String date, String said, Color? fill, bool faint})> _week(Map<String, dynamic> p, List<String> came, List<String> late, List<String> missed) {
     final now = _lagos((widget.page.now ?? DateTime.now)());
     final today = DateTime.utc(now.year, now.month, now.day);
     final monday = today.subtract(Duration(days: now.weekday - 1));
     String key(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     final due = {for (final r in _maps(_map(p['profile'])['rota'])) _str(r['day'])};
-    final started = _str(_map(p['profile'])['started_on']);
-    final days = [for (var i = 0; i < 7; i++) monday.add(Duration(days: i))];
-    final inTime = {
-      for (final (i, d) in days.indexed)
-        if (d.isBefore(today) && due.contains(weekdays[i].$1) && !late.contains(key(d)) && !missed.contains(key(d)) && key(d).compareTo(started) >= 0) key(d),
-    };
-    final known = inTime.length + late.length <= shifts;
-    // Today too, where a shift is left over that no earlier day had.
-    final t = key(today);
-    if (known && due.contains(weekdays[now.weekday - 1].$1) && !late.contains(t) && !missed.contains(t) && inTime.length + late.length < shifts) inTime.add(t);
     return [
-      for (final (i, d) in days.indexed)
+      for (var i = 0; i < 7; i++)
         () {
+          final d = monday.add(Duration(days: i));
           final k = key(d);
           final (word, fill) = missed.contains(k)
               ? ('missed', tkLookOpenPine.redInk)
               : late.contains(k)
               ? ('late', TkPine.late)
-              : known && inTime.contains(k)
-              ? ('in on time', tkLookOpenPine.limeInk)
+              : came.contains(k)
+              ? (due.contains(weekdays[i].$1) ? 'in on time' : 'in', tkLookOpenPine.limeInk)
               : ('', null);
           return (letter: _weekdaysShort[i], date: '${d.day}', said: word.isEmpty ? '' : '${weekdays[i].$2} $word', fill: fill, faint: d.isAfter(today));
         }(),
@@ -1237,7 +1230,8 @@ class _EditProfileState extends State<_EditProfile> with TkSending {
       onAction: busy ? null : _save,
       second: 'Cancel',
       secondUnder: true,
-      onSecond: () => Navigator.of(context).pop(false),
+      // Nothing given back: a save still going is then waited for.
+      onSecond: () => Navigator.of(context).pop(),
       children: [
         TkFormGroup(
           children: [
@@ -1370,13 +1364,13 @@ class _TasksPageState extends State<_TasksOpen> with Polling {
       if (mounted) setState(() => _error = errorWords(e));
       return;
     }
-    // How many are everyone's, for its tab, before it is opened.
-    if (all || _all != null || _mine?['give'] != true) return;
+    // The other tab's number: before it is opened, and after what is done here.
+    if (_mine?['give'] != true) return;
     try {
-      final r = await _read(all: true);
-      if (mounted) setState(() => _all = r);
+      final r = await _read(all: !all);
+      if (mounted) setState(() => all ? _mine = r : _all = r);
     } on Object {
-      // The tab says no number.
+      // The tab says the number it had, or none.
     }
   }
 
@@ -1550,6 +1544,8 @@ class _TasksPageState extends State<_TasksOpen> with Polling {
       sub: due.isEmpty || sub.isEmpty ? sub : '· $sub',
       subLines: 6,
       onTap: () => _more(task),
+      // Done, I'll do it and Remind are each pressed on their own.
+      merge: end == null || end is TkEndMark,
       trailing: end,
     );
   }

@@ -227,7 +227,7 @@ String payrollDateWords(DateTime d) {
   return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
-class _PayrollAddSheetState extends State<PayrollAddSheet> {
+class _PayrollAddSheetState extends State<PayrollAddSheet> with TkSending {
   final _first = TextEditingController();
   final _last = TextEditingController();
   final _phone = TextEditingController();
@@ -299,7 +299,8 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
     }
     setState(() => (_busy = true, _problem = null));
     try {
-      final r = await widget.auth.api.addPayrollEmployee(
+      // Put away while it goes, or once added: who opened it still hears.
+      final employee = await keeping(widget.auth.api.addPayrollEmployee(
         body: AddPayrollEmployeeRequest(
           key: _key,
           firstName: _first.text.trim(),
@@ -319,8 +320,8 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
           staffUser: widget.from?.userId,
           card: widget.card,
         ),
-      );
-      if (mounted) setState(() => _done = r.employee);
+      ).then((r) => r.employee));
+      if (mounted) setState(() => _done = employee);
     } on Object catch (e) {
       if (mounted) setState(() => _problem = errorWords(e));
     } finally {

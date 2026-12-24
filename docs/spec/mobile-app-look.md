@@ -2737,3 +2737,10 @@ as many lines as they need (Money's Recent, the Wallet, Transactions); the
 week's money card has one filled button, Get the statement in words; an
 order's page states in grey (red for what did not go ahead); a hidden
 contact on Left without ordering reads "•••1234".
+
+The review, 24 December 2026 (Payroll, Team, Tasks): a person's week is
+green only on days they clocked in, as the server names them; a warning
+with a button under its words keeps finger room round the button; a day's
+two times are each a finger high, "to" the second's; a payment sent again
+shows what the failed ones come to, "to N people"; a run that cannot be
+worked out says why on its page.

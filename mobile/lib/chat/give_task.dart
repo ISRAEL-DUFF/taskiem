@@ -15,6 +15,7 @@ import '../kit/kit.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkSending;
 import '../kit/open_pay.dart' show TkFaceUnder;
 import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/sheet.dart' show TkKitField, TkPickBox;
@@ -155,12 +156,10 @@ class GiveTask extends StatefulWidget {
   State<GiveTask> createState() => _GiveTaskState();
 }
 
-class _GiveTaskState extends State<GiveTask> {
+class _GiveTaskState extends State<GiveTask> with TkSending {
   late final TaskForm _f = TaskForm(dayKey((widget.now ?? DateTime.now)()))..what = widget.link == null ? '' : linkedWhat(widget.link!);
   late final _what = TextEditingController(text: _f.what);
   bool _tried = false;
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -177,20 +176,10 @@ class _GiveTaskState extends State<GiveTask> {
   Future<void> _give() async {
     setState(() => _tried = true);
     if (taskProblem(_f) != null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
+    await sending(() async {
       await widget.auth.api.giveStaffTask(body: taskRequest(_f, widget.link));
-      if (mounted) Navigator.of(context).pop(true);
-      return;
-    } on ApiError catch (e) {
-      _error = e.message;
-    } on Offline {
-      _error = 'You’re offline. Try again when you’re back online.';
-    }
-    if (mounted) setState(() => _busy = false);
+      return true;
+    });
   }
 
   Future<void> _pickDay() async {
@@ -226,19 +215,21 @@ class _GiveTaskState extends State<GiveTask> {
     return TkFormSheet(
       title: widget.title,
       fit: true,
-      wrong: _tried && problem != null ? problem : _error,
-      action: _busy ? 'Giving…' : 'Give the task',
-      actionIcon: _busy ? null : 'b-send',
-      onAction: _busy ? null : _give,
+      wrong: _tried && problem != null ? problem : error,
+      action: busy ? 'Giving…' : 'Give the task',
+      actionIcon: busy ? null : 'b-send',
+      onAction: busy ? null : _give,
       second: 'Cancel',
       secondUnder: true,
-      onSecond: () => Navigator.of(context).pop(false),
+      onSecond: () => Navigator.of(context).pop(),
       children: [
         // The task itself, large: what the sheet is about.
         tkOnLine(
-          Semantics(
-            label: 'What is to be done',
-            child: TkTextBox(controller: _what, max: 200, title: 23, hint: 'What is to be done'),
+          MergeSemantics(
+            child: Semantics(
+              label: 'What is to be done',
+              child: TkTextBox(controller: _what, max: 200, title: 23, hint: 'What is to be done'),
+            ),
           ),
         ),
         TkFormGroup(

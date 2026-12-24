@@ -135,6 +135,16 @@ void main() {
     addTearDown(t.view.reset);
   }
 
+  test('what is to pay: a due date in another year says its year, and comes after this year’s', () {
+    PayrollSchedule s(String id, String period, String when) => PayrollSchedule.fromJson({
+      'id': id, 'run_id': 'r', 'kind': 'paye', 'title': 'Tax (PAYE)', 'to': 'LIRS', 'period': period, 'period_words': period,
+      'state': 'to_pay', 'state_words': 'To pay', 'when': when, 'total_kobo': 100, 'people': 3,
+    });
+    expect(schedulesToPay([s('a', '2026-12', 'Due 10 Jan 2027')]).due, 'due 10 Jan 2027');
+    expect(schedulesToPay([s('a', '2026-12', 'Due 10 Jan 2027'), s('b', '2026-11', 'Due 10 Dec')]).due, 'first due 10 Dec');
+    expect(schedulesToPay([s('a', '2026-12', 'Due 10 Jan'), s('b', '2026-11', 'Due 10 Dec 2026')]).due, 'first due 10 Dec 2026');
+  });
+
   testWidgets('the setup, read-only, with Change in Payrolla', (t) async {
     phone(t, 1000);
     final api = _Api();

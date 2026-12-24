@@ -23,6 +23,7 @@ import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup;
 import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart' show TkInWords;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../kit/tap_area.dart';
@@ -583,15 +584,20 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
               },
             ),
           );
+    final at = widget.end;
+    final acts = at is TkInWords && at.onTap != null;
     final box = TapField(
       child: Semantics(
         // The box is one node: typing by voice is its action.
-        customSemanticsActions: v == null
+        // So is what its words at the end do (Check the account): the field
+        // is one node, and its own press is the field's.
+        customSemanticsActions: v == null && !(open && acts)
             ? null
             : {
-                if (mic) const CustomSemanticsAction(label: 'Type by voice'): () => unawaited(_speak()),
-                if (v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish()),
-                if (v.typed) const CustomSemanticsAction(label: 'Take out the words typed by voice'): v.takeOut,
+                if (open && acts) CustomSemanticsAction(label: at.semantics ?? at.label): at.onTap!,
+                if (v != null && mic) const CustomSemanticsAction(label: 'Type by voice'): () => unawaited(_speak()),
+                if (v != null && v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish()),
+                if (v != null && v.typed) const CustomSemanticsAction(label: 'Take out the words typed by voice'): v.takeOut,
               },
         child: Container(
           constraints: BoxConstraints(minHeight: open ? 48 : widget.height),

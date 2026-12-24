@@ -60,18 +60,21 @@ CardTone scheduleTone(PayrollSchedule s) => switch (s.state) { 'paid' => CardTon
     kinds.update(s.title, (n) => n + s.totalKobo, ifAbsent: () => s.totalKobo);
   }
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  // "Due 10 Dec" says no year: the first one after its payroll's month.
+  // "Due 10 Dec" says no year when it is this one: the first one after its
+  // payroll's month. "Due 10 Jan 2027" says its own.
   (int, String)? first;
   final days = <String>{};
   for (final s in open) {
-    final m = RegExp(r'^Due (\d+) ([A-Z][a-z]{2})$').firstMatch(s.when ?? '');
+    final m = RegExp(r'^Due (\d+) ([A-Z][a-z]{2})(?: (\d{4}))?$').firstMatch(s.when ?? '');
     final month = m == null ? -1 : months.indexOf(m.group(2)!);
     final p = s.period.split('-').map(int.tryParse).toList();
-    if (m == null || month < 0 || p.length < 2 || p[0] == null || p[1] == null) continue;
-    final from = p[0]! * 12 + p[1]! - 1;
+    if (m == null || month < 0) continue;
+    final year = int.tryParse(m.group(3) ?? '');
+    if (year == null && (p.length < 2 || p[0] == null || p[1] == null)) continue;
+    final from = year != null ? year * 12 + month : p[0]! * 12 + p[1]! - 1;
     final at = (from + (month - from) % 12) * 31 + int.parse(m.group(1)!);
     days.add('$at');
-    if (first == null || at < first.$1) first = (at, '${m.group(1)} ${m.group(2)}');
+    if (first == null || at < first.$1) first = (at, [m.group(1), m.group(2), ?m.group(3)].join(' '));
   }
   return (
     totalKobo: open.fold(0, (n, s) => n + s.totalKobo),

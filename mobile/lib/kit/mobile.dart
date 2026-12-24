@@ -762,6 +762,7 @@ class TkSection extends StatelessWidget {
         end != null &&
         MediaQuery.textScalerOf(context).scale(10) > 12 &&
         _endWide(context, end) + tkWordsWide(context, title!, tkOpenType(title!, size: 22), word: true) + (count == null && countWords == null ? 0 : tkWordsWide(context, ' ${countWords ?? count}', tkOpenType('$count', size: 22))) + 16 > MediaQuery.sizeOf(context).width - 44;
+    final room = EdgeInsets.only(top: open ? 18 : 14, bottom: 4);
     final rows = children.isEmpty && empty != null
         ? [
             Padding(
@@ -781,11 +782,11 @@ class TkSection extends StatelessWidget {
             Padding(
               // Premium (docs/spec/mobile-app-look.md, "Premium"): a heading
               // that reads as one, with room above it, so a page is blocks.
-              padding: EdgeInsets.only(left: 4, top: open ? 18 : 14, bottom: 4),
+              padding: const EdgeInsets.only(left: 4),
               child: Row(
                 children: [
                   Expanded(
-                    child: Row(
+                    child: Padding(padding: room, child: Row(
                       children: [
                         Flexible(
                           child: Semantics(
@@ -800,19 +801,17 @@ class TkSection extends StatelessWidget {
                           Text(countWords!, maxLines: 1, style: open ? tkOpenType(countWords!, size: 22, lineHeight: 1.25, color: t.muted) : tkText(size: 14, weight: 600, color: t.muted)),
                         ] else if (count != null && count! > 0) ...[
                           const SizedBox(width: 8),
-                          Semantics(
-                            label: '$count waiting',
-                            excludeSemantics: true,
-                            // A quiet count beside the heading, as drawn.
-                            child: Text('$count', style: open ? tkOpenType('$count', size: 22, lineHeight: 1.25, color: t.muted) : tkText(size: 14, weight: 600, color: t.muted)),
-                          ),
+                          // A quiet count beside the heading, as drawn; said as
+                          // the number it is (the heading says of what).
+                          Text('$count', style: open ? tkOpenType('$count', size: 22, lineHeight: 1.25, color: t.muted) : tkText(size: 14, weight: 600, color: t.muted)),
                         ],
                       ],
-                    ),
+                    )),
                   ),
-                  if (!under) ?trailing,
+                  // The room over and under the heading is a finger's too.
+                  if (!under && trailing != null) Padding(padding: room, child: trailing),
                   if (onSeeAll != null && trailing == null)
-                    TapArea(
+                    Padding(padding: room, child: TapArea(
                       child: Semantics(
                         button: true,
                         label: seeAllLabel ?? 'See all',
@@ -831,7 +830,7 @@ class TkSection extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ),
+                    )),
                 ],
               ),
             ),
@@ -1315,7 +1314,8 @@ class TkListRow extends StatelessWidget {
           said: onTap != null || alsoTaps == null,
           scale: 0.985,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(4, open ? 15 : 11, 4, foot == null ? (open ? 15 : 11) : 0),
+            // Times at its end are finger-high themselves: the room is theirs.
+            padding: trailing is TkTimes ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4) : EdgeInsets.fromLTRB(4, open ? 15 : 11, 4, foot == null ? (open ? 15 : 11) : 0),
             child: Row(
               crossAxisAlignment: under == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
               children: [

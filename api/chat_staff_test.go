@@ -156,6 +156,10 @@ func TestCashierShift(t *testing.T) {
 	if hs := f["handovers"].([]any); len(hs) != 1 || hs[0].(map[string]any)["diff_kobo"] != float64(-600000) || f["shifts"] != float64(1) {
 		t.Fatalf("the manager's figures: %v", f)
 	}
+	// The day they clocked in, by name: a clocking in a day, not a count.
+	if came := f["came_days"].([]any); len(came) != 1 || came[0] != f["to"] {
+		t.Fatalf("the days the manager came: %v", f)
+	}
 	manager.must(200, "GET", "/v1/staff/"+cashID+"/figures?period=month", nil)
 	if r := w.say(t, cashOn, "my week"); !strings.Contains(r, "Your week (from") || !strings.Contains(r, "Sales: ₦234,000 in 2 sales (cash ₦156,000, POS ₦78,000).") ||
 		!strings.Contains(r, "Orders worked: 1.") {

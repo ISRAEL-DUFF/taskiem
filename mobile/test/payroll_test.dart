@@ -243,6 +243,18 @@ void main() {
     expect(find.text('Show more'), findsNothing);
     await snap(t, 'payroll-1');
 
+    // A run far down opened: still there on the way back.
+    api.routes['GET /v1/payroll/runs/$_r4'] = (_) => http.Response(jsonEncode({'error': 'not now'}), 503, headers: _json);
+    await t.ensureVisible(find.text('1 – 15 August 2026'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('1 – 15 August 2026'));
+    await settle(t);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel(RegExp('^Back')).last);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(find.text('1 – 15 August 2026'), findsOneWidget);
+
     await t.scrollUntilVisible(find.text('Staff in Payrolla'), 200);
     await t.tap(find.text('Staff in Payrolla'));
     await settle(t);

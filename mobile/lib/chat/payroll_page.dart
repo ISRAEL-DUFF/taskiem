@@ -163,8 +163,20 @@ class _PayrollPageState extends State<_PayrollOpen> {
 
   Future<void> _load() async {
     try {
+      final had = _runs.length;
       final r = await _auth.api.getPayroll();
-      if (mounted) setState(() => (_got = r, _runs = r.runs, _next = r.nextCursor, _error = null));
+      // As many as Show more had brought: a run opened far down is still there
+      // on the way back.
+      final runs = [...r.runs];
+      var next = r.nextCursor;
+      while (next != null && runs.length < had) {
+        final more = await _auth.api.getPayroll(cursor: next);
+        final ids = {for (final x in runs) x.runId};
+        runs.addAll(more.runs.where((x) => !ids.contains(x.runId)));
+        if (more.nextCursor == next || more.runs.isEmpty) break;
+        next = more.nextCursor;
+      }
+      if (mounted) setState(() => (_got = r, _runs = runs, _next = next, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -485,6 +497,8 @@ class _PayrollStaffPageState extends State<_StaffOpen> {
         sub: [emp, if (by.isNotEmpty) 'linked by $by'].join(' · '),
         titleLines: 2,
         semanticsLabel: '${s.name}: $emp in Payrolla${owner ? '. Change' : ''}',
+        // Unlink is pressed on its own, beside choosing someone else.
+        merge: false,
         onTap: owner && !busy ? () => unawaited(_choose(s)) : null,
         trailing: owner ? TkInWords(label: 'Unlink', semantics: 'Unlink ${s.name} from Payrolla', size: 15, onTap: busy ? null : () => unawaited(_unlink(s, emp))) : null,
       );
@@ -499,6 +513,7 @@ class _PayrollStaffPageState extends State<_StaffOpen> {
         subLines: 3,
         titleLines: 2,
         semanticsLabel: '${s.name}: looks like $emp in Payrolla, $by${owner ? '. Choose someone else' : ''}',
+        merge: false,
         onTap: owner && !busy ? () => unawaited(_choose(s)) : null,
         trailing: owner
             ? TkSmallButton(
