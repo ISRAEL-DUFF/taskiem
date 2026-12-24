@@ -2803,3 +2803,38 @@ A guide only: the voices were made, and by ElevenLabs. Whisper's "don't" for the
 
 - "I spent 5,000 on fuel and I sold 1 bag of rice for 45,000" was recorded as one expense, on "fuel and I sold 1 bag of rice". It is now two records. The same for "…and Bisi paid me 1,000", typed or said.
 - "Invoice Bisi, 2 cakes at 5,000", with the pause a speech service writes as a comma, took the whole sentence for the name.
+
+## 50. Speed, and how it does in real use, as built (VT11)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **There are no real figures yet**: they start when this is in use. The rules are in `api/voice_measure.go`.
+
+**What is kept,** on each command's own row (`voice_commands`, migration 01780). Times and kinds only, never words:
+
+| | What |
+| --- | --- |
+| Came to | recorded; to check (made, waiting to be sent, paid or its photo taken); answered; a note; asked (part understood, the rest asked for); not read (heard, not understood); nothing heard. The first reading counts: answering or sorting it later does not change it. |
+| Undone, put right | undone by the person; or put right, by changing its words or saying "no, it was 3" |
+| Sending | from the end of speaking until Taskiem has the recording |
+| Waiting | until Taskiem starts on it |
+| Hearing | the speech service |
+| Reading | from words to what is recorded or asked |
+| Showing | until the line is on screen |
+
+- The phone and the web tell Taskiem when the line showed (`POST /v1/voice/commands/{id}/shown`), once for each recording, by the person who said it.
+- Only recordings sent at the first try, with the person still in the app, are timed to the screen. One that waited for a network, or was put away, says nothing about how fast Taskiem is.
+- In WhatsApp and Telegram the end of speaking and the screen are not known, so only waiting, hearing and reading are.
+
+**The page for the team** is **Voice** in the [operator console](../operator-console.md) (`GET /v1/ops/voice`), over 7, 30 or 90 days: the middle and the slowest in 20 of each part, by place; then what commands came to, by area and by language. No business or person is named. The slowest in 20 needs 20.
+
+**How to read it:**
+
+- The aim is 3 seconds for a short sentence (10 seconds of speech or less, in the apps). It is a proposal, to be set once there are real figures.
+- The parts' middles do not add up to the middle of the whole.
+- A record changed on another page, and a recording deleted since, are not counted. Real mistakes are therefore a little more than the page says.
+- The phone asks every 1.5 seconds whether a command is read, and the web every 2. That wait is part of Showing, and is likely the first thing to shorten.
+
+**Fixed on the way,** in a business that keeps no stock list:
+
+- "Sold 3 bags of rice" was recorded at once as a **₦3** sale: how many was taken for how much. It now asks "How much were the 3 bags of rice?". A figure is the price when it is said as money ("5k", "₦5,000", "5,000 naira"), after "for" or "at", or is ₦100 or more with nothing after it that it could be counting.
+- A sale recorded there could not be undone by voice. It can now, unless it was changed or matched to something since.
+- "Sold 1000 sachets of water" was read as ₦1,000 spent. A sale is never read as spending.

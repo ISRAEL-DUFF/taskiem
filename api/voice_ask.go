@@ -193,7 +193,7 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 			case f.Kind == "money":
 				q := voiceQuestion{ask: "amount", text: f.Ask}
 				if what := strings.TrimSpace(v["what"]); what != "" && rd.a.ID == "sales.sell" {
-					q.text = "How much " + voiceWasWere(what) + " " + voiceThe(what) + "?"
+					q.text = "How much " + voiceWasWere(what) + " " + voiceThe(voiceMany(what)) + "?"
 					q.choices = s.voiceUsualPrices(ctx, j.tenant, what)
 				}
 				return q
@@ -214,6 +214,9 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 	}
 	return voiceQuestion{ask: "words", text: voiceUnsure}
 }
+
+// voiceNotNow is what is asked when reading the words failed.
+const voiceNotNow = "I couldn't read this just now. Tell me again what you said?"
 
 // voiceUnsure is what is asked when nothing better is known to ask.
 const voiceUnsure = "I wasn't sure what to do with this. What did you mean?"

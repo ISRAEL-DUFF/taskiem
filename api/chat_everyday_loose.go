@@ -775,7 +775,7 @@ func evMoneyMoved(t string, parts []evPart, sums []evSum) (everydayRead, bool) {
 	if evPaidFirst.MatchString(t) || evState.MatchString(t) || evAskedTo.MatchString(t) || evTheyPaid.MatchString(t) && !evWePaid(t) || len(sums) != 1 || slices.ContainsFunc(parts, func(p evPart) bool { return p.qty > 0 }) {
 		return everydayRead{}, false
 	}
-	if evRx(`(?i)\b(?:i|we)\s+(?:don\s+|just\s+)?(?:sold|sell)\b`).MatchString(t) {
+	if evRx(`(?i)(?:^|\b(?:i|we)\s+(?:don\s+|just\s+)?)(?:sold|sell)\b`).MatchString(t) {
 		return everydayRead{}, false // sold is money in
 	}
 	money := evFigure(sums[0].kobo)

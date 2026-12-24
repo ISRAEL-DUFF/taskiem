@@ -45,6 +45,9 @@ class _Server {
   bool down = false;
   final sent = <String>[];
 
+  /// How long each took, as the app told it (VT11).
+  final shown = <({String id, int sent, int shown})>[];
+
   /// Answers for the next uploads, in turn: a status and its body.
   final refuse = <(int, Map<String, dynamic>)>[];
 
@@ -328,6 +331,11 @@ class _Server {
         'sent': ids.length,
       });
     }
+    if (req.method == 'POST' && u.path.endsWith('/shown')) {
+      final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+      shown.add((id: u.path.split('/')[4], sent: b['sent_ms'] as int, shown: b['shown_ms'] as int));
+      return http.Response('', 204);
+    }
     if (req.method == 'POST' && u.path.startsWith('/v1/voice/commands/')) {
       final parts = u.path.split('/');
       if (parts[5] == 'answer' && answerFails > 0) {
@@ -449,6 +457,44 @@ void main() {
     expect(told[1].text, 'A question about “sold 2 rice”');
     expect(q.toSort, 1);
     await t.runAsync(sub.cancel);
+    q.dispose();
+  });
+
+  testWidgets('how long it took is told once its line shows, only when it went at once and the person stayed (VT11)', (t) async {
+    final s = _Server();
+    final q = VoiceQueue(_auth(s));
+    q.news.stream.listen((_) {});
+    Future<void> read() => t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
+    // Stopped speaking 200 ms before the recording was ready.
+    await t.runAsync(() => q.add(_rec(1), where: 'today', seconds: 3, since: const Duration(milliseconds: 200)));
+    await read();
+    expect(s.shown, hasLength(1));
+    expect(s.shown.single.id, s.sent.single);
+    expect(s.shown.single.sent, inInclusiveRange(200, 1500));
+    expect(s.shown.single.shown, inInclusiveRange(s.shown.single.sent + 1400, 10000));
+    // No network at first: how long that took is not Taskiem's, nor for the
+    // one waiting behind it.
+    s.down = true;
+    await t.runAsync(() async {
+      await q.add(_rec(2), where: 'today', seconds: 3);
+      await q.add(_rec(3), where: 'today', seconds: 3);
+    });
+    s.down = false;
+    await t.runAsync(q.send);
+    await read();
+    expect(s.sent, hasLength(3));
+    expect(q.readingCount, 0);
+    expect(s.shown, hasLength(1));
+    // Put away while it was read.
+    await t.runAsync(() => q.add(_rec(4), where: 'today', seconds: 3));
+    await t.runAsync(() async {
+      q.foreground(false);
+      q.foreground(true);
+    });
+    await read();
+    expect(q.readingCount, 0);
+    expect(s.sent, hasLength(4));
+    expect(s.shown, hasLength(1));
     q.dispose();
   });
 

@@ -347,6 +347,7 @@ func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands/{id}/send", s.voiceSend)
 	r.Post("/voice/commands/{id}/dont-send", s.voiceDontSend)
 	r.Post("/voice/commands/{id}/seen", s.voiceSeen)
+	r.Post("/voice/commands/{id}/shown", s.voiceShown) // how long it took (voice_measure.go)
 	r.Post("/voice/commands/{id}/undo", s.voiceUndo)
 	r.Post("/voice/commands/{id}/wrong", s.voiceWrong) // a rider's step (voice_riders.go)
 	r.Post("/voice/commands/{id}/filled", s.voiceFilled)
@@ -1589,6 +1590,11 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 		if err := s.voiceUnmakeTx(r, tx, &j, true); err != nil {
 			return err
 		}
+		if words != "" && !answered && words != j.words {
+			if err := voicePutRightTx(r.Context(), tx, j.tenant, id); err != nil {
+				return err
+			}
+		}
 		return voiceClaimTx(r.Context(), tx, &j)
 	})
 	if err != nil {
@@ -1976,6 +1982,10 @@ type voiceJob struct {
 	ai      string
 	picked  bool
 	aiTried bool
+	// heardMs is how long the speech service took; readFrom, when reading
+	// the words started. Only of a command read as sent (voice_measure.go).
+	heardMs  *int
+	readFrom time.Time
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -2015,7 +2025,7 @@ func (s *Server) voiceClaim(ctx context.Context, tenant, user uuid.UUID) (voiceJ
 			return err
 		}
 		// Taken and never finished: kept to sort, said why.
-		rows, err := tx.Query(ctx, `UPDATE voice_commands SET state = 'unsorted', claim = NULL, updated_at = now()
+		rows, err := tx.Query(ctx, `UPDATE voice_commands SET state = 'unsorted', claim = NULL, came_to = coalesce(came_to, 'not_read'), updated_at = now()
 			WHERE tenant_id = $1 AND user_id = $2 AND state = 'heard' AND claimed_at <= now() - interval '3 minutes' RETURNING id`, tenant, user)
 		if err != nil {
 			return err
@@ -2046,7 +2056,8 @@ func (s *Server) voiceClaim(ctx context.Context, tenant, user uuid.UUID) (voiceJ
 		var typ *string
 		var words map[string]any
 		j.claim = uuid.New()
-		err = tx.QueryRow(ctx, `UPDATE voice_commands SET state = 'heard', claim = $3, claimed_at = now(), updated_at = now()
+		err = tx.QueryRow(ctx, `UPDATE voice_commands SET state = 'heard', claim = $3, claimed_at = now(), updated_at = now(),
+				wait_ms = least(greatest(extract(epoch FROM now() - received_at) * 1000, 0), 600000)::int
 			WHERE id = (SELECT id FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND state = 'received' ORDER BY said_at, id LIMIT 1)
 			RETURNING id, said_at, audio_path, audio_type, words, own_app, forwarded`, tenant, user, j.claim).Scan(&j.id, &j.saidAt, &j.audioPath, &typ, &words, &j.ownApp, &j.forwarded)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -2180,6 +2191,9 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
+		if err := voiceMeasureTx(ctx, tx, j, e); err != nil {
+			return err
+		}
 		if e.state == "ready_to_pay" && e.madeKind == "payment" && e.madeID != nil {
 			if err := voicePaymentWaitsTx(ctx, tx, *e.madeID); err != nil {
 				return err
@@ -2224,13 +2238,16 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 // voiceRead puts a command in words and reads it.
 func (s *Server) voiceRead(ctx context.Context, j voiceJob) {
 	if j.words == "" {
+		from := time.Now()
 		words, unsure, reason := s.voiceHear(ctx, j)
+		j.heardMs = voiceMs(time.Since(from))
 		if words == "" {
 			s.voiceFinish(ctx, j, voiceEnd{state: "unsorted", reason: reason, q: voiceAgain(reason)})
 			return
 		}
 		j.words, j.unsure = words, unsure
 	}
+	j.readFrom = time.Now()
 	s.voiceReadWords(ctx, j)
 }
 
@@ -2620,7 +2637,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			// be undone and is never made again.
 			end.madeKind, end.madeID = madeKind, madeID
 		}
-		end.q = voiceQuestion{ask: "words", text: "I couldn't read this just now. Tell me again what you said?"}
+		end.q = voiceQuestion{ask: "words", text: voiceNotNow}
 		s.voiceFinish(ctx, j, end)
 		return
 	}

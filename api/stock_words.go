@@ -231,11 +231,12 @@ func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool,
 	if _, err := s.stockShopOf(ctx, c.tenant.ID); !errors.Is(err, errStockOff) {
 		return false, err
 	}
-	// The amount: the last figure said ("for 90,000", "90k cash").
+	// The amount: the last figure said as money ("for 90,000", "90k
+	// cash"), never how many ("sold 3 bags of rice" is asked how much).
 	var kobo int64
 	cut := -1
 	for i := len(f) - 1; i > 0; i-- {
-		if k, ok := parseKobo(strings.Trim(f[i], ".,;:")); ok && k > 0 {
+		if k, ok := parseKobo(strings.Trim(f[i], ".,;:")); ok && k > 0 && soldForFigure(f, i, k) {
 			kobo, cut = k, i
 			break
 		}
@@ -265,6 +266,28 @@ func (s *Server) waSaleNoStock(ctx context.Context, c *chat, text string) (bool,
 	}
 	_, err = s.waMoneyCommand(ctx, c, "cash in "+strconv.FormatInt(kobo/100, 10)+" for sale: "+what)
 	return true, err
+}
+
+// soldForAfter are the words that may follow what something was sold for,
+// besides voiceBareAfter's.
+var soldForAfter = map[string]bool{"each": true, "apiece": true, "a": true, "per": true, "worth": true, "of": true, "this": true}
+
+// soldForFigure reports whether the figure at i of a sale's words is what
+// it was sold for: said as money (₦, "k", "naira"), after "for" or "at",
+// or ₦100 or more with nothing after it that it could be counting. "3" of
+// "sold 3 bags of rice" and "13" of "sold iphone 13" are not.
+func soldForFigure(f []string, i int, kobo int64) bool {
+	word := func(k int) string {
+		if k < 0 || k >= len(f) {
+			return ""
+		}
+		return strings.ToLower(strings.Trim(f[k], ".,;:!?"))
+	}
+	if strings.Trim(word(i), "0123456789.,") != "" || word(i+1) == "naira" || word(i-1) == "for" || word(i-1) == "at" {
+		return true
+	}
+	next := word(i + 1)
+	return kobo >= 10_000 && (next == "" || voiceBareAfter[next] || soldForAfter[next])
 }
 
 // saidOnce reports whether what is said now for the first time to the

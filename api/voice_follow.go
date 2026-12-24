@@ -355,6 +355,11 @@ func (s *Server) voiceLetGoTx(ctx context.Context, tx pgx.Tx, j voiceJob, id uui
 		j.tenant, l.id, to, by.UserID); err != nil {
 		return "", err
 	}
+	if j.follow != nil && j.follow.Op == followCorrect {
+		if err := voicePutRightTx(ctx, tx, j.tenant, l.id); err != nil {
+			return "", err
+		}
+	}
 	if l.made == nil {
 		return "", nil
 	}

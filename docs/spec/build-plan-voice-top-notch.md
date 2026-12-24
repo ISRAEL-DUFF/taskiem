@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT10 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§49](voice.md#49-hearing-as-built-vt10)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 and VT12 are planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT11 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§50](voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 has no real figures until it is in use; VT12 is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -221,7 +221,9 @@ As built: [voice.md §49](voice.md). **The names and the unsure words are done; 
 
 It is a guide, not a choice: the voices were made by ElevenLabs, so Scribe was hearing its own, and the open Whisper stands in for the service. Real recordings decide.
 
-### VT11: speed, and how it does in real use
+### VT11: speed, and how it does in real use: built, no real figures yet
+
+As built: [voice.md §50](voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11). The page is **Voice** in the operator console.
 
 Time from the end of speaking to the line on screen, in parts (upload, hearing, reading), as a middle and a slowest-in-20 figure. Counts, never words: undone, corrected, asked, not read, by area and language. A page for the team. It can start any time.
 
@@ -263,7 +265,7 @@ VT1 to VT8's words in Yoruba, Hausa and Igbo, checked by native speakers, then c
 | Useful, sentences never seen while building | not measured | within 10 points of the above |
 | Asked for something and lost in silence | many | 0 |
 | Amounts heard right | not measured | set after VT10's comparison; the bar is voice §21's |
-| End of speaking to the line on screen | not measured | proposed 3 s for a short sentence on good network; set after VT11 |
+| End of speaking to the line on screen | measured from VT11 on; no real figures yet | proposed 3 s for a short sentence on good network; set on the first month of real figures |
 
 ## 8. Decisions for the founder
 

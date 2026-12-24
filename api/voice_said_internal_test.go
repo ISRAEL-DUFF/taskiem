@@ -16,11 +16,11 @@ import (
 // naira.
 func TestVoiceToRead(t *testing.T) {
 	for in, want := range map[string]string{
-		"Cash in 50k.":          "Cash in 50k",
-		"Pay Tunde 13,000.":     "Pay Tunde 13,000",
-		"Spent 5,000 on fuel..": "Spent 5,000 on fuel",
-		"Who owes me?":          "Who owes me?",
-		"Remind me at 8 a.m.":   "Remind me at 8 a.m.",
+		"Cash in 50k.":                                        "Cash in 50k",
+		"Pay Tunde 13,000.":                                   "Pay Tunde 13,000",
+		"Spent 5,000 on fuel..":                               "Spent 5,000 on fuel",
+		"Who owes me?":                                        "Who owes me?",
+		"Remind me at 8 a.m.":                                 "Remind me at 8 a.m.",
 		"Sold 2 bags of rice at 45k each. Transfer.":          "Sold 2 bags of rice at 45k each, Transfer",
 		"Sold four mudu of garri for 3,200 cash.":             "Sold 4 mudu of garri for 3,200 cash",
 		"Two bags of rice spoilt":                             "2 bags of rice spoilt",

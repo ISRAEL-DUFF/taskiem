@@ -17841,6 +17841,50 @@ paths:
                 $ref: '#/components/schemas/VoiceCommand'
         default:
           $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/shown:
+    post:
+      operationId: shownVoiceCommand
+      tags:
+      - Voice
+      summary: How long it took
+      description: 'How long after the person stopped speaking Taskiem had the recording, and what it came to was on their screen, by the app''s own clock (docs/spec/voice.md §50). For Taskiem''s own measure of its speed: numbers only. Sent once, by who said it, for a recording that went at the first try while they were still there; anything else changes nothing and is answered the same.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - sent_ms
+              - shown_ms
+              properties:
+                sent_ms:
+                  type: integer
+                  minimum: 0
+                  maximum: 600000
+                  description: From the end of speaking until Taskiem had the recording, in milliseconds
+                shown_ms:
+                  type: integer
+                  minimum: 0
+                  maximum: 600000
+                  description: From the end of speaking until its line was on the screen; not less than sent_ms
+      responses:
+        '204':
+          description: Noted
+        default:
+          $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}/keep:
     post:
       operationId: keepVoiceCommand

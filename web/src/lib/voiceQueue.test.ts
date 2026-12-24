@@ -437,3 +437,68 @@ describe("VF4: the web's queue says why, counts its own, wakes with the network"
     q.stop?.();
   });
 });
+
+describe("how long it took (VT11)", () => {
+  /** A queue on a clock of its own: sending takes 400 ms, each asking after 2 s. */
+  function timedQueue() {
+    const told: [string, number, number][] = [];
+    const fails: Error[] = [];
+    let ms = 1_000;
+    let n = 0;
+    const d = {
+      told,
+      fails,
+      q: null as unknown as VoiceQueue,
+    };
+    d.q = new VoiceQueue({
+      send: async () => {
+        ms += 400;
+        const f = fails.shift();
+        if (f) throw f;
+      },
+      read: async (ids) => ids.map((id) => cmd({ id, state: "recorded" })),
+      onRead: () => undefined,
+      onRefused: () => undefined,
+      onShown: (id, sent, shown) => told.push([id, sent, shown]),
+      here: () => ({ tenant_id: "t1", user_id: "u1" }),
+      newId: () => `v${++n}`,
+      clock: () => ms,
+      wait: async (by) => {
+        ms += by;
+      },
+    });
+    return d;
+  }
+
+  it("tells from the end of speaking to sent and to its line, once", async () => {
+    const d = timedQueue();
+    d.q.add(new Blob(["a"]), "web /home", 3);
+    await d.q.pump();
+    await d.q.follow();
+    await d.q.follow();
+    expect(d.told).toEqual([["v1", 400, 2_400]]);
+  });
+
+  it("does not time one that did not go at the first try, nor those behind it", async () => {
+    const d = timedQueue();
+    d.fails.push(fail(503));
+    d.q.add(new Blob(["a"]), "web /home", 3);
+    d.q.add(new Blob(["b"]), "web /home", 3);
+    await d.q.pump();
+    await d.q.follow();
+    expect(d.told).toEqual([]);
+    d.q.add(new Blob(["c"]), "web /home", 3);
+    await d.q.pump();
+    await d.q.follow();
+    expect(d.told.map((t) => t[0])).toEqual(["v3"]);
+  });
+
+  it("does not time one the person walked away from", async () => {
+    const d = timedQueue();
+    d.q.add(new Blob(["a"]), "web /home", 3);
+    d.q.untime();
+    await d.q.pump();
+    await d.q.follow();
+    expect(d.told).toEqual([]);
+  });
+});

@@ -16,12 +16,14 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
@@ -85,7 +87,7 @@ func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		}
 		return s.voiceDebtUndoable(ctx, tx, tenant, *invoice)
 	case "money":
-		return voiceEntryUndoable(ctx, tx, tenant, id, false)
+		return voiceMoneyUndoable(ctx, tx, tenant, id)
 	case "debt_payment":
 		return voiceEntryUndoable(ctx, tx, tenant, id, true)
 	case "debt":
@@ -148,6 +150,29 @@ func (s *Server) voiceDebtUndoable(ctx context.Context, tx pgx.Tx, tenant, id uu
 	return x.Status != "void" && x.Status != "paid" && x.PaidKobo == 0, nil
 }
 
+// voiceSaidAs is SQL for the reason money e was given as it was recorded
+// (r): "sold 3 bags of rice for 90,000" where no stock is kept is money in
+// for a sale. One given later, made a sale of stock, or sent back since, is
+// not.
+const voiceSaidAs = `r.tenant_id = e.tenant_id AND r.entry_id = e.id AND r.undoes IS NULL
+	AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = r.id)
+	AND r.sent_back_at IS NULL AND r.created_at < e.recorded_at + interval '1 minute'
+	AND NOT EXISTS (SELECT 1 FROM stock_sales x WHERE x.tenant_id = e.tenant_id AND x.entry_id = e.id)`
+
+// voiceMoneyUndoable: money entered and not changed since, that counts for
+// nothing but what it was said to be as it was recorded.
+func voiceMoneyUndoable(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (bool, error) {
+	if ok, err := voiceEntryUndoable(ctx, tx, tenant, id, false); err != nil || ok {
+		return ok, err
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2 AND e.source = 'entered' AND e.corrects IS NULL
+		AND NOT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = e.id)
+		AND NOT EXISTS (SELECT 1 FROM money_entry_customers m WHERE m.entry_id = e.id)
+		AND taskiem_money_entry_counted(e.id) = (SELECT coalesce(sum(r.amount_kobo), 0) FROM money_entry_reasons r WHERE `+voiceSaidAs+`))`, tenant, id).Scan(&ok)
+	return ok, err
+}
+
 // voiceEntryUndoable: money entered and not changed since; unless counted
 // (a payment of debts, which Undo takes off them), counting for nothing.
 func voiceEntryUndoable(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counted bool) (bool, error) {
@@ -204,7 +229,20 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 		}
 		return err
 	case "money":
-		_, err := s.moneyLog().UndoEnteredTx(ctx, tx, tenant, id, by, false)
+		rows, err := tx.Query(ctx, `SELECT r.id FROM money_entries e JOIN money_entry_reasons r ON `+voiceSaidAs+` WHERE e.tenant_id = $1 AND e.id = $2`, tenant, id)
+		if err != nil {
+			return err
+		}
+		as, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		for _, r := range as {
+			if _, err := matching.UndoExplanationTx(ctx, tx, tenant, r, by, time.Now()); err != nil {
+				return err
+			}
+		}
+		_, err = s.moneyLog().UndoEnteredTx(ctx, tx, tenant, id, by, false)
 		return err
 	case "debt", "invoice":
 		_, err := s.Invoices.Void(ctx, tx, tenant, id.String(), why, by)
