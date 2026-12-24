@@ -4,6 +4,8 @@ the ad's 3D phone: 1170 x 2532 JPEGs, no phone body and no tap rings (the ad
 draws both).
 
     python3 video/ads/smarto/screens.py <films folder> <out folder> [name prefix, films…]
+
+A film may name its clock: "money@13:40" (12:50 when it does not).
 """
 import json
 import multiprocessing as mp
@@ -47,10 +49,11 @@ def one(i):
 
 
 if __name__ == "__main__":
-    ph = C.Phone((C.BODY_W * S, C.BODY_H * S), C.BODY_H * S, 0, (0, 0, 0), "light", "12:50")
-    box = (ph.sx, ph.sy, ph.sx + ph.sw, ph.sy + ph.sh)
-    G.update(ph=ph, layers={k: v.crop(box) for k, v in ph.layers.items()})
     for film in sys.argv[4:] or ("save", "pay", "one"):
+        film, _, clock = film.partition("@")
+        ph = C.Phone((C.BODY_W * S, C.BODY_H * S), C.BODY_H * S, 0, (0, 0, 0), "light", clock or "12:50")
+        box = (ph.sx, ph.sy, ph.sx + ph.sw, ph.sy + ph.sh)
+        G.update(ph=ph, layers={k: v.crop(box) for k, v in ph.layers.items()})
         src = SRC / f"{sys.argv[3] if len(sys.argv) > 3 else "ad-smarto-"}{film}"
         meta = json.loads((src / "cues.json").read_text())
         out = OUT / film

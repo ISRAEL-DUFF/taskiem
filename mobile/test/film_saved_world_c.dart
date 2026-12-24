@@ -31,8 +31,11 @@ import 'film_saved_world.dart';
 import 'saved_stub.dart' show savedThing;
 import 'support.dart';
 
+/// What the business sells, as the `@` picker lists it: name, unit, kobo.
+List<(String, String, int)> chatProducts = [('Chocolate cake', 'cake', 2500000), ('Meat pie', 'pie', 80000), ('Sliced bread', 'loaf', 150000), ('Puff-puff (6 pieces)', 'pack', 100000)];
+
 /// The clock of the chat: 12:50 in Lagos (the phone's own clock reads 13:00).
-final chatNow = DateTime.utc(2026, 11, 24, 11, 50);
+DateTime chatNow = DateTime.utc(2026, 11, 24, 11, 50);
 
 String _at(int seconds) => chatNow.add(Duration(seconds: seconds)).toIso8601String().replaceFirst(RegExp(r'\.\d+'), '') + (chatNow.isUtc ? '' : 'Z');
 
@@ -180,7 +183,7 @@ class BisiChat extends MoneyB1World {
 }
 
 /// Bisi's phone in Bisi's Bakes: Chats, with Taskiem's own row (it opens her chat).
-Future<BisiChat> openBisiChat(WidgetTester t, {SavedWorld? world, TkMode mode = TkMode.light}) async {
+Future<BisiChat> openBisiChat(WidgetTester t, {SavedWorld? world, TkMode mode = TkMode.light, String business = 'Bisi’s Bakes'}) async {
   await t.pumpWidget(const SizedBox());
   t.view.physicalSize = const Size(390, 844);
   t.view.devicePixelRatio = 1;
@@ -195,13 +198,13 @@ Future<BisiChat> openBisiChat(WidgetTester t, {SavedWorld? world, TkMode mode = 
   w.stock = {
     ...base,
     'items': [
-      for (final (i, n) in [('Chocolate cake', 'cake', 2500000), ('Meat pie', 'pie', 80000), ('Sliced bread', 'loaf', 150000), ('Puff-puff (6 pieces)', 'pack', 100000)].indexed)
+      for (final (i, n) in chatProducts.indexed)
         {'id': '${i + 1}', 'name': n.$1, 'available': true, 'stock': 12, 'unit': n.$2, 'price_kobo': n.$3, 'cost_kobo': n.$3 ~/ 2, 'reorder_level': 4, 'target_level': 16, 'low': false},
     ],
     'low': 0,
   };
   final me = f.json('/v1/me');
-  me['tenant_name'] = 'Bisi’s Bakes';
+  me['tenant_name'] = business;
   me['user'] = {'id': 'u1', 'name': 'Bisi Oladipo', 'email': 'bisi@bisisbakes.example'};
   me['roles'] = ['owner'];
   me['permissions'] = [...((me['permissions'] as List?) ?? const []).cast<String>(), 'saved.manage', 'money.pay'];

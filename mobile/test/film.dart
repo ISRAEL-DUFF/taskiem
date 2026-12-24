@@ -19,7 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/rendering.dart' show OffsetLayer, RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -230,6 +230,28 @@ class Film {
   /// A caption from now until the next one (or the end), with [who] over it.
   void say(String text, {String? who}) {
     _cues.add({'kind': 'say', 't': now, 'text': text, 'who': ?who});
+  }
+
+  /// Where the words [text] last stand on the screen now, kept in the
+  /// cues as [name], one for each line they are on (for a film that points
+  /// at them: a highlight, a camera).
+  void words(String name, String text) {
+    var at = const <Rect>[];
+    for (final e in find.byType(RichText).evaluate()) {
+      final p = e.renderObject! as RenderParagraph;
+      final i = p.text.toPlainText().lastIndexOf(text);
+      if (i < 0) continue;
+      final boxes = p.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + text.length));
+      if (boxes.isEmpty) continue;
+      at = [];
+      for (final r in boxes.map((b) => p.localToGlobal(b.toRect().topLeft) & b.toRect().size)) {
+        at.isNotEmpty && (at.last.top - r.top).abs() < 4 ? at.last = at.last.expandToInclude(r) : at.add(r);
+      }
+    }
+    if (at.isEmpty) throw StateError('"$text" is not on the screen');
+    for (final r in at) {
+      _cues.add({'kind': 'spot', 't': now, 'name': name, 'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height});
+    }
   }
 
   /// Ends the film: the screen put back, `cues.json` written.
