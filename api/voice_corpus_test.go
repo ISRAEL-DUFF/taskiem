@@ -151,7 +151,7 @@ func TestVoiceSaidGate(t *testing.T) {
 // rise, never fall. They were written by another reader, not from the
 // rules, and what they say is never printed: only how many are right, and
 // the id of one that puts in the books what it should not.
-const voiceUnseenFloor = 10
+const voiceUnseenFloor = 27
 
 func TestVoiceSaidUnseen(t *testing.T) {
 	cases := loadSaid(t, "../evals/voice/holdout.jsonl")
@@ -255,8 +255,15 @@ func saidScore(t *testing.T, cases []saidCase, each func(t *testing.T, c saidCas
 	})
 }
 
-func TestVoiceSaidCorpus(t *testing.T) {
-	cases := loadSaid(t, "../evals/voice/said.jsonl")
+func TestVoiceSaidCorpus(t *testing.T) { saidCorpus(t, "../evals/voice/said.jsonl") }
+
+// What owners say in their own way (evals/voice/everyday.jsonl, VT3): no
+// two said alike, a third of them in Pidgin.
+func TestVoiceSaidEveryday(t *testing.T) { saidCorpus(t, "../evals/voice/everyday.jsonl") }
+
+func saidCorpus(t *testing.T, path string) {
+	t.Helper()
+	cases := loadSaid(t, path)
 	var mu sync.Mutex
 	good, of := map[string]int{}, map[string]int{}
 	saidScore(t, cases, func(t *testing.T, c saidCase, v map[string]any) {

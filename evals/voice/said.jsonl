@@ -2,29 +2,29 @@
 {"id": "sales-2", "area": "sales", "world": "shop", "say": "I sold two bags of rice ninety thousand naira cash", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["2 bags", "₦90,000", "cash"]}}
 {"id": "sales-3", "area": "sales", "world": "shop", "say": "I just sold 3 cartons of indomie to Mama Tunde", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["3 cartons"]}}
 {"id": "sales-4", "area": "sales", "world": "shop", "say": "sold rice 2 bags and indomie 1 carton", "want": {"state": ["recorded", "unsorted"], "action": ["sales.sell"], "has": ["2 bag", "1 carton"]}}
-{"id": "sales-5", "area": "sales", "world": "shop", "say": "Mama Tunde bought 2 bags of rice, she paid 50k and will pay the balance on Friday", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["50,000", "40,000"]}, "open": "VT3"}
+{"id": "sales-5", "area": "sales", "world": "shop", "say": "Mama Tunde bought 2 bags of rice, she paid 50k and will pay the balance on Friday", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["50,000", "40,000"]}}
 {"id": "sales-6", "area": "sales", "world": "shop", "say": "I don sell two bag of rice for 90k", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["2 bags", "₦90,000"]}}
-{"id": "sales-7", "area": "sales", "world": "shop", "say": "customer bought one bag rice transfer", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["1 bag", "transfer"]}, "open": "VT3"}
+{"id": "sales-7", "area": "sales", "world": "shop", "say": "customer bought one bag rice transfer", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["1 bag", "transfer"]}}
 {"id": "sales-8", "area": "sales", "world": "shop", "say": "please record that I sold five cartons of Indomie today", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["5 cartons"]}}
 {"id": "sales-9", "area": "sales", "world": "shop", "say": "um so I sold like 2 bags of rice this morning for 90 thousand", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["2 bags", "₦90,000"], "lacks": [" um"]}}
 {"id": "sales-10", "area": "sales", "world": "shop", "say": "sold 2 bags of rice at 45k each", "want": {"state": ["recorded", "unsorted"], "action": ["sales.sell"], "has": ["₦90,000"]}}
-{"id": "sales-11", "area": "sales", "world": "shop", "say": "sold half bag of rice 23,000", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["₦23,000"]}, "open": "VT3"}
+{"id": "sales-11", "area": "sales", "world": "shop", "say": "sold half bag of rice 23,000", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["₦23,000"]}}
 {"id": "sales-12", "area": "sales", "world": "shop", "say": "sold 1 bag of rice on credit to Bisi", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦45,000 on credit", "Bisi owes"]}}
-{"id": "sales-13", "area": "sales", "world": "shop", "say": "Sold two bags of rice to Bisi for ninety thousand naira. She paid by transfer.", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000", "transfer"]}, "open": "VT3"}
+{"id": "sales-13", "area": "sales", "world": "shop", "say": "Sold two bags of rice to Bisi for ninety thousand naira. She paid by transfer.", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000", "transfer"]}}
 {"id": "stock-1", "area": "stock", "world": "shop", "say": "we counted 18 bags of rice", "want": {"state": ["recorded"], "action": ["stock.count"], "has": ["Counted"]}}
 {"id": "stock-2", "area": "stock", "world": "shop", "say": "rice remain 18 bags", "want": {"state": ["answered", "recorded"], "action": ["stock.one", "stock.count"], "has": ["18 bags"]}}
 {"id": "stock-3", "area": "stock", "world": "shop", "say": "I have 12 bags of rice left", "want": {"state": ["recorded"], "action": ["stock.count"], "has": ["Counted"]}}
 {"id": "stock-4", "area": "stock", "world": "shop", "say": "how many bags of rice do I have", "want": {"state": ["answered"], "action": ["stock.one"], "has": ["Rice: 12 bags"]}}
-{"id": "stock-5", "area": "stock", "world": "shop", "say": "how much is a bag of rice", "want": {"state": ["answered"], "has": ["₦45,000"]}, "open": "VT3"}
+{"id": "stock-5", "area": "stock", "world": "shop", "say": "how much is a bag of rice", "want": {"state": ["answered"], "has": ["₦45,000"]}}
 {"id": "stock-6", "area": "stock", "world": "shop", "say": "add 10 bags of rice", "want": {"state": ["waiting"], "has": ["10 bags to Rice"]}}
 {"id": "stock-7", "area": "stock", "world": "shop", "say": "I bought 10 bags of rice at 40,000 each", "want": {"state": ["waiting"], "has": ["10 bags to Rice", "₦40,000"]}}
-{"id": "stock-8", "area": "stock", "world": "shop", "say": "we received 20 cartons of indomie from the supplier", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["stock.add", "buying.got"], "has": ["Indomie", "20 cartons"], "lacks": ["indomie from"]}, "open": "VT3"}
+{"id": "stock-8", "area": "stock", "world": "shop", "say": "we received 20 cartons of indomie from the supplier", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["stock.add", "buying.got"], "has": ["Indomie", "20 cartons"], "lacks": ["indomie from"]}}
 {"id": "stock-9", "area": "stock", "world": "shop", "say": "change the price of rice to 48,000", "want": {"state": ["waiting"], "action": ["products.price"], "has": ["₦48,000"]}}
 {"id": "stock-10", "area": "stock", "world": "shop", "say": "rice is now 48,000 naira", "want": {"state": ["waiting"], "action": ["products.price"], "has": ["₦48,000"]}}
-{"id": "stock-11", "area": "stock", "world": "shop", "say": "rice is finished", "want": {"state": ["recorded", "waiting"], "action": ["stock.count", "stock.adjust"], "has": ["Rice", "0"]}, "open": "VT3"}
-{"id": "stock-12", "area": "stock", "world": "shop", "say": "indomie don finish", "want": {"state": ["recorded", "waiting"], "action": ["stock.count", "stock.adjust"], "has": ["Indomie", "0"]}, "open": "VT3"}
+{"id": "stock-11", "area": "stock", "world": "shop", "say": "rice is finished", "want": {"state": ["recorded", "waiting"], "action": ["stock.count", "stock.adjust"], "has": ["Rice", "0"]}}
+{"id": "stock-12", "area": "stock", "world": "shop", "say": "indomie don finish", "want": {"state": ["recorded", "waiting"], "action": ["stock.count", "stock.adjust"], "has": ["Indomie", "0"]}}
 {"id": "stock-13", "area": "stock", "world": "shop", "say": "2 bags of rice spoilt", "want": {"state": ["recorded"], "action": ["stock.adjust"], "has": ["Rice"]}}
-{"id": "stock-14", "area": "stock", "world": "shop", "say": "rat ate one bag of rice", "want": {"state": ["recorded", "waiting"], "action": ["stock.adjust"], "has": ["Rice"]}, "open": "VT3"}
+{"id": "stock-14", "area": "stock", "world": "shop", "say": "rat ate one bag of rice", "want": {"state": ["recorded", "waiting"], "action": ["stock.adjust"], "has": ["Rice"]}}
 {"id": "stock-15", "area": "stock", "world": "shop", "say": "what is running low", "want": {"state": ["answered"], "action": ["stock.low"], "has": ["reorder"]}}
 {"id": "stock-16", "area": "stock", "world": "shop", "say": "what should I restock", "want": {"state": ["answered"], "action": ["stock.low"], "has": ["reorder"]}}
 {"id": "debts-1", "area": "debts", "world": "shop", "say": "Bisi owes me 5,000", "want": {"state": ["recorded"], "action": ["owe.add"], "has": ["Bisi", "₦5,000"]}}
@@ -32,48 +32,48 @@
 {"id": "debts-3", "area": "debts", "world": "shop", "say": "Bisi paid me 2,000", "want": {"state": ["recorded", "unsorted"], "action": ["owe.paid"], "has": ["Bisi", "₦2,000"]}}
 {"id": "debts-4", "area": "debts", "world": "shop", "say": "Bisi don pay 2k", "want": {"state": ["recorded", "unsorted"], "action": ["owe.paid"], "has": ["Bisi"]}}
 {"id": "debts-5", "area": "debts", "world": "shop", "say": "who is owing me", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi"]}}
-{"id": "debts-6", "area": "debts", "world": "shop", "say": "who owes me money", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi"]}, "open": "VT3"}
+{"id": "debts-6", "area": "debts", "world": "shop", "say": "who owes me money", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi"]}}
 {"id": "debts-7", "area": "debts", "world": "shop", "say": "how much is Bisi owing me", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi owes"]}}
-{"id": "debts-8", "area": "debts", "world": "shop", "say": "how much Bisi dey owe me", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi owes"]}, "open": "VT3"}
-{"id": "debts-9", "area": "debts", "world": "shop", "say": "remind everybody that is owing me", "want": {"state": ["held", "waiting"], "has": ["Bisi"]}, "open": "VT3"}
-{"id": "debts-10", "area": "debts", "world": "shop", "say": "remind Bisi to pay me", "want": {"state": ["held", "waiting"], "has": ["Bisi"]}, "open": "VT3"}
-{"id": "debts-11", "area": "debts", "world": "shop", "say": "Bisi has paid everything", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["owe.paid"], "has": ["Bisi"]}, "open": "VT3"}
-{"id": "debts-12", "area": "debts", "world": "shop", "say": "send Bisi her account statement", "want": {"state": ["held", "waiting"], "has": ["Bisi"]}, "open": "VT3"}
+{"id": "debts-8", "area": "debts", "world": "shop", "say": "how much Bisi dey owe me", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi owes"]}}
+{"id": "debts-9", "area": "debts", "world": "shop", "say": "remind everybody that is owing me", "want": {"state": ["held", "waiting"], "has": ["Bisi"]}}
+{"id": "debts-10", "area": "debts", "world": "shop", "say": "remind Bisi to pay me", "want": {"state": ["held", "waiting"], "has": ["Bisi"]}}
+{"id": "debts-11", "area": "debts", "world": "shop", "say": "Bisi has paid everything", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["owe.paid"], "has": ["Bisi"]}}
+{"id": "debts-12", "area": "debts", "world": "shop", "say": "send Bisi her account statement", "want": {"state": ["held", "waiting"], "has": ["Bisi"]}}
 {"id": "money-1", "area": "money", "world": "shop", "say": "spent 5,000 on fuel", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦5,000 out", "Fuel"]}}
-{"id": "money-2", "area": "money", "world": "shop", "say": "I bought fuel five thousand naira", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000", "uel"]}, "open": "VT3"}
-{"id": "money-3", "area": "money", "world": "shop", "say": "I paid the electrician 15k", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦15,000"]}, "open": "VT3"}
-{"id": "money-4", "area": "money", "world": "shop", "say": "we used 5,000 for diesel", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000", "iesel"]}, "open": "VT3"}
-{"id": "money-5", "area": "money", "world": "shop", "say": "I buy fuel 5k", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000", "uel"]}, "open": "VT3"}
-{"id": "money-6", "area": "money", "world": "shop", "say": "transport 2,000", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦2,000", "ransport"]}, "open": "VT3"}
-{"id": "money-7", "area": "money", "world": "shop", "say": "paid shop rent 250 thousand", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦250,000", "ent"]}, "open": "VT3"}
+{"id": "money-2", "area": "money", "world": "shop", "say": "I bought fuel five thousand naira", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000", "uel"]}}
+{"id": "money-3", "area": "money", "world": "shop", "say": "I paid the electrician 15k", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦15,000"]}}
+{"id": "money-4", "area": "money", "world": "shop", "say": "we used 5,000 for diesel", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000", "iesel"]}}
+{"id": "money-5", "area": "money", "world": "shop", "say": "I buy fuel 5k", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000", "uel"]}}
+{"id": "money-6", "area": "money", "world": "shop", "say": "transport 2,000", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦2,000", "ransport"]}}
+{"id": "money-7", "area": "money", "world": "shop", "say": "paid shop rent 250 thousand", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦250,000", "ent"]}}
 {"id": "money-8", "area": "money", "world": "shop", "say": "received 50,000 from Bisi", "want": {"state": ["waiting", "unsorted"], "action": ["owe.paid"], "has": ["How did Bisi pay"]}}
 {"id": "money-9", "area": "money", "world": "shop", "say": "how much did I make today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}}
 {"id": "money-10", "area": "money", "world": "shop", "say": "how much did we spend this week", "want": {"state": ["answered"], "has": ["you spent"]}}
-{"id": "money-11", "area": "money", "world": "shop", "say": "what's my balance", "want": {"state": ["answered"], "has": ["alance"]}, "open": "VT3"}
+{"id": "money-11", "area": "money", "world": "shop", "say": "what's my balance", "want": {"state": ["answered"], "has": ["alance"]}}
 {"id": "money-12", "area": "money", "world": "shop", "say": "how much profit did I make this month", "want": {"state": ["answered"], "has": ["can't work out profit"], "lacks": ["catalogue"]}}
-{"id": "money-13", "area": "money", "world": "shop", "say": "how much money came in yesterday", "want": {"state": ["answered"], "has": ["₦"], "lacks": ["catalogue"]}, "open": "VT3"}
+{"id": "money-13", "area": "money", "world": "shop", "say": "how much money came in yesterday", "want": {"state": ["answered"], "has": ["₦"], "lacks": ["catalogue"]}}
 {"id": "invoices-1", "area": "invoices", "world": "shop", "say": "invoice Bisi 2 cakes at 5,000 and delivery 1,500", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦11,500"]}}
-{"id": "invoices-2", "area": "invoices", "world": "shop", "say": "create an invoice for Bisi for 20,000 for catering", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦20,000"]}, "open": "VT3"}
+{"id": "invoices-2", "area": "invoices", "world": "shop", "say": "create an invoice for Bisi for 20,000 for catering", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦20,000"]}}
 {"id": "invoices-3", "area": "invoices", "world": "shop", "say": "make invoice for Bisi, twenty thousand naira, catering service", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦20,000"]}}
 {"id": "invoices-4", "area": "invoices", "world": "shop", "say": "send Bisi an invoice of 20k", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦20,000"]}}
 {"id": "invoices-5", "area": "invoices", "world": "shop", "say": "bill Bisi 10,000 for hair", "want": {"state": ["held", "waiting"], "has": ["Bisi", "₦10,000"]}}
 {"id": "invoices-6", "area": "invoices", "world": "shop", "say": "send Bisi's invoice", "want": {"state": ["held", "answered", "unsorted"], "action": ["owe.send"], "has": ["Bisi"]}}
-{"id": "invoices-7", "area": "invoices", "world": "shop", "say": "has Bisi paid her invoice", "want": {"state": ["answered"], "has": ["Bisi"]}, "open": "VT3"}
-{"id": "invoices-8", "area": "invoices", "world": "shop", "say": "show me unpaid invoices", "want": {"state": ["answered"], "has": ["Bisi"]}, "open": "VT3"}
+{"id": "invoices-7", "area": "invoices", "world": "shop", "say": "has Bisi paid her invoice", "want": {"state": ["answered"], "has": ["Bisi"]}}
+{"id": "invoices-8", "area": "invoices", "world": "shop", "say": "show me unpaid invoices", "want": {"state": ["answered"], "has": ["Bisi"]}}
 {"id": "invoices-9", "area": "invoices", "world": "shop", "say": "void the last invoice for Bisi", "want": {"state": ["waiting", "answered"], "action": ["invoice.void"], "has": ["INV-"]}}
-{"id": "invoices-10", "area": "invoices", "world": "shop", "say": "how many invoices are unpaid", "want": {"state": ["answered"], "has": ["unpaid"]}, "open": "VT3"}
-{"id": "invoices-11", "area": "invoices", "world": "shop", "say": "Bisi paid her invoice by transfer", "want": {"state": ["recorded", "unsorted"], "action": ["owe.paid"], "has": ["Bisi"]}, "open": "VT3"}
+{"id": "invoices-10", "area": "invoices", "world": "shop", "say": "how many invoices are unpaid", "want": {"state": ["answered"], "has": ["unpaid"]}}
+{"id": "invoices-11", "area": "invoices", "world": "shop", "say": "Bisi paid her invoice by transfer", "want": {"state": ["recorded", "unsorted"], "action": ["owe.paid"], "has": ["Bisi"]}}
 {"id": "pay-1", "area": "pay", "world": "shop", "say": "send 5,000 to Bisi", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["pay.person"], "has": ["Bisi"]}}
-{"id": "pay-2", "area": "pay", "world": "shop", "say": "transfer five thousand naira to Bisi", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["pay.person"], "has": ["Bisi"]}, "open": "VT3"}
+{"id": "pay-2", "area": "pay", "world": "shop", "say": "transfer five thousand naira to Bisi", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["pay.person"], "has": ["Bisi"]}}
 {"id": "pay-3", "area": "pay", "world": "shop", "say": "pay Bisi 5k", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["pay.person"], "has": ["Bisi"]}}
 {"id": "pay-4", "area": "pay", "world": "shop", "say": "buy 500 naira airtime for 08031234567", "want": {"state": ["ready_to_pay", "answered"], "action": ["bills.buy"], "has": ["₦500"]}}
-{"id": "pay-5", "area": "pay", "world": "shop", "say": "recharge my phone with 1000", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["1,000"]}, "open": "VT3"}
-{"id": "pay-6", "area": "pay", "world": "shop", "say": "buy me 2gb data", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["ata"]}, "open": "VT3"}
+{"id": "pay-5", "area": "pay", "world": "shop", "say": "recharge my phone with 1000", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["1,000"]}}
+{"id": "pay-6", "area": "pay", "world": "shop", "say": "buy me 2gb data", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["ata"]}}
 {"id": "pay-7", "area": "pay", "world": "shop", "say": "buy light 5,000", "want": {"state": ["ready_to_pay", "waiting", "unsorted"], "has": ["₦5,000"]}}
-{"id": "pay-8", "area": "pay", "world": "shop", "say": "pay my NEPA bill", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"]}, "open": "VT3"}
-{"id": "pay-9", "area": "pay", "world": "shop", "say": "renew my DStv", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["DStv"]}, "open": "VT3"}
-{"id": "pay-10", "area": "pay", "world": "shop", "say": "pay salaries", "want": {"state": ["answered"], "has": ["ayroll"]}, "open": "VT3"}
-{"id": "pay-11", "area": "pay", "world": "shop", "say": "send money to my wife", "want": {"state": ["unsorted"], "action": ["pay.person"], "has": ["ow much"]}, "open": "VT3"}
+{"id": "pay-8", "area": "pay", "world": "shop", "say": "pay my NEPA bill", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"]}}
+{"id": "pay-9", "area": "pay", "world": "shop", "say": "renew my DStv", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["DStv"]}}
+{"id": "pay-10", "area": "pay", "world": "shop", "say": "pay salaries", "want": {"state": ["answered"], "has": ["ayroll"]}}
+{"id": "pay-11", "area": "pay", "world": "shop", "say": "send money to my wife", "want": {"state": ["unsorted"], "action": ["pay.person"], "has": ["ow much"]}}
 {"id": "auto-1", "area": "auto", "world": "auto", "say": "run Salary reminders", "want": {"state": ["held"], "action": ["auto.run"], "has": ["Salary reminders"]}}
 {"id": "auto-2", "area": "auto", "world": "auto", "say": "run the salary reminder", "want": {"state": ["held", "unsorted"], "action": ["auto.run"], "has": ["Salary reminders"]}, "open": "VT7"}
 {"id": "auto-3", "area": "auto", "world": "auto", "say": "start the salary reminders automation", "want": {"state": ["held", "unsorted"], "action": ["auto.run"], "has": ["Salary reminders"]}, "open": "VT7"}
@@ -130,7 +130,7 @@
 {"id": "suppliers-1", "area": "suppliers", "world": "shop", "say": "who are my suppliers", "want": {"state": ["answered"], "action": ["buying.list"], "has": ["Dangote"]}, "open": "VT6"}
 {"id": "suppliers-2", "area": "suppliers", "world": "shop", "say": "add Dangote as a supplier 08031230000", "want": {"state": ["waiting", "answered"], "action": ["buying.add"], "has": ["Dangote"]}, "open": "VT6"}
 {"id": "suppliers-3", "area": "suppliers", "world": "shop", "say": "order 20 bags of rice from Dangote", "want": {"state": ["waiting", "answered", "unsorted"], "action": ["buying.order"], "has": ["Dangote"]}}
-{"id": "suppliers-4", "area": "suppliers", "world": "shop", "say": "Dangote delivered 20 bags of rice", "want": {"state": ["recorded", "waiting"], "action": ["stock.add", "buying.got"], "has": ["20 bags", "Rice"]}, "open": "VT6"}
+{"id": "suppliers-4", "area": "suppliers", "world": "shop", "say": "Dangote delivered 20 bags of rice", "want": {"state": ["recorded", "waiting"], "action": ["stock.add", "buying.got"], "has": ["20 bags", "Rice"]}}
 {"id": "suppliers-5", "area": "suppliers", "world": "shop", "say": "we owe Dangote 400,000", "want": {"state": ["note"], "has": ["Not added to your books"]}}
 {"id": "suppliers-6", "area": "suppliers", "world": "shop", "say": "how much do I owe Dangote", "want": {"state": ["answered"], "has": ["Dangote"], "lacks": ["catalogue"]}, "open": "VT6"}
 {"id": "suppliers-7", "area": "suppliers", "world": "shop", "say": "I paid Dangote 200k cash", "want": {"state": ["waiting", "recorded", "unsorted"], "action": ["buying.pay"], "has": ["Dangote", "₦200,000"]}, "open": "VT6"}
@@ -140,20 +140,20 @@
 {"id": "payroll-3", "area": "payroll", "world": "shop", "say": "add Kemi to payroll, 80,000 a month", "want": {"state": ["waiting", "unsorted"], "has": ["Kemi"]}, "open": "VT7"}
 {"id": "payroll-4", "area": "payroll", "world": "shop", "say": "give Tunde 5,000 bonus", "want": {"state": ["waiting", "unsorted"], "has": ["Tunde"]}, "open": "VT7"}
 {"id": "payroll-5", "area": "payroll", "world": "shop", "say": "deduct 2,000 from Tunde", "want": {"state": ["waiting", "unsorted"], "has": ["Tunde"]}, "open": "VT7"}
-{"id": "payroll-6", "area": "payroll", "world": "shop", "say": "who have I paid this week", "want": {"state": ["answered"]}, "open": "VT7"}
+{"id": "payroll-6", "area": "payroll", "world": "shop", "say": "who have I paid this week", "want": {"state": ["answered"]}}
 {"id": "payroll-7", "area": "payroll", "world": "shop", "say": "send Bisi a message that her cake is ready", "want": {"state": ["held"], "has": ["Bisi", "cake"]}, "open": "VT7"}
 {"id": "payroll-8", "area": "payroll", "world": "shop", "say": "tell all my customers we open on Saturday", "want": {"state": ["held", "unsorted"]}}
 {"id": "payroll-9", "area": "payroll", "world": "shop", "say": "give me a payment link for 20,000", "want": {"state": ["answered", "waiting"], "has": ["₦20,000"]}, "open": "VT7"}
 {"id": "payroll-10", "area": "payroll", "world": "shop", "say": "refund Bisi 3,000", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi", "₦3,000"]}, "open": "VT7"}
 {"id": "money2-1", "area": "money2", "world": "shop", "say": "how did we do this week", "want": {"state": ["answered"], "action": ["sales.week"], "has": ["Sales"]}}
-{"id": "money2-2", "area": "money2", "world": "shop", "say": "how much is in my account", "want": {"state": ["answered"], "has": ["alance"], "lacks": ["catalogue"]}, "open": "VT3"}
-{"id": "money2-3", "area": "money2", "world": "shop", "say": "send me my statement for November", "want": {"state": ["answered"], "has": ["November"]}, "open": "VT3"}
-{"id": "money2-4", "area": "money2", "world": "shop", "say": "how much did I collect by transfer today", "want": {"state": ["answered"], "has": ["₦"], "lacks": ["catalogue"]}, "open": "VT3"}
-{"id": "money2-5", "area": "money2", "world": "shop", "say": "what did I spend most on this month", "want": {"state": ["answered"], "has": ["ou spent"]}, "open": "VT3"}
+{"id": "money2-2", "area": "money2", "world": "shop", "say": "how much is in my account", "want": {"state": ["answered"], "has": ["alance"], "lacks": ["catalogue"]}}
+{"id": "money2-3", "area": "money2", "world": "shop", "say": "send me my statement for November", "want": {"state": ["answered"], "has": ["November"]}}
+{"id": "money2-4", "area": "money2", "world": "shop", "say": "how much did I collect by transfer today", "want": {"state": ["answered"], "has": ["₦"], "lacks": ["catalogue"]}}
+{"id": "money2-5", "area": "money2", "world": "shop", "say": "what did I spend most on this month", "want": {"state": ["answered"], "has": ["ou spent"]}}
 {"id": "money2-6", "area": "money2", "world": "shop", "say": "cash in 50k", "want": {"state": ["recorded", "waiting"], "action": ["money.cash"], "has": ["₦50,000 in"]}}
-{"id": "money2-7", "area": "money2", "world": "shop", "say": "I took 10,000 from the till", "want": {"state": ["recorded", "waiting"], "action": ["money.cash"], "has": ["₦10,000"]}, "open": "VT3"}
-{"id": "money2-8", "area": "money2", "world": "shop", "say": "bank 200,000 from the till", "want": {"state": ["recorded", "waiting"], "action": ["money.cash"], "has": ["₦200,000"]}, "open": "VT3"}
-{"id": "money2-9", "area": "money2", "world": "shop", "say": "who paid me today", "want": {"state": ["answered"]}, "open": "VT3"}
+{"id": "money2-7", "area": "money2", "world": "shop", "say": "I took 10,000 from the till", "want": {"state": ["recorded", "waiting"], "action": ["money.cash"], "has": ["₦10,000"]}}
+{"id": "money2-8", "area": "money2", "world": "shop", "say": "bank 200,000 from the till", "want": {"state": ["recorded", "waiting"], "action": ["money.cash"], "has": ["₦200,000"]}}
+{"id": "money2-9", "area": "money2", "world": "shop", "say": "who paid me today", "want": {"state": ["answered"]}}
 {"id": "money2-10", "area": "money2", "world": "shop", "say": "how much VAT do I owe", "want": {"state": ["answered"], "has": ["can't work out"], "lacks": ["catalogue"]}}
 {"id": "money2-11", "area": "money2", "world": "shop", "say": "send my report to my accountant", "want": {"state": ["held", "unsorted"]}}
 {"id": "staff-1", "area": "staff", "world": "shop", "say": "tell Tunde to sweep the shop before 8am", "want": {"state": ["waiting", "unsorted"], "action": ["staff.give"], "has": ["Tunde", "sweep"]}, "open": "VT7"}
@@ -167,14 +167,14 @@
 {"id": "staff-9", "area": "staff", "world": "shop", "say": "I'm closing for today", "want": {"state": ["waiting", "unsorted"], "has": ["lock out"]}, "open": "VT7"}
 {"id": "staff-10", "area": "staff", "world": "shop", "say": "hand over my shift to Tunde", "want": {"state": ["waiting", "unsorted", "answered"], "action": ["sales.handover"]}, "open": "VT7"}
 {"id": "staff-11", "area": "staff", "world": "shop", "say": "add Kemi as cashier 08035550001", "want": {"state": ["waiting"], "has": ["Kemi"]}, "open": "VT7"}
-{"id": "staff-12", "area": "staff", "world": "shop", "say": "how much did Tunde sell today", "want": {"state": ["answered"], "has": ["Tunde"], "lacks": ["catalogue"]}, "open": "VT7"}
+{"id": "staff-12", "area": "staff", "world": "shop", "say": "how much did Tunde sell today", "want": {"state": ["answered"], "has": ["Tunde"], "lacks": ["catalogue"]}}
 {"id": "lists-1", "area": "lists", "world": "shop", "say": "show my lists", "want": {"state": ["answered"], "action": ["lists.all"], "has": ["Products"]}, "open": "VT7"}
 {"id": "lists-2", "area": "lists", "world": "shop", "say": "make a list of my wholesale customers", "want": {"state": ["waiting", "unsorted"], "action": ["lists.new"]}, "open": "VT7"}
 {"id": "lists-3", "area": "lists", "world": "shop", "say": "add Bisi to my wholesale customers", "want": {"state": ["waiting", "unsorted"], "action": ["lists.add"]}, "open": "VT7"}
 {"id": "lists-4", "area": "lists", "world": "shop", "say": "find Bisi's phone number", "want": {"state": ["answered"], "has": ["Bisi"]}}
 {"id": "lists-5", "area": "lists", "world": "shop", "say": "what is Bisi's address", "want": {"state": ["answered", "unsorted"], "has": ["Bisi"]}, "open": "VT7"}
 {"id": "saved-1", "area": "saved", "world": "shop", "say": "save my account number 0123456789 GTBank", "want": {"state": ["waiting"], "action": ["saved.add"]}, "open": "VT7"}
-{"id": "saved-2", "area": "saved", "world": "shop", "say": "what is my account number", "want": {"state": ["answered", "unsorted"], "has": ["ccount"]}, "open": "VT7"}
+{"id": "saved-2", "area": "saved", "world": "shop", "say": "what is my account number", "want": {"state": ["answered", "unsorted"], "has": ["ccount"]}}
 {"id": "saved-3", "area": "saved", "world": "shop", "say": "save this address, 12 Admiralty Way Lekki", "want": {"state": ["waiting", "unsorted"], "action": ["saved.add"], "has": ["Admiralty"]}, "open": "VT7"}
 {"id": "saved-4", "area": "saved", "world": "shop", "say": "remind me on 30 December that my shop rent is due", "want": {"state": ["waiting", "recorded", "unsorted"], "has": ["rent"]}, "open": "VT7"}
 {"id": "saved-5", "area": "saved", "world": "shop", "say": "what are my reminders", "want": {"state": ["answered"], "action": ["saved.reminders"], "has": ["reminders"]}, "open": "VT7"}
@@ -202,8 +202,8 @@
 {"id": "everyday-4", "area": "everyday", "world": "shop", "say": "what orders do I have today", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}, "open": "VT5"}
 {"id": "everyday-5", "area": "everyday", "world": "shop", "say": "book Bisi for hair on Friday 2pm", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
 {"id": "everyday-6", "area": "everyday", "world": "shop", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
-{"id": "everyday-7", "area": "everyday", "world": "shop", "say": "what did I sell today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}, "open": "VT3"}
-{"id": "everyday-8", "area": "everyday", "world": "shop", "say": "what sold the most this week", "want": {"state": ["answered"]}, "open": "VT3"}
+{"id": "everyday-7", "area": "everyday", "world": "shop", "say": "what did I sell today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}}
+{"id": "everyday-8", "area": "everyday", "world": "shop", "say": "what sold the most this week", "want": {"state": ["answered"]}}
 {"id": "everyday-9", "area": "everyday", "world": "shop", "say": "undo that", "want": {"state": ["unsorted"], "has": ["tap Undo"]}}
 {"id": "everyday-10", "area": "everyday", "world": "shop", "say": "delete the last one", "want": {"state": ["unsorted"], "has": ["tap Undo"]}}
 {"id": "everyday-11", "area": "everyday", "world": "shop", "say": "no it was 3 bags not 2", "want": {"state": ["waiting", "unsorted"], "has": ["3 bags"]}, "open": "VT4"}

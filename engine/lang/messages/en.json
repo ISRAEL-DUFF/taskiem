@@ -120,7 +120,7 @@
       "context": "Undo done"
     },
     "wa.invoices.title": {
-      "text": "Your invoices not paid yet: {count}, {amount} still due.",
+      "text": "Your unpaid invoices: {count}, {amount} still due.",
       "reviewed": true,
       "context": "the list of invoices not paid, in the chat"
     },
@@ -5379,6 +5379,11 @@
       "reviewed": true,
       "context": "The owner asked for their account number or balance, but receiving money with Taskiem is off"
     },
+    "wa.receive.no_balance": {
+      "text": "I can't see the balance of your bank account. Once you receive money with Taskiem, I can tell you that balance: turn it on in Settings, Payments: {link}",
+      "reviewed": true,
+      "context": "Someone asks their balance, and does not receive money with Taskiem"
+    },
     "wa.riders.add_how": {
       "text": "Say it like this: *add rider Musa 0803 123 4567 Lekki Ajah* (the areas are optional).",
       "reviewed": true,
@@ -6719,6 +6724,21 @@
       "reviewed": true,
       "context": "A sale on credit read back: what the customer will owe"
     },
+    "wa.sale.part_cash": {
+      "text": "{paid} of it is paid now in cash, and {left} is left to pay.",
+      "reviewed": true,
+      "context": "A sale on credit read back when some of it was paid there and then, in cash"
+    },
+    "wa.sale.part_transfer": {
+      "text": "{paid} by transfer is not taken off yet: once it is in your account, say *{name} paid {paid} transfer*.",
+      "reviewed": true,
+      "context": "A sale on credit read back when some of it was said paid by transfer, which is recorded once it is in the account"
+    },
+    "wa.sale.part_recorded": {
+      "text": "{paid} in cash is taken off it.",
+      "reviewed": true,
+      "context": "A sale on credit recorded: the part of it paid in cash"
+    },
     "wa.sale.credit_who": {
       "text": "On credit to whom? Send: *sold {said} on credit to* and their name.",
       "reviewed": true,
@@ -6978,6 +6998,11 @@
       "text": "Counted {reference}: {changed} items changed.",
       "reviewed": true,
       "context": "A count recorded"
+    },
+    "wa.count.done_one": {
+      "text": "{item} is now {quantity}.",
+      "reviewed": true,
+      "context": "Follows a count of one thing recorded; {quantity} is how many there are now, such as 0 bags"
     },
     "wa.count.lost": {
       "text": "Missing: {amount} at cost.",
@@ -7678,6 +7703,191 @@
       "text": "… and {count} more.",
       "reviewed": true,
       "context": "who owes me: more than shown"
+    },
+    "wa.everyday.sales_today": {
+      "text": "Sales today: {amount}",
+      "reviewed": true,
+      "context": "What sold today, its total; the things sold follow, a line each"
+    },
+    "wa.everyday.sales_yesterday": {
+      "text": "Sales yesterday: {amount}",
+      "reviewed": true,
+      "context": "What sold yesterday, its total"
+    },
+    "wa.everyday.sales_this_week": {
+      "text": "Sales this week: {amount}",
+      "reviewed": true,
+      "context": "What sold this week, its total"
+    },
+    "wa.everyday.sales_last_week": {
+      "text": "Sales last week: {amount}",
+      "reviewed": true,
+      "context": "What sold last week, its total"
+    },
+    "wa.everyday.sales_this_month": {
+      "text": "Sales this month: {amount}",
+      "reviewed": true,
+      "context": "What sold this month, its total"
+    },
+    "wa.everyday.sales_last_month": {
+      "text": "Sales last month: {amount}",
+      "reviewed": true,
+      "context": "What sold last month, its total"
+    },
+    "wa.everyday.who_sold": {
+      "text": "{when}, sales by who recorded them:",
+      "reviewed": true,
+      "context": "Above a list of names, each with what they sold and in how many sales; {when} is Today or This week"
+    },
+    "wa.everyday.who_sold_none": {
+      "text": "{when}, no one on your team recorded a sale.",
+      "reviewed": true,
+      "context": "Asked who sold the most, when no one recorded a sale"
+    },
+    "wa.everyday.sold_by_none": {
+      "text": "{when}, {name} recorded no sale.",
+      "reviewed": true,
+      "context": "Asked what one person on the team sold, when they recorded nothing"
+    },
+    "wa.everyday.sold_no_member": {
+      "text": "No one called {name} is on your team here, so I can't tell what they sold.",
+      "reviewed": true,
+      "context": "Asked what a person sold who is not a member of the business"
+    },
+    "wa.everyday.sold_none": {
+      "text": "No sale with its items was recorded.",
+      "reviewed": true,
+      "context": "Follows a sales total when no thing sold is recorded in the period"
+    },
+    "wa.everyday.best": {
+      "text": "{when}, *{item}* brought in the most:",
+      "reviewed": true,
+      "context": "What sold the most in a period, by money; {when} is wa.money.when.*; the list follows"
+    },
+    "wa.everyday.in": {
+      "text": "{when}, {amount} came in.",
+      "reviewed": true,
+      "context": "Money in, in a period; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_cash": {
+      "text": "{when}, {amount} came in as cash.",
+      "reviewed": true,
+      "context": "Money in as cash; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_transfer": {
+      "text": "{when}, {amount} came in by transfer.",
+      "reviewed": true,
+      "context": "Money in by bank transfer; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_pos": {
+      "text": "{when}, {amount} came in by POS.",
+      "reviewed": true,
+      "context": "Money in by card on a POS; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_each": {
+      "text": "Cash {cash}, transfer {transfer}, POS {pos}.",
+      "reviewed": true,
+      "context": "How the money that came in moved, after its total"
+    },
+    "wa.everyday.in_unseen": {
+      "text": "Another {amount} was sold and not yet seen in your account.",
+      "reviewed": true,
+      "context": "Sold for a transfer or on POS, its money not seen yet, so not in the figure before"
+    },
+    "wa.everyday.no_name": {
+      "text": "no name",
+      "reviewed": true,
+      "context": "A payment in with nothing said of who or what it was"
+    },
+    "wa.everyday.paid": {
+      "text": "{when}, {amount} came in. Payments: {count}.",
+      "reviewed": true,
+      "context": "Who paid in a period; {when} is wa.money.when.*, {count} how many; the payments follow, a line each"
+    },
+    "wa.everyday.paid_none": {
+      "text": "{when}, no payment has come in.",
+      "reviewed": true,
+      "context": "Who paid, when no one did; {when} is wa.money.when.*"
+    },
+    "wa.everyday.spent_on": {
+      "text": "{when} you spent {amount} on {what}. Payments: {count}.",
+      "reviewed": true,
+      "context": "What was spent on one thing in a period; {when} is wa.money.when.*, {count} how many payments"
+    },
+    "wa.everyday.till": {
+      "text": "Cash today: {in} in, {out} out, so the till should be up {left} on what it opened with.",
+      "reviewed": true,
+      "context": "What the till should hold: today's cash in, out, and the difference; what it held in the morning is not known"
+    },
+    "wa.everyday.till_spent": {
+      "text": "You also wrote down {amount} spent today: if it was paid from the till, take that off.",
+      "reviewed": true,
+      "context": "Follows what the till should hold: spending does not say whether it was cash"
+    },
+    "wa.everyday.statement": {
+      "text": "Your money for {when} is on your Money page, where you can download it as a statement: {link}",
+      "reviewed": true,
+      "context": "Someone asks for their own account statement; {when} is a month as they said it"
+    },
+    "wa.everyday.remind_no_phone": {
+      "text": "No phone or email for: {names}. They won't be reminded.",
+      "reviewed": true,
+      "context": "Those who owe with no way to reach them; {names} are customers"
+    },
+    "wa.everyday.remind_all": {
+      "text": "Remind everyone who owes you? {count} in all, owing {amount}:",
+      "reviewed": true,
+      "context": "Asks Yes before everyone who owes is sent a reminder; the names and amounts follow"
+    },
+    "wa.everyday.reminded": {
+      "text": "Reminded: {count}.",
+      "reviewed": true,
+      "context": "How many of those who owe were sent a reminder"
+    },
+    "wa.everyday.reminded_not": {
+      "text": "Not reminded: {names}. They have paid since, or have no phone.",
+      "reviewed": true,
+      "context": "Those not sent a reminder"
+    },
+    "wa.everyday.which_phone": {
+      "text": "Which phone number is the {what} for?",
+      "reviewed": true,
+      "context": "Airtime or data asked for oneself, with no phone of one's own known"
+    },
+    "wa.everyday.which_meter": {
+      "text": "What is the meter number for the {what}?",
+      "reviewed": true,
+      "context": "A light bill to pay, with no meter number said"
+    },
+    "wa.everyday.which_card": {
+      "text": "What is the {tv} smartcard number?",
+      "reviewed": true,
+      "context": "A TV subscription to pay, with no card number said; {tv} is the company, or TV"
+    },
+    "wa.everyday.pay_how_much": {
+      "text": "How much should I pay {name}?",
+      "reviewed": true,
+      "context": "Someone to pay, with no amount said"
+    },
+    "wa.everyday.light": {
+      "text": "light",
+      "reviewed": true,
+      "context": "What a light bill is called in a question: the {what} of which_meter"
+    },
+    "wa.everyday.who_owes": {
+      "text": "Who owes you {amount}?",
+      "reviewed": true,
+      "context": "A debt said with no one named"
+    },
+    "wa.everyday.who_for": {
+      "text": "Who is the {amount} invoice for?",
+      "reviewed": true,
+      "context": "An invoice asked for with no one named"
+    },
+    "wa.everyday.say_like": {
+      "text": "Say it like *{example}*.",
+      "reviewed": true,
+      "context": "After a question typed in the chat: what to type; {example} is in English, as commands are"
     },
     "wa.debt.who_tail": {
       "text": "Send *balance* and a name for one customer's debts.",

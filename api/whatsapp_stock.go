@@ -1049,6 +1049,10 @@ type saleChat struct {
 	Customer    string `json:"customer,omitempty"`
 	CustomerKey string `json:"customer_key,omitempty"`
 	CustomerID  string `json:"customer_id,omitempty"`
+	// PaidKobo is what they paid of it at once, PaidNow how: cash is
+	// taken off the debt with the sale; a transfer once it is seen.
+	PaidKobo int64  `json:"paid_kobo,omitempty"`
+	PaidNow  string `json:"paid_now,omitempty"`
 	// Unlisted are the things sold that are not in the catalogue yet, as
 	// written: their money is recorded, nothing counted (phase 4).
 	Unlisted []string `json:"unlisted,omitempty"`
@@ -1079,6 +1083,9 @@ var (
 	creditTailRe = regexp.MustCompile(`(?i)(?:\s+(?:today|yesterday|now|just\s+now|this\s+(?:morning|afternoon|evening)|o+|please|pls|abeg|sha|again))+$`)
 )
 
+// creditPaidRe is a sale on credit with what was paid of it at once.
+var creditPaidRe = regexp.MustCompile(`(?i)^(.+?),\s*(?:and\s+)?paid\s+(₦?\d[\d,]*(?:\.\d+)?\s?k?)\s+(cash|transfer)$`)
+
 var creditSaleRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:(?:on\s+)?credit\s+(?:to|for)\s+(.{1,60}?)|(?:to|for)\s+(.{1,60}?)\s+on\s+credit)$`)
 
 // waStockSale answers "sold 3 bags of rice 45,000 cash" (and the same in
@@ -1095,6 +1102,15 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 	if creditWordRe.MatchString(words) {
 		// "on credit today": when it was is not who owes, nor the thing.
 		words = strings.TrimRight(creditTailRe.ReplaceAllString(words, ""), ".!")
+	}
+	// "…on credit to Bisi, paid 50,000 cash": some of it paid there and
+	// then (VT3).
+	var paidKobo int64
+	paidNow := ""
+	if m := creditPaidRe.FindStringSubmatch(words); m != nil && creditWordRe.MatchString(m[1]) {
+		if k, ok := parseKobo(strings.ReplaceAll(m[2], " ", "")); ok {
+			words, paidKobo, paidNow = m[1], k, strings.ToLower(m[3])
+		}
 	}
 	if m := creditSaleRe.FindStringSubmatch(words); m != nil {
 		args, customer = m[1], strings.Join(strings.Fields(m[2]+m[3]), " ")
@@ -1150,7 +1166,7 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 		return c.say(ctx, s, c.t("wa.sale.how"))
 	}
 	said.PaidHow = paid // on credit, as found above
-	return s.saleFrom(ctx, c, &saleAsk{Said: said, Customer: customer, CustomerKey: customerKey, CustomerID: customerID})
+	return s.saleFrom(ctx, c, &saleAsk{Said: said, Customer: customer, CustomerKey: customerKey, CustomerID: customerID, PaidKobo: paidKobo, PaidNow: paidNow})
 }
 
 // sold is the items that can be sold: the products, not the materials.
@@ -1241,7 +1257,7 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 	for _, it := range items {
 		byID[it.ID] = it
 	}
-	sale := &saleChat{AmountKobo: said.AmountKobo, PaidHow: said.PaidHow, Customer: ask.Customer, CustomerKey: ask.CustomerKey, CustomerID: ask.CustomerID}
+	sale := &saleChat{AmountKobo: said.AmountKobo, PaidHow: said.PaidHow, Customer: ask.Customer, CustomerKey: ask.CustomerKey, CustomerID: ask.CustomerID, PaidKobo: ask.PaidKobo, PaidNow: ask.PaidNow}
 	if sale.PaidHow == "" {
 		sale.PaidHow = stock.Cash
 	}
@@ -1367,9 +1383,21 @@ func (s *Server) saleFrom(ctx context.Context, c *chat, ask *saleAsk) error {
 				return err
 			}
 		}
-		text += "\n" + c.t("wa.sale.credit_owes", "name", whatsapp.SafeText(sale.Customer), "total", invoicing.Naira(before+*sale.AmountKobo))
+		if sale.PaidKobo >= *sale.AmountKobo {
+			sale.PaidKobo, sale.PaidNow = 0, "" // no part of it: as on credit, shown
+		}
+		off := int64(0)
+		if sale.PaidNow == "cash" {
+			off = sale.PaidKobo
+		}
+		text += "\n" + c.t("wa.sale.credit_owes", "name", whatsapp.SafeText(sale.Customer), "total", invoicing.Naira(before+*sale.AmountKobo-off))
 		if sale.CustomerKey == "" {
 			text += " " + c.t("wa.sale.credit_new", "name", whatsapp.SafeText(sale.Customer))
+		}
+		if off > 0 {
+			text += "\n" + c.t("wa.sale.part_cash", "paid", invoicing.Naira(off), "left", invoicing.Naira(*sale.AmountKobo-off))
+		} else if sale.PaidKobo > 0 {
+			text += "\n" + c.t("wa.sale.part_transfer", "paid", invoicing.Naira(sale.PaidKobo), "name", whatsapp.SafeText(sale.Customer))
 		}
 	}
 	if len(sale.Beyond) > 0 {
@@ -1441,7 +1469,11 @@ func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 	if sale.PaidHow == stock.Credit {
 		in.OnCredit = func(ctx context.Context, tx pgx.Tx, lines []stock.SaleLine, amount int64) (uuid.UUID, error) {
 			var err error
-			credit, err = s.creditSale(ctx, tx, c, sale, lines, amount, "sale:wa-"+sh.Nonce)
+			if credit, err = s.creditSale(ctx, tx, c, sale, lines, amount, "sale:wa-"+sh.Nonce); err != nil || sale.PaidKobo <= 0 || sale.PaidNow != "cash" {
+				return credit.ID, err
+			}
+			_, err = s.recordDebtPayment(ctx, tx, c.tenant.ID, debtPayment{Customer: credit.CustomerID(), Name: sale.Customer, AmountKobo: sale.PaidKobo, How: "cash",
+				First: []uuid.UUID{credit.ID}, Key: salePartKey + "wa-" + sh.Nonce, By: c.p.Actor(), Reason: "Paid with the sale"})
 			return credit.ID, err
 		}
 	}
@@ -1489,6 +1521,11 @@ func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 				return err
 			}
 			lines = append(lines, c.t("wa.sale.credit_recorded", "name", whatsapp.SafeText(sale.Customer), "number", number, "total", invoicing.Naira(owed)))
+			if sale.PaidNow == "cash" && sale.PaidKobo > 0 {
+				lines = append(lines, c.t("wa.sale.part_recorded", "paid", invoicing.Naira(sale.PaidKobo)))
+			} else if sale.PaidKobo > 0 {
+				lines = append(lines, c.t("wa.sale.part_transfer", "paid", invoicing.Naira(sale.PaidKobo), "name", whatsapp.SafeText(sale.Customer)))
+			}
 		}
 	}
 	if len(x.Short) > 0 {

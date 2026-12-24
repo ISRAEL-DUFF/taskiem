@@ -386,5 +386,9 @@ func (s *Server) waStockCountApply(ctx context.Context, c *chat) error {
 	if x.LostKobo > 0 {
 		msg += " " + c.t("wa.count.lost", "amount", storefront.FormatNaira(x.LostKobo))
 	}
+	if len(cc.Lines) == 1 {
+		l := cc.Lines[0]
+		msg += " " + c.t("wa.count.done_one", "item", whatsapp.SafeText(l.Item), "quantity", (stock.Item{Unit: l.Unit}).Quantity(l.Counted))
+	}
 	return c.say(ctx, s, msg)
 }

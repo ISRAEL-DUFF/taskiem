@@ -202,8 +202,11 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 	if q := strings.TrimSpace(e.reason); strings.HasSuffix(q, "?") {
 		return voiceQuestion{ask: "words", text: q}
 	}
-	return voiceQuestion{ask: "words", text: "I wasn't sure what to do with this. What did you mean?"}
+	return voiceQuestion{ask: "words", text: voiceUnsure}
 }
+
+// voiceUnsure is what is asked when nothing better is known to ask.
+const voiceUnsure = "I wasn't sure what to do with this. What did you mean?"
 
 // voiceNewCustomer is the question when the chat found no customer of
 // the name said, or only others like it, and may make one (B2 "Someone

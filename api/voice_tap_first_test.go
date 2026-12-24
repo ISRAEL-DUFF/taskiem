@@ -89,9 +89,10 @@ func TestVoiceNoSilence(t *testing.T) {
 	for _, x := range []struct{ say, state, has string }{
 		{"how much profit did I make", "answered", "can't work out profit"},
 		{"how many people visited my page today", "answered", "can't tell you who visited"},
-		{"how much money came in yesterday", "unsorted", "Money"},
+		{"how much money came in yesterday", "answered", "Yesterday, ₦0 came in."},
 		{"undo that", "unsorted", "tap Undo"},
-		{"renew my DStv", "unsorted", "I can't do that by voice yet"},
+		{"renew my DStv", "unsorted", "What is the DStv smartcard number?"},
+		{"renew my shop licence", "unsorted", "I can't do that by voice yet"},
 		{"suppliers", "answered", ""},
 		{"how many malt do I have", "answered", "Nothing in your catalogue is called malt"},
 		{"received 50,000 from Bisi", "unsorted", "How did Bisi pay?"},

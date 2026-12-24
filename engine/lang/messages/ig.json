@@ -4673,6 +4673,11 @@
       "text": "Ị naghị anata ego site na Taskiem ka. Gbanye ya na Settings, Payments: {link}",
       "reviewed": false
     },
+    "wa.receive.no_balance": {
+      "text": "Enweghị m ike ịhụ ego dị n'akaụntụ ụlọ akụ gị. Ị malite iji Taskiem anata ego, m ga-agwa gị ya: gbanye ya na Settings, Payments: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks their balance, and does not receive money with Taskiem"
+    },
     "wa.riders.add_how": {
       "text": "Kwuo ya otú a: *add rider Musa 0803 123 4567 Lekki Ajah* (ebe ndị ahụ adịghị mkpa).",
       "reviewed": false
@@ -5772,6 +5777,21 @@
       "text": "{name} ga-eji {total} n'ozuzu.",
       "reviewed": false
     },
+    "wa.sale.part_cash": {
+      "text": "Akwụọla {paid} n'ego nkịtị ugbu a, ọ fọdụrụ {left}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit read back when some of it was paid there and then, in cash"
+    },
+    "wa.sale.part_transfer": {
+      "text": "Ewepụbeghị {paid} nke transfer: ọ bata n'akaụntụ gị, kwuo *{name} paid {paid} transfer*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit read back when some of it was said paid by transfer, which is recorded once it is in the account"
+    },
+    "wa.sale.part_recorded": {
+      "text": "Ewepụla {paid} n'ego nkịtị na ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit recorded: the part of it paid in cash"
+    },
     "wa.sale.credit_who": {
       "text": "Mgbazinye ego nye onye? Zipu: *sold {said} on credit to* na aha ha.",
       "reviewed": false
@@ -5980,6 +6000,11 @@
     "wa.count.done": {
       "text": "Agụọla {reference}: ngwa ahịa {changed} gbanwere.",
       "reviewed": false
+    },
+    "wa.count.done_one": {
+      "text": "{item} dị {quantity} ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows a count of one thing recorded; {quantity} is how many there are now, such as 0 bags"
     },
     "wa.count.lost": {
       "text": "Ihe furu efu: {amount} n'ọnụ ahịa ịzụ.",
@@ -6541,6 +6566,191 @@
     "wa.debt.who_more": {
       "text": "… na {count} ọzọ.",
       "reviewed": false
+    },
+    "wa.everyday.sales_today": {
+      "text": "Ihe erere taa: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold today, its total; the things sold follow, a line each"
+    },
+    "wa.everyday.sales_yesterday": {
+      "text": "Ihe erere ụnyaahụ: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold yesterday, its total"
+    },
+    "wa.everyday.sales_this_week": {
+      "text": "Ihe erere n'izu a: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold this week, its total"
+    },
+    "wa.everyday.sales_last_week": {
+      "text": "Ihe erere n'izu gara aga: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold last week, its total"
+    },
+    "wa.everyday.sales_this_month": {
+      "text": "Ihe erere n'ọnwa a: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold this month, its total"
+    },
+    "wa.everyday.sales_last_month": {
+      "text": "Ihe erere n'ọnwa gara aga: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold last month, its total"
+    },
+    "wa.everyday.who_sold": {
+      "text": "{when}, ahịa dịka onye dere ya si dị:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Above a list of names, each with what they sold and in how many sales; {when} is Today or This week"
+    },
+    "wa.everyday.who_sold_none": {
+      "text": "{when}, ọ dịghị onye otu gị dere ahịa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who sold the most, when no one recorded a sale"
+    },
+    "wa.everyday.sold_by_none": {
+      "text": "{when}, {name} edeghị ahịa ọ bụla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what one person on the team sold, when they recorded nothing"
+    },
+    "wa.everyday.sold_no_member": {
+      "text": "Ọ dịghị onye aha ya bụ {name} nọ n'otu gị ebe a, ya mere enweghị m ike ịgwa ihe ọ rere.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what a person sold who is not a member of the business"
+    },
+    "wa.everyday.sold_none": {
+      "text": "Ọ dịghị ihe erere edere aha ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows a sales total when no thing sold is recorded in the period"
+    },
+    "wa.everyday.best": {
+      "text": "{when}, *{item}* wetara ego karịa:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold the most in a period, by money; {when} is wa.money.when.*; the list follows"
+    },
+    "wa.everyday.in": {
+      "text": "{when}, {amount} batara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in, in a period; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_cash": {
+      "text": "{when}, {amount} batara n'ego nkịtị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in as cash; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_transfer": {
+      "text": "{when}, {amount} batara site na transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in by bank transfer; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_pos": {
+      "text": "{when}, {amount} batara site na POS.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in by card on a POS; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_each": {
+      "text": "Ego nkịtị {cash}, transfer {transfer}, POS {pos}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How the money that came in moved, after its total"
+    },
+    "wa.everyday.in_unseen": {
+      "text": "E rere {amount} ọzọ, mana ọ pụtabeghị n'akaụntụ gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Sold for a transfer or on POS, its money not seen yet, so not in the figure before"
+    },
+    "wa.everyday.no_name": {
+      "text": "aha adịghị",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment in with nothing said of who or what it was"
+    },
+    "wa.everyday.paid": {
+      "text": "{when}, {amount} batara. Ịkwụ ụgwọ: {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Who paid in a period; {when} is wa.money.when.*, {count} how many; the payments follow, a line each"
+    },
+    "wa.everyday.paid_none": {
+      "text": "{when}, ọ dịghị ịkwụ ụgwọ batara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Who paid, when no one did; {when} is wa.money.when.*"
+    },
+    "wa.everyday.spent_on": {
+      "text": "{when} unu jiri {amount} zụta {what}. Ịkwụ ụgwọ: {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was spent on one thing in a period; {when} is wa.money.when.*, {count} how many payments"
+    },
+    "wa.everyday.till": {
+      "text": "Ego nkịtị taa: {in} batara, {out} pụrụ, ya mere igbe ego kwesịrị iji {left} karịa ka o si malite.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the till should hold: today's cash in, out, and the difference; what it held in the morning is not known"
+    },
+    "wa.everyday.till_spent": {
+      "text": "Unu dekwara na unu jiri {amount} taa: ọ bụrụ na o si n'igbe ego, wepụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
+    },
+    "wa.everyday.statement": {
+      "text": "Ego gị nke {when} dị na ibe Money gị, ebe ị ga-ebudata ya dịka statement: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
+    },
+    "wa.everyday.remind_no_phone": {
+      "text": "Enweghị ekwentị ma ọ bụ email nke: {names}. A gaghị echetara ha.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Those who owe with no way to reach them; {names} are customers"
+    },
+    "wa.everyday.remind_all": {
+      "text": "Ka m chetara ndị niile ji gị ụgwọ? Ha dị {count}, {amount} n'ozuzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asks Yes before everyone who owes is sent a reminder; the names and amounts follow"
+    },
+    "wa.everyday.reminded": {
+      "text": "E chetarala mmadụ {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
+    },
+    "wa.everyday.reminded_not": {
+      "text": "E chetaraghị: {names}. Ha akwụọla, ma ọ bụ ha enweghị ekwentị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Those not sent a reminder"
+    },
+    "wa.everyday.which_phone": {
+      "text": "Kedu nọmba ekwentị ka {what} bụ nke ya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Airtime or data asked for oneself, with no phone of one's own known"
+    },
+    "wa.everyday.which_meter": {
+      "text": "Gịnị bụ nọmba mita nke {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A light bill to pay, with no meter number said"
+    },
+    "wa.everyday.which_card": {
+      "text": "Gịnị bụ nọmba kaadị {tv}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A TV subscription to pay, with no card number said; {tv} is the company, or TV"
+    },
+    "wa.everyday.pay_how_much": {
+      "text": "Ego ole ka m ga-akwụ {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to pay, with no amount said"
+    },
+    "wa.everyday.light": {
+      "text": "ọkụ",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What a light bill is called in a question: the {what} of which_meter"
+    },
+    "wa.everyday.who_owes": {
+      "text": "Onye ji gị {amount}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A debt said with no one named"
+    },
+    "wa.everyday.who_for": {
+      "text": "Onye ka akwụkwọ ụgwọ {amount} bụ nke ya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An invoice asked for with no one named"
+    },
+    "wa.everyday.say_like": {
+      "text": "Kwuo ya otu a: *{example}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a question typed in the chat: what to type; {example} is in English, as commands are"
     },
     "wa.debt.who_tail": {
       "text": "Ziga *balance* na aha maka ụgwọ otu onye ahịa.",

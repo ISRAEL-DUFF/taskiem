@@ -2466,4 +2466,20 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md).
 - **"Received 50,000 from Bisi"** is money in a shop that keeps suppliers too (VT1 had missed that one).
 - **The sentences are a test that stays**: [evals/voice](../../evals/voice/README.md).
 
-**Not yet:** a record said in words not read ("transport 2,000", "rice is finished") is still kept as a note (VT3).
+**Not yet:** a record said in words not read was still kept as a note: see §40.
+
+## 40. The everyday sentences, as built (VT3)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). Said or typed, English or Pidgin. No AI is used. The two readers make the chat's own command from what was said, so what follows (the price check, Undo, who may see it) is the same as before.
+
+- **A whole sentence of a known shape** (`api/chat_everyday.go`) ends as its command does: "I buy fuel 5k", "I paid the electrician 15k", "I took 200,000 to the bank", "Bisi has paid everything, cash". Shapes that could be only talk ("transport 2,000", "indomie don finish") wait for a Yes.
+- **A sentence read by its parts** (`api/chat_everyday_loose.go`): who, what, how many, how much, how it was paid, in any order ("Na transfer Blessing use buy am, two carton Indomie, 18k"). It is a guess, so **it is always shown first**; an invoice is made as a draft and waits for Send. By voice it is tried when nothing else read the words, or when what read them made another kind of record than they say. Typed, it comes last, after every command, the understanding engine and the model. What is counted stays in the unit said: "2 dozen eggs" is never 2 crates.
+- **What is refused.** A plan, a wish, a price, a rule, a dream, what another person paid or bought, a return, two people paying, two amounts. A word that makes it unsure stops the reader; a new shape must keep `TestEverydayParts`'s refused list passing.
+- **Part paid.** "Bisi bought 2 bags, she paid 50k and will pay the balance on Friday" is a credit sale with ₦50,000 cash in. Undo takes back the payment, then the sale; once more is paid it can no longer be undone as one. **A part paid by transfer is not taken off** until it is seen in the account, and the question says so. The day the rest will be paid is not the day of the sale.
+- **Figures said short.** "One thousand five" is ₦1,500 and "for nine five" is ₦9,500, always shown first.
+- **Questions answered** (`api/chat_everyday_answers.go`): what sold and how many, best sellers, who sold what (the sales each person recorded; never the whole shop's as though theirs), what came in and how, who paid, what was spent on one thing, cash for the till, my statement; for today, yesterday, this week or this month. Each needs the right to see it. "My balance" with no wallet says it cannot see a bank's balance.
+- **"Remind everyone who owes me"** shows how many, how much and who, and names those with no phone or email. Yes sends each what they owe, once, 50 at most.
+- **"My" phone, meter or smartcard.** The person's own number is used when known. A meter or smartcard number is asked for, and the answer is put with what was said. Paying still needs the PIN.
+- **One thing told in pieces** stays one; two expenses in one breath are two.
+
+**Not yet:** about half of what people say in their own way (23 of the 50 unseen) is not read: it asks, or is kept as a note. VT9 is to read those with AI, always shown first. Taking back or changing the last record by voice is VT4.

@@ -51,8 +51,15 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	}
 	actions := s.chatActionsFor(ctx, c)
 	school := s.chatAreas(ctx, c).On(areas.Schools)
+	own := s.everydayWorldOf(ctx, c)
+	if _, ok := everyday(j.words, own); ok {
+		return nil // one thing, however many sentences it is in
+	}
 	says := func(t string) bool {
 		t = voiceToRead(t)
+		if _, ok := everyday(t, own); ok {
+			return true
+		}
 		return len(engineSaid(understanding.Read(t, understanding.Options{}), actions)) > 0 || school && voiceSchoolSays(t)
 	}
 	var pieces, seps []string
@@ -76,6 +83,13 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	}
 	out = append(out, strings.Trim(strings.TrimSpace(cur), ",;."))
 	if len(out) < 2 {
+		return nil
+	}
+	// One thing told in pieces ("she paid 50k and will pay the balance on
+	// Friday", "that invoice, Bisi has settled it"), unless each piece is a
+	// whole one.
+	if r, ok := everydayLoose(j.words, own); ok && (r.Action == "owe.paid" || strings.Contains(r.Say, ", paid ")) &&
+		slices.ContainsFunc(out, func(t string) bool { _, whole := everyday(t, own); return !whole }) {
 		return nil
 	}
 	return out

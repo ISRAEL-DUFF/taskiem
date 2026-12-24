@@ -2241,7 +2241,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// A record said to be of another day ("yesterday I sold…"): read
 	// without its day, and kept under it.
 	dayPhrase := ""
-	if rest, phrase, day := voiceDay(j.words, j.saidAt); phrase != "" && !voiceNoteLead.MatchString(j.words) && !voiceIsQuestion(j.words) {
+	// Said in people's own words ("I buy fuel 5k"), read as the chat's own
+	// (voice_everyday.go, VT3).
+	tapFirst := false
+	own, isOwn := s.voiceEveryday(ctx, j, ch, addr, heard, kind, action, rd)
+	if isOwn {
+		j.words, kind, action, amount, rd = own.words, own.kind, own.action, own.amount, own.rd
+		dayPhrase, on, tapFirst = own.dayPhrase, own.on, own.tap
+	} else if rest, phrase, day := voiceDay(j.words, j.saidAt); phrase != "" && !voiceNoteLead.MatchString(j.words) && !voiceIsQuestion(j.words) {
 		dj := j
 		dj.words = rest
 		if k, a, amt, r := s.voiceKind(ctx, dj, ch, addr); voiceRecords(k, a, r) {
@@ -2309,9 +2316,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		return
 	}
 	// Asked about what they may not see: told so, never the figure (§10).
-	if kind == "" {
-		if vc, ok := s.voiceChatOf(ctx, j, ch, addr, j.words); ok {
-			if no := s.voiceNotYours(ctx, vc, j.words); no != "" {
+	if kind == "" || isOwn && kind == "read" {
+		if vc, ok := s.voiceChatOf(ctx, j, ch, addr, heard); ok {
+			if no := s.voiceNotYours(ctx, vc, heard); no != "" {
 				end.state, end.line = "answered", no
 				s.voiceFinish(ctx, j, end)
 				return
@@ -2406,6 +2413,15 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if kind == "unsure" && j.answered {
 		kind = "at_once"
 	}
+	// "Bisi has paid everything": how much that is, the chat worked out.
+	if d := c.data.Debt; kind == "at_once" && action == "owe.paid" && voiceConfirming(c) && d != nil {
+		amount = max(amount, d.AmountKobo)
+	}
+	// An invoice spoken of as paid is not one to make: asked first.
+	if kind == "held" && action == "money.invoice" && !j.yes && voiceInvoicePaid.MatchString(j.words) {
+		kind = "waiting"
+		end.reason = "It sounds paid already: is it a new invoice?"
+	}
 	// A big figure is not sure (D21): it waits for a tap.
 	if kind == "at_once" && !j.yes {
 		big, atOnce := s.voiceBigFigure(ctx, j.tenant)
@@ -2424,6 +2440,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			// Only a sale, money spent and cash are kept under another day.
 			kind = "waiting"
 			end.reason = "Said of " + dayPhrase + ": it would go under today"
+		case tapFirst || voiceSaidShort(heard):
+			// Read by its parts, or its amount made out (VT3): shown first.
+			kind = "waiting"
+			end.reason = "Check it was heard right"
 		}
 	}
 	// A total far from the things' own prices ("for 45" of a ₦45,000 bag)
@@ -2442,6 +2462,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// A sale on credit to a name that is no customer's own: who it is, is
 	// asked before the debt is made, once its price is settled.
 	notRead := false
+	// chatSaid is that the chat said why it recorded nothing.
+	chatSaid := false
 	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || j.yes)
 	switch {
 	case askWho:
@@ -2531,6 +2553,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		// ("not in your products yet, so it has no price"). A question,
 		// never "recorded".
 		end.state, end.reason = "unsorted", last()
+		chatSaid = true
 	case kind == "at_once" || kind == "held" && j.yes:
 		end.state, end.line = "recorded", last()
 	case kind == "" && voiceHalfRecord(j.words):
@@ -2560,11 +2583,21 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	ch.mu.Unlock()
 	end.q = s.voiceAskFor(ctx, j, end, rd)
+	if chatSaid && end.q.ask == "words" && end.q.text == voiceUnsure {
+		end.q.text = voiceFirstLine(end.reason)
+	}
 	if end.state == "waiting" {
 		if meant > 0 {
 			got := naira(*c.data.Shop.StockChat.Sale.AmountKobo)
 			end.q = voiceQuestion{ask: "confirm", text: got + ", or " + naira(meant) + "?",
 				choices: []VoiceChoice{{Label: got, Value: "yes"}, {Label: naira(meant), Value: strconv.FormatInt(meant, 10)}}}
+		}
+		if d := c.data.Shop; d != nil && d.StockChat != nil && d.StockChat.Sale != nil && d.StockChat.Sale.PaidKobo > 0 && d.StockChat.Sale.AmountKobo != nil {
+			sale := d.StockChat.Sale
+			end.q.text = naira(*sale.AmountKobo) + " on credit to " + sale.Customer + ", " + naira(sale.PaidKobo) + " of it paid: is that right?"
+			if sale.PaidNow != "cash" {
+				end.q.text = naira(*sale.AmountKobo) + " on credit to " + sale.Customer + "? The " + naira(sale.PaidKobo) + " by transfer is not taken off yet: say it again once it is in your account."
+			}
 		}
 		if strings.HasPrefix(end.reason, "Said of ") {
 			end.q.text = "You said " + dayPhrase + ". This goes in the books under today: record it?"
@@ -2730,6 +2763,14 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	}
 	if _, ok := readBillWords(j.words); ok {
 		return "pay", "bills.buy", 0, voiceReading{}
+	}
+	// Bought for oneself, or paid, with a number or an amount to be asked
+	// for (VT3, chat_everyday_answers.go).
+	switch mineSaid(j.words) {
+	case "airtime", "light", "tv":
+		return "pay", "bills.buy", 0, voiceReading{}
+	case "pay":
+		return "pay", "pay.person", 0, voiceReading{}
 	}
 	actions := s.chatActionsFor(ctx, c)
 	plain := understanding.Read(j.words, understanding.Options{})

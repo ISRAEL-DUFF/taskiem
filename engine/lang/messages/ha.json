@@ -4674,6 +4674,11 @@
       "text": "Ba ka karɓar kuɗi da Taskiem tukuna. Kunna shi a Settings, Payments: {link}",
       "reviewed": false
     },
+    "wa.receive.no_balance": {
+      "text": "Ba zan iya ganin kuɗin da ke asusun bankinka ba. Idan ka fara karɓar kuɗi da Taskiem, zan iya faɗa maka: kunna shi a Settings, Payments: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks their balance, and does not receive money with Taskiem"
+    },
     "wa.riders.add_how": {
       "text": "Faɗa haka: *add rider Musa 0803 123 4567 Lekki Ajah* (yankunan ba dole ba ne).",
       "reviewed": false
@@ -5773,6 +5778,21 @@
       "text": "{name} zai ci bashin {total} gaba ɗaya.",
       "reviewed": false
     },
+    "wa.sale.part_cash": {
+      "text": "An biya {paid} yanzu da tsabar kuɗi, saura {left}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit read back when some of it was paid there and then, in cash"
+    },
+    "wa.sale.part_transfer": {
+      "text": "Ba a cire {paid} na transfer ba tukuna: idan ya shiga asusunka, ka ce *{name} paid {paid} transfer*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit read back when some of it was said paid by transfer, which is recorded once it is in the account"
+    },
+    "wa.sale.part_recorded": {
+      "text": "An cire {paid} na tsabar kuɗi daga ciki.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A sale on credit recorded: the part of it paid in cash"
+    },
     "wa.sale.credit_who": {
       "text": "Bashi ga wa? Aika: *sold {said} on credit to* da sunansa.",
       "reviewed": false
@@ -5981,6 +6001,11 @@
     "wa.count.done": {
       "text": "An ƙirga {reference}: kaya {changed} sun canza.",
       "reviewed": false
+    },
+    "wa.count.done_one": {
+      "text": "{item} yanzu {quantity} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows a count of one thing recorded; {quantity} is how many there are now, such as 0 bags"
     },
     "wa.count.lost": {
       "text": "Abin da ya ɓace: {amount} a farashin saye.",
@@ -6542,6 +6567,191 @@
     "wa.debt.who_more": {
       "text": "… da wasu {count}.",
       "reviewed": false
+    },
+    "wa.everyday.sales_today": {
+      "text": "Cinikin yau: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold today, its total; the things sold follow, a line each"
+    },
+    "wa.everyday.sales_yesterday": {
+      "text": "Cinikin jiya: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold yesterday, its total"
+    },
+    "wa.everyday.sales_this_week": {
+      "text": "Cinikin wannan makon: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold this week, its total"
+    },
+    "wa.everyday.sales_last_week": {
+      "text": "Cinikin makon da ya wuce: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold last week, its total"
+    },
+    "wa.everyday.sales_this_month": {
+      "text": "Cinikin wannan wata: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold this month, its total"
+    },
+    "wa.everyday.sales_last_month": {
+      "text": "Cinikin watan da ya wuce: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold last month, its total"
+    },
+    "wa.everyday.who_sold": {
+      "text": "{when}, ciniki bisa ga wanda ya rubuta:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Above a list of names, each with what they sold and in how many sales; {when} is Today or This week"
+    },
+    "wa.everyday.who_sold_none": {
+      "text": "{when}, babu wanda ya rubuta ciniki a cikin ma'aikatanku.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked who sold the most, when no one recorded a sale"
+    },
+    "wa.everyday.sold_by_none": {
+      "text": "{when}, {name} bai rubuta ciniki ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what one person on the team sold, when they recorded nothing"
+    },
+    "wa.everyday.sold_no_member": {
+      "text": "Babu mai suna {name} a cikin ma'aikatanku a nan, don haka ba zan iya faɗin abin da ya sayar ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what a person sold who is not a member of the business"
+    },
+    "wa.everyday.sold_none": {
+      "text": "Ba a rubuta wani ciniki da kayansa ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows a sales total when no thing sold is recorded in the period"
+    },
+    "wa.everyday.best": {
+      "text": "{when}, *{item}* ya fi kawo kuɗi:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What sold the most in a period, by money; {when} is wa.money.when.*; the list follows"
+    },
+    "wa.everyday.in": {
+      "text": "{when}, {amount} ya shigo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in, in a period; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_cash": {
+      "text": "{when}, {amount} ya shigo a tsabar kuɗi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in as cash; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_transfer": {
+      "text": "{when}, {amount} ya shigo ta transfer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in by bank transfer; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_pos": {
+      "text": "{when}, {amount} ya shigo ta POS.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money in by card on a POS; {when} is wa.money.when.*"
+    },
+    "wa.everyday.in_each": {
+      "text": "Tsabar kuɗi {cash}, transfer {transfer}, POS {pos}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How the money that came in moved, after its total"
+    },
+    "wa.everyday.in_unseen": {
+      "text": "An sayar da wani {amount}, amma bai bayyana a asusunka ba tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Sold for a transfer or on POS, its money not seen yet, so not in the figure before"
+    },
+    "wa.everyday.no_name": {
+      "text": "babu suna",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A payment in with nothing said of who or what it was"
+    },
+    "wa.everyday.paid": {
+      "text": "{when}, {amount} ya shigo. Adadin biya: {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Who paid in a period; {when} is wa.money.when.*, {count} how many; the payments follow, a line each"
+    },
+    "wa.everyday.paid_none": {
+      "text": "{when}, babu biyan da ya shigo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Who paid, when no one did; {when} is wa.money.when.*"
+    },
+    "wa.everyday.spent_on": {
+      "text": "{when} kun kashe {amount} a kan {what}. Adadin biya: {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was spent on one thing in a period; {when} is wa.money.when.*, {count} how many payments"
+    },
+    "wa.everyday.till": {
+      "text": "Tsabar kuɗin yau: {in} ya shigo, {out} ya fita, don haka akwatin kuɗi ya kamata ya ƙaru da {left} kan abin da aka buɗe da shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the till should hold: today's cash in, out, and the difference; what it held in the morning is not known"
+    },
+    "wa.everyday.till_spent": {
+      "text": "Kun kuma rubuta kashe {amount} yau: idan daga akwatin kuɗi ne, ku cire shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
+    },
+    "wa.everyday.statement": {
+      "text": "Kuɗinka na {when} yana shafin Money ɗinka, inda za ka iya sauke shi a matsayin statement: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
+    },
+    "wa.everyday.remind_no_phone": {
+      "text": "Babu waya ko imel na: {names}. Ba za a tuna musu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Those who owe with no way to reach them; {names} are customers"
+    },
+    "wa.everyday.remind_all": {
+      "text": "A tuna wa duk masu bin bashi? Su {count} ne, {amount} gaba ɗaya:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asks Yes before everyone who owes is sent a reminder; the names and amounts follow"
+    },
+    "wa.everyday.reminded": {
+      "text": "An tuna wa mutane {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many of those who owe were sent a reminder"
+    },
+    "wa.everyday.reminded_not": {
+      "text": "Ba a tuna wa: {names}. Sun biya tun lokacin, ko ba su da waya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Those not sent a reminder"
+    },
+    "wa.everyday.which_phone": {
+      "text": "Wace lambar waya za a saka wa {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Airtime or data asked for oneself, with no phone of one's own known"
+    },
+    "wa.everyday.which_meter": {
+      "text": "Menene lambar mitar {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A light bill to pay, with no meter number said"
+    },
+    "wa.everyday.which_card": {
+      "text": "Menene lambar katin {tv}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A TV subscription to pay, with no card number said; {tv} is the company, or TV"
+    },
+    "wa.everyday.pay_how_much": {
+      "text": "Nawa zan biya {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Someone to pay, with no amount said"
+    },
+    "wa.everyday.light": {
+      "text": "wuta",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What a light bill is called in a question: the {what} of which_meter"
+    },
+    "wa.everyday.who_owes": {
+      "text": "Wa ke bin ka {amount}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A debt said with no one named"
+    },
+    "wa.everyday.who_for": {
+      "text": "Wa za a yi wa takardar kuɗin {amount}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An invoice asked for with no one named"
+    },
+    "wa.everyday.say_like": {
+      "text": "Ka faɗa haka: *{example}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a question typed in the chat: what to type; {example} is in English, as commands are"
     },
     "wa.debt.who_tail": {
       "text": "Aika *balance* da suna don basussukan abokin ciniki ɗaya.",

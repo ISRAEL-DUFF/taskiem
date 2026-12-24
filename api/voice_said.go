@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,7 +24,40 @@ import (
 // sign it knows; the readers of typed words take none of those. What is
 // kept and shown is as it was heard.
 func voiceToRead(words string) string {
-	return voiceStops(voiceNaira(voiceCommas(voiceSmall(understanding.SpokenNumbers(voiceTidy(words))))))
+	return voiceStops(voiceNaira(voiceCommas(voiceSmall(understanding.SpokenNumbers(voiceShort(voiceTidy(words)))))))
+}
+
+var (
+	voiceUnitsWord = `(one|two|three|four|five|six|seven|eight|nine)`
+	// voiceShortEnd is what follows an amount, never a thing counted.
+	voiceShortEnd = `(\s*(?:$|[,.;!?])|\s+(?:naira|bucks|for|cash|transfer|pos|by|each|on|to|from|only|and)\b)`
+	// voiceThousandFive: "one thousand five" is ₦1,500, as people say it.
+	voiceThousandFive = regexp.MustCompile(`(?i)\b((?:[a-z]+[\s-])?[a-z]+)\s+thousand\s+` + voiceUnitsWord + voiceShortEnd)
+	// voiceNineFive: "for nine five" is ₦9,500.
+	voiceNineFive = regexp.MustCompile(`(?i)\b(for|at|cost|costs|paid|na|was)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\s+` + voiceUnitsWord + voiceShortEnd)
+	// voiceFigureThousand is a figure and a word: "250 thousand".
+	voiceFigureThousand = regexp.MustCompile(`(?i)(^|[\s₦])(\d{1,3}(?:\.\d{1,2})?)\s+(hundred\s+thousand|thousand|million)\b`)
+)
+
+// voiceShort writes amounts said short, or half in figures, in full.
+func voiceShort(words string) string {
+	words = voiceThousandFive.ReplaceAllString(words, "$1 thousand $2 hundred$3")
+	words = voiceNineFive.ReplaceAllString(words, "$1 $2 thousand $3 hundred$4")
+	return voiceFigureThousand.ReplaceAllStringFunc(words, func(s string) string {
+		m := voiceFigureThousand.FindStringSubmatch(s)
+		n, err := strconv.ParseFloat(m[2], 64)
+		if err != nil {
+			return s
+		}
+		by := map[string]float64{"hundred": 100_000, "thousand": 1000, "million": 1_000_000}[strings.Fields(strings.ToLower(m[3]))[0]]
+		return m[1] + strconv.FormatInt(int64(math.Round(n*by)), 10)
+	})
+}
+
+// voiceSaidShort reports whether an amount was said short, so which it is
+// was made out, not heard.
+func voiceSaidShort(words string) bool {
+	return voiceThousandFive.MatchString(words) || voiceNineFive.MatchString(words)
 }
 
 var (
@@ -253,6 +287,9 @@ var voiceTin = regexp.MustCompile(`(?i)\b(\d+|a|one|the|per|each)\s+can\b`)
 
 var voiceCounting = regexp.MustCompile(`(?i)\b(?:count|counted|counting)\b`)
 
+// voiceNobody is an order that nobody do it ("make nobody sell on credit").
+var voiceNobody = regexp.MustCompile(`(?i)^\W*(?:abeg\s+|please\s+)?(?:make\s+(?:nobody|no\s+one|dem\s+no|una\s+no)|nobody\s+should|don't\s+let|no\s+let)\b`)
+
 // voiceNotDone reports whether words that would be recorded at once as
 // action say something that has not happened: a plan ("I will sell"), a
 // condition ("if I sell"), a near miss ("almost sold"), or a no ("couldn't
@@ -263,6 +300,9 @@ func voiceNotDone(words, action string) bool {
 	at, ok := voiceVerbAt[action]
 	if !ok {
 		return false
+	}
+	if voiceNobody.MatchString(words) {
+		return true
 	}
 	w := voiceTin.ReplaceAllString(voiceCurly.Replace(words), "$1 tin")
 	var m []int
@@ -300,6 +340,10 @@ var (
 	voiceDayLoose = regexp.MustCompile(`(?i)[\s,]*\b(last\s+(?:week|month|year)|(?:some|a\s+few)\s+(?:days?|weeks?)\s+ago|a\s+week\s+ago|\d{1,2}\s+(?:weeks?|months?)\s+ago|the\s+other\s+day|on\s+the\s+\d{1,2}(?:st|nd|rd|th)|(?:on\s+)?(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b[\s,]*`)
 )
 
+// voicePayDay is what the weekday after it is for: when the rest will be
+// paid ("she will pay the balance on Friday"), not when it was sold.
+var voicePayDay = regexp.MustCompile(`(?i)(?:\b(?:will|go|going\s+to|to|must|should|promised)|'ll)\s+(?:come\s+(?:and\s+)?)?(?:pay|bring|balance|settle|drop|give|send|return|collect|clear)\b[^.;]*$|\b(?:balance|the\s+rest|remaining)\s+(?:is\s+|na\s+|by\s+)?$`)
+
 // voiceDay is the day a record was said to be of ("yesterday", "on
 // Monday", "3 days ago"), at the time of day it was said, and the words
 // without it; phrase is the day as said, "" for today. A time that names
@@ -312,7 +356,7 @@ func voiceDay(words string, said time.Time) (rest, phrase string, on time.Time) 
 		a, b := strings.TrimSpace(words[:m[0]]), strings.TrimSpace(words[m[1]:])
 		return strings.TrimSpace(a + " " + b)
 	}
-	if m := voiceDayAgo.FindStringSubmatchIndex(words); m != nil {
+	if m := voiceDayAgo.FindStringSubmatchIndex(words); m != nil && (m[4] < 0 || !voicePayDay.MatchString(words[:m[0]])) {
 		phrase = strings.ToLower(words[m[2]:m[3]])
 		back := 1
 		switch {

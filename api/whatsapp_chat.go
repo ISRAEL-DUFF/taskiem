@@ -247,6 +247,9 @@ type chat struct {
 	// done, tapped (chat_said.go).
 	said, tapped, actedNow bool
 	tapFirst               string
+	// plain is that its words are already the chat's own, made of what was
+	// typed (chat_everyday.go): never read so again.
+	plain bool
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).
@@ -302,6 +305,7 @@ func (c *chat) t(id string, kv ...string) string { return tr(c.lang.Tag, id, kv.
 
 // chatData is a session's tenant-scoped state.
 type chatData struct {
+	RemindAll   *chatRemindAll `json:"remind_all,omitempty"`
 	Workflow    uuid.UUID      `json:"workflow,omitempty"`
 	Name        string         `json:"name,omitempty"`
 	Version     int            `json:"version,omitempty"`
@@ -979,6 +983,17 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.in.Reply != "" {
 		text = c.in.Reply
 	}
+	// Said in people's own words ("I buy fuel 5k"): read as the command it
+	// is (chat_everyday.go).
+	if say, ok := s.everydayTyped(ctx, c, false); ok {
+		c.in.Text, text = say, say
+	} else if evMakeBill.MatchString(strings.TrimSpace(text)) {
+		// "create an invoice for 60k": who it is for is asked, not taken for
+		// something to build.
+		if say, ok := s.everydayTyped(ctx, c, true); ok && invoiceNoOne.MatchString(say) {
+			c.in.Text, text = say, say
+		}
+	}
 	cmd := normalizeCommand(text)
 	// A part of a Smarto offered as its main one: its buttons.
 	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
@@ -1197,6 +1212,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waHowDidWeDo(ctx, c, cmd); done || err != nil {
 		return err
 	}
+	// What sold, what came in, who paid; everyone who owes reminded; a
+	// meter or an amount not said (chat_everyday_answers.go).
+	if done, err := s.waEverydayAnswers(ctx, c, text, cmd); done || err != nil {
+		return err
+	}
 	// "what did I spend this month?": the spending, and a spending card
 	// in the Taskiem conversation (chat_spending.go).
 	if done, err := s.waSpending(ctx, c, cmd); done || err != nil {
@@ -1285,6 +1305,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	case stateConfirming:
 		if c.data.Void != nil {
 			return s.waVoidReply(ctx, c, cmd)
+		}
+		if c.data.RemindAll != nil {
+			return s.waRemindAllReply(ctx, c, cmd)
 		}
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
@@ -1647,6 +1670,16 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.state == stateIdle && !c.understood && !c.modelTried {
 		if done, err := s.waUnderstand(ctx, c, text); done || err != nil {
 			return err
+		}
+	}
+	// Said in no command's shape, but with the parts of one: a thing
+	// stocked, how many, the money (chat_everyday_loose.go). Shown for Yes,
+	// as every record typed is. It guesses, so all that reads for sure, and
+	// the model, come first.
+	if c.state == stateIdle && !matched && !c.understood && c.modelCannot == "" {
+		if say, ok := s.everydayTyped(ctx, c, true); ok {
+			c.in.Text, c.plain = say, true
+			return s.waCommand(ctx, c)
 		}
 	}
 	// No model: the engine's action, asking for what the words left out.

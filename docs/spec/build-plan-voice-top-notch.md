@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 is built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1, VT2 and VT3 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§40](voice.md#40-the-everyday-sentences-as-built-vt3)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -76,25 +76,25 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 
 | Part | Actions | Today | Ends | Phase |
 | --- | --- | --- | --- | --- |
-| **Sales** | Record a sale | ✅ | at once | VT3 |
-| | Sale part paid, by transfer said after, on another day | ❌ | at once | VT3 |
-| | Today's, this week's, best sellers, what a person sold | ◐ | answer | VT3 |
+| **Sales** | Record a sale | ✅ | at once | VT3, built |
+| | Sale part paid, by transfer said after, on another day | ✅ | tap | VT3, built |
+| | Today's, this week's, best sellers, what a person sold | ✅ | answer | VT3, built |
 | | Hand over a shift | ❌ | tap | VT7 |
-| **Stock** | Add, count, take off, how many, what is low | ✅ | at once / answer | VT3 |
-| | Finished, "don finish", eaten, stolen, given out | ❌ | at once | VT3 |
-| | Something new to count | ◐ | tap | VT3 |
-| **Money** | Spent | ◐ | at once | VT3 |
-| | Bought, paid for, used, "transport 2,000" | ❌ | at once | VT3 |
+| **Stock** | Add, count, take off, how many, what is low | ✅ | at once / answer | VT3, built |
+| | Finished, "don finish", eaten, stolen, given out | ✅ | at once | VT3, built |
+| | Something new to count | ✅ | tap | VT3, built |
+| **Money** | Spent | ✅ | at once | VT3, built |
+| | Bought, paid for, used, "transport 2,000" | ✅ | at once | VT3, built |
 | | Money received from someone | ✅ | tap | VT1, built |
-| | Cash in or out, till to bank | ◐ | at once | VT3 |
-| | Money in, balance, biggest spending, statement | ❌ | answer | VT3 |
-| **Debts** | They owe me, they paid, who owes | ◐ | at once / answer | VT3 |
-| | Send a balance, remind one, remind everyone | ◐ | Send | VT3 |
+| | Cash in or out, till to bank | ✅ | at once | VT3, built |
+| | Money in, balance, biggest spending, statement | ✅ | answer | VT3, built |
+| **Debts** | They owe me, they paid, who owes | ✅ | at once / answer | VT3, built |
+| | Send a balance, remind one, remind everyone | ✅ | Send | VT3, built |
 | | I owe them | ❌ (a note, not in the books) | see D2 | VT1, built |
-| **Invoices** | Make, send, paid, void | ✅ | Send / tap | VT3 |
-| | List unpaid, has it been paid | ❌ | answer | VT3 |
+| **Invoices** | Make, send, paid, void | ✅ | Send / tap | VT3, built |
+| | List unpaid, has it been paid | ✅ | answer | VT3, built |
 | **Paying** | A person, an account | ✅ | Pay | — |
-| | Airtime, data, light, TV, "my" number or meter | ◐ | Pay | VT3 |
+| | Airtime, data, light, TV, "my" number or meter | ✅ | Pay | VT3, built |
 | | Payments made, saved payees | ❌ | answer | VT7 |
 | **Payroll** | Who is on it, add someone, bonus, deduction, pay | ❌ | tap, then its approvals | VT7 |
 | **Orders** | Open orders, one order, ready, delivered, paid, refund | ◐ (code only) | answer / Send | VT5 |
@@ -148,9 +148,11 @@ As built: [voice.md §39](voice.md). **Score on 24 December 2026: 104 of 250** i
 | `vt-before-note` | The chat's commands are tried before words become a note. A note is only what nothing reads. | Every phrase the menus teach, said and typed, ends alike. |
 | `vt-no-silence` | "Kept, nothing to do" is only for thanks and talk. Words asking for something Taskiem cannot do say so, with the nearest thing it can. | "How much profit did I make" never answers "Nothing in your catalogue is called profit". |
 
-### VT3: the everyday sentences
+### VT3: the everyday sentences: built
 
 Sales, stock, money, debts, invoices and bills as people say them, English and Pidgin: "I bought fuel 5k", "transport 2,000", "I paid the electrician 15k", "indomie don finish", "how much Bisi dey owe me", "remind everybody owing me", "recharge my phone", "pay my light bill". The questions: what sold, what came in, what went out, who paid, what is unpaid.
+
+As built: [voice.md §40](voice.md#40-the-everyday-sentences-as-built-vt3). **Score on 24 December 2026: 151 of 250** in `said.jsonl` (104 before) and **27 of the 50 unseen** (10 before). 146 more everyday sentences were written for this step, in `everyday.jsonl`: 144 are right (18 before). They were used while building, so that figure is flattering; the unseen one is the honest measure, and it says about half of what people say in their own way is still not read. None of the 446 put a wrong record in the books. No sentence is still marked for VT3.
 
 ### VT4: "no, it was 3"
 
