@@ -7699,6 +7699,11 @@
       "reviewed": true,
       "context": "a customer's last payment"
     },
+    "wa.debt.i_owe": {
+      "text": "That is what you owe, so it was not added to your books: Taskiem keeps who owes you, not yet who you owe. For money you paid, say *spent 5,000 on fuel*.",
+      "reviewed": true,
+      "context": "said when someone tells what the business itself owes; not recorded"
+    },
     "wa.debt.owes_nothing": {
       "text": "{name} owes nothing.",
       "reviewed": true,

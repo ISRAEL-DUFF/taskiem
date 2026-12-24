@@ -6738,6 +6738,11 @@
       "text": "Last pay {amount} on {date}.",
       "reviewed": false
     },
+    "wa.debt.i_owe": {
+      "text": "Na wetin you dey owe be dat, so we no put am for your book: Taskiem dey keep who dey owe you, e never dey keep who you dey owe. For money wey you pay, talk *spent 5,000 on fuel*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said when someone tells what the business itself owes; not recorded"
+    },
     "wa.debt.owes_nothing": {
       "text": "{name} no owe anything.",
       "reviewed": false

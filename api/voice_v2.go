@@ -52,7 +52,7 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	actions := s.chatActionsFor(ctx, c)
 	school := s.chatAreas(ctx, c).On(areas.Schools)
 	says := func(t string) bool {
-		t = understanding.SpokenNumbers(t)
+		t = voiceToRead(t)
 		return len(engineSaid(understanding.Read(t, understanding.Options{}), actions)) > 0 || school && voiceSchoolSays(t)
 	}
 	var pieces, seps []string
@@ -67,7 +67,7 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	cur := pieces[0]
 	for k := 1; k < len(pieces); k++ {
 		nxt := pieces[k]
-		if strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && says(cur) && says(nxt) && len(out) < voiceMaxParts-1 {
+		if strings.TrimSpace(nxt) != "" && strings.TrimSpace(cur) != "" && says(cur) && says(nxt) && !voiceOnePlan(cur, nxt) && len(out) < voiceMaxParts-1 {
 			out = append(out, strings.TrimSpace(cur))
 			cur = nxt
 			continue
@@ -234,7 +234,7 @@ func (s *Server) voiceNotYours(ctx context.Context, c *chat, words string) strin
 		return ""
 	}
 	theirs := s.chatActionsFor(ctx, c)
-	plain := understanding.Read(understanding.SpokenNumbers(words), understanding.Options{})
+	plain := understanding.Read(voiceToRead(words), understanding.Options{})
 	if len(engineSaid(plain, theirs)) > 0 {
 		return ""
 	}

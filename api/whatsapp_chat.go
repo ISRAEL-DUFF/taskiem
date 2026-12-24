@@ -228,6 +228,10 @@ type chat struct {
 	// its record only, the message held for a tap (a voice command, D12):
 	// an invoice is made, not sent.
 	holdSend bool
+	// on is the day a sale, money spent or cash confirmed now was of, when
+	// said to be another day's (a voice command's, voice_said.go); zero
+	// for today.
+	on time.Time
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).

@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **plan, for the founder's review** (23 December 2026). Nothing here is built except the two fixes in §2. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 is built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -50,13 +50,13 @@ And one we cannot see: **hearing and speed have never been measured** (§6).
 | --- | --- | --- |
 | "Rice is now 48,000 naira" | A count of 48,000 bags | **Fixed**, `2551b585` |
 | "Um so I sold 2 bags of rice" | A sale of "1 um" too | **Fixed**, `2551b585` |
-| "We owe Bisi 40,000", "I owe Bisi 3,000", "I dey owe Bisi 2k" | **Bisi owes you** the money; reminders could then go to Bisi | VT1 |
-| "I will sell 2 bags of rice for 90,000 cash tomorrow", "I want to sell…", "If I sell…" | A sale, today | VT1 |
-| "I almost sold 1 bag…" | A sale, and an item called "almost" | VT1 |
-| "I need to spend 5,000 on fuel", "I plan to spend…" | ₦5,000 spent | VT1 |
-| "Sold 1 bag of rice for 45 cash" (a ₦45,000 bag) | A ₦45 sale | VT1 |
-| "Received 50,000 from Bisi" | Not saved, but asked as 50,000 of new stock | VT1 |
-| "Yesterday I sold 1 bag…" | A sale; which day it is under is to be checked | VT1 |
+| "We owe Bisi 40,000", "I owe Bisi 3,000", "I dey owe Bisi 2k" | **Bisi owes you** the money; reminders could then go to Bisi | Fixed (VT1) |
+| "I will sell 2 bags of rice for 90,000 cash tomorrow", "I want to sell…", "If I sell…" | A sale, today | Fixed (VT1) |
+| "I almost sold 1 bag…" | A sale, and an item called "almost" | Fixed (VT1) |
+| "I need to spend 5,000 on fuel", "I plan to spend…" | ₦5,000 spent | Fixed (VT1) |
+| "Sold 1 bag of rice for 45 cash" (a ₦45,000 bag) | A ₦45 sale | Fixed (VT1) |
+| "Received 50,000 from Bisi" | Not saved, but asked as 50,000 of new stock | Fixed (VT1) |
+| "Yesterday I sold 1 bag…" | A sale; which day it is under is to be checked | Fixed (VT1) |
 
 Already right: "I didn't sell…", "I did not spend…", "Bisi will pay me tomorrow", "Bisi has not paid me" record nothing.
 
@@ -85,12 +85,12 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | | Something new to count | ◐ | tap | VT3 |
 | **Money** | Spent | ◐ | at once | VT3 |
 | | Bought, paid for, used, "transport 2,000" | ❌ | at once | VT3 |
-| | Money received from someone | ❌ | at once | VT1 |
+| | Money received from someone | ✅ | tap | VT1, built |
 | | Cash in or out, till to bank | ◐ | at once | VT3 |
 | | Money in, balance, biggest spending, statement | ❌ | answer | VT3 |
 | **Debts** | They owe me, they paid, who owes | ◐ | at once / answer | VT3 |
 | | Send a balance, remind one, remind everyone | ◐ | Send | VT3 |
-| | I owe them | ❌ (saved backwards) | see D2 | VT1 |
+| | I owe them | ❌ (a note, not in the books) | see D2 | VT1, built |
 | **Invoices** | Make, send, paid, void | ✅ | Send / tap | VT3 |
 | | List unpaid, has it been paid | ❌ | answer | VT3 |
 | **Paying** | A person, an account | ✅ | Pay | — |
@@ -126,7 +126,9 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 
 ## 5. The phases
 
-### VT1: never record what did not happen (first)
+### VT1: never record what did not happen (first): built
+
+With four fixes from the hearing test (VT10): full stops, small numbers in words, thousands with no comma, other signs for naira.
 
 | Task | Fix | Test |
 | --- | --- | --- |
@@ -188,6 +190,18 @@ After VT3 to VT8, what is still not read goes to the AI reader: it picks an acti
 | `vt-names` | Products, staff and riders sent as hints (as today); a misheard name matched to the business's own. Customers' names stay on Taskiem. |
 | `vt-unsure` | Where the service says how sure it is, an unsure amount or name waits for a tap. |
 
+**A first hearing test (23 December 2026).** 72 sentences read by three made voices with Nigerian accents (216 clips), through an open copy of Whisper (large-v2) and ElevenLabs Scribe, then what Taskiem did with the words as heard, before VT1.
+
+| | Whisper | Scribe |
+| --- | --- | --- |
+| Amounts heard wrong | 0 | 0 |
+| Names heard wrong (of 93) | 58 | 0 |
+| Pidgin "don" heard as a no (of 9) | 8 | 1 |
+| Naira written as $ | 34 | 0 |
+| Taskiem did the same as with the true words (of 216) | 141 | 187 |
+
+It is a guide, not a choice: the voices were made by ElevenLabs, so Scribe was hearing its own, and the open Whisper stands in for the service. Real recordings decide.
+
 ### VT11: speed, and how it does in real use
 
 Time from the end of speaking to the line on screen, in parts (upload, hearing, reading), as a middle and a slowest-in-20 figure. Counts, never words: undone, corrected, asked, not read, by area and language. A page for the team. It can start any time.
@@ -224,7 +238,7 @@ VT1 to VT8's words in Yoruba, Hausa and Igbo, checked by native speakers, then c
 
 | Measure | Today | Target |
 | --- | --- | --- |
-| Sentences saved wrongly | 10 found and still open (§2), 2 fixed | 0 |
+| Sentences saved wrongly | All 12 found are fixed (§2) | 0 |
 | Useful, everyday areas (sales, stock, money, debts, invoices, bills) | 41 of 87 (47%) | 90% |
 | Useful, all areas | 62 of 225 (28%) | 85% |
 | Useful, sentences never seen while building | not measured | within 10 points of the above |

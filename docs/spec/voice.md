@@ -2435,3 +2435,18 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - A recording's length is what it plays (Opus packets, AAC samples, fragments included); a WebM or Ogg whose times go back, or of another codec, is refused.
 - A record undone where it is kept no longer blocks reading its command again.
 - Signing out on the web while recording keeps nothing.
+
+## 38. What was said, before it is recorded, as built (VT1)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hearing test (§5 VT10 there). A wrong record is worse than a question. The rules are in `api/voice_said.go`.
+
+- **Read as people type it.** A speech service ends sentences with a full stop, writes "four mudu", "15000" and "₤5,000". These are read as "4 mudu", "15,000" and "₦5,000", with no full stop. What is kept and shown stays as it was heard. $, £ and € wait for a Yes, since they may be naira heard wrong or may not.
+- **It must have happened.** A plan ("I will sell", "I wan sell", "I for sell"), a condition ("if I sell"), a near miss ("almost sold") or a no ("couldn't sell") is never recorded. It is kept as a note that says so. Only the record's own verb counts: "sold 2 bags, Bisi will pay tomorrow" is a sale. A plan carries over "and" ("I will sell 2 bags and spend 5,000"), but "…and I spent 5,000" is recorded.
+- **What the business owes** ("we owe Bisi 40,000") is never Bisi's debt. Said, it is a note that says it is not in the books; typed, the chat says the same.
+- **Money that came from someone** ("received 50,000 from Bisi") is money, for what they owe, and waits for a Yes; "cash, or transfer?" is asked when not said. A small bare figure with no "naira" ("received 100 from Dangote") is still read as goods.
+- **A total far from the usual price** (under a fifth of it, or over five times) waits. When a figure fits better it is offered: "₦45, or ₦45,000?", a tap each. For several of one thing, the price of one is offered ("6 bags for 45,000": ₦270,000). A discount is not questioned.
+- **The day.** "Yesterday", "on Monday", "3 days ago" put a sale, money spent and cash under that day, and the line says which. Other records, and times that name no day ("last week"), ask first, as they would go under today. The day is kept through an answer.
+- **"Each"** is the price of one, typed or said: "2 bags at 45k each" is ₦90,000.
+- **A story before a sale** ("I went to the bank and sold 2 bags") adds nothing to it. A sale naming something that is no thing ("90,000 cash, not 80") waits.
+
+**Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once, true or not; the words are kept as a note (VT12). Money the business owes cannot be kept (D2).

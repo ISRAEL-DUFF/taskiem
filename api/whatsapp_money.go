@@ -505,7 +505,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 		return c.say(ctx, s, c.t("wa.money.denied", "org", c.tenant.Name))
 	}
 	in := moneylog.Entered{Kind: m.Kind, Direction: m.Direction, AmountKobo: m.AmountKobo, Description: m.Description, Vendor: m.Vendor,
-		Key: "chat:" + c.data.Nonce}
+		Key: "chat:" + c.data.Nonce, When: c.on}
 	category := "cash"
 	var entry uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {

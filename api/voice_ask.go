@@ -155,7 +155,7 @@ func (s *Server) voiceAskFor(ctx context.Context, j voiceJob, e voiceEnd, rd voi
 		what := strings.TrimSpace(v["what"])
 		switch {
 		case k > 0 && what != "":
-			q.text = naira(k) + " for " + what + ": is that right?"
+			q.text = naira(k) + " for " + voiceMany(what) + ": is that right?"
 		case k > 0:
 			q.text = naira(k) + ": is that right?"
 		default:
@@ -455,7 +455,7 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	}
 	// The words as kept, with the numbers said in words as figures, as
 	// when first read ("spent twelve k" is ₦12,000 once the rest is said).
-	j.words = understanding.SpokenNumbers(j.words)
+	j.words = voiceToRead(j.words)
 	if ask == "confirm" && strings.EqualFold(answer, "yes") {
 		return j.words, true, nil
 	}
@@ -680,21 +680,30 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), voiceReplyKey{}, reply))
-		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		s.voiceSortAndReadAs(w, r, voiceToRead(j.words), false, true, "unsorted", "waiting")
 		return
 	}
 	if ask == "customer" && in.Value == voiceSomeoneNew && j.words != "" {
 		// Someone new: the words read again as said, the new customer
 		// made from them.
 		r = r.WithContext(context.WithValue(r.Context(), voiceNewKey{}, true))
-		s.voiceSortAndReadAs(w, r, understanding.SpokenNumbers(j.words), false, true, "unsorted", "waiting")
+		s.voiceSortAndReadAs(w, r, voiceToRead(j.words), false, true, "unsorted", "waiting")
 		return
+	}
+	// The day it was said to be of is kept through the answer ("yesterday
+	// I sold… for 45": ₦45,000, yesterday).
+	day := ""
+	if ask == "amount" || ask == "confirm" || ask == "customer" {
+		if rest, phrase, _ := voiceDay(voiceToRead(j.words), j.saidAt); phrase != "" {
+			j.words, day = rest, " "+phrase
+		}
 	}
 	words, yes, err := s.voiceAnswered(r.Context(), j, ask, in.Value, in.Words)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	words += day
 	if utf8.RuneCountInString(words) > voiceMaxTranscript {
 		words = string([]rune(words)[:voiceMaxTranscript])
 	}
@@ -788,7 +797,7 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	}
 	// Said in the chat first; the command marked continued only once it
 	// is there, so a failure leaves it to sort, to continue again.
-	in := whatsapp.Inbound{Type: "text", Text: understanding.SpokenNumbers(j.words)}
+	in := whatsapp.Inbound{Type: "text", Text: voiceToRead(j.words)}
 	if fromChat {
 		err = s.converse(context.WithoutCancel(ctx), &chat{ch: ch, addr: addr, in: in}, j.user)
 	} else {
@@ -815,4 +824,20 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+var voiceHowMany = regexp.MustCompile(`^(\d[\d,]*)\s+([a-z]+)\s+of\s`)
+
+// voiceMany is what was sold with its unit for how many of it: "2 bag of
+// rice" is 2 bags of rice.
+func voiceMany(what string) string {
+	m := voiceHowMany.FindStringSubmatchIndex(what)
+	if m == nil {
+		return what
+	}
+	n, err := strconv.ParseInt(strings.ReplaceAll(what[m[2]:m[3]], ",", ""), 10, 64)
+	if unit := what[m[4]:m[5]]; err == nil && understanding.UnitOne(unit) != "" {
+		return what[:m[4]] + unitWords(n, unit) + what[m[5]:]
+	}
+	return what
 }

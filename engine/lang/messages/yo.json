@@ -6560,6 +6560,11 @@
       "text": "Ìsanwó tó kẹ́yìn: {amount} ní {date}.",
       "reviewed": false
     },
+    "wa.debt.i_owe": {
+      "text": "Gbèsè tí o jẹ nìyẹn, nítorí náà a kò fi sínú ìwé rẹ: Taskiem ń tọ́jú àwọn tó jẹ ọ́ ní gbèsè, kò tíì máa tọ́jú àwọn tí o jẹ ní gbèsè. Fún owó tí o san, sọ *spent 5,000 on fuel*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said when someone tells what the business itself owes; not recorded"
+    },
     "wa.debt.owes_nothing": {
       "text": "{name} kò jẹ ohunkóhun.",
       "reviewed": false

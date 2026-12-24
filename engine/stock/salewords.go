@@ -89,6 +89,20 @@ func moneyLast(w []string) (int64, []string, bool) {
 	return kobo, w, len(w) > 0
 }
 
+// eachLast takes "each" off the end of an item's words ("2 rice at 45k
+// each"), reporting whether it was there: the money is for one of it.
+func eachLast(w []string) ([]string, bool) {
+	n := len(w)
+	if n < 3 {
+		return w, false
+	}
+	switch strings.ToLower(strings.Trim(w[n-1], ".,")) {
+	case "each", "apiece":
+		return w[:n-1], true
+	}
+	return w, false
+}
+
 // ParseSale reads what follows the sale word ("3 bags of rice 45,000
 // cash", "2 cartons indomie, 1 bag rice 60,000 transfer", "indomie 500").
 // Each item starts with how many (1 when none is said); the amount is a
@@ -108,6 +122,10 @@ func ParseSale(text string) (Sold, bool) {
 					f = f[:m-1]
 				}
 			}
+			// "45,000, transfer": the comma is not the price's.
+			if m := len(f); m > 0 {
+				f = append(f[:m-1:m-1], strings.TrimRight(f[m-1], ",;"))
+			}
 		}
 	}
 	// Each item with its own money ("2 rice 5k and 3 beans 2k"): the sale
@@ -116,11 +134,13 @@ func ParseSale(text string) (Sold, bool) {
 	if segs := segments(strings.Join(f, " ")); len(segs) > 1 {
 		var each [][]string
 		var money []int64
+		var one []bool  // the money is for one of the item
 		before := false // money said with an item before the last
 		for i, seg := range segs {
-			kobo, w, ok := moneyLast(strings.Fields(strings.Trim(seg, " -:")))
+			w, apiece := eachLast(strings.Fields(strings.Trim(seg, " -:")))
+			kobo, w, ok := moneyLast(w)
 			if ok {
-				each, money = append(each, w), append(money, kobo)
+				each, money, one = append(each, w), append(money, kobo), append(one, apiece)
 				before = before || i < len(segs)-1
 			}
 		}
@@ -133,7 +153,10 @@ func ParseSale(text string) (Sold, bool) {
 					return Sold{}, false
 				}
 				it.LineKobo = money[i]
-				sum += money[i]
+				if one[i] {
+					it.LineKobo *= it.Quantity
+				}
+				sum += it.LineKobo
 				out.Items = append(out.Items, it)
 			}
 			if len(out.Items) > MaxSaleLines {
@@ -147,6 +170,7 @@ func ParseSale(text string) (Sold, bool) {
 			return Sold{}, false
 		}
 	}
+	f, apiece := eachLast(f)
 	// The amount: a price at the end, after the item's name ("indomie
 	// 500"), or written as money ("45,000", "2k"), or after two words or
 	// more ("3 rice 1500"); "3 rice" is three of rice.
@@ -180,6 +204,15 @@ func ParseSale(text string) (Sold, bool) {
 	}
 	if len(out.Items) == 0 || len(out.Items) > MaxSaleLines {
 		return Sold{}, false
+	}
+	if apiece {
+		// "2 rice at 45k each": 90,000. Of several things, whose price it
+		// is is not said.
+		if out.AmountKobo == nil || len(out.Items) != 1 {
+			return Sold{}, false
+		}
+		sum := *out.AmountKobo * out.Items[0].Quantity
+		out.AmountKobo, out.Items[0].LineKobo = &sum, sum
 	}
 	return out, true
 }

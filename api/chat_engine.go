@@ -204,7 +204,8 @@ var chatIntents = map[string]chatIntent{
 	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much", "people owing", "customers owing",
 		"who is owing"},
 		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
-	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
+	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid",
+		"i don pay", "we don pay", "i just paid", "we just paid", "i already paid", "we already paid", "i've paid", "we've paid"},
 		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
 	"owe.send": {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", WhoIs: customers,
 		Needs: []string{"who"}},
@@ -382,6 +383,16 @@ func engineSaid(an *understanding.Analysis, actions []chatAction) []chatAction {
 		if in.NoAt && strings.Contains(an.Text, "@") {
 			// "what is @mum's phone?": the saved things' own words read it.
 			continue
+		}
+		if a.ID == "owe.add" && iOwe(an.Text) {
+			// "We owe Bisi 40,000": the business's debt, never Bisi's.
+			continue
+		}
+		if a.ID == "stock.add" {
+			// "Received 50,000 from Bisi": money, never goods.
+			if _, _, _, ok := moneyFrom(an.Text); ok {
+				continue
+			}
 		}
 		if saidNot(an, in.Words) {
 			// "Don't pay Chidi", "Ada hasn't paid": not this.

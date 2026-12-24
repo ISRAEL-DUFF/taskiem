@@ -1419,7 +1419,7 @@ func unlistedMoney(lines []stock.SaleLine, amount, listed int64) {
 func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 	sh := c.data.Shop
 	sale := sh.StockChat.Sale
-	in := stock.SaleIn{Lines: sale.Lines, AmountKobo: sale.AmountKobo, PaidHow: sale.PaidHow, Actor: c.p.Actor(), Key: "wa-" + sh.Nonce}
+	in := stock.SaleIn{Lines: sale.Lines, AmountKobo: sale.AmountKobo, PaidHow: sale.PaidHow, Actor: c.p.Actor(), Key: "wa-" + sh.Nonce, SoldAt: c.on}
 	var credit invoicing.Invoice
 	if sale.PaidHow == stock.Credit {
 		in.OnCredit = func(ctx context.Context, tx pgx.Tx, lines []stock.SaleLine, amount int64) (uuid.UUID, error) {

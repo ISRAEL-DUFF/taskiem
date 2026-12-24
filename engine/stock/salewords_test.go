@@ -45,3 +45,29 @@ func TestParseSale(t *testing.T) {
 		}
 	}
 }
+
+// "Each" is the price of one (VT1): the sale is how many times it, and a
+// comma before how it was paid is not the price's.
+func TestParseSaleEach(t *testing.T) {
+	for in, want := range map[string]int64{
+		"2 bags of rice at 45k each, transfer":            9000000,
+		"6 bags of rice for 45,000 each cash":             27000000,
+		"2 bags of rice for 90,000, transfer":             9000000,
+		"2 rice at 45k each and 3 beans at 40k each cash": 21000000,
+		"2 rice at 45k each and 3 beans for 40k cash":     13000000,
+	} {
+		got, ok := stock.ParseSale(in)
+		if !ok || got.AmountKobo == nil || *got.AmountKobo != want || got.PaidHow == "" {
+			t.Errorf("%q: %+v %v", in, got, ok)
+			continue
+		}
+		for _, it := range got.Items {
+			if it.Name != "rice" && it.Name != "beans" {
+				t.Errorf("%q: named %q", in, it.Name)
+			}
+		}
+	}
+	if got, ok := stock.ParseSale("2 rice and 3 beans at 40k each cash"); ok {
+		t.Errorf("whose price it is was guessed: %+v", got)
+	}
+}

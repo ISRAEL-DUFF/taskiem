@@ -6559,6 +6559,11 @@
       "text": "Biyan ƙarshe {amount} a ranar {date}.",
       "reviewed": false
     },
+    "wa.debt.i_owe": {
+      "text": "Wannan bashin da kai ka ci ne, don haka ba a saka shi a littafinka ba: Taskiem yana ajiye waɗanda suke da bashinka, bai fara ajiye waɗanda kake da bashinsu ba. Don kuɗin da ka biya, ka ce *spent 5,000 on fuel*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said when someone tells what the business itself owes; not recorded"
+    },
     "wa.debt.owes_nothing": {
       "text": "{name} ba ya bin komai.",
       "reviewed": false

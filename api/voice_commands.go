@@ -49,6 +49,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/voice"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -2203,21 +2204,72 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// The words kept are the ones read (put right by hand, or heard); the
 	// numbers said in words are read as figures (§9.1).
 	end := voiceEnd{words: j.words}
-	j.words = understanding.SpokenNumbers(voiceTidy(j.words))
+	heard := j.words
+	j.words = voiceToRead(j.words)
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
 	var madeKind string
 	var madeID *uuid.UUID
 	hold := false
+	// on is the day the record was said to be of (VT1); zero for today.
+	var on time.Time
 	say := func(text string) (*chat, error) {
-		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp}
+		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on}
 		c.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 		return c, s.converse(ctx, c, j.user)
 	}
 	// What the words say, as the engine reads them, before anything is
 	// done: it decides whether a Yes may be said for the person.
 	kind, action, amount, rd := s.voiceKind(ctx, j, ch, addr)
+	// A record said to be of another day ("yesterday I sold…"): read
+	// without its day, and kept under it.
+	dayPhrase := ""
+	if rest, phrase, day := voiceDay(j.words, j.saidAt); phrase != "" && !voiceNoteLead.MatchString(j.words) && !voiceIsQuestion(j.words) {
+		dj := j
+		dj.words = rest
+		if k, a, amt, r := s.voiceKind(ctx, dj, ch, addr); voiceRecords(k, a, r) {
+			j.words, kind, action, amount, rd = rest, k, a, amt, r
+			dayPhrase, on = phrase, day
+		}
+	}
 	end.action = action
+	// What has not happened is never recorded: a plan, a condition, a near
+	// miss, a no (VT1). Kept as a note, which says why.
+	if voiceRecords(kind, action, rd) && !voiceIsQuestion(j.words) {
+		did := action
+		if did == "" {
+			did = rd.a.ID
+		}
+		if voiceNotDone(j.words, did) {
+			end.action = ""
+			j.words = voiceToRead(heard)
+			end = s.voiceKeep(ctx, j, end, true)
+			end.line += voiceNotRecorded
+			s.voiceFinish(ctx, j, end)
+			return
+		}
+	}
+	// A sale is read from where it was sold: what is told before it is no
+	// thing sold (VT1).
+	if voiceRecords(kind, action, rd) && (action == "sales.sell" || action == "" && rd.a.ID == "sales.sell") {
+		if only := voiceSale(j.words); only != j.words {
+			sj := j
+			sj.words = only
+			if k, a, amt, r := s.voiceKind(ctx, sj, ch, addr); voiceRecords(k, a, r) {
+				j.words, kind, action, amount, rd = only, k, a, amt, r
+				end.action = action
+			}
+		}
+	}
+	// What the business owes is not in its books of who owes it: never
+	// put down as the other's debt (VT1).
+	if iOwe(j.words) && !voiceIsQuestion(j.words) {
+		end.action = ""
+		end = s.voiceKeep(ctx, j, end, true)
+		end.line += voiceNotOwed
+		s.voiceFinish(ctx, j, end)
+		return
+	}
 	// Two readings as likely: asked which, nothing done yet.
 	if q, ok := voiceWhich(j.words, rd); ok && !j.answered && !j.yes && j.by == uuid.Nil {
 		end.state, end.reason, end.q = "unsorted", "Two ways to read it: which did you mean?", q
@@ -2341,6 +2393,26 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		case amount > big:
 			kind = "waiting"
 			end.reason = "A big amount: check it was heard right"
+		case voiceOtherMoney(heard):
+			kind = "waiting"
+			end.reason = "Heard as another country's money: check it is naira"
+		case dayPhrase != "" && (on.IsZero() || !voiceDated[action]):
+			// Only a sale, money spent and cash are kept under another day.
+			kind = "waiting"
+			end.reason = "Said of " + dayPhrase + ": it would go under today"
+		}
+	}
+	// A total far from the things' own prices ("for 45" of a ₦45,000 bag)
+	// waits, with what it most likely was (VT1).
+	var meant int64
+	if action == "sales.sell" && !j.yes && voiceConfirming(c) && c.data.Shop != nil && c.data.Shop.StockChat != nil {
+		odd, k := voiceOddPrice(c.data.Shop.StockChat.Sale, s.voicePrices(ctx, c))
+		if odd && (kind == "at_once" || kind == "waiting") {
+			kind, meant = "waiting", k
+			end.reason = "Far from its usual price: check it was heard right"
+		} else if kind == "at_once" && voiceMuddled(c.data.Shop.StockChat.Sale) {
+			kind = "waiting"
+			end.reason = "Not sure what was sold: check it was heard right"
 		}
 	}
 	switch {
@@ -2454,6 +2526,19 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	ch.mu.Unlock()
 	end.q = s.voiceAskFor(ctx, j, end, rd)
+	if end.state == "waiting" {
+		if meant > 0 {
+			got := naira(*c.data.Shop.StockChat.Sale.AmountKobo)
+			end.q = voiceQuestion{ask: "confirm", text: got + ", or " + naira(meant) + "?",
+				choices: []VoiceChoice{{Label: got, Value: "yes"}, {Label: naira(meant), Value: strconv.FormatInt(meant, 10)}}}
+		}
+		if strings.HasPrefix(end.reason, "Said of ") {
+			end.q.text = "You said " + dayPhrase + ". This goes in the books under today: record it?"
+		}
+	}
+	if end.state == "recorded" && !on.IsZero() && end.madeID != nil {
+		end.line += " · Kept under " + on.In(storefront.Lagos).Format("Monday 2 January")
+	}
 	if q, ok := s.voiceSchoolQuestion(ctx, c); ok && end.state == "unsorted" {
 		end.q = q
 	}
@@ -2529,6 +2614,11 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	c, ok := s.voiceChatOf(ctx, j, ch, addr, j.words)
 	if !ok {
 		return "", "", 0, voiceReading{}
+	}
+	// Money that came from someone ("received 50,000 from Bisi"): for what
+	// they owe, asked first; never goods (VT1).
+	if _, kobo, _, ok := moneyFrom(j.words); ok {
+		return "waiting", "owe.paid", kobo, voiceReading{}
 	}
 	// The school's words, as the school reads them (chat_school_words.go).
 	if kind, id, amount, rd, ok := s.voiceSchoolKind(ctx, c, j.words, j.forwarded); ok {

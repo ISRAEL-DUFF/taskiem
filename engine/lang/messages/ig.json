@@ -6558,6 +6558,11 @@
       "text": "Ịkwụ ụgwọ ikpeazụ {amount} na {date}.",
       "reviewed": false
     },
+    "wa.debt.i_owe": {
+      "text": "Nke a bụ ụgwọ i ji, ya mere etinyeghị ya n'akwụkwọ gị: Taskiem na-edebe ndị ji gị ụgwọ, ọ naghị edebe ndị i ji ụgwọ ugbu a. Maka ego ị kwụrụ, kwuo *spent 5,000 on fuel*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: said when someone tells what the business itself owes; not recorded"
+    },
     "wa.debt.owes_nothing": {
       "text": "{name} ejighị ihe ọ bụla.",
       "reviewed": false

@@ -96,6 +96,37 @@ var (
 	notACustomer = map[string]bool{"i": true, "we": true, "me": true, "you": true, "he": true, "she": true, "they": true, "who": true}
 )
 
+var (
+	// iOweRe is what the business owes someone ("we owe Bisi 40,000", "I
+	// dey owe Bisi 2k", "Bisi, I owe her 3,000"): not a debt to it.
+	iOweRe = regexp.MustCompile(`(?i)(?:^|\b(?:and|so|but|that|say)\s+|,\s*)(?:[\p{L}'’]+\s+)?(?:i|we)(?:['’](?:m|re|ve))?(?:\s+(?:am|are|have|been|still|also|now|dey|don|just|really|actually|currently))*\s+(?:owe|owing)\s+.*\d`)
+	// moneyFromRe is money that came from someone, with nothing else said
+	// to have come: "received 50,000 from Bisi", "got 2k from Bisi cash".
+	moneyFromRe = regexp.MustCompile(`(?i)^(?:(?:i|we)(?:['’]ve)?\s+)?(?:(?:have|don|just)\s+)*(?:received|receive|got|get|gotten|collected|collect)\s+((?:₦\s*)?\d[\d,.]*\s?k?)(\s+naira)?(?:\s+(cash|transfer))?\s+from\s+(.{1,60}?)(?:[\s,]+(?:by\s+|in\s+|as\s+|via\s+)?(cash|transfer|bank))?$`)
+)
+
+// iOwe reports whether words say what the business owes, with how much.
+func iOwe(text string) bool { return iOweRe.MatchString(strings.TrimSpace(text)) }
+
+// moneyFrom reads money that came from someone: who, how much and how, as
+// far as said. A small bare figure is more likely how many of something
+// ("received 100 from Dangote"), unless it is said to be money.
+func moneyFrom(text string) (who string, kobo int64, how string, ok bool) {
+	m := moneyFromRe.FindStringSubmatch(strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!.")))
+	if m == nil || notACustomer[strings.ToLower(m[4])] {
+		return "", 0, "", false
+	}
+	kobo, ok = parseKobo(strings.ReplaceAll(m[1], " ", ""))
+	how = strings.ToLower(m[3] + m[5])
+	if !ok || kobo < 100000 && !strings.HasPrefix(m[1], "₦") && m[2] == "" && how == "" {
+		return "", 0, "", false
+	}
+	if how == "bank" {
+		how = "transfer"
+	}
+	return m[4], kobo, how, true
+}
+
 // debtWho is who a debt sentence names, without the words people put
 // between a name and "owes" ("Ada still owes me 5k": Ada).
 func debtWho(name string) string {
@@ -207,6 +238,12 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 		return false, nil
 	}
 	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
+	if iOwe(t) && !isQuestion(text) {
+		return true, c.say(ctx, s, c.t("wa.debt.i_owe"))
+	}
+	if who, kobo, how, ok := moneyFrom(t); ok {
+		return true, s.waCustomerPaid(ctx, c, who, kobo, how)
+	}
 	switch {
 	case whoOwesRe.MatchString(t):
 		return true, s.waWhoOwes(ctx, c)
