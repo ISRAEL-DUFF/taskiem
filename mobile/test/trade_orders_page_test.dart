@@ -13,7 +13,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/statement_page.dart' show StatementPage;
 import 'package:taskiem/chat/trade_orders_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
-import 'package:taskiem/kit/modal.dart' show TkModal;
+import 'package:taskiem/kit/sheet.dart' show TkPickBox, TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -53,6 +53,7 @@ void main() {
     expect(sellerAsk(_order('received')), 'Accept it, change it, or decline it.');
     expect(sellerAsk(_order('accepted', more: {'cancel_asked_at': 'x'})), 'Rivers Foods asks to cancel it. Cancel it, or keep it.');
     expect(sellerAsk(_order('delivered', more: {'short_at': 'x'})), 'Rivers Foods says not all of it came. Agree their count, or talk to them.');
+    expect(sellerAsk(_order('cancelled', more: {'cancel_asked_at': 'x'})), '', reason: 'cancelled: nothing left to answer');
     expect(sellerSteps(_order('delivered', more: {'short_at': 'x'})).agree, isTrue);
     expect(
       linesWords([
@@ -99,8 +100,14 @@ void main() {
             '/v1/stock' => ok({
               'keeps_stock': true,
               'items': [
-                {'id': 'rice', 'name': 'Rice, 50kg bag'},
-                {'id': 'beans', 'name': 'Beans, oloyin'},
+                {'id': 'rice', 'name': 'Rice, 50kg bag', 'stock': 40},
+                {'id': 'beans', 'name': 'Beans, oloyin', 'stock': 8},
+              ],
+            }),
+            '/v1/order-settings' => ok({
+              'places': [
+                {'id': 'p1', 'name': 'Main shop'},
+                {'id': 'p2', 'name': 'Yaba'},
               ],
             }),
             '/v1/links/L1/trade' => ok({'terms_days': 30, 'credit_limit_kobo': null}),
@@ -155,10 +162,13 @@ void main() {
   testWidgets('a new order: what it needs, its lines; an item matched; accepted', (t) async {
     final sent = await open(t, _order('received'));
     await looks(t, 'trade-order');
-    expect(find.text('PO-12 from Rivers Foods'), findsOneWidget);
+    expect(find.text('Order PO-12'), findsOneWidget);
     expect(find.text('₦15,000'), findsWidgets);
-    expect(find.text('New · answer them'), findsOneWidget);
-    expect(find.text('Their note: “By Friday”'), findsOneWidget);
+    expect(find.text('To answer'), findsOneWidget);
+    expect(find.text('“By Friday”'), findsOneWidget);
+    expect(find.text('Their note'), findsOneWidget);
+    expect(find.text('Your Rice, 50kg bag, 40 left'), findsOneWidget);
+    expect(find.text('Not one of yours'), findsOneWidget);
     expect(find.text('Messages about it'), findsOneWidget, reason: 'the order’s thread, under its steps');
     expect(find.text('2 bags at ₦5,000'), findsOneWidget);
     expect(find.text('5 at ₦1,000 · they proposed ₦900'), findsOneWidget);
@@ -166,9 +176,15 @@ void main() {
     await settle(t);
     expect(sent.single, 'PUT /v1/trade-orders/T1/lines/0/item {"item_id":"rice"}');
     sent.clear();
-    await t.tap(find.bySemanticsLabel(RegExp('^Their Beans: Not one of mine')));
+    t.view.physicalSize = const Size(390, 860);
     await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Choose yours for Beans'));
+    await t.pumpAndSettle();
+    expect(find.text('Their Beans'), findsOneWidget);
+    expect(find.text('8 left'), findsOneWidget);
+    await looks(t, 'trade-order-yours');
     await t.tap(find.text('Beans, oloyin'));
+    t.view.physicalSize = const Size(390, 2600);
     await settle(t);
     expect(sent.single, 'PUT /v1/trade-orders/T1/lines/1/item {"item_id":"beans"}');
     sent.clear();
@@ -201,13 +217,14 @@ void main() {
   });
 
   testWidgets('a change at our prices, and a decline with why', (t) async {
-    final sent = await open(t, _order('received'));
+    final sent = await open(t, _order('received'), size: const Size(390, 860));
     await t.tap(find.bySemanticsLabel('Change'));
     await t.pumpAndSettle();
-    final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     await t.enterText(boxes.at(2), '0');
     await t.enterText(boxes.at(4), 'Beans are out');
     await t.pump();
+    await looks(t, 'trade-order-change');
     await t.tap(find.bySemanticsLabel('Send the change'));
     await settle(t);
     expect(
@@ -218,7 +235,9 @@ void main() {
     sent.clear();
     await t.tap(find.bySemanticsLabel('Decline'));
     await t.pumpAndSettle();
-    await t.enterText(find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText)), 'No stock');
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), 'No stock');
+    await t.pump();
+    await looks(t, 'trade-order-decline');
     await t.tap(find.bySemanticsLabel('Decline the order'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/decline {"note":"No stock"}');
@@ -226,7 +245,7 @@ void main() {
   });
 
   testWidgets('an accepted order: ready, delivered with what went, cancelled after yes', (t) async {
-    final sent = await open(t, _order('accepted'));
+    final sent = await open(t, _order('accepted'), size: const Size(390, 860));
     await looks(t, 'trade-order-accepted');
     expect(find.bySemanticsLabel('Accept'), findsNothing);
     await t.tap(find.bySemanticsLabel('It is ready'));
@@ -236,9 +255,10 @@ void main() {
     sent.clear();
     await t.tap(find.bySemanticsLabel('Delivered'));
     await t.pumpAndSettle();
-    expect(find.text('Rice 50kg (ordered 2 bags)'), findsOneWidget);
-    await t.enterText(find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText)).at(1), '4');
+    expect(find.text('ordered 2 bags'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).at(1), '4');
     await t.pump();
+    await looks(t, 'trade-order-delivered');
     await t.tap(find.bySemanticsLabel('Record the delivery'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/delivered {"delivered":[2,4]}');
@@ -256,6 +276,7 @@ void main() {
     await openTerms(t);
     final days = find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText));
     expect(find.text('30'), findsOneWidget);
+    await looks(t, 'trade-terms');
     await t.enterText(days, '400');
     await t.pump();
     expect(find.text('From 0 to 365 days.'), findsOneWidget);
@@ -267,7 +288,7 @@ void main() {
     expect(sent.single, 'PUT /v1/links/L1/trade {"terms_days":14,"credit_limit_kobo":50000000}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Raise the invoice: Once the delivery is received'));
+    await t.tap(find.text('Raise the invoice'));
     await t.pumpAndSettle();
     await t.tap(find.text('When I accept an order'));
     await settle(t);
@@ -284,23 +305,24 @@ void main() {
     final sent = await open(t, _order('received'), list: true);
     expect(find.text('Rivers Foods'), findsOneWidget);
     expect(find.text('2 bags Rice 50kg, 5 Beans'), findsOneWidget);
-    expect(find.text('PO-12'), findsOneWidget, reason: 'the reference under the amount');
+    expect(find.text('PO-12'), findsOneWidget, reason: 'the reference on its own line');
     expect(find.text('₦15,000'), findsOneWidget, reason: 'the amount at the row’s end');
     await t.tap(find.bySemanticsLabel('Draft an order for them'));
     await settle(t);
-    expect(find.bySemanticsLabel('Which business: Rivers Foods'), findsOneWidget);
-    final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    expect(find.descendant(of: find.byType(TkPickBox), matching: find.text('Rivers Foods')), findsOneWidget);
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     await t.enterText(boxes.at(0), 'Palm oil');
     await t.enterText(boxes.at(1), '12,000');
     await t.enterText(boxes.at(2), '3');
     await t.pump();
+    await looks(t, 'trade-draft');
     await t.tap(find.bySemanticsLabel('Send for them to confirm'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders {"link":"L1","lines":[{"item":"Palm oil","quantity":3,"price_kobo":1200000}],"note":""}');
     await t.pump(const Duration(seconds: 5));
     await t.tap(find.text('Rivers Foods'));
     await settle(t);
-    expect(find.text('PO-12 from Rivers Foods'), findsOneWidget);
+    expect(find.text('Order PO-12'), findsOneWidget);
   });
 
   testWidgets('the list as a busy week shows it', (t) async {
@@ -329,12 +351,20 @@ void main() {
         other('T3', 'LG-0042', 'Mama Put Yaba', 'dispatched', 312500000, '2026-11-10T08:15:00Z', [
           {'item': 'Rice 50kg', 'unit': 'bag', 'quantity': 50, 'price_kobo': 6250000},
         ]),
+        {
+          ...other('T5', 'PO-88', 'Bola Kitchen', 'accepted', 12050000, '2026-11-11T12:00:00Z', [
+            {'item': 'Palm oil', 'unit': 'tin', 'quantity': 10, 'price_kobo': 1205000},
+          ]),
+          'cancel_asked_at': '2026-11-12T08:00:00Z',
+        },
         other('T4', 'PO-298', 'Rivers Foods', 'delivered', 900000, '2026-11-08T12:00:00Z', [
           {'item': 'Beans', 'quantity': 10, 'price_kobo': 90000},
         ]),
       ],
     );
     expect(find.text('Mama Put Yaba'), findsOneWidget);
+    expect(find.text('Need you'), findsOneWidget);
+    expect(find.text('Asks to cancel'), findsOneWidget);
     await looks(t, 'trade-orders');
   });
 
@@ -353,6 +383,7 @@ void main() {
   testWidgets('past their credit limit: the notice, and their statement', (t) async {
     await open(t, _order('received', more: {'over_limit_at': '2026-11-12T09:00:00Z'}));
     expect(find.text('Past their credit limit'), findsOneWidget);
+    await looks(t, 'trade-order-limit');
     await t.tap(find.bySemanticsLabel('Their statement').first);
     await t.pumpAndSettle();
     expect(find.text('This is coming to the app soon.'), findsNothing);
@@ -362,6 +393,7 @@ void main() {
   testWidgets('kept after they asked to cancel; their count agreed; cancelled after yes', (t) async {
     var sent = await open(t, _order('accepted', more: {'cancel_asked_at': '2026-11-12T10:00:00Z'}));
     expect(find.text('Rivers Foods asks to cancel it. Cancel it, or keep it.'), findsOneWidget);
+    await looks(t, 'trade-order-cancel');
     await t.tap(find.bySemanticsLabel('Keep the order'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/keep {}');
@@ -374,10 +406,66 @@ void main() {
     expect(sent.single, 'POST /v1/trade-orders/T1/cancel {}');
     await t.pump(const Duration(seconds: 5));
     sent = await open(t, _order('delivered', more: {'short_at': '2026-11-12T10:00:00Z', 'short': [2, 4]}));
-    expect(find.text('2 bags at ₦5,000 · they counted 2'), findsOneWidget);
+    expect(find.text('They counted 2'), findsOneWidget);
+    expect(find.text('They counted 4'), findsOneWidget);
+    await looks(t, 'trade-order-short');
     await t.tap(find.bySemanticsLabel('Agree their count'));
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/agree {}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('on its way out: who is on it, its place, its riders, its invoice', (t) async {
+    Openers.conversation = (_, _) => true;
+    addTearDown(() => Openers.conversation = null);
+    await open(
+      t,
+      _order('accepted', more: {'stage': 'working', 'place_id': 'p1', 'fulfilment': 'delivery', 'zone': 'Yaba', 'delivery_kobo': 250000, 'total_kobo': 1750000, 'invoice_id': 'i1', 'taken': {'name': 'Ada Obi', 'mine': false}}),
+      size: const Size(390, 1500),
+    );
+    expect(find.text('Ada is on it'), findsOneWidget);
+    expect(find.text('Now at Main shop'), findsOneWidget);
+    expect(find.text('Its delivery and riders'), findsOneWidget);
+    expect(find.text('Its invoice'), findsOneWidget);
+    expect(find.textContaining('invoiced already'), findsOneWidget);
+    await looks(t, 'trade-order-whole');
+  });
+
+  testWidgets('changed by us: our change over what they ordered, its total on top', (t) async {
+    await open(
+      t,
+      _order('changed', more: {
+        'change': [
+          {'item': 'Rice 50kg', 'unit': 'bag', 'quantity': 2, 'price_kobo': 600000},
+          {'item': 'Beans', 'quantity': 0, 'price_kobo': 100000},
+        ],
+      }),
+    );
+    expect(find.text('You changed it'), findsOneWidget);
+    expect(find.text('Waiting for Rivers Foods to accept your change.'), findsOneWidget);
+    expect(find.text('₦12,000', findRichText: true), findsAtLeastNWidgets(2), reason: 'its line and its total');
+    expect(find.text('₦15,000'), findsOneWidget, reason: 'what they ordered came to');
+    await looks(t, 'trade-order-changed');
+  });
+
+  testWidgets('a draft of two items, one taken off again', (t) async {
+    final sent = await open(t, _order('received'), list: true, size: const Size(390, 1240));
+    await t.tap(find.bySemanticsLabel('Draft an order for them'));
+    await settle(t);
+    expect(find.bySemanticsLabel('Remove item 1'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Add an item'));
+    await t.pumpAndSettle();
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
+    await t.enterText(boxes.at(0), 'Palm oil');
+    await t.enterText(boxes.at(3), 'Beans');
+    await t.pump();
+    await looks(t, 'trade-draft-two');
+    await t.tap(find.bySemanticsLabel('Remove item 1'));
+    await t.pumpAndSettle();
+    expect(find.text('Item 2'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Send for them to confirm'));
+    await settle(t);
+    expect(sent.single, 'POST /v1/trade-orders {"link":"L1","lines":[{"item":"Beans","quantity":1,"price_kobo":0}],"note":""}');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -400,7 +488,7 @@ void main() {
   testWidgets('without storefront.manage no answers; without link.manage no terms', (t) async {
     await open(t, _order('received'), perms: ['link.manage']);
     expect(find.bySemanticsLabel('Accept'), findsNothing);
-    expect(find.text('Your items'), findsNothing);
+    expect(find.text('Choose yours'), findsNothing);
     expect(find.text('Rivers Foods’s orders'), findsOneWidget);
     await open(t, _order('received'), perms: ['storefront.manage']);
     expect(find.bySemanticsLabel('Accept'), findsOneWidget);
@@ -411,7 +499,7 @@ void main() {
     final sent = await open(t, _order('accepted'));
     await t.tap(find.bySemanticsLabel('Delivered'));
     await t.pumpAndSettle();
-    await t.enterText(find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText)).at(0), '');
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)).at(0), '');
     await t.pump();
     expect(find.text('How many is a whole number.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Record the delivery'));
@@ -424,17 +512,19 @@ void main() {
     Openers.linkedBusinesses = (_) => opened.add('links');
     Openers.findBusiness = (_) => opened.add('explore');
     addTearDown(() => (Openers.linkedBusinesses = null, Openers.findBusiness = null));
-    await open(t, _order('received'), list: true, none: true, noBuyers: true);
+    await open(t, _order('received'), list: true, none: true, noBuyers: true, size: const Size(390, 860));
     expect(find.text('No orders yet'), findsOneWidget);
+    await looks(t, 'trade-orders-none');
     await t.tap(find.bySemanticsLabel('Linked businesses'));
     expect(opened, ['links']);
     await t.tap(find.bySemanticsLabel('Draft an order for them'));
     await settle(t);
     expect(find.text('You are not linked with a business that buys from you yet.'), findsOneWidget);
+    await looks(t, 'trade-draft-none');
     await t.tap(find.bySemanticsLabel('Find them'));
     await t.pumpAndSettle();
     expect(opened, ['links', 'explore']);
-    expect(find.byType(TkModal), findsNothing);
+    expect(find.byType(TkSheet), findsNothing);
   });
 
   testWidgets('an order drafted from our own item: the item and how many, no price', (t) async {
@@ -445,7 +535,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Rice, 50kg bag'));
     await t.pumpAndSettle();
-    final boxes = find.descendant(of: find.byType(TkModal), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     await t.enterText(boxes.at(0), '4');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send for them to confirm'));

@@ -1183,7 +1183,7 @@ class TkListRow extends StatelessWidget {
       room = MediaQuery.sizeOf(context).width - 48 - asWide - gap - words;
     }
     final figureWide = shown == null || !wraps ? 0.0 : tkWordsWide(context, shown, amountStyle) + (amountLead.isEmpty ? 0 : tkWordsWide(context, amountLead, tkText(size: 14)));
-    final stateWide = status == null || !wraps ? 0.0 : math.min(tkWordsWide(context, status!, tkText(size: 13.5, weight: 500)), MediaQuery.sizeOf(context).width * 0.38);
+    final stateWide = status == null || !wraps ? 0.0 : math.min(tkWordsWide(context, status!, tkText(size: 14, weight: stateUp ? 600 : 500)), stateUp ? double.infinity : MediaQuery.sizeOf(context).width * 0.38);
     final pressWide = wraps && trailing != null ? _endWide(context, trailing!) : 0.0;
     final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) || (figureWide > 0 && figureWide + 10 + (trailing is TkGoes ? 28 : pressWide) > room);
     final stateBelow = stateWide > 0 && stateWide + 10 + pressWide > room;
@@ -1290,7 +1290,7 @@ class TkListRow extends StatelessWidget {
               if (stateBelow)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
-                  child: Text(status!, style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk)),
+                  child: Text(status!, style: stateUp && statusTone == CardTone.lime ? tkText(size: 14, weight: 600, color: look.accent) : tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk)),
                 ),
               // Words that act start in line with the words over them.
               if (pressBelow)
@@ -1542,6 +1542,8 @@ double _endWide(BuildContext context, Widget end) => switch (end) {
   TkEndGoes(words: final w) => tkWordsWide(context, w, tkOpenAmount(color: const Color(0xFF000000))) + 30,
   TkRowEnd(top: final a, under: final b) => math.max(tkWordsWide(context, a, tkText(size: 14)), b == null ? 0.0 : tkWordsWide(context, b, tkText(size: 14))),
   TkCountBox() => math.max(82, tkWordsWide(context, '0000', tkText(size: 23, weight: 700))),
+  // Two of them together (Add, and Chat beside it), each with its own room.
+  Row(children: final both) => both.fold(0.0, (a, w) => a + _endWide(context, w) + (w is TkInWords ? w.room.horizontal : 0)),
   _ => 0,
 };
 

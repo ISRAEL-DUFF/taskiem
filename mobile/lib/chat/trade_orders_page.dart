@@ -5,31 +5,35 @@
 // the steps its status allows; how this business's orders are handled.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
 import '../kit/polling.dart';
 import '../app/auth.dart';
 import '../app/openers.dart';
-import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo, nairaText;
-import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty;
+import '../kit/forms.dart' show TkStepper, TkSwitch, errorWords, nairaKobo, nairaText;
+import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/modal.dart';
-import 'groups.dart' show askSure;
+import '../kit/open.dart' show TkInWords, TkMark, TkOpen, TkOpenLine, tkMarkGround, tkOpenAmount;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkSending, TkSheetWords, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_settings.dart' show TkNotLoaded, TkPickRow, showTkPick;
+import '../kit/open_stock.dart' show TkTwoFields;
+import 'groups.dart' show askSure, choiceMatches;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, TkPickBox;
+import '../kit/sheet.dart' show TkCta, TkGhostButton, TkKitField, TkPickBox, TkSheet;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show lagosTime, whenLabel;
 import 'doc_thread.dart' show DocThread;
 import 'invoices_page.dart' show openInvoice;
 import 'statement_page.dart' show openStatement;
-import 'storefront_orders_page.dart' show OrderAct, openStorefrontOrder, openStorefrontOrders, orderActions;
+import 'storefront_orders_page.dart' show openStorefrontOrder, openStorefrontOrders;
 import 'tags.dart' show quantity;
 import 'words.dart' show CardTone, naira;
 import '../kit/icon.dart';
 import '../kit/look.dart';
-import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkCountUp, TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkRoute, TkSection, TkSkeleton, tkAmountFits, tkInitials, tkWordsWide;
 import '../theme/look.dart';
 import 'order_decide.dart' show askTradeOrder;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
@@ -84,7 +88,7 @@ String sellerAsk(Map<String, dynamic> o) {
   final s = _str(o['status']);
   final buyer = _str(o['buyer_name']);
   if (s == 'received') return 'Accept it, change it, or decline it.';
-  if (_str(o['cancel_asked_at']).isNotEmpty) return '$buyer asks to cancel it. Cancel it, or keep it.';
+  if (_asksToCancel(o)) return '$buyer asks to cancel it. Cancel it, or keep it.';
   if (s == 'delivered' && _str(o['short_at']).isNotEmpty && _str(o['short_agreed_at']).isEmpty) {
     return '$buyer says not all of it came. Agree their count, or talk to them.';
   }
@@ -133,6 +137,27 @@ int? daysValue(String text) {
   return n > 365 ? -1 : n;
 }
 
+bool _asksToCancel(Map<String, dynamic> o) => _str(o['cancel_asked_at']).isNotEmpty && const {'accepted', 'ready', 'dispatched', 'arrived'}.contains(_str(o['status']));
+
+/// Whether it waits on the business: new, asked to be cancelled, or not all
+/// of it came by the buyer's count.
+bool tradeNeedsYou(Map<String, dynamic> o) => _str(o['status']) == 'received' || _asksToCancel(o) || sellerSteps(o).agree;
+
+/// Where it stands, as the list and the order's own top say it.
+({String words, CardTone tone}) tradeStands(Map<String, dynamic> o) => _asksToCancel(o)
+    ? (words: 'Asks to cancel', tone: CardTone.danger)
+    : sellerSteps(o).agree
+    ? (words: 'Not all came', tone: CardTone.warn)
+    : (words: tradeStatus(_str(o['status'])).label, tone: _str(o['status']) == 'received' ? CardTone.warn : CardTone.plain);
+
+int _linesKobo(List<Map<String, dynamic>> lines) => lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo']));
+
+/// What it comes to: with a change of ours waiting, the change's total.
+int tradeKobo(Map<String, dynamic> o) {
+  final change = _maps(o['change']);
+  return _str(o['status']) == 'changed' && change.isNotEmpty ? _linesKobo(change) + _int(o['delivery_kobo']) : _int(o['total_kobo']);
+}
+
 int? _whole(String v) => RegExp(r'^\d+$').hasMatch(v.trim()) ? int.parse(v.trim()) : null;
 
 /// The business's own items, when it keeps its stock on Taskiem; none
@@ -159,7 +184,7 @@ class TradeLinks {
 }
 
 /// TradeOrdersPage: every order linked businesses sent us, those needing
-/// us first.
+/// us first. The open look (docs/spec/mobile-app-look.md, "The open look").
 class TradeOrdersPage extends StatefulWidget {
   const TradeOrdersPage({super.key, required this.auth, this.links = const TradeLinks()});
   final Auth auth;
@@ -194,7 +219,7 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
   }
 
   Future<void> _draft() async {
-    final sent = await showTkModal<bool>(context, title: 'Draft an order for them', builder: (_) => _DraftForm(auth: widget.auth));
+    final sent = await showTkOpenSheet<bool>(context, (_) => _DraftSheet(auth: widget.auth));
     if (sent == true && mounted) {
       showTkToast(context, 'Sent for them to confirm');
       await _load();
@@ -202,63 +227,92 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _row(BuildContext context, Map<String, dynamic> o) {
+    final stands = tradeStands(o);
+    return TkListRow(
+      title: _str(o['buyer_name']),
+      titleLines: 2,
+      sub: linesWords(_maps(o['lines']), _parents),
+      subLines: 2,
+      under: Text(_str(o['reference']), style: tkText(size: 14, lineHeight: 1.35, color: TkTheme.tokens(context).muted)),
+      underGap: 0,
+      amountKobo: tradeKobo(o),
+      status: stands.words,
+      statusTone: stands.tone,
+      waiting: tradeNeedsYou(o),
+      onTap: () async {
+        await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => TradeOrderPage(auth: widget.auth, id: _str(o['id']), links: widget.links)));
+        await _load();
+      },
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final orders = _orders;
+    final needs = [for (final o in orders ?? const <Map<String, dynamic>>[]) if (tradeNeedsYou(o)) o];
+    final others = [for (final o in orders ?? const <Map<String, dynamic>>[]) if (!tradeNeedsYou(o)) o];
     return TkPageScreen(
       title: 'Orders from linked businesses',
       backLabel: 'Back',
       description: 'Purchase orders businesses you are linked with on Taskiem sent you. What you do here reaches their order at once.',
       onRefresh: _load,
-      action: widget.auth.can('storefront.manage') ? TkHeadButton(icon: 'b-plus', label: 'Draft an order for them', primary: true, onTap: _draft) : null,
+      foot: widget.auth.can('storefront.manage') ? TkCta(label: 'Draft an order for them', icon: 'b-plus', onTap: _draft) : null,
       children: [
-        // The web's crumb back to Orders, where every order is.
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TkTextButton(label: 'All your orders', onTap: () => openStorefrontOrders(context, widget.auth)),
-        ),
-        if (_error != null) TkErrorBox(_error!),
-        if (orders == null && _error == null) Text('Loading the orders…', style: tkHint(t)),
+        if (orders == null && _error != null) TkNotLoaded('Couldn’t load the orders', why: _error!, onTry: _load) else if (_error != null) TkWrong(_error!),
+        if (orders == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading the orders…'),
         if (orders != null && orders.isEmpty)
           TkEmpty(
-            icon: 'invoices',
+            mark: 'b-receipt',
+            ring: true,
             title: 'No orders yet',
             line: 'When a business that buys from you orders on Taskiem, it arrives here.',
-            action: Openers.linkedBusinesses == null ? null : TkTextButton(label: 'Linked businesses', onTap: () => Openers.linkedBusinesses!(context)),
-          )
-        else if (orders != null)
-          TkSection(
-            children: [
-              for (final o in orders)
-                TkListRow(
-                  title: _str(o['buyer_name']),
-                  // Premium: the reference under the amount, the items the line.
-                  sub: linesWords(_maps(o['lines']), _parents),
-                  amountKobo: _int(o['total_kobo']),
-                  amountSub: _str(o['reference']),
-                  status: tradeStatus(_str(o['status'])).label,
-                  statusTone: tradeStatus(_str(o['status'])).tone,
-                  waiting: tradeStatus(_str(o['status'])).tone == CardTone.warn,
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      TkRoute<void>(pageBuilder: (_, _, _) => TradeOrderPage(auth: widget.auth, id: _str(o['id']), links: widget.links)),
-                    );
-                    await _load();
-                  },
-                ),
-            ],
+            action: Openers.linkedBusinesses == null ? null : TkInWords(label: 'Linked businesses', size: 16, room: const EdgeInsets.all(12), onTap: () => Openers.linkedBusinesses!(context)),
           ),
+        if (needs.isNotEmpty) TkSection(title: 'Need you', count: needs.length, children: [for (final o in needs) _row(context, o)]),
+        if (others.isNotEmpty) TkSection(title: needs.isEmpty ? 'Orders' : 'Others', count: others.length, children: [for (final o in others) _row(context, o)]),
+        // Back to Orders, where every order is.
+        _Under(
+          children: [
+            TkListRow(
+              title: 'All your orders',
+              sub: 'From customers and from linked businesses',
+              subLines: 2,
+              icon: 'b-box',
+              trailing: const TkGoes(),
+              onTap: () => openStorefrontOrders(context, widget.auth),
+            ),
+          ],
+        ),
       ],
     );
   }
+}
+
+/// Rows at a page's end, under a line of their own.
+class _Under extends StatelessWidget {
+  const _Under({this.over = const [], required this.children});
+
+  /// Before them, each a part of its own that may show nothing (no line of
+  /// theirs then).
+  final List<Widget> over;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [const SizedBox(height: 8), const TkOpenLine(), ...over, if (children.isNotEmpty) TkPanel(inset: 56, children: children)],
+  );
 }
 
 /// Opens one order from a linked business on its own screen.
 void openTradeOrder(BuildContext context, Auth auth, String id, {TradeLinks links = const TradeLinks()}) =>
     _push(context, TradeOrderPage(auth: auth, id: id, links: links));
 
-/// TradeOrderPage: one order from a linked business: its total first, what
-/// it needs from us, its lines, and the steps its status allows.
+/// TradeOrderPage: one order from a linked business: who and how much, where
+/// it stands, what it needs from us and the steps its status allows, then
+/// its lines, each with which of our items it is.
 class TradeOrderPage extends StatefulWidget {
   const TradeOrderPage({super.key, required this.auth, required this.id, this.links = const TradeLinks(), this.follow = true, this.placeId = ''});
   final Auth auth;
@@ -276,12 +330,16 @@ class TradeOrderPage extends StatefulWidget {
   State<TradeOrderPage> createState() => _TradeOrderPageState();
 }
 
+/// A step in words under the main button; red when it ends the order.
+typedef _Act = ({String label, bool danger, VoidCallback? onTap});
+
 class _TradeOrderPageState extends State<TradeOrderPage> {
   Map<String, dynamic>? _o;
   String? _error;
   List<Map<String, dynamic>> _own = const [];
   bool _busy = false;
   String? _stepError;
+  String? _itemError;
 
   Auth get _auth => widget.auth;
 
@@ -321,96 +379,122 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     if (await askTradeOrder(context, o) && mounted) await _step('accept', '${_str(o['reference'])} accepted');
   }
 
-  /// A step with its form, in a modal; read again once it is sent.
-  Future<void> _form(String title, Widget form, String done) async {
-    final sent = await showTkModal<bool>(context, title: title, builder: (_) => form);
+  Future<void> _cancel(Map<String, dynamic> o) async {
+    final ref = _str(o['reference']);
+    final buyer = _str(o['buyer_name']);
+    if (await askSure(context, title: 'Cancel $ref for $buyer?', ok: 'Cancel the order', cancel: 'Keep it', danger: true, face: buyer, icon: 'b-bag') && mounted) {
+      await _step('cancel', '$ref cancelled');
+    }
+  }
+
+  /// A step with its form, in a sheet; read again once it is sent.
+  Future<void> _form(Widget sheet, String done) async {
+    final sent = await showTkOpenSheet<bool>(context, (_) => sheet);
     if (sent == true && mounted) {
       showTkToast(context, done);
       await _load();
     }
   }
 
+  /// Which of ours line [i] is, kept for their next orders.
+  Future<void> _setItem(int i, String id) async {
+    setState(() => (_busy = true, _itemError = null));
+    try {
+      await _auth.transport.send('PUT', '${tradePath(_str(_o?['id']))}/lines/$i/item', body: {'item_id': id});
+      if (mounted) showTkToast(context, 'Remembered for their next orders');
+      await _load();
+    } on Object catch (e) {
+      if (mounted) setState(() => _itemError = errorWords(e));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _chooseItem(int i, Map<String, dynamic> line) async {
+    final pick = await _pickOwn(
+      context,
+      title: 'Which of yours is it?',
+      crumb: 'Their ${_str(line['item'])}',
+      own: _own,
+      value: _str(line['item_id']),
+      foot: 'Your price applies, accepting takes it off your stock, and Taskiem remembers it for ${_str(_o?['buyer_name'])}’s next orders.',
+    );
+    if (pick != null && pick.isNotEmpty && mounted) await _setItem(i, pick);
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final o = _o;
     return TkPageScreen(
-      title: o == null ? 'Order' : '${_str(o['reference'])} from ${_str(o['buyer_name'])}',
-      titleSize: 22,
+      title: o == null ? 'Order' : 'Order ${_str(o['reference'])}',
       description: o == null
           ? null
           : 'Your items: which of your items each line is. Your price applies, accepting takes it off your stock, and Taskiem remembers it for ${_str(o['buyer_name'])}’s next orders.',
       backLabel: 'Back to Orders from linked businesses',
       onRefresh: _load,
       children: [
-        if (_error != null) TkErrorBox(_error!),
-        if (o == null && _error == null) Text('Loading the order…', style: tkHint(t)),
-        if (o != null) ..._order(t, o),
+        if (o == null && _error != null) TkNotLoaded('Couldn’t load the order', why: _error!, onTry: _load) else if (_error != null) TkWrong(_error!),
+        if (o == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading the order…'),
+        if (o != null) ..._order(context, o),
       ],
     );
   }
 
-  List<Widget> _order(TkTokens t, Map<String, dynamic> o) {
+  List<Widget> _order(BuildContext context, Map<String, dynamic> o) {
     final buyer = _str(o['buyer_name']);
     final status = _str(o['status']);
     final note = _str(o['note']);
     final change = _maps(o['change']);
-    final manage = _auth.can('storefront.manage');
     final live = const {'accepted', 'ready', 'dispatched', 'delivered'}.contains(status);
     final delivery = _str(o['fulfilment']) == 'delivery';
     final invoiceId = _str(o['invoice_id']);
     final links = widget.links;
-    final look = TkLook.of(context);
-    final rows = <Widget>[
-      if (invoiceId.isNotEmpty)
-        TkListRow(
-          title: 'Its invoice',
-          sub: '$buyer’s bill on Taskiem',
-          icon: 'b-receipt',
-          square: look.teal,
-          onTap: () => (links.invoice ?? (c, id) => openInvoice(c, _auth, id))(context, invoiceId),
-        ),
-      if (live)
-        TkListRow(
-          title: delivery ? 'Its delivery and riders' : 'See it on the Orders page',
-          sub: delivery ? 'A rider takes it to where $buyer said' : '',
-          icon: delivery ? 'b-truck' : 'b-box',
-          square: look.blue,
-          onTap: () => (links.storefrontOrder ?? (c, r) => openStorefrontOrder(c, _auth, r))(context, _str(o['order_reference'])),
-        ),
-    ];
     // I'm on it, by the order behind it (one row of the business's orders).
     final ref = _str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']);
+    final handles = orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle');
     return [
-      _top(t, o, manage),
-      if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: ref, order: o),
-      // Handed to another place (phase 7), while it is open.
-      if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderPlaceRow(auth: _auth, reference: ref, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId),
-      TkPersonCard(
-        name: buyer,
-        sub: note.isNotEmpty ? 'Their note: “$note”' : 'On Taskiem',
-        // Their conversation, where the app has it.
-        trailing: Openers.conversation == null || _str(o['link']).isEmpty
-            ? null
-            : TkHeadButton(
-                icon: 'b-chat',
-                label: 'Message $buyer',
-                onCard: true,
-                onTap: () {
-                  if (!Openers.conversation!(context, _str(o['link']))) showTkToast(context, 'Their conversation could not be found.', error: true);
-                },
-              ),
-      ),
-      TkSection(
+      _head(context, o),
+      if (note.isNotEmpty) _Note(note),
+      _stands(context, o),
+      if (change.isNotEmpty) _Lines(title: 'Your change', order: {'lines': change}, own: const []),
+      _Lines(
         title: 'What they ordered',
-        children: [
-          _bill(t, _maps(o['lines']), short: (o['short'] as List?)?.whereType<num>().toList(), fee: _int(o['delivery_kobo']), zone: _str(o['zone'])),
-        ],
+        order: o,
+        own: _own,
+        error: _itemError,
+        // Which of ours each is, while it is new.
+        choose: _auth.can('storefront.manage') && status == 'received' && _own.isNotEmpty,
+        onYes: _busy ? null : (i, l) => unawaited(_setItem(i, _str(l['item_id']))),
+        onChoose: _busy ? null : (i, l) => unawaited(_chooseItem(i, l)),
       ),
-      if (manage && status == 'received' && _own.isNotEmpty) _OwnItems(auth: _auth, order: o, own: _own, onDone: _load),
-      if (change.isNotEmpty) TkSection(title: 'Your change', children: [_bill(t, change)]),
-      if (rows.isNotEmpty) TkSection(inset: 56, children: rows),
+      if (handles || invoiceId.isNotEmpty || live)
+        _Under(
+          over: [
+            if (handles) OrderTakeRow(auth: _auth, reference: ref, order: o),
+            // Handed to another place (phase 7), while it is open.
+            if (handles) OrderPlaceRow(auth: _auth, reference: ref, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : widget.placeId),
+          ],
+          children: [
+            if (invoiceId.isNotEmpty)
+              TkListRow(
+                title: 'Its invoice',
+                sub: '$buyer’s bill on Taskiem',
+                icon: 'b-receipt',
+                trailing: const TkGoes(),
+                onTap: () => (links.invoice ?? (c, id) => openInvoice(c, _auth, id))(context, invoiceId),
+              ),
+            if (live)
+              TkListRow(
+                title: delivery ? 'Its delivery and riders' : 'See it on the Orders page',
+                titleLines: 2,
+                sub: delivery ? 'A rider takes it to where $buyer said' : '',
+                icon: delivery ? 'b-truck' : 'b-box',
+                trailing: const TkGoes(),
+                onTap: () => (links.storefrontOrder ?? (c, r) => openStorefrontOrder(c, _auth, r))(context, _str(o['order_reference'])),
+              ),
+          ],
+        ),
       // Its messages and their terms as rows, each its own page (the
       // review, 22 December 2026), never the thread and a form under it.
       TkSection(
@@ -421,26 +505,22 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             _TermsRow(
               auth: _auth,
               order: o,
-              open: () => Navigator.of(context).push(
-                TkRoute<void>(pageBuilder: (_, _, _) =>
-                TkPageScreen(
-                  title: '$buyer’s orders',
-                  backLabel: 'Back to ${_str(o['reference'])}',
-                  description: 'Each order’s invoice is raised by itself and becomes their bill on Taskiem.',
-                  children: [_TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement)],
-                )),
-              ),
+              open: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => _TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement))),
             ),
           TkListRow(
             title: 'Messages about it',
             sub: 'About ${_str(o['reference'])}, with $buyer',
+            subLines: 2,
             icon: 'b-chat',
+            trailing: const TkGoes(),
             onTap: () => _push(
               context,
-              TkPageScreen(
-                title: 'Messages about ${_str(o['reference'])}',
-                backLabel: 'Back to ${_str(o['reference'])}',
-                children: [DocThread(key: ValueKey('thread ${o['reference']}'), auth: _auth, doc: 'order', reference: _str(o['reference']), follow: widget.follow)],
+              TkOpen(
+                child: TkPageScreen(
+                  title: 'Messages about ${_str(o['reference'])}',
+                  backLabel: 'Back to ${_str(o['reference'])}',
+                  children: [DocThread(key: ValueKey('thread ${o['reference']}'), auth: _auth, doc: 'order', reference: _str(o['reference']), follow: widget.follow)],
+                ),
               ),
             ),
           ),
@@ -449,269 +529,442 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     ];
   }
 
-  /// LinesTable, as a bill: each item, how many at what each, what was
-  /// proposed, delivered and counted, and which of your items it is.
-  Widget _bill(TkTokens t, List<Map<String, dynamic>> lines, {List<num>? short, int fee = 0, String zone = ''}) {
-    final look = TkLook.of(context);
-    // The delivery's fee on top of the lines (business-links.md, "Pickup
-    // or delivery").
-    final total = lines.fold<int>(0, (a, l) => a + _int(l['quantity']) * _int(l['price_kobo'])) + fee;
-    return TkBill(
-      lines: [
-        for (var i = 0; i < lines.length; i++)
-          () {
-            final l = lines[i];
-            final price = _int(l['price_kobo']);
-            final proposed = l['proposed_kobo'] as num?;
-            final mine = _own.where((x) => x['id'] == _str(l['item_id']) && _str(l['item_id']).isNotEmpty).firstOrNull;
-            return (
-              name: _str(l['item']),
-              sub: [
-                '${quantity(_int(l['quantity']), l['unit'] as String?)} at ${price > 0 ? naira(price) : 'no price yet'}',
-                if (proposed != null && proposed.toInt() != price) 'they proposed ${naira(proposed.toInt())}',
-                if (l['delivered'] != null) 'delivered ${_int(l['delivered'])}',
-                if (short != null) 'they counted ${i < short.length ? short[i].toInt() : 0}',
-              ].join(' · '),
-              under: mine == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Row(
-                        children: [
-                          ExcludeSemantics(child: TkIcon('b-box', size: 13, stroke: 2.2, color: look.icon)),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Your ${_str(mine['name'])}${mine['stock'] is num ? ', ${(mine['stock'] as num).toInt()} left' : ''}',
-                              style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-              amount: price > 0 ? naira(_int(l['quantity']) * price) : '—',
-            );
-          }(),
-        if (fee > 0) (name: zone.isEmpty ? 'Delivery' : 'Delivery · $zone', sub: '', under: null, amount: naira(fee)),
-      ],
-      total: naira(total),
-    );
-  }
-
-  /// The top card: what it needs from you, its total, how far it has gone,
-  /// and the steps its status allows.
-  Widget _top(TkTokens t, Map<String, dynamic> o, bool manage) {
+  /// Who it is from, with Message, and what it comes to and where it stands
+  /// at the end; a long total under them, whole.
+  Widget _head(BuildContext context, Map<String, dynamic> o) {
+    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final buyer = _str(o['buyer_name']);
     final status = _str(o['status']);
+    final stands = tradeStands(o);
+    final words = switch (status) {
+      'received' => 'To answer',
+      'changed' => 'Changed',
+      _ => stands.words,
+    };
+    final ink = switch (stands.tone) {
+      CardTone.warn => look.orangeInk,
+      CardTone.danger => look.redInk,
+      _ => switch (status) {
+        'accepted' || 'ready' || 'delivered' => look.accent,
+        'dispatched' || 'arrived' || 'changed' => look.blueInk,
+        _ => t.muted,
+      },
+    };
+    final kobo = tradeKobo(o);
+    final sum = tkOpenAmount(size: 27, weight: 700, color: t.text);
+    final state = tkText(size: 14, weight: 600, lineHeight: 1.35, color: ink);
+    // The face and its gap (75) and the page's sides (40, 8) taken off.
+    final beside = MediaQuery.sizeOf(context).width - 48 - 75;
+    var size = 22.0;
+    while (size > 12 && tkWordsWide(context, buyer, tkOpenType(buyer, size: size), word: true) > beside) {
+      size -= 1;
+    }
+    final talks = Openers.conversation != null && _str(o['link']).isNotEmpty;
+    // Its longest word, or Message with its icon, whole.
+    final longest = math.max(tkWordsWide(context, buyer, tkOpenType(buyer, size: size), word: true), talks ? tkWordsWide(context, 'Message', tkText(size: 15, weight: 600)) + 44 : 0.0);
+    final end = math.max(tkWordsWide(context, naira(kobo), sum), tkWordsWide(context, words, state));
+    final under = MediaQuery.textScalerOf(context).scale(10) > 15 || !tkAmountFits(context, naira(kobo), sum, share: 0.42) || longest > beside - 12 - end;
+    Widget money(bool atEnd) => MergeSemantics(
+      child: Column(
+        crossAxisAlignment: atEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          FittedBox(fit: BoxFit.scaleDown, child: TkCountUp(kobo, style: sum)),
+          Text(words, style: state),
+        ],
+      ),
+    );
+    final who = Row(
+      children: [
+        ExcludeSemantics(child: TkFace(tkInitials(buyer), size: 60, name: buyer)),
+        const SizedBox(width: 15),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(buyer, style: tkOpenType(buyer, size: size, lineHeight: 1.15, color: t.text))),
+              // Their conversation, where the app has it.
+              if (talks)
+                TkInWords(
+                  label: 'Message',
+                  semantics: 'Message $buyer',
+                  icon: 'b-chat',
+                  worded: true,
+                  flush: true,
+                  size: 15,
+                  iconSize: 18,
+                  room: const EdgeInsets.fromLTRB(0, 6, 12, 10),
+                  onTap: () {
+                    if (!Openers.conversation!(context, _str(o['link']))) showTkToast(context, 'Their conversation could not be found.', error: true);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+      child: under
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [who, const SizedBox(height: 12), money(false)])
+          : Row(children: [Expanded(child: who), const SizedBox(width: 12), money(true)]),
+    );
+  }
+
+  /// How far it has gone, what it needs from us, and the steps its status
+  /// allows: the one it waits on filled, every other in words under it.
+  Widget _stands(BuildContext context, Map<String, dynamic> o) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final status = _str(o['status']);
     final ask = sellerAsk(o);
-    final invoiceId = _str(o['invoice_id']);
-    final asked = _str(o['cancel_asked_at']).isNotEmpty;
-    final short = status == 'delivered' && _str(o['short_at']).isNotEmpty && _str(o['short_agreed_at']).isEmpty;
-    final (words, ink) = status == 'received'
-        ? ('New · answer them', look.orangeInk)
-        : asked
-        ? ('They ask to cancel', look.redInk)
-        : short
-        ? ('Not all came, they say', look.orangeInk)
-        : (tradeStatus(status).label, switch (status) {
-            'accepted' || 'ready' => look.tealInk,
-            'dispatched' || 'arrived' || 'changed' => look.blueInk,
-            'proposed' => look.violetInk,
-            'delivered' => look.limeInk,
-            _ => t.muted,
-          });
+    final asked = _asksToCancel(o);
+    final can = sellerSteps(o);
     const order = ['received', 'accepted', 'ready', 'dispatched', 'delivered'];
     final at = order.indexOf(status == 'arrived' ? 'dispatched' : status);
     final created = _str(o['created_at']);
-    final can = sellerSteps(o);
-    final ref = _str(o['reference']);
     final lines = _maps(o['lines']);
+    final title = status == 'changed' ? 'You changed it' : tradeStatus(status).label;
+    final head = Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 22, lineHeight: 1.25, color: t.text)));
+    final when = Text(created.isEmpty ? '' : whenLabel(created), style: tkText(size: 14, lineHeight: 1.35, color: t.muted));
     final busy = _busy;
-    // The one filled: the step it waits on; every other in green words.
-    final acts = !manage
-        ? const <OrderAct>[]
-        : <OrderAct>[
-            if (can.accept) (label: 'Accept', semantics: null, primary: true, onTap: busy ? null : () => unawaited(_accept(o))),
-            if (can.agree) (label: 'Agree their count', semantics: null, primary: true, onTap: busy ? null : () => _step('agree', 'Agreed, and they are told')),
-            if (can.ready) (label: 'It is ready', semantics: null, primary: true, onTap: busy ? null : () => _step('ready', 'They are told it is ready')),
-            if (can.dispatched) (label: 'Sent on its way', semantics: null, primary: !can.ready, onTap: busy ? null : () => _step('dispatched', 'They are told it is on its way')),
-            if (can.delivered)
-              (
-                label: 'Delivered',
-                semantics: null,
-                primary: !can.ready && !can.dispatched,
-                onTap: busy ? null : () => _form('Delivered $ref', _DeliveredForm(auth: _auth, order: o, lines: lines), 'Delivered, and they are told'),
-              ),
-            if (can.keep) (label: 'Keep the order', semantics: null, primary: false, onTap: busy ? null : () => _step('keep', 'Kept, and they are told')),
-            if (can.change)
-              (label: 'Change', semantics: null, primary: false, onTap: busy ? null : () => _form('Change $ref', _ChangeForm(auth: _auth, order: o), 'Your change is sent')),
-            if (can.decline)
-              (label: 'Decline', semantics: null, primary: false, onTap: busy ? null : () => _form('Decline $ref', _DeclineForm(auth: _auth, order: o), '$ref declined')),
-            if (can.cancel)
-              (
-                label: 'Cancel the order',
-                semantics: null,
-                primary: false,
-                onTap: busy
-                    ? null
-                    : () async {
-                        if (await askSure(context, title: 'Cancel $ref for $buyer?', ok: 'Cancel the order', cancel: 'Keep it', danger: true, face: buyer, icon: 'b-bag')) {
-                          await _step('cancel', '$ref cancelled');
-                        }
-                      },
-              ),
-          ];
-    return TkTopCard(
-      semanticsLabel: 'The order',
+    final ref = _str(o['reference']);
+    (String, VoidCallback)? main;
+    final acts = <_Act>[];
+    final after = <_Act>[];
+    if (_auth.can('storefront.manage')) {
+      void add(bool may, String label, VoidCallback onTap, {bool first = false}) {
+        if (!may) return;
+        if (first && main == null) {
+          main = (label, onTap);
+        } else {
+          (asked ? after : acts).add((label: label, danger: false, onTap: busy ? null : onTap));
+        }
+      }
+
+      add(can.accept, 'Accept', () => unawaited(_accept(o)), first: true);
+      add(can.agree, 'Agree their count', () => _step('agree', 'Agreed, and they are told'), first: true);
+      add(can.keep, 'Keep the order', () => _step('keep', 'Kept, and they are told'), first: true);
+      add(can.ready, 'It is ready', () => _step('ready', 'They are told it is ready'), first: true);
+      add(can.dispatched, 'Sent on its way', () => _step('dispatched', 'They are told it is on its way'), first: true);
+      add(can.delivered, 'Delivered', () => _form(_DeliveredSheet(auth: _auth, order: o, lines: lines), 'Delivered, and they are told'), first: true);
+      add(can.change, 'Change', () => _form(_ChangeSheet(auth: _auth, order: o), 'Your change is sent'));
+      add(can.decline, 'Decline', () => _form(_DeclineSheet(auth: _auth, order: o), '$ref declined'));
+      if (can.cancel) acts.add((label: 'Cancel the order', danger: true, onTap: busy ? null : () => unawaited(_cancel(o))));
+    }
+    Widget row(List<_Act> acts) => Wrap(
+      alignment: WrapAlignment.center,
+      children: [for (final a in acts) TkInWords(label: a.label, size: 15.5, danger: a.danger, room: const EdgeInsets.symmetric(horizontal: 12, vertical: 11), onTap: a.onTap)],
+    );
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'The order',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow(words, color: ink, trailing: created.isEmpty ? null : whenLabel(created)),
-          const SizedBox(height: 6),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_int(o['total_kobo']), style: tkFigure(context, size: 30))),
-          Text(
-            '${linesWords(lines)} · invoiced ${invoiceId.isNotEmpty ? 'already' : (o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}',
-            style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
+          const SizedBox(height: 8),
+          tkOnLine(
+            MediaQuery.textScalerOf(context).scale(10) > 13
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [head, when])
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [Expanded(child: head), const SizedBox(width: 12), when],
+                  ),
           ),
-          // A new one's buttons say it; the rest say what they wait on.
-          if (ask.isNotEmpty && status != 'received') ...[
-            const SizedBox(height: 4),
-            Semantics(liveRegion: true, child: Text(ask, style: tkText(size: 14, weight: 500, lineHeight: 1.4, color: t.text))),
-          ],
           if (at >= 0) ...[
-            const SizedBox(height: 14),
-            TkSteps(
-              steps: [
-                for (final (i, s) in order.indexed)
-                  (label: tradeStatus(s).label, when: i == 0 && created.isNotEmpty ? lagosTime(created) : '', done: i <= at),
-              ],
+            const SizedBox(height: 13),
+            tkOnLine(
+              TkSteps(
+                steps: [
+                  for (final (i, s) in order.indexed) (label: tradeStatus(s).label, when: i == 0 && created.isNotEmpty ? lagosTime(created) : '', done: i <= at),
+                ],
+              ),
             ),
           ],
-          if (_stepError != null) ...[const SizedBox(height: 10), TkErrorBox(_stepError!)],
-          if (acts.isNotEmpty) ...[const SizedBox(height: 12), orderActions(acts)],
+          // What it waits on, where no note under it says it.
+          if (ask.isNotEmpty && status != 'received' && !asked && !can.agree) ...[const SizedBox(height: 6), Semantics(liveRegion: true, child: TkQuiet(ask))],
+          SizedBox(height: at >= 0 ? 12 : 4),
+          TkQuiet('${linesWords(lines)} · invoiced ${_str(o['invoice_id']).isNotEmpty ? 'already' : (o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}'),
+          if (asked || can.agree) ...[
+            const SizedBox(height: 16),
+            Semantics(
+              liveRegion: true,
+              child: TkCallout(
+                leading: TkSquare('b-alert', color: asked ? look.red : look.orange),
+                title: asked ? 'They ask to cancel' : 'Not all came, they say',
+                sub: ask,
+                subLines: 6,
+                color: asked ? look.red : look.orange,
+              ),
+            ),
+          ],
           if (_str(o['over_limit_at']).isNotEmpty && status == 'received') ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TkCallout(
-              leading: TkSquare('b-query', color: look.orange),
+              leading: TkSquare('b-alert', color: look.orange),
               title: 'Past their credit limit',
               sub: 'It waits for them to pay; you can still accept it.',
+              subLines: 6,
               color: look.orange,
-              button: 'Statement',
-              semantics: 'Their statement',
+              button: 'Their statement',
+              under: true,
               onPressed: () => (widget.links.statement ?? (c, l) => openStatement(c, _auth, l))(context, _str(o['link'])),
             ),
           ],
+          if (_stepError != null) ...[const SizedBox(height: 14), TkWrong(_stepError!)],
+          if (main case (final label, final onTap)) ...[const SizedBox(height: 20), tkOnLine(TkCta(label: label, semantics: label, onTap: busy ? null : onTap))],
+          if (acts.isNotEmpty) ...[const SizedBox(height: 8), row(acts)],
+          if (after.isNotEmpty) ...[const SizedBox(height: 8), const TkOpenLine(), const SizedBox(height: 8), row(after)],
         ],
       ),
     );
   }
 }
 
-/// OwnItems: which of our own items each line of a new order is. Our price
-/// applies, and accepting lowers our stock.
-class _OwnItems extends StatefulWidget {
-  const _OwnItems({required this.auth, required this.order, required this.own, required this.onDone});
-  final Auth auth;
-  final Map<String, dynamic> order;
-  final List<Map<String, dynamic>> own;
-  final Future<void> Function() onDone;
-
-  @override
-  State<_OwnItems> createState() => _OwnItemsState();
-}
-
-class _OwnItemsState extends State<_OwnItems> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _set(int i, String id) async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('PUT', '${tradePath(_str(widget.order['id']))}/lines/$i/item', body: {'item_id': id});
-      if (mounted) showTkToast(context, 'Remembered for their next orders');
-      await widget.onDone();
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
-    }
-    if (mounted) setState(() => _busy = false);
-  }
+/// What they wrote with it, beside a line of the accent.
+class _Note extends StatelessWidget {
+  const _Note(this.note);
+  final String note;
 
   @override
   Widget build(BuildContext context) {
-    final lines = _maps(widget.order['lines']);
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+      child: Container(
+        padding: const EdgeInsets.only(left: 13),
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: TkLook.of(context).on, width: 3))),
+        child: MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('“$note”', style: tkText(size: 16, lineHeight: 1.4, color: t.text)),
+              Text('Their note', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The lines, as a bill: each item, how many at what each, what they
+/// proposed, what was delivered and counted, which of our items it is (and,
+/// while it is new, choosing it); the delivery's fee; the total large.
+class _Lines extends StatelessWidget {
+  const _Lines({required this.title, required this.order, required this.own, this.choose = false, this.error, this.onYes, this.onChoose});
+  final String title;
+  final Map<String, dynamic> order;
+  final List<Map<String, dynamic>> own;
+  final bool choose;
+  final String? error;
+  final void Function(int i, Map<String, dynamic> line)? onYes, onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final lines = _maps(order['lines']);
+    final short = (order['short'] as List?)?.whereType<num>().toList();
+    final fee = _int(order['delivery_kobo']);
+    final zone = _str(order['zone']);
+    final name = tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text);
+    final money = tkOpenAmount(color: t.text);
+    String amount(Map<String, dynamic> l) => _int(l['price_kobo']) > 0 ? naira(_int(l['quantity']) * _int(l['price_kobo'])) : '—';
+    // Beside a long amount a name would break: every amount goes under its
+    // name then, so they read alike.
+    final room = MediaQuery.sizeOf(context).width - 48 - 12;
+    final below = lines.any((l) => !tkAmountFits(context, amount(l), money) || tkWordsWide(context, _str(l['item']), name, word: true) + tkWordsWide(context, amount(l), money) > room);
+    Widget line(String item, String sub, String amount, {List<Widget> more = const []}) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item, style: name),
+                      if (sub.isNotEmpty) Text(sub, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                      if (below) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: money)),
+                    ],
+                  ),
+                ),
+                if (!below) ...[const SizedBox(width: 12), Text(amount, style: money)],
+              ],
+            ),
+          ),
+          ...more,
+        ],
+      ),
+    );
     return TkSection(
-      title: 'Your items',
-      inset: 56,
+      title: title,
+      inset: 12,
+      lead: error == null ? null : TkWrong(error!),
       children: [
-        if (_error != null) TkErrorBox(_error!),
-        for (var i = 0; i < lines.length; i++)
+        for (final (i, l) in lines.indexed)
           () {
-            final l = lines[i];
+            final price = _int(l['price_kobo']);
+            final proposed = l['proposed_kobo'] as num?;
             final id = _str(l['item_id']);
-            final name = widget.own.where((x) => x['id'] == id).map((x) => _str(x['name'])).firstOrNull;
-            final pickIt = _busy
-                ? null
-                : () async {
-                    final pick = await showTkModalChoices(
-                      context,
-                      title: 'Their ${_str(l['item'])}',
-                      value: id,
-                      choices: [for (final it in widget.own) (_str(it['id']), _str(it['name']))],
-                    );
-                    if (pick != null && pick.isNotEmpty) await _set(i, pick);
-                  };
-            // Which of yours it is: a row that opens the choice; Yes, that
-            // is it under one Taskiem matched by its name.
-            return TkListRow(
-              title: 'Their ${_str(l['item'])}',
-              sub: name == null ? 'Not one of yours' : 'Your $name',
-              icon: 'b-box',
-              amountSub: 'Choose',
-              amountSubColor: TkLook.of(context).accent,
-              semanticsLabel: 'Their ${_str(l['item'])}: ${name ?? 'Not one of mine'}',
-              onTap: pickIt,
-              foot: l['matched'] == 'name' && id.isNotEmpty
-                  ? TkTextButton(label: 'Yes, that is it', semantics: 'Yes, that is it for ${_str(l['item'])}', onTap: _busy ? null : () => _set(i, id))
-                  : null,
+            final mine = id.isEmpty ? null : own.where((x) => x['id'] == id).firstOrNull;
+            final item = _str(l['item']);
+            final counted = short == null ? null : (i < short.length ? short[i].toInt() : 0);
+            final fewer = counted != null && counted < _int(l['delivered'] ?? l['quantity']);
+            return line(
+              item,
+              [
+                '${quantity(_int(l['quantity']), l['unit'] as String?)} at ${price > 0 ? naira(price) : 'no price yet'}',
+                if (proposed != null && proposed.toInt() != price) 'they proposed ${naira(proposed.toInt())}',
+                if (l['delivered'] != null) 'delivered ${_int(l['delivered'])}',
+              ].join(' · '),
+              amount(l),
+              more: [
+                if (counted != null) Text('They counted $counted', style: tkText(size: 14, weight: 600, lineHeight: 1.4, color: fewer ? look.orangeInk : t.muted)),
+                if (mine != null || choose)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        ExcludeSemantics(child: TkIcon('b-box', size: 17, stroke: 1.8, color: look.accent)),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            mine == null ? 'Not one of yours' : 'Your ${_str(mine['name'])}${mine['stock'] is num ? ', ${(mine['stock'] as num).toInt()} left' : ''}',
+                            style: tkText(size: 14, lineHeight: 1.4, color: t.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (choose)
+                  Transform.translate(
+                    offset: const Offset(0, 3),
+                    child: Wrap(
+                      children: [
+                        // Taskiem matched it by its name: said so, or another.
+                        if (l['matched'] == 'name' && mine != null)
+                          TkInWords(label: 'Yes, that is it', semantics: 'Yes, that is it for $item', size: 15, flush: true, room: const EdgeInsets.fromLTRB(0, 8, 22, 8), onTap: onYes == null ? null : () => onYes!(i, l)),
+                        TkInWords(
+                          label: mine == null ? 'Choose yours' : 'Choose another',
+                          semantics: '${mine == null ? 'Choose yours' : 'Choose another of yours'} for $item',
+                          size: 15,
+                          flush: true,
+                          room: const EdgeInsets.fromLTRB(0, 8, 16, 8),
+                          onTap: onChoose == null ? null : () => onChoose!(i, l),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             );
           }(),
+        if (fee > 0) line(zone.isEmpty ? 'Delivery' : 'Delivery · $zone', '', naira(fee)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 13, 4, 4),
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Text('Total', style: tkText(size: 16, color: t.muted)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(naira(_linesKobo(lines) + fee), maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: t.text))),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-/// Sends a step with its body from a modal; pops true once it is sent.
-mixin _Sends<T extends StatefulWidget> on State<T> {
-  bool busy = false;
-  String? error;
-  Auth get auth;
+/// One of our own items, found by typing: each with how many are left, the
+/// one chosen ticked. [none] is a first choice that is none of them (gives
+/// ''); [foot] says what choosing does. Null when put away.
+Future<String?> _pickOwn(BuildContext context, {required String title, String? crumb, required List<Map<String, dynamic>> own, String value = '', String? none, String foot = ''}) =>
+    showTkOpenSheet<String>(context, (_) => _OwnSheet(title: title, crumb: crumb, own: own, value: value, none: none, foot: foot));
 
-  Future<void> send(String path, Object body) async {
-    setState(() => (busy = true, error = null));
-    try {
-      await auth.transport.send('POST', path, body: body);
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (error = errorWords(e), busy = false));
-    }
+class _OwnSheet extends StatefulWidget {
+  const _OwnSheet({required this.title, this.crumb, required this.own, required this.value, this.none, required this.foot});
+  final String title;
+  final String? crumb, none;
+  final List<Map<String, dynamic>> own;
+  final String value, foot;
+
+  @override
+  State<_OwnSheet> createState() => _OwnSheetState();
+}
+
+class _OwnSheetState extends State<_OwnSheet> {
+  late final _q = TextEditingController()..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [
+      for (final x in widget.own)
+        if (_str(x['id']) == widget.value || choiceMatches(_str(x['name']), _q.text)) x,
+    ];
+    void pick(String id) => Navigator.of(context).pop(id);
+    // A long list full height, so it does not jump as it narrows.
+    final fit = widget.own.length <= 6;
+    return TkSheet(
+      title: widget.title,
+      crumb: widget.crumb,
+      fit: fit,
+      body: ListView(
+        shrinkWrap: fit,
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 22 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          TkSearchBox(controller: _q, hint: 'Find an item', margin: const EdgeInsets.fromLTRB(4, 2, 4, 4)),
+          TkPanel(
+            inset: 12,
+            children: [
+              if (widget.none != null) TkPickRow(title: widget.none!, on: widget.value.isEmpty, onTap: () => pick('')),
+              for (final x in shown)
+                TkPickRow(
+                  title: _str(x['name']),
+                  sub: x['stock'] is num ? '${(x['stock'] as num).toInt()} left' : '',
+                  on: _str(x['id']) == widget.value,
+                  onTap: () => pick(_str(x['id'])),
+                ),
+            ],
+          ),
+          if (shown.isEmpty) const Padding(padding: EdgeInsets.only(top: 16), child: TkQuiet('Nothing has that name. Try fewer letters, or another part of its name.')),
+          if (widget.foot.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: TkQuiet(widget.foot)),
+        ],
+      ),
+    );
   }
 }
 
 /// Change: what we can supply, at our prices; 0 for what we cannot.
-class _ChangeForm extends StatefulWidget {
-  const _ChangeForm({required this.auth, required this.order});
+class _ChangeSheet extends StatefulWidget {
+  const _ChangeSheet({required this.auth, required this.order});
   final Auth auth;
   final Map<String, dynamic> order;
 
   @override
-  State<_ChangeForm> createState() => _ChangeFormState();
+  State<_ChangeSheet> createState() => _ChangeSheetState();
 }
 
-class _ChangeFormState extends State<_ChangeForm> with _Sends {
-  @override
-  Auth get auth => widget.auth;
-
+class _ChangeSheetState extends State<_ChangeSheet> with TkSending {
   late final _lines = _maps(widget.order['lines']);
   late final _qty = [for (final l in _lines) TextEditingController(text: '${_int(l['quantity'])}')];
   late final _price = [for (final l in _lines) TextEditingController(text: nairaText(_int(l['price_kobo'])))];
@@ -733,76 +986,85 @@ class _ChangeFormState extends State<_ChangeForm> with _Sends {
     super.dispose();
   }
 
+  Future<void> _send() => sending(() async {
+    await widget.auth.transport.send('POST', '${tradePath(_str(widget.order['id']))}/change', body: {
+      'lines': [
+        for (var i = 0; i < _lines.length; i++)
+          {
+            'item': _lines[i]['item'],
+            if (_lines[i]['unit'] != null) 'unit': _lines[i]['unit'],
+            'quantity': _whole(_qty[i].text),
+            'price_kobo': nairaKobo(_price[i].text) ?? 0,
+          },
+      ],
+      'note': _note.text.trim(),
+    });
+    return true;
+  });
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final bad = _qty.any((c) => _whole(c.text) == null)
         ? 'How many is a whole number; 0 for what you cannot supply.'
         : _price.any((c) => c.text.trim().isNotEmpty && nairaKobo(c.text) == null)
         ? 'A price in naira, like 45,000.'
         : null;
-    return TkModalForm(
-      saveWords: busy ? 'Sending…' : 'Send the change',
-      busy: busy,
-      problem: bad,
-      error: error,
-      save: () => send('${tradePath(_str(widget.order['id']))}/change', {
-        'lines': [
-          for (var i = 0; i < _lines.length; i++)
-            {
-              'item': _lines[i]['item'],
-              if (_lines[i]['unit'] != null) 'unit': _lines[i]['unit'],
-              'quantity': _whole(_qty[i].text),
-              'price_kobo': nairaKobo(_price[i].text) ?? 0,
-            },
-        ],
-        'note': _note.text.trim(),
-      }),
+    return TkFormSheet(
+      title: 'Change ${_str(widget.order['reference'])}',
+      fit: true,
+      action: busy ? 'Sending…' : 'Send the change',
+      onAction: busy || bad != null ? null : _send,
+      wrong: error ?? bad,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('What you can supply, at your prices. ${_str(widget.order['buyer_name'])} accepts it, or cancels. Put 0 for what you cannot supply.', style: tkHint(t)),
+        TkSheetWords('What you can supply, at your prices. ${_str(widget.order['buyer_name'])} accepts it, or cancels. Put 0 for what you cannot supply.'),
         for (var i = 0; i < _lines.length; i++)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(header: true, child: Text(_str(_lines[i]['item']), style: tkText(size: 15, weight: 600, color: t.text))),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  SizedBox(
-                    width: 120,
-                    child: TkKitField(label: 'How many', child: TkTextBox(controller: _qty[i], digits: 6, height: 44, size: 16)),
-                  ),
-                  SizedBox(
-                    width: 160,
-                    child: TkKitField(label: 'Price each (₦)', child: TkTextBox(controller: _price[i], money: true, height: 44, size: 16)),
-                  ),
-                ],
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ItemHead(_str(_lines[i]['item'])),
+                const SizedBox(height: 10),
+                TkTwoFields(
+                  TkKitField(label: 'How many', child: TkTextBox(controller: _qty[i], digits: 6)),
+                  TkKitField(label: 'Price each', child: TkTextBox(controller: _price[i], money: true, prefix: '₦')),
+                ),
+              ],
+            ),
           ),
-        TkKitField(label: 'A word for them (optional)', child: TkTextBox(controller: _note, max: 500)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+          child: TkKitField(label: 'A word for them (optional)', child: TkTextBox(controller: _note, max: 500, hint: 'Anything they should know')),
+        ),
       ],
     );
   }
 }
 
+/// An item's name over its fields.
+class _ItemHead extends StatelessWidget {
+  const _ItemHead(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Semantics(header: true, child: Text(name, style: tkText(size: 16.5, weight: 550, lineHeight: 1.3, color: TkTheme.tokens(context).text)));
+}
+
 /// Decline: why, and they are told.
-class _DeclineForm extends StatefulWidget {
-  const _DeclineForm({required this.auth, required this.order});
+class _DeclineSheet extends StatefulWidget {
+  const _DeclineSheet({required this.auth, required this.order});
   final Auth auth;
   final Map<String, dynamic> order;
 
   @override
-  State<_DeclineForm> createState() => _DeclineFormState();
+  State<_DeclineSheet> createState() => _DeclineSheetState();
 }
 
-class _DeclineFormState extends State<_DeclineForm> with _Sends {
-  @override
-  Auth get auth => widget.auth;
-
-  final _note = TextEditingController();
+class _DeclineSheetState extends State<_DeclineSheet> with TkSending {
+  late final _note = TextEditingController()..addListener(() => setState(() {}));
 
   @override
   void dispose() {
@@ -811,67 +1073,92 @@ class _DeclineFormState extends State<_DeclineForm> with _Sends {
   }
 
   @override
-  Widget build(BuildContext context) => TkModalForm(
-    saveWords: busy ? 'Declining…' : 'Decline the order',
-    busy: busy,
-    error: error,
-    save: () => send('${tradePath(_str(widget.order['id']))}/decline', {'note': _note.text.trim()}),
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Decline ${_str(widget.order['reference'])}',
+    fit: true,
+    danger: true,
+    action: busy ? 'Declining…' : 'Decline the order',
+    onAction: busy
+        ? null
+        : () => sending(() async {
+            await widget.auth.transport.send('POST', '${tradePath(_str(widget.order['id']))}/decline', body: {'note': _note.text.trim()});
+            return true;
+          }),
+    wrong: error,
+    second: 'Keep it',
+    secondUnder: true,
+    onSecond: () => Navigator.of(context).pop(),
     children: [
-      TkKitField(label: 'Why (they are told)', child: TkTextBox(controller: _note, lines: 3, max: 500)),
+      tkOnLine(
+        TkKitField(
+          label: 'Why (they are told)',
+          count: _note.text.isEmpty ? null : '${_note.text.length} of 500',
+          child: TkTextBox(controller: _note, lines: 3, max: 500),
+        ),
+      ),
     ],
   );
 }
 
 /// Delivered: what we delivered of each; the buyer says All came or Not all
 /// came within a day, and after that our count is taken.
-class _DeliveredForm extends StatefulWidget {
-  const _DeliveredForm({required this.auth, required this.order, required this.lines});
+class _DeliveredSheet extends StatefulWidget {
+  const _DeliveredSheet({required this.auth, required this.order, required this.lines});
   final Auth auth;
   final Map<String, dynamic> order;
   final List<Map<String, dynamic>> lines;
 
   @override
-  State<_DeliveredForm> createState() => _DeliveredFormState();
+  State<_DeliveredSheet> createState() => _DeliveredSheetState();
 }
 
-class _DeliveredFormState extends State<_DeliveredForm> with _Sends {
-  @override
-  Auth get auth => widget.auth;
+class _DeliveredSheetState extends State<_DeliveredSheet> with TkSending {
+  late final _n = [for (final l in widget.lines) _int(l['quantity'])];
 
-  late final _got = [for (final l in widget.lines) TextEditingController(text: '${_int(l['quantity'])}')..addListener(() => setState(() {}))];
-
-  @override
-  void dispose() {
-    for (final c in _got) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  /// The lines whose count was emptied: the record waits for them.
+  final _blank = <int>{};
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TkModalForm(
-      saveWords: busy ? 'Recording…' : 'Record the delivery',
-      busy: busy,
-      error: error,
-      problem: _got.any((c) => _whole(c.text) == null) ? 'How many is a whole number.' : null,
-      save: () => send('${tradePath(_str(widget.order['id']))}/delivered', {
-        'delivered': [for (final c in _got) _whole(c.text)],
-      }),
-      children: [
-        Text(
-          'What you delivered of each. ${_str(widget.order['buyer_name'])} says All came or Not all came within a day; after that, your count is taken.',
-          style: tkHint(t),
-        ),
-        for (var i = 0; i < widget.lines.length; i++)
-          TkKitField(
-            label: '${_str(widget.lines[i]['item'])} (ordered ${quantity(_int(widget.lines[i]['quantity']), widget.lines[i]['unit'] as String?)})',
-            child: TkTextBox(controller: _got[i], digits: 6),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Delivered ${_str(widget.order['reference'])}',
+    fit: true,
+    action: busy ? 'Recording…' : 'Record the delivery',
+    onAction: busy || _blank.isNotEmpty
+        ? null
+        : () => sending(() async {
+            await widget.auth.transport.send('POST', '${tradePath(_str(widget.order['id']))}/delivered', body: {'delivered': _n});
+            return true;
+          }),
+    wrong: error ?? (_blank.isEmpty ? null : 'How many is a whole number.'),
+    second: 'Cancel',
+    secondUnder: true,
+    onSecond: () => Navigator.of(context).pop(),
+    children: [
+      TkSheetWords('What you delivered of each. ${_str(widget.order['buyer_name'])} says All came or Not all came within a day; after that, your count is taken.'),
+      TkPanel(
+        inset: 12,
+        children: [
+          for (final (i, l) in widget.lines.indexed)
+            TkListRow(
+              title: _str(l['item']),
+              titleLines: 3,
+              sub: 'ordered ${quantity(_int(l['quantity']), l['unit'] as String?)}',
+              subLines: 2,
+              leading: const SizedBox(width: 0),
+              merge: false,
+              chevron: false,
+              trailing: TkStepper(
+                label: '${_str(l['item'])}: how many delivered',
+                what: _str(l['item']),
+                value: _n[i],
+                onChanged: (v) => setState(() => _n[i] = v),
+                onCleared: (on) => setState(() => on ? _blank.add(i) : _blank.remove(i)),
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// Their terms as a row on the order: when the invoice is raised and the
@@ -900,7 +1187,7 @@ class _TermsRowState extends State<_TermsRow> {
   Future<void> _read() async {
     try {
       final r = (await widget.auth.transport.send('GET', '/v1/links/${_str(widget.order['link'])}/trade') as Map).cast<String, dynamic>();
-      if (mounted && r['terms_days'] is num) setState(() => _days = (r['terms_days'] as num).toInt());
+      if (mounted) setState(() => _days = (r['terms_days'] as num?)?.toInt());
     } on Object {
       // The row says what it can without them.
     }
@@ -911,11 +1198,14 @@ class _TermsRowState extends State<_TermsRow> {
     final o = widget.order;
     return TkListRow(
       title: '${_str(o['buyer_name'])}’s orders',
+      titleLines: 2,
       sub: [
         o['invoice_at'] == 'accepted' ? 'Invoice when you accept' : 'Invoice once delivered',
         if (_days != null) _days == 1 ? '1 day to pay' : '$_days days to pay',
       ].join(' · '),
+      subLines: 2,
       icon: 'b-receipt',
+      trailing: const TkGoes(),
       onTap: () async {
         await widget.open();
         if (mounted) await _read();
@@ -925,8 +1215,8 @@ class _TermsRowState extends State<_TermsRow> {
 }
 
 /// TradeSettings: how this linked business's orders are handled: when
-/// their invoice is raised, whether they are accepted by themselves, days
-/// to pay and a credit limit.
+/// their invoice is raised and whether they are accepted by themselves,
+/// saved at once; days to pay and a credit limit, saved with Save terms.
 class _TradeSettings extends StatefulWidget {
   const _TradeSettings({required this.auth, required this.order, required this.onDone, required this.onStatement});
   final Auth auth;
@@ -975,6 +1265,7 @@ class _TradeSettingsState extends State<_TradeSettings> {
       if (!mounted) return;
       setState(() {
         _terms = r;
+        _error = null;
         if (fill) {
           _days.text = r['terms_days'] != null ? '${r['terms_days']}' : '';
           _limit.text = r['credit_limit_kobo'] != null ? nairaText(_int(r['credit_limit_kobo'])) : '';
@@ -1000,61 +1291,91 @@ class _TradeSettingsState extends State<_TradeSettings> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final o = _order;
+    final buyer = _str(o['buyer_name']);
     final days = daysValue(_days.text);
     final limit = _limit.text.trim().isEmpty ? null : (nairaKobo(_limit.text) ?? -1);
-    final bad = days == -1 || (limit != null && limit <= 0);
+    final badLimit = limit != null && limit <= 0;
     final at = o['invoice_at'] == 'accepted' ? 'accepted' : 'delivered';
-    const ats = [('delivered', 'Once the delivery is received'), ('accepted', 'When I accept an order')];
-    return TkPageCard(
-      title: '${_str(o['buyer_name'])}’s orders',
+    const ats = [('delivered', 'Once the delivery is received', ''), ('accepted', 'When I accept an order', '')];
+    final auto = o['auto_accept'] == true;
+    final terms = _terms;
+    return TkPageScreen(
+      title: '$buyer’s orders',
+      backLabel: 'Back to ${_str(o['reference'])}',
+      description: 'Each order’s invoice is raised by itself and becomes their bill on Taskiem.',
+      foot: TkCta(
+        label: 'Save terms',
+        onTap: _busy || days == -1 || badLimit || terms == null ? null : () => _save({'terms_days': days, 'credit_limit_kobo': limit}),
+      ),
       children: [
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_error!)),
-        const SizedBox(height: 4),
-        TkKitField(
-          field: false,
-          label: 'Raise the invoice',
-          child: TkPickBox(
-            label: 'Raise the invoice: ${ats.firstWhere((x) => x.$1 == at).$2}',
-            shown: ats.firstWhere((x) => x.$1 == at).$2,
-            onTap: () async {
-              if (_busy) return;
-              final pick = await showTkModalChoices(context, title: 'Raise the invoice', value: at, choices: ats);
-              if (pick != null && pick != at) await _save({'invoice_at': pick});
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        TkSwitchRow(
-          label: 'Accept their orders by themselves when every item has a price',
-          on: o['auto_accept'] == true,
-          onChanged: _busy ? null : (v) => _save({'auto_accept': v}),
-        ),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Days to pay',
-          hint: days == -1 ? null : 'Each invoice to them is due this many days after it is raised. Empty: your usual.',
-          error: days == -1 ? 'From 0 to 365 days.' : null,
-          child: TkTextBox(controller: _days, digits: 3),
-        ),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Credit limit (₦)',
-          hint: limit != null && limit <= 0 ? null : 'Past it, their new orders wait for payment or your own accept. Empty: no limit.',
-          error: limit != null && limit <= 0 ? 'A limit in naira, like 500,000.' : null,
-          child: TkTextBox(controller: _limit, money: true),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
+        if (_error != null) TkWrong(_error!),
+        TkSection(
+          title: 'Their orders',
+          lead: const TkQuiet('Saved at once'),
+          inset: 56,
           children: [
-            TkTextButton(
-              label: 'Save terms',
-              onTap: _busy || bad || _terms == null ? null : () => _save({'terms_days': days, 'credit_limit_kobo': limit}),
+            TkListRow(
+              title: 'Raise the invoice',
+              sub: ats.firstWhere((x) => x.$1 == at).$2,
+              subLines: 2,
+              icon: 'b-receipt',
+              trailing: const TkGoes(),
+              onTap: _busy
+                  ? null
+                  : () async {
+                      final pick = await showTkPick<String>(context, title: 'Raise the invoice', value: at, choices: ats);
+                      if (pick != null && pick != at && mounted) await _save({'invoice_at': pick});
+                    },
             ),
-            TkTextButton(
-              label: 'Their statement',
+            TkListRow(
+              title: 'Accept their orders by themselves',
+              titleLines: 3,
+              sub: 'When every item has a price',
+              subLines: 2,
+              icon: 'b-check-ring',
+              trailing: TkSwitch(label: 'Accept their orders by themselves when every item has a price', on: auto, onChanged: _busy ? null : (v) => _save({'auto_accept': v})),
+              alsoTaps: _busy ? null : () => _save({'auto_accept': !auto}),
+              merge: false,
+            ),
+          ],
+        ),
+        TkSection(
+          title: 'Their terms',
+          lead: const TkQuiet('Used once you press Save terms'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: TkFormGroup(
+                children: [
+                  TkKitField(
+                    label: 'Days to pay',
+                    hint: days == -1 ? null : 'Each invoice to them is due this many days after it is raised. Empty: your usual.',
+                    error: days == -1 ? 'From 0 to 365 days.' : null,
+                    child: TkTextBox(controller: _days, digits: 3, hint: 'Your usual'),
+                  ),
+                  TkKitField(
+                    label: 'Credit limit',
+                    hint: badLimit ? null : 'Past it, their new orders wait for payment or your own accept. Empty: no limit.',
+                    error: badLimit ? 'A limit in naira, like 500,000.' : null,
+                    child: TkTextBox(controller: _limit, money: true, prefix: '₦', hint: 'No limit'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        _Under(
+          children: [
+            TkListRow(
+              title: 'Their statement',
+              sub: 'What they bought, paid and owe',
+              subLines: 2,
+              icon: 'b-file',
+              trailing: const TkGoes(),
               onTap: () => (widget.onStatement ?? (c, l) => openStatement(c, widget.auth, l))(context, _link),
             ),
           ],
@@ -1066,12 +1387,12 @@ class _TradeSettingsState extends State<_TradeSettings> {
 
 /// DraftOrder: an order drafted for a business that buys from us; they
 /// confirm it, or cancel it.
-class _DraftForm extends StatefulWidget {
-  const _DraftForm({required this.auth});
+class _DraftSheet extends StatefulWidget {
+  const _DraftSheet({required this.auth});
   final Auth auth;
 
   @override
-  State<_DraftForm> createState() => _DraftFormState();
+  State<_DraftSheet> createState() => _DraftSheetState();
 }
 
 class _DraftLine {
@@ -1091,14 +1412,15 @@ class _DraftLine {
   }
 }
 
-class _DraftFormState extends State<_DraftForm> with _Sends {
-  @override
-  Auth get auth => widget.auth;
-
+class _DraftSheetState extends State<_DraftSheet> with TkSending {
   List<Map<String, dynamic>>? _buyers;
   List<Map<String, dynamic>> _own = const [];
   String _link = '';
+  String? _unread;
   late final List<_DraftLine> _lines = [_DraftLine(_changed)];
+
+  /// Taken off the order: put away with the sheet, once nothing types in them.
+  final _gone = <_DraftLine>[];
   final _note = TextEditingController();
 
   void _changed() => setState(() {});
@@ -1113,9 +1435,9 @@ class _DraftFormState extends State<_DraftForm> with _Sends {
     try {
       final r = (await widget.auth.transport.send('GET', '/v1/links') as Map).cast<String, dynamic>();
       final b = _maps(r['links']).where((l) => l['state'] == 'active' && (l['role'] == 'customer' || l['role'] == 'both')).toList();
-      if (mounted) setState(() => (_buyers = b, _link = b.isEmpty ? '' : _str(b.first['id'])));
+      if (mounted) setState(() => (_buyers = b, _link = b.isEmpty ? '' : _str(b.first['id']), _unread = null));
     } on Object catch (e) {
-      if (mounted) setState(() => (_buyers = const [], error = errorWords(e)));
+      if (mounted) setState(() => _unread = errorWords(e));
     }
     final own = await _ownItems(widget.auth);
     if (mounted) setState(() => _own = own);
@@ -1123,129 +1445,181 @@ class _DraftFormState extends State<_DraftForm> with _Sends {
 
   @override
   void dispose() {
-    for (final l in _lines) {
+    for (final l in [..._lines, ..._gone]) {
       l.dispose();
     }
     _note.dispose();
     super.dispose();
   }
 
+  Future<void> _send() => sending(() async {
+    await widget.auth.transport.send('POST', '/v1/trade-orders', body: {
+      'link': _link,
+      'lines': [
+        for (final l in _lines)
+          l.itemId.isNotEmpty
+              ? {'item_id': l.itemId, 'quantity': _whole(l.quantity.text)}
+              : {'item': l.item.text.trim(), 'quantity': _whole(l.quantity.text), 'price_kobo': nairaKobo(l.price.text) ?? 0},
+      ],
+      'note': _note.text.trim(),
+    });
+    return true;
+  });
+
+  static const _title = 'Draft an order for them';
+
+  /// Before there is anyone to draft it for: reading, not read, or no
+  /// business that buys from us yet, with where to find one.
+  Widget _noOne(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    if (_buyers == null && _unread == null) {
+      return TkSheet(title: _title, fit: true, body: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 30), children: const [TkSkeleton(label: 'Loading the businesses you sell to…')]));
+    }
+    if (_unread != null) {
+      return TkSheet(
+        title: _title,
+        fit: true,
+        body: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), children: [TkNotLoaded('Couldn’t load who buys from you', why: _unread!, onTry: _load)]),
+      );
+    }
+    const none = 'No business buys from you yet';
+    void close() => Navigator.of(context).pop(false);
+    return TkSheet(
+      title: _title,
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
+        children: [
+          Center(child: TkMark('b-link', duo: true, ink: look.accent, ground: tkMarkGround(context))),
+          const SizedBox(height: 16),
+          Text(none, textAlign: TextAlign.center, style: tkOpenType(none, size: 22, lineHeight: 1.2, color: t.text)),
+          const SizedBox(height: 8),
+          Text('You are not linked with a business that buys from you yet.', textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted)),
+        ],
+      ),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (Openers.findBusiness != null)
+            TkCta(
+              label: 'Find them',
+              onTap: () {
+                // Explore over the page, once the draft is closed.
+                final nav = Navigator.of(context);
+                nav.pop(false);
+                Openers.findBusiness!(nav.context);
+              },
+            ),
+          TkGhostButton(label: 'Close', onTap: close),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final buyers = _buyers;
-    if (buyers == null) return Text('Loading the businesses you sell to…', style: tkHint(t));
-    if (buyers.isEmpty) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (error != null) TkErrorBox(error!) else Text('You are not linked with a business that buys from you yet.', style: tkHint(t)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (error == null && Openers.findBusiness != null)
-                TkButton(
-                  label: 'Find them',
-                  primary: true,
-                  onPressed: () {
-                    // Explore over the page, once the draft is closed.
-                    final nav = Navigator.of(context);
-                    nav.pop(false);
-                    Openers.findBusiness!(nav.context);
-                  },
-                ),
-              TkButton(label: 'Close', onPressed: () => Navigator.of(context).pop(false)),
-            ],
-          ),
-        ],
-      );
-    }
-    final bad = _lines.any((l) => _whole(l.quantity.text) == null)
+    if (buyers == null || buyers.isEmpty) return _noOne(context);
+    // Said at once: what is typed wrong; what is still to type only keeps
+    // the button pale.
+    final wrong = _lines.any((l) => _whole(l.quantity.text) == null)
         ? 'How many is a whole number.'
-        : _lines.any((l) => l.itemId.isEmpty && l.item.text.trim().isEmpty)
-        ? 'Say what each item is.'
         : _lines.any((l) => l.itemId.isEmpty && l.price.text.trim().isNotEmpty && nairaKobo(l.price.text) == null)
         ? 'A price in naira, like 45,000.'
         : null;
+    final unnamed = _lines.any((l) => l.itemId.isEmpty && l.item.text.trim().isEmpty);
     final name = buyers.where((b) => b['id'] == _link).map((b) => _str(b['name'])).firstOrNull ?? '';
-    return TkModalForm(
-      saveWords: busy ? 'Sending…' : 'Send for them to confirm',
-      busy: busy,
-      problem: bad,
-      error: error,
-      save: () => send('/v1/trade-orders', {
-        'link': _link,
-        'lines': [
-          for (final l in _lines)
-            l.itemId.isNotEmpty
-                ? {'item_id': l.itemId, 'quantity': _whole(l.quantity.text)}
-                : {'item': l.item.text.trim(), 'quantity': _whole(l.quantity.text), 'price_kobo': nairaKobo(l.price.text) ?? 0},
-        ],
-        'note': _note.text.trim(),
-      }),
+    const another = 'Another, named here';
+    Widget line(int i, _DraftLine l) {
+      final many = TkKitField(label: 'How many', child: TkTextBox(controller: l.quantity, digits: 6));
+      final title = 'Item ${i + 1}';
+      return Padding(
+        key: ObjectKey(l),
+        padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 20, lineHeight: 1.25, color: t.text)))),
+                if (_lines.length > 1)
+                  TkInWords(
+                    label: 'Remove',
+                    semantics: 'Remove item ${i + 1}',
+                    size: 15,
+                    room: const EdgeInsets.fromLTRB(16, 10, 0, 10),
+                    onTap: () => setState(() => _gone.add(_lines.removeAt(i))),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_own.isNotEmpty) ...[
+              TkKitField(
+                field: false,
+                label: 'Your item',
+                child: TkPickBox(
+                  label: 'Item ${i + 1}, your item',
+                  shown: _own.where((x) => x['id'] == l.itemId).map((x) => _str(x['name'])).firstOrNull ?? another,
+                  onTap: () async {
+                    final pick = await _pickOwn(context, title: 'Your item', own: _own, value: l.itemId, none: another);
+                    if (pick != null && mounted) setState(() => l.itemId = pick);
+                  },
+                ),
+              ),
+              const SizedBox(height: 17),
+            ],
+            if (l.itemId.isEmpty) ...[
+              TkKitField(label: 'What it is', child: TkTextBox(controller: l.item, max: 120, hint: 'Its name')),
+              const SizedBox(height: 17),
+              TkTwoFields(TkKitField(label: 'Price each', child: TkTextBox(controller: l.price, money: true, prefix: '₦', hint: '0')), many),
+            ] else
+              many,
+          ],
+        ),
+      );
+    }
+
+    return TkFormSheet(
+      title: _title,
+      action: busy ? 'Sending…' : 'Send for them to confirm',
+      onAction: busy || wrong != null || unnamed ? null : _send,
+      wrong: error ?? wrong,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('They confirm it, or cancel it, in their Taskiem; until then it goes no further.', style: tkHint(t)),
-        TkKitField(
-          field: false,
-          label: 'Which business',
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(
-              label: name,
-              semantics: 'Which business: $name',
-              onPressed: () async {
-                final pick = await showTkModalChoices(context, title: 'Which business', value: _link, choices: [for (final b in buyers) (_str(b['id']), _str(b['name']))]);
-                if (pick != null) setState(() => _link = pick);
+        const TkSheetWords('They confirm it, or cancel it, in their Taskiem; until then it goes no further.'),
+        tkOnLine(
+          TkKitField(
+            field: false,
+            label: 'Which business',
+            child: TkPickBox(
+              label: 'Which business',
+              shown: name,
+              onTap: () async {
+                final pick = await showTkPick<String>(context, title: 'Which business', value: _link, choices: [for (final b in buyers) (_str(b['id']), _str(b['name']), '')]);
+                if (pick != null && mounted) setState(() => _link = pick);
               },
             ),
           ),
         ),
-        for (var i = 0; i < _lines.length; i++)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(header: true, child: Text('Item ${i + 1}', style: tkText(size: 15, weight: 600, color: t.text))),
-              const SizedBox(height: 8),
-              if (_own.isNotEmpty) ...[
-                TkKitField(
-                  field: false,
-                  label: 'Your item',
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TkSmallButton(
-                      label: _own.where((x) => x['id'] == _lines[i].itemId).map((x) => _str(x['name'])).firstOrNull ?? 'Another, named here',
-                      semantics: 'Item ${i + 1}, your item',
-                      onPressed: () async {
-                        final pick = await showTkModalChoices(
-                          context,
-                          title: 'Your item',
-                          value: _lines[i].itemId,
-                          choices: [('', 'Another, named here'), for (final it in _own) (_str(it['id']), _str(it['name']))],
-                        );
-                        if (pick != null) setState(() => _lines[i].itemId = pick);
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-              if (_lines[i].itemId.isEmpty) ...[
-                TkKitField(label: 'What it is', child: TkTextBox(controller: _lines[i].item, max: 120)),
-                const SizedBox(height: 10),
-                TkKitField(label: 'Price each (₦)', child: TkTextBox(controller: _lines[i].price, money: true)),
-                const SizedBox(height: 10),
-              ],
-              TkKitField(label: 'How many', child: TkTextBox(controller: _lines[i].quantity, digits: 6)),
-            ],
-          ),
+        for (final (i, l) in _lines.indexed) line(i, l),
         Align(
           alignment: Alignment.centerLeft,
-          child: TkSmallButton(label: 'Add an item', onPressed: _lines.length >= 50 ? null : () => setState(() => _lines.add(_DraftLine(_changed)))),
+          child: TkInWords(
+            label: 'Add an item',
+            icon: 'b-plus',
+            worded: true,
+            size: 15.5,
+            room: const EdgeInsets.fromLTRB(4, 10, 16, 10),
+            onTap: _lines.length >= 50 ? null : () => setState(() => _lines.add(_DraftLine(_changed))),
+          ),
         ),
-        TkKitField(label: 'A word for them (optional)', child: TkTextBox(controller: _note, max: 500)),
+        tkOnLine(TkKitField(label: 'A word for them (optional)', child: TkTextBox(controller: _note, max: 500, hint: 'Anything they should know'))),
       ],
     );
   }

@@ -47,10 +47,15 @@ business's own kinds, Smartos, importing a file and saving from a chat, and
 **Saved addresses**; then **Orders settings and Money's settings**
 (24 December 2026): Orders settings and its sheets, Places, one place, its
 hours, Staff by place, moving an order, Labels, Money not for an invoice and
-Your accountant; and
+Your accountant; then **the last pages behind You's Settings and Chats, and
+Orders from linked businesses** (24 December 2026): Notifications, Privacy,
+Privacy with people, Blocked people, Your standing, Your contacts, Your link,
+Delete your account, Archived, New chat, someone's link, joining a group, From
+your contacts, Message requests, and a linked business's orders with their
+sheets and terms; and
 for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over: the pages
-behind You's Settings (privacy, blocked people…), Archived, New chat, message requests, and the
+moved over: groups (a new one, its info), searching messages, sharing cards,
+Payments, Spending, Riders, Pages, tables, and the
 business's own **Find a business**, which shares Discover's parts
 (`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
 and must look as it did when they change.
@@ -159,6 +164,17 @@ pushed from an open screen is not under its `TkOpen`.
 | A saved thing | Pressed, its own sheet: each fact with its word at the end (`TkShownFact`): **Show** asks for the passkey and the number opens on its line, large and in groups, then Copy; Open for a file; a sealed one with a lock. Then the runs that read it, Change, and Remove in red with what it does. A Smarto: its parts under Accounts, People, with counts and Main; a part pressed has its own sheet |
 | Saving one, a kind, a file of them | The name typed large after a green @ that is always there (`SavedNameBox`: one typed or pasted is taken off), what the bank calls the number under it, optional fields said so. A kind's fields are rows, each pressed for its own sheet (what it is, Required, Sensitive, Never share, Move it up, Remove this field). A file: a dashed place to choose it (`TkDashedBox`), then To save and Saved already, or What to fix by line; then how it came out (`TkCameOut`) |
 | Saved addresses | A home or a pin on a soft round, the address over two lines, Default in green on the title's line; the form with its name large and the area beside the phone, what is wrong with the phone under the two |
+| Notifications, Privacy, Privacy with people, Blocked people | Rows with their switch, or with what is chosen in green on the title's line (`TkListRow(stateUp:)`), each choice a sheet of ticked words. Blocked people: each with Unblock in words |
+| Your standing | Where you stand in large words beside a round, red while something is in force; each decision with its day, why, and **Appeal** in words under it. A decision pressed has its own sheet |
+| Your contacts, From your contacts | Each with their face and when they were last here; pressed, a sheet of what may be done (`showTkActs`); **+** in the head finds people. Before the phone's contacts are read: what is sent and what is kept, a point each (`TkPoint`), then agree at the foot. Those found have Add and Chat |
+| Your link | On the green: your face and name, the code to scan on white, Share in lime with Copy beside it (`TkPineQuietCta`); Replace the link a row under it |
+| Someone's link, joining a group | Who it is in the middle, the face large, the name, a line (`TkMeet`), and one button at the foot |
+| New chat | The number first, on its own line with Find at its end; who has it stands under it, or Invite; the **Other ways** are rows, someone's link a sheet |
+| Archived, Message requests | The chats as on the Chats tab. Requests: invites to groups with Accept filled and Decline in words, then the messages |
+| Delete your account | What goes and what stays, how to prove it is you, then the code on lines; Delete stays pale until it is typed and is asked once more |
+| Orders from linked businesses | **Need you** (new, asks to cancel, not all came) with an amber dot, then Others; each with its reference on a line of its own, the money and how it stands at the end. All your orders a row at the end; **Draft an order for them** filled at the foot |
+| One of their orders | Who, with Message, and the total large at the end with how it stands; their note beside a green line; how far it has gone as a bar in five; the one step it waits on filled, the others in words, Cancel in red. Something wrong (a request to cancel, a short count, past the limit) is a note over the button. Then each line, which of yours it is under it with **Yes, that is it** and **Choose another** while it is new, and what they counted, amber when short. A change of yours stands over what they ordered, and its total is the one on top |
+| Answering it, how their orders are handled | Change: how many and the price of each side by side. Delivered: a count with − and + for each line. Decline: red, with why. A draft: one item under another, each with Remove. Their orders: what is saved at once, then the terms used once **Save terms** is pressed, said under each heading |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
