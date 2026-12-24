@@ -12267,6 +12267,82 @@
       "text": "Azụmahịa a ejirila nkeji olu ya nke ọnwa a mechaa. Biko dee ozi gị.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "M ga-ebu ya",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ọ dịla njikere",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "E werela ya",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Onye na-ebu ibu",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Ọda {ref} chọrọ onye na-ebu ibu: {items}, {total}.\n\nNye otu onye: *order {ref} to Musa*. Ma ọ bụ buru ya n'onwe gị: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Ọda {ref} bụ maka nnyefe: {items}, {total}.\n\nMgbe i buru ya pụọ, zaa *order {ref} on the way*. Iji jiri onye na-ebu ibu, buru ụzọ tinye otu: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "Arịọla {rider} ka o buru ọda {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "A ga-abịa were ọda {ref}: {items}, {total}.\n\nMgbe ọ dị njikere, zaa *order {ref} ready*: a ga-agwa onye ahịa.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Ọda {ref} na-eche ka e were ya: {items}, {total}.\n\nOzugbo ha nwetara ya, zaa *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Akwụọla ụgwọ ya.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Akwụbeghị ụgwọ ya.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Ọda {ref} apụbeghị. Nye ya onye na-ebu ibu: *order {ref} to Musa*. Ma ọ bụ buru ya n'onwe gị: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "Arịọla {rider} ka o buru ọda {ref}, o nabatabeghị. Iji weghachi ya: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} eburubeghị ọda {ref}. Iji weghachi ya: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Ọda {ref} dị n'aka {rider}. Iji buru ya n'onwe gị, buru ụzọ weghachi ya: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "A ga-abịa were ọda {ref}. Kwuo *order {ref} ready* mgbe ọ dị njikere.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Ọda {ref} nọ na {status}, o nweghị ike ịpụ ugbu a.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Ị na-ebuga ọda {ref} n'onwe gị? A ga-agwa onye ahịa na ọ nọ n'ụzọ.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Ọda {ref} nọ n'ụzọ, ọ dị n'aka gị. Zaa *order {ref} delivered* ozugbo ha nwetara ya.",
+      "reviewed": false
     }
   }
 }

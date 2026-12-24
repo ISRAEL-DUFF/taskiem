@@ -663,6 +663,7 @@ func (s *Server) riderAlerts(ctx context.Context, p *Principal) ([]chatAlert, er
 		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at, o.paid_at IS NOT NULL FROM storefront_orders o
 			WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
 			  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
+			  AND o.stage <> 'on_the_way' -- out with the business itself
 			  AND EXISTS (SELECT 1 FROM riders x WHERE x.tenant_id = $1 AND x.retired_at IS NULL AND x.active)
 			  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.tenant_id = $1 AND d.order_id = o.id
 			                  AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))

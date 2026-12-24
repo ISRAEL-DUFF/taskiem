@@ -81,15 +81,17 @@ export function useOrdersToday(on: boolean, poke: unknown): OrdersTodayCounts | 
 export function OrdersBar({ today }: { today: OrdersTodayCounts | undefined }) {
   const w = today && barWords(today);
   if (!w) return null;
+  // Only a rider is wanted: straight to those orders.
+  const rider = !!w.needRider && !w.needYou;
   return (
-    <Link className="tk-orders-bar" to={ORDERS_PAGE} data-testid="orders-bar">
+    <Link className="tk-orders-bar" to={rider ? `${ORDERS_PAGE}?needs=rider` : ORDERS_PAGE} data-testid="orders-bar">
       <span className="tk-orders-dot" aria-hidden="true" />
       <span className="tk-orders-words">
         <b>{w.lead}</b>
         {w.needYou && <span data-testid="orders-bar-need"> · {w.needYou}</span>}
         {w.needRider && <span data-testid="orders-bar-rider"> · {w.needRider}</span>}
       </span>
-      <span className="sr-only">: open orders</span>
+      <span className="sr-only">{rider ? ": give to a rider" : ": open orders"}</span>
       <Icon name="chevron" />
     </Link>
   );

@@ -12267,6 +12267,82 @@
       "text": "Wannan kasuwanci ya gama mintunan murya na wannan wata. Da fatan za ka rubuta saƙonka.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "Zan kai da kaina",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ya shirya",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "An karɓa",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Mai kai kaya",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Odar {ref} na buƙatar mai kai kaya: {items}, {total}.\n\nBa wani: *order {ref} to Musa*. Ko ka kai da kanka: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Odar {ref} ta kaiwa ce: {items}, {total}.\n\nIdan ka fita da ita, amsa *order {ref} on the way*. Don amfani da mai kai kaya, fara ƙara ɗaya: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "An nemi {rider} ya ɗauki odar {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Za a zo karɓar odar {ref}: {items}, {total}.\n\nIdan ta shirya, amsa *order {ref} ready*: za a gaya wa abokin ciniki.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Odar {ref} na jiran a karɓa: {items}, {total}.\n\nIdan sun karɓa, amsa *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "An biya kuɗinta.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Ba a biya ba tukuna.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Odar {ref} ba ta fita ba tukuna. Ba mai kai kaya: *order {ref} to Musa*. Ko ka kai da kanka: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "An nemi {rider} ya ɗauki odar {ref}, bai karɓa ba tukuna. Don karɓo ta: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} bai ɗauki odar {ref} ba tukuna. Don karɓo ta: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Odar {ref} na wurin {rider}. Don ka kai da kanka, fara karɓo ta: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Za a zo karɓar odar {ref}. Ce *order {ref} ready* idan ta shirya.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Odar {ref} yana {status} kuma ba zai iya fita yanzu ba.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Kai da kanka za ka kai odar {ref}? Za a gaya wa abokin ciniki tana hanya.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Odar {ref} na kan hanya, tana wurinka. Amsa *order {ref} delivered* idan sun karɓa.",
+      "reviewed": false
     }
   }
 }

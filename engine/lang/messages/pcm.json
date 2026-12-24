@@ -12536,6 +12536,82 @@
       "text": "This business don use im voice minutes for this month finish. Abeg type your message.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "I go deliver am",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "E don ready",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "Dem don collect am",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Di rider",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Order {ref} need rider: {items}, {total}.\n\nGive am to one: *order {ref} to Musa*. Or carry am go yourself: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Order {ref} na for delivery: {items}, {total}.\n\nWhen you carry am go, reply *order {ref} on the way*. If you wan use rider, add one first: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "We don ask {rider} to carry order {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Dem go come collect order {ref}: {items}, {total}.\n\nWhen e don ready, reply *order {ref} ready*: we go tell di customer.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Order {ref} dey wait make dem collect am: {items}, {total}.\n\nOnce dem don get am, reply *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Dem don pay.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Dem never pay.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Order {ref} never comot yet. Give am to rider: *order {ref} to Musa*. Or carry am go yourself: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "We don ask {rider} to carry order {ref}, e never accept. To collect am back: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} never pick up order {ref} yet. To collect am back: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Order {ref} dey with {rider}. To carry am go yourself, collect am back first: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Dem go come collect order {ref}. Talk *order {ref} ready* when e don ready.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Order {ref} dey {status}, e no fit comot now.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Na you dey carry order {ref} go? We go tell di customer say e dey come.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Order {ref} dey road, e dey with you. Reply *order {ref} delivered* once dem don get am.",
+      "reviewed": false
     }
   }
 }

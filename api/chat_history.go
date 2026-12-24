@@ -1003,6 +1003,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err := attachOrderDayState(r.Context(), tx, p, out.Messages); err != nil { // order_days.go
 			return err
 		}
+		if err := s.finishRequestCards(r.Context(), tx, p, out.Messages); err != nil { // order_finish.go
+			return err
+		}
 		if err := s.attachPageOrderState(r.Context(), tx, p, out.Messages); err != nil { // chat_page_order.go
 			return err
 		}
@@ -1080,6 +1083,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		return nil, err
 	}
 	if err := attachOrderDayState(ctx, tx, p, out); err != nil { // order_days.go
+		return nil, err
+	}
+	if err := s.finishRequestCards(ctx, tx, p, out); err != nil { // order_finish.go
 		return nil, err
 	}
 	if err := s.attachPageOrderState(ctx, tx, p, out); err != nil { // chat_page_order.go

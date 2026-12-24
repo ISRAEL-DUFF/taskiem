@@ -125,7 +125,7 @@ var (
 )
 
 var (
-	orderCmd  = regexp.MustCompile(`^order ` + bookingRef + `(?: (ready|delivered|collected|done|complete|completed))?$`)
+	orderCmd  = regexp.MustCompile(`^order ` + bookingRef + `(?: (ready|on the way|delivered|collected|done|complete|completed))?$`)
 	closeShop = regexp.MustCompile(`(?i)^\s*close (?:my )?shop\b\s*(.*)$`)
 )
 
@@ -230,6 +230,8 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 			do = func() error { return s.waShopOrder(ctx, c, ref) }
 		case "ready":
 			do = func() error { return s.waShopOrderMove(ctx, c, ref, "ready") }
+		case "on the way":
+			do = func() error { return s.waShopOrderMove(ctx, c, ref, "on_the_way") }
 		default:
 			do = func() error { return s.waShopOrderMove(ctx, c, ref, "delivered") }
 		}
@@ -1522,10 +1524,23 @@ func (s *Server) waShopOrderMove(ctx context.Context, c *chat, ref, move string)
 		}
 		return s.shopAsk(ctx, c, &chatShop{Action: "ready", Reference: ref}, c.t("wa.shop.confirm_ready", "ref", ref))
 	}
+	if move == "on_the_way" {
+		return s.shopAsk(ctx, c, &chatShop{Action: "on_the_way", Reference: ref}, c.t("wa.shop.confirm_on_way", "ref", ref))
+	}
 	switch o.Status {
-	case "received", "accepted", "paid":
+	case "received", "accepted", "paid", "dispatched", "on_the_way", "arrived":
 	default:
 		return c.say(ctx, s, c.t("wa.shop.cannot_complete", "ref", ref, "status", status))
+	}
+	// Nobody took it out yet: said now, not after a yes.
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		return s.nameRiderTx(ctx, tx, c.tenant.ID, o.ID, storefront.CanFinishTx(ctx, tx, c.tenant.ID, o))
+	}); err != nil {
+		var no *storefront.NotOutError
+		if errors.As(err, &no) {
+			return c.say(ctx, s, notOutSay(c.lang.Tag, no))
+		}
+		return err
 	}
 	return s.shopAsk(ctx, c, &chatShop{Action: "delivered", Reference: ref}, c.t("wa.shop.confirm_complete", "ref", ref))
 }
@@ -1538,7 +1553,7 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 	// Readying and completing an order are working the orders (a
 	// cashier's too); the rest is the storefront's.
 	need := PermStorefrontManage
-	if sh != nil && (sh.Action == "ready" || sh.Action == "delivered" || sh.Action == "paid_cash" || sh.Action == "paid_transfer") {
+	if sh != nil && (sh.Action == "ready" || sh.Action == "on_the_way" || sh.Action == "delivered" || sh.Action == "paid_cash" || sh.Action == "paid_transfer") {
 		need = PermOrders
 	}
 	if !c.p.Can(need) {
@@ -1605,6 +1620,8 @@ func (s *Server) waShopApply(ctx context.Context, c *chat) error {
 		return s.shopCloseOpen(ctx, c, sh.Action, sh.Message, sh.ReopenAt)
 	case "ready":
 		return s.shopReady(ctx, c, sh.Reference)
+	case "on_the_way":
+		return s.shopOnTheWay(ctx, c, sh.Reference)
 	case "delivered":
 		return s.shopComplete(ctx, c, sh.Reference)
 	case "paid_cash":
@@ -1928,6 +1945,9 @@ func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
 	case errors.Is(err, storefront.ErrNoOrder):
 		return c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
 	case errors.Is(err, storefront.ErrDecision):
+		if no := s.nameRider(ctx, c.tenant.ID, ref, err); no != nil {
+			return c.say(ctx, s, notOutSay(c.lang.Tag, no))
+		}
 		// Moved on meanwhile.
 		o, ok, err := s.shopGetOrder(ctx, c, ref)
 		if !ok || err != nil {
@@ -1937,7 +1957,43 @@ func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
 	case err != nil:
 		return err
 	}
+	s.finishedOrder(ctx, c.tenant.ID, ref, c.p.Actor())
 	return c.say(ctx, s, c.t("wa.shop.completed", "ref", ref))
+}
+
+// shopOnTheWay takes an order out with the business itself ("order <ref>
+// on the way"), as the card's "I'll deliver it myself" does.
+func (s *Server) shopOnTheWay(ctx context.Context, c *chat, ref string) error {
+	o, ok, err := s.shopGetOrder(ctx, c, ref)
+	if !ok || err != nil {
+		return err
+	}
+	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		if err := s.deliverSelfTx(ctx, tx, c.p, ref); err != nil {
+			return err
+		}
+		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_out", ref, map[string]any{"by": "business"})
+	})
+	var self *selfError
+	var taken *orderqueue.TakenError
+	switch {
+	case errors.As(err, &self) && (self.why == "asked" || self.why == "held"):
+		rider := whatsapp.SafeText(self.rider)
+		if rider == "" {
+			rider = c.t("wa.finish.the_rider")
+		}
+		return c.say(ctx, s, c.t("wa.finish.rider_has", "ref", ref, "rider", rider))
+	case errors.As(err, &self) && self.why == "out":
+		return c.say(ctx, s, c.t("wa.shop.on_way_sent", "ref", ref))
+	case errors.As(err, &self) && self.why == "pickup":
+		return c.say(ctx, s, c.t("wa.finish.is_pickup", "ref", ref))
+	case errors.As(err, &self), errors.As(err, &taken), errors.Is(err, orderqueue.ErrMove), errors.Is(err, orderqueue.ErrClosed), errors.Is(err, orderqueue.ErrNotYours):
+		return c.say(ctx, s, c.t("wa.finish.cannot_go", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
+	case err != nil:
+		return err
+	}
+	s.tellMoved(ctx, c.tenant.ID, ref, orderqueue.OnTheWay)
+	return c.say(ctx, s, c.t("wa.shop.on_way_sent", "ref", ref))
 }
 
 // waShopAppeal answers "appeal <message>": a suspended page, or a first

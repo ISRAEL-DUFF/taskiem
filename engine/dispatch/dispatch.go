@@ -559,6 +559,13 @@ func (d *Dispatch) offerTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref
 	if err := d.queue(ctx, tx, tenant, id, rider.ID, StageOffer, ""); err != nil {
 		return out, nil, err
 	}
+	// The business had said it would deliver it itself (on the way, no
+	// rider): given to a rider instead, it waits for them again.
+	if storefront.TakenOut(ord) {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET stage = 'ready', updated_at = now() WHERE id = $1 AND stage = 'on_the_way' AND status IN ('accepted', 'paid')`, ord.ID); err != nil {
+			return out, nil, err
+		}
+	}
 	if err := audit(ctx, tx, tenant, "dispatch.offered", ord.Reference, map[string]any{"rider": rider.ID, "by": by}); err != nil {
 		return out, nil, err
 	}

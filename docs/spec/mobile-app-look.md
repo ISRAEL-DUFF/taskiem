@@ -1505,15 +1505,18 @@ the same cards (`web/src/pages/Chat*Card.tsx`).
   **Assign to**. Closed, it says how, by whom and when ("₦150 came back ·
   closed by you, 10:16"), with Undo for 24 hours ("Leak reopened"). Past
   three from one look, one card counts the rest with **See the leaks**.
-- **An order from the business's page** (`chat/page_order_card.dart`,
-  pictures `page-order-new`, `page-order-accepted`, `page-order-riders`,
-  `page-order-rider`): who and what ("Chiamaka · 2 Jollof rice, 1 Chicken ·
-  delivery to Yaba"), how it is paid ("Paid by transfer · ₦1,500 delivery
-  inside"), its state as a pill; while new, **Decline** and **Accept**
-  (the order's "Needs your OK"); accepted, **Assign rider** opens Give to
-  a rider (round ticks, free first); then the rider's steps and the
-  customer's rating. Live on the chat's stream; only those who handle
-  orders get these cards.
+- **A customer's order** (`chat/page_order_card.dart`, pictures
+  `page-order-new`, `page-order-accepted`, `page-order-riders`,
+  `page-order-rider`, `page-order-self`, `page-order-no-riders`,
+  `page-order-pickup`): one card an order, changing in place, asking only
+  what comes next (`docs/spec/busy-day.md`, "One order card"). "Order ·
+  AK-7QX4KD" with its state as a pill (orange: it waits for you or for an
+  answer; blue: it is moving; green: done) and ⋯; the total at 22; one
+  line of who, what, how it is paid and where; its steps (Paid, With
+  rider, On the way, Delivered; three when the business takes it out, or
+  it is collected); the rider's face, name and how far, with their time,
+  and Call; one filled button and at most one other way in words. Live on
+  the chat's stream; only those who handle orders get these cards.
 - **An account sent alone** (`chat/account_card.dart`, pictures
   `account-card`, `account-card-saved`, `account-save-sheet`): "Account ·
   read from your message", the name checked with the bank ("GTBank ••6789

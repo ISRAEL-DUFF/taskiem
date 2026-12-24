@@ -1,11 +1,11 @@
-// The page order card of the Taskiem chat (api/chat_page_order.go): an
-// order from the business's page, followed from New to Delivered. The card
-// keeps the order's reference; the server gives it the order as it stands
-// each time the chat is read. Its words, steps and the riders it is given
-// to ("Give to a rider") are here; mobile/lib/chat/page_order_card.dart
-// says the same.
+// The order card of the Taskiem chat (api/chat_page_order.go,
+// api/order_finish.go): one card an order, changing in place as it moves,
+// asking only what comes next. The card keeps the order's reference; the
+// server gives it the order as it stands each time the chat is read. Its
+// words, steps and the riders it is given to ("Give to a rider") are here;
+// mobile/lib/chat/page_order_card.dart says the same.
 
-import { DELIVERY_STEPS, ORDER_STEPS, type Tone } from "./cardframe";
+import type { Tone } from "./cardframe";
 import { lagosTime } from "./bookings";
 import type { Approval } from "../api";
 import type { Rider } from "./riders";
@@ -16,6 +16,25 @@ export interface PageOrderRider {
   status: "offered" | "accepted" | "picked_up" | "arrived" | "delivered";
   /** The customer's rating of this delivery, 1 to 5. */
   rating?: number;
+  /** Their number, while they have the order. */
+  phone?: string;
+  /** When an offer not answered passes on. */
+  expires_at?: string;
+  picked_up_at?: string;
+  delivered_at?: string;
+  /** Their pay for it, to those who run the storefront. */
+  fee_kobo?: number;
+  fee_paid?: string;
+}
+
+/** The one thing an order needs now. */
+export type OrderNext = "" | "give_rider" | "deliver_self" | "ready" | "collected" | "delivered";
+
+/** What an order needs (GET /v1/storefront/orders/{reference}, and its card). */
+export interface OrderNeeds {
+  next: OrderNext;
+  also: string[];
+  self: boolean;
 }
 
 export interface PageOrderCard {
@@ -34,8 +53,15 @@ export interface PageOrderCard {
   paid?: boolean;
   /** Its "Needs your OK", when the person may decide it: Accept, Decline. */
   approval?: Approval;
-  /** It can be given to a rider now: Assign rider. */
-  assign?: boolean;
+  /** Where it is in the business's day. */
+  stage?: string;
+  /** The one thing it needs now; absent while it waits for someone else. */
+  next?: OrderNext;
+  /** What else can be done: deliver_self, give_rider, give_other,
+   * add_rider, delivered_for_rider, pay_fee. */
+  also?: string[];
+  /** The business is delivering it itself. */
+  self?: boolean;
   rider?: PageOrderRider;
 }
 
@@ -50,21 +76,49 @@ export function parsePageOrder(text: string): PageOrderCard | null {
   }
 }
 
-/** The card's steps: an order's (cardframe's), a pickup's three. */
+/** The card's steps: with a rider four; the business's own delivery and a
+ * pickup three. */
 export function pageOrderSteps(c: PageOrderCard): string[] {
-  return c.fulfilment === "delivery" ? ORDER_STEPS : ["Placed", "Accepted", "Collected"];
+  const first = c.paid ? "Paid" : c.status === "received" ? "Placed" : "Accepted";
+  if (c.fulfilment !== "delivery") return [first, "Ready", "Collected"];
+  if (c.self) return [first, "You have it", "Delivered"];
+  // No rider to give it to, or gone out with none.
+  if (!c.rider && (c.next === "deliver_self" || c.status === "completed" || c.status === "on_the_way")) return [first, "On the way", "Delivered"];
+  return [first, "With rider", "On the way", "Delivered"];
 }
 
-const HELD = new Set(["accepted", "picked_up", "arrived"]);
+/** "Musa" of "Musa Bello". */
+export const riderFirst = (r: { name: string }) => r.name.trim().split(/\s+/)[0] ?? r.name;
 
 /** The card's pill and where it is on its steps (none once it has ended
  * another way: declined, cancelled, refunded). */
 export function pageOrderState(c: PageOrderCard): { word: string; tone: Tone; step?: number } {
-  const pickup = c.fulfilment !== "delivery";
-  const done = { word: pickup ? "Collected" : "Delivered", tone: "lime" as Tone, step: pickup ? 2 : 3 };
-  if (c.status === "completed" || c.rider?.status === "delivered") return done;
-  if (!pickup && (HELD.has(c.rider?.status ?? "") || ["dispatched", "on_the_way", "arrived"].includes(c.status ?? "")))
-    return { word: "On the way", tone: "lime", step: 2 };
+  const delivery = c.fulfilment === "delivery";
+  const last = pageOrderSteps(c).length - 1;
+  if (c.status === "completed" || c.rider?.status === "delivered") return { word: delivery ? "Delivered" : "Collected", tone: "lime", step: last };
+  if (delivery && c.rider)
+    switch (c.rider.status) {
+      case "offered":
+        return { word: `Asked ${riderFirst(c.rider)}`, tone: "warn", step: 0 };
+      case "accepted":
+        return { word: `${riderFirst(c.rider)} has it`, tone: "blue", step: 1 };
+      case "picked_up":
+        return { word: "On the way", tone: "blue", step: 2 };
+      case "arrived":
+        return { word: "At the door", tone: "blue", step: 2 };
+    }
+  if (c.self) return { word: "You have it", tone: "blue", step: 1 };
+  if (delivery && ["dispatched", "on_the_way", "arrived"].includes(c.status ?? "")) return { word: "On the way", tone: "blue", step: last - 1 };
+  switch (c.next) {
+    case "give_rider":
+      return { word: "Needs a rider", tone: "warn", step: 0 };
+    case "deliver_self":
+      return { word: "To deliver", tone: "warn", step: 0 };
+    case "ready":
+      return { word: "To collect", tone: "warn", step: 0 };
+    case "collected":
+      return c.stage === "ready" ? { word: "Ready", tone: "blue", step: 1 } : { word: "To collect", tone: "warn", step: 0 };
+  }
   switch (c.status) {
     case "received":
       return { word: c.paid ? "Paid" : "New", tone: "lime", step: 0 };
@@ -72,9 +126,9 @@ export function pageOrderState(c: PageOrderCard): { word: string; tone: Tone; st
       return { word: "Price changed", tone: "warn", step: 0 };
     case "accepted":
     case "paid":
-      return { word: "Accepted", tone: "lime", step: 1 };
+      return { word: "Accepted", tone: "lime", step: 0 };
     case "awaiting_payment":
-      return { word: "Waiting for payment", tone: "warn", step: 1 };
+      return { word: "Waiting for payment", tone: "warn", step: 0 };
     case "declined":
       return { word: "Declined", tone: "danger" };
     case "refund_due":
@@ -89,40 +143,84 @@ export function pageOrderState(c: PageOrderCard): { word: string; tone: Tone; st
   return { word: (c.status ?? "").replaceAll("_", " ") || "Order", tone: "plain" };
 }
 
-/** "Chiamaka · 2 Jollof rice, 1 Chicken · delivery to Yaba". */
-export function pageOrderWhat(c: PageOrderCard): string {
-  const where =
-    c.fulfilment === "delivery" ? (c.zone ? `delivery to ${c.zone}` : "delivery") : c.fulfilment === "pickup" ? "pickup" : "";
-  return [c.customer, c.items, where].filter(Boolean).join(" · ");
-}
-
-/** "Paid by transfer · ₦1,500 delivery inside". */
+/** How it is paid: "Paid by transfer", "Pays at the door". */
 export function pageOrderPaid(c: PageOrderCard): string {
-  let how: string;
-  if (c.paid) how = c.paid_by === "card" ? "Paid by card" : c.paid_by === "transfer" ? "Paid by transfer" : "Paid";
-  else if (c.payment === "on_delivery") how = "Pays at the door";
-  else if (c.payment === "after_accept") how = "Pays after you accept";
-  else if (c.payment === "at_order") how = "Not paid yet";
-  else how = "No online payment";
-  return c.delivery_kobo ? `${how} · ${naira(c.delivery_kobo)} delivery inside` : how;
+  if (c.paid) return c.paid_by === "card" ? "Paid by card" : c.paid_by === "transfer" ? "Paid by transfer" : "Paid";
+  if (c.payment === "on_delivery") return "Pays at the door";
+  if (c.payment === "after_accept") return "Pays after you accept";
+  if (c.payment === "at_order") return "Not paid yet";
+  return "No online payment";
 }
 
-/** The rider's state as the owner reads it (cardframe's delivery words). */
-export const RIDER_WORDS: Record<PageOrderRider["status"], string> = {
-  offered: "Offered",
-  accepted: "Accepted",
-  picked_up: "Picked up",
-  arrived: "At the door",
-  delivered: "Delivered",
+/** "Chiamaka · 2 Jollof rice · Paid · delivery to Yaba, ₦1,500 inside". */
+export function pageOrderWhat(c: PageOrderCard): string {
+  let where = c.fulfilment === "delivery" ? (c.zone ? `delivery to ${c.zone}` : "delivery") : c.fulfilment === "pickup" ? "they collect it" : "";
+  if (c.delivery_kobo) where = `${where}, ${naira(c.delivery_kobo)} inside`;
+  return [c.customer, c.items, pageOrderPaid(c), where].filter(Boolean).join(" · ");
+}
+
+/** How far the rider is, with its time: "Has 4 min to accept", "Picked up
+ * 14:05", "Delivered 14:31". */
+export function riderLine(r: PageOrderRider, now: number = Date.now()): string {
+  switch (r.status) {
+    case "offered": {
+      const left = r.expires_at ? new Date(r.expires_at).getTime() - now : 0;
+      return left > 0 ? `Has ${Math.ceil(left / 60_000)} min to accept` : "Has not answered yet";
+    }
+    case "accepted":
+      return "Coming to pick it up";
+    case "picked_up":
+      return r.picked_up_at ? `Picked up ${lagosTime(r.picked_up_at)}` : "Picked up";
+    case "arrived":
+      return "At the door";
+    case "delivered":
+      return r.delivered_at ? `Delivered ${lagosTime(r.delivered_at)}` : "Delivered";
+  }
+}
+
+/** The one thing asked, on the button ("" while nothing is). */
+export const NEXT_WORDS: Record<OrderNext, string> = {
+  "": "",
+  give_rider: "Give to a rider",
+  deliver_self: "I'll deliver it myself",
+  ready: "It's ready",
+  collected: "They've collected it",
+  delivered: "I've delivered it",
 };
 
-const RIDER_STEPS: PageOrderRider["status"][] = ["offered", "accepted", "picked_up", "arrived", "delivered"];
+/** The other way, in words under the button ("" for what is only in ⋯). */
+export function alsoWords(what: string, r?: PageOrderRider): string {
+  switch (what) {
+    case "deliver_self":
+      return "I'll deliver it myself";
+    case "give_rider":
+      return "Give to a rider instead";
+    case "give_other":
+      return "Give to someone else";
+    case "add_rider":
+      return "Add a rider";
+    case "pay_fee":
+      return r ? `Pay ${riderFirst(r)}'s fee, ${naira(r.fee_kobo ?? 0)}` : "";
+  }
+  return "";
+}
 
-/** Where a delivery is on cardframe's DELIVERY_STEPS (Offered, Accepted,
- * Picked up, Arrived, Delivered). */
-export const riderStep = (r: PageOrderRider) => Math.max(0, RIDER_STEPS.indexOf(r.status));
-
-export { DELIVERY_STEPS };
+/** The batch action that does a step the business takes itself, and what
+ * is said once it is done. */
+export function stepOf(what: string, reference: string): { action: "deliver_self" | "ready" | "done"; said: string } | undefined {
+  switch (what) {
+    case "deliver_self":
+      return { action: "deliver_self", said: `You have ${reference}. The customer is told it's on the way` };
+    case "ready":
+      return { action: "ready", said: `${reference} is ready. The customer is told` };
+    case "collected":
+      return { action: "done", said: `${reference} is collected` };
+    case "delivered":
+    case "delivered_for_rider":
+      return { action: "done", said: `${reference} is delivered` };
+  }
+  return undefined;
+}
 
 /** "Chiamaka rated the delivery 5 of 5". */
 export function ratingLine(c: PageOrderCard): string {

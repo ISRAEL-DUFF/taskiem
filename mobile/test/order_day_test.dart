@@ -186,7 +186,7 @@ void main() {
     await t.pump(ordersTodayEvery);
     await settle(t);
     expect(find.text('147 orders today · 1 needs a rider', findRichText: true), findsOneWidget);
-    expect(find.bySemanticsLabel('147 orders today, 1 needs a rider. Open orders'), findsOneWidget);
+    expect(find.bySemanticsLabel('147 orders today, 1 needs a rider. Give to a rider'), findsOneWidget);
   });
 
   testWidgets('the pinned bar at large text: three lines, nothing cut', (t) async {

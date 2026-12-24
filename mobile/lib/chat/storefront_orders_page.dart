@@ -16,6 +16,7 @@ import '../api/transport.dart';
 import '../app/openers.dart';
 import '../app/auth.dart';
 import '../app/links.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show CloseSoon, TkSwitch, TkSwitchRow, errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
@@ -768,6 +769,49 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     );
   }
 
+  /// What it needs now and what else can be done, as its card in the
+  /// Taskiem chat asks.
+  Map<String, dynamic> get _needs => _map(_view?['needs']);
+  bool _also(String what) => (_needs['also'] as List? ?? const []).contains(what);
+
+  /// Ready, out with the business, or delivered: POST /v1/orders/batch.
+  Future<void> _step(String action, String said) => _run(() async {
+    final a = await _auth.transport.send('POST', '/v1/orders/batch', body: {'action': action, 'references': [widget.reference], 'key': _stepKey.of({'action': action})});
+    _stepKey.done();
+    final not = a is Map ? _maps(a['not_moved']).firstOrNull : null;
+    if (not != null) throw ApiError(409, {'error': _str(not['why'])});
+  }, said);
+  final _stepKey = RequestKey(prefix: 'order');
+
+  Future<void> _deliveredFor(String rider) async {
+    final sure = await askSure(
+      context,
+      title: 'Mark ${widget.reference} delivered for $rider?',
+      body: 'Only when it reached the customer. They are told, and the order is done.',
+      ok: 'It’s delivered',
+      cancel: 'Not yet',
+    );
+    if (sure && mounted) await _step('done', '${widget.reference} is delivered');
+  }
+
+  /// The one step the business itself takes now (a rider is given it
+  /// under Delivery), and the other way.
+  List<OrderAct> _steps() {
+    final ref = widget.reference;
+    void Function()? act(String action, String said) => _busy ? null : () => unawaited(_step(action, said));
+    final self = act('deliver_self', 'You have $ref. The customer is told it’s on the way');
+    return switch (_needs['next']) {
+      'ready' => [(label: 'It’s ready', semantics: null, primary: true, onTap: act('ready', '$ref is ready. The customer is told'))],
+      'collected' => [(label: 'They’ve collected it', semantics: null, primary: true, onTap: act('done', '$ref is collected'))],
+      'delivered' => [(label: 'I’ve delivered it', semantics: null, primary: true, onTap: act('done', '$ref is delivered'))],
+      'deliver_self' => [
+        (label: 'I’ll deliver it myself', semantics: null, primary: true, onTap: self),
+        if (_also('add_rider')) (label: 'Add a rider', semantics: null, primary: false, onTap: () => openRiders(context, _auth)),
+      ],
+      _ => [if (_also('deliver_self')) (label: 'I’ll deliver it myself', semantics: null, primary: false, onTap: self)],
+    };
+  }
+
   /// ⋯: what else can be done to it (take it back from its rider).
   Future<void> _more() async {
     final rider = _holder;
@@ -778,10 +822,12 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       choices: [
         if (_invoiceable) ('invoice', _unsent ? 'Send invoice' : 'Invoice this order'),
         if (rider != null) ('back', 'Take it back from $rider'),
+        if (rider != null && _also('delivered_for_rider')) ('delivered', 'Mark delivered for $rider'),
       ],
     );
     if (!mounted) return;
     if (pick == 'invoice') await _invoice();
+    if (pick == 'delivered' && rider != null) await _deliveredFor(rider);
     if (pick == 'back' && rider != null) await _delivery.currentState?.takeBack(rider);
   }
 
@@ -1248,7 +1294,10 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
               onChanged: _load,
               reads: _loads,
               manage: _auth.can('storefront.manage'),
+              self: _needs['self'] == true,
+              mayOffer: _needs['next'] != 'deliver_self',
             ),
+          if (_steps() case final steps when steps.isNotEmpty) ...[const SizedBox(height: 10), orderActions(steps)],
         ],
       ),
     );
@@ -1383,7 +1432,7 @@ extension on String {
 /// it got, with Offer, Choose the rider, Confirm the fee and Take it back.
 /// Nothing with riders off.
 class OrderDelivery extends StatefulWidget {
-  const OrderDelivery({super.key, required this.auth, required this.reference, required this.onChanged, this.reads = 0, this.manage = true, this.onHolder});
+  const OrderDelivery({super.key, required this.auth, required this.reference, required this.onChanged, this.reads = 0, this.manage = true, this.onHolder, this.self = false, this.mayOffer = true});
   final Auth auth;
   final String reference;
   final Future<void> Function() onChanged;
@@ -1394,6 +1443,12 @@ class OrderDelivery extends StatefulWidget {
 
   /// May confirm the rider's fee (storefront.manage).
   final bool manage;
+
+  /// The business is delivering it itself.
+  final bool self;
+
+  /// There are riders to offer it to.
+  final bool mayOffer;
 
   /// Told who has it, or was offered it (null: nobody), each time it is
   /// read: the page's ⋯ offers Take it back from them.
@@ -1498,8 +1553,8 @@ class OrderDeliveryState extends State<OrderDelivery> {
     final notReady = _str(v?['not_ready']);
     final small = tkText(size: 12.5, lineHeight: 1.4, color: t.muted);
     final buttons = <OrderAct>[
-      if (v != null && notReady.isEmpty && (cur == null || cur['status'] == 'offered')) ...[
-        (label: cur != null ? 'Offer to the next free rider' : 'Offer to a free rider', semantics: null, primary: true, onTap: _busy ? null : () => _offer()),
+      if (v != null && widget.mayOffer && notReady.isEmpty && (cur == null || cur['status'] == 'offered')) ...[
+        (label: cur != null ? 'Offer to the next free rider' : 'Offer to a free rider', semantics: null, primary: !widget.self, onTap: _busy ? null : () => _offer()),
         (label: 'Choose the rider', semantics: null, primary: false, onTap: _busy ? null : _choose),
       ],
       if (widget.manage && cur != null && cur['status'] == 'delivered' && _str(cur['fee_paid']).isEmpty) ...[
@@ -1668,7 +1723,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
             children: [
               TkSquare('b-bike', color: t.muted, size: 30),
               const SizedBox(width: 10),
-              Expanded(child: Text(notReady.isNotEmpty ? 'Not ready for a rider: $notReady.' : 'No rider has it yet.', style: tkText(size: 14, lineHeight: 1.35, color: t.text))),
+              Expanded(child: Text(notReady.isNotEmpty ? 'Not ready for a rider: $notReady.' : (widget.self ? 'You are delivering it yourself.' : 'No rider has it yet.'), style: tkText(size: 14, lineHeight: 1.35, color: t.text))),
             ],
           ),
         if (buttons.isNotEmpty) ...[const SizedBox(height: 10), orderActions(buttons)],

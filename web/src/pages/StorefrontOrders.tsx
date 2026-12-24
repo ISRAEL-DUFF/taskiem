@@ -23,6 +23,8 @@ import {
 } from "../ui";
 import { formatPrice, type Storefront } from "../lib/storefront";
 import { OrderDelivery } from "./Dispatch";
+import { OrderNext } from "./OrderNext";
+import type { OrderNeeds } from "../lib/pageorder";
 import type { SaidLine } from "../lib/ridervoice";
 import {
   KIND_LABEL,
@@ -414,6 +416,8 @@ export function StorefrontOrder() {
         customer_orders?: number;
         /** The business's saved person the customer is, by name; "". */
         customer_saved?: string;
+        /** What it needs now, as its card in the Taskiem chat asks. */
+        needs?: OrderNeeds;
         /** What its riders said by voice (voice V6). */
         said?: SaidLine[];
       }>(`/v1/storefront/orders/${encodeURIComponent(reference)}`),
@@ -727,9 +731,12 @@ export function StorefrontOrder() {
               reference={o.reference}
               delivery={o.fulfilment === "delivery"}
               orderSaid={data?.said}
+              self={data?.needs?.self}
+              mayOffer={data?.needs?.next !== "deliver_self"}
               onChanged={reload}
             />
           )}
+          {data?.needs && <OrderNext reference={o.reference} needs={data.needs} onChanged={reload} />}
           <OrderMoney
             payments={data?.payments}
             manage={can("invoice.manage")}

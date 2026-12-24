@@ -14143,6 +14143,101 @@
       "text": "This business has used its voice minutes for the month. Please type your message.",
       "reviewed": true,
       "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "I'll deliver it",
+      "reviewed": true,
+      "context": "a button: the business delivers the order itself, no rider"
+    },
+    "button.order_ready": {
+      "text": "It's ready",
+      "reviewed": true,
+      "context": "a button: an order to be collected is ready"
+    },
+    "button.collected": {
+      "text": "It's collected",
+      "reviewed": true,
+      "context": "a button: the customer has collected the order"
+    },
+    "wa.finish.the_rider": {
+      "text": "The rider",
+      "reviewed": true,
+      "context": "a rider whose name is not known, starting a sentence"
+    },
+    "wa.finish.needs_rider": {
+      "text": "Order {ref} needs a rider: {items}, {total}.\n\nGive it to one: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
+      "reviewed": true,
+      "context": "an accepted order for delivery, the business has riders; {items} like 1 Yam, {total} a sum"
+    },
+    "wa.finish.no_riders": {
+      "text": "Order {ref} is for delivery: {items}, {total}.\n\nWhen you take it out, reply *order {ref} on the way*. To use a rider, add one first: *add rider Musa 08031234567*",
+      "reviewed": true,
+      "context": "an accepted order for delivery, the business has no riders"
+    },
+    "wa.finish.with_rider": {
+      "text": "{rider} has been asked to take order {ref}: {items}, {total}.",
+      "reviewed": true,
+      "context": "an accepted order for delivery a rider was asked to take"
+    },
+    "wa.finish.pickup": {
+      "text": "Order {ref} is to be collected: {items}, {total}.\n\nWhen it is ready, reply *order {ref} ready*: the customer is told.",
+      "reviewed": true,
+      "context": "an accepted order the customer will collect"
+    },
+    "wa.finish.collect": {
+      "text": "Order {ref} is waiting to be collected: {items}, {total}.\n\nOnce they have it, reply *order {ref} collected*",
+      "reviewed": true,
+      "context": "an order ready and waiting for the customer to collect it"
+    },
+    "wa.finish.paid": {
+      "text": "It is paid.",
+      "reviewed": true,
+      "context": "under an order: it is paid"
+    },
+    "wa.finish.not_paid": {
+      "text": "It is not paid yet.",
+      "reviewed": true,
+      "context": "under an order: not paid yet"
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Order {ref} has not gone out yet. Give it to a rider: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: nobody took it out yet"
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "{rider} has been asked to take order {ref} and has not accepted yet. To take it back: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: the rider asked has not accepted"
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} has not picked up order {ref} yet. To take it back: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: the rider has not picked it up"
+    },
+    "wa.finish.rider_has": {
+      "text": "Order {ref} is with {rider}. To take it out yourself, take it back first: *release {ref}*",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused: a rider was asked or has it"
+    },
+    "wa.finish.is_pickup": {
+      "text": "Order {ref} is to be collected. Say *order {ref} ready* when it is ready.",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused: the customer collects it"
+    },
+    "wa.finish.cannot_go": {
+      "text": "Order {ref} is {status} and cannot go out now.",
+      "reviewed": true,
+      "context": "order <ref> on the way, refused in its status"
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Are you taking order {ref} out yourself? The customer is told it is on the way.",
+      "reviewed": true,
+      "context": "Confirming order <ref> on the way"
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Order {ref} is on the way, with you. Reply *order {ref} delivered* once they have it.",
+      "reviewed": true,
+      "context": "order <ref> on the way, done"
     }
   }
 }

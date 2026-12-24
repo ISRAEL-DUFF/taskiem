@@ -65,6 +65,7 @@ import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
+import 'order_pickers.dart' show OrdersDo, OrdersPickPage;
 import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
 import 'order_day_card.dart' show OrderDayChatCard, OrderDayData, OrdersToday, OrdersTodayBar, ordersTodayEvery;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
@@ -590,6 +591,11 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => StorefrontOrdersPage(auth: widget.data.chats.auth))));
   }
 
+  /// "1 needs a rider": the orders waiting for one, each given from here.
+  void _openNeedRider() => unawaited(
+    Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersPickPage(auth: widget.data.chats.auth, does: OrdersDo.give))).then((_) => _today.read()),
+  );
+
   // TaskiemChat.tsx: with chat tools "@" tags things and businesses in
   // groups and finds businesses not yet linked; Taskiem is who is being
   // talked to, so it is not offered. "#" the business's own products, then
@@ -970,7 +976,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
                     )),
                   ),
                 ),
-                OrdersTodayBar(today: _today, onOpen: _openOrders),
+                OrdersTodayBar(today: _today, onOpen: _openOrders, onRider: _openNeedRider),
                 Expanded(child: _thread(context, d)),
                 _tags.plain(),
                 _tags.anchor(context),

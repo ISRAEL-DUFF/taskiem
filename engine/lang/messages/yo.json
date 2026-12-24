@@ -12268,6 +12268,82 @@
       "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "Èmi yóò fi jíṣẹ́",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ó ti ṣetán",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "Wọ́n ti gbà á",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Ọlọ́kadà náà",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Ìbéèrè {ref} nílò ọlọ́kadà: {items}, {total}.\n\nFún ọ̀kan: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Ìbéèrè {ref} jẹ́ fún ìfijíṣẹ́: {items}, {total}.\n\nNígbà tí o bá gbé e lọ, fèsì *order {ref} on the way*. Láti lo ọlọ́kadà, kọ́kọ́ fi ọ̀kan kún un: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "A ti ní kí {rider} gbé ìbéèrè {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Oníbàárà yóò wá gba ìbéèrè {ref}: {items}, {total}.\n\nNígbà tí ó bá ṣetán, fèsì *order {ref} ready*: a ó sọ fún oníbàárà.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Ìbéèrè {ref} ń dúró kí wọ́n wá gbà á: {items}, {total}.\n\nNígbà tí wọ́n bá gbà á, fèsì *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Wọ́n ti sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Wọn kò tíì sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Ìbéèrè {ref} kò tíì jáde. Fún ọlọ́kadà: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "A ti ní kí {rider} gbé ìbéèrè {ref}, kò tíì gbà. Láti gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} kò tíì gbé ìbéèrè {ref}. Láti gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Ìbéèrè {ref} wà lọ́wọ́ {rider}. Láti gbé e lọ fúnra rẹ, kọ́kọ́ gbà á padà: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Oníbàárà yóò wá gba ìbéèrè {ref}. Sọ *order {ref} ready* nígbà tí ó bá ṣetán.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Ìbéèrè {ref} wà ní {status}, kò lè jáde báyìí.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Ṣé ìwọ fúnra rẹ ni o ń gbé ìbéèrè {ref} lọ? A ó sọ fún oníbàárà pé ó ń bọ̀.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Ìbéèrè {ref} wà lójú ọ̀nà, lọ́wọ́ rẹ. Fèsì *order {ref} delivered* nígbà tí wọ́n bá gbà á.",
+      "reviewed": false
     }
   }
 }

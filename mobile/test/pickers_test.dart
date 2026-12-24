@@ -56,7 +56,7 @@ Map<String, Object?> _order(
   'run_id': null,
   'expires_at': null,
   'paid_kobo': kobo,
-  if (zone.isNotEmpty) 'zone': zone,
+  if (zone.isNotEmpty) ...{'zone': zone, 'fulfilment': 'delivery'},
   'starts_at': ?starts,
   'ends_at': ?ends,
   'service_name': ?service,
@@ -226,6 +226,19 @@ void main() {
     await t.tap(find.text('Give to Bayo'));
     await _settle(t);
     expect(sent.single, 'POST /v1/storefront/orders/OR-9TQ1/offer {"rider_id":"r1"}');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('Mark ready or delivered: one for delivery nobody took goes out with the business first', (t) async {
+    final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.move, to: 'delivered'));
+    await t.tap(find.text('Tunde Bakare'));
+    await _settle(t);
+    expect(find.text('Delivered'), findsNothing);
+    await t.tap(find.text('Going out with me'));
+    await t.pump();
+    await t.tap(find.text('I’ll deliver it myself'));
+    await _settle(t);
+    expect(sent.single, startsWith('POST /v1/orders/batch {"action":"deliver_self","references":["OR-9TQ1"]'));
     await t.pump(const Duration(seconds: 6));
   });
 

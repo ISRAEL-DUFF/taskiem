@@ -18,6 +18,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -568,6 +569,14 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 			return finish("refused", m, m)
 		}
 		s.Logger.Error("whatsapp: reading an order's place", "err", err)
+		return screen("Something went wrong; try again.")
+	}
+	if err := s.mayFinish(ctx, row.tenant, *row.run, *row.step, *row.decision); err != nil {
+		var no *storefront.NotOutError
+		if errors.As(err, &no) {
+			return finish("refused", no.Error(), no.Error())
+		}
+		s.Logger.Error("whatsapp: reading an order to finish", "err", err)
 		return screen("Something went wrong; try again.")
 	}
 	res, err := s.Store.VoteApproval(ctx, runtime.RunRef{ID: *row.run, TenantID: row.tenant}, *row.step,
