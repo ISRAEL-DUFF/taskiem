@@ -57,11 +57,16 @@ var (
 	voiceCounts = regexp.MustCompile(`(?i)\b(?:sold|sell|add|added|bought|buy|received|counted|used|lost|damaged|carry|carried|took|supplied|delivered|have|got|plus)\s+$`)
 )
 
+// voiceBilled is an invoice's words, whose small numbers are how many of
+// each line ("invoice Bisi two cakes at 5,000").
+var voiceBilled = regexp.MustCompile(`(?i)\b(?:invoice|bill)\s`)
+
 // voiceSmall writes a small number as a figure where it says how many: a
-// unit after it ("four mudu"), or a word of selling or counting before it
-// ("sold three wigs"). Any other stays a word ("the big one", "Seven Up").
+// unit after it ("four mudu"), a word of selling or counting before it
+// ("sold three wigs"), or an invoice's line. Any other stays a word ("the big one", "Seven Up").
 func voiceSmall(words string) string {
 	var b strings.Builder
+	lines := voiceBilled.MatchString(words)
 	for at := 0; ; {
 		m := voiceSmallRe.FindStringSubmatchIndex(words[at:])
 		if m == nil {
@@ -70,7 +75,7 @@ func voiceSmall(words string) string {
 		}
 		num, next := strings.ToLower(words[at+m[2]:at+m[3]]), strings.ToLower(words[at+m[6]:at+m[7]])
 		b.WriteString(words[at : at+m[2]])
-		counts := num != "one" && next != "up" && voiceCounts.MatchString(words[:at+m[2]])
+		counts := num != "one" && next != "up" && (lines || voiceCounts.MatchString(words[:at+m[2]]))
 		if understanding.UnitOne(next) != "" || counts {
 			b.WriteString(voiceSmallUnits[num])
 		} else {
@@ -122,7 +127,12 @@ var voiceSigns = regexp.MustCompile(`[$£€₤₱]\s*([1-9])`)
 
 // voiceNaira writes money in naira, whatever sign it was heard with; one
 // people do use here ($, £, €) is asked about (voiceOtherMoney).
-func voiceNaira(words string) string { return voiceSigns.ReplaceAllString(words, "₦$1") }
+// "90,000 naira cash" is ₦90,000 cash.
+func voiceNaira(words string) string {
+	return voiceSaidNaira.ReplaceAllString(voiceSigns.ReplaceAllString(words, "₦$1"), " ₦$1 $2")
+}
+
+var voiceSaidNaira = regexp.MustCompile(`(?i)\s₦?(\d[\d,.]*\s?k?)\s+naira[\s,]+((?:in\s+|by\s+)?(?:cash|transfer|pos|card)\b)`)
 
 var voiceOtherSign = regexp.MustCompile(`[$£€]\s*[1-9]|(?i:\b(?:dollars?|pounds?\s+sterling|euros?)\b)`)
 

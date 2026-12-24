@@ -190,7 +190,7 @@ After VT3 to VT8, what is still not read goes to the AI reader: it picks an acti
 | `vt-names` | Products, staff and riders sent as hints (as today); a misheard name matched to the business's own. Customers' names stay on Taskiem. |
 | `vt-unsure` | Where the service says how sure it is, an unsure amount or name waits for a tap. |
 
-**A first hearing test (23 December 2026).** 72 sentences read by three made voices with Nigerian accents (216 clips), through an open copy of Whisper (large-v2) and ElevenLabs Scribe, then what Taskiem did with the words as heard, before VT1.
+**A first hearing test (23 December 2026).** 72 sentences read by three made voices with Nigerian accents (216 clips), through an open copy of Whisper (large-v2) and ElevenLabs Scribe, then what Taskiem did with the words as heard.
 
 | | Whisper | Scribe |
 | --- | --- | --- |
@@ -198,7 +198,8 @@ After VT3 to VT8, what is still not read goes to the AI reader: it picks an acti
 | Names heard wrong (of 93) | 58 | 0 |
 | Pidgin "don" heard as a no (of 9) | 8 | 1 |
 | Naira written as $ | 34 | 0 |
-| Taskiem did the same as with the true words (of 216) | 141 | 187 |
+| Taskiem did the same as with the true words, before VT1 (of 216) | 141 | 187 |
+| The same, after VT1 | 156 | 211 |
 
 It is a guide, not a choice: the voices were made by ElevenLabs, so Scribe was hearing its own, and the open Whisper stands in for the service. Real recordings decide.
 

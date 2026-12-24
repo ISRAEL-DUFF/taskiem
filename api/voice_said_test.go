@@ -115,6 +115,7 @@ func TestVoiceSaidNotDone(t *testing.T) {
 func TestVoiceSaidAsHeard(t *testing.T) {
 	g := saidRig(t, "ada@voicesaid2.test")
 	for said, line := range map[string]string{
+		"Sold 2 bags of rice for 90,000 naira cash.": "2 bags Rice, ₦90,000 in cash",
 		"Cash in 50k.": "₦50,000 in",
 		"Sold four mudu of garri for three thousand two hundred cash.":        "4 mudus Garri, ₦3,200",
 		"Two bags of rice spoilt.":                                            "bags now",
@@ -127,6 +128,10 @@ func TestVoiceSaidAsHeard(t *testing.T) {
 		if v := g.say(t, g.owner, said); v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), line) {
 			t.Errorf("%q: %v %v %v", said, v["state"], v["line"], v["question"])
 		}
+	}
+	// An invoice's lines, each times how many: made, not sent.
+	if v := g.say(t, g.owner, "Invoice Bisi two cakes at 5,000 and delivery 1,500."); v["state"] != "held" || !strings.Contains(fmt.Sprint(v["line"]), "₦11,500") {
+		t.Errorf("invoice lines: %v %v", v["state"], v["line"])
 	}
 	// $ may be naira heard wrong, or may not: asked.
 	before := g.books(t)
