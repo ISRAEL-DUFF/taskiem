@@ -9,12 +9,13 @@ morning; then the jobs come together in one place.
 
 - **Voice-over** by ElevenLabs (Mgbeke, `eleven_v4`), read as written, take 1
   of 2 (`vo/`). `vo/script.txt` is the script.
-- **Pictures**: seventeen stills of Ngozi made with ElevenLabs from the same
-  portrait as the first film (`pictures/j01.jpg` to `j17.jpg`), and six of
+- **Pictures**: twenty stills of Ngozi made with ElevenLabs from the same
+  portrait as the first film (`pictures/j01.jpg` to `j20.jpg`), and six of
   the first film's. The bottles in `j08` are blurred: they looked like a
   known brand's.
-- **Movement** is ours, drawn from the stills by `motion/living.py`
-  (`shots.json`): no generated video.
+- **Footage**: twenty-six clips made with ElevenLabs (Veo 3.1 Lite), each
+  started from one of those stills (`footage/`, cut by `shots.json`). In
+  `low` a third tin appears at 4.2 s: the cut ends before it.
 - **The end** says *Coming soon* and **www.taskiem.ng**, as the brief asks.
 - Names, prices and messages are made up for the film.
 
@@ -34,7 +35,7 @@ lands on.
 | 8 | 1:26–1:32 | Evening | The jollof rice she has not touched | No time to eat. |
 | 9 | 1:32–1:37 | Again | The shutter comes down; tomorrow it goes up, and the count is 0 | And all over again. |
 | 10 | 1:37–1:42 | Not alone | Her day flashes by; a hardware shop, a kitchen, a salon, each with a count | You're not alone. |
-| 11 | 1:42–1:53 | Breath | The cluttered counter at night; she closes her eyes and breathes | Someone trying their best. |
+| 11 | 1:42–1:53 | Breath | The one shop still open; at her counter she closes her eyes and breathes | Someone trying their best. |
 | 12 | 1:53–2:01 | What if | Her jobs juggled in the air, slowing into a calm ring | What if it didn't have to feel like this? |
 | 13 | 2:01–2:09 | Calm | A clear counter in the morning; the badges leave one by one | Less juggling. |
 | 14 | 2:09–2:21 | Taskiem | The mark; the jobs drop into one list | In one place. |

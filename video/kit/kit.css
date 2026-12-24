@@ -517,7 +517,7 @@ button {
 .photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 14, 11, 0.55), rgba(8, 14, 11, 0) 28%); pointer-events: none; }
 .photo.fade-io { animation: k-fadein var(--fade, .6s) var(--ease) both, k-gone var(--fade, .6s) var(--ease) both; animation-delay: var(--at, 0s), var(--out, 999s); }
 
-/* A photograph that lives (kit.js, motion/living.py): its frames, one by one. */
+/* A photograph that lives (kit.js, motion/footage.mjs): its frames, one by one. */
 .clip { position: absolute; inset: 0; overflow: hidden; background: #0e1a14; }
 .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .clip.shade::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(8, 14, 11, 0.6), rgba(8, 14, 11, 0) 30%); }

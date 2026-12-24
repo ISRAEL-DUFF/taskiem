@@ -43,11 +43,12 @@
     }
   }
 
-  // A photograph that lives (motion/living.py): its frames, drawn to
+  // A shot of footage (motion/footage.mjs): its frames, cut to
   // out/<film>/live/<name>-<size>/, shown one by one.
   //   <div class="clip" data-clip="sell" data-at="0" data-out="4200" data-fade="300"></div>
-  // data-from starts it later in the shot; data-only="1x1" for a shot drawn
+  // data-from starts it later in the shot; data-only="1x1" for a shot cut
   // in one size for every cut.
+  const fps = Number(new URLSearchParams(location.search).get("fps") || 24);
   async function clips(ms) {
     const jobs = [];
     for (const el of document.querySelectorAll(".clip")) {
@@ -58,14 +59,14 @@
       el.style.visibility = on ? "visible" : "hidden";
       if (!on) continue;
       el.style.opacity = String(fade ? Math.min(1, (ms - at) / fade + (at === 0 ? 1 : 0), ms > out ? 1 - (ms - out) / fade : 1) : 1);
-      const n = Math.max(0, Math.round(((ms - at + Number(el.dataset.from || 0)) * 30) / 1000));
+      const n = Math.max(0, Math.round(((ms - at + Number(el.dataset.from || 0)) * fps) / 1000));
       const film = location.pathname.split("/").at(-3);
       const src = `../../../out/${film}/live/${el.dataset.clip}-${el.dataset.only || size || "16x9"}/${String(n).padStart(4, "0")}.jpg`;
       let img = el.firstElementChild;
       if (!img) el.append((img = new Image()));
       if (img.getAttribute("src") !== src) {
         img.src = src;
-        jobs.push(img.decode().catch(() => { throw new Error(`no frame ${src} (${el.dataset.clip}): draw it with motion/living.py, or its shot is too short`); }));
+        jobs.push(img.decode().catch(() => { throw new Error(`no frame ${src} (${el.dataset.clip}): cut it with motion/footage.mjs, or its shot is too short`); }));
       }
     }
     await Promise.all(jobs);

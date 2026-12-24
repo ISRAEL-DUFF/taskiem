@@ -34,8 +34,8 @@ if (!["still", "scene"].includes(mode) || !name) {
 }
 const size = flag("size", "16x9");
 const [w, h] = { "9x16": [1080, 1920], "1x1": [1080, 1080] }[size] ?? [1920, 1080];
-const fps = Number(flag("fps", "30"));
 const f = await film(filmName);
+const fps = Number(flag("fps", f.config.fps ?? 30));
 const outDir = f.out;
 
 // Inter from the web app's own dependency, inlined.
@@ -45,7 +45,7 @@ const fontCSS = `@font-face{font-family:"Inter";src:url(data:font/woff2;base64,$
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
 const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
 const url = pathToFileURL(f.page(name));
-url.search = `render&size=${size}`;
+url.search = `render&size=${size}&fps=${fps}`;
 // --title "line" for the shorts' title card (kit/title.html, scene 00-title).
 if (flag("title")) url.searchParams.set("title", flag("title"));
 await page.goto(url.href);
