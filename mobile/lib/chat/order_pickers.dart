@@ -27,7 +27,7 @@ import 'book_sheet.dart' show dayLabel, lagosDay, lagosTime, whenLabel;
 import 'bookings_page.dart' show addDays, canChange, cancelBooking, groupByDay, moveBooking;
 import 'groups.dart' show askSure;
 import 'menu_card.dart' show runActionHere;
-import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, offerOutcome, orderWhat, relativeAge;
+import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, isShopOrder, offerOutcome, orderWhat, relativeAge, ridersCarry;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => [for (final x in (v as List? ?? const [])) if (x is Map) x.cast<String, dynamic>()];
@@ -170,7 +170,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
           if (mounted) setState(() => (_orders = due, _other = done, _error = null));
         case OrdersDo.move:
           final open = await _get('open');
-          if (mounted) setState(() => (_orders = [for (final o in open) if (o['kind'] == 'order') o], _error = null));
+          if (mounted) setState(() => (_orders = [for (final o in open) if (isShopOrder(o['kind'])) o], _error = null));
         case OrdersDo.give || OrdersDo.back:
           var out = const <Map<String, dynamic>>[];
           try {
@@ -184,7 +184,7 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
             setState(() => (
               _orders = [
                 for (final o in open)
-                  if (o['kind'] == 'order' && const {'paid', 'accepted'}.contains(o['status']) && !taken.contains(_str(o['reference']))) o,
+                  if (ridersCarry(o['kind']) && const {'paid', 'accepted'}.contains(o['status']) && !taken.contains(_str(o['reference']))) o,
               ],
               _other = out,
               _second = widget.does == OrdersDo.back,

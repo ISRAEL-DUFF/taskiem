@@ -26,6 +26,8 @@ import { OrderDelivery } from "./Dispatch";
 import type { SaidLine } from "../lib/ridervoice";
 import {
   KIND_LABEL,
+  isShopOrder,
+  ridersCarry,
   ORDER_FILTERS,
   ordersPath,
   isMasked,
@@ -295,7 +297,7 @@ export function StorefrontOrders() {
                   ? "refund"
                   : o.kind === "booking"
                     ? "clock"
-                    : o.kind === "order" || o.kind === "app" || o.kind === "trade"
+                    : ridersCarry(o.kind)
                       ? "orders"
                       : "inbox"
               }
@@ -648,7 +650,7 @@ export function StorefrontOrder() {
                   <dd className="capitalize">{o.fulfilment}</dd>
                 </>
               )}
-              {(o.kind === "order" || o.kind === "app" || o.kind === "booking") && (
+              {(isShopOrder(o.kind) || o.kind === "booking") && (
                 <>
                   <dt>Payment</dt>
                   <dd>
@@ -720,7 +722,7 @@ export function StorefrontOrder() {
               </Link>
             </section>
           )}
-          {(o.kind === "order" || o.kind === "app" || o.kind === "trade") && (
+          {ridersCarry(o.kind) && (
             <OrderDelivery
               reference={o.reference}
               delivery={o.fulfilment === "delivery"}
@@ -842,7 +844,7 @@ function MoveToPlace({ reference, current, onMoved }: { reference: string; curre
 /** The top of an order's or a booking's page, on pine: its total, how it is
  * paid, the customer and when. Questions and call-backs carry no money and have none. */
 function OrderHero({ o }: { o: Order }) {
-  if (o.kind !== "order" && o.kind !== "booking" && o.kind !== "trade") return null;
+  if (!ridersCarry(o.kind) && o.kind !== "booking") return null;
   const booking = o.kind === "booking";
   const total = orderTotal(o);
   return (

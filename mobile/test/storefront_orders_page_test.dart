@@ -386,6 +386,26 @@ void main() {
     }
   });
 
+  for (final kind in ['app', 'chat']) {
+    testWidgets('an order made in $kind, paid: its money and steps as any order’s, and given to a rider', (t) async {
+      final r = await serve(
+        t,
+        (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+        order: _order(more: {'kind': kind, 'status': 'paid', 'payment': 'after_accept', 'paid_at': '2026-11-12T10:00:00Z'}),
+      );
+      if (kind == 'app') await looks(t, 'storefront-order-app');
+      expect(find.text('Order OR-5K2Q'), findsOneWidget);
+      expect(find.text('₦6,500'), findsWidgets);
+      expect(find.text('With rider'), findsOneWidget);
+      expect(find.bySemanticsLabel('Choose the rider'), findsOneWidget);
+      await t.ensureVisible(find.bySemanticsLabel('Offer to a free rider'));
+      await t.tap(find.bySemanticsLabel('Offer to a free rider'));
+      await settle(t);
+      expect(r.sent.any((x) => x.startsWith('POST /v1/storefront/orders/OR-5K2Q/offer')), isTrue, reason: '${r.sent}');
+      await t.pump(const Duration(seconds: 6));
+    });
+  }
+
   testWidgets('a rider on the way: their steps; taken back after yes; a delivered one confirmed', (t) async {
     final r = await serve(
       t,

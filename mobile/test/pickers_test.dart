@@ -93,7 +93,8 @@ Future<(ChatsData, List<String>)> _app(WidgetTester t, Widget Function(ChatsData
                 _order('OR-9TQ1', 'Tunde Bakare', 650000, status: 'accepted', zone: 'Yaba', basket: [
                   {'id': 'a', 'name': 'Jollof rice', 'quantity': 2, 'price_kobo': 250000, 'line_kobo': 500000},
                 ]),
-                _order('OR-3HF8', 'Amaka Obi', 1450000, status: 'paid', zone: 'Lekki'),
+                // Made in the app by a person: given to a rider as any other.
+                {..._order('OR-3HF8', 'Amaka Obi', 1450000, status: 'paid', zone: 'Lekki'), 'kind': 'app'},
               ],
               _ => <Object>[],
             },
