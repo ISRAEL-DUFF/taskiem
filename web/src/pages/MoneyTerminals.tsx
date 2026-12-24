@@ -11,7 +11,7 @@ import { Icon } from "../icons";
 import { dateLabel, naira } from "../lib/invoices";
 import { moneyAccess } from "../lib/money";
 import {
-  TERMINAL_DAYS_PATH, TERMINAL_SALES_PATH, saleCanBeMissing, saleHead, saleLine, saleMethod, saleState, saleTerminal, saleTime, saleTitle, saleToAsk, terminalDayHead, terminalDayLine, terminalDayLink,
+  TERMINAL_DAYS_PATH, TERMINAL_SALES_PATH, goneTerminalsLine, saleCanBeMissing, saleHead, saleLine, saleMethod, saleState, saleTerminal, saleTime, saleTitle, saleToAsk, terminalDayHead, terminalDayLine, terminalDayLink,
   terminalDayPath, terminalDayState, terminalDaysPath, terminalPendingLine, terminalTitle, unreadTerminalsLine, type TerminalDay, type TerminalDayOne, type TerminalDays, type TerminalSale,
 } from "../lib/terminals";
 import { payoutDay } from "../lib/payouts";
@@ -34,6 +34,11 @@ export function TerminalDaysSection({ first }: { first: TerminalDays }) {
       {first.sources.filter((s) => s.failing).map((s) => (
         <p key={s.channel} className="warning" role="note" data-testid="terminals-failing">
           {s.name} has not answered lately, so a sale it did not tell Taskiem of may be missing here. <Link to="/connections">Check the connection</Link>
+        </p>
+      ))}
+      {first.sources.filter(goneTerminalsLine).map((s) => (
+        <p key={s.channel} className="warning" role="note" data-testid="terminals-gone">
+          {goneTerminalsLine(s)} <Link to="/connections">Connect it again</Link>
         </p>
       ))}
       {first.sources.filter(unreadTerminalsLine).map((s) => (

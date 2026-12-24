@@ -104,6 +104,14 @@ String listedLine(Map<String, dynamic> p) => switch (p['listed']) {
   _ => '',
 };
 
+/// Since when nothing is heard of a company that is not connected now;
+/// [unseen] is what does not show because of it.
+String goneLine(Map<String, dynamic> s, String unseen) {
+  if (s['connected'] != false) return '';
+  final day = payoutDay(s['last_ok_at']);
+  return '$unseen${day.isEmpty ? '' : ' Taskiem last heard from it on $day.'} Connect it again on the web, under Connections.';
+}
+
 /// What payouts not listed whole mean for what is still held.
 String unlistedLine(Map<String, dynamic> s) {
   final n = _int(s['unlisted']);
@@ -286,6 +294,9 @@ class _PayoutsPageState extends State<PayoutsPage> {
             subLines: 3,
             color: look.orange,
           ),
+        for (final (list, what) in [(sources, 'What it still holds and any newer payouts are not shown.'), (_terminals, 'New sales on its terminals do not show here.')])
+          for (final s in list.where((s) => s['connected'] == false))
+            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: '${_str(s['name'])} is not connected now', sub: goneLine(s, what), subLines: 5, color: look.orange),
         if (held.isNotEmpty) TkSection(title: 'Not paid out yet', inset: 56, children: [for (final h in held) heldRow(context, h)]),
         for (final s in sources.where((s) => unlistedLine(s).isNotEmpty)) Text(unlistedLine(s), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
         if (_list.isNotEmpty) TkSection(title: 'Payouts', inset: 56, children: [for (final p in _list) payoutRow(context, p, onTap: () => _open(_str(p['id'])))]),

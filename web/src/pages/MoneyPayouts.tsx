@@ -10,7 +10,7 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
 import { moneyAccess } from "../lib/money";
-import { PAYOUTS_PATH, canBeMissing, heldLine, listedLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutTo, payoutsPath, toAsk, unheardLine, unlistedLine, type Payout, type PayoutList, type PayoutOne } from "../lib/payouts";
+import { PAYOUTS_PATH, canBeMissing, goneLine, heldLine, listedLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutTo, payoutsPath, toAsk, unheardLine, unlistedLine, type Payout, type PayoutList, type PayoutOne } from "../lib/payouts";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { TERMINAL_DAYS_PATH, type TerminalDays } from "../lib/terminals";
@@ -37,6 +37,11 @@ export function MoneyPayouts() {
       {d?.sources.filter((s) => s.failing).map((s) => (
         <p key={s.channel} className="warning" role="note" data-testid="payouts-failing">
           {s.name} has not answered lately, so what is here may be old. <Link to="/connections">Check the connection</Link>
+        </p>
+      ))}
+      {d?.sources.filter(goneLine).map((s) => (
+        <p key={s.channel} className="warning" role="note" data-testid="payouts-gone">
+          {goneLine(s)} <Link to="/connections">Connect it again</Link>
         </p>
       ))}
       {d && d.held.length > 0 && (

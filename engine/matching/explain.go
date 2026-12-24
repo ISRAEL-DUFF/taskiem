@@ -343,8 +343,8 @@ func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Ex
 		x.AmountKobo = left
 	}
 	// Other in words like "POS settlement", with the sales in the log: a
-	// payout of them.
-	if kind != "pos_sale" {
+	// payout of them. Never so for a sale itself, or money not in naira.
+	if kind != "pos_sale" && currency == moneylog.Naira {
 		if x, err = Meant(ctx, tx, tenant, channel, when, x.AmountKobo, x); err != nil {
 			return Explanation{}, err
 		}

@@ -21,7 +21,7 @@ A leak is money a business may be losing: money that came in and belongs to noth
 | **Stock below zero** | An item's count went below zero in the catalogue table (a hand edit) | The count below zero, at cost |
 | **Missing at a count** | A count found fewer than recorded, worth more than the business's limit at cost (₦5,000 unless set; always, for an item with no cost price) | What was missing, at cost |
 
-A leak closes by itself when its cause goes away. A payout or a sale Taskiem cannot see whole (the company does not answer, or a payout's payments are not read yet) is not one that is fine: its leak stays open. **Payout late or failed** goes when the company says it paid it or sent it again; **Sale not paid out**, when a payout has it. If the cause of one of the four payout and sale leaks comes back after it closed by itself, it opens again and the owners are told; one a person closed stays closed.
+A leak closes by itself when its cause goes away. A payout or a sale Taskiem cannot see whole (the company does not answer, or a payout's payments are not read yet) is not one that is fine: its leak stays open. **Payout late or failed** goes when the company says it paid it or sent it again, or, for a late one, once the company is no longer connected (its note says so); **Sale not paid out**, when a payout has it. If the cause of one of the four payout and sale leaks comes back after it closed by itself, it opens again and the owners are told; one a person closed stays closed.
 
 Stock leaks are valued at the item's cost price when it moved (else its last known one; ₦0, in units only, when it never had one), and stay open until closed: they are about something that happened, not a balance that can come right.
 

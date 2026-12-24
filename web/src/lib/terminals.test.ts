@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { saleCanBeMissing, saleHead, saleLine, saleState, saleTitle, saleToAsk, terminalDayHead, terminalDayLine, terminalDayLink, terminalDayPath, terminalDayState, terminalDaysPath, terminalPendingLine, terminalTitle, unreadTerminalsLine, type TerminalDay, type TerminalSale } from "./terminals";
+import { goneTerminalsLine, saleCanBeMissing, saleHead, saleLine, saleState, saleTitle, saleToAsk, terminalDayHead, terminalDayLine, terminalDayLink, terminalDayPath, terminalDayState, terminalDaysPath, terminalPendingLine, terminalTitle, unreadTerminalsLine, type TerminalDay, type TerminalSale } from "./terminals";
 
 const day: TerminalDay = {
   day: "2026-12-23", channel: "opay_business/main", name: "OPay", sales: 14, sales_kobo: 18_650_000, withdrawals: 0, withdrawn_kobo: 0, fee_kobo: 93_250, taken_kobo: 0,
@@ -38,10 +38,12 @@ describe("terminal days", () => {
   });
 
   it("names the terminals it could not read, unless the company is not answering at all", () => {
-    const s = { channel: "opay_business/main", name: "OPay", last_ok_at: null, failing: false, unlisted: 0, terminals: [] as string[] };
+    const s = { channel: "opay_business/main", name: "OPay", last_ok_at: null, failing: false, unlisted: 0, terminals: [] as string[], connected: true };
     expect(unreadTerminalsLine(s)).toBe("");
     expect(unreadTerminalsLine({ ...s, terminals: ["Counter 1", "Terminal 2033"] })).toBe("OPay did not give Taskiem all the sales of Counter 1 and Terminal 2033 lately, so one it did not tell us of may be missing here.");
     expect(unreadTerminalsLine({ ...s, failing: true, terminals: ["Counter 1"] })).toBe("");
+    expect(goneTerminalsLine(s)).toBe("");
+    expect(goneTerminalsLine({ ...s, connected: false, last_ok_at: "2026-12-10T08:00:00Z" })).toBe("OPay is not connected now, so new sales on its terminals do not show here. Taskiem last heard from it on 10 Dec 2026.");
   });
 
   it("says how one sale stands", () => {

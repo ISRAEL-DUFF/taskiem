@@ -215,3 +215,84 @@ func TestCountedTwiceOfMany(t *testing.T) {
 		return err
 	})
 }
+
+// A sale on a terminal and money not in naira, marked in the same words, are
+// not asked about; and one whose money went back since does not stop the
+// others.
+func TestCountedTwiceSkipsWhatCannotBeAPayout(t *testing.T) {
+	w := newWorld(t)
+	other := matching.Explain{Reason: matching.ReasonOther, Words: "POS settlement"}
+	at := time.Now()
+	record := func(kind, currency, ref string, kobo int64) uuid.UUID {
+		id, _, err := w.log.Record(ctx, w.env.Tenant, moneylog.Entry{Direction: "in", Kind: kind, Status: "settled", Channel: "moniepoint_pos/shop", Reference: ref, Currency: currency,
+			AmountKobo: &kobo, OccurredAt: &at, Source: "event"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	var marked []uuid.UUID
+	for _, next := range []func() uuid.UUID{ // each marked before the next: a payment is a sale the later ones could be a payout of
+		func() uuid.UUID { return record("pos_sale", "NGN", "S-0", 500000) },
+		func() uuid.UUID { return record("payment", "USD", "D-0", 500000) },
+		func() uuid.UUID { return w.bankLine("B-1", "NIP", 1000000) },
+		func() uuid.UUID { return w.paid("BACK", 3000000, "", "") },
+	} {
+		e := next()
+		w.tick()
+		if _, err := w.explain(e, other); err != nil {
+			t.Fatal(err)
+		}
+		marked = append(marked, e)
+	}
+	w.sold("paystack", "P-1", 9000000)
+	answer := func(want int) {
+		t.Helper()
+		w.in(func(tx pgx.Tx) error {
+			got, err := matching.CountedTwiceTx(ctx, tx, w.env.Tenant)
+			if err != nil || got == nil || got.Count != 2 || got.AmountKobo != 4000000 {
+				t.Errorf("asked about %+v %v", got, err)
+			}
+			done, err := matching.ReviewCountedTwiceTx(ctx, tx, w.env.Tenant, true, "user:ada", time.Now())
+			if done.Count != want {
+				t.Errorf("%d put right, want %d", done.Count, want)
+			}
+			return err
+		})
+	}
+	// One's money goes back, before matching looks at it.
+	if _, err := w.log.RecordEvent(ctx, w.env.Tenant, "prod", "paystack", "main", "payment.returned", map[string]any{"payment_id": "BACK", "reason": "other"}); err != nil {
+		t.Fatal(err)
+	}
+	answer(1)
+	if !one(w.said(marked[3]), matching.ReasonOther) || !one(w.said(marked[2]), matching.ReasonSettlement) || !one(w.said(marked[0]), matching.ReasonOther) {
+		t.Errorf("said %v %v %v", w.said(marked[2]), w.said(marked[3]), w.said(marked[0]))
+	}
+}
+
+// A payer's rule in words like "POS settlement", made before the log had
+// the sales, marks the next one a payout of them, as a person's own words
+// would, up to what was sold.
+func TestRuleInWordsForASettlement(t *testing.T) {
+	w := newWorld(t)
+	first := w.paid("R-1", 1000000, "MONIEPOINT MFB", "2223334445")
+	w.in(func(tx pgx.Tx) error {
+		x := matching.Explain{Reason: matching.ReasonOther, Words: "POS settlement", Note: "Lekki"}
+		if _, err := matching.ExplainTx(ctx, tx, w.env.Tenant, first, x, "user:owner", time.Now()); err != nil {
+			return err
+		}
+		_, err := w.m.MakeRuleTx(ctx, tx, w.env.Tenant, first, x, "user:owner", time.Now())
+		return err
+	})
+	if e := w.paid("R-2", 600000, "MONIEPOINT MFB", "2223334445"); !one(w.said(e), matching.ReasonOther) {
+		t.Errorf("with no sales in the log: %v", w.said(e))
+	}
+	w.sold("moniepoint_pos", "S-1", 2000000)
+	got := w.explanations(w.paid("R-3", 700000, "MONIEPOINT MFB", "2223334445"))
+	if len(got) != 1 || got[0].Reason != matching.ReasonSettlement || got[0].Words != "" || got[0].Note != "POS settlement: Lekki" || got[0].RuleID == nil {
+		t.Errorf("with the sales: %+v", got)
+	}
+	if e := w.paid("R-4", 9000000, "MONIEPOINT MFB", "2223334445"); !one(w.said(e), matching.ReasonOther) {
+		t.Errorf("past the sales: %v", w.said(e))
+	}
+}

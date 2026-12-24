@@ -2801,7 +2801,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [channel, name, last_ok_at, failing, unlisted, terminals]
+                      required: [channel, name, last_ok_at, failing, unlisted, terminals, connected]
                       properties:
                         channel:
                           type: string
@@ -2823,6 +2823,9 @@ paths:
                           items:
                             type: string
                           description: The terminals in use whose sales could not all be read, three times or more, as the business calls them
+                        connected:
+                          type: boolean
+                          description: False once the business disconnected it, or it has to be connected again; what is here is as of `last_ok_at`, and what it holds is not said
         default:
           $ref: '#/components/responses/Error'
   /v1/money/settlements/{id}:
@@ -2957,7 +2960,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [channel, name, last_ok_at, failing, unlisted, terminals]
+                      required: [channel, name, last_ok_at, failing, unlisted, terminals, connected]
                       properties:
                         channel:
                           type: string
@@ -2979,6 +2982,9 @@ paths:
                           items:
                             type: string
                           description: The terminals in use whose sales could not all be read, three times or more, as the business calls them
+                        connected:
+                          type: boolean
+                          description: False once the business disconnected it, or it has to be connected again; what is here is as of `last_ok_at`, and what it holds is not said
         default:
           $ref: '#/components/responses/Error'
   /v1/money/terminal-days/{day}:

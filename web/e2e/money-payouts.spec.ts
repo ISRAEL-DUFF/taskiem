@@ -47,7 +47,7 @@ test("payouts are listed, one is opened, said not to have arrived, and taken bac
     r.fulfill(json({
       settlements: [DUE, one(), BALANCE, LATE], more: false,
       held: [{ channel: "paystack/main", name: "Paystack", kobo: 3_150_000, payments: 6, since: ago(1) }],
-      sources: [{ channel: "paystack/main", name: "Paystack", last_ok_at: ago(0), failing: false, unlisted: 1, terminals: [] }],
+      sources: [{ channel: "paystack/main", name: "Paystack", last_ok_at: ago(0), failing: false, unlisted: 1, terminals: [], connected: true }],
     })));
   await page.route(`**/v1/money/settlements/${PAID.id}`, (r) =>
     r.fulfill(json({
@@ -102,6 +102,22 @@ test("with nothing connected, it says what to do", async ({ page }) => {
   await look(page, "payouts-none");
 });
 
+test("a company no longer connected is said to be so", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const gone = { last_ok_at: "2026-12-10T08:00:00Z", failing: false, unlisted: 0, terminals: [], connected: false };
+  await page.route("**/v1/money/settlements*", (r) =>
+    r.fulfill(json({ settlements: [PAID, { ...DUE, status: "unknown" }], more: false, held: [], sources: [{ ...gone, channel: "paystack/main", name: "Paystack" }] })));
+  await page.route("**/v1/money/terminal-days*", (r) =>
+    r.fulfill(json({ days: [{ ...OPAY, day: "2026-12-09" }], next: "", sources: [{ ...gone, channel: "opay_business/main", name: "OPay" }] })));
+  await page.goto("/money/payouts");
+  await expect(page.getByTestId("payouts-gone")).toContainText("Paystack is not connected now");
+  await expect(page.getByTestId("payouts-gone")).toContainText("Taskiem last heard from it on 10 Dec 2026.");
+  await expect(page.getByTestId("terminals-gone")).toContainText("new sales on its terminals do not show here");
+  await expect(page.getByTestId("payout-row").nth(1)).toContainText("Not known yet");
+  await look(page, "payouts-gone");
+});
+
 const OPAY = { channel: "opay_business/main", name: "OPay", sales: 14, sales_kobo: 18_650_000, withdrawals: 0, withdrawn_kobo: 0, fee_kobo: 93_250, taken_kobo: 0, reached_kobo: 18_556_750, untold: 0, pending: 1, missing: 0 };
 const MONIE = { ...OPAY, channel: "moniepoint_pos/shop", name: "Moniepoint", sales: 9, sales_kobo: 7_420_000, withdrawals: 3, withdrawn_kobo: 4_500_000, fee_kobo: 0, reached_kobo: 11_920_000, untold: 12, pending: 0 };
 const SALE = {
@@ -120,7 +136,7 @@ test("terminals show each day into the account, and a sale said not to have reac
     r.fulfill(json(
       r.request().url().includes("before=")
         ? { days: [{ ...OPAY, day: "2026-12-14" }], next: "", sources: [] }
-        : { days: [today(), { ...MONIE, day: "2026-12-21" }, { ...OPAY, day: "2026-12-20" }], next: "2026-12-20", sources: [{ channel: "opay_business/main", name: "OPay", last_ok_at: ago(0), failing: false, unlisted: 0, terminals: ["Counter 2"] }] },
+        : { days: [today(), { ...MONIE, day: "2026-12-21" }, { ...OPAY, day: "2026-12-20" }], next: "2026-12-20", sources: [{ channel: "opay_business/main", name: "OPay", last_ok_at: ago(0), failing: false, unlisted: 0, terminals: ["Counter 2"], connected: true }] },
     )));
   await page.route("**/v1/money/terminal-days/2026-12-21*", (r) =>
     r.fulfill(json(

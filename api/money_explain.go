@@ -113,8 +113,9 @@ func (s *Server) explainMoney(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// Always: a rule for the payer, in the same transaction (refused
-		// with no_payer, nothing is explained).
-		rule, err := s.matcher().MakeRuleTx(r.Context(), tx, p.TenantID, id, req.Explain, p.Actor(), time.Now())
+		// with no_payer, nothing is explained), of what was recorded: Other
+		// in words like "POS settlement" may be a payout of sales.
+		rule, err := s.matcher().MakeRuleTx(r.Context(), tx, p.TenantID, id, matching.Explain{Reason: x.Reason, Words: x.Words, Note: x.Note}, p.Actor(), time.Now())
 		if err != nil {
 			return err
 		}

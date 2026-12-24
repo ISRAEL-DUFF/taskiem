@@ -30,6 +30,7 @@ func TestMoneyPayoutsAPI(t *testing.T) {
 	if got := owner.must(200, "GET", "/v1/money/settlements", nil); len(got["settlements"].([]any)) != 0 || got["more"] != false || len(got["held"].([]any)) != 0 || len(got["sources"].([]any)) != 0 {
 		t.Fatalf("with nothing connected: %v", got)
 	}
+	exec(`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode) VALUES (gen_random_uuid(), $1, 'prod', 'paystack', 'main', 'api_key', 'active', 'live')`, tenant)
 	exec(`INSERT INTO money_settlement_reads (tenant_id, channel, name, covers_from, last_run_at, last_ok_at) VALUES ($1, 'paystack/main', 'Paystack', now() - interval '60 days', now(), now())`, tenant)
 	kobo, at := int64(700000), time.Now().Add(-time.Hour)
 	if _, _, err := (&moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}).Record(ctx, tenant, moneylog.Entry{Direction: "in", Kind: "payment", Status: "settled",

@@ -211,7 +211,7 @@ void main() {
               'more': false,
               'held': <Object>[],
               'sources': [
-                {'channel': 'paystack/main', 'name': 'Paystack', 'last_ok_at': '2026-12-24T05:00:00Z', 'failing': false, 'unlisted': 1, 'terminals': <String>[]},
+                {'channel': 'paystack/main', 'name': 'Paystack', 'last_ok_at': '2026-12-24T05:00:00Z', 'failing': false, 'unlisted': 1, 'terminals': <String>[], 'connected': true},
               ],
             });
           }
@@ -222,7 +222,7 @@ void main() {
               ],
               'next': '',
               'sources': [
-                {'channel': 'opay_business/main', 'name': 'OPay', 'last_ok_at': '2026-12-24T05:00:00Z', 'failing': false, 'unlisted': 0, 'terminals': ['Counter 2', 'Terminal 2033ABCD']},
+                {'channel': 'opay_business/main', 'name': 'OPay', 'last_ok_at': '2026-12-24T05:00:00Z', 'failing': false, 'unlisted': 0, 'terminals': ['Counter 2', 'Terminal 2033ABCD'], 'connected': true},
               ],
             });
           }
@@ -246,6 +246,42 @@ void main() {
         await looks(t, 'payouts-only');
       }
     }
+  });
+
+  testWidgets('a company no longer connected is said to be so', (t) async {
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    const gone = {'last_ok_at': '2026-12-10T08:00:00Z', 'failing': false, 'unlisted': 0, 'terminals': <String>[], 'connected': false};
+    final auth = Fixture('chats').auth(
+      also: (req) async => switch (req.url.path) {
+        payoutsPath => ok({
+          'settlements': [_payout('31', status: 'unknown', net: 4400000), _payout('24')],
+          'more': false,
+          'held': <Object>[],
+          'sources': [
+            {...gone, 'channel': 'paystack/main', 'name': 'Paystack'},
+          ],
+        }),
+        '/v1/money/terminal-days' => ok({
+          'days': <Object>[],
+          'next': '',
+          'sources': [
+            {...gone, 'channel': 'opay_business/main', 'name': 'OPay'},
+          ],
+        }),
+        _ => null,
+      },
+    );
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayoutsPage(auth: auth, now: () => _now)));
+    await settle(t);
+    expect(find.text('Paystack is not connected now'), findsOneWidget);
+    expect(find.text('OPay is not connected now'), findsOneWidget);
+    expect(find.textContaining('Taskiem last heard from it on 10 Dec 2026.'), findsNWidgets(2));
+    expect(find.text('Not known yet'), findsOneWidget);
+    await looks(t, 'payouts-gone');
+    await expectPressable(t);
   });
 
   testWidgets('nothing connected: what to do', (t) async {

@@ -67,9 +67,10 @@ Payment companies hold what customers paid and send it to the business's bank in
 - **What a payout says:** when, how much customers paid, the company's charges, what else was taken off, its number, and the sales in it. A payment in it that the log never heard of is counted: "1 payment in it is not in your records".
 - **Where it went.** Flutterwave can pay into the business's balance with it; the page then says "your Flutterwave balance", not the bank.
 - **I didn't get this.** Someone with `invoice.manage` says a payout did not arrive. It is a [leak](leaks.md) until they say it has, and the page gives the words to send the company. Both are audited.
-- **Still held.** Payments in no payout yet, before charges, for the companies that list their payouts.
-- **A payout whose sales cannot all be read** (the company does not give them, or there are more than one read holds) holds up no other: the page says so, and only a sale that could be in it, by its date, is left out of what is still held.
-- **Failed, then sent again.** A failed payout is something to ask about until all its payments are in a later one; it then reads **Sent again**.
+- **Still held.** Payments in no payout yet, before charges, for the companies that list their payouts and are still connected.
+- **A payout whose sales cannot all be read** (the company does not give them yet, or there are more than one read holds) holds up no other: the page says so, and only a sale that could be in it, by its date, is left out of what is still held.
+- **Failed, then sent again.** A failed payout is something to ask about until at least half its payments are in a later one (one may have been refunded in between), or, where the company lists none for it, until the same amount is paid within two weeks; it then reads **Sent again**. It is a leak only once the payments of both were asked for.
+- **Disconnected.** Of a company no longer connected, the page says since when nothing was heard. What it held is not shown, a payout that was to come reads **Not known yet**, and a leak about a late one closes with that as its note.
 
 API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
 

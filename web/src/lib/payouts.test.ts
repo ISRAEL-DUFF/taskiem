@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canBeMissing, heldLine, listedLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutsPath, toAsk, unheardLine, unlistedLine, type Payout, type PayoutSource } from "./payouts";
+import { canBeMissing, goneLine, heldLine, listedLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutsPath, toAsk, unheardLine, unlistedLine, type Payout, type PayoutSource } from "./payouts";
 
 const paid: Payout = {
   id: "s1", channel: "paystack/main", name: "Paystack", payout_id: "3090024", status: "paid", net_kobo: 9_820_000, gross_kobo: 10_000_000, fee_kobo: 150_000,
@@ -50,10 +50,17 @@ describe("payouts", () => {
     expect(listedLine(paid)).toBe("");
     expect(listedLine({ ...paid, listed: "partly" })).toMatch(/some are not listed here/);
     expect(listedLine({ ...paid, listed: "no" })).toBe("Paystack has not given the sales in this payout. Taskiem keeps asking.");
-    const source: PayoutSource = { channel: "paystack/main", name: "Paystack", last_ok_at: null, failing: false, unlisted: 0, terminals: [] };
+    const source: PayoutSource = { channel: "paystack/main", name: "Paystack", last_ok_at: null, failing: false, unlisted: 0, terminals: [], connected: true };
     expect(unlistedLine(source)).toBe("");
     expect(unlistedLine({ ...source, unlisted: 1 })).toMatch(/every sale in one of Paystack's payouts\. A sale that may be in it /);
     expect(unlistedLine({ ...source, unlisted: 2 })).toMatch(/every sale in 2 of Paystack's payouts\. A sale that may be in them /);
+  });
+
+  it("says when the company is not connected now", () => {
+    const source: PayoutSource = { channel: "paystack/main", name: "Paystack", last_ok_at: "2026-12-10T08:00:00Z", failing: false, unlisted: 0, terminals: [], connected: true };
+    expect(goneLine(source)).toBe("");
+    expect(goneLine({ ...source, connected: false })).toBe("Paystack is not connected now, so what it still holds and any newer payouts are not shown. Taskiem last heard from it on 10 Dec 2026.");
+    expect(goneLine({ ...source, connected: false, last_ok_at: null })).toMatch(/not shown\.$/);
   });
 
   it("words its lines", () => {

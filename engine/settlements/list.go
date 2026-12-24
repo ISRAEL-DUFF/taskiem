@@ -69,6 +69,9 @@ type Source struct {
 	// Terminals are those whose sales could not all be read lately, as the
 	// business calls them (TerminalSources).
 	Terminals []string `json:"terminals"`
+	// Connected is false once the business disconnected it, or it has to be
+	// connected again: what is kept is as of LastOKAt.
+	Connected bool `json:"connected"`
 }
 
 // Payment is one payment in a payout.
@@ -80,21 +83,46 @@ type Payment struct {
 	EntryID    *uuid.UUID `json:"entry_id,omitempty"` // in the money log
 }
 
+// Connected is, in SQL, whether the channel of row is still connected. Of
+// one that is not, nothing newer is heard: what it holds, and whether it
+// paid what was to come, is not known.
+func Connected(row string) string {
+	return `EXISTS (SELECT 1 FROM connections k WHERE k.tenant_id = ` + row + `.tenant_id AND k.environment = 'prod' AND k.status = 'active' AND k.connector || '/' || k.name = ` + row + `.channel)`
+}
+
+// listedSource is a read r to tell of: connected, or disconnected lately
+// and not connected again under another name.
+var listedSource = `(` + Connected("r") + ` OR r.last_ok_at > now() - interval '60 days' AND NOT EXISTS (SELECT 1 FROM connections k
+	WHERE k.tenant_id = r.tenant_id AND k.environment = 'prod' AND k.status = 'active' AND k.connector = split_part(r.channel, '/', 1)))`
+
 // late is a payout past its day: $2 is the calendar's LateBefore. One the
 // company stopped listing, or in words not known, is not said to be late.
-const late = `(s.status = 'pending' AND s.net_kobo > 0 AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND s.read_at > now() - interval '3 days')`
+var late = `(s.status = 'pending' AND s.net_kobo > 0 AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND s.read_at > now() - interval '3 days' AND ` + Connected("s") + `)`
 
-const columns = `s.id, s.channel, COALESCE(NULLIF(r.name, ''), split_part(s.channel, '/', 1)), s.settlement_id, s.status, s.net_kobo, s.gross_kobo, s.fee_kobo,
+var columns = `s.id, s.channel, COALESCE(NULLIF(r.name, ''), split_part(s.channel, '/', 1)), s.settlement_id,
+	CASE WHEN s.status = 'pending' AND NOT ` + Connected("s") + ` THEN 'unknown' ELSE s.status END, s.net_kobo, s.gross_kobo, s.fee_kobo,
 	GREATEST(COALESCE(s.gross_kobo - COALESCE(s.fee_kobo, 0) - s.net_kobo, 0), 0), s.currency, s.destination, s.settled_at, ` + late + `, s.missing_at, s.missing_by,
 	n.payments, n.unheard, CASE WHEN s.payments_read_at IS NULL AND ` + unlisted + ` THEN 'no' WHEN s.payments_truncated THEN 'partly' ELSE 'whole' END, ` + SentAgain + `
 	FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
 	CROSS JOIN LATERAL (SELECT count(*)::int AS payments, (count(*) FILTER (WHERE p.occurred_at >= r.created_at AND ` + EntryOf + ` IS NULL))::int AS unheard
 		FROM money_settlement_payments p WHERE p.settlement = s.id) n`
 
-// SentAgain is, in SQL, a failed payout s whose payments are all in a
-// later one now: the company sent it again.
-const SentAgain = `(s.status = 'failed' AND s.payments_listed > 0
-	AND NOT EXISTS (SELECT 1 FROM money_settlement_payments a WHERE a.settlement = s.id))`
+// SentAgain is, in SQL, a failed payout s the company sent again: half its
+// payments or more are in a later one now (one refunded since is in none;
+// any other left behind is told of by itself, UnpaidSQL). Where the company
+// lists none for it, a payout of the same amount in the two weeks after,
+// with no payment made since it failed.
+const SentAgain = `(s.status = 'failed' AND CASE WHEN s.payments_listed > 0
+	THEN (SELECT count(*) FROM money_settlement_payments a WHERE a.settlement = s.id) * 2 <= s.payments_listed
+	ELSE EXISTS (SELECT 1 FROM money_settlements l WHERE l.tenant_id = s.tenant_id AND l.channel = s.channel AND l.id <> s.id AND l.status <> 'failed'
+	       AND l.currency = s.currency AND l.net_kobo = s.net_kobo AND l.settled_at >= s.settled_at AND l.settled_at < s.settled_at + interval '14 days'
+	       AND NOT EXISTS (SELECT 1 FROM money_settlement_payments a WHERE a.settlement = l.id AND a.occurred_at >= s.settled_at)) END)`
+
+// NotSentAgain is, in SQL, a failed payout s known not to be sent again
+// yet: its payments, and those of the payouts after it, were asked for.
+const NotSentAgain = `(s.status = 'failed' AND (s.payments_read_at IS NOT NULL OR s.payments_failures >= 3) AND NOT ` + SentAgain + `
+	AND NOT EXISTS (SELECT 1 FROM money_settlements l WHERE l.tenant_id = s.tenant_id AND l.channel = s.channel AND l.status <> 'failed'
+	       AND l.settled_at >= s.settled_at AND l.payments_read_at IS NULL AND l.payments_failures = 0))`
 
 // unlisted is a payout s whose payments are not known whole: more than one
 // read holds, or asked for and not given.
@@ -169,10 +197,10 @@ func SayMissing(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, missing bo
 // Sources are the connections whose payouts were read at least once; those
 // of terminals paid sale by sale are TerminalSources.
 func Sources(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Source, error) {
-	rows, err := tx.Query(ctx, `SELECT r.channel, COALESCE(NULLIF(r.name, ''), split_part(r.channel, '/', 1)), r.last_ok_at, r.failures >= 3,
+	rows, err := tx.Query(ctx, `SELECT r.channel, COALESCE(NULLIF(r.name, ''), split_part(r.channel, '/', 1)), r.last_ok_at, r.failures >= 3 AND `+Connected("r")+`,
 			(SELECT count(*) FROM money_settlements s WHERE s.tenant_id = r.tenant_id AND s.channel = r.channel AND s.status <> 'failed'
-			  AND s.settled_at > now() - interval '60 days' AND `+unlisted+`)::int, '{}'::text[]
-		FROM money_settlement_reads r WHERE r.tenant_id = $1 AND split_part(r.channel, '/', 1) <> ALL ($2) ORDER BY r.channel`, tenant, directIDs())
+			  AND s.settled_at > now() - interval '60 days' AND `+unlisted+` AND `+Connected("r")+`)::int, '{}'::text[], `+Connected("r")+`
+		FROM money_settlement_reads r WHERE r.tenant_id = $1 AND split_part(r.channel, '/', 1) <> ALL ($2) AND `+listedSource+` ORDER BY r.channel`, tenant, directIDs())
 	if err != nil {
 		return nil, err
 	}
@@ -181,12 +209,14 @@ func Sources(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Source, error)
 
 // UnpaidSQL are the sales ($1 the tenant) a company took since its payouts
 // are known, less what went back, that are in no payout but a failed one.
-// Nothing is said of a sale that could be in a payout not read whole.
+// Nothing is said of a sale that could be in a payout not read whole, or of
+// a company no longer connected.
 // entry_id, channel, name, reference, at, kobo.
-var UnpaidSQL = unpaid(`NOT COALESCE(m.at <@ z.unseen, false)`)
+var UnpaidSQL = unpaid(Connected("r") + ` AND NOT COALESCE(m.at <@ z.unseen, false)`)
 
 // MaybeUnpaidSQL are those and the ones that could be in a payout not read
-// whole: the sales no payout is known to have.
+// whole, or that a company held when it was disconnected: the sales no
+// payout is known to have.
 var MaybeUnpaidSQL = unpaid(`true`)
 
 // unpaid is both. A payout not read whole can have a sale made until the

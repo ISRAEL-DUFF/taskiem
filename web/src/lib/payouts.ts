@@ -50,6 +50,8 @@ export interface PayoutSource {
   unlisted: number;
   /** Terminals whose sales could not all be read lately. */
   terminals: string[];
+  /** False once it was disconnected: what is here is as of last_ok_at. */
+  connected: boolean;
 }
 
 export interface PayoutPayment {
@@ -128,6 +130,13 @@ export const unheardLine = (p: Payout) => (p.unheard === 0 ? "" : p.unheard === 
 export function listedLine(p: Payout): string {
   if (p.listed === "partly") return `This payout has more sales than Taskiem can read at once, so some are not listed here.`;
   return p.listed === "no" ? `${p.name} has not given the sales in this payout. Taskiem keeps asking.` : "";
+}
+
+/** Since when nothing is heard of a company that is not connected now. */
+export function goneLine(s: PayoutSource): string {
+  if (s.connected) return "";
+  const day = payoutDay(s.last_ok_at ?? "");
+  return `${s.name} is not connected now, so what it still holds and any newer payouts are not shown.${day && ` Taskiem last heard from it on ${day}.`}`;
 }
 
 /** What payouts not listed whole mean for what is still held. */

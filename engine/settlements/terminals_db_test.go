@@ -364,6 +364,8 @@ func TestOneTerminalThatCannotBeRead(t *testing.T) {
 	r := w.opayReader(f)
 	at := w.now.Add(-dayLong)
 	w.pos(opay, "pos.sale", "A", "approved", 1000, at, nil)
+	// Its first notice, not finished, does not name the terminal.
+	w.pos(opay, "pos.sale", "B", "pending", 1000, at, map[string]any{"terminal": ""})
 	w.pos(opay, "pos.sale", "B", "approved", 1000, at, map[string]any{"terminal": "GONE"})
 	for range 3 {
 		f.asked = nil

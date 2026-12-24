@@ -244,7 +244,7 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				ELSE ` + nairaSQL("s.net_kobo") + ` || ' from ' || ` + settledBy + ` || ' was due in your ' || ` + settledTo + ` || ' on ' || ` + settledOn + ` || ' and it does not say it has paid it' END
 				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
 				WHERE s.tenant_id = $1 AND s.currency = 'NGN' AND s.net_kobo > 0 AND s.read_at > now() - interval '3 days'
-				  AND (s.status = 'failed' AND NOT ` + settlements.SentAgain + ` OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date)`},
+				  AND (` + settlements.NotSentAgain + ` OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND ` + settlements.Connected("s") + `)`},
 			{"payout_missing", `SELECT s.id::text || ':' || floor(extract(epoch FROM s.missing_at))::bigint, NULL::uuid, NULL::uuid, s.net_kobo,
 				` + settledBy + ` || ' says it paid ' || ` + nairaSQL("s.net_kobo") + ` || ' to your bank on ' || ` + settledOn + ` || ', and you said it did not arrive. Ask it about payout ' || s.settlement_id
 				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
@@ -264,11 +264,13 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 		// whole, is not one that is fine now: its leak stays open until it
 		// is seen to be. A payout that failed stays until it is sent again,
 		// a late one until the company says it paid it or, answering, no
-		// longer lists it, and a sale left out until a payout has it.
+		// longer lists it, and a sale left out until a payout has it. Of a
+		// company no longer connected nothing more is heard, so a late one
+		// closes, saying so.
 		unsure := map[string]string{
 			"payout_late": `SELECT s.id::text || ':' || s.status FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
 				WHERE s.tenant_id = $1 AND s.net_kobo > 0 AND (s.status = 'failed' AND NOT ` + settlements.SentAgain + `
-				   OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND s.read_at > r.last_ok_at - interval '3 days')`,
+				   OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date AND s.read_at > r.last_ok_at - interval '3 days' AND ` + settlements.Connected("s") + `)`,
 			"not_paid_out": `SELECT u.entry_id::text FROM (` + settlements.MaybeUnpaidSQL + `) u`,
 		}
 		current := map[string]map[string]bool{}
@@ -360,7 +362,10 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 		// paid or closed), unless it was matched.
 		rows, err := tx.Query(ctx, `SELECT l.id, l.kind, l.subject, COALESCE(x.by, 'system:leaks'), COALESCE(x.note, ''),
 				l.kind = 'unmatched' AND l.entry_id IS NOT NULL AND x.by IS NULL AND COALESCE(taskiem_money_entry_left(l.entry_id), 0) > 0
-				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = l.entry_id)
+				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = l.entry_id),
+				COALESCE(CASE WHEN l.kind = 'payout_late' THEN (SELECT `+settledBy+` || ' is not connected now, so Taskiem cannot see whether it paid this'
+					FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+					WHERE s.tenant_id = l.tenant_id AND s.id::text = split_part(l.subject, ':', 1) AND s.status = 'pending' AND NOT `+settlements.Connected("s")+`) END, '')
 			FROM money_leaks l LEFT JOIN LATERAL (
 				SELECT r.by, 'Said it was ' || CASE r.reason WHEN 'owner_money' THEN 'the owner''s money' WHEN 'loan' THEN 'a loan'
 					WHEN 'own_transfer' THEN 'from our own account' WHEN 'settlement' THEN 'a payout of sales already counted' WHEN 'sale' THEN 'a sale with no invoice'
@@ -376,10 +381,11 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			id                      uuid.UUID
 			kind, subject, by, note string
 			unowed                  bool
+			unheard                 string
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (open, error) {
 			var o open
-			return o, r.Scan(&o.id, &o.kind, &o.subject, &o.by, &o.note, &o.unowed)
+			return o, r.Scan(&o.id, &o.kind, &o.subject, &o.by, &o.note, &o.unowed, &o.unheard)
 		})
 		if err != nil {
 			return err
@@ -390,6 +396,9 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			}
 			if o.unowed {
 				o.note = NoLongerOwed
+			}
+			if o.unheard != "" {
+				o.note = o.unheard
 			}
 			if _, err := tx.Exec(ctx, `UPDATE money_leaks SET status = 'resolved', closed_at = $3, closed_by = $4, note = COALESCE(NULLIF($5, ''), note) WHERE tenant_id = $1 AND id = $2`,
 				tenant, o.id, now, o.by, o.note); err != nil {

@@ -332,11 +332,13 @@ type twice struct {
 }
 
 // countedTwice are the explanations CountedTwiceTx tells of, oldest money
-// first, no more of them than the sales cover.
+// first, no more of them than the sales cover. A sale on a terminal, and
+// money not in naira, are never a payout of sales (ExplainTx).
 func countedTwice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]twice, error) {
 	rows, err := tx.Query(ctx, `SELECT y.id, y.entry_id, e.channel, y.words, y.note, y.amount_kobo, COALESCE(e.occurred_at, e.recorded_at)
 		FROM money_entry_reasons y JOIN money_entries e ON e.id = y.entry_id
 		WHERE y.tenant_id = $1 AND y.reason = 'other' AND y.undoes IS NULL AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)
+		  AND e.kind <> 'pos_sale' AND e.currency = 'NGN'
 		  AND y.created_at > COALESCE((SELECT s.settlements_reviewed_at FROM money_in_settings s WHERE s.tenant_id = $1), '-infinity')
 		ORDER BY COALESCE(e.occurred_at, e.recorded_at), y.id LIMIT 1000`, tenant)
 	if err != nil {
@@ -393,8 +395,9 @@ func CountedTwiceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*CountedT
 
 // ReviewCountedTwiceTx answers it. payouts: each was a payout of sales
 // already counted, so what was said is undone and said again as that, one
-// at a time in the record. Not payouts: they stay income. Either way they
-// are not asked about again.
+// at a time in the record. One that cannot be (its money went back since)
+// stays as it was and does not stop the others. Not payouts: they stay
+// income. Either way they are not asked about again.
 func ReviewCountedTwiceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, payouts bool, by string, now time.Time) (CountedTwice, error) {
 	out := CountedTwice{Words: []string{}}
 	if err := lockSettlements(ctx, tx, tenant); err != nil {
@@ -406,14 +409,22 @@ func ReviewCountedTwiceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, payo
 			return out, err
 		}
 		for _, x := range list {
-			if _, err := UndoExplanationTx(ctx, tx, tenant, x.id, by, now); err != nil {
-				return out, err
-			}
 			note := x.words
 			if x.note != "" && len([]rune(note+": "+x.note)) <= MaxNote {
 				note += ": " + x.note
 			}
-			if _, err := ExplainTx(ctx, tx, tenant, x.entry, Explain{Reason: ReasonSettlement, Note: note, AmountKobo: x.amount, fits: true}, by, now); err != nil {
+			err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+				if _, err := UndoExplanationTx(ctx, tx, tenant, x.id, by, now); err != nil {
+					return err
+				}
+				_, err := ExplainTx(ctx, tx, tenant, x.entry, Explain{Reason: ReasonSettlement, Note: note, AmountKobo: x.amount, fits: true}, by, now)
+				return err
+			})
+			var no *Refusal
+			if errors.As(err, &no) {
+				continue
+			}
+			if err != nil {
 				return out, err
 			}
 			out.Count++

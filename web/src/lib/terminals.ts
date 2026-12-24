@@ -76,6 +76,13 @@ export function terminalNames(days: { name: string }[]): string {
  * any. */
 export const unreadTerminalsLine = (s: PayoutSource) => (s.terminals.length === 0 || s.failing ? "" : `${s.name} did not give Taskiem all the sales of ${list(s.terminals)} lately, so one it did not tell us of may be missing here.`);
 
+/** Since when no new sales are heard from a company not connected now. */
+export function goneTerminalsLine(s: PayoutSource): string {
+  if (s.connected) return "";
+  const day = payoutDay(s.last_ok_at ?? "");
+  return `${s.name} is not connected now, so new sales on its terminals do not show here.${day && ` Taskiem last heard from it on ${day}.`}`;
+}
+
 /** The section's title: "Into your OPay account". */
 export const terminalTitle = (days: { name: string }[]) => `Into your ${terminalNames(days)} account${new Set(days.map((d) => d.name)).size > 1 ? "s" : ""}`;
 

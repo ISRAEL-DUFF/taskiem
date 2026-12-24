@@ -339,19 +339,27 @@ func (m *Matcher) recognition(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		if err != nil {
 			return nil, err
 		}
-		if reason == ReasonSettlement {
-			// Never more than the sales the log has.
+		why := "You said to always treat money from this payer as " + said(reason, words)
+		if reason == ReasonSettlement || reason == ReasonOther {
 			var channel string
 			if err := tx.QueryRow(ctx, `SELECT channel FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, c.entry).Scan(&channel); err != nil {
 				return nil, err
 			}
-			if _, room, err := settlementRoom(ctx, tx, tenant, channel, c.at); err != nil {
+			// Other in words like "POS settlement": as a person's own
+			// (ExplainTx).
+			if reason == ReasonOther {
+				x, err := Meant(ctx, tx, tenant, channel, c.at, c.amount, Explain{Reason: reason, Words: words, Note: note})
+				if err != nil {
+					return nil, err
+				}
+				reason, words, note = x.Reason, x.Words, x.Note
+			} else if _, room, err := settlementRoom(ctx, tx, tenant, channel, c.at); err != nil {
 				return nil, err
-			} else if c.amount > room {
+			} else if c.amount > room { // never more than the sales the log has
 				continue
 			}
 		}
-		r := recognised(reason, words, note, "You said to always treat money from this payer as "+said(reason, words))
+		r := recognised(reason, words, note, why)
 		r.RuleID = &id
 		if by.col == "by_account" || !c.nameClash {
 			r.Certain = true

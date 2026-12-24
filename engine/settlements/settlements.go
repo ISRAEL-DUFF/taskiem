@@ -206,6 +206,8 @@ func (r *Reader) Look(ctx context.Context, tenant uuid.UUID, channel string) err
 		if err := r.payments(ctx, tenant, channel, rail, now, true); err != nil {
 			return r.failed(ctx, tenant, channel, err)
 		}
+	} else if err := r.neverListed(ctx, tenant, channel); err != nil {
+		return err
 	}
 	return r.read(ctx, tenant, channel, rail, now, &since)
 }
@@ -292,11 +294,17 @@ func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string,
 	type todo struct {
 		ID  uuid.UUID
 		Ref string
+		// Holds: the company says it paid something in it, so it has
+		// payments.
+		Holds bool
 	}
 	var list []todo
 	if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, settlement_id FROM money_settlements WHERE tenant_id = $1 AND channel = $2 AND payments_read_at IS NULL
-			ORDER BY payments_failures, settled_at DESC, id LIMIT $3`, tenant, channel, perLook)
+		// One that failed goes first, for its first tries: whether it was
+		// sent again is known by its payments.
+		rows, err := tx.Query(ctx, `SELECT id, settlement_id, status IN ('paid', 'unknown') AND (net_kobo > 0 OR gross_kobo > 0) IS TRUE
+			FROM money_settlements WHERE tenant_id = $1 AND channel = $2 AND payments_read_at IS NULL
+			ORDER BY NOT (status = 'failed' AND payments_failures < 3), payments_failures, settled_at DESC, id LIMIT $3`, tenant, channel, perLook)
 		if err != nil {
 			return err
 		}
@@ -326,6 +334,14 @@ func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string,
 		}
 		answered, unanswered = true, 0
 		truncated, _ := out["truncated"].(bool)
+		if s.Holds && len(items(out["payments"])) == 0 {
+			// Listed before its payments are: asked again, not taken as a
+			// payout of nothing.
+			if err := r.unread(ctx, tenant, s.ID, errors.New("the company listed no payments in it")); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 			b, in := &pgx.Batch{}, map[string]bool{}
 			for _, p := range items(out["payments"]) {
@@ -354,6 +370,15 @@ func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string,
 		return failed
 	}
 	return nil
+}
+
+// neverListed keeps that a company which lists its payouts does not list
+// the payments in them.
+func (r *Reader) neverListed(ctx context.Context, tenant uuid.UUID, channel string) error {
+	return db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE money_settlements SET payments_failures = 3 WHERE tenant_id = $1 AND channel = $2 AND payments_read_at IS NULL AND payments_failures < 3`, tenant, channel)
+		return err
+	})
 }
 
 // unread keeps that a payout's payments could not be read.

@@ -124,6 +124,10 @@ const (
 var onTerminal = `f.tenant_id = $1 AND f.corrects IS NULL AND f.kind IN ('pos_sale', 'pos_withdrawal') AND f.currency = 'NGN'
 	AND split_part(f.channel, '/', 1) IN ('` + strings.Join(directIDs(), "', '") + `')`
 
+// heardOf is any notice f of a sale or a withdrawal, not only its first: a
+// company may name the terminal in a later one.
+const heardOf = `f.kind IN ('pos_sale', 'pos_withdrawal')`
+
 // names gives a channel its company's name, and the connection's own where
 // the business has two with one company.
 func names(channels []string) map[string]string {
@@ -301,12 +305,12 @@ func TerminalSources(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Source
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT r.channel, '', r.last_ok_at, r.failures >= 3, 0, COALESCE((
+	rows, err := tx.Query(ctx, `SELECT r.channel, '', r.last_ok_at, r.failures >= 3 AND `+Connected("r")+`, 0, COALESCE((
 			SELECT array_agg(COALESCE(t.name, 'Terminal ' || x.terminal) ORDER BY COALESCE(t.name, x.terminal)) FROM money_terminal_reads x
 			  LEFT JOIN money_terminals t ON t.tenant_id = x.tenant_id AND t.channel = x.channel AND t.terminal = x.terminal
-			 WHERE x.tenant_id = r.tenant_id AND x.channel = r.channel AND x.failures >= 3 AND EXISTS (SELECT 1 FROM money_entries f WHERE `+onTerminal+`
-			   AND f.channel = x.channel AND `+terminalOf("f")+` = x.terminal AND `+entryAt+` > now() - interval '`+hours(inUse)+`')), '{}')
-		FROM money_settlement_reads r WHERE r.tenant_id = $1 AND split_part(r.channel, '/', 1) = ANY ($2) ORDER BY r.channel`,
+			 WHERE x.tenant_id = r.tenant_id AND x.channel = r.channel AND x.failures >= 3 AND `+Connected("r")+` AND EXISTS (SELECT 1 FROM money_entries f WHERE `+heardOf+`
+			   AND f.tenant_id = x.tenant_id AND f.channel = x.channel AND `+terminalOf("f")+` = x.terminal AND `+entryAt+` > now() - interval '`+hours(inUse)+`')), '{}'), `+Connected("r")+`
+		FROM money_settlement_reads r WHERE r.tenant_id = $1 AND split_part(r.channel, '/', 1) = ANY ($2) AND `+listedSource+` ORDER BY r.channel`,
 		tenant, directIDs())
 	if err != nil {
 		return nil, err
@@ -370,7 +374,7 @@ func (r *Reader) readSales(ctx context.Context, tenant uuid.UUID, channel string
 		}
 		rows, err := tx.Query(ctx, `SELECT m.terminal, m.last, x.last_ok_at FROM (
 				SELECT `+terminalOf("f")+` AS terminal, max(`+entryAt+`) AS last FROM money_entries f WHERE f.tenant_id = $1 AND f.channel = $2
-				   AND f.kind IN ('pos_sale', 'pos_withdrawal') GROUP BY 1) m
+				   AND `+heardOf+` GROUP BY 1) m
 			LEFT JOIN money_terminal_reads x ON x.tenant_id = $1 AND x.channel = $2 AND x.terminal = m.terminal
 			WHERE length(m.terminal) BETWEEN 1 AND 100 ORDER BY m.last DESC, m.terminal LIMIT $3`, tenant, channel, perChannel)
 		if err != nil {

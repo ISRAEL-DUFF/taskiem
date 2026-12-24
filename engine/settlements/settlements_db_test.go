@@ -76,8 +76,33 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	env := rt.New(t)
 	w := &world{t: t, env: env, rail: &fakeRail{payments: map[string][]any{}}, now: time.Now().UTC().Truncate(time.Second)}
+	w.connect("paystack", "main", "live")
 	w.r = &settlements.Reader{Pool: env.DB.App, Rails: w.rail, Connectors: func() []string { return []string{"paystack"} }, Now: func() time.Time { return w.now }}
 	return w
+}
+
+func (w *world) connect(connector, name string, mode any) {
+	w.t.Helper()
+	w.exec(`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
+		VALUES (gen_random_uuid(), $1, 'prod', $2, $3, 'api_key', 'active', $4)`, connector, name, mode)
+}
+
+// exec runs q as the database's owner; $1 is the tenant.
+func (w *world) exec(q string, args ...any) {
+	w.t.Helper()
+	if _, err := w.env.DB.Admin.Exec(ctx, q, append([]any{w.env.Tenant}, args...)...); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) sources() []settlements.Source {
+	w.t.Helper()
+	var out []settlements.Source
+	w.in(func(tx pgx.Tx) (err error) {
+		out, err = settlements.Sources(ctx, tx, w.env.Tenant)
+		return err
+	})
+	return out
 }
 
 func (w *world) in(fn func(pgx.Tx) error) {
@@ -403,8 +428,6 @@ func TestBusinessesWithoutMoneyHoldNobodyBack(t *testing.T) {
 		{`INSERT INTO business_areas (tenant_id, area, enabled, updated_by) VALUES ($1, 'money', false, 'test')`, []any{other}},
 		{`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
 			SELECT gen_random_uuid(), $1, 'prod', 'paystack', 'c' || n, 'api_key', 'active', 'live' FROM generate_series(1, 250) n`, []any{other}},
-		{`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
-			VALUES (gen_random_uuid(), $1, 'prod', 'paystack', 'main', 'api_key', 'active', 'live')`, []any{w.env.Tenant}},
 		{`INSERT INTO money_settlement_reads (tenant_id, channel, last_run_at) VALUES ($1, 'paystack/main', now() - interval '4 hours')`, []any{w.env.Tenant}},
 	} {
 		if _, err := w.env.DB.Admin.Exec(ctx, q.sql, q.args...); err != nil {
@@ -421,15 +444,8 @@ func TestBusinessesWithoutMoneyHoldNobodyBack(t *testing.T) {
 
 func TestTargets(t *testing.T) {
 	w := newWorld(t)
-	add := func(connector, name string, mode any) {
-		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
-			VALUES (gen_random_uuid(), $1, 'prod', $2, $3, 'api_key', 'active', $4)`, w.env.Tenant, connector, name, mode); err != nil {
-			t.Fatal(err)
-		}
-	}
-	add("paystack", "main", "live")
-	add("paystack", "trial", "test")
-	add("slack", "main", nil)
+	w.connect("paystack", "trial", "test")
+	w.connect("slack", "main", nil)
 	// Not live, disconnected, or read an hour ago: not due.
 	for _, q := range []string{
 		`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode) VALUES (gen_random_uuid(), $1, 'dev', 'paystack', 'dev', 'api_key', 'active', 'live')`,
@@ -573,18 +589,12 @@ func TestPayoutLeaksStayUntilSeenToBeOver(t *testing.T) {
 		}
 	}
 	both("at first")
-	exec := func(q string) {
-		t.Helper()
-		if _, err := w.env.DB.Admin.Exec(ctx, q, w.env.Tenant); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// A new payout is listed and its payments are not read yet; and the
 	// company is not heard of for five days.
-	exec(`UPDATE money_settlements SET payments_read_at = NULL WHERE tenant_id = $1 AND settlement_id = '1'`)
+	w.exec(`UPDATE money_settlements SET payments_read_at = NULL WHERE tenant_id = $1 AND settlement_id = '1'`)
 	both("a payout not read")
-	exec(`UPDATE money_settlements SET read_at = read_at - interval '5 days' WHERE tenant_id = $1`)
-	exec(`UPDATE money_settlement_reads SET last_ok_at = last_ok_at - interval '5 days' WHERE tenant_id = $1`)
+	w.exec(`UPDATE money_settlements SET read_at = read_at - interval '5 days' WHERE tenant_id = $1`)
+	w.exec(`UPDATE money_settlement_reads SET last_ok_at = last_ok_at - interval '5 days' WHERE tenant_id = $1`)
 	both("the company not heard of")
 
 	late["status"] = "paid"
@@ -609,7 +619,7 @@ func TestPayoutLeaksStayUntilSeenToBeOver(t *testing.T) {
 		t.Errorf("%d reopened, %v", n, err)
 	}
 	// One a person closed stays closed.
-	exec(`UPDATE money_leaks SET status = 'written_off', closed_at = now(), closed_by = 'user:ada' WHERE tenant_id = $1 AND kind = 'payout_late'`)
+	w.exec(`UPDATE money_leaks SET status = 'written_off', closed_at = now(), closed_by = 'user:ada' WHERE tenant_id = $1 AND kind = 'payout_late'`)
 	if o := w.open(); o["payout_late"] != 0 {
 		t.Errorf("opened over a person: %v", o)
 	}
@@ -663,5 +673,124 @@ func TestAFailedPayoutSentAgain(t *testing.T) {
 	}
 	if s := w.list()[1]; s.PayID != "1" || !s.SentAgain {
 		t.Errorf("sent again: %+v", s)
+	}
+}
+
+// A paid payout the company lists before its payments is asked about again,
+// and until it answers its sales are not said to be held or left out.
+func TestAPayoutListedBeforeItsPayments(t *testing.T) {
+	w := newWorld(t)
+	w.sale("A", 1000000, 12*dayLong)
+	w.sale("B", 2000000, 3*dayLong)
+	w.rail.list = []any{
+		payout("1", "paid", 1000000, 0, 1000000, time.Now().Add(-11*dayLong)),
+		payout("2", "paid", 2000000, 0, 2000000, time.Now().Add(-2*dayLong)),
+		payout("NONE", "paid", 0, 0, 0, time.Now().Add(-dayLong)),
+	}
+	w.rail.payments["2"] = []any{pay("B", 2000000, 3*dayLong)}
+	for i := range 3 {
+		if err := w.look(); err != nil {
+			t.Fatal(err)
+		}
+		if h, o := w.held(), w.open(); len(h) != 0 || len(o) != 0 {
+			t.Errorf("look %d: held %+v, leaks %v", i, h, o)
+		}
+	}
+	of := map[string]string{}
+	for _, s := range w.list() {
+		of[s.PayID] = s.Listed
+	}
+	if of["1"] != "no" || of["2"] != "whole" || of["NONE"] != "whole" { // one of nothing has none to list
+		t.Errorf("listed %v", of)
+	}
+	if src := w.sources(); len(src) != 1 || src[0].Failing || src[0].Unlisted != 1 {
+		t.Errorf("sources %+v", src)
+	}
+	w.rail.payments["1"] = []any{pay("A", 1000000, 12*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.list()[2]; got.PayID != "1" || got.Listed != "whole" || got.Payments != 1 {
+		t.Errorf("once it lists them: %+v", got)
+	}
+}
+
+// A failed payout is known to be sent again when one of its payments was
+// refunded in between, or when the company lists none for it and pays the
+// same amount later; and nothing is said before that is known.
+func TestAFailedPayoutSentAgainInPart(t *testing.T) {
+	w := newWorld(t)
+	day := func(n int) time.Time { return time.Now().Add(-time.Duration(n) * dayLong) }
+	w.rail.list = []any{
+		payout("F1", "failed", 600000, 0, 600000, day(20)),
+		payout("P1", "paid", 400000, 0, 400000, day(18)),
+		payout("F2", "failed", 700000, 0, 700000, day(12)), // lists none
+		payout("P2", "paid", 700000, 0, 700000, day(10)),
+		payout("F3", "failed", 900000, 0, 900000, day(6)), // lists none, and P3 has a sale made since
+		payout("P3", "paid", 900000, 0, 900000, day(4)),
+	}
+	w.rail.payments["F1"] = []any{pay("A", 200000, 21*dayLong), pay("B", 200000, 21*dayLong), pay("REFUNDED", 200000, 21*dayLong)}
+	w.rail.payments["P1"] = []any{pay("A", 200000, 21*dayLong), pay("B", 200000, 21*dayLong)}
+	w.rail.payments["P2"] = []any{pay("C", 700000, 13*dayLong)}
+	w.rail.payments["P3"] = []any{pay("D", 900000, 5*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range w.list() {
+		if want := s.PayID == "F1" || s.PayID == "F2"; s.SentAgain != want {
+			t.Errorf("%s sent again: %v", s.PayID, s.SentAgain)
+		}
+	}
+	if o := w.open(); len(o) != 1 || o["payout_late"] != 900000 {
+		t.Errorf("leaks %v", o)
+	}
+	// Not read yet, neither the failed one nor one after it: not told of.
+	for _, id := range []string{"F3", "P3"} {
+		w.exec(`DELETE FROM money_leaks WHERE tenant_id = $1`)
+		w.exec(`UPDATE money_settlements SET payments_read_at = CASE WHEN settlement_id <> $2 THEN now() END WHERE tenant_id = $1`, id)
+		if o := w.open(); len(o) != 0 {
+			t.Errorf("%s not read yet: %v", id, o)
+		}
+	}
+}
+
+// Of a company no longer connected, nothing is said to be held or on its
+// way, a late payout is not one to chase, and the page is told so.
+func TestADisconnectedCompany(t *testing.T) {
+	w := newWorld(t)
+	w.sale("NEW", 700000, time.Hour)
+	w.rail.list = []any{payout("1", "pending", 500000, 0, 500000, time.Now().Add(-12*dayLong))}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if h, o := w.held(), w.open(); len(h) != 1 || o["payout_late"] != 500000 {
+		t.Fatalf("connected: held %+v, leaks %v", h, o)
+	}
+	if src := w.sources(); len(src) != 1 || !src[0].Connected {
+		t.Errorf("connected: %+v", src)
+	}
+	w.exec(`UPDATE money_settlement_reads SET failures = 3 WHERE tenant_id = $1`)
+	w.exec(`DELETE FROM connections WHERE tenant_id = $1 AND connector = 'paystack'`)
+	if h, o := w.held(), w.open(); len(h) != 0 || len(o) != 0 {
+		t.Errorf("disconnected: held %+v, leaks %v", h, o)
+	}
+	if s := w.list()[0]; s.Status != "unknown" || s.Late {
+		t.Errorf("the payout: %+v", s)
+	}
+	if src := w.sources(); len(src) != 1 || src[0].Connected || src[0].Failing || src[0].LastOKAt == nil {
+		t.Errorf("disconnected: %+v", src)
+	}
+	var note string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT note FROM money_leaks WHERE tenant_id = $1 AND kind = 'payout_late'`, w.env.Tenant).Scan(&note); err != nil || note != "Paystack is not connected now, so Taskiem cannot see whether it paid this" {
+		t.Errorf("why it closed: %q %v", note, err)
+	}
+	// Connected again under another name: the old one is not told of.
+	w.connect("paystack", "second", "live")
+	if src := w.sources(); len(src) != 0 {
+		t.Errorf("connected again: %+v", src)
+	}
+	w.connect("paystack", "main", "live")
+	if h, o := w.held(), w.open(); len(h) != 1 || o["payout_late"] != 500000 {
+		t.Errorf("connected as before: held %+v, leaks %v", h, o)
 	}
 }
