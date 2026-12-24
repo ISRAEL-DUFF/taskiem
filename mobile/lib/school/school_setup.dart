@@ -190,7 +190,7 @@ class _TermsPageState extends State<_TermsPageOpen> {
           title: 'Classes',
           count: _classes.isEmpty ? null : _classes.length,
           empty: 'No classes yet.',
-          inset: 4,
+          inset: 12,
           children: [
             for (final c in _classes)
               TkListRow(
@@ -334,7 +334,7 @@ class _TermPage extends StatelessWidget {
         // session gives each class its session average and positions.
         TkSection(
           title: 'At its end',
-          inset: 4,
+          inset: 12,
           children: [
             _EndsSession(auth: auth, term: term),
           ],
@@ -693,7 +693,7 @@ class _ClassFeesPageState extends State<_ClassFeesPageOpen> {
           if (_r == null && _error == null) const TkLoading(rows: 3, label: 'Loading fees…'),
           if (c != null) ...[
             TkSection(
-              inset: 4,
+              inset: 12,
               empty: 'No fees yet for $name.',
               children: [
                 for (final r in _rows)
@@ -915,7 +915,7 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
           ),
           if (maps(p['classes']).isNotEmpty)
             TkSection(
-              inset: 4,
+              inset: 12,
               children: [
                 for (final c in maps(p['classes'])) TkListRow(leading: const SizedBox.shrink(), title: str(c['class']), sub: '${kobo(c['students'])} ${kobo(c['students']) == 1 ? 'student' : 'students'}', amountKobo: kobo(c['total_kobo'])),
               ],
@@ -923,7 +923,7 @@ class _InvoiceTermSheetState extends State<InvoiceTermSheet> with TkSending {
           if (waiting.any((w) => maps(p[w.$1]).isNotEmpty))
             TkSection(
               title: 'Not in this',
-              inset: 4,
+              inset: 12,
               children: [
                 for (final (k, w) in waiting)
                   if (maps(p[k]).isNotEmpty)
@@ -1158,7 +1158,7 @@ class _ImportStudentsPageState extends State<ImportStudentsPage> with TkSending 
           TkSection(
             title: 'What to fix',
             count: wrong,
-            inset: 4,
+            inset: 12,
             children: [
               for (final pr in problems.take(30)) TkListRow(leading: const SizedBox.shrink(), title: 'Line ${kobo(pr['row'])}', sub: str(pr['why']), subLines: 4),
               if (wrong > 30) TkListRow(leading: const SizedBox.shrink(), title: 'And ${wrong - 30} more'),
@@ -1431,7 +1431,7 @@ class _PromotionPageState extends State<_PromotionPageOpen> {
           if (done) TkSaid(['Promoted ${dayWords(str(p['promoted_at']))}']),
           // Each class and where it goes, an arrow between.
           TkSection(
-            inset: 4,
+            inset: 12,
             children: [
               for (final c in maps(p['classes']))
                 () {

@@ -23,6 +23,8 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, showTkOpenSheet;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
 import '../kit/icon.dart';
@@ -369,7 +371,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     // One of several things said (§27): only this one is read again; the
     // others keep what they came to, so nothing is recorded twice.
     final several = ((_c.j['parts'] as num?) ?? 1) > 1;
-    final words = await showTkSheet<String>(
+    final words = await (voiceIsSchoolReminder(_c) ? showTkOpenSheet<String> : showTkSheet<String>)(
       context,
       (_) => VoiceWordsSheet(words: _c.words, crumb: several ? 'Only this one is read again; the others stay as they are' : 'Read again as you put them'),
     );
@@ -581,40 +583,31 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   /// A school reminder held for Send (V4 drawing 4): who it goes to, the
   /// children and what they owe, the message as it will go; Send, Don't
   /// send, Change it.
-  Widget _reminder(VoiceCommand c) {
+  Widget _reminder(VoiceCommand c) => TkOpen(child: Builder(builder: (context) {
     final t = TkTheme.tokens(context);
     return TkPageScreen(
       title: 'Reminder',
       backLabel: 'Back to voice',
       description: 'A reminder you said by voice, held for Send as every message is. Nothing goes until you send it.',
       menu: [if (c.hasRecording) ('Delete the recording', () => unawaited(_deleteRecording()))],
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkCta(label: 'Send', icon: 'b-send', onTap: _busy ? null : () => unawaited(_post('send'))),
+          Center(child: TkInWords(label: 'Don’t send', semantics: 'Don’t send the reminder', size: 16, room: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), onTap: _busy ? null : () => unawaited(_post('dont-send')))),
+        ],
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(['From your voice note', lagosClock(c.j['said_at'] as String? ?? '')].where((x) => x.isNotEmpty).join(' · '), style: tkText(size: 14, color: t.muted)),
+          child: Text(['From your voice note', lagosClock(c.j['said_at'] as String? ?? '')].where((x) => x.isNotEmpty).join(' · '), style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
         ),
-        VoiceReminderBody(command: c),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkCta(label: 'Send', onTap: _busy ? null : () => unawaited(_post('send'))),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 24,
-              children: [
-                TkTextButton(label: "Don't send", onTap: _busy ? null : () => unawaited(_post('dont-send'))),
-                TkTextButton(label: 'Change it', onTap: _busy ? null : _changeWords),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-              child: Text('Reminders by voice wait for Send, as every message does.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-            ),
-          ],
-        ),
+        VoiceReminderBody(command: c, onChange: _busy ? null : _changeWords),
+        const TkQuiet('Reminders by voice wait for Send, as every message does.'),
       ],
     );
-  }
+  }));
 
   @override
   Widget build(BuildContext context) {

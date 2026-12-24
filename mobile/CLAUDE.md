@@ -52,7 +52,9 @@ limit, Orders, Discover and all it opens, Settings), and money owed and sales
 sheets, a chat's Sales, one sale, the statement, a receipt, a credit note, a
 recorded sale), and products, stock, bookings and suppliers with all their
 pages and sheets (a tool's form in the chat's tools sheet too: `_openForms`,
-`chat/tool_sheet.dart`): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+`chat/tool_sheet.dart`), and everything under School (the tab, Debtors, a
+student, money, clearance, the gate, the close, terms and fees, results and
+their set-up, scores read aloud, a reminder said by voice): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -144,6 +146,12 @@ kit part changed must be looked at in both.
 | In the open look: words that act alone on their line; the one worded action of a row, for a finger anywhere on it; what is wrong with a long form | `TkWordsLine(TkInWords(…))` (`kit/open.dart`): room for a finger over and under; in a `Wrap` or an `Align`, `TkInWords(room:)` (space round the words that is the finger's too, taken out of the gaps beside them); `TkListRow(alsoTaps:)`; `TkFormSheet(wrong:)`, over the buttons, never at the end of what scrolls |
 | In the open look: how many stand at each stage, on the green; the green's words in a colour of their own (what an order waits for) | `TkPineCounts([(words, n)])`; `TkMoneyTop(labelInk: tkLookOpenPine.limeInk)` (`kit/open_money.dart`) |
 | In the open look: a row's name with what it is counted in; words that end its line; "from" before its price; a filter that opens a choice; words that act with a caret | `TkListRow(after:, subEnd:, amountLead:)`; `TkChips(opens:)`; `TkInWords(caret: true)` |
+| In the open look: a school page's one figure; two or three figures on one line; rows down a line; from → to, before → after | `TkPageFigure`; `TkFigureLine`; `TkRailRows`; `TkBecame`, `TkNowAfter` (`kit/open_school.dart`); the shares' colours from `tkSchoolShares(context)` |
+| In the open look: results | `TkSpread` (lowest, average, top), `TkScoreRow` (a bar with the pass mark), `TkMarksBar` (what the marks are made of), `TkOneToFive`, `TkFiveDots`, `TkQuoted` (`kit/open_school.dart`) |
+| In the open look: what is being heard, over a page's end | `TkPageScreen(panel: TkHearing(time:, words:, wave:, quiet:, main:))` with `TkHearingButton`s, over a `TkRegister` (`kit/open_school.dart`); `panel:` is edge to edge, `foot:` keeps the margins and a line |
+| A section's count that is more than a number ("2 of 4") | `TkSection(countWords:)` |
+| A sheet on the School side | `schoolSheet(context, sheet)` (`school/school_tab.dart`): true when it changed something; words it gives back are said as a toast |
+| A number that may be left with nothing in it | `TkStepper(mayBlank: true, blank:, onCleared:)` |
 | A large face of someone whose row shows their letters | `TkFace(tkInitials(name), size: 64, name: name)`: the same colour as their row |
 | How many are unread | `UnreadCount` (`chat/chats.dart`): WhatsApp's green circle, white number, on both sides. Do not change its green |
 | Search | `TkSearchBox` |

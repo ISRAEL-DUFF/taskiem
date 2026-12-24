@@ -13,15 +13,15 @@ import '../app/auth.dart';
 import '../chat/groups.dart' show askSure, pickAction, pickOneOf;
 import '../chat/words.dart' show CardTone, naira;
 import '../kit/forms.dart' show errorWords;
-import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
-import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/look.dart' show TkCallout, TkSplitBar, TkSquare;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_school.dart';
 import '../kit/mobile.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, showTkSheet;
+import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import '../voice/voice_mic.dart' show VoiceRecorder;
 import '../voice/voice_news.dart' show VoiceQuietLine;
 import '../voice/voice_queue.dart' show voiceClock;
@@ -38,7 +38,7 @@ import 'score_reading.dart';
 
 // --- The term's classes ---
 
-class ResultsPage extends StatefulWidget {
+class ResultsPage extends StatelessWidget {
   const ResultsPage({super.key, required this.auth, this.tab = false, this.show = 'all'});
   final Auth auth;
 
@@ -48,18 +48,28 @@ class ResultsPage extends StatefulWidget {
   /// A teacher's tab (no Back): their classes and subjects only.
   final bool tab;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<ResultsPage> createState() => _ResultsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ResultsPageOpen(this));
 }
 
-class _ResultsPageState extends State<ResultsPage> {
+class _ResultsPageOpen extends StatefulWidget {
+  const _ResultsPageOpen(this.page);
+  final ResultsPage page;
+
+  @override
+  State<_ResultsPageOpen> createState() => _ResultsPageState();
+}
+
+class _ResultsPageState extends State<_ResultsPageOpen> {
+  ResultsPage get _page => widget.page;
   Map<String, dynamic>? _r;
   String? _error;
   String _term = '';
-  late String _show = widget.show;
+  late String _show = _page.show;
   bool _busy = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   @override
   void initState() {
@@ -83,12 +93,13 @@ class _ResultsPageState extends State<ResultsPage> {
     }
   }
 
-  bool get _teacher => widget.tab || _auth.teacherOnly;
+  bool get _teacher => _page.tab || _auth.teacherOnly;
 
   Future<void> _pickTerm() async {
     final terms = maps(_r?['terms']);
     final id = await pickOneOf(
       context,
+      open: true,
       title: 'Term',
       icon: 'b-term',
       value: str(mapOf(_r?['term'])?['id']),
@@ -161,7 +172,7 @@ class _ResultsPageState extends State<ResultsPage> {
     final teacher = _teacher;
     return TkPageScreen(
       title: 'Results',
-      back: !widget.tab,
+      back: !_page.tab,
       backLabel: 'Back to School',
       onRefresh: _load,
       description: teacher
@@ -178,19 +189,36 @@ class _ResultsPageState extends State<ResultsPage> {
         if (_error != null) resultsError(_error!, _load),
         if (r == null && _error == null) const TkLoading(rows: 5, label: 'Loading the classes…'),
         if (r != null) ...[
-          ResultsTop(
-            label: termLabel(mapOf(r['term'])),
-            figure: '$published of ${classes.length} published',
-            note: [if (n('ready') > 0) '${n('ready')} to check', if (n('approved') > 0) '${n('approved')} to publish', if (collecting > 0) '$collecting collecting'].join(' · '),
+          TkPageFigure(
+            label: [str(mapOf(r['term'])?['name']), str(mapOf(r['term'])?['session'])].where((x) => x.isNotEmpty).join(' · '),
+            figure: '$published',
+            after: 'of ${count(classes.length, 'class', 'classes')} published',
+            line: [if (n('ready') > 0) '${n('ready')} to check', if (n('approved') > 0) '${n('approved')} to publish', if (collecting > 0) '$collecting collecting'].join(' · '),
+            children: [
+              if (classes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: TkSplitBar(
+                    height: 8,
+                    legend: false,
+                    parts: [
+                      (label: 'Published', share: published, color: tkSchoolShares(context).done),
+                      (label: 'To publish', share: n('approved'), color: tkSchoolShares(context).next),
+                      (label: 'To check', share: n('ready'), color: tkSchoolShares(context).waits),
+                      (label: 'Collecting', share: collecting, color: TkLook.of(context).line),
+                    ],
+                  ),
+                ),
+            ],
           ),
           if (classes.length > 3)
-            TkChips<String>(
+            TkWide(
+              child: TkChips<String>(
               label: 'Show',
-              padding: EdgeInsets.zero,
               chips: [('all', 'All ${classes.length}'), ('check', 'To check ${classes.where(_toCheck).length}'), ('collecting', 'Collecting $collecting'), ('done', 'Done $published')],
               on: _show,
               onPick: (v) => setState(() => _show = v),
-            ),
+            )),
           if (classes.isEmpty) TkSection(empty: teacher ? 'You aren’t named a teacher of any class this term.' : 'No classes this term yet.', children: const []),
           if (todo.isNotEmpty) TkSection(title: teacher ? 'Waiting for you' : 'Needs a look', children: [for (final c in todo) _row(c)]),
           if (rest.isNotEmpty) TkSection(title: todo.isEmpty || !teacher ? 'Classes' : 'Your others', children: [for (final c in rest) _row(c)]),
@@ -205,23 +233,26 @@ class _ResultsPageState extends State<ResultsPage> {
     final yours = strs(c['yours']);
     final mine = _teacher && yours.isNotEmpty;
     final line = mine ? 'Your ${namesLine(yours)} waiting' : classLine(c);
+    final collecting = str(c['state']) == 'collecting' && !mine;
     return TkListRow(
       title: str(c['class']),
       letters: str(c['class']),
-      sub: line,
-      // A list of subjects waiting is the line itself: two lines for it.
-      subLines: mine || strs(c['waiting']).isNotEmpty ? 2 : 1,
-      amountSub: count(kobo(c['students']), 'student'),
-      status: mine ? 'Your sheet' : s.words,
+      sub: [count(kobo(c['students']), 'student'), if (line.isNotEmpty) mine ? line : _low(line)].join(' · '),
+      subLines: 4,
+      amount: collecting ? s.words : null,
+      status: collecting ? null : (mine ? 'Your sheet' : s.words),
       statusTone: mine || (s.todo && !_teacher) ? CardTone.warn : CardTone.plain,
       onTap: () => _open(c),
     );
   }
+
+  /// A line said after another: its own first word small, a name kept.
+  String _low(String line) => line.startsWith(RegExp('All |Published |No subjects')) ? '${line[0].toLowerCase()}${line.substring(1)}' : line;
 }
 
 // --- A class's results ---
 
-class ClassResultsPage extends StatefulWidget {
+class ClassResultsPage extends StatelessWidget {
   const ClassResultsPage({super.key, required this.auth, required this.term, required this.cls, this.title = '', this.now = DateTime.now, this.recorder, this.said = ''});
   final Auth auth;
   final String term;
@@ -238,11 +269,21 @@ class ClassResultsPage extends StatefulWidget {
   /// The microphone for Read the scores (a stand-in in tests).
   final VoiceRecorder Function()? recorder;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<ClassResultsPage> createState() => _ClassResultsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ClassResultsPageOpen(this));
 }
 
-class _ClassResultsPageState extends State<ClassResultsPage> {
+class _ClassResultsPageOpen extends StatefulWidget {
+  const _ClassResultsPageOpen(this.page);
+  final ClassResultsPage page;
+
+  @override
+  State<_ClassResultsPageOpen> createState() => _ClassResultsPageState();
+}
+
+class _ClassResultsPageState extends State<_ClassResultsPageOpen> {
+  ClassResultsPage get _page => widget.page;
   Map<String, dynamic>? _c;
   String? _error;
   String? _tab;
@@ -258,7 +299,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   /// After Submit: the quiet line with Undo (drawing 8).
   Reading? _justIn;
   Timer? _justInGone;
-  late final ReadingPlayback _play = ReadingPlayback(widget.auth)..addListener(_playing);
+  late final ReadingPlayback _play = ReadingPlayback(_page.auth)..addListener(_playing);
 
   void _playing() {
     if (mounted) setState(() {});
@@ -272,8 +313,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     super.dispose();
   }
 
-  Auth get _auth => widget.auth;
-  String get _path => classPath(widget.term, widget.cls);
+  Auth get _auth => _page.auth;
+  String get _path => classPath(_page.term, _page.cls);
 
   @override
   void initState() {
@@ -322,21 +363,25 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    final title = c == null ? widget.title : str(c['class']);
+    final title = c == null ? _page.title : str(c['class']);
     return TkPageScreen(
       title: title.isEmpty ? 'Results' : title,
       backLabel: 'Back to Results',
       onRefresh: _load,
-      description: c != null && _mine(c)
+      description: '${c == null ? '' : '${termLabel(mapOf(c['term']))}. '}${c != null && _mine(c)
           ? 'You teach ${namesLine([for (final s in _mySubjects(c)) str(s['name'])])} in ${str(c['class'])}, so you see ${_mySubjects(c).length == 1 ? 'its' : 'their'} scores only. The class teacher and those who set results up see the whole class.'
-          : 'The class’s sheets in or waiting, the students’ worked-out results, and the steps to publish: the head checks and approves, then publishing makes the report cards and tells the families.',
+          : 'The class’s sheets in or waiting, the students’ worked-out results, and the steps to publish: the head checks and approves, then publishing makes the report cards and tells the families.'}',
       menu: c == null || _mine(c) ? const [] : _menu(c),
       foot: _justIn != null ? _undoLine(_justIn!) : (c == null ? null : (_mine(c) ? _subjectFoot(c) : _foot(c))),
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (c == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
-        if (c != null && widget.said.trim().isNotEmpty) _youSaid(c),
-        if (c != null) ...(_mine(c) ? _subjectView(c) : _body(c)),
+        if (c != null)
+          for (final (i, part) in (_mine(c) ? _subjectView(c) : _body(c)).indexed) ...[
+            part,
+            // Under how the class stands: the words that opened it.
+            if (i == 0 && _page.said.trim().isNotEmpty) _youSaid(c),
+          ],
       ],
     );
   }
@@ -346,11 +391,15 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   Widget _youSaid(Map<String, dynamic> c) {
     final look = TkLook.of(context);
     final name = str(c['class']);
-    final check = str(c['state']) == 'ready' && c['may_approve'] == true;
+    final state = str(c['state']);
+    final check = state == 'ready' && c['may_approve'] == true;
+    final left = maps(c['subjects']).where((s) => s['in'] != true).length;
     return TkCallout(
-      leading: TkIcon('b-mic', size: 20, color: look.accent),
-      title: 'You said “${widget.said.trim()}”',
-      sub: check ? 'Here is $name to check. Approve it with the button when you are happy.' : 'Here is $name.',
+      leading: TkSquare('b-mic', color: look.accent),
+      title: 'You said “${_page.said.trim()}”',
+      sub: check
+          ? 'Here is $name to check. Approve it with the button when you are happy.'
+          : ((state == 'collecting' || state == 'not_started') && left > 0 ? '${count(left, 'subject')} ${left == 1 ? 'is' : 'are'} not in yet, so it can’t be approved.' : 'Here is $name.'),
       subLines: 3,
       color: look.chipOn,
     );
@@ -414,8 +463,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     if (told != null) {
       final n = kobo(told['in']);
       final draft = str(told['reading_id']).isNotEmpty ? 'your draft read aloud' : '';
-      if (n == 0) return draft.isEmpty ? 'none yet' : 'none yet · $draft';
-      final when = str(told['at']).isEmpty ? '' : ', ${readingWhen(str(told['at']), widget.now())}';
+      if (n == 0) return draft.isEmpty ? 'None yet' : 'None yet · $draft';
+      final when = str(told['at']).isEmpty ? '' : ', ${readingWhen(str(told['at']), _page.now())}';
       final from = switch (str(told['from'])) {
         'voice' => 'read aloud$when',
         'sheet' => 'from a sheet$when',
@@ -424,8 +473,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       };
       return ['$n of ${kobo(told['of'])}', if (from.isNotEmpty) from, if (draft.isNotEmpty) draft].join(' · ');
     }
-    if (k.n == 0) return 'none yet';
-    final from = voice != null ? 'read aloud, ${readingWhen(str(voice['at']), widget.now())}' : 'sheet${str(sub['at']).isEmpty ? '' : ', ${dayShort(str(sub['at']))}'}';
+    if (k.n == 0) return 'None yet';
+    final from = voice != null ? 'read aloud, ${readingWhen(str(voice['at']), _page.now())}' : 'sheet${str(sub['at']).isEmpty ? '' : ', ${dayShort(str(sub['at']))}'}';
     return ['${k.n} of $of', from, if (k.abs > 0) '${k.abs} absent'].join(' · ');
   }
 
@@ -434,7 +483,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   Future<void> _read(Map<String, dynamic> c, String subject, String assessment) async {
     Reading r;
     try {
-      final res = await _auth.transport.send('POST', readingsOpenPath(widget.term, widget.cls), body: {'subject_id': subject, 'assessment': assessment});
+      final res = await _auth.transport.send('POST', readingsOpenPath(_page.term, _page.cls), body: {'subject_id': subject, 'assessment': assessment});
       if (res is! Map || !mounted) return;
       r = Reading(res.cast<String, dynamic>());
     } on Object catch (e) {
@@ -442,7 +491,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       return;
     }
     if (r.parts.isEmpty && r.scores == 0 && ReadingOutbox.of(_auth).waitingFor(r.id).isEmpty) {
-      final read = await pushSchool<Reading>(context, ReadingScreen(auth: _auth, reading: r, recorder: widget.recorder));
+      final read = await pushSchool<Reading>(context, ReadingScreen(auth: _auth, reading: r, recorder: _page.recorder));
       if (!mounted) return;
       if (read == null) {
         await _load();
@@ -450,7 +499,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       }
       r = read;
     }
-    final out = await pushSchool<Reading>(context, ReadingCheckPage(auth: _auth, reading: r, recorder: widget.recorder));
+    final out = await pushSchool<Reading>(context, ReadingCheckPage(auth: _auth, reading: r, recorder: _page.recorder));
     if (!mounted) return;
     await _load();
     if (out != null && out.state == 'submitted' && mounted) {
@@ -484,8 +533,6 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   );
 
   List<Widget> _subjectView(Map<String, dynamic> c) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final mine = _mySubjects(c);
     if (mine.isEmpty) return [TkSection(empty: 'You aren’t named for a subject in ${str(c['class'])} this session.', children: const [])];
     final r = mapOf(c['results']) ?? const <String, dynamic>{};
@@ -510,79 +557,61 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     final firstNone = [for (var i = 0; i < assessments.length; i++) if ((told[str(assessments[i]['name'])] ?? ins[i].n) == 0) str(assessments[i]['name'])].firstOrNull;
     final readFor = assessments.any((a) => str(a['name']) == _readFor) ? _readFor : firstNone;
     final students = rows.length;
+    int inOf(int i) => told[str(assessments[i]['name'])] ?? ins[i].n;
+    final inn = [for (var i = 0; i < assessments.length; i++) if (inOf(i) > 0) i].length;
+    final average = sm?['average'];
     return [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${termLabel(mapOf(c['term']))} · $name', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
-            if (sm?['average'] is num)
-              Text(
-                '${avg(sm!['average'])} class average · ${kobo(sm['passed'])} passed · highest ${num2(sm['highest'])}, lowest ${num2(sm['lowest'])}',
-                style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
-              ),
-          ],
-        ),
+      TkPageFigure(
+        label: name,
+        end: str(mapOf(c['term'])?['name']),
+        figure: average is num ? avg(average) : '$inn',
+        after: average is num ? 'class average' : 'of ${count(assessments.length, 'assessment')} in',
+        line: average is num ? '${kobo(sm!['passed'])} passed · highest ${num2(sm['highest'])}, lowest ${num2(sm['lowest'])}' : '',
       ),
       if (mine.length > 1)
-        TkChips<String>(label: 'Subject', padding: EdgeInsets.zero, chips: [for (final s in mine) (str(s['subject_id']), str(s['name']))], on: sid, onPick: (v) => setState(() => (_subject = v, _readFor = null))),
+        TkWide(
+          child: TkChips<String>(label: 'Subject', chips: [for (final s in mine) (str(s['subject_id']), str(s['name']))], on: sid, onPick: (v) => setState(() => (_subject = v, _readFor = null))),
+        ),
       if (assessments.isNotEmpty)
         TkSection(
           title: 'Scores in',
           inset: 56,
           children: [
             for (var i = 0; i < assessments.length; i++)
-              TkListRow(
-                title: str(assessments[i]['name']),
-                sub: _inLine(ins[i], students, _readAloud(ups, str(assessments[i]['name'])), sub, str(assessments[i]['name'])),
-                icon: (told[str(assessments[i]['name'])] ?? ins[i].n) > 0 ? 'b-check' : 'b-note',
-                square: look.lime,
-                chevron: false,
-                trailing: Text('out of ${num2(assessments[i]['max'])}', style: tkText(size: 15, color: t.text)),
-                semanticsLabel: mayRead ? '${str(assessments[i]['name'])}: ${_inLine(ins[i], students, _readAloud(ups, str(assessments[i]['name'])), sub, str(assessments[i]['name']))}. Read it aloud' : null,
-                onTap: mayRead ? () => setState(() => _readFor = str(assessments[i]['name'])) : null,
-              ),
+              () {
+                final a = str(assessments[i]['name']);
+                final line = _inLine(ins[i], students, _readAloud(ups, a), sub, a);
+                return TkListRow(
+                  title: a,
+                  sub: line,
+                  icon: inOf(i) > 0 ? 'b-check-ring' : 'b-clock',
+                  status: 'out of ${num2(assessments[i]['max'])}',
+                  semanticsLabel: mayRead ? '$a: $line. Read it aloud' : null,
+                  onTap: mayRead ? () => setState(() => _readFor = a) : null,
+                );
+              }(),
           ],
         ),
-      if (mayRead) ...[
-        TkSection(
-          title: readFor == null ? 'Read the scores aloud' : 'Read $readFor aloud',
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-              child: Text('Down the register: a name, then a score. “Absent” for one who missed it.', style: tkText(size: 14.5, lineHeight: 1.45, color: t.muted)),
-            ),
-          ],
-        ),
+      if (mayRead)
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkCta(
-              label: 'Read the scores',
+            tkOnLine(TkCta(
+              label: readFor == null ? 'Read the scores aloud' : 'Read $readFor aloud',
               icon: 'b-mic',
               onTap: () async {
                 var a = readFor;
-                a ??= await pickOneOf(context, title: 'Which to read', icon: 'b-note', value: '', choices: [for (final x in assessments) (str(x['name']), str(x['name']), 'out of ${num2(x['max'])}')]);
+                a ??= await pickOneOf(context, open: true, title: 'Which to read', value: '', choices: [for (final x in assessments) (str(x['name']), str(x['name']), 'out of ${num2(x['max'])}')]);
                 if (a != null && mounted) await _read(c, sid, a);
               },
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 24,
-              children: [
-                TkTextButton(label: 'Upload a sheet', semantics: 'Upload the $name sheet', onTap: () => uploadSheet(context, _auth, c, subject: sid, onSaved: _load)),
-                TkTextButton(label: 'Download template', semantics: 'Download the $name template', onTap: () => downloadTemplate(context, _auth, c, only: sid)),
-              ],
-            ),
+            )),
+            const SizedBox(height: 12),
+            const TkQuiet('Down the register: a name, then a score. “Absent” for one who missed it.'),
+            tkOnLine(ResultsActions([
+              ('Upload a sheet', 'Upload the $name sheet', () => uploadSheet(context, _auth, c, subject: sid, onSaved: _load)),
+              ('Download template', 'Download the $name template', () => downloadTemplate(context, _auth, c, only: sid)),
+            ])),
           ],
-        ),
-      ],
-      if (ups.isNotEmpty)
-        TkSection(
-          title: 'Uploads',
-          inset: 56,
-          children: [for (final u in ups.take(_allUploads ? ups.length : 6)) _subjectUpload(u, assessments)],
         ),
       TkSection(
         title: 'Students',
@@ -590,17 +619,33 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
         empty: 'No students in the class this term.',
         children: [
           for (final (:st, :x) in rows)
-            TkListRow(
-              title: str(st['name']),
-              letters: str(st['name']),
-              sub: x == null ? 'No score yet' : _scoresSoFar(x, assessments),
-              amount: x == null ? '–' : '${num2(x['total'])} ${x['missed_exam'] == true && x['counted'] != true ? 'ABS' : str(x['grade'])}',
-              status: kobo(x?['position']) > 0 ? ordinal(kobo(x!['position'])) : null,
-            ),
+            () {
+              final abs = x?['missed_exam'] == true && x?['counted'] != true;
+              final place = kobo(x?['position']) > 0 ? ordinal(kobo(x!['position'])) : '';
+              final end = [if (abs) 'Absent' else if (str(x?['grade']).isNotEmpty) str(x?['grade']), if (place.isNotEmpty) place].join(' · ');
+              return TkListRow(
+                title: str(st['name']),
+                letters: str(st['name']),
+                sub: x == null ? 'No score yet' : _scoresSoFar(x, assessments),
+                subLines: 3,
+                amount: x == null ? '–' : num2(x['total']),
+                amountSub: end.isEmpty ? null : end,
+                amountSubColor: abs ? TkLook.of(context).orangeInk : null,
+              );
+            }(),
         ],
       ),
+      if (ups.isNotEmpty)
+        TkSection(
+          title: 'Uploads',
+          inset: 56,
+          children: [for (final u in ups.take(_allUploads ? ups.length : 6)) _subjectUpload(u, assessments), if (!_allUploads && ups.length > 6) _showAll(ups.length, () => _allUploads = true)],
+        ),
     ];
   }
+
+  /// "Show all 24", under the first of a long list.
+  Widget _showAll(int n, VoidCallback open) => tkOnLine(TkWordsLine(TkInWords(label: 'Show all $n', size: 15, flush: true, onTap: () => setState(open))));
 
   /// "CA1 8 · CA2 8": only the scores in so far (the exam missed, ABS).
   String _scoresSoFar(Map<String, dynamic> x, List<Map<String, dynamic>> assessments) {
@@ -610,7 +655,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
         if (i < scores.length && scores[i] != null)
           '${str(assessments[i]['name'])} ${num2(scores[i])}'
         else if (i == assessments.length - 1 && x['missed_exam'] == true)
-          '${str(assessments[i]['name'])} ABS',
+          '${str(assessments[i]['name'])} absent',
     ];
     return shown.isEmpty ? 'No score yet' : shown.join(' · ');
   }
@@ -634,26 +679,44 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     final play = voice && reading.isNotEmpty && u['playable'] == true;
     final undo = voice && reading.isNotEmpty && u['can_undo'] == true;
     final playing = play && _play.playing == reading;
-    final when = readingWhen(str(u['at']), widget.now());
+    final when = readingWhen(str(u['at']), _page.now());
     return TkListRow(
       title: str(u['file_name']).isNotEmpty ? str(u['file_name']) : uploadTitle(u),
-      icon: voice ? 'b-mic' : (str(u['kind']) == 'sheet' ? 'b-upload' : 'b-note'),
-      square: TkLook.of(context).lime,
-      chevron: false,
-      subLines: 2,
+      icon: _uploadIcon(u),
+      subLines: 4,
       sub: [
         str(u['by']),
         when,
         if (voice && kobo(u['seconds']) > 0) voiceClock(kobo(u['seconds'])),
-        if (play) playing ? 'Playing' : 'Play',
         if (!voice && str(u['kind']) == 'sheet') uploadChanges(maps(u['changes'])),
         if (str(u['note']).isNotEmpty) '“${str(u['note'])}”',
       ].where((x) => x.isNotEmpty).join(' · '),
-      semanticsLabel: play ? '${str(u['file_name'])}, ${voiceClock(kobo(u['seconds']))}. ${playing ? 'Stop playing' : 'Play it'}' : null,
-      onTap: play ? () => unawaited(playReading(context, _play, reading)) : null,
-      trailing: undo ? TkTextButton(label: 'Undo', semantics: 'Undo ${str(u['file_name'])}', onTap: () => unawaited(_undoUpload(u))) : null,
+      merge: !play && !undo,
+      foot: play || undo
+          ? Wrap(
+              spacing: 24,
+              children: [
+                if (play)
+                  TkInWords(
+                    label: playing ? 'Stop' : 'Play',
+                    semantics: '${str(u['file_name'])}, ${voiceClock(kobo(u['seconds']))}. ${playing ? 'Stop playing' : 'Play it'}',
+                    size: 15,
+                    room: const EdgeInsets.symmetric(vertical: 8),
+                    onTap: () => unawaited(playReading(context, _play, reading)),
+                  ),
+                if (undo) TkInWords(label: 'Undo', semantics: 'Undo ${str(u['file_name'])}', size: 15, room: const EdgeInsets.symmetric(vertical: 8), onTap: () => unawaited(_undoUpload(u))),
+              ],
+            )
+          : null,
     );
   }
+
+  String _uploadIcon(Map<String, dynamic> u) => switch (str(u['kind'])) {
+    'voice' => 'b-wave',
+    'sheet' => 'b-upload',
+    'correction' => 'b-swap',
+    _ => 'b-note',
+  };
 
   List<(String, VoidCallback)> _menu(Map<String, dynamic> c) {
     final state = str(c['state']);
@@ -697,7 +760,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     final students = kobo(c['students']);
     final a = mapOf(c['approval']);
     final session = mapOf(c['session']);
-    final tab = _tab ?? (session != null && state == 'published' ? 'session' : 'term');
+    final tab = _tab ?? 'term';
     final average = results['average'];
     // Ready, approved or published with an average: the web's hero (the
     // class average; who passed every subject or who published; the top,
@@ -707,37 +770,26 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     final top = ranked.firstOrNull;
     final low = ranked.fold<Map<String, dynamic>?>(null, (l, x) => l == null || (x['average'] as num) < (l['average'] as num) ? x : l);
     final missed = kobo(results['missed_exam']);
-    final figure = done
-        ? '${avg(average)} class average'
-        : switch (state) {
-            'ready' => 'Ready to check',
-            'approved' => 'Approved',
-            'published' => 'Published',
-            _ => subjects.isEmpty ? 'No subjects yet' : '$inN of ${count(subjects.length, 'subject')} in',
-          };
     String at(String k) => str(a?[k]).isEmpty ? '' : ', ${dayShort(str(a?[k]))}';
-    final note = done
-        ? [
-            'All ${count(subjects.length, 'subject')} in',
-            state == 'published' && str(a?['published_by']).isNotEmpty ? 'published by ${str(a?['published_by'])}${at('published_at')}' : '${kobo(results['passed_all'])} passed every subject',
-          ].join(' · ')
-        : switch (state) {
-            'approved' => 'By ${str(a?['approved_by'])}${at('approved_at')} · sheets, scores, comments locked',
-            'published' => str(a?['published_by']).isEmpty ? '' : 'By ${str(a?['published_by'])}${at('published_at')}',
-            _ => average == null ? '' : 'Class average ${avg(average)} so far',
-          };
-    final more = !done
-        ? ''
-        : [
-            if (state == 'approved') 'Approved by ${str(a?['approved_by'])}${at('approved_at')} · sheets, scores, comments locked',
-            if (state != 'approved' && top != null) 'Top ${str(top['name'])}, ${avg(top['average'])}',
-            if (state != 'approved' && session?['average'] is num)
-              'session class average ${avg(session!['average'])}'
-            else if (state == 'ready' && low != null && low != top)
-              'lowest ${avg(low['average'])}',
-            if (state != 'approved') missed == 0 ? 'no one missed an exam' : '${count(missed, 'student')} missed an exam',
-            if (state == 'published' && str(a?['approved_by']).isNotEmpty) 'approved by ${str(a?['approved_by'])}',
-          ].join(' · ');
+    final waiting = subjects.where((s) => s['in'] != true).toList();
+    final ins = subjects.where((s) => s['in'] == true).toList();
+    final bySession = session != null && tab == 'session';
+    final by = str(a?['published_by']);
+    final okd = str(a?['approved_by']);
+    final line = [
+      if (state == 'published' && by.isNotEmpty) by == okd ? 'Approved and published by $by${at('published_at')}' : 'By $by${at('published_at')}',
+      if (state == 'published' && okd.isNotEmpty && by != okd) 'approved by $okd',
+      if (state == 'approved') 'By $okd${at('approved_at')} · sheets, scores and comments are locked',
+      if (done) ...[
+        '$inN of ${count(subjects.length, 'subject')} in',
+        '${kobo(results['passed_all'])} passed all',
+        missed == 0 ? 'no one missed an exam' : '$missed missed an exam',
+        if (session?['average'] is num) 'session average ${avg(session!['average'])}',
+      ] else if (open) ...[
+        if (waiting.isNotEmpty && inN > 0) '${namesLine([for (final s in waiting) str(s['name'])], show: 3)} ${waiting.length == 1 ? 'is' : 'are'} waiting',
+        if (average != null) 'class average ${avg(average)} so far',
+      ],
+    ].join(' · ');
     final sentBack = str(a?['state']) == 'sent_back';
     final allCorrections = maps(c['corrections']);
     final corrections = allCorrections.where((k) => str(k['state']) == 'waiting').toList();
@@ -747,83 +799,98 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     final stand = checking ? standOuts(results) : const <StandOut>[];
     final missingHead = records != null && c['may_head'] == true && open && !checking ? kobo(records['students']) - kobo(records['head']) : 0;
     final blocked = str(c['approve_blocked']);
-    return [
-      if (sentBack)
-        TkCallout(
-          leading: TkSquare('b-alert', color: TkLook.of(context).orange),
-          title: 'Sent back by ${str(a?['sent_back_by'])}${at('sent_back_at')}',
-          sub: '“${str(a?['sent_back_reason'])}”',
-          subLines: 6,
-          color: TkLook.of(context).orange,
+    final look = TkLook.of(context);
+    final actions = [
+      // While it collects, Upload is the page's button.
+      if (state == 'ready' && _mayUpload(c)) ('Upload a sheet', 'Upload a sheet', () => uploadSheet(context, _auth, c, onSaved: _load)),
+      if (open && _mayUpload(c)) ('Download template', 'Download a template', () => downloadTemplate(context, _auth, c)),
+      // The server previews for anyone who sees the whole class, once approved.
+      if (state == 'approved')
+        (
+          'Preview a card',
+          'Preview a report card',
+          () => handOffFrom(context, _auth, '$_path/report-cards/preview', 'report-card-preview.pdf', 'application/pdf', done: 'A preview: it has no code and goes to no one'),
         ),
-      if (done)
-        ResultsTop(
-          pill: stateWords[state],
-          label: '${termLabel(term)} · ${count(students, 'student')}',
-          figure: avg(average),
-          unit: 'class average',
-          note: [
-            missed == 0 ? 'No one missed an exam' : '${count(missed, 'student')} missed an exam',
-            if (state == 'approved') 'Approved by ${str(a?['approved_by'])}${at('approved_at')} · sheets, scores, comments locked',
-            if (state == 'published' && str(a?['published_by']).isNotEmpty) 'Published by ${str(a?['published_by'])}${at('published_at')}',
-            if (state == 'published' && str(a?['approved_by']).isNotEmpty) 'approved by ${str(a?['approved_by'])}',
-          ].join(' · '),
-          tiles: [
-            if (top != null) (label: 'Top', ink: TkTheme.tokens(context).text, value: avg(top['average']), line: str(top['name'])),
-            if (session?['average'] is num)
-              (label: 'Session', ink: TkTheme.tokens(context).text, value: avg(session!['average']), line: 'class average')
-            else if (low != null && low != top)
-              (label: 'Lowest', ink: TkTheme.tokens(context).text, value: avg(low['average']), line: str(low['name'])),
-            (label: 'Subjects in', ink: TkTheme.tokens(context).text, value: '$inN of ${subjects.length}', line: '${kobo(results['passed_all'])} passed all'),
-          ],
-        )
-      else
-        ResultsTop(label: '${termLabel(term)} · ${count(students, 'student')}', figure: figure, note: note, more: more),
-      ResultsActions(buttons: true, [
-        if (open && _mayUpload(c)) ('Upload a sheet', 'Upload a sheet', () => uploadSheet(context, _auth, c, onSaved: _load)),
-        if (open && _mayUpload(c)) ('Download template', 'Download a template', () => downloadTemplate(context, _auth, c)),
-        // The server previews for anyone who sees the whole class, once approved.
-        if (state == 'approved')
-          (
-            'Preview a card',
-            'Preview a report card',
-            () => handOffFrom(context, _auth, '$_path/report-cards/preview', 'report-card-preview.pdf', 'application/pdf', done: 'A preview: it has no code and goes to no one'),
-          ),
-      ]),
+    ];
+    return [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (bySession)
+            TkPageFigure(
+              label: stateWords[state] ?? '',
+              labelInk: _stateInk(state),
+              end: [str(term?['session']), count(students, 'student')].where((x) => x.isNotEmpty).join(' · '),
+              figure: session['average'] is num ? avg(session['average']) : '–',
+              after: 'session average',
+              line: average == null ? '' : '${str(term?['name'])} ${avg(average)}',
+            )
+          else
+            TkPageFigure(
+              label: stateWords[state] ?? '',
+              labelInk: _stateInk(state),
+              end: [str(term?['name']), count(students, 'student')].where((x) => x.isNotEmpty).join(' · '),
+              figure: done ? avg(average) : '$inN',
+              after: done ? 'class average' : 'of ${count(subjects.length, 'subject')} in',
+              line: line.isEmpty ? '' : '${line[0].toUpperCase()}${line.substring(1)}',
+              level: !done && open && subjects.isNotEmpty ? inN / subjects.length : null,
+              levelSaid: 'Subjects in',
+              children: [
+                if (done && top != null && low != null && low != top)
+                  TkSpread(low: (low['average'] as num).toDouble(), lowName: str(low['name']), average: (average as num).toDouble(), top: (top['average'] as num).toDouble(), topName: str(top['name'])),
+              ],
+            ),
+          if (actions.isNotEmpty) tkOnLine(ResultsActions(actions)),
+        ],
+      ),
+      if (session != null)
+        TkWide(
+          child: TkChips<String>(label: 'Show the students by', chips: const [('term', 'This term'), ('session', 'The session')], on: tab, onPick: (v) => setState(() => _tab = v)),
+        ),
+      if (sentBack)
+        TkSection(
+          title: 'Sent back',
+          children: [TkListRow(title: '“${str(a?['sent_back_reason'])}”', titleLines: 8, sub: '${str(a?['sent_back_by'])}${at('sent_back_at')}', icon: 'b-swap')],
+        ),
       // What needs this person first.
       if (corrections.isNotEmpty || missingHead > 0 || (state == 'ready' && blocked.isNotEmpty))
         TkSection(
           title: 'Needs a look',
+          inset: 56,
           children: [
             for (final k in corrections)
               TkListRow(
                 title: correctionTitle(k),
-                sub: '${str(k['asked_by'])} asks · ${summaryWords(mapOf(k['summary']) ?? const {})}',
-                // What the correction changes is the line itself.
-                subLines: 2,
-                icon: 'b-note',
-                subColor: null,
+                titleLines: 2,
+                sub: '${str(k['asked_by'])} asks · ${_small(summaryWords(mapOf(k['summary']) ?? const {}))}',
+                subLines: 3,
+                icon: 'b-swap',
                 trailing: k['may_decide'] == true
-                    ? TkTextButton(
+                    ? TkInWords(
                         label: 'Decide',
                         semantics: 'Decide the correction',
+                        size: 15,
                         onTap: () => _sheet(DecideSheet(auth: _auth, k: k)),
                       )
                     : null,
+                alsoTaps: k['may_decide'] == true ? () => _sheet(DecideSheet(auth: _auth, k: k)) : null,
                 status: k['may_decide'] == true ? null : 'Waiting',
                 statusTone: CardTone.warn,
               ),
-            if (blocked.isNotEmpty && state == 'ready') TkListRow(title: 'Not yet approvable', sub: blocked, icon: 'b-warn', subLines: 3),
+            if (blocked.isNotEmpty && state == 'ready') TkListRow(title: 'It can’t be approved yet', sub: blocked, icon: 'b-warn', subLines: 4),
             if (missingHead > 0)
               TkListRow(
                 title: 'Head’s comments',
                 sub: '${count(missingHead, 'student')} take your templates by average when you approve',
+                subLines: 3,
                 icon: 'b-note',
-                trailing: TkTextButton(
+                trailing: TkInWords(
                   label: 'Write',
                   semantics: 'Write the head’s comments',
+                  size: 15,
                   onTap: () => _go(HeadCommentsPage(auth: _auth, path: _path)),
                 ),
+                alsoTaps: () => _go(HeadCommentsPage(auth: _auth, path: _path)),
               ),
           ],
         ),
@@ -831,36 +898,48 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       if (stand.isNotEmpty)
         TkSection(
           title: 'What stands out',
+          inset: 56,
           children: [
             for (final o in stand)
               TkListRow(
                 title: o.title,
                 sub: o.sub,
-                icon: o.todo ? 'b-warn' : 'b-check',
-                amount: o.amount.isEmpty ? null : o.amount,
-                amountColor: o.amount == 'ABS' ? TkLook.of(context).orangeInk : null,
-                status: o.danger ? 'Most failed' : null,
+                subLines: 3,
+                icon: 'b-warn',
+                amount: o.amount.isEmpty || o.amount == 'ABS' ? null : o.amount,
+                status: o.danger ? 'Most failed' : (o.amount == 'ABS' ? 'Absent' : null),
                 statusTone: CardTone.warn,
-                trailing: o.head && c['may_head'] == true
-                    ? TkTextButton(
-                        label: 'Write',
-                        semantics: 'Write the head’s comments',
-                        onTap: () => _go(HeadCommentsPage(auth: _auth, path: _path)),
-                      )
-                    : null,
               ),
           ],
         ),
+      if (state == 'approved' && c['families_plan'] != null)
+        TkSection(
+          title: 'When it is published',
+          inset: 56,
+          children: [for (final l in familiesPlan(mapOf(c['families_plan']), students)) TkListRow(title: l.title, sub: l.sub, subLines: 3, icon: l.icon, amount: '${l.n}')],
+        ),
+      if (state == 'published' && !bySession) ..._published(c),
+      if (bySession) ..._session(c, session, results) else if (!open || done) ..._students(c, results),
+      // While it collects: what is missing first, then what is in, then the
+      // students as they stand.
+      if (open && !done) ...[
+        if (waiting.isNotEmpty || subjects.isEmpty) _subjects(c, results, open, waiting, title: 'Not in yet'),
+        if (ins.isNotEmpty) _subjects(c, results, open, ins, title: 'Subjects in'),
+        ..._students(c, results),
+      ] else
+        _subjects(c, results, open, subjects, title: 'Subjects', session: bySession ? session : null),
       if (decided.isNotEmpty)
         TkSection(
           title: 'Corrections',
           count: decided.length,
+          inset: 56,
           children: [
             for (final k in decided)
               TkListRow(
                 title: correctionTitle(k),
-                icon: 'b-note',
-                subLines: 3,
+                titleLines: 2,
+                icon: 'b-swap',
+                subLines: 6,
                 sub: [
                   '${str(k['asked_by'])} asked: “${str(k['reason'])}”',
                   '${correctionWords[str(k['state'])] ?? str(k['state'])} by ${str(k['decided_by'])}${str(k['decided_at']).isEmpty ? '' : ', ${dayShort(str(k['decided_at']))}'}',
@@ -870,19 +949,10 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
               ),
           ],
         ),
-      if (state == 'approved' && c['families_plan'] != null)
-        TkSection(
-          title: 'When it is published',
-          children: [for (final l in familiesPlan(mapOf(c['families_plan']), students)) TkListRow(title: l.title, sub: l.sub, icon: l.icon, amount: '${l.n}')],
-        ),
-      if (state == 'published') ..._published(c),
-      if (session != null)
-        TkChips<String>(label: 'Show the students by', padding: EdgeInsets.zero, chips: const [('term', 'This term'), ('session', 'The session')], on: tab, onPick: (v) => setState(() => _tab = v)),
-      if (session != null && tab == 'session') ..._session(c, session, results) else ..._students(c, results),
-      _subjects(c, results, open, session: tab == 'session' ? session : null),
-      if (records != null)
+      if (records != null && !bySession)
         TkSection(
           title: 'Comments and attendance',
+          inset: 56,
           children: [
             () {
               final n = kobo(records['students']);
@@ -894,10 +964,10 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
                     ? (kobo(records['traits']) > 0 ? 'Comments, days present, ratings' : 'Comments, days present')
                     : ['Comments ${kobo(records['comments'])}', 'days present ${kobo(records['days'])}', if (kobo(records['traits']) > 0) 'ratings ${kobo(records['ratings'])}'].join(' · '),
                 subLines: 2,
-                icon: 'b-note',
+                icon: 'b-person',
                 amount: '${kobo(records['done'])} of $n',
                 amountSub: fill ? 'Fill in' : null,
-                amountSubColor: fill ? TkLook.of(context).accent : null,
+                amountSubColor: fill ? look.accent : null,
                 semanticsLabel: 'Class teacher: ${filledLine(records)}${fill ? '. Fill in comments, attendance and ratings' : ''}',
                 // The records page answers those who type them or approve.
                 onTap: c['may_edit_records'] == true || _auth.resultsApprove ? () => _go(RecordsPage(auth: _auth, path: _path)) : null,
@@ -914,7 +984,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
                   icon: 'b-note',
                   amount: '${kobo(records['head'])} of $n',
                   amountSub: write ? 'Write' : null,
-                  amountSubColor: write ? TkLook.of(context).accent : null,
+                  amountSubColor: write ? look.accent : null,
                   semanticsLabel: 'Head’s comments: ${kobo(records['head'])} of $n written${write ? '. Write the head’s comments' : ''}',
                   onTap: c['may_head'] == true ? () => _go(HeadCommentsPage(auth: _auth, path: _path)) : null,
                 );
@@ -923,23 +993,29 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
         ),
       if (session != null && state == 'published' && _auth.can('school.manage'))
         TkSection(
-          title: 'The session ends here',
+          title: 'At the end of the session',
           children: [
             TkListRow(
               title: 'Promote the classes',
-              sub: 'Promotion stays yours: Classes, terms and fees',
-              icon: 'b-term',
-              trailing: TkTextButton(
-                label: 'Promote',
-                semantics: 'Promote the classes',
-                onTap: () => _go(TermsPage(auth: _auth)),
-              ),
+              sub: 'Who moves up, who repeats',
+              icon: 'b-arrow',
+              onTap: () => _go(TermsPage(auth: _auth)),
             ),
           ],
         ),
-      _uploads(c),
+      if (!bySession) _uploads(c),
     ];
   }
+
+  /// How a class stands, in its colour: amber while someone must act, green
+  /// once it is out.
+  Color? _stateInk(String state) => switch (state) {
+    'published' => TkLook.of(context).accent,
+    'ready' || 'collecting' || 'approved' => TkLook.of(context).orangeInk,
+    _ => null,
+  };
+
+  String _small(String words) => words.startsWith('New ') ? 'n${words.substring(1)}' : words;
 
   List<Widget> _published(Map<String, dynamic> c) {
     final f = mapOf(c['families']);
@@ -949,27 +1025,43 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     final others = kobo(f?['held']) + kobo(f?['nobody']) + kobo(f?['released']);
     return [
       if (f != null && told != null)
-        TkSection(
-          title: 'Families',
-          trailing: others > 0
-              ? TkTextButton(
-                  label: 'See them',
-                  semantics: 'See the families held, not reached or sent once cleared',
-                  onTap: () => _go(FamiliesPage(auth: _auth, path: _path)),
-                )
-              : null,
-          children: [
-            TkListRow(
-              title: 'Told',
-              sub: f['withhold'] == true ? 'The result, or see the bursar' : 'The result, with a link to their page',
-              icon: 'b-send',
-              amount: '${told.told} of ${told.of}',
+        () {
+          final to = tkSchoolShares(context);
+          final held = kobo(f['held']), released = kobo(f['released']), nobody = kobo(f['nobody']);
+          final sent = told.of - held - released - nobody;
+          return TkSection(
+            title: 'Families',
+            trailing: others > 0
+                ? TkInWords(
+                    label: 'See them',
+                    semantics: 'See the families held, not reached or sent once cleared',
+                    size: 15,
+                    onTap: () => _go(FamiliesPage(auth: _auth, path: _path)),
+                  )
+                : null,
+            lead: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+              child: TkSplitBar(
+                height: 8,
+                legend: false,
+                parts: [
+                  (label: 'Told', share: sent < 0 ? 0 : sent, color: to.done),
+                  (label: 'Held', share: held, color: to.waits),
+                  (label: 'Sent once cleared', share: released, color: to.next),
+                  (label: 'Not reached', share: nobody, color: to.wrong),
+                ],
+              ),
             ),
-            if (kobo(f['held']) > 0) TkListRow(title: 'Held for fees', sub: 'Told to see the bursar; sent once cleared', icon: 'b-lock', amount: '${kobo(f['held'])}'),
-            if (kobo(f['released']) > 0) TkListRow(title: 'Sent once cleared', sub: 'Held at first', icon: 'b-check', amount: '${kobo(f['released'])}'),
-            if (kobo(f['nobody']) > 0) TkListRow(title: 'Can’t be reached', sub: 'No guardian’s phone on file', icon: 'b-alert', amount: '${kobo(f['nobody'])}'),
-          ],
-        ),
+            children: [
+              TkKeyLines(large: true, [
+                (color: to.done, words: held > 0 ? 'Told the result, or to see the bursar' : 'Told the result', amount: '${told.told} of ${told.of}'),
+                if (held > 0) (color: to.waits, words: 'Held for fees, told to see the bursar', amount: '$held'),
+                if (released > 0) (color: to.next, words: 'Sent once cleared', amount: '$released'),
+                if (nobody > 0) (color: to.wrong, words: 'No guardian’s phone on file', amount: '$nobody'),
+              ]),
+            ],
+          );
+        }(),
       if (cards != null && kobo(cards['made']) > 0)
         TkSection(
           title: 'Report cards',
@@ -978,7 +1070,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
               title: 'Every card',
               sub: [count(kobo(cards['made']), 'card'), if (kobo(cards['remade']) > 0) '${kobo(cards['remade'])} corrected'].join(' · '),
               icon: 'b-receipt',
-              trailing: TkTextButton(label: 'Download', semantics: 'Download every report card', onTap: () => _cards(c)),
+              trailing: TkInWords(label: 'Download', semantics: 'Download every report card', size: 15, onTap: () => _cards(c)),
+              alsoTaps: () => _cards(c),
             ),
           ],
         ),
@@ -1019,16 +1112,14 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
                 if (kobo(st['taken']) > 0 && gradesWords(st).isNotEmpty) gradesWords(st),
                 if (strs(st['missed_exam']).isNotEmpty) 'missed ${namesLine(strs(st['missed_exam']))}',
               ].where((x) => x.isNotEmpty).join(' · '),
+              subLines: 3,
               amount: kobo(st['taken']) > 0 && st['average'] != null ? avg(st['average']) : null,
               amountSub: positions && placeWords(st).isNotEmpty ? placeWords(st) : null,
-              onTap: () => _go(StudentResultPage(auth: _auth, term: widget.term, cls: widget.cls, student: str(st['student_id']))),
+              onTap: () => _go(StudentResultPage(auth: _auth, term: _page.term, cls: _page.cls, student: str(st['student_id']))),
             ),
         ],
       ),
-      if (!_all && list.length > shown.length)
-        Center(
-          child: TkSmallButton(label: 'Show all ${list.length}', onPressed: () => setState(() => _all = true)),
-        ),
+      if (!_all && list.length > shown.length) _showAll(list.length, () => _all = true),
     ];
   }
 
@@ -1043,7 +1134,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     return [
       if (everyone.length > 8) _searchBox,
       TkSection(
-        title: 'Students by session average',
+        title: 'Students',
         count: list.length,
         empty: finding ? 'No student here by that name or number.' : 'No session averages yet.',
         children: [
@@ -1058,53 +1149,59 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
                 if (positions && (thisTerm[str(st['student_id'])] ?? 0) > 0 && thisTerm[str(st['student_id'])] != kobo(st['position'])) '${ordinal(thisTerm[str(st['student_id'])]!)} this term',
               ].where((x) => x.isNotEmpty).join(' · '),
               amount: avg(st['average']),
-              status: placeWords(st).isEmpty ? null : placeWords(st),
-              onTap: () => _go(StudentResultPage(auth: _auth, term: widget.term, cls: widget.cls, student: str(st['student_id']))),
+              amountSub: placeWords(st).isEmpty ? null : placeWords(st),
+              onTap: () => _go(StudentResultPage(auth: _auth, term: _page.term, cls: _page.cls, student: str(st['student_id']))),
             ),
         ],
       ),
-      if (!_all && list.length > shown.length)
-        Center(
-          child: TkSmallButton(label: 'Show all ${list.length}', onPressed: () => setState(() => _all = true)),
-        ),
+      if (!_all && list.length > shown.length) _showAll(list.length, () => _all = true),
       if (!positions) TkSection(empty: 'Positions are off in Results set-up, so the session shows averages only.', children: const []),
     ];
   }
 
-  Widget _subjects(Map<String, dynamic> c, Map<String, dynamic> results, bool open, {Map<String, dynamic>? session}) {
+  Widget _subjects(Map<String, dynamic> c, Map<String, dynamic> results, bool open, List<Map<String, dynamic>> list, {required String title, Map<String, dynamic>? session}) {
     final sums = {for (final s in maps(results['subjects'])) str(s['subject_id']): s};
     final sessionAvg = {for (final s in maps(session?['subjects'])) str(s['subject_id']): s['average']};
+    final pass = results['pass_mark'];
+    final accent = TkLook.of(context).accent;
     return TkSection(
-      title: 'Subjects',
-      count: maps(c['subjects']).length,
+      title: title,
+      count: list.length,
+      inset: 12,
       empty: 'The class has no subjects for this session yet: add them in Results set-up.',
       children: [
-        for (final s in maps(c['subjects']))
+        for (final s in list)
           () {
+            final name = str(s['name']);
             final sum = sums[str(s['subject_id'])];
             final teacher = str(mapOf(s['teacher'])?['name']);
             final inn = s['in'] == true;
-            return TkListRow(
-              title: str(s['name']),
+            final upload = open && s['may_upload'] == true;
+            // Which of its assessments no one has given yet.
+            final none = [for (final a in maps(s['assessments'])) if (kobo(a['in']) == 0) str(a['name'])];
+            final average = session != null ? sessionAvg[str(s['subject_id'])] : sum?['average'];
+            return TkScoreRow(
+              title: name,
               sub: [
                 if (inn) ...[
-                  if (s['in_class_sheet'] == true) 'from the class sheet',
+                  if (s['in_class_sheet'] == true) 'From the class sheet',
                   str(s['by']),
                   if (str(s['at']).isNotEmpty) 'in ${dayShort(str(s['at']))}',
                 ] else ...[
-                  'Waiting',
                   teacher.isNotEmpty ? teacher : 'No teacher yet',
+                  if (none.isNotEmpty && none.length < maps(s['assessments']).length) '${namesLine(none)} missing',
                 ],
                 if (sum != null && kobo(sum['students']) > 0) '${kobo(sum['passed'])} of ${kobo(sum['students'])} passed',
-                if (session != null && sessionAvg[str(s['subject_id'])] is num) 'session ${avg(sessionAvg[str(s['subject_id'])])}',
+                if (session != null && sum?['average'] is num) '${avg(sum!['average'])} this term',
               ].where((x) => x.isNotEmpty).join(' · '),
-              subColor: null,
-              icon: 'b-bars',
-              amount: sum != null && sum['average'] != null ? avg(sum['average']) : null,
-              amountSub: open && s['may_upload'] == true ? 'Upload' : null,
-              amountSubColor: open && s['may_upload'] == true ? TkLook.of(context).accent : null,
-              semanticsLabel: open && s['may_upload'] == true ? '${str(s['name'])}. Upload the ${str(s['name'])} sheet' : null,
-              onTap: open && s['may_upload'] == true ? () => uploadSheet(context, _auth, c, subject: str(s['subject_id']), onSaved: _load) : null,
+              figure: average is num ? avg(average) : '',
+              end: upload ? 'Upload' : '',
+              endInk: accent,
+              level: average is num ? average.toDouble() : null,
+              mark: pass is num ? pass.toDouble() : null,
+              failed: average is num && pass is num && average < pass,
+              semanticsLabel: upload ? '$name. Upload the $name sheet' : null,
+              onTap: upload ? () => uploadSheet(context, _auth, c, subject: str(s['subject_id']), onSaved: _load) : null,
             );
           }(),
       ],
@@ -1116,6 +1213,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     if (ups.isEmpty) return const SizedBox.shrink();
     return TkSection(
       title: 'Uploads',
+      inset: 56,
       children: [
         for (final u in _allUploads ? ups : ups.take(6))
           if (str(u['kind']) == 'voice')
@@ -1123,8 +1221,9 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
           else
           TkListRow(
             title: uploadTitle(u),
-            icon: str(u['kind']) == 'sheet' ? 'b-upload' : 'b-note',
-            subLines: 2,
+            icon: _uploadIcon(u),
+            titleLines: 2,
+            subLines: 4,
             sub: [
               if (str(u['file_name']).isNotEmpty) str(u['file_name']),
               str(u['by']),
@@ -1133,10 +1232,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
               if (str(u['note']).isNotEmpty) '“${str(u['note'])}”',
             ].where((x) => x.isNotEmpty).join(' · '),
           ),
-        if (!_allUploads && ups.length > 6)
-          Center(
-            child: TkSmallButton(label: 'Show all ${ups.length}', onPressed: () => setState(() => _allUploads = true)),
-          ),
+        if (!_allUploads && ups.length > 6) _showAll(ups.length, () => _allUploads = true),
       ],
     );
   }
@@ -1144,24 +1240,34 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
 
 // --- One student ---
 
-class StudentResultPage extends StatefulWidget {
+class StudentResultPage extends StatelessWidget {
   const StudentResultPage({super.key, required this.auth, required this.term, required this.cls, required this.student});
   final Auth auth;
   final String term;
   final String cls;
   final String student;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<StudentResultPage> createState() => _StudentResultPageState();
+  Widget build(BuildContext context) => TkOpen(child: _StudentResultPageOpen(this));
 }
 
-class _StudentResultPageState extends State<StudentResultPage> {
-  late String _student = widget.student;
+class _StudentResultPageOpen extends StatefulWidget {
+  const _StudentResultPageOpen(this.page);
+  final StudentResultPage page;
+
+  @override
+  State<_StudentResultPageOpen> createState() => _StudentResultPageState();
+}
+
+class _StudentResultPageState extends State<_StudentResultPageOpen> {
+  StudentResultPage get _page => widget.page;
+  late String _student = _page.student;
   Map<String, dynamic>? _x;
   String? _error;
 
-  Auth get _auth => widget.auth;
-  String get _path => '${classPath(widget.term, widget.cls)}/students/${Uri.encodeComponent(_student)}';
+  Auth get _auth => _page.auth;
+  String get _path => '${classPath(_page.term, _page.cls)}/students/${Uri.encodeComponent(_student)}';
 
   @override
   void initState() {
@@ -1186,12 +1292,7 @@ class _StudentResultPageState extends State<StudentResultPage> {
   }
 
   Future<void> _edit(Map<String, dynamic> x) async {
-    final next = await showTkSheet<String>(
-      context,
-      (_) => TkAppLook(
-        child: RecordSheet(auth: _auth, x: x),
-      ),
-    );
+    final next = await showTkOpenSheet<String>(context, (_) => RecordSheet(auth: _auth, x: x));
     if (next == null || !mounted) return;
     if (next.isNotEmpty) {
       _to(next);
@@ -1204,7 +1305,7 @@ class _StudentResultPageState extends State<StudentResultPage> {
     final r = mapOf(x['result']) ?? const {};
     final name = slugName('${str(r['name'])} ${termLabel(mapOf(x['term']))}', 'pdf');
     final q = k == null || k['current'] == true ? '' : '?card=${Uri.encodeComponent(str(k['id']))}';
-    return handOffFrom(context, _auth, '${classPath(widget.term, widget.cls)}/students/${Uri.encodeComponent(_student)}/report-card$q', name, 'application/pdf');
+    return handOffFrom(context, _auth, '${classPath(_page.term, _page.cls)}/students/${Uri.encodeComponent(_student)}/report-card$q', name, 'application/pdf');
   }
 
   @override
@@ -1218,9 +1319,8 @@ class _StudentResultPageState extends State<StudentResultPage> {
       title: r == null ? 'Results' : str(r['name']),
       backLabel: 'Back to the class',
       onRefresh: _load,
-      description: 'The student’s subjects with each score, total and grade, worked out from the school’s own scale; their attendance, comments and ratings; and their report card once published.',
+      description: '${x == null ? '' : '${termLabel(mapOf(x['term']))}. '}The student’s subjects with each score, total and grade, worked out from the school’s own scale; their attendance, comments and ratings; and their report card once published.',
       menu: [if (prev != null) ('Before: ${str(prev['name'])}', () => _to(str(prev['id']))), if (next != null) ('Next: ${str(next['name'])}', () => _to(str(next['id'])))],
-      foot: x != null && cards.any((k) => k['current'] == true) ? TkCta(label: 'Report card', icon: 'b-receipt', onTap: () => _card(x)) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the student…'),
@@ -1251,84 +1351,129 @@ class _StudentResultPageState extends State<StudentResultPage> {
     final first = str(r['name']).split(' ').first;
     final told = family == null ? null : studentFamilyWords(family, first, naira);
     final termId = str(mapOf(x['term'])?['id']);
+    final look = TkLook.of(context);
+    final pass = x['pass_mark'];
+    final mark = pass is num ? pass.toDouble() : null;
+    final held = family != null && str(family['state']) == 'held';
+    final lost = family != null && family['nobody'] == true && !held;
+    final comment = str(rec['comment']);
+    final teacher = str(rec['class_teacher']);
+    final head = str(rec['head_comment']);
+    final template = str(rec['head_template']);
+    final mayClear = held && _auth.can('school.approve');
+    final names = namesLine([for (final m in missed) str(m['name'])]);
     return [
-      ResultsTop(
-        label: [if (adm.isNotEmpty) adm, str(x['class']), str(mapOf(x['term'])?['name'])].join(' · '),
-        figure: r['average'] == null ? 'No average yet' : '${avg(r['average'])} average',
-        note: [
+      TkPageFigure(
+        label: [if (adm.isNotEmpty) adm, str(x['class'])].join(' · '),
+        end: str(mapOf(x['term'])?['name']),
+        figure: r['average'] == null ? '–' : avg(r['average']),
+        after: r['average'] == null ? 'no average yet' : 'average',
+        line: [
           if (positions && kobo(r['position']) > 0) '${ordinal(kobo(r['position']))}${r['tied'] == true ? ' (tied)' : ''} of $of',
           if (counted > 0) passed == counted ? 'all $counted passed' : '$passed of $counted passed',
           if (counted > 0) '${num2(r['total'])} of ${counted * 100}',
+          if (missed.isNotEmpty) 'missed $names',
         ].join(' · '),
       ),
-      TkSection(
-        title: 'Subjects',
-        count: maps(r['subjects']).length,
-        // score_subjects is what this person may change (a teacher their own subjects).
-        trailing: open && changeable
-            ? TkTextButton(
-                label: 'Change a score',
-                onTap: () => showTkSheet<bool>(
-                  context,
-                  (_) => TkAppLook(
-                    child: ScoreSheet(auth: _auth, x: x),
-                  ),
-                ).then((d) => d == true ? _load() : null),
-              )
-            : null,
+      if (held && told != null)
+        TkCallout(
+          leading: TkSquare('b-lock', color: look.orange),
+          title: 'Held for fees',
+          sub: '${studentFamilyLine(family, naira)}. It goes to them by itself once $first is cleared.',
+          subLines: 6,
+          color: look.orange,
+          under: true,
+          // Clearing by override lets a held result go now (school.approve, as the families page).
+          button: mayClear ? 'Clear them' : null,
+          semantics: 'Clear ${str(r['name'])} by override',
+          onPressed: mayClear
+              ? () async {
+                  if (await schoolSheet(context, OverrideSheet(auth: _auth, term: termId, student: {'id': r['student_id'], 'name': r['name'], 'class': x['class']}))) await _load();
+                }
+              : null,
+        ),
+      if (lost) TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'The family was not reached', sub: studentFamilyLine(family, naira), subLines: 4, color: look.orange),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final s in maps(r['subjects']))
-            TkListRow(
-              title: str(s['name']),
-              icon: 'b-note',
-              sub: [scoresLine(s, assessments), if (positions && kobo(s['position']) > 0) ordinal(kobo(s['position']))].join(' · '),
-              amount: s['missed_exam'] == true && s['counted'] != true ? 'ABS' : num2(s['total']),
-              status: str(s['grade']).isEmpty ? null : str(s['grade']),
-              statusTone: s['passed'] == false && s['counted'] == true ? CardTone.warn : CardTone.plain,
-            ),
-          if (missed.isNotEmpty)
-            TkListRow(
-              title: 'ABS: missed the exam',
-              icon: 'b-alert',
-              subLines: 3,
-              sub: zero
-                  ? 'The exam counts as zero, as the school has set.'
-                  : '${namesLine([for (final m in missed) str(m['name'])])} ${missed.length == 1 ? 'is' : 'are'} left out of this term’s average, as the school has set.',
-            ),
-          TkListRow(title: 'Grading', icon: 'b-bars', sub: [scaleLine(maps(x['scale'])), 'pass mark ${kobo(x['pass_mark'])}'].where((w) => w.isNotEmpty).join(' · '), subLines: 3),
+          TkSection(
+            title: 'Subjects',
+            count: maps(r['subjects']).length,
+            inset: 12,
+            // score_subjects is what this person may change (a teacher their own subjects).
+            trailing: open && changeable
+                ? TkInWords(
+                    label: 'Change a score',
+                    size: 15,
+                    onTap: () async {
+                      if (await schoolSheet(context, ScoreSheet(auth: _auth, x: x))) await _load();
+                    },
+                  )
+                : null,
+            children: [
+              for (final s in maps(r['subjects']))
+                () {
+                  final abs = s['missed_exam'] == true && s['counted'] != true;
+                  final fails = s['passed'] == false && s['counted'] == true;
+                  final total = s['total'];
+                  return TkScoreRow(
+                    title: str(s['name']),
+                    sub: [_scoresOf(s, assessments), if (positions && kobo(s['position']) > 0) ordinal(kobo(s['position']))].join(' · '),
+                    figure: abs ? '' : num2(total),
+                    end: abs ? 'Absent' : str(s['grade']),
+                    endInk: abs ? look.orangeInk : (fails ? look.redInk : null),
+                    level: abs || total is! num ? null : total.toDouble(),
+                    mark: mark,
+                    failed: fails,
+                  );
+                }(),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (missed.isNotEmpty) ...[
+            TkQuiet(zero ? 'Absent: missed the exam, which counts as zero, as the school has set.' : 'Absent: missed the exam, so $names ${missed.length == 1 ? 'is' : 'are'} left out of this term’s average, as the school has set.'),
+            const SizedBox(height: 4),
+          ],
+          TkQuiet([
+            for (final b in maps(x['scale'])) '${str(b['grade'])} ${kobo(b['from'])} to ${kobo(b['to'])}',
+            if (mark != null) 'pass mark ${kobo(pass)}, the small line on each bar',
+          ].join(' · ')),
         ],
       ),
       if (session != null)
         TkSection(
           title: 'The session',
+          inset: 12,
           children: [
-            TkListRow(
+            TkScoreRow(
               title: 'Session average',
-              icon: 'b-term',
               sub: sessionLine(session, strs(session['terms'])),
-              amount: avg(session['average']),
-              status: kobo(session['position']) > 0 ? '${ordinal(kobo(session['position']))}${session['tied'] == true ? ' (tied)' : ''} of ${kobo(session['of'])}' : null,
+              figure: avg(session['average']),
+              end: kobo(session['position']) > 0 ? '${ordinal(kobo(session['position']))}${session['tied'] == true ? ' (tied)' : ''} of ${kobo(session['of'])}' : '',
             ),
-            // Each subject's term totals ("72 (ABS)" with its exam missed) and its session average.
+            // Each subject's term totals ("72 (absent)" with its exam missed) and its session average.
             for (final sub in maps(session['subjects']))
-              TkListRow(
+              TkScoreRow(
                 title: str(sub['name']),
-                icon: 'b-note',
                 sub: [
                   for (var i = 0; i < strs(session['terms']).length; i++)
                     () {
                       final t = (sub['totals'] as List?)?.elementAtOrNull(i);
                       final abs = (sub['missed_exam'] as List?)?.elementAtOrNull(i) == true;
-                      return '${termShort(strs(session['terms'])[i])} ${t == null ? '–' : '${num2(t)}${abs ? ' (ABS)' : ''}'}';
+                      return '${termShort(strs(session['terms'])[i])} ${t == null ? '–' : '${num2(t)}${abs ? ' (absent)' : ''}'}';
                     }(),
                 ].join(' · '),
-                amount: avg(sub['average']),
+                figure: avg(sub['average']),
+                level: sub['average'] is num ? (sub['average'] as num).toDouble() : null,
+                mark: mark,
+                failed: sub['average'] is num && mark != null && (sub['average'] as num) < mark,
               ),
           ],
         ),
       TkSection(
-        title: 'Comments, attendance and ratings',
-        trailing: x['may_edit'] == true && open ? TkTextButton(label: 'Edit', semantics: 'Edit comments, attendance and ratings', onTap: () => _edit(x)) : null,
+        title: 'From the school',
+        trailing: x['may_edit'] == true && open ? TkInWords(label: 'Edit', semantics: 'Edit comments, attendance and ratings', size: 15, onTap: () => _edit(x)) : null,
+        inset: 12,
         children: [
           TkListRow(
             title: 'Days present',
@@ -1336,70 +1481,72 @@ class _StudentResultPageState extends State<StudentResultPage> {
             sub: daysOpen == null ? 'School days not set yet' : 'Of ${kobo(daysOpen)} school days',
             amount: rec['days_present'] == null ? '–' : '${kobo(rec['days_present'])}',
           ),
-          TkListRow(
-            title: 'Class teacher’s comment',
-            icon: 'b-note',
-            sub: str(rec['comment']).isEmpty ? 'Not written yet' : '${str(rec['comment'])}${str(rec['class_teacher']).isEmpty ? '' : ' (${str(rec['class_teacher'])})'}',
-            subLines: 4,
-          ),
-          if (strs(x['traits']).isNotEmpty)
-            TkListRow(title: 'Ratings', icon: 'b-check-ring', sub: ratings.isEmpty ? 'Not rated yet' : [for (final g in ratings) '${str(g['name'])} ${kobo(g['value'])}'].join(' · '), subLines: 3),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (comment.isEmpty) const TkQuiet('The class teacher’s comment is not written yet.') else TkQuoted(comment, teacher.isEmpty ? 'The class teacher' : '$teacher, class teacher'),
+          const SizedBox(height: 18),
           // A blank one takes the template for the student's average when the class is approved.
-          TkListRow(
-            title: 'Head’s comment',
-            icon: 'b-note',
-            sub: str(rec['head_comment']).isNotEmpty
-                ? str(rec['head_comment'])
-                : (str(rec['head_template']).isNotEmpty ? '${str(rec['head_template']).replaceFirst(RegExp(r'\.$'), '')} · from the template' : 'Typed when the class is checked'),
-            subLines: 3,
-          ),
+          if (head.isEmpty && template.isEmpty) const TkQuiet('The head’s comment is typed when the class is checked.') else TkQuoted(head.isEmpty ? template : head, head.isEmpty ? 'The head, from the template' : 'The head'),
+          if (strs(x['traits']).isNotEmpty) ...[
+            const SizedBox(height: 10),
+            if (ratings.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: TkQuiet('Not rated yet.')) else TkSection(inset: 12, children: [for (final g in ratings) TkFiveDots(str(g['name']), kobo(g['value']))]),
+          ],
         ],
       ),
       if (cards.isNotEmpty)
         TkSection(
           title: 'Report card',
+          inset: 56,
           children: [
             for (final k in cards)
-              // One short line (21 December 2026), not the whole story.
               TkListRow(
-                title: 'Code ${str(k['code'])}',
-                icon: 'b-receipt',
-                subLines: 2,
+                title: str(k['code']),
+                icon: 'b-qr',
+                subLines: 3,
                 sub: str(k['replaced_at']).isNotEmpty
                     ? 'Replaced on ${dayShort(str(k['replaced_at']))} · checks say so'
                     : [
                         k['current'] == true ? 'Current' : 'Replaced',
                         'made ${dayShort(str(k['made_at']))}${str(k['reason']) == 'correction' ? ' after a correction' : ''}',
                         if (k['average'] is num) '${avg(k['average'])} average',
+                        if (cards.length == 1) 'anyone can check the card with this code',
                       ].join(' · '),
-                trailing: TkTextButton(label: 'Share', semantics: 'Share report card ${str(k['code'])}', onTap: () => _card(x, k)),
+                trailing: TkInWords(label: 'Share', semantics: 'Share report card ${str(k['code'])}', size: 15, onTap: () => _card(x, k)),
+                alsoTaps: () => _card(x, k),
               ),
           ],
         ),
-      if (family != null && told != null)
+      if (family != null && told != null && !held && !lost)
         TkSection(
           title: 'The family',
           children: [
             TkListRow(
               title: told.title,
-              icon: str(family['state']) == 'held' ? 'b-lock' : (family['nobody'] == true ? 'b-alert' : 'b-family'),
+              icon: 'b-family',
               sub: studentFamilyLine(family, naira),
-              subLines: 2,
-              status: str(family['state']) == 'held' ? 'Held' : (family['nobody'] == true ? 'Not reached' : 'Sent'),
-              statusTone: str(family['state']) == 'held' || family['nobody'] == true ? CardTone.warn : CardTone.plain,
-              // Clearing by override lets a held result go now (school.approve, as the families page).
-              trailing: str(family['state']) == 'held' && _auth.can('school.approve')
-                  ? TkTextButton(
-                      label: 'Clear',
-                      semantics: 'Clear ${str(r['name'])} by override',
-                      onTap: () async {
-                        if (await schoolSheet(context, OverrideSheet(auth: _auth, term: termId, student: {'id': r['student_id'], 'name': r['name'], 'class': x['class']}))) await _load();
-                      },
-                    )
-                  : null,
+              subLines: 3,
+              status: 'Sent',
             ),
           ],
         ),
     ];
+  }
+
+  /// "CA1 8 · CA2 9 · Exam 45": the exam missed is said at the row's end.
+  String _scoresOf(Map<String, dynamic> s, List<Map<String, dynamic>> assessments) {
+    final scores = (s['scores'] as List?) ?? const [];
+    final last = assessments.length - 1;
+    return [
+      for (var i = 0; i < assessments.length; i++)
+        if (i < scores.length && scores[i] != null)
+          '${str(assessments[i]['name'])} ${num2(scores[i])}'
+        else if (i < last)
+          '${str(assessments[i]['name'])} –'
+        else if (s['counted'] == true)
+          '${str(assessments[i]['name'])} absent',
+    ].join(' · ');
   }
 }

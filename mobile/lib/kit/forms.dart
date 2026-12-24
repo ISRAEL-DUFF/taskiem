@@ -253,8 +253,12 @@ class TkSwitchRow extends StatelessWidget {
 /// yet typed: nothing changes, and the number comes back when the box is
 /// left empty.
 class TkStepper extends StatefulWidget {
-  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max, this.big = false, this.under, this.onCleared});
+  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what, this.max, this.big = false, this.under, this.onCleared, this.mayBlank = false, this.blank = false});
   final String label;
+
+  /// It may be left with no number at all (days present, not known):
+  /// [blank] while it is, and [onCleared] told so.
+  final bool mayBlank, blank;
 
   /// The open look: the one figure a sheet is about, large between its − and
   /// +, [under] it what it comes to ("2 fewer than now").
@@ -283,7 +287,7 @@ class TkStepper extends StatefulWidget {
 /// and still being typed in, the page's Save first puts the number it keeps
 /// back in the box, so what is saved is what is shown.
 class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
-  late final _text = TextEditingController(text: '${widget.value}');
+  late final _text = TextEditingController(text: widget.blank ? '' : '${widget.value}');
   final _focus = FocusNode();
   TkBoxes? _boxes;
 
@@ -292,7 +296,7 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
     super.initState();
     // Left empty: the number as it is comes back.
     _focus.addListener(() {
-      if (_focus.hasFocus || _text.text.isNotEmpty) return;
+      if (_focus.hasFocus || _text.text.isNotEmpty || widget.mayBlank) return;
       _text.text = '${widget.value}';
       _clear(false);
     });
@@ -313,12 +317,12 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
 
   /// Emptied while being typed in: the number it keeps is not shown.
   @override
-  bool get busy => _text.text.isEmpty;
+  bool get busy => _text.text.isEmpty && !widget.mayBlank;
 
   /// The number it keeps, shown again before the page saves it.
   @override
   Future<void> settle() async {
-    if (_text.text.isEmpty) {
+    if (busy) {
       _text.text = '${widget.value}';
       _clear(false);
     }
@@ -329,7 +333,7 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   void didUpdateWidget(TkStepper oldWidget) {
     super.didUpdateWidget(oldWidget);
     final typed = int.tryParse(_text.text);
-    if ((typed != null && widget.value != typed) || (_text.text.isEmpty && !_focus.hasFocus)) _text.text = '${widget.value}';
+    if ((typed != null && widget.value != typed) || (_text.text.isEmpty && !_focus.hasFocus && !widget.mayBlank)) _text.text = '${widget.value}';
   }
 
   @override
@@ -346,7 +350,7 @@ class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
     return n < 0 ? 0 : n;
   }
 
-  bool _cleared = false;
+  late bool _cleared = widget.blank;
 
   void _clear(bool on) {
     if (on == _cleared) return;

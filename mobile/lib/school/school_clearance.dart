@@ -179,7 +179,7 @@ class _ClearancePageState extends State<_ClearancePageOpen> {
       statusTone: st == 'partly_paid' ? CardTone.warn : CardTone.danger,
       // Withdraw in red words under the row, never in the middle of it.
       foot: o != null && o['in_force'] == true && _auth.schoolApprove
-          ? TkInWords(label: 'Withdraw the clearance', semantics: 'Withdraw the clearance of ${nameOr(s)}', size: 15, danger: true, flush: true, onTap: () => _withdraw(o))
+          ? TkInWords(label: 'Withdraw the clearance', semantics: 'Withdraw the clearance of ${nameOr(s)}', size: 15, danger: true, room: const EdgeInsets.only(left: 2, top: 6), onTap: () => _withdraw(o))
           : null,
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );
@@ -268,8 +268,11 @@ class _OverrideSheetState extends State<OverrideSheet> with TkSending {
 // --- The gate ---
 
 class GateScreen extends StatelessWidget {
-  const GateScreen({super.key, required this.auth, this.onSignOut});
+  const GateScreen({super.key, required this.auth, this.onSignOut, this.now = DateTime.now});
   final Auth auth;
+
+  /// The time each child was checked at.
+  final DateTime Function() now;
 
   /// For someone with the gate role only: the gate is the app.
   final VoidCallback? onSignOut;
@@ -334,7 +337,7 @@ class _GateScreenState extends State<_GateScreenOpen> {
       final a = mapOf(await _page.auth.transport.send('GET', '/v1/gate/students/${Uri.encodeComponent(str(h['student_id']))}'));
       // No amount ever: an answer that has one is not shown.
       if (a == null || a.keys.any((k) => k.contains('kobo') || k.contains('amount'))) throw StateError('The answer could not be read.');
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = _page.now().toUtc().toIso8601String();
       if (!mounted) return;
       setState(() {
         _answer = a;

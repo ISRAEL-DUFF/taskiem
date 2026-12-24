@@ -25,12 +25,14 @@ import '../chat/groups.dart' show askSure;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
-import '../kit/kit.dart';
-import '../kit/look.dart' show TkCallout, tkTabular;
+import '../kit/look.dart' show TkCallout, TkFace, TkSquare;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_school.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../voice/voice_mic.dart' show PhoneRecorder, VoiceCounter, VoiceRecorder, VoiceWave;
@@ -446,7 +448,7 @@ Future<void> playReading(BuildContext context, ReadingPlayback p, String reading
 
 // --- Reading down the register (drawing 6) ---
 
-class ReadingScreen extends StatefulWidget {
+class ReadingScreen extends StatelessWidget {
   const ReadingScreen({super.key, required this.auth, required this.reading, this.recorder});
   final Auth auth;
   final Reading reading;
@@ -454,13 +456,23 @@ class ReadingScreen extends StatefulWidget {
   /// The microphone, one for each part (a stand-in in tests).
   final VoiceRecorder Function()? recorder;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<ReadingScreen> createState() => _ReadingScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _ReadingScreenOpen(this));
 }
 
-class _ReadingScreenState extends State<ReadingScreen> with WidgetsBindingObserver {
-  late Reading _r = widget.reading;
-  late final ReadingOutbox _out = ReadingOutbox.of(widget.auth);
+class _ReadingScreenOpen extends StatefulWidget {
+  const _ReadingScreenOpen(this.page);
+  final ReadingScreen page;
+
+  @override
+  State<_ReadingScreenOpen> createState() => _ReadingScreenState();
+}
+
+class _ReadingScreenState extends State<_ReadingScreenOpen> with WidgetsBindingObserver {
+  ReadingScreen get _page => widget.page;
+  late Reading _r = _page.reading;
+  late final ReadingOutbox _out = ReadingOutbox.of(_page.auth);
   late int _seq = max(_r.lastSeq, _out.lastKept(_r.id)) + 1;
   StreamSubscription<Reading>? _heardSub;
   StreamSubscription<ReadingDropped>? _droppedSub;
@@ -525,7 +537,7 @@ class _ReadingScreenState extends State<ReadingScreen> with WidgetsBindingObserv
   }
 
   Future<void> _startPart() async {
-    final rec = (widget.recorder ?? PhoneRecorder.new)();
+    final rec = (_page.recorder ?? PhoneRecorder.new)();
     bool ok;
     var busy = false;
     try {
@@ -613,7 +625,7 @@ class _ReadingScreenState extends State<ReadingScreen> with WidgetsBindingObserv
     if (!mounted) return;
     var r = _r;
     try {
-      final res = await widget.auth.transport.send('GET', '$readingsApi/${Uri.encodeComponent(r.id)}');
+      final res = await _page.auth.transport.send('GET', '$readingsApi/${Uri.encodeComponent(r.id)}');
       if (res is Map) r = Reading(res.cast<String, dynamic>());
     } on Object {
       // As last heard: the check reads it again.
@@ -660,33 +672,50 @@ class _ReadingScreenState extends State<ReadingScreen> with WidgetsBindingObserv
         backLabel: 'Back to the subject',
         onBack: () => unawaited(_leave()),
         description: 'Read down the register: a name, then a score, and “absent” for one who missed it. Each part is saved as a draft as you speak; nothing goes in until you Submit.',
-        foot: _panel(t, look, lastRow),
+        panel: _panel(lastRow),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
             child: Semantics(
               liveRegion: true,
-              child: Text('${r.className} · out of ${num2(r.max)} · $status', style: tkText(size: 14, color: t.muted)),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: '${r.className} · out of ${num2(r.max)} · '),
+                    TextSpan(text: status, style: tkStandOut(_refused != null || _paused ? look.orangeInk : look.accent)),
+                  ],
+                ),
+                style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
+              ),
             ),
           ),
           if (_refused != null)
-            TkCallout(leading: TkIcon('b-alert', size: 20, color: look.orangeInk), title: 'No microphone', sub: _refused!, subLines: 3, color: look.orange),
-          TkSection(
-            title: 'The register',
-            trailing: Text('${r.scores} of ${rows.length}', style: tkText(size: 13.5, weight: 600, color: look.accent)),
+            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'No microphone', sub: _refused!, subLines: 4, color: look.orange),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final row in rows)
-                _ReadingRow(
-                  row: row,
-                  last: str(row['student_id']) == last,
-                  next: str(row['student_id']) == r.nextStudentId,
-                ),
+              TkSection(title: 'The register', countWords: '${r.scores} of ${rows.length}'),
+              TkRegister([
+                for (final row in rows)
+                  () {
+                    final heard = str(row['heard']);
+                    final next = str(row['student_id']) == r.nextStudentId;
+                    return TkRegisterRow(
+                      name: str(row['name']),
+                      line: heard.isNotEmpty ? 'Heard “$heard”' : (next ? 'Next' : ''),
+                      value: _hasScore(row) ? _shown(row) : '',
+                      doubt: row['doubt'] == true,
+                      here: str(row['student_id']) == last,
+                    );
+                  }(),
+              ]),
             ],
           ),
           Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Saved as you speak: nothing is lost if you stop.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-              if (waiting > 0) ...[const SizedBox(height: 10), VoiceCounter(words: 'Waiting to send ($waiting)', icon: 'b-cloud-off')],
+              const TkQuiet('Saved as you speak: nothing is lost if you stop.'),
+              if (waiting > 0) ...[const SizedBox(height: 10), Center(child: VoiceCounter(words: 'Waiting to send ($waiting)', icon: 'b-cloud-off'))],
             ],
           ),
         ],
@@ -694,129 +723,54 @@ class _ReadingScreenState extends State<ReadingScreen> with WidgetsBindingObserv
     );
   }
 
-  /// The sheet at the foot: the sound, the time, the last words, Pause and Done.
-  Widget _panel(TkTokens t, TkLook look, Map<String, dynamic>? last) {
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = dark ? (t.brandDark, t.brandDarkText) : (t.brand, look.ground);
+  /// On the green at the foot: the time, the last words, the sound, Pause
+  /// and Done.
+  Widget _panel(Map<String, dynamic>? last) {
     // What the draft had when this screen opened, and the time since.
-    final secs = widget.reading.seconds + (readingTick * _doneTicks).inSeconds;
+    final secs = _page.reading.seconds + (readingTick * _doneTicks).inSeconds;
     final heard = str(last?['heard']);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
-      decoration: BoxDecoration(
-        color: look.card,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [BoxShadow(color: t.text.withValues(alpha: 0.12), blurRadius: 16, offset: const Offset(0, -2))],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(height: 30, child: CustomPaint(painter: VoiceWave(_paused ? const [] : _levels, look.accent))),
-              ),
-              const SizedBox(width: 14),
-              Text(voiceClock(secs), style: tkText(size: 14, weight: 500, color: t.muted).copyWith(fontFeatures: tkTabular)),
-            ],
-          ),
-          if (last != null) ...[
-            const SizedBox(height: 8),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: '“…${str(last['name'])} '),
-                  TextSpan(text: heard.isEmpty ? readingValue(last) : heard, style: tkText(size: 15, weight: 600, color: look.accent)),
-                  const TextSpan(text: '…”'),
-                ],
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: tkText(size: 15, lineHeight: 1.35, color: t.text),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              TkTextButton(
-                label: _paused ? 'Go on' : 'Pause',
-                semantics: _paused ? 'Go on reading' : 'Pause',
-                onTap: _closing ? null : (_paused ? _goOn : _pause),
-              ),
-              const Spacer(),
-              Semantics(
-                button: true,
-                label: 'Done',
-                excludeSemantics: true,
-                onTap: _closing ? null : () => unawaited(_done()),
-                child: TkPress(
-                  onTap: _closing ? null : () => unawaited(_done()),
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(24)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TkIcon('b-check', size: 18, stroke: 2.2, color: ink),
-                        const SizedBox(width: 8),
-                        Text('Done', style: tkText(size: 15.5, weight: 600, color: ink)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return TkHearing(
+      time: voiceClock(secs),
+      words: last == null ? '' : '“${str(last['name'])}, ${heard.isEmpty ? _shown(last) : heard}”',
+      wave: CustomPaint(painter: VoiceWave(_paused ? const [] : _levels, tkLookOpenPine.accent, quiet: TkPine.white.withValues(alpha: 0.28)), size: Size.infinite),
+      quiet: TkHearingButton(_paused ? 'Go on' : 'Pause', semantics: _paused ? 'Go on reading' : 'Pause', onTap: _closing ? null : (_paused ? _goOn : _pause)),
+      main: TkHearingButton('Done', filled: true, onTap: _closing ? null : () => unawaited(_done())),
     );
   }
 }
 
-/// One student on the register as it fills: the score and what was heard;
-/// the one read last in the accent's soft green, the next one marked.
-class _ReadingRow extends StatelessWidget {
-  const _ReadingRow({required this.row, this.last = false, this.next = false});
-  final Map<String, dynamic> row;
-  final bool last;
-  final bool next;
+/// A line of its own begins with a capital.
+String _capital(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    final heard = str(row['heard']);
-    final scored = _hasScore(row);
-    final r = TkListRow(
-      title: str(row['name']),
-      letters: str(row['name']),
-      sub: heard.isNotEmpty ? 'heard “$heard”' : (next ? 'next' : ''),
-      subColor: heard.isEmpty && next ? look.accent : null,
-      amount: scored ? readingValue(row) : null,
-      amountColor: row['doubt'] == true ? look.orangeInk : null,
-      chevron: false,
-    );
-    return last ? ColoredBox(color: look.chipOn, child: r) : r;
-  }
-}
+/// A row's score on the register: a missed one in words.
+String _shown(Map<String, dynamic> row) => row['absent'] == true ? (row['doubt'] == true ? 'Absent?' : 'Absent') : readingValue(row);
 
 // --- Look at these, then Submit (drawing 7) ---
 
-class ReadingCheckPage extends StatefulWidget {
+class ReadingCheckPage extends StatelessWidget {
   const ReadingCheckPage({super.key, required this.auth, required this.reading, this.recorder});
   final Auth auth;
   final Reading reading;
   final VoiceRecorder Function()? recorder;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<ReadingCheckPage> createState() => _ReadingCheckPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ReadingCheckPageOpen(this));
 }
 
-class _ReadingCheckPageState extends State<ReadingCheckPage> {
-  late Reading _r = widget.reading;
-  late final ReadingOutbox _out = ReadingOutbox.of(widget.auth);
-  late final ReadingPlayback _play = ReadingPlayback(widget.auth);
+class _ReadingCheckPageOpen extends StatefulWidget {
+  const _ReadingCheckPageOpen(this.page);
+  final ReadingCheckPage page;
+
+  @override
+  State<_ReadingCheckPageOpen> createState() => _ReadingCheckPageState();
+}
+
+class _ReadingCheckPageState extends State<_ReadingCheckPageOpen> {
+  ReadingCheckPage get _page => widget.page;
+  late Reading _r = _page.reading;
+  late final ReadingOutbox _out = ReadingOutbox.of(_page.auth);
+  late final ReadingPlayback _play = ReadingPlayback(_page.auth);
   StreamSubscription<Reading>? _heardSub;
   bool _busy = false;
 
@@ -848,7 +802,7 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
 
   Future<void> _reload() async {
     try {
-      final res = await widget.auth.transport.send('GET', _path);
+      final res = await _page.auth.transport.send('GET', _path);
       if (res is Map && mounted) setState(() => _r = Reading(res.cast<String, dynamic>()));
     } on Object {
       // As it was.
@@ -860,7 +814,7 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
     if (_busy) return false;
     setState(() => _busy = true);
     try {
-      final res = await widget.auth.transport.send(method, path, body: body);
+      final res = await _page.auth.transport.send(method, path, body: body);
       if (res is Map && mounted) setState(() => _r = Reading(res.cast<String, dynamic>()));
       return true;
     } on Object catch (e) {
@@ -875,17 +829,15 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
 
   Future<void> _typeDoubt(Map<String, dynamic> d) async {
     final row = _r.rows.where((x) => str(x['student_id']) == str(d['student_id'])).firstOrNull;
-    final v = await showTkSheet<String>(context, (_) => TkAppLook(child: ReadingScoreSheet(name: str(row?['name']).isEmpty ? str(d['title']) : str(row!['name']), assessment: _r.assessment, max: _r.max, absent: false)));
+    final v = await showTkOpenSheet<String>(context, (_) => ReadingScoreSheet(name: str(row?['name']).isEmpty ? str(d['title']) : str(row!['name']), assessment: _r.assessment, max: _r.max, heard: _heardOf(d).isEmpty ? str(row?['heard']) : _heardOf(d), absent: false));
     if (v == null || v == 'absent' || !mounted) return;
     await _settle(d, v);
   }
 
   Future<void> _row(Map<String, dynamic> row) async {
-    final v = await showTkSheet<String>(
+    final v = await showTkOpenSheet<String>(
       context,
-      (_) => TkAppLook(
-        child: ReadingScoreSheet(name: str(row['name']), assessment: _r.assessment, max: _r.max, was: row['value'] == null ? '' : num2(row['value'])),
-      ),
+      (_) => ReadingScoreSheet(name: str(row['name']), assessment: _r.assessment, max: _r.max, was: row['value'] == null ? '' : num2(row['value']), heard: str(row['heard'])),
     );
     if (v == null || !mounted) return;
     await _send('PUT', '$_path/rows/${Uri.encodeComponent(str(row['student_id']))}', v == 'absent' ? {'absent': true} : (v.isEmpty ? {'clear': true} : {'value': num.parse(v)}));
@@ -895,7 +847,7 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final res = await widget.auth.transport.send('POST', '$_path/submit', body: const {});
+      final res = await _page.auth.transport.send('POST', '$_path/submit', body: const {});
       if (!mounted) return;
       final r = res is Map ? Reading(res.cast<String, dynamic>()) : _r;
       Navigator.of(context).pop(r);
@@ -909,7 +861,7 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
   }
 
   Future<void> _readOn() async {
-    final r = await tkPush<Reading>(context, ReadingScreen(auth: widget.auth, reading: _r, recorder: widget.recorder));
+    final r = await tkPush<Reading>(context, ReadingScreen(auth: _page.auth, reading: _r, recorder: _page.recorder));
     if (!mounted) return;
     if (r != null) setState(() => _r = r);
     await _reload();
@@ -919,7 +871,7 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
     final yes = await askSure(context, title: 'Discard the draft?', body: 'What was read for ${_r.assessment} goes, with its recording. Nothing was put in.', ok: 'Discard draft', danger: true, icon: 'b-trash', cancel: 'Keep it');
     if (!yes || !mounted) return;
     try {
-      await widget.auth.transport.send('DELETE', _path);
+      await _page.auth.transport.send('DELETE', _path);
       if (!mounted) return;
       showTkToast(context, 'Draft discarded');
       Navigator.of(context).pop();
@@ -931,7 +883,6 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final r = _r;
     final doubts = r.doubts;
     // A name in doubt shows on the student it would go to, with a "?".
@@ -949,63 +900,69 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
       backLabel: 'Back to the subject',
       description: 'What was read, kept as your draft. Settle what is in doubt, change a score by tapping it, then Submit: only Submit puts the scores in, as an uploaded sheet does.',
       menu: [if (r.draft) ('Discard the draft', () => unawaited(_discard()))],
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (waiting > 0) ...[Center(child: VoiceCounter(words: 'Waiting to send ($waiting)', icon: 'b-cloud-off')), const SizedBox(height: 12)],
+          // While some are in doubt, the button says what it waits for
+          // (the review, 22 December 2026); what Submit does is in About.
+          TkCta(label: _busy ? 'Submitting…' : (doubts.isNotEmpty ? 'Settle ${doubts.length} to submit' : 'Submit ${count(r.scores, 'score')}'), onTap: r.canSubmit && doubts.isEmpty && !_busy && waiting == 0 ? () => unawaited(_submit()) : null),
+        ],
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
             [r.className, 'out of ${num2(r.max)}', if (r.draft) saved.isEmpty ? 'draft' : 'draft, saved $saved' else r.state].join(' · '),
-            style: tkText(size: 14, color: t.muted),
+            style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
           ),
         ),
         if (doubts.isNotEmpty)
           TkSection(
             title: 'Look at these',
-            inset: 56,
-            trailing: Text('${doubts.length}', style: tkText(size: 13.5, weight: 600, color: look.accent)),
+            count: doubts.length,
+            inset: 66,
             children: [for (final d in doubts) _doubt(d)],
           ),
-        TkSection(
-          title: 'The register',
-          trailing: Text('${r.scores}', style: tkText(size: 13.5, weight: 600, color: look.accent)),
-          children: [
-            for (final row in r.rows)
-              () {
-                final g = guess[str(row['student_id'])];
-                final doubt = row['doubt'] == true || g != null;
-                final heard = g != null ? _heardOf(g) : str(row['heard']);
-                return TkListRow(
-                  title: str(row['name']),
-                  letters: str(row['name']),
-                  sub: doubt && heard.isNotEmpty ? 'heard “$heard”' : '',
-                  amount: g != null ? '${g['absent'] == true ? 'ABS' : num2(g['value'])}?' : readingValue(row),
-                  amountColor: doubt ? look.orangeInk : null,
-                  semanticsLabel: '${str(row['name'])}, ${g != null ? '${g['absent'] == true ? 'absent' : num2(g['value'])} in doubt' : readingValue(row)}. Change it',
-                  chevron: false,
-                  onTap: _busy || !r.draft ? null : () => unawaited(_row(row)),
-                );
-              }(),
-          ],
-        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (waiting > 0) ...[Center(child: VoiceCounter(words: 'Waiting to send ($waiting)', icon: 'b-cloud-off')), const SizedBox(height: 12)],
-            // While some are in doubt, the button says what it waits for
-            // (the review, 22 December 2026); what Submit does is in About.
-            TkCta(label: _busy ? 'Submitting…' : (doubts.isNotEmpty ? 'Settle ${doubts.length} to submit' : 'Submit ${count(r.scores, 'score')}'), onTap: r.canSubmit && doubts.isEmpty && !_busy && waiting == 0 ? () => unawaited(_submit()) : null),
-            const SizedBox(height: 6),
-            Wrap(
-              alignment: WrapAlignment.start,
-              spacing: 24,
-              children: [
-                if (r.draft) TkTextButton(label: 'Read on', semantics: 'Read on, into this draft', onTap: _busy ? null : () => unawaited(_readOn())),
-                if (seqs.isNotEmpty)
-                  TkTextButton(
-                    label: _play.playing == r.id ? 'Stop' : 'Play it',
-                    semantics: _play.playing == r.id ? 'Stop playing' : 'Play it, every part in order',
-                    onTap: () => unawaited(_play.toggle(context, r.id, seqs)),
-                  ),
-              ],
+            TkSection(title: 'The register', countWords: '${r.scores} of ${r.rows.length}'),
+            TkRegister([
+              for (final row in r.rows)
+                () {
+                  final g = guess[str(row['student_id'])];
+                  final doubt = row['doubt'] == true || g != null;
+                  final heard = g != null ? _heardOf(g) : str(row['heard']);
+                  return TkRegisterRow(
+                    name: str(row['name']),
+                    line: doubt && heard.isNotEmpty ? 'Heard “$heard”' : '',
+                    value: g != null ? '${g['absent'] == true ? 'Absent' : num2(g['value'])}?' : (_hasScore(row) ? _shown(row) : ''),
+                    doubt: doubt,
+                    semanticsLabel: '${str(row['name'])}, ${g != null ? '${g['absent'] == true ? 'absent' : num2(g['value'])} in doubt' : readingValue(row)}. Change it',
+                    onTap: _busy || !r.draft ? null : () => unawaited(_row(row)),
+                  );
+                }(),
+            ]),
+            tkOnLine(
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 24,
+                  children: [
+                    if (r.draft) TkInWords(label: 'Read on', semantics: 'Read on, into this draft', size: 16, flush: true, room: const EdgeInsets.symmetric(vertical: 13), onTap: _busy ? null : () => unawaited(_readOn())),
+                    if (seqs.isNotEmpty)
+                      TkInWords(
+                        label: _play.playing == r.id ? 'Stop' : 'Play it',
+                        semantics: _play.playing == r.id ? 'Stop playing' : 'Play it, every part in order',
+                        size: 16,
+                        room: const EdgeInsets.symmetric(vertical: 13),
+                        onTap: () => unawaited(_play.toggle(context, r.id, seqs)),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -1024,28 +981,31 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
     final look = TkLook.of(context);
     final over = d['kind'] == 'over_max';
     final choices = maps(d['choices']);
+    final row = _r.rows.where((x) => str(x['student_id']) == str(d['student_id'])).firstOrNull;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 28, child: TkIcon(over ? 'b-warn' : 'b-query', size: 22, stroke: 1.8, color: look.icon)),
+          ExcludeSemantics(
+            child: row != null
+                ? TkFace(tkInitials(str(row['name'])), size: 46, name: str(row['name']))
+                : Container(
+                    width: 46,
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: tkOpenEdge(context), width: 1.4)),
+                    child: TkIcon(over ? 'b-warn' : 'b-query', size: 23, stroke: 1.8, color: look.orangeInk),
+                  ),
+          ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(str(d['title']), style: tkText(size: 16.5, lineHeight: 1.3, color: t.text)),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: '${str(d['sub'])} · '),
-                      TextSpan(text: over ? 'Change it' : 'Who is it?', style: tkText(size: 14, weight: 600, color: look.orangeInk)),
-                    ],
-                  ),
-                  style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
-                ),
-                const SizedBox(height: 10),
+                Text(str(d['title']), style: tkText(size: 17, weight: 500, lineHeight: 1.3, color: t.text)),
+                Text(_capital(str(d['sub'])), style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+                const SizedBox(height: 12),
                 TkAnswers(
                   label: over ? 'The score' : 'Who it is',
                   enabled: !_busy,
@@ -1066,11 +1026,14 @@ class _ReadingCheckPageState extends State<ReadingCheckPage> {
 /// A score typed for one student (a row tapped, or Type it): the number,
 /// or "absent"; '' clears it. Popped with what was chosen.
 class ReadingScoreSheet extends StatefulWidget {
-  const ReadingScoreSheet({super.key, required this.name, required this.assessment, required this.max, this.was = '', this.absent = true});
+  const ReadingScoreSheet({super.key, required this.name, required this.assessment, required this.max, this.was = '', this.heard = '', this.absent = true});
   final String name;
   final String assessment;
   final num max;
   final String was;
+
+  /// What was heard for them, under the box.
+  final String heard;
 
   /// Mark absent is offered.
   final bool absent;
@@ -1093,19 +1056,22 @@ class _ReadingScoreSheetState extends State<ReadingScoreSheet> {
     final typed = scoreOf(_c.text, widget.max);
     final ok = typed.ok && (typed.v != null || (widget.absent && widget.was.isNotEmpty));
     return TkFormSheet(
+      fit: true,
       title: widget.name,
       crumb: '${widget.assessment} · out of ${num2(widget.max)}',
       action: 'Save',
       onAction: ok ? () => Navigator.of(context).pop(typed.v == null ? '' : num2(typed.v)) : null,
+      secondUnder: true,
       second: widget.absent ? 'Mark absent' : 'Cancel',
       onSecond: () => Navigator.of(context).pop(widget.absent ? 'absent' : null),
       children: [
         TkFormGroup(
           children: [
             TkKitField(
-              label: 'Score (out of ${num2(widget.max)})',
+              label: 'Score',
+              hint: widget.heard.isEmpty ? null : 'Heard “${widget.heard}”',
               error: typed.ok ? null : 'A number from 0 to ${num2(widget.max)}',
-              child: TkTextBox(controller: _c, size: 15, height: 46, hint: 'Out of ${num2(widget.max)}'),
+              child: TkTextBox(controller: _c, money: true, figure: 31, autofocus: true, end: Text('of ${num2(widget.max)}', style: tkText(size: 18, color: TkTheme.tokens(context).muted))),
             ),
           ],
         ),

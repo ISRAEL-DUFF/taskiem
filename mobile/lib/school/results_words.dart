@@ -458,6 +458,25 @@ String scaleProblem(List<Map<String, String>> rows, String? pass) {
   return '';
 }
 
+/// Grades typed by where each starts, as the server keeps them: from the
+/// highest down, each running up to the one above it.
+List<Map<String, String>> scaleWhole(List<Map<String, String>> rows) {
+  final typed = [...rows];
+  // Those not typed yet stay last, for the check to name.
+  int at(Map<String, String> r) => _whole(r['from']) ?? -1;
+  typed.sort((a, b) => at(b).compareTo(at(a)));
+  var top = 100;
+  return [
+    for (final r in typed)
+      () {
+        final to = top;
+        final from = _whole(r['from']);
+        if (from != null) top = from - 1;
+        return {...r, 'to': '$to'};
+      }(),
+  ];
+}
+
 /// What teachers rate: up to 12, each once.
 String ratingsProblem(List<String> names) {
   final r = [

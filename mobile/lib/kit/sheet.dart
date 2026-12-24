@@ -675,9 +675,9 @@ class TkKitField extends StatelessWidget {
   }
 }
 
-/// Whether a field's count ("538 / 500") is over its limit.
+/// Whether a field's count ("538 / 500", "538 of 500") is over its limit.
 bool countOver(String count) {
-  final m = RegExp(r'^\s*([\d,]+)\s*/\s*([\d,]+)\s*$').firstMatch(count);
+  final m = RegExp(r'^\s*([\d,]+)\s*(?:/|of)\s*([\d,]+)\s*$').firstMatch(count);
   if (m == null) return false;
   final a = int.tryParse(m[1]!.replaceAll(',', '')), b = int.tryParse(m[2]!.replaceAll(',', ''));
   return a != null && b != null && a > b;

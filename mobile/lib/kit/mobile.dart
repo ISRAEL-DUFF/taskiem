@@ -721,8 +721,11 @@ class TkSummary extends StatelessWidget {
 /// A section: its title (and a count), "See all ›" at its end, and its
 /// rows on a rounded panel, a hairline between them.
 class TkSection extends StatelessWidget {
-  const TkSection({super.key, this.title, this.count, this.onSeeAll, this.seeAllLabel, this.children = const [], this.empty, this.trailing, this.inset = 66, this.lead});
+  const TkSection({super.key, this.title, this.count, this.onSeeAll, this.seeAllLabel, this.children = const [], this.empty, this.trailing, this.inset = 66, this.lead, this.countWords});
   final String? title;
+
+  /// In the count's place when it is more than a number ("2 of 4").
+  final String? countWords;
 
   /// Between the title and the rows, no hairline under it: a bar the rows
   /// are the key of.
@@ -757,7 +760,7 @@ class TkSection extends StatelessWidget {
         title != null &&
         end != null &&
         MediaQuery.textScalerOf(context).scale(10) > 12 &&
-        _endWide(context, end) + tkWordsWide(context, title!, tkOpenType(title!, size: 22), word: true) + (count == null ? 0 : tkWordsWide(context, ' $count', tkOpenType('$count', size: 22))) + 16 > MediaQuery.sizeOf(context).width - 44;
+        _endWide(context, end) + tkWordsWide(context, title!, tkOpenType(title!, size: 22), word: true) + (count == null && countWords == null ? 0 : tkWordsWide(context, ' ${countWords ?? count}', tkOpenType('$count', size: 22))) + 16 > MediaQuery.sizeOf(context).width - 44;
     final rows = children.isEmpty && empty != null
         ? [
             Padding(
@@ -791,7 +794,10 @@ class TkSection extends StatelessWidget {
                             child: Text(title!, style: open ? tkOpenType(title!, size: 22, lineHeight: 1.25, color: t.text) : tkText(size: 17, weight: 600, lineHeight: 1.3, color: t.text)),
                           ),
                         ),
-                        if (count != null && count! > 0) ...[
+                        if (countWords != null) ...[
+                          const SizedBox(width: 8),
+                          Text(countWords!, maxLines: 1, style: open ? tkOpenType(countWords!, size: 22, lineHeight: 1.25, color: t.muted) : tkText(size: 14, weight: 600, color: t.muted)),
+                        ] else if (count != null && count! > 0) ...[
                           const SizedBox(width: 8),
                           Semantics(
                             label: '$count waiting',

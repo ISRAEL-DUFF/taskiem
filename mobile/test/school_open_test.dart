@@ -4,11 +4,13 @@
 // plan, a promise and a family that says it paid, and each sheet.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/money_page.dart' show pickStatement;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/school/close_page.dart';
 import 'package:taskiem/school/school_chasing.dart';
@@ -30,6 +32,11 @@ http.Response _j(Object b) => http.Response(jsonEncode(b), 200, headers: {'conte
 
 /// What the drawings hold beyond the shared stand-in.
 Future<http.Response?> _more(http.Request r) async {
+  if (r.method == 'POST' && r.url.path == '/v1/schools/students/import') {
+    final body = jsonDecode(r.body) as Map<String, dynamic>;
+    if ('${body['csv']}'.contains('Ngozi,')) return _j({'hash': 'h7', 'added': 2, 'updated': 1, 'students': [{}, {}, {}], 'families': [{'guardians': [{'name': 'Ngozi Eze'}], 'students': ['Ada Eze', 'Obi Eze'], 'existing': false}, {'guardians': [{'name': 'Musa Bello'}], 'students': ['Kamal Musa'], 'existing': true}]});
+    return http.Response(jsonEncode({'error': 'Nothing was saved: 2 lines to fix.', 'total': 2, 'problems': [{'row': 3, 'why': 'No class called “JSS 9A”.'}, {'row': 7, 'why': 'The guardian’s phone number is not a Nigerian mobile number.'}]}), 422, headers: {'content-type': 'application/json'});
+  }
   if (r.method != 'GET') return null;
   final p = r.url.path;
   Future<Map<String, dynamic>> base() async => jsonDecode((await schoolServer(r))!.body) as Map<String, dynamic>;
@@ -69,7 +76,7 @@ Future<http.Response?> _more(http.Request r) async {
 void main() {
   setUpAll(loadFonts);
 
-  Future<List<_Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {double height = 844}) async {
+  Future<List<_Sent>> open(WidgetTester t, Widget Function(ChatsData c) home, {double height = 844, List<Map<String, dynamic>>? jobs}) async {
     t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -78,6 +85,8 @@ void main() {
     final chats = ChatsData(
       f.auth(also: (req) async {
         if (req.method != 'GET') sent.add((method: req.method, path: req.url.path, body: req.body.isEmpty ? null : jsonDecode(req.body)));
+        if (jobs != null && req.url.path == '/v1/schools/accounts/jobs') return _j({'jobs': jobs});
+        if (jobs != null && req.url.path.startsWith('/v1/schools/accounts/jobs/')) return _j({'job': jobs.first});
         return await _more(req) ?? await schoolServer(req);
       }),
       now: () => f.at,
@@ -213,7 +222,7 @@ void main() {
   });
 
   testWidgets('the gate: names to tap, the answer the whole screen, then who was checked', (t) async {
-    await open(t, (c) => GateScreen(auth: c.auth));
+    await open(t, (c) => GateScreen(auth: c.auth, now: () => DateTime.utc(2026, 11, 17, 7, 42)));
     await t.enterText(find.byType(EditableText), 'ama');
     await t.pump(const Duration(milliseconds: 400));
     await settle(t);
@@ -273,6 +282,50 @@ void main() {
     await tap(t, find.bySemanticsLabel('Add a class, term or session'));
     await tap(t, find.text('A term'));
     await looks(t, 'school-add-term');
+  });
+
+  testWidgets('a session added: its name, sent as typed', (t) async {
+    final sent = await open(t, (c) => TermsPage(auth: c.auth));
+    await tap(t, find.bySemanticsLabel('Add a class, term or session'));
+    await tap(t, find.text('A session'));
+    // It offers the year now; typed over, so the picture is the same next year.
+    await t.enterText(find.byType(EditableText).first, '2027/2028');
+    await t.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await looks(t, 'school-add-session');
+    await tap(t, find.textContaining(RegExp('^Add .*2027/2028')).last);
+    expect('${sent.single.body}', contains('2027/2028'));
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('students from a file: what to fix, or what saving does; saved with the plan it showed', (t) async {
+    final was = pickStatement;
+    addTearDown(() => pickStatement = was);
+    var file = 'Name,Class\nTolu,JSS 9A\n';
+    pickStatement = () async => (name: 'students.csv', bytes: Uint8List.fromList(utf8.encode(file)));
+    final sent = await open(t, (c) => _Sheet(child: ImportStudentsPage(auth: c.auth)));
+    await tap(t, find.text('Open'));
+    await looks(t, 'school-import');
+    await tap(t, find.text('Choose the CSV file'));
+    expect(find.text('Line 3'), findsOneWidget);
+    expect(find.text('Nothing was saved: 2 lines to fix.'), findsOneWidget);
+    await looks(t, 'school-import-problems');
+    file = 'Name,Class\nNgozi,JSS 1A\n';
+    await tap(t, find.text('Change'));
+    await looks(t, 'school-import-plan');
+    await expectPressable(t);
+    await tap(t, find.text('Save 3 students'));
+    expect((sent.last.body! as Map)['confirm'], 'h7');
+    expect(find.text('2 added, 1 updated'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('account numbers being issued: how far, and Issue waits', (t) async {
+    await open(t, (c) => AccountNumbersPage(auth: c.auth), jobs: [{'id': 'J1', 'status': 'running', 'total': 40, 'issued': 26, 'failed': 1, 'pending': 13}]);
+    expect(find.text('Issuing now: 26 of 40'), findsOneWidget);
+    expect(find.textContaining(RegExp('^Issue [0-9]+ account')), findsNothing);
+    await looks(t, 'school-accounts-running');
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('a term’s days changed: what else it holds is left as it is', (t) async {
@@ -356,4 +409,13 @@ Future<void> settle(WidgetTester t) async {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await t.pump(const Duration(milliseconds: 120));
   }
+}
+
+/// A button that opens [child] as the app opens a sheet.
+class _Sheet extends StatelessWidget {
+  const _Sheet({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(child: GestureDetector(onTap: () => schoolSheet(context, child), child: const Text('Open')));
 }

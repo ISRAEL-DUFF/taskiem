@@ -14,9 +14,10 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/approve.dart' show TkTextBox;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/kit/forms.dart' show RuneLimit, TkSwitch;
-import 'package:taskiem/kit/sheet.dart' show TkKitField, countOver, showTkSheet;
-import 'package:taskiem/kit/kit.dart' show TkAppLook, TkField;
+import 'package:taskiem/kit/sheet.dart' show TkKitField, countOver;
+import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/main.dart';
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'package:taskiem/school/results_check.dart';
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceRecorder;
@@ -103,7 +104,7 @@ class _OpenerState extends State<_Opener> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => showTkSheet<String>(context, (_) => TkAppLook(child: RecordSheet(auth: widget.c.auth, x: widget.x))));
+    WidgetsBinding.instance.addPostFrameCallback((_) => showTkOpenSheet<String>(context, (_) => RecordSheet(auth: widget.c.auth, x: widget.x)));
   }
 
   @override
@@ -161,6 +162,8 @@ void main() {
     expect(countOver('538 / 500'), isTrue);
     expect(countOver('1,200 / 1,000'), isTrue);
     expect(countOver('147 / 500'), isFalse);
+    expect(countOver('538 of 500'), isTrue);
+    expect(countOver('147 of 500'), isFalse);
   });
 
   test('over the limit, typed words are never cut: shortened, or nothing more goes in', () {
@@ -263,11 +266,13 @@ void main() {
     final text = t.widget<EditableText>(find.byType(EditableText).last).controller.text;
     expect(text, '${start.trim()} $_said', reason: 'not cut');
     final n = text.runes.length;
-    expect(find.text('$n / 500'), findsOneWidget);
+    expect(find.text('$n of 500'), findsOneWidget);
     expect(find.text('${n - 500} over: shorten it to save, as you would a typed one.'), findsOneWidget);
-    final save = find.ancestor(of: find.text('Save and next: Kelechi'), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.button == true));
+    final save = find.ancestor(of: find.text('Save, and next: Kelechi'), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.button == true));
     expect(t.widget<Semantics>(save.first).properties.enabled, isFalse);
     // Taken out: Save goes again.
+    await t.ensureVisible(find.text('Take it out'));
+    await t.pump();
     await t.tap(find.text('Take it out'));
     await t.pump();
     expect(find.textContaining('over: shorten it'), findsNothing);
@@ -278,7 +283,7 @@ void main() {
   testWidgets('the head’s comments: each box has the microphone, and Save waits while one is over', (t) async {
     final (_, server, _) = await open(t, (c) => HeadCommentsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
     expect(_micKey, findsWidgets);
-    expect(find.text('0 / 500'), findsWidgets);
+    expect(find.text('0 of 500'), findsWidgets);
     server.words = 'A fine term. ' * 45;
     await t.tap(_micKey.first);
     await t.pump(const Duration(seconds: 2));
@@ -295,18 +300,18 @@ void main() {
     TkField.debugHideCaret = true;
     addTearDown(() => TkField.debugHideCaret = false);
     expect(_micKey, findsOneWidget, reason: 'one box open, with the microphone');
-    expect(find.text('Chidinma Okafor · 78.6'), findsOneWidget);
+    expect(find.text('Next: Amina'), findsOneWidget, reason: 'Chidinma’s box');
     server.words = 'An excellent term. Keep reaching higher.';
     await say(t);
     expect(find.text('Typed by voice'), findsOneWidget);
     await t.tap(find.text('Next: Amina'));
     await _settle(t);
     // The next box open and ready: focused, not listening.
-    expect(find.text('Amina Yusuf · 72.4'), findsOneWidget);
+    expect(find.text('Next: Kelechi'), findsOneWidget, reason: 'Amina’s box');
     expect(t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
     expect(find.text('Listening… the words go in when you finish.'), findsNothing);
     expect(server.typed, hasLength(1), reason: 'nothing recorded by Next');
-    expect(find.text('An excellent term. Keep reaching higher.'), findsOneWidget, reason: 'Chidinma’s row');
+    expect(find.text('“An excellent term. Keep reaching higher.”'), findsOneWidget, reason: 'Chidinma’s row');
     // The caret's handle (left by the tap in the first box) is the phone's, not the page's.
     t.state<EditableTextState>(find.byType(EditableText)).hideToolbar();
     await t.pump();
@@ -317,8 +322,8 @@ void main() {
     await say(t);
     await t.tap(find.text('Next: Kelechi'));
     await _settle(t);
-    expect(find.text('Kelechi Umeh · 49.6'), findsOneWidget);
-    expect(find.text('A good term. Keep it up, Amina.'), findsOneWidget);
+    expect(find.text('Class teacher: “Tries hard”'), findsOneWidget);
+    expect(find.text('“A good term. Keep it up, Amina.”'), findsOneWidget);
     expect(find.text('Save 2 changes'), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
   });

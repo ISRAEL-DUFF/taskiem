@@ -5,7 +5,7 @@
 // for after it, decided by a second person; the families held or not
 // reached.
 
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:convert' show base64Encode;
 
 import 'package:flutter/widgets.dart';
@@ -19,12 +19,17 @@ import '../kit/boxes.dart' show TkBoxes;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
+import '../kit/forms.dart' show TkStepper;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_school.dart';
+import '../kit/open_stock.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox;
 import '../theme/theme.dart';
 import 'results_parts.dart';
-import 'results_sheets.dart' show PickedSheet, pickWhichSheet, takeSheet;
+import 'results_sheets.dart' show PickedSheet, pickWhichSheet, problemRows, takeSheet;
 import 'results_words.dart';
 import 'school_chasing.dart' show RemindSheet;
 import 'school_clearance.dart' show OverrideSheet;
@@ -46,25 +51,25 @@ class RecordSheet extends StatefulWidget {
   State<RecordSheet> createState() => _RecordSheetState();
 }
 
-class _RecordSheetState extends State<RecordSheet> {
+class _RecordSheetState extends State<RecordSheet> with TkSending {
   late final Map<String, dynamic> _rec = mapOf(widget.x['record']) ?? const {};
-  late final _days = TextEditingController(text: _rec['days_present'] == null ? '' : '${kobo(_rec['days_present'])}');
+
+  /// Days present; null: not known, and left blank.
+  late int? _days = _rec['days_present'] == null ? null : kobo(_rec['days_present']);
   late final _open = TextEditingController(text: _rec['days_open'] == null ? '' : '${kobo(_rec['days_open'])}');
   late final _comment = TextEditingController(text: str(_rec['comment']));
   late final Map<String, int> _ratings = {for (final g in maps(_rec['ratings'])) str(g['name']): kobo(g['value'])};
-  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    for (final c in [_days, _open, _comment]) {
+    for (final c in [_open, _comment]) {
       c.addListener(() => setState(() {}));
     }
   }
 
   @override
   void dispose() {
-    _days.dispose();
     _open.dispose();
     _comment.dispose();
     super.dispose();
@@ -85,98 +90,94 @@ class _RecordSheetState extends State<RecordSheet> {
   bool get _openTyped => !_hasOpen && _open.text.trim().isNotEmpty;
 
   String get _problem {
-    final d = _days.text.trim();
-    if (d.isEmpty) return '';
-    final n = RegExp(r'^\d{1,3}$').hasMatch(d) ? int.parse(d) : null;
-    if (n == null) return 'Type a whole number of days';
     final open = _openDays;
-    if (open != null && n > open) return 'Only $open days open';
-    return '';
+    return _days != null && open != null && _days! > open ? 'Only $open days open' : '';
   }
 
-  Future<void> _save(bool next) async {
+  /// The next student's id for Save and next; '' when it only closes.
+  Future<void> _save(bool next) => sending(() async {
     final x = widget.x;
     final r = mapOf(x['result']) ?? const {};
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send(
-        'PUT',
-        '$resultsApi/terms/${Uri.encodeComponent(str(mapOf(x['term'])?['id']))}/students/${Uri.encodeComponent(str(r['student_id']))}',
-        body: {
-          'days_present': _days.text.trim().isEmpty ? null : int.parse(_days.text.trim()),
-          'comment': _comment.text.trim(),
-          'ratings': {
-            for (final e in _ratings.entries)
-              if (e.value > 0) e.key: e.value,
-          },
-          if (_openTyped && _openDays != null) 'days_open': _openDays,
+    await widget.auth.transport.send(
+      'PUT',
+      '$resultsApi/terms/${Uri.encodeComponent(str(mapOf(x['term'])?['id']))}/students/${Uri.encodeComponent(str(r['student_id']))}',
+      body: {
+        'days_present': _days,
+        'comment': _comment.text.trim(),
+        'ratings': {
+          for (final e in _ratings.entries)
+            if (e.value > 0) e.key: e.value,
         },
-      );
-      if (!mounted) return;
-      said(context, '${str(r['name'])}’s record saved');
-      Navigator.of(context).pop(next ? str(mapOf(x['next'])?['id']) : '');
-    } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
-    }
-  }
+        if (_openTyped && _openDays != null) 'days_open': _openDays,
+      },
+    );
+    if (mounted) said(context, '${str(r['name'])}’s record saved');
+    return next ? str(mapOf(x['next'])?['id']) : '';
+  });
 
   @override
   Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
     final x = widget.x;
     final r = mapOf(x['result']) ?? const {};
     final traits = strs(x['traits']);
     final next = mapOf(x['next']);
+    final open = _openDays;
     // Over the comment's 500 (words typed by voice go in whole): Save
     // waits until it is shortened, as for typed words.
     final bad = _problem.isNotEmpty || (_openTyped && _openDays == null) || _comment.text.runes.length > 500;
     return TkFormSheet(
+      fit: true,
       title: str(r['name']),
-      crumb: '${str(x['class'])} · comments, attendance, ratings',
-      action: _busy ? 'Saving…' : (next == null ? 'Save' : 'Save and next: ${str(next['name']).split(' ').first}'),
-      onAction: _busy || bad ? null : () => _save(next != null),
-      second: next == null ? 'Cancel' : 'Save',
-      onSecond: next == null ? () => Navigator.of(context).pop() : (_busy || bad ? null : () => _save(false)),
+      crumb: str(x['class']),
+      wrong: error,
+      action: busy ? 'Saving…' : (next == null ? 'Save' : 'Save, and next: ${str(next['name']).split(' ').first}'),
+      onAction: busy || bad ? null : () => _save(next != null),
+      secondUnder: true,
+      second: next == null ? 'Cancel' : 'Save and close',
+      onSecond: next == null ? () => Navigator.of(context).pop() : (busy || bad ? null : () => _save(false)),
       children: [
-        TkFormGroup(
-          children: [
-            if (!_hasOpen)
+        if (!_hasOpen)
+          TkFormGroup(
+            children: [
               TkKitField(
                 label: 'Days the school opened this term',
                 hint: 'Not set for the class yet: set it for everyone on the class’s list.',
                 error: _openTyped && _openDays == null ? 'A whole number from 1 to 366' : null,
-                child: TkTextBox(controller: _open, digits: 3, size: 15, height: 46),
+                child: TkTextBox(controller: _open, digits: 3),
               ),
-            TkKitField(
-              label: _openDays == null ? 'Days present' : 'Days present (of $_openDays)',
-              hint: _hasOpen ? 'The class’s days open are changed on the class’s list.' : null,
-              error: _problem.isEmpty ? null : _problem,
-              child: TkTextBox(controller: _days, digits: 3, size: 15, height: 46),
-            ),
-            TkKitField(
-              label: 'Class teacher’s comment',
-              count: '${_comment.text.runes.length} / 500',
-              child: TkTextBox(controller: _comment, lines: 3, max: 500, size: 15, height: 92),
+            ],
+          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TkQuiet('Days present'),
+            TkStepper(
+              label: 'Days present',
+              big: true,
+              value: _days ?? 0,
+              mayBlank: true,
+              blank: _days == null,
+              max: open ?? 366,
+              onChanged: (v) => setState(() => _days = v),
+              onCleared: (on) => setState(() => _days = on ? null : (_days ?? 0)),
+              under: Text(
+                _problem.isNotEmpty ? _problem : [if (open != null) 'of $open' else 'days', if (_days == null) 'not given yet'].join(' · '),
+                style: tkText(size: 14.5, lineHeight: 1.4, color: _problem.isEmpty ? t.muted : t.danger),
+              ),
             ),
           ],
         ),
-        if (traits.isNotEmpty)
-          TkFormGroup(
-            title: 'Ratings, 1 to 5 (${ratingWords.first} to ${ratingWords.last})',
-            children: [
-              for (final trait in traits)
-                TkChips<int>(
-                  label: trait,
-                  padding: EdgeInsets.zero,
-                  chips: [(0, trait), for (var i = 1; i <= 5; i++) (i, '$i')],
-                  off: {0: trait},
-                  on: _ratings[trait] ?? 0,
-                  onPick: (v) => setState(() => _ratings[trait] = _ratings[trait] == v ? 0 : v),
-                ),
-            ],
-          ),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Class teacher’s comment',
+              count: '${_comment.text.runes.length} of 500',
+              child: TkTextBox(controller: _comment, lines: 3, max: 500),
+            ),
+          ],
+        ),
+        for (final trait in traits) TkOneToFive(name: trait, value: _ratings[trait] ?? 0, words: ratingWords, onPick: (v) => setState(() => _ratings[trait] = v)),
       ],
     );
   }
@@ -184,18 +185,28 @@ class _RecordSheetState extends State<RecordSheet> {
 
 // --- The class's comments, attendance and ratings ---
 
-class RecordsPage extends StatefulWidget {
+class RecordsPage extends StatelessWidget {
   const RecordsPage({super.key, required this.auth, required this.path});
   final Auth auth;
 
   /// The class's results path.
   final String path;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<RecordsPage> createState() => _RecordsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _RecordsPageOpen(this));
 }
 
-class _RecordsPageState extends State<RecordsPage> {
+class _RecordsPageOpen extends StatefulWidget {
+  const _RecordsPageOpen(this.page);
+  final RecordsPage page;
+
+  @override
+  State<_RecordsPageOpen> createState() => _RecordsPageState();
+}
+
+class _RecordsPageState extends State<_RecordsPageOpen> {
+  RecordsPage get _page => widget.page;
   Map<String, dynamic>? _x;
   String? _error;
   bool _editing = false;
@@ -208,7 +219,7 @@ class _RecordsPageState extends State<RecordsPage> {
 
   Future<void> _load() async {
     try {
-      final x = mapOf(await widget.auth.transport.send('GET', '${widget.path}/records'));
+      final x = mapOf(await _page.auth.transport.send('GET', '${_page.path}/records'));
       if (mounted) setState(() => (_x = x, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -231,19 +242,14 @@ class _RecordsPageState extends State<RecordsPage> {
     while (mounted && student.isNotEmpty) {
       Map<String, dynamic>? x;
       try {
-        x = mapOf(await widget.auth.transport.send('GET', '${widget.path}/students/${Uri.encodeComponent(student)}'));
+        x = mapOf(await _page.auth.transport.send('GET', '${_page.path}/students/${Uri.encodeComponent(student)}'));
       } on Object catch (e) {
         if (mounted) said(context, errorWords(e), error: true);
         break;
       }
       // What was saved before still shows: the list reloads below.
       if (!mounted || x == null) break;
-      final next = await showTkSheet<String>(
-        context,
-        (_) => TkAppLook(
-          child: RecordSheet(auth: widget.auth, x: x!),
-        ),
-      );
+      final next = await showTkOpenSheet<String>(context, (_) => RecordSheet(auth: _page.auth, x: x!));
       if (next == null) break;
       student = next;
     }
@@ -251,13 +257,7 @@ class _RecordsPageState extends State<RecordsPage> {
   }
 
   Future<void> _daysOpen(Map<String, dynamic> x) async {
-    final done = await showTkSheet<bool>(
-      context,
-      (_) => TkAppLook(
-        child: _DaysOpenSheet(auth: widget.auth, path: widget.path, cls: str(x['class']), was: x['days_open'] == null ? null : kobo(x['days_open'])),
-      ),
-    );
-    if (done == true) await _load();
+    if (await schoolSheet(context, _DaysOpenSheet(auth: _page.auth, path: _page.path, cls: str(x['class']), was: x['days_open'] == null ? null : kobo(x['days_open'])))) await _load();
   }
 
   @override
@@ -278,25 +278,33 @@ class _RecordsPageState extends State<RecordsPage> {
         if (_error != null) resultsError(_error!, _load),
         if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
         if (x != null) ...[
-          ResultsTop(
-            label: '${str(x['class'])}${str(x['class_teacher']).isEmpty ? '' : ' · class teacher ${str(x['class_teacher'])}'}',
-            figure: filledLine(filled),
-            note: [
-              'Comments ${kobo(filled?['comments'])}',
-              if (traits.isNotEmpty) 'ratings ${kobo(filled?['ratings'])}',
-              'days ${kobo(filled?['days'])}',
-              if (x['days_open'] != null) '${kobo(x['days_open'])} days open',
-            ].join(' · '),
-          ),
-          TkSection(
-            title: 'The class',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              () {
+                final n = kobo(filled?['students']);
+                final done = kobo(filled?['done']);
+                return TkPageFigure(
+                  semanticsLabel: filledLine(filled),
+                  label: str(x['class']),
+                  end: str(x['class_teacher']).isEmpty ? '' : 'class teacher ${str(x['class_teacher'])}',
+                  figure: '$done',
+                  after: 'of $n done',
+                  line: ['Comments ${kobo(filled?['comments'])}', if (traits.isNotEmpty) 'ratings ${kobo(filled?['ratings'])}', 'days ${kobo(filled?['days'])}'].join(' · '),
+                  level: n == 0 ? 0 : done / n,
+                  levelSaid: 'Done of all',
+                );
+              }(),
+              const SizedBox(height: 8),
               TkListRow(
                 title: 'Days the school opened',
+                titleLines: 2,
                 sub: x['days_open'] == null ? 'Not set yet: each card says days present only' : 'The same on every student’s card',
+                subLines: 3,
                 icon: 'b-calendar',
                 amount: x['days_open'] == null ? '–' : '${kobo(x['days_open'])}',
-                trailing: may ? TkTextButton(label: x['days_open'] == null ? 'Set' : 'Change', semantics: 'Change the days the school opened', onTap: () => _daysOpen(x)) : null,
+                trailing: may ? TkInWords(label: x['days_open'] == null ? 'Set' : 'Change', semantics: 'Change the days the school opened', size: 15, onTap: () => _daysOpen(x)) : null,
+                alsoTaps: may ? () => _daysOpen(x) : null,
               ),
             ],
           ),
@@ -308,7 +316,8 @@ class _RecordsPageState extends State<RecordsPage> {
                 TkListRow(
                   title: str(s['name']),
                   letters: str(s['name']),
-                  sub: [if (s['days_present'] != null) '${kobo(s['days_present'])} days', str(s['comment']).isEmpty ? 'no comment' : str(s['comment'])].join(' · '),
+                  sub: [str(s['comment']).isEmpty ? 'No comment' : '“${str(s['comment'])}”', if (s['days_present'] != null) '${kobo(s['days_present'])} days'].join(' · '),
+                  subLines: 3,
                   status: s['done'] == true ? 'Done' : 'To fill in',
                   statusTone: s['done'] == true ? CardTone.plain : CardTone.warn,
                   onTap: may ? () => _edit(str(s['student_id'])) : null,
@@ -333,59 +342,41 @@ class _DaysOpenSheet extends StatefulWidget {
   State<_DaysOpenSheet> createState() => _DaysOpenSheetState();
 }
 
-class _DaysOpenSheetState extends State<_DaysOpenSheet> {
-  late final _days = TextEditingController(text: widget.was == null ? '' : '${widget.was}')..addListener(() => setState(() {}));
-  bool _busy = false;
+class _DaysOpenSheetState extends State<_DaysOpenSheet> with TkSending {
+  late int? _days = widget.was;
 
-  @override
-  void dispose() {
-    _days.dispose();
-    super.dispose();
-  }
-
-  int? get _n {
-    final v = _days.text.trim();
-    final n = RegExp(r'^\d{1,3}$').hasMatch(v) ? int.parse(v) : null;
-    return n == null || n < 1 || n > 366 ? null : n;
-  }
-
-  Future<void> _save(int n) async {
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send('PUT', '${widget.path}/records', body: {'days_open': n, 'students': const []});
-      if (!mounted) return;
-      said(context, 'Days open saved for ${widget.cls}');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
-    }
-  }
+  Future<void> _save(int n) => sending(() async {
+    await widget.auth.transport.send('PUT', '${widget.path}/records', body: {'days_open': n, 'students': const []});
+    return 'Days open saved for ${widget.cls}';
+  });
 
   @override
   Widget build(BuildContext context) {
-    final n = _n;
-    final typed = _days.text.trim().isNotEmpty;
+    final n = _days;
+    final ok = n != null && n > 0 && n != widget.was;
     return TkFormSheet(
+      fit: true,
       title: 'Days the school opened',
-      crumb: '${widget.cls} · every student’s card',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || n == null || n == widget.was ? null : () => _save(n),
+      crumb: widget.cls,
+      wrong: error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy || !ok ? null : () => _save(n),
+      secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Days open this term',
-              hint: 'The same for the whole class: each card says days present of this.',
-              error: typed && n == null ? 'A whole number from 1 to 366' : null,
-              child: TkTextBox(controller: _days, digits: 3, size: 15, height: 46),
-            ),
-          ],
+        TkStepper(
+          label: 'Days open this term',
+          big: true,
+          value: n ?? 0,
+          mayBlank: true,
+          blank: n == null,
+          max: 366,
+          onChanged: (v) => setState(() => _days = v),
+          onCleared: (on) => setState(() => _days = on ? null : (_days ?? 0)),
+          under: Text(n == null ? 'days, not set yet' : 'days this term', style: tkText(size: 14.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
         ),
+        const TkQuiet('The same on every student’s card. Days present cannot be more.'),
       ],
     );
   }
@@ -393,16 +384,26 @@ class _DaysOpenSheetState extends State<_DaysOpenSheet> {
 
 // --- The head's comments ---
 
-class HeadCommentsPage extends StatefulWidget {
+class HeadCommentsPage extends StatelessWidget {
   const HeadCommentsPage({super.key, required this.auth, required this.path});
   final Auth auth;
   final String path;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<HeadCommentsPage> createState() => _HeadCommentsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _HeadCommentsPageOpen(this));
 }
 
-class _HeadCommentsPageState extends State<HeadCommentsPage> {
+class _HeadCommentsPageOpen extends StatefulWidget {
+  const _HeadCommentsPageOpen(this.page);
+  final HeadCommentsPage page;
+
+  @override
+  State<_HeadCommentsPageOpen> createState() => _HeadCommentsPageState();
+}
+
+class _HeadCommentsPageState extends State<_HeadCommentsPageOpen> {
+  HeadCommentsPage get _page => widget.page;
   Map<String, dynamic>? _x;
   String? _error;
   final _drafts = <String, TextEditingController>{};
@@ -438,7 +439,7 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
 
   Future<void> _load() async {
     try {
-      final x = mapOf(await widget.auth.transport.send('GET', '${widget.path}/records'));
+      final x = mapOf(await _page.auth.transport.send('GET', '${_page.path}/records'));
       if (!mounted) return;
       final all = maps(x?['students']);
       for (final s in all) {
@@ -487,9 +488,9 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     final ids = _changed;
     setState(() => _busy = true);
     try {
-      await widget.auth.transport.send(
+      await _page.auth.transport.send(
         'PUT',
-        '${widget.path}/head-comments',
+        '${_page.path}/head-comments',
         body: {
           'students': [
             for (final id in ids) {'student_id': id, 'comment': _drafts[id]!.text.trim()},
@@ -515,9 +516,9 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     return TkListRow(
       title: str(s['name']),
       letters: str(s['name']),
-      sub: typed.isNotEmpty ? typed : (template.isNotEmpty ? 'from the template when you approve' : 'No comment yet'),
+      sub: typed.isNotEmpty ? '“$typed”' : (template.isNotEmpty ? 'From the template: “$template”' : 'No comment yet'),
       // The comment written is the line itself.
-      subLines: typed.isNotEmpty ? 2 : 1,
+      subLines: 3,
       amount: avg(s['average']),
       onTap: may ? () => unawaited(_show(id)) : null,
       semanticsLabel: may ? 'Open the head’s comment for ${str(s['name'])}' : null,
@@ -530,37 +531,46 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     final c = _drafts[id]!;
     final template = str(s['head_template']);
     final first = str(next?['name']).split(' ').first;
-    return Padding(
+    return Column(
       key: _openBox,
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TkKitField(
-            label: '${str(s['name'])} · ${avg(s['average'])}',
-            count: '${c.text.runes.length} / 500',
-            // The class teacher's comment beside it, as the web; then where a blank comes from.
-            hint: [
-              str(s['comment']).isEmpty ? 'No class teacher’s comment yet' : 'Class teacher: “${str(s['comment'])}”',
-              if (str(s['head_comment']).isEmpty && template.isNotEmpty && c.text.trim().isEmpty) 'from the template when you approve',
-            ].join(' · '),
-            child: TkTextBox(
-              key: ValueKey('head-box-$id'),
-              controller: c,
-              lines: 2,
-              max: 500,
-              size: 15,
-              height: 70,
-              autofocus: _ready,
-              hint: template.isEmpty ? null : template,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkListRow(
+          title: str(s['name']),
+          letters: str(s['name']),
+          // The class teacher's comment beside it, as the web.
+          sub: str(s['comment']).isEmpty ? 'No class teacher’s comment yet' : 'Class teacher: “${str(s['comment'])}”',
+          subLines: 6,
+          amount: avg(s['average']),
+        ),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Your comment',
+              count: '${c.text.runes.length} of 500',
+              child: TkTextBox(
+                key: ValueKey('head-box-$id'),
+                controller: c,
+                lines: 2,
+                max: 500,
+                autofocus: _ready,
+                hint: template.isEmpty ? null : template,
+              ),
             ),
-          ),
-          Row(
+          ],
+        ),
+        tkOnLine(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 20,
             children: [
               if (template.isNotEmpty)
-                TkTextButton(
+                TkInWords(
                   label: 'Use the template',
                   semantics: 'Use the template for ${str(s['name'])}',
+                  size: 15.5,
+                  flush: true,
+                  room: const EdgeInsets.symmetric(vertical: 14),
                   onTap: () async {
                     // Blank: the template fills it when the class is
                     // approved (a box listening finished first, then cleared).
@@ -570,16 +580,18 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
                     await _show(next == null ? null : str(next['student_id']));
                   },
                 ),
-              const Spacer(),
-              TkTextButton(
+              TkInWords(
                 label: next == null ? 'Done' : 'Next: $first',
                 semantics: next == null ? 'Done with the head’s comments' : 'Next: ${str(next['name'])}',
+                size: 15.5,
+                flush: true,
+                room: const EdgeInsets.symmetric(vertical: 14),
                 onTap: () => unawaited(_show(next == null ? null : str(next['student_id']))),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -602,11 +614,17 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
+        if (x != null)
+          TkPageFigure(
+            label: str(x['class']),
+            figure: '${all.where((s) => _drafts[str(s['student_id'])]!.text.trim().isNotEmpty).length}',
+            after: 'of ${all.length} written',
+            line: may && all.any((s) => _drafts[str(s['student_id'])]!.text.trim().isEmpty) ? 'The rest come from your templates when you approve' : '',
+          ),
         if (x != null && all.length > 8) TkSearchBox(controller: _find, hint: 'Find a student, by name or admission number', margin: EdgeInsets.zero, onChanged: (_) => setState(() {})),
         if (x != null && students.isEmpty) TkSection(empty: 'No student here by that name or number.', children: const []),
         if (x != null && students.isNotEmpty)
           TkSection(
-            title: '${str(x['class'])} · ${count(all.length, 'student')}',
             children: [
               for (var i = 0; i < students.length; i++)
                 if (may && str(students[i]['student_id']) == _open)
@@ -631,88 +649,206 @@ class ScoreSheet extends StatefulWidget {
   State<ScoreSheet> createState() => _ScoreSheetState();
 }
 
-class _ScoreSheetState extends State<ScoreSheet> {
+class _ScoreSheetState extends State<ScoreSheet> with TkSending {
   late final List<Map<String, dynamic>> _assessments = maps(widget.x['assessments']);
   late final List<Map<String, dynamic>> _subjects = maps(mapOf(widget.x['result'])?['subjects']).where((s) => strs(widget.x['score_subjects']).contains(str(s['subject_id']))).toList();
   late String _sid = str(_subjects.firstOrNull?['subject_id']);
-  late List<TextEditingController> _fields = _fieldsFor(_sid);
-  bool _busy = false;
+  late ScoreEdits _edits = _editsFor(_sid);
 
-  List<TextEditingController> _fieldsFor(String sid) {
-    final was = (_subjects.where((s) => str(s['subject_id']) == sid).firstOrNull?['scores'] as List?) ?? const [];
-    return [for (var i = 0; i < _assessments.length; i++) TextEditingController(text: i < was.length && was[i] != null ? num2(was[i]) : '')..addListener(() => setState(() {}))];
-  }
+  ScoreEdits _editsFor(String sid) => ScoreEdits(_assessments, (_subjects.where((s) => str(s['subject_id']) == sid).firstOrNull?['scores'] as List?) ?? const [])..addListener(_typed);
+
+  void _typed() => setState(() {});
 
   @override
   void dispose() {
-    for (final c in _fields) {
-      c.dispose();
-    }
+    _edits.dispose();
     super.dispose();
   }
 
-  Future<void> _save(List<num?> scores) async {
+  Future<void> _save() => sending(() async {
     final r = mapOf(widget.x['result']) ?? const {};
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send(
-        'PUT',
-        '$resultsApi/terms/${Uri.encodeComponent(str(mapOf(widget.x['term'])?['id']))}/students/${Uri.encodeComponent(str(r['student_id']))}/scores',
-        body: {'subject_id': _sid, 'scores': scores},
-      );
-      if (!mounted) return;
-      said(context, 'Scores changed');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
-    }
-  }
+    await widget.auth.transport.send(
+      'PUT',
+      '$resultsApi/terms/${Uri.encodeComponent(str(mapOf(widget.x['term'])?['id']))}/students/${Uri.encodeComponent(str(r['student_id']))}/scores',
+      body: {'subject_id': _sid, 'scores': _edits.scores},
+    );
+    return 'Scores changed';
+  });
 
   @override
   Widget build(BuildContext context) {
     final r = mapOf(widget.x['result']) ?? const {};
-    final typed = [for (var i = 0; i < _fields.length; i++) scoreOf(_fields[i].text, (_assessments[i]['max'] as num?) ?? 100)];
-    final bad = typed.any((x) => !x.ok);
     final subject = _subjects.where((s) => str(s['subject_id']) == _sid).firstOrNull;
     return TkFormSheet(
+      fit: true,
       title: 'Change a score',
-      crumb: '${str(r['name'])} · before publishing',
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || bad || subject == null ? null : () => _save([for (final x in typed) x.v]),
+      crumb: '${str(r['name'])} · ${str(widget.x['class'])}',
+      wrong: error,
+      action: busy ? 'Saving…' : (_edits.length > 1 ? 'Change the scores' : 'Change the score'),
+      onAction: busy || !_edits.ok || !_edits.changed || subject == null ? null : _save,
+      secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
-      foot: subject == null ? null : 'Was ${scoresLine(subject, _assessments)}',
       children: [
-        TkFormGroup(
-          children: [
-            if (_subjects.length > 1)
+        ScoreFields(
+          edits: _edits,
+          subject: str(subject?['name']),
+          onSubject: _subjects.length < 2
+              ? null
+              : () async {
+                  final id = await pickOneOf(context, open: true, title: 'Subject', value: _sid, choices: [for (final s in _subjects) (str(s['subject_id']), str(s['name']), scoresLine(s, _assessments))]);
+                  if (id == null || id == _sid || !mounted) return;
+                  _edits.dispose();
+                  setState(() => (_sid = id, _edits = _editsFor(id)));
+                },
+        ),
+        const TkQuiet('It is kept with your name on the class’s record.'),
+      ],
+    );
+  }
+}
+
+/// The scores of one subject being put right: which assessments, and what
+/// each should be. One to begin with; Another score adds the next.
+class ScoreEdits extends ChangeNotifier {
+  ScoreEdits(this.assessments, this.was) {
+    // The last (the exam) first: the one most often put right.
+    if (assessments.isNotEmpty) _add(assessments.length - 1);
+  }
+  final List<Map<String, dynamic>> assessments;
+  final List<Object?> was;
+  final _rows = <({int which, TextEditingController to})>[];
+
+  int get length => _rows.length;
+  num _max(int i) => (assessments[i]['max'] as num?) ?? 100;
+  num? wasOf(int i) => i < was.length ? was[i] as num? : null;
+  bool _ok(int row) => scoreOf(_rows[row].to.text, _max(_rows[row].which)).ok;
+  bool get ok => [for (var i = 0; i < _rows.length; i++) _ok(i)].every((x) => x);
+
+  /// The whole subject's scores as they should be, one per assessment.
+  List<num?> get scores {
+    final out = [for (var i = 0; i < assessments.length; i++) wasOf(i)];
+    for (final r in _rows) {
+      out[r.which] = scoreOf(r.to.text, _max(r.which)).v;
+    }
+    return out;
+  }
+
+  bool get changed {
+    final to = scores;
+    return [for (var i = 0; i < to.length; i++) to[i] != wasOf(i)].any((x) => x);
+  }
+
+  /// Those no row is about yet.
+  List<int> get left => [for (var i = 0; i < assessments.length; i++) if (!_rows.any((r) => r.which == i)) i];
+
+  void _add(int which) => _rows.add((which: which, to: TextEditingController(text: wasOf(which) == null ? '' : num2(wasOf(which)))..addListener(notifyListeners)));
+
+  void add() {
+    if (left.isEmpty) return;
+    _add(left.last);
+    notifyListeners();
+  }
+
+  void drop(int row) {
+    _rows.removeAt(row).to.dispose();
+    notifyListeners();
+  }
+
+  void turn(int row, int which) {
+    if (_rows[row].which == which) return;
+    _rows[row].to.dispose();
+    _rows[row] = (which: which, to: TextEditingController(text: wasOf(which) == null ? '' : num2(wasOf(which)))..addListener(notifyListeners));
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final r in _rows) {
+      r.to.dispose();
+    }
+    super.dispose();
+  }
+}
+
+/// [ScoreEdits] as fields: Subject and Which side by side, then Now beside
+/// Should be; Another score under them.
+class ScoreFields extends StatelessWidget {
+  const ScoreFields({super.key, required this.edits, required this.subject, this.onSubject, this.head});
+  final ScoreEdits edits;
+  final String subject;
+  final VoidCallback? onSubject;
+
+  /// Over them, among the same fields (Student).
+  final Widget? head;
+
+  Widget _which(BuildContext context, int row) {
+    final now = edits._rows[row].which;
+    return TkKitField(
+      label: 'Which',
+      field: false,
+      child: TkPickBox(
+        label: 'Which',
+        shown: str(edits.assessments[now]['name']),
+        onTap: () async {
+          final may = [for (var i = 0; i < edits.assessments.length; i++) if (i == now || edits.left.contains(i)) i];
+          final id = await pickOneOf(context, open: true, title: 'Which', value: '$now', choices: [for (final i in may) ('$i', str(edits.assessments[i]['name']), 'out of ${num2(edits.assessments[i]['max'])}')]);
+          if (id != null) edits.turn(row, int.parse(id));
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TkFormGroup(
+      children: [
+        ?head,
+        for (final (i, x) in edits._rows.indexed) ...[
+          if (i == 0)
+            TkTwoFields(
               TkKitField(
                 label: 'Subject',
-                field: false,
-                child: TkPickBox(
-                  label: 'Subject',
-                  shown: str(subject?['name']),
-                  onTap: () async {
-                    final id = await pickOneOf(context, title: 'Subject', icon: 'b-note', value: _sid, choices: [for (final s in _subjects) (str(s['subject_id']), str(s['name']), '')]);
-                    if (id == null || id == _sid) return;
-                    for (final c in _fields) {
-                      c.dispose();
-                    }
-                    setState(() => (_sid = id, _fields = _fieldsFor(id)));
-                  },
+                field: onSubject == null,
+                child: onSubject == null
+                    ? Container(constraints: const BoxConstraints(minHeight: 48), padding: const EdgeInsets.fromLTRB(0, 6, 0, 11), decoration: tkFieldLine(context), alignment: Alignment.centerLeft, child: Text(subject, style: tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text)))
+                    : TkPickBox(label: 'Subject', shown: subject, onTap: onSubject!),
+              ),
+              _which(context, i),
+              wide: 1.15,
+            )
+          else
+            _which(context, i),
+          TkTwoFields(
+            MergeSemantics(
+              child: TkKitField(
+                label: 'Now',
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.fromLTRB(0, 6, 0, 11),
+                  decoration: tkFieldLine(context),
+                  alignment: Alignment.centerLeft,
+                  child: Text(edits.wasOf(x.which) == null ? (x.which == edits.assessments.length - 1 ? 'Absent' : 'Blank') : num2(edits.wasOf(x.which)), style: tkText(size: 24, weight: 700, lineHeight: 1.2, color: t.muted)),
                 ),
               ),
-            for (var i = 0; i < _fields.length; i++)
-              TkKitField(
-                label: '${str(_assessments[i]['name'])} (out of ${num2(_assessments[i]['max'])})',
-                error: typed[i].ok ? null : 'A number from 0 to ${num2(_assessments[i]['max'])}, or blank',
-                child: TkTextBox(controller: _fields[i], size: 15, height: 46, hint: i == _fields.length - 1 ? 'Blank: absent (ABS)' : 'Blank: not given'),
+            ),
+            TkKitField(
+              label: 'Should be',
+              error: edits._ok(i) ? null : 'From 0 to ${num2(edits._max(x.which))}, or blank',
+              child: TkTextBox(
+                controller: x.to,
+                money: true,
+                figure: 24,
+                hint: x.which == edits.assessments.length - 1 ? 'Absent' : 'Blank',
+                end: Text('of ${num2(edits._max(x.which))}', style: tkText(size: 16, color: t.muted)),
               ),
-          ],
-        ),
+            ),
+            wide: 1.15,
+          ),
+          if (i > 0) TkWordsLine(top: 0, bottom: 0, TkInWords(label: 'Leave ${str(edits.assessments[x.which]['name'])} as it is', size: 15, flush: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => edits.drop(i))),
+        ],
+        if (edits.left.isNotEmpty) TkWordsLine(top: 0, bottom: 0, TkInWords(label: 'Another score', icon: 'b-plus', worded: true, size: 16, flush: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: edits.add)),
       ],
     );
   }
@@ -730,23 +866,11 @@ class ApproveSheet extends StatefulWidget {
   State<ApproveSheet> createState() => _ApproveSheetState();
 }
 
-class _ApproveSheetState extends State<ApproveSheet> {
-  bool _busy = false;
-
-  Future<void> _approve() async {
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send('POST', '${widget.path}/approve', body: const {});
-      if (!mounted) return;
-      said(context, '${str(widget.c['class'])} approved');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
-    }
-  }
+class _ApproveSheetState extends State<ApproveSheet> with TkSending {
+  Future<void> _approve() => sending(() async {
+    await widget.auth.transport.send('POST', '${widget.path}/approve', body: const {});
+    return '${str(widget.c['class'])} approved';
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -755,32 +879,32 @@ class _ApproveSheetState extends State<ApproveSheet> {
     final rec = mapOf(c['records']);
     final typed = kobo(rec?['head']);
     final missed = kobo(r['missed_exam']);
+    final inn = kobo(c['in']), all = maps(c['subjects']).length;
     return TkFormSheet(
+      fit: true,
       title: 'Approve ${str(c['class'])}?',
-      action: _busy ? 'Approving…' : 'Approve',
-      onAction: _busy ? null : _approve,
+      wrong: error,
+      action: busy ? 'Approving…' : 'Approve',
+      onAction: busy ? null : _approve,
+      secondUnder: true,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
-      foot: 'Sheets, scores and comments lock. You or another approver can send it back with a reason until it is published.',
       children: [
+        TkFigureLine([
+          (words: 'Students', figure: '${kobo(c['students'])}', line: missed == 0 ? 'no one missed an exam' : '$missed missed an exam'),
+          (words: 'Average', figure: avg(r['average']), line: ''),
+          (words: 'Subjects', figure: '$inn of $all', line: inn == all ? 'all in' : '${all - inn} not in'),
+        ]),
         TkSection(
-          title: 'The class',
+          inset: 56,
           children: [
-            TkListRow(title: 'Students', icon: 'b-people', amount: '${kobo(c['students'])}'),
-            TkListRow(title: 'Class average', icon: 'b-bars', amount: avg(r['average'])),
-            TkListRow(title: 'Subjects in', icon: 'b-check', amount: '${kobo(c['in'])} of ${maps(c['subjects']).length}'),
-            TkListRow(title: 'Missed an exam', icon: 'b-alert', amount: missed == 0 ? 'No one' : count(missed, 'student')),
             if (rec != null) TkListRow(title: 'Head’s comments', icon: 'b-note', sub: '$typed typed · ${kobo(rec['students']) - typed} from templates'),
-          ],
-        ),
-        TkSection(
-          title: 'When it is published',
-          children: [
-            for (final l in familiesPlan(mapOf(c['families_plan']), kobo(c['students']))) TkListRow(title: l.title, sub: l.sub, icon: l.icon, amount: '${l.n}'),
+            for (final l in familiesPlan(mapOf(c['families_plan']), kobo(c['students']))) TkListRow(title: l.title, sub: l.sub, subLines: 3, icon: l.icon, amount: '${l.n}'),
             // The server works out who is told and who is held once the class is approved.
-            if (c['families_plan'] == null) const TkListRow(title: 'Families told', sub: 'Who is told, held for fees or can’t be reached shows once it is approved', icon: 'b-send', subLines: 2),
+            if (c['families_plan'] == null) const TkListRow(title: 'Families told', sub: 'Who is told, held for fees or can’t be reached shows once it is approved', icon: 'b-send', subLines: 4),
           ],
         ),
+        const TkQuiet('Sheets, scores and comments lock. You or another approver can send it back with a reason until it is published.'),
       ],
     );
   }
@@ -796,15 +920,8 @@ class SendBackSheet extends StatefulWidget {
   State<SendBackSheet> createState() => _SendBackSheetState();
 }
 
-class _SendBackSheetState extends State<SendBackSheet> {
-  final _reason = TextEditingController();
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
+class _SendBackSheetState extends State<SendBackSheet> with TkSending {
+  late final _reason = TextEditingController()..addListener(() => setState(() {}));
 
   @override
   void dispose() {
@@ -812,38 +929,25 @@ class _SendBackSheetState extends State<SendBackSheet> {
     super.dispose();
   }
 
-  Future<void> _send() async {
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send('POST', '${widget.path}/reopen', body: {'reason': _reason.text.trim()});
-      if (!mounted) return;
-      said(context, '${widget.cls} sent back');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
-    }
-  }
+  Future<void> _send() => sending(() async {
+    await widget.auth.transport.send('POST', '${widget.path}/reopen', body: {'reason': _reason.text.trim()});
+    return '${widget.cls} sent back';
+  });
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
     title: 'Send ${widget.cls} back?',
-    crumb: 'Sheets, scores and comments open again',
-    action: _busy ? 'Sending back…' : 'Send back',
-    onAction: _busy || _reason.text.trim().isEmpty ? null : _send,
+    wrong: error,
+    action: busy ? 'Sending back…' : 'Send it back',
+    onAction: busy || _reason.text.trim().isEmpty ? null : _send,
+    secondUnder: true,
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
+      const TkSheetWords('Sheets, scores and comments open again, so the teachers can change them. They see why.'),
       TkFormGroup(
-        children: [
-          TkKitField(
-            label: 'Why',
-            count: '${_reason.text.length} / 500',
-            child: TkTextBox(controller: _reason, lines: 2, max: 500, size: 15, height: 70),
-          ),
-        ],
+        children: [TkKitField(label: 'Why', count: '${_reason.text.length} of 500', child: TkTextBox(controller: _reason, lines: 2, max: 500))],
       ),
     ],
   );
@@ -861,16 +965,9 @@ class DecideSheet extends StatefulWidget {
   State<DecideSheet> createState() => _DecideSheetState();
 }
 
-class _DecideSheetState extends State<DecideSheet> {
-  final _reason = TextEditingController();
-  bool _busy = false;
+class _DecideSheetState extends State<DecideSheet> with TkSending {
+  late final _reason = TextEditingController()..addListener(() => setState(() {}));
   bool _declining = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
 
   @override
   void dispose() {
@@ -878,20 +975,10 @@ class _DecideSheetState extends State<DecideSheet> {
     super.dispose();
   }
 
-  Future<void> _decide(String decision) async {
-    setState(() => _busy = true);
-    try {
-      await widget.auth.transport.send('POST', '$resultsApi/corrections/${Uri.encodeComponent(str(widget.k['id']))}', body: {'decision': decision, 'reason': _reason.text.trim()});
-      if (!mounted) return;
-      said(context, decision == 'approve' ? 'Correction approved' : 'Correction declined');
-      Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
-    }
-  }
+  Future<void> _decide(String decision) => sending(() async {
+    await widget.auth.transport.send('POST', '$resultsApi/corrections/${Uri.encodeComponent(str(widget.k['id']))}', body: {'decision': decision, 'reason': _reason.text.trim()});
+    return decision == 'approve' ? 'Correction approved' : 'Correction declined';
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -899,72 +986,104 @@ class _DecideSheetState extends State<DecideSheet> {
     final s = mapOf(k['summary']) ?? const {};
     final changes = maps(s['changes']);
     final records = maps(s['records']);
+    // One score of one student: as it is and as it would be, large.
+    final one = changes.length == 1 && records.isEmpty && kobo(s['more']) == 0 ? changes.single : null;
+    String stand(String when) => [
+      str(one?['${when}_grade']),
+      if (kobo(one?['${when}_position']) > 0) '${ordinal(kobo(one?['${when}_position']))}${one?['${when}_tied'] == true ? ' (tied)' : ''}',
+    ].where((x) => x.isNotEmpty).join(' · ');
     return TkFormSheet(
+      fit: true,
       title: correctionTitle(k),
       crumb: 'Asked by ${str(k['asked_by'])}, ${dayShort(str(k['asked_at']))}',
-      action: _busy ? 'Saving…' : (_declining ? 'Decline' : 'Approve the correction'),
-      onAction: _busy || (_declining && _reason.text.trim().isEmpty) ? null : () => _decide(_declining ? 'decline' : 'approve'),
+      wrong: error,
+      action: busy ? 'Saving…' : (_declining ? 'Decline the correction' : 'Approve the correction'),
+      onAction: busy || (_declining && _reason.text.trim().isEmpty) ? null : () => _decide(_declining ? 'decline' : 'approve'),
+      secondUnder: true,
       second: _declining ? 'Back' : 'Decline',
       secondDanger: !_declining,
       onSecond: () => setState(() => _declining = !_declining),
-      foot: summaryWords(s),
       children: [
-        if (str(k['reason']).isNotEmpty)
-          TkSection(
-            title: 'Why',
-            children: [TkListRow(title: '“${str(k['reason'])}”', icon: 'b-note', subLines: 4)],
-          ),
-        TkSection(
-          title: 'What changes',
-          children: [
-            for (final ch in changes) TkListRow(title: str(ch['student']), letters: str(ch['student']), sub: changeAndMove(ch), amount: totalMove(ch), subLines: 3),
-            if (kobo(s['more']) > 0) TkListRow(title: 'And ${kobo(s['more'])} more', sub: 'Every change is in the class’s results once approved', icon: 'b-note'),
-            for (final r in records) TkListRow(title: str(r['student']), letters: str(r['student']), sub: strs(r['what']).join(', ')),
-          ],
-        ),
+        if (one != null) ...[
+          TkNowAfter(now: one['was_total'] == null ? '–' : num2(one['was_total']), nowLine: stand('was'), after: one['now_total'] == null ? '–' : num2(one['now_total']), afterLine: stand('now')),
+          const TkOpenLine(dashed: true),
+        ],
+        if (str(k['reason']).isNotEmpty) TkQuoted(str(k['reason']), ''),
+        if (one == null) TkSection(title: 'What it changes', inset: 56, children: _changeRows(s)),
+        TkQuiet([if (one != null) '${changeWords(one).split(': ').last.split(' · ').first}.', '${summaryWords(s)}.'].join(' ')),
         if (_declining)
           TkFormGroup(
-            children: [
-              TkKitField(
-                label: 'Why not',
-                count: '${_reason.text.length} / 500',
-                child: TkTextBox(controller: _reason, lines: 2, max: 500, size: 15, height: 70),
-              ),
-            ],
+            children: [TkKitField(label: 'Why not', count: '${_reason.text.length} of 500', child: TkTextBox(controller: _reason, lines: 2, max: 500, autofocus: true))],
           ),
       ],
     );
   }
 }
 
+/// What a correction changes, a row each: the student, the subject's total
+/// and grade, their move in the class at the end.
+List<Widget> _changeRows(Map<String, dynamic> s) => [
+  for (final ch in maps(s['changes']))
+    () {
+      final was = kobo(ch['was_position']), now = kobo(ch['now_position']);
+      final moves = was > 0 && now > 0 && was != now;
+      final words = changeWords(ch);
+      return TkListRow(
+        title: str(ch['student']),
+        icon: 'b-swap',
+        sub: moves ? '$words · ${totalMove(ch)}' : words,
+        subLines: 5,
+        amount: moves ? '${ordinal(was)} → ${ordinal(now)}' : totalMove(ch),
+      );
+    }(),
+  if (kobo(s['more']) > 0) TkListRow(title: 'And ${kobo(s['more'])} more', sub: 'Every change is in the class’s results once approved', subLines: 3, icon: 'b-swap'),
+  for (final r in maps(s['records'])) TkListRow(title: str(r['student']), icon: 'b-note', sub: strs(r['what']).join(', '), subLines: 4),
+];
+
 /// Ask for a correction to a published class: one student's scores, or a
 /// corrected sheet; checked first (what it changes), then asked for.
-class CorrectionPage extends StatefulWidget {
+class CorrectionPage extends StatelessWidget {
   const CorrectionPage({super.key, required this.auth, required this.c});
   final Auth auth;
   final Map<String, dynamic> c;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<CorrectionPage> createState() => _CorrectionPageState();
+  Widget build(BuildContext context) => TkOpen(child: _CorrectionPageOpen(this));
 }
 
-class _CorrectionPageState extends State<CorrectionPage> {
-  late final List<Map<String, dynamic>> _students = maps(mapOf(widget.c['results'])?['students']);
-  late final List<Map<String, dynamic>> _assessments = maps(mapOf(widget.c['results'])?['assessments']);
+class _CorrectionPageOpen extends StatefulWidget {
+  const _CorrectionPageOpen(this.page);
+  final CorrectionPage page;
+
+  @override
+  State<_CorrectionPageOpen> createState() => _CorrectionPageState();
+}
+
+class _CorrectionPageState extends State<_CorrectionPageOpen> {
+  CorrectionPage get _page => widget.page;
+  late final List<Map<String, dynamic>> _students = maps(mapOf(_page.c['results'])?['students']);
+  late final List<Map<String, dynamic>> _assessments = maps(mapOf(_page.c['results'])?['assessments']);
   String _mode = 'score';
   late String _student = str(_students.firstOrNull?['student_id']);
-  late String _subject = str(maps(widget.c['subjects']).firstOrNull?['subject_id']);
+  late String _subject = str(maps(_page.c['subjects']).firstOrNull?['subject_id']);
   String _sheet = '';
   PickedSheet? _file;
-  late List<TextEditingController> _fields = _fieldsFor();
+  late ScoreEdits _edits = _editsFor();
   final _reason = TextEditingController();
   Map<String, dynamic>? _plan;
   List<Map<String, dynamic>>? _problems;
+  String? _wrong;
   int _total = 0;
   bool _busy = false;
+  bool _checking = false;
 
-  Auth get _auth => widget.auth;
-  String get _url => '$resultsApi/terms/${Uri.encodeComponent(str(mapOf(widget.c['term'])?['id']))}/corrections';
+  /// What it changes is worked out by itself a moment after the last change.
+  Timer? _soon;
+  int _asked = 0;
+
+  Auth get _auth => _page.auth;
+  String get _url => '$resultsApi/terms/${Uri.encodeComponent(str(mapOf(_page.c['term'])?['id']))}/corrections';
 
   @override
   void initState() {
@@ -974,29 +1093,30 @@ class _CorrectionPageState extends State<CorrectionPage> {
 
   @override
   void dispose() {
-    for (final c in _fields) {
-      c.dispose();
-    }
+    _soon?.cancel();
+    _edits.dispose();
     _reason.dispose();
     super.dispose();
   }
 
-  void _changed() => setState(() => (_plan = null, _problems = null));
+  bool get _ready => _reason.text.trim().isNotEmpty && _reason.text.runes.length <= 500 && (_mode == 'score' ? _edits.ok && _edits.changed : _file != null);
 
-  List<num?> _was() {
-    final st = _students.where((s) => str(s['student_id']) == _student).firstOrNull;
-    final x = maps(st?['subjects']).where((v) => str(v['subject_id']) == _subject).firstOrNull;
-    final scores = (x?['scores'] as List?) ?? const [];
-    return [for (var i = 0; i < _assessments.length; i++) i < scores.length ? scores[i] as num? : null];
+  void _changed() {
+    _asked++;
+    _soon?.cancel();
+    setState(() => (_plan = null, _problems = null, _wrong = null, _checking = false));
+    if (_ready) _soon = Timer(const Duration(milliseconds: 700), _check);
   }
 
-  List<TextEditingController> _fieldsFor() => [for (final v in _was()) TextEditingController(text: v == null ? '' : num2(v))..addListener(_changed)];
+  ScoreEdits _editsFor() {
+    final st = _students.where((s) => str(s['student_id']) == _student).firstOrNull;
+    final x = maps(st?['subjects']).where((v) => str(v['subject_id']) == _subject).firstOrNull;
+    return ScoreEdits(_assessments, (x?['scores'] as List?) ?? const [])..addListener(_changed);
+  }
 
   void _refill() {
-    for (final c in _fields) {
-      c.dispose();
-    }
-    _fields = _fieldsFor();
+    _edits.dispose();
+    _edits = _editsFor();
     _changed();
   }
 
@@ -1005,116 +1125,113 @@ class _CorrectionPageState extends State<CorrectionPage> {
           'kind': 'score',
           'student_id': _student,
           'subject_id': _subject,
-          'scores': [for (var i = 0; i < _fields.length; i++) scoreOf(_fields[i].text, (_assessments[i]['max'] as num?) ?? 100).v],
+          'scores': _edits.scores,
           'reason': _reason.text.trim(),
         }
       : {
           'kind': 'sheet',
-          'class_id': str(widget.c['class_id']),
+          'class_id': str(_page.c['class_id']),
           'subject_id': _sheet.isEmpty ? null : _sheet,
           'file_name': _file?.name ?? '',
           'file': _file == null ? '' : base64Encode(_file!.bytes),
           'reason': _reason.text.trim(),
         };
 
+  Future<void> _check() async {
+    final n = ++_asked;
+    setState(() => _checking = true);
+    try {
+      final p = mapOf(await _auth.transport.send('POST', _url, body: _body()));
+      if (mounted && n == _asked) setState(() => (_plan = p, _checking = false));
+    } on Object catch (e) {
+      if (!mounted || n != _asked) return;
+      final list = e is ApiError ? e.body['problems'] : null;
+      if (e is ApiError && e.body['code'] == 'sheet_unreadable' && list is List && list.isNotEmpty) {
+        setState(() => (_problems = maps(list), _total = kobo(e.body['total']), _checking = false));
+      } else {
+        setState(() => (_wrong = errorWords(e), _checking = false));
+      }
+    }
+  }
+
   Future<void> _go() async {
+    final plan = _plan;
+    if (plan == null || _busy) return;
     setState(() => _busy = true);
     try {
-      final plan = _plan;
-      if (plan == null) {
-        final p = mapOf(await _auth.transport.send('POST', _url, body: _body()));
-        if (mounted) setState(() => (_plan = p, _busy = false));
-        return;
-      }
       await _auth.transport.send('POST', _url, body: {..._body(), 'confirm': str(plan['hash'])});
       if (!mounted) return;
       said(context, 'Correction asked for: a second person decides it');
       Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
-      final list = e.body['problems'];
-      if (!mounted) return;
-      if (e.body['code'] == 'sheet_unreadable' && list is List && list.isNotEmpty) {
-        setState(() => (_problems = maps(list), _total = kobo(e.body['total']), _busy = false));
-      } else {
-        said(context, e.message, error: true);
-        setState(() => _busy = false);
-      }
     } on Object catch (e) {
-      if (mounted) {
-        said(context, errorWords(e), error: true);
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => (_wrong = errorWords(e), _busy = false));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final c = widget.c;
-    final typed = [for (var i = 0; i < _fields.length; i++) scoreOf(_fields[i].text, (_assessments[i]['max'] as num?) ?? 100)];
-    final ready = _reason.text.trim().isNotEmpty && (_mode == 'score' ? typed.every((x) => x.ok) : _file != null);
+    final c = _page.c;
     final plan = _plan;
-    final was = _was();
     final student = _students.where((s) => str(s['student_id']) == _student).firstOrNull;
     final subject = maps(c['subjects']).where((s) => str(s['subject_id']) == _subject).firstOrNull;
+    final why = TkKitField(
+      label: 'Why',
+      count: '${_reason.text.length} of 500',
+      child: TkTextBox(controller: _reason, lines: 2, max: 500),
+    );
     return TkPageScreen(
       title: 'Ask for a correction',
       backLabel: 'Back to ${str(c['class'])}',
       description: '${str(c['class'])} is published. A correction changes it once a second person who approves results agrees; until then the published card stands.',
-      foot: TkCta(label: _busy ? 'Checking…' : (plan == null ? 'Check what it changes' : 'Ask'), onTap: _busy || !ready ? null : _go),
+      foot: TkCta(label: _busy ? 'Asking…' : (_checking ? 'Working out what it changes…' : 'Ask for the correction'), onTap: _busy || plan == null ? null : _go),
       children: [
-        TkChips<String>(
-          label: 'What to change',
-          padding: EdgeInsets.zero,
-          chips: const [('score', 'One student’s scores'), ('sheet', 'A corrected sheet')],
-          on: _mode,
-          onPick: (v) => setState(() => (_mode = v, _plan = null, _problems = null)),
+        TkQuiet('${str(c['class'])} is published. Another person approves the change; then new cards go out.'),
+        TkWide(
+          child: TkChips<String>(
+            label: 'What to change',
+            chips: const [('score', 'Scores'), ('sheet', 'A corrected sheet')],
+            on: _mode,
+            onPick: (v) {
+              _mode = v;
+              _changed();
+            },
+          ),
         ),
-        TkFormGroup(
-          children: [
-            if (_mode == 'score') ...[
-              TkKitField(
+        if (_mode == 'score')
+          ScoreFields(
+            edits: _edits,
+            head: TkKitField(
+              label: 'Student',
+              field: false,
+              child: TkPickBox(
                 label: 'Student',
-                field: false,
-                child: TkPickBox(
-                  label: 'Student',
-                  shown: str(student?['name']),
-                  onTap: () async {
-                    final id = await pickOneOf(
-                      context,
-                      title: 'Student',
-                      icon: 'b-person',
-                      value: _student,
-                      searchHint: _students.length > 8 ? 'Search the class' : null,
-                      choices: [for (final s in _students) (str(s['student_id']), str(s['name']), '')],
-                    );
-                    if (id == null) return;
-                    _student = id;
-                    _refill();
-                  },
-                ),
+                shown: str(student?['name']),
+                onTap: () async {
+                  final id = await pickOneOf(
+                    context,
+                    open: true,
+                    title: 'Student',
+                    value: _student,
+                    searchHint: _students.length > 8 ? 'Search the class' : null,
+                    choices: [for (final s in _students) (str(s['student_id']), str(s['name']), str(s['admission_number']))],
+                  );
+                  if (id == null || !mounted) return;
+                  _student = id;
+                  _refill();
+                },
               ),
-              TkKitField(
-                label: 'Subject',
-                field: false,
-                child: TkPickBox(
-                  label: 'Subject',
-                  shown: str(subject?['name']),
-                  onTap: () async {
-                    final id = await pickOneOf(context, title: 'Subject', icon: 'b-note', value: _subject, choices: [for (final s in maps(c['subjects'])) (str(s['subject_id']), str(s['name']), '')]);
-                    if (id == null) return;
-                    _subject = id;
-                    _refill();
-                  },
-                ),
-              ),
-              for (var i = 0; i < _fields.length; i++)
-                TkKitField(
-                  label: '${str(_assessments[i]['name'])} · was ${was[i] == null ? 'blank' : num2(was[i])}',
-                  error: typed[i].ok ? null : 'A number from 0 to ${num2(_assessments[i]['max'])}, or blank',
-                  child: TkTextBox(controller: _fields[i], size: 15, height: 46),
-                ),
-            ] else ...[
+            ),
+            subject: str(subject?['name']),
+            onSubject: () async {
+              final id = await pickOneOf(context, open: true, title: 'Subject', value: _subject, choices: [for (final s in maps(c['subjects'])) (str(s['subject_id']), str(s['name']), '')]);
+              if (id == null || !mounted) return;
+              _subject = id;
+              _refill();
+            },
+          )
+        else
+          TkFormGroup(
+            children: [
               TkKitField(
                 label: 'Which sheet',
                 field: false,
@@ -1129,7 +1246,9 @@ class _CorrectionPageState extends State<CorrectionPage> {
                         for (final x in maps(c['subjects'])) {...x, 'may_upload': true},
                       ],
                     }, value: _sheet);
-                    if (s != null) setState(() => (_sheet = s, _plan = null, _problems = null));
+                    if (s == null || !mounted) return;
+                    _sheet = s;
+                    _changed();
                   },
                 ),
               ),
@@ -1139,41 +1258,38 @@ class _CorrectionPageState extends State<CorrectionPage> {
                 hint: 'Excel (.xlsx) or CSV, up to 2 MB.',
                 child: TkPickBox(
                   label: 'The corrected sheet',
+                  empty: _file == null,
                   shown: _file?.name ?? 'Choose a file',
                   onTap: () async {
                     final x = await takeSheet(context);
-                    if (x != null) setState(() => (_file = x, _plan = null, _problems = null));
+                    if (x == null || !mounted) return;
+                    _file = x;
+                    _changed();
                   },
                 ),
               ),
             ],
-            TkKitField(
-              label: 'Why',
-              count: '${_reason.text.length} / 500',
-              child: TkTextBox(controller: _reason, lines: 2, max: 500, size: 15, height: 70),
-            ),
-          ],
-        ),
+          ),
+        TkFormGroup(children: [why]),
+        if (_wrong != null) TkWrong(_wrong!),
         if (_problems != null)
           TkSection(
-            title: 'To fix in the sheet: nothing was asked for',
+            title: 'To fix in the sheet',
+            inset: 56,
             children: [
-              for (final p in _problems!) TkListRow(title: problemWhere(p).isEmpty ? 'The sheet' : problemWhere(p), sub: str(p['why']), subColor: t.danger, icon: 'b-alert', subLines: 3),
-              if (_total > _problems!.length) TkListRow(title: 'And ${_total - _problems!.length} more', sub: 'The same kind of thing: fix those above and look again', icon: 'b-alert'),
+              ...problemRows(_problems!, _total),
+              const Padding(padding: EdgeInsets.only(top: 12), child: TkQuiet('Nothing was asked for. Fix them in the sheet, then choose it again.')),
             ],
           ),
-        if (plan != null) ...[
-          TkSection(
-            title: 'What it changes',
+        if (plan != null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final ch in maps(mapOf(plan['summary'])?['changes'])) TkListRow(title: str(ch['student']), letters: str(ch['student']), sub: changeAndMove(ch), amount: totalMove(ch), subLines: 3),
-              if (kobo(mapOf(plan['summary'])?['more']) > 0)
-                TkListRow(title: 'And ${kobo(mapOf(plan['summary'])?['more'])} more', sub: 'Every change is in the class’s results once approved', icon: 'b-note'),
-              for (final r in maps(mapOf(plan['summary'])?['records'])) TkListRow(title: str(r['student']), letters: str(r['student']), sub: strs(r['what']).join(', ')),
-              TkListRow(title: summaryWords(mapOf(plan['summary']) ?? const {}), sub: 'A second person who approves results decides', icon: 'b-check-ring'),
+              TkSection(title: 'What it changes', inset: 56, children: _changeRows(mapOf(plan['summary']) ?? const {})),
+              const SizedBox(height: 8),
+              TkQuiet('${summaryWords(mapOf(plan['summary']) ?? const {})}. A second person who approves results decides.'),
             ],
           ),
-        ],
       ],
     );
   }
@@ -1181,20 +1297,31 @@ class _CorrectionPageState extends State<CorrectionPage> {
 
 // --- Families held or not reached ---
 
-class FamiliesPage extends StatefulWidget {
+class FamiliesPage extends StatelessWidget {
   const FamiliesPage({super.key, required this.auth, required this.path});
   final Auth auth;
   final String path;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "The school").
   @override
-  State<FamiliesPage> createState() => _FamiliesPageState();
+  Widget build(BuildContext context) => TkOpen(child: _FamiliesPageOpen(this));
 }
 
-class _FamiliesPageState extends State<FamiliesPage> {
+class _FamiliesPageOpen extends StatefulWidget {
+  const _FamiliesPageOpen(this.page);
+  final FamiliesPage page;
+
+  @override
+  State<_FamiliesPageOpen> createState() => _FamiliesPageState();
+}
+
+class _FamiliesPageState extends State<_FamiliesPageOpen> {
+  FamiliesPage get _page => widget.page;
   Map<String, dynamic>? _c;
   String? _error;
+  String? _show;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   @override
   void initState() {
@@ -1204,7 +1331,7 @@ class _FamiliesPageState extends State<FamiliesPage> {
 
   Future<void> _load() async {
     try {
-      final c = mapOf(await _auth.transport.send('GET', widget.path));
+      final c = mapOf(await _auth.transport.send('GET', _page.path));
       if (mounted) setState(() => (_c = c, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -1224,8 +1351,17 @@ class _FamiliesPageState extends State<FamiliesPage> {
     final nobody = rows.where((n) => n['nobody'] == true && str(n['state']) != 'held').toList();
     final released = rows.where((n) => str(n['state']) == 'released' && n['nobody'] != true).toList();
     final term = mapOf(c?['term']);
+    final told = f == null ? null : familiesTold(f);
+    final tabs = [
+      if (held.isNotEmpty) ('held', 'Held ${held.length}'),
+      if (nobody.isNotEmpty) ('nobody', 'Can’t be reached ${nobody.length}'),
+      if (released.isNotEmpty) ('released', 'Sent once cleared ${released.length}'),
+    ];
+    // Cleared or reached since: the tab it was on may be gone.
+    final on = tabs.any((x) => x.$1 == _show) ? _show! : tabs.firstOrNull?.$1;
+    final said = [if (held.isNotEmpty) '${held.length} held for fees', if (nobody.isNotEmpty) '${nobody.length} can’t be reached', if (released.isNotEmpty) '${released.length} sent once cleared'];
     return TkPageScreen(
-      title: c == null ? 'Families' : 'Families · ${str(c['class'])}',
+      title: 'Families',
       backLabel: 'Back to the class',
       onRefresh: _load,
       description: 'Families the school holds results back from until fees are cleared, and those nobody could reach. Each held result goes by itself once the student is cleared: paid, on a plan in good standing, or by an override. Staff see every result, held or not.',
@@ -1233,85 +1369,83 @@ class _FamiliesPageState extends State<FamiliesPage> {
         if (_error != null) resultsError(_error!, _load),
         if (c == null && _error == null) const TkLoading(rows: 5, label: 'Loading the families…'),
         if (c != null && f != null) ...[
-          ResultsTop(
-            label: termLabel(term),
-            figure: held.isNotEmpty ? '${held.length} held for fees' : (nobody.isNotEmpty ? '${nobody.length} not reached' : 'Every family told'),
-            note: '${familiesTold(f).told} of ${familiesTold(f).of} told${released.isEmpty ? '' : ' · ${released.length} sent once cleared'}',
+          TkPageFigure(
+            label: [str(c['class']), str(term?['name'])].where((x) => x.isNotEmpty).join(' · '),
+            figure: '${told!.told}',
+            after: 'of ${told.of} told',
+            line: said.isEmpty ? 'Every family has the result' : said.join(' · '),
           ),
-          if (held.isNotEmpty)
+          if (tabs.length > 1) TkWide(child: TkChips<String>(label: 'Show', chips: tabs, on: on!, onPick: (v) => setState(() => _show = v))),
+          if (on != null)
             TkSection(
-              title: 'Held for fees',
+              title: tabs.length > 1 ? null : const {'held': 'Held for fees', 'nobody': 'Can’t be reached', 'released': 'Sent once cleared'}[on],
+              children: [for (final n in on == 'held' ? held : (on == 'nobody' ? nobody : released)) _row(n, on, c)],
+            ),
+          if (on == 'held' && held.any((n) => n['nobody'] != true))
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final n in held)
-                  TkListRow(
-                    title: str(n['name']),
-                    letters: str(n['name']),
-                    sub: noticeLine(n, naira),
-                    subLines: 3,
-                    trailing: _auth.can('school.approve')
-                        ? TkTextButton(
-                            label: 'Clear',
-                            semantics: 'Clear ${str(n['name'])} by override',
-                            onTap: () => _sheet(OverrideSheet(auth: _auth, term: str(mapOf(c['term'])?['id']), student: {'id': n['student_id'], 'name': n['name'], 'class': c['class']})),
-                          )
-                        : (_auth.can('school.manage') && kobo(n['balance_kobo']) > 0
-                              ? TkTextButton(
-                                  label: 'Remind',
-                                  semantics: 'Remind the family',
-                                  onTap: () => _sheet(
-                                    RemindSheet(
-                                      auth: _auth,
-                                      students: [
-                                        {'student_id': n['student_id'], 'name': n['name']},
-                                      ],
-                                      balances: [kobo(n['balance_kobo'])],
-                                    ),
-                                  ),
-                                )
-                              : null),
-                    // The student's page reads the school's records (school.read).
-                    onTap: _auth.can('school.read') ? () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(n['student_id']))).then((_) => _load()) : null,
-                  ),
-              ],
-            ),
-          if (nobody.isNotEmpty)
-            TkSection(
-              title: 'Can’t be reached',
-              children: [
-                for (final n in nobody)
-                  TkListRow(
-                    title: str(n['name']),
-                    letters: str(n['name']),
-                    sub: noticeLine(n, naira),
-                    trailing: _auth.can('school.read')
-                        ? TkTextButton(
-                            label: 'Add a phone',
-                            semantics: 'Add a guardian’s phone',
-                            onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(n['student_id']))).then((_) => _load()),
-                          )
-                        : null,
-                  ),
-              ],
-            ),
-          if (released.isNotEmpty)
-            TkSection(
-              title: 'Sent since, once cleared',
-              children: [for (final n in released) TkListRow(title: str(n['name']), letters: str(n['name']), sub: noticeLine(n, naira))],
-            ),
-          if (held.isNotEmpty)
-            TkSection(
-              title: 'What the family was told',
-              children: const [
-                TkListRow(
-                  title: 'The result is ready: see the bursar',
-                  sub: 'No score, grade or average goes to them until fees are cleared; then the result goes by itself.',
-                  icon: 'b-whatsapp',
-                  subLines: 3,
-                ),
+                const TkSection(title: 'What they were told', children: []),
+                const SizedBox(height: 10),
+                // The server's own words (resultWords, held).
+                TkQuoted('${str(held.firstWhere((n) => n['nobody'] != true)['name'])}’s ${str(term?['name'])} result is ready. Please see the bursar to collect it. Your family page shows the fees.', ''),
+                const SizedBox(height: 8),
+                const TkQuiet('No score, grade or average goes to them until they are cleared. Then the result goes by itself.'),
               ],
             ),
         ],
       ],
+    );
+  }
+
+  Widget _row(Map<String, dynamic> n, String on, Map<String, dynamic> c) {
+    final name = str(n['name']);
+    final owed = kobo(n['balance_kobo']);
+    final how = channelWords(mapOf(n['channels']));
+    void open() => pushSchool<void>(context, StudentPage(auth: _auth, id: str(n['student_id']))).then((_) => _load());
+    // The student's page reads the school's records (school.read).
+    final may = _auth.can('school.read');
+    if (on != 'held') {
+      return TkListRow(
+        title: name,
+        letters: name,
+        sub: noticeLine(n, naira),
+        subLines: 4,
+        foot: on == 'nobody' && may ? TkInWords(label: 'Add a phone', semantics: 'Add a guardian’s phone for $name', size: 15, room: const EdgeInsets.symmetric(vertical: 9), onTap: open) : null,
+        onTap: may ? open : null,
+      );
+    }
+    final line = [
+      if (owed == 0) str(n['reason']) == 'no_invoice' ? 'Not invoiced yet' : 'Not cleared',
+      if (str(n['plan_state']) == 'arrears') 'On a plan that is behind',
+      n['nobody'] == true ? 'No guardian could be reached' : 'Told ${dayShort(str(n['told_at']))} to see the bursar${how.isEmpty ? '' : ', $how'}',
+    ].join(' · ');
+    final acts = [
+      if (_auth.can('school.approve'))
+        ('Clear', 'Clear $name by override', () => _sheet(OverrideSheet(auth: _auth, term: str(mapOf(c['term'])?['id']), student: {'id': n['student_id'], 'name': n['name'], 'class': c['class']}))),
+      if (_auth.can('school.manage') && owed > 0)
+        (
+          'Remind',
+          'Remind the family of $name',
+          () => _sheet(
+            RemindSheet(
+              auth: _auth,
+              students: [
+                {'student_id': n['student_id'], 'name': n['name']},
+              ],
+              balances: [owed],
+            ),
+          ),
+        ),
+    ];
+    return TkListRow(
+      title: name,
+      letters: name,
+      sub: line,
+      subLines: 4,
+      amountKobo: owed > 0 ? owed : null,
+      foot: acts.isEmpty ? null : Wrap(spacing: 22, children: [for (final (label, semantics, go) in acts) TkInWords(label: label, semantics: semantics, size: 15, room: const EdgeInsets.symmetric(vertical: 9), onTap: go)]),
+      onTap: may ? open : null,
     );
   }
 }

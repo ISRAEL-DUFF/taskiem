@@ -932,9 +932,12 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
 
 /// The sound's line: one bar a reading, newest on the right.
 class VoiceWave extends CustomPainter {
-  VoiceWave(this.levels, this.color);
+  VoiceWave(this.levels, this.color, {this.quiet});
   final List<double> levels;
   final Color color;
+
+  /// Where nothing is heard yet; [color] when none is given.
+  final Color? quiet;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -946,7 +949,7 @@ class VoiceWave extends CustomPainter {
       final v = k < 0 ? 0.05 : max(0.08, levels[k]);
       final h = max(4.0, v * size.height);
       final x = i * (w + gap);
-      canvas.drawRRect(RRect.fromLTRBR(x, (size.height - h) / 2, x + w, (size.height + h) / 2, const Radius.circular(2)), p);
+      canvas.drawRRect(RRect.fromLTRBR(x, (size.height - h) / 2, x + w, (size.height + h) / 2, const Radius.circular(2)), k < 0 && quiet != null ? (Paint()..color = quiet!) : p);
     }
   }
 

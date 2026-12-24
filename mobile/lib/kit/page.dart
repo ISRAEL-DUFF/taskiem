@@ -13,7 +13,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
-import 'mobile.dart' show TkEnter, TkHeadButton;
+import 'mobile.dart' show TkEnter, TkHeadButton, tkWordsWide;
 import 'modal.dart' show showTkModal;
 import 'open.dart';
 
@@ -39,6 +39,7 @@ class TkPageScreen extends StatelessWidget {
     this.sub,
     this.hero,
     this.closes = false,
+    this.panel,
   });
 
   /// Opened over what was there, as a sheet (Hand the shift over): a ×
@@ -69,6 +70,10 @@ class TkPageScreen extends StatelessWidget {
   /// Stays at the bottom as the page scrolls: the page's main button (a
   /// bank app's Continue, Pay).
   final Widget? foot;
+
+  /// In place of [foot] in the open look: edge to edge over the page's end,
+  /// its own ground and room (what is being recorded, on the green).
+  final Widget? panel;
 
   /// The back arrow's own step (a page with steps of its own); the route
   /// is popped when null.
@@ -104,7 +109,7 @@ class TkPageScreen extends StatelessWidget {
       ],
     ];
     Widget list = open
-        ? tkOpenList(context, hero: hero, bottom: foot == null ? 28 + pad.bottom : 20, pulls: onRefresh != null, children: parts)
+        ? tkOpenList(context, hero: hero, bottom: foot == null && panel == null ? 28 + pad.bottom : 20, pulls: onRefresh != null, children: parts)
         : SingleChildScrollView(
             physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
@@ -137,12 +142,9 @@ class TkPageScreen extends StatelessWidget {
                       children: [
                         Semantics(
                           header: true,
-                          child: Text(
-                            title,
-                            maxLines: open ? 3 : 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: open ? tkOpenType(title, size: back ? 24 : 34, color: t.text) : tkDisplay(size: back ? 20 : 22, color: t.text),
-                          ),
+                          child: open
+                              ? _OpenTitle(title, style: tkOpenType(title, size: back ? 24 : 34, color: t.text))
+                              : Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkDisplay(size: back ? 20 : 22, color: t.text)),
                         ),
                         if (sub != null && sub!.isNotEmpty) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
                       ],
@@ -183,6 +185,7 @@ class TkPageScreen extends StatelessWidget {
             )),
             ?under,
             Expanded(child: list),
+            ?panel,
             // The open look: a line over it, in line with the page's words.
             if (foot != null && open)
               Container(
@@ -336,6 +339,27 @@ class TkModalForm extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// A page's title in the open look: with large text, a little smaller where
+/// its longest word would not fit the line, so no word is broken or cut.
+class _OpenTitle extends StatelessWidget {
+  const _OpenTitle(this.title, {required this.style});
+  final String title;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context);
+    if (text.scale(10) <= 12) return Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: style);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = tkWordsWide(context, title, style, word: true) + 1;
+        final fits = wide > box.maxWidth ? box.maxWidth / wide : 1.0;
+        return Text(title, maxLines: 4, overflow: TextOverflow.ellipsis, style: style.copyWith(fontSize: style.fontSize! * fits));
+      },
     );
   }
 }

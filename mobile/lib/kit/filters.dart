@@ -314,7 +314,10 @@ class TkAnswers extends StatelessWidget {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 40),
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    // The open look: a line round each, nothing filled.
+                    decoration: TkOpen.on(context)
+                        ? BoxDecoration(border: Border.all(color: tkOpenEdge(context), width: 1.4), borderRadius: BorderRadius.circular(999))
+                        : BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
                     child: Text(words, style: tkText(size: 15, weight: 500, lineHeight: 1.2, color: enabled ? t.text : t.muted)),
                   ),
                 ),
