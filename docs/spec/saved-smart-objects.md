@@ -146,7 +146,7 @@ A phone's network from its prefix is a guess (numbers move between networks), so
 How it is said (from 24 December 2026, with no model needed):
 
 - **The person first too**: "recharge @adeyemi N500 MTN airtime", "top up @adeyemi 1k", "send @adeyemi 500 airtime", as "recharge N500 MTN airtime to @adeyemi".
-- **An invoice as people ask for it**: "send a 50k invoice to @adeyemi for cleaning services rendered", "send @adeyemi an invoice of 50k for cleaning", as "invoice @adeyemi 50k for cleaning".
+- **An invoice as people ask for it**: "send a 50k invoice to @adeyemi for cleaning services rendered", "send @adeyemi an invoice of 50k for cleaning", "create a 50k invoice for @adeyemi for cleaning", as "invoice @adeyemi 50k for cleaning". "Create" with a schedule or an event ("every month", "when an order is paid") or a workflow still builds.
 - **A delivery with no supplier said**: "deliver 2 bags of rice to @adeyemi" is an order to a linked supplier whose shared prices have everything asked. One has it: that one. Several: Taskiem asks which, with what each would cost. None: it says how to name one ("deliver 2 bags of rice from @supplier to @adeyemi"). The draft names the supplier, the total and the address, and is sent only on Yes. It does not take from the business's own stock.
 
 ### 6.3 Money is never guessed

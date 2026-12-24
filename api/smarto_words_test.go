@@ -36,7 +36,7 @@ func TestSmartoRechargeAndInvoiceWords(t *testing.T) {
 	}
 
 	// An invoice, to his own email, for Yes.
-	for _, x := range []string{"Send an 50k invoice to @ade for cleaning services rendered", "send @ade a 50k invoice for cleaning services rendered"} {
+	for _, x := range []string{"Send an 50k invoice to @ade for cleaning services rendered", "send @ade a 50k invoice for cleaning services rendered", "create an invoice of 50k to @ade for cleaning services rendered"} {
 		say(x, "Ade", "₦50,000", "cleaning services rendered", "@people.example")
 		if n := len(buyer.must(200, "GET", "/v1/invoices", nil)["invoices"].([]any)); n != 0 {
 			t.Fatalf("%q: %d invoices before Yes", x, n)

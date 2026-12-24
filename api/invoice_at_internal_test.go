@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/israel-duff/taskiem/engine/understanding"
@@ -48,6 +49,30 @@ func TestInvoiceToSavedNameInWords(t *testing.T) {
 	for _, in := range []string{"send 20k to @ade for groceries", "don't send a 50k invoice to @ade"} {
 		if er := read(in, ade...); er.Action == "money.invoice" {
 			t.Errorf("%q: an invoice %v", in, er.Values)
+		}
+	}
+}
+
+// "create" also asks to build a workflow: one invoice to a saved name is
+// not a build, whatever makes it happen again is.
+func TestCreateInvoiceIsNotABuild(t *testing.T) {
+	for in, build := range map[string]bool{
+		"create an invoice of 50k to @ade for cleaning":      false,
+		"Create a 50k invoice for @ade for cleaning":         false,
+		"create @ade an invoice of 50k for monthly cleaning": false,
+		"create an invoice for @ade for cleaning":            false,
+		"create a 50k invoice for @ade every month":          true,
+		"create a monthly 50k invoice for @ade":              true,
+		"create an invoice for @ade when an order is paid":   true,
+		"create a workflow that sends a 50k invoice to @ade": true,
+		"create an invoice reminder":                         true,
+		"create a page for my shop":                          true,
+		"create a workflow that texts @ade":                  true,
+		"build an invoice tool for @ade":                     true,
+		"every Friday send a 50k invoice to @ade":            true,
+	} {
+		if _, got := waBuildGoal(in, strings.ToLower(in)); got != build {
+			t.Errorf("%q: build %v, want %v", in, got, build)
 		}
 	}
 }
