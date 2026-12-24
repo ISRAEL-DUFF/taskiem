@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart' show ApiError, Offline;
 import 'boxes.dart' show TkBoxes, TkWaitingBox;
 import 'kit.dart';
+import 'open.dart';
 import 'sheet.dart';
 import 'tap_area.dart';
 import '../theme/look.dart';
@@ -193,21 +194,24 @@ class TkFormRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Row(
+    final open = TkOpen.on(context);
+    final row = Row(
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: tkText(size: 15, weight: 600, color: t.text)),
-              if (sub != null) Text(sub!, style: tkText(size: 13, color: t.muted)),
+              Text(title, style: open ? tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text) : tkText(size: 15, weight: 600, color: t.text)),
+              if (sub != null) Text(sub!, style: open ? tkText(size: 14, lineHeight: 1.42, color: t.muted) : tkText(size: 13, color: t.muted)),
             ],
           ),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: open ? 16 : 12),
         trailing,
       ],
     );
+    // The open look: a row of the page, as the others (a [TkSection]'s).
+    return open ? Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 15), child: row) : row;
   }
 }
 
@@ -500,6 +504,33 @@ class TkSwitch extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Naira typed with its thousands apart: "45000" as "45,000". Words that say
+/// it another way ("45k") are left as typed.
+String groupNaira(String s) {
+  final m = RegExp(r'^([\d,]+)(\.\d*)?$').firstMatch(s);
+  if (m == null) return s;
+  final d = m[1]!.replaceAll(',', '');
+  return '${d.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')}${m[2] ?? ''}';
+}
+
+/// [groupNaira] as it is typed, the caret kept after the same digits.
+class NairaGroups extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final to = groupNaira(newValue.text);
+    if (to == newValue.text) return newValue;
+    if (!newValue.selection.isValid) return TextEditingValue(text: to, selection: TextSelection.collapsed(offset: to.length));
+    // As many characters that are not commas before the caret as there were.
+    var left = newValue.text.substring(0, newValue.selection.end).replaceAll(',', '').length;
+    var at = 0;
+    while (left > 0 && at < to.length) {
+      if (to[at] != ',') left--;
+      at++;
+    }
+    return TextEditingValue(text: to, selection: TextSelection.collapsed(offset: at));
   }
 }
 

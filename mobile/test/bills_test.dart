@@ -449,7 +449,7 @@ void main() {
       await t.enterText(boxes().at(0), '0803');
       await settle(t);
       expect(markOn(t), 'MTN');
-      expect(find.text('From the number'), findsOneWidget);
+      expect(find.text('Network · from the number'), findsOneWidget);
       await t.enterText(boxes().at(0), '0803 123 4567');
       await settle(t);
       expect(markOn(t), 'MTN');
@@ -484,7 +484,7 @@ void main() {
       expect(markOn(t), 'MTN');
       await press(t, mark('Airtel'));
       expect(markOn(t), 'Airtel');
-      expect(find.text('From the number'), findsNothing);
+      expect(find.text('Network · from the number'), findsNothing);
       // Typing on keeps the network tapped.
       await t.enterText(boxes().at(0), '0803 123 4567');
       await t.enterText(boxes().at(1), '1k');
@@ -506,7 +506,7 @@ void main() {
       await press(t, find.text('Chidi Obi'));
       expect(find.text('08055551234'), findsOneWidget);
       expect(markOn(t), 'Glo');
-      expect(find.text('From the number'), findsOneWidget);
+      expect(find.text('Network · from the number'), findsOneWidget);
       // The person's own phone, from who is signed in.
       await press(t, find.bySemanticsLabel('Use my number, 08031230000'));
       expect(find.text('08031230000'), findsOneWidget);

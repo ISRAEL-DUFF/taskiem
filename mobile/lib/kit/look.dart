@@ -803,19 +803,23 @@ class TkCallout extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final large = _large(context);
+    // The open look: on the page itself, no box; what went wrong in red.
+    final open = TkOpen.on(context);
     // Calm: a note's action in green words; the page keeps its one filled button.
     final press = button != null && onPressed != null ? TkTextButton(label: button!, semantics: semantics, onTap: onPressed) : null;
     final words = Row(
+      crossAxisAlignment: open ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
         leading,
-        const SizedBox(width: 10),
+        SizedBox(width: open ? 16 : 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, maxLines: large ? 4 : 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text)),
+              // None: only its quiet words (how it is approved).
+              if (title.isNotEmpty) Text(title, maxLines: large || open ? 4 : 2, overflow: TextOverflow.ellipsis, style: open ? tkText(size: 16, weight: 550, lineHeight: 1.35, color: _isRed(context, color) ? TkLook.of(context).redInk : t.text) : tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text)),
               if (sub != null && sub!.isNotEmpty)
-                Text(sub!, maxLines: large ? subLines * 3 : subLines, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.3, color: t.muted)),
+                Text(sub!, maxLines: large ? subLines * 3 : subLines + (open ? 1 : 0), overflow: TextOverflow.ellipsis, style: tkText(size: open ? 14 : 12.5, lineHeight: open ? 1.42 : 1.3, color: t.muted)),
             ],
           ),
         ),
@@ -823,10 +827,10 @@ class TkCallout extends StatelessWidget {
       ],
     );
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      padding: open ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2) : const EdgeInsets.fromLTRB(10, 8, 8, 8),
       // Calm: a quiet grey note; only a red one (a leak, a failure) keeps
       // its colour.
-      decoration: BoxDecoration(
+      decoration: open ? null : BoxDecoration(
         color: _isRed(context, color) ? color.withValues(alpha: 0.1) : TkLook.of(context).soft,
         borderRadius: BorderRadius.circular(14),
       ),
@@ -862,7 +866,8 @@ class TkSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox(
+    // The open look: as a row's icon, amber too for what wants a look.
+    child: TkOpen.on(context) ? SizedBox(width: 28, height: 24, child: Center(child: TkIcon(icon, size: 24, stroke: 1.8, duo: true, color: _isRed(context, color) ? TkLook.of(context).redInk : (color == TkLook.of(context).orange ? TkLook.of(context).orangeInk : TkLook.of(context).icon)))) : SizedBox(
       width: size,
       height: size,
       child: Center(

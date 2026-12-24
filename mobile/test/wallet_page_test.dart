@@ -153,6 +153,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Add money: your account number'));
     await t.pumpAndSettle();
     expect(find.text('Transfer to it from any bank'), findsOneWidget);
+    expect(find.bySemanticsLabel('Copy the account number'), findsWidgets);
+    await looks(t, 'add-money');
     await t.tap(find.text('Share details'));
     await t.pump();
     expect(words.length, 2);

@@ -31,12 +31,12 @@ import '../app/pay_key.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/balance.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -530,7 +530,7 @@ Future<bool> openYouWithdraw(BuildContext context, Auth auth, YouWalletView w, {
 /// Confirm a withdrawal on You: the amount large, to whom; Withdraw asks
 /// the way the server takes (the fingerprint on this phone, the PIN, or a
 /// passkey), then follows it until it ends.
-class YouWithdrawConfirmPage extends StatefulWidget {
+class YouWithdrawConfirmPage extends StatelessWidget {
   const YouWithdrawConfirmPage({super.key, required this.auth, required this.to, required this.amountKobo, this.requestKey, this.every = const Duration(seconds: 3)});
   final Auth auth;
   final YouWithdrawTo to;
@@ -545,14 +545,24 @@ class YouWithdrawConfirmPage extends StatefulWidget {
   final Duration every;
 
   @override
-  State<YouWithdrawConfirmPage> createState() => _YouWithdrawConfirmPageState();
+  Widget build(BuildContext context) => TkOpen(child: _YouWithdrawConfirmPage(this));
 }
 
-class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
+class _YouWithdrawConfirmPage extends StatefulWidget {
+  const _YouWithdrawConfirmPage(this.page);
+  final YouWithdrawConfirmPage page;
+
+  @override
+  State<_YouWithdrawConfirmPage> createState() => _YouWithdrawConfirmPageState();
+}
+
+class _YouWithdrawConfirmPageState extends State<_YouWithdrawConfirmPage> {
+  YouWithdrawConfirmPage get _page => widget.page;
+
   // One key for this withdrawal (the page before's, when given): asked
   // again (Try again, back and Withdraw again), never twice.
-  late final RequestKey _keys = widget.requestKey ?? RequestKey(prefix: 'wd');
-  String get _key => _keys.of({'amount_kobo': widget.amountKobo, 'to': widget.to.number});
+  late final RequestKey _keys = _page.requestKey ?? RequestKey(prefix: 'wd');
+  String get _key => _keys.of({'amount_kobo': _page.amountKobo, 'to': _page.to.number});
   bool _busy = false;
   String? _error;
   String _errorTitle = 'Not sent';
@@ -565,7 +575,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
   YouWithdrawal? _started;
   Timer? _follow;
 
-  Auth get _money => widget.auth.you;
+  Auth get _money => _page.auth.you;
 
   @override
   void dispose() {
@@ -575,7 +585,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
   }
 
   Future<YouWithdrawal> _send({String? pin, Map<String, dynamic>? passkey, YouWithdrawRequestFingerprint? fingerprint}) =>
-      _money.api.youWithdraw(body: YouWithdrawRequest(amountKobo: widget.amountKobo, pin: pin, passkey: passkey, fingerprint: fingerprint), idempotencyKey: _key);
+      _money.api.youWithdraw(body: YouWithdrawRequest(amountKobo: _page.amountKobo, pin: pin, passkey: passkey, fingerprint: fingerprint), idempotencyKey: _key);
 
   /// Whether [e] leaves it unknown whether the withdrawal reached Taskiem:
   /// no answer, or the server failed while it was asked.
@@ -587,7 +597,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
     if (_unknown) {
       _errorTitle = 'Not known yet';
       _error = 'It may have reached Taskiem. Taskiem is asked again; it is never sent twice.';
-      _check = Timer.periodic(widget.every, (_) => unawaited(_ask()));
+      _check = Timer.periodic(_page.every, (_) => unawaited(_ask()));
     } else if (e is ApiError) {
       _errorTitle = youRefusalTitle(e);
       _error = e.message;
@@ -649,12 +659,12 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
 
   Future<YouWithdrawal?> _prove(Set<String> methods, Object? fpLimit, Object? pinLimit) async {
     final fpKey = await payKeyHere(_money);
-    final fpFits = fpKey != null && methods.contains('fingerprint') && (fpLimit is! num || widget.amountKobo <= fpLimit);
+    final fpFits = fpKey != null && methods.contains('fingerprint') && (fpLimit is! num || _page.amountKobo <= fpLimit);
     // Why the fingerprint did not do it, said on the PIN's sheet.
     String? fpWhy;
     if (fpFits) {
       try {
-        return await _send(fingerprint: await withdrawFingerprintProof(_money, widget.amountKobo, _key));
+        return await _send(fingerprint: await withdrawFingerprintProof(_money, _page.amountKobo, _key));
       } on ApiError catch (e) {
         if (e.body['code'] != 'fingerprint_limit' && e.body['code'] != 'no_fingerprint') rethrow;
         // The fingerprint cannot send this one: the PIN or a passkey.
@@ -670,7 +680,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
     }
     if (!mounted) return null;
     // Over what the PIN can confirm now: the passkey, or said first.
-    final overPin = pinLimit is num && widget.amountKobo > pinLimit;
+    final overPin = pinLimit is num && _page.amountKobo > pinLimit;
     if (!methods.contains('pin') || overPin) {
       if (methods.contains('passkey')) return _send(passkey: await passkeyProof(_money, 'you.withdraw', ''));
       if (overPin && methods.contains('pin')) {
@@ -686,7 +696,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
     final outcome = await askPin(
       context,
       PinAsk(
-        line: 'Withdraw ${naira(widget.amountKobo)} to ${widget.to.name}',
+        line: 'Withdraw ${naira(_page.amountKobo)} to ${_page.to.name}',
         note: fpWhy,
         passkey: methods.contains('passkey'),
         submit: (digits) async {
@@ -710,7 +720,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
       case PinOutcome.passkey:
         return _send(passkey: await passkeyProof(_money, 'you.withdraw', ''));
       case PinOutcome.forgot:
-        if (mounted) openPinSettings(context, widget.auth);
+        if (mounted) openPinSettings(context, _page.auth);
         return null;
       case PinOutcome.fingerprint:
       case PinOutcome.cancelled:
@@ -725,7 +735,7 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
     _keys.done();
     setState(() => (_started = w, _unknown = false, _error = null));
     unawaited(_read());
-    _follow = Timer.periodic(widget.every, (_) => unawaited(_read()));
+    _follow = Timer.periodic(_page.every, (_) => unawaited(_read()));
   }
 
   /// How the withdrawal stands, until it ended.
@@ -746,16 +756,16 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final to = widget.to;
-    final amount = naira(widget.amountKobo);
+    final to = _page.to;
+    final amount = naira(_page.amountKobo);
     if (_started != null) {
       final s = _state?.state ?? 'sending';
       final (title, icon, ink, bg) = switch (s) {
         'paid' => ('Sent to your bank', 'b-check', look.accent, look.chipOn),
         'failed' => ('Not sent', 'b-x', look.redInk, look.red.withValues(alpha: 0.14)),
-        'unknown' => ('Not known yet', 'b-alert', look.orangeInk, look.orange.withValues(alpha: 0.16)),
-        'checking' => ('Being checked with the bank', 'b-clock', look.orangeInk, look.orange.withValues(alpha: 0.16)),
-        _ => ('On its way', 'b-clock', look.orangeInk, look.orange.withValues(alpha: 0.16)),
+        'unknown' => ('Not known yet', 'b-alert', look.orangeInk, tkAmberGround(context)),
+        'checking' => ('Being checked with the bank', 'b-clock', look.orangeInk, tkAmberGround(context)),
+        _ => ('On its way', 'b-clock', look.orangeInk, tkAmberGround(context)),
       };
       final words = (_state?.words ?? '').isNotEmpty
           ? _state!.words!
@@ -777,23 +787,17 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
             label: '$title. $amount to ${to.name}. $words',
             excludeSemantics: true,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 24),
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: TkIcon(icon, size: 38, stroke: 2.2, color: ink),
+                TkReceiptTop(
+                  mark: TkMark(icon, ink: ink, ground: bg),
+                  words: title,
+                  ink: ink,
+                  amount: amount,
+                  children: [Text('to ${to.name} · ${to.bank}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))],
                 ),
-                const SizedBox(height: 18),
-                Text(title, textAlign: TextAlign.center, style: tkText(size: 20, weight: 600, color: t.text)),
-                const SizedBox(height: 4),
-                FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
-                const SizedBox(height: 6),
-                Text('to ${to.name} · ${to.bank}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
-                const SizedBox(height: 16),
-                Text(words, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
+                const SizedBox(height: 14),
+                TkReceiptWords(words),
               ],
             ),
           ),
@@ -814,29 +818,21 @@ class _YouWithdrawConfirmPageState extends State<YouWithdrawConfirmPage> {
           container: true,
           label: 'You are withdrawing $amount to ${to.name}, ${to.bank} ${to.number}.',
           excludeSemantics: true,
-          child: Column(
-            children: [
-              Text('You are withdrawing', style: tkText(size: 14, weight: 500, color: t.muted)),
-              const SizedBox(height: 4),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
-              const SizedBox(height: 12),
-              Text.rich(
-                TextSpan(children: [const TextSpan(text: 'to '), TextSpan(text: to.name, style: tkText(size: 15, weight: 600, color: t.text))]),
-                style: tkText(size: 15, color: t.text),
-              ),
-              Text('${to.bank} · ${to.number}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-            ],
+          child: TkReceiptTop(
+            mark: TkMark('b-bank', duo: true, ink: look.icon, ground: look.chipOn),
+            words: 'You are withdrawing',
+            amount: amount,
+            children: [TkReceiptWho(name: to.name, where: '${to.bank} · ${to.number}')],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-          decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
-          child: TkLines([
-            ('Arrives', 'In minutes'),
-            ('The bank’s fee', 'On top, from your wallet'),
-          ]),
+        const TkReceiptLines([
+          ('Arrives', 'In minutes'),
+          ('The bank’s fee', 'On top, from your wallet'),
+        ]),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text('Confirmed with your fingerprint, PIN or passkey. It goes only to your own bank account.', textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.42, color: t.muted)),
         ),
-        Text('Confirmed with your fingerprint, PIN or passkey. It goes only to your own bank account.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
         if (_error != null)
           Semantics(
             liveRegion: true,

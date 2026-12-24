@@ -17,6 +17,7 @@ import 'package:flutter/widgets.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart' show TkRoute;
+import '../kit/open.dart';
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../app/auth.dart';
@@ -49,8 +50,9 @@ enum PinOutcome { done, cancelled, fingerprint, passkey, forgot }
 
 /// What the PIN sheet asks for.
 class PinAsk {
-  const PinAsk({required this.line, required this.submit, this.title = 'Enter your PIN', this.note, this.fingerprint = false, this.passkey = false, this.head, this.passkeyWords = 'Use passkey instead'});
-  final String title;
+  const PinAsk({required this.line, required this.submit, this.title, this.note, this.fingerprint = false, this.passkey = false, this.head, this.passkeyWords = 'Use passkey'});
+  /// What the sheet is titled, over [line]; [line] itself when null.
+  final String? title;
 
   /// Over the dots: what else the sheet says before the PIN (a bill paid
   /// from the wallet: how it goes, the balance, a warning). The sheet's
@@ -60,7 +62,7 @@ class PinAsk {
   /// The passkey's words on the sheet.
   final String passkeyWords;
 
-  /// What it confirms: "₦45,000 to CHIDI OKEKE".
+  /// What it confirms: "Pay ₦45,000 to Chidi Okeke".
   final String line;
 
   /// Under the pad: the PIN's limit now.
@@ -78,7 +80,7 @@ void openPinSettings(BuildContext context, Auth auth) => unawaited(Navigator.of(
 
 /// Slides the PIN sheet in over [context]; how it closed.
 Future<PinOutcome> askPin(BuildContext context, PinAsk ask) async =>
-    await showTkSheet<PinOutcome>(context, (_) => PinPadSheet(ask: ask)) ?? PinOutcome.cancelled;
+    await showTkSheet<PinOutcome>(context, (_) => TkAppLook(child: TkOpen(child: PinPadSheet(ask: ask)))) ?? PinOutcome.cancelled;
 
 class PinPadSheet extends StatefulWidget {
   const PinPadSheet({super.key, required this.ask});
@@ -131,6 +133,8 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     }
   }
 
+  String get _note => widget.ask.note ?? '';
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -147,15 +151,15 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (var i = 0; i < pinDigits; i++) ...[
-              if (i > 0) const SizedBox(width: 22),
+              if (i > 0) const SizedBox(width: 18),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
-                width: 16,
-                height: 16,
+                width: 15,
+                height: 15,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: i < _typed.length ? t.text : null,
-                  border: i < _typed.length ? null : Border.all(color: _error != null ? t.danger : t.muted, width: 2),
+                  color: i < _typed.length ? look.on : null,
+                  border: i < _typed.length ? null : Border.all(color: _error != null ? look.redInk : tkPinEdge(context), width: 2),
                 ),
               ),
             ],
@@ -164,7 +168,6 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       ),
     );
     Widget key(String k) {
-      final digit = RegExp(r'^\d$').hasMatch(k);
       final label = switch (k) {
         'del' => 'Delete a digit',
         'finger' => 'Use fingerprint instead',
@@ -184,13 +187,14 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
                 onTap: onTap,
                 scale: 0.94,
                 child: Container(
-                  height: 56,
+                  height: 60,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: digit ? look.soft : null, borderRadius: BorderRadius.circular(14)),
+                  // Hit anywhere in it: no box is drawn.
+                  color: const Color(0x00000000),
                   child: switch (k) {
-                    'del' => TkIcon('back', size: 24, stroke: 2, color: t.text),
-                    'finger' => TkIcon('fingerprint', size: 26, stroke: 1.9, color: look.accent),
-                    _ => Text(k, style: tkText(size: 26, weight: 500, color: t.text)),
+                    'del' => TkIcon('back', size: 26, stroke: 1.9, color: t.text),
+                    'finger' => TkIcon('fingerprint', size: 28, stroke: 1.9, color: look.accent),
+                    _ => Text(k, style: tkText(size: 29, weight: 500, lineHeight: 1.2, color: t.text)),
                   },
                 ),
               ),
@@ -200,28 +204,31 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
       );
     }
 
-    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? const Expanded(child: SizedBox(height: 66)) : key(k)]);
+    Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? const Expanded(child: SizedBox(height: 70)) : key(k)]);
     return TkSheet(
-      title: a.title,
-      sub: a.line,
+      title: a.title ?? a.line,
+      sub: a.title == null ? null : a.line,
       body: _scroll(
         a.head != null,
         Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+        padding: EdgeInsets.fromLTRB(16, a.head == null ? 26 : 12, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: a.head != null ? MainAxisSize.min : MainAxisSize.max,
           children: [
-            if (a.head != null) ...[a.head!, const SizedBox(height: 16)],
+            if (a.head != null) ...[a.head!, const SizedBox(height: 22)],
             dots,
-            // Two lines' room; a longer note (why the fingerprint did not
-            // do it) takes a third.
+            const SizedBox(height: 14),
+            // Room for the words and a line under them (the PIN's limit,
+            // what was wrong), so the pad does not move as they come.
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Center(
-                child: _busy
-                    ? Text('Checking…', style: tkText(size: 14, color: t.muted))
-                    : Text(_error ?? a.note ?? '', textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.3, color: _error != null ? t.danger : t.muted)),
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Column(
+                children: [
+                  Text(_busy ? 'Checking…' : 'Enter your PIN', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                  if (!_busy && (_error ?? _note).isNotEmpty)
+                    Text(_error ?? _note, textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.35, color: _error != null ? look.redInk : t.muted)),
+                ],
               ),
             ),
             row(['1', '2', '3']),

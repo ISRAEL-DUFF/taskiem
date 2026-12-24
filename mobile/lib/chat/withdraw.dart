@@ -28,12 +28,11 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/forms.dart' show errorWords;
-import '../kit/icon.dart';
-import '../kit/kit.dart';
+import '../kit/forms.dart' show errorWords, groupNaira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -48,6 +47,9 @@ bool _isOwner(Auth auth) => (auth.me?.roles as List?)?.contains('owner') ?? fals
 
 /// "Today, 15:30" inside a sentence: "today, 15:30".
 String _inSentence(String w) => RegExp(r'^(Today|Tomorrow|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;
+
+/// Words of the page itself, in line with its fields.
+Widget _said(String words, Color color) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(words, style: tkText(size: 15, lineHeight: 1.42, color: color)));
 
 String _masked(String n) => n.length > 4 ? '••${n.substring(n.length - 4)}' : n;
 
@@ -90,7 +92,7 @@ typedef YouWithdraw = ({
 
 /// Withdraw: to the saved account, how much (All of it), Continue. On You
 /// ([you]), to the person's own bank account, with no approval.
-class WithdrawPage extends StatefulWidget {
+class WithdrawPage extends StatelessWidget {
   const WithdrawPage({super.key, required this.auth, this.setting, this.available, this.you}) : assert(setting != null || you != null);
   final Auth auth;
   final ReceiveMoney? setting;
@@ -100,12 +102,22 @@ class WithdrawPage extends StatefulWidget {
   final int? available;
 
   @override
-  State<WithdrawPage> createState() => _WithdrawPageState();
+  Widget build(BuildContext context) => TkOpen(child: _WithdrawPage(this));
 }
 
-class _WithdrawPageState extends State<WithdrawPage> {
-  late ReceiveMoney? _r = widget.setting;
-  late YouWithdrawTo? _you = widget.you?.to;
+class _WithdrawPage extends StatefulWidget {
+  const _WithdrawPage(this.page);
+  final WithdrawPage page;
+
+  @override
+  State<_WithdrawPage> createState() => _WithdrawPageState();
+}
+
+class _WithdrawPageState extends State<_WithdrawPage> {
+  WithdrawPage get _page => widget.page;
+
+  late ReceiveMoney? _r = _page.setting;
+  late YouWithdrawTo? _you = _page.you?.to;
   final _amount = TextEditingController();
   // On You, a changed bank account waits its 24 hours: drawn again then.
   Timer? _wait;
@@ -127,7 +139,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
   /// Until when withdrawals cannot reach Your bank account (changed less
   /// than 24 hours ago); null when they can.
   DateTime? get _waitUntil {
-    final from = _you?.from, you = widget.you;
+    final from = _you?.from, you = _page.you;
     return from != null && you != null && from.isAfter(you.now()) ? from : null;
   }
 
@@ -135,7 +147,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
     _wait?.cancel();
     final until = _waitUntil;
     if (until == null) return;
-    _wait = Timer(until.difference(widget.you!.now()) + const Duration(seconds: 1), () {
+    _wait = Timer(until.difference(_page.you!.now()) + const Duration(seconds: 1), () {
       if (mounted) setState(() {});
     });
   }
@@ -146,13 +158,13 @@ class _WithdrawPageState extends State<WithdrawPage> {
     final k = _kobo;
     if (_amount.text.trim().isEmpty) return '';
     if (k == null || k < 100) return 'Say how much, like 45,000 or 45k.';
-    final a = widget.available;
+    final a = _page.available;
     if (a != null && k > a) return 'Your wallet holds ${naira(a)}: withdraw that much or less.';
     return null;
   }
 
   Future<void> _change() async {
-    final you = widget.you;
+    final you = _page.you;
     if (you != null) {
       final got = await you.change(context);
       if (!got.read || !mounted) return;
@@ -160,21 +172,20 @@ class _WithdrawPageState extends State<WithdrawPage> {
       _waitFor();
       return;
     }
-    final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: _r!));
+    final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: _page.auth, setting: _r!));
     if (saved != null && mounted) setState(() => _r = saved);
   }
 
   Future<void> _continue() async {
-    final you = widget.you;
-    final done = await openPay<bool>(context, (_) => you != null ? you.confirm(_you!, _kobo!) : WithdrawConfirmPage(auth: widget.auth, setting: _r!, amountKobo: _kobo!));
+    final you = _page.you;
+    final done = await openPay<bool>(context, (_) => you != null ? you.confirm(_you!, _kobo!) : WithdrawConfirmPage(auth: _page.auth, setting: _r!, amountKobo: _kobo!));
     if (done == true && mounted) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final onYou = widget.you != null;
+    final onYou = _page.you != null;
     final you = _you;
     final r = _r;
     final to = you != null
@@ -183,14 +194,53 @@ class _WithdrawPageState extends State<WithdrawPage> {
         ? (accountName: r.withdrawTo!.accountName, bankName: r.withdrawTo!.bankName, accountNumber: r.withdrawTo!.accountNumber)
         : null;
     final problem = _problem;
-    final a = widget.available;
+    final a = _page.available;
     final two = r?.twoApproversAboveKobo ?? 0;
     final until = _waitUntil;
     return TkPageScreen(
       title: 'Withdraw',
       backLabel: 'Back to Wallet',
       foot: TkCta(label: 'Continue', onTap: problem == null && to != null && until == null ? _continue : null),
+      // How much, on the green, over what the wallet holds.
+      hero: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ExcludeSemantics(child: Text('How much?', style: tkText(size: 15, lineHeight: 1.35, color: TkPine.soft))),
+            Semantics(
+              label: 'How much?',
+              child: TkTextBox(key: const ValueKey('withdraw-amount'), controller: _amount, money: true, prefix: '₦', figure: 44, bare: true, max: 20),
+            ),
+            const SizedBox(height: 6),
+            ColoredBox(color: TkPine.white.withValues(alpha: 0.14), child: const SizedBox(height: 1)),
+            if (a != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(children: [const TextSpan(text: 'Available '), TextSpan(text: naira(a), style: const TextStyle(fontWeight: FontWeight.w600, color: TkPine.white))]),
+                      style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft),
+                    ),
+                  ),
+                  if (a >= 100) ...[
+                    const SizedBox(width: 12),
+                    TkInWords(
+                      label: 'All of it',
+                      semantics: 'Withdraw all of it: ${naira(a)}',
+                      size: 15,
+                      onTap: () => _amount.text = groupNaira((a / 100).toStringAsFixed(a % 100 == 0 ? 0 : 2)),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
       children: [
+        if (problem != null && problem.isNotEmpty) _said(problem, look.redInk),
         if (to == null)
           // On You, Your bank account was removed, or the bank has not named
           // the new one: withdrawals wait for it.
@@ -203,77 +253,47 @@ class _WithdrawPageState extends State<WithdrawPage> {
             button: 'Your bank account',
             onPressed: _change,
           ),
-        if (to != null) TkKitField(
-          label: 'To your bank',
-          field: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: tkFaceGrey(context), shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: TkIcon('b-bank', size: 20, stroke: 1.9, color: look.icon),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Semantics(
-                    label: 'To ${to.accountName}, ${to.bankName ?? 'your bank'} ${_masked(to.accountNumber)}',
-                    excludeSemantics: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(to.accountName, style: tkText(size: 16, weight: 600, color: t.text)),
-                        Text('${to.bankName ?? 'Your bank'} · ${_masked(to.accountNumber)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                      ],
-                    ),
-                  ),
-                ),
-                if (onYou) TkTextButton(label: 'Change', semantics: 'Change your bank account', onTap: _change)
-                else if (_isOwner(widget.auth)) TkTextButton(label: 'Change', semantics: 'Change the withdrawal account', onTap: _change),
-              ],
-            ),
-          ),
-        ),
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Amount',
-              hint: a == null ? null : 'Available ${naira(a)}',
-              child: Row(
-                children: [
-                  Expanded(child: TkTextBox(key: const ValueKey('withdraw-amount'), controller: _amount, size: 18, height: 46, money: true, prefix: '₦')),
-                  if (a != null && a >= 100) ...[
-                    const SizedBox(width: 8),
-                    TkTextButton(label: 'All of it', semantics: 'Withdraw all of it: ${naira(a)}', onTap: () => _amount.text = (a / 100).toStringAsFixed(a % 100 == 0 ? 0 : 2)),
-                  ],
-                ],
+        if (to != null)
+          TkSection(
+            title: 'To your bank',
+            children: [
+              TkListRow(
+                title: to.accountName,
+                sub: '${to.bankName ?? 'Your bank'} · ${_masked(to.accountNumber)}',
+                semanticsLabel: 'To ${to.accountName}, ${to.bankName ?? 'your bank'} ${_masked(to.accountNumber)}',
+                icon: 'b-bank',
+                square: look.teal,
+                titleLines: 2,
+                chevron: false,
+                trailing: onYou
+                    ? TkInWords(label: 'Change', semantics: 'Change your bank account', size: 15, onTap: _change)
+                    : _isOwner(_page.auth)
+                    ? TkInWords(label: 'Change', semantics: 'Change the withdrawal account', size: 15, onTap: _change)
+                    : null,
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         if (until != null)
           Semantics(
             liveRegion: true,
             child: TkCallout(
               leading: TkSquare('b-clock', color: look.orange),
               title: 'Your bank account changed',
-              sub: 'Withdrawals reach it from ${_inSentence(whenWords(until, widget.you!.now()))}.',
+              sub: 'Withdrawals reach it from ${_inSentence(whenWords(until, _page.you!.now()))}.',
               color: look.orange,
               subLines: 3,
             ),
           ),
-        if (problem != null && problem.isNotEmpty) Text(problem, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
-        Text(
-          onYou
-              ? ['It goes only to your own bank account. The bank’s fee comes on top.', ?widget.you!.to.limits].join(' ')
+        TkCallout(
+          leading: TkSquare('b-check-ring', color: look.teal),
+          color: look.teal,
+          subLines: 5,
+          title: '',
+          sub: onYou
+              ? ['It goes only to your own bank account. The bank’s fee comes on top.', ?_page.you!.to.limits].join(' ')
               : two > 0
               ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.'
               : 'An owner approves each withdrawal before it goes.',
-          style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
         ),
       ],
     );
@@ -282,38 +302,48 @@ class _WithdrawPageState extends State<WithdrawPage> {
 
 /// Confirm a withdrawal: the amount large, to whom, who approves it;
 /// Withdraw brings the PIN's sheet; then what became of it.
-class WithdrawConfirmPage extends StatefulWidget {
+class WithdrawConfirmPage extends StatelessWidget {
   const WithdrawConfirmPage({super.key, required this.auth, required this.setting, required this.amountKobo});
   final Auth auth;
   final ReceiveMoney setting;
   final int amountKobo;
 
   @override
-  State<WithdrawConfirmPage> createState() => _WithdrawConfirmPageState();
+  Widget build(BuildContext context) => TkOpen(child: _WithdrawConfirmPage(this));
 }
 
-class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
+class _WithdrawConfirmPage extends StatefulWidget {
+  const _WithdrawConfirmPage(this.page);
+  final WithdrawConfirmPage page;
+
+  @override
+  State<_WithdrawConfirmPage> createState() => _WithdrawConfirmPageState();
+}
+
+class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
+  WithdrawConfirmPage get _page => widget.page;
+
   // One key for this withdrawal: asked again, never twice.
   final _key = 'wd-${DateTime.now().microsecondsSinceEpoch}';
   bool _busy = false;
   bool _asked = false;
   String? _error;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   Future<Withdrawal> _send({String? pin, Map<String, dynamic>? passkey}) =>
-      _auth.api.withdrawToBank(body: WithdrawToBankRequest(amountKobo: widget.amountKobo, pin: pin, passkey: passkey), idempotencyKey: _key);
+      _auth.api.withdrawToBank(body: WithdrawToBankRequest(amountKobo: _page.amountKobo, pin: pin, passkey: passkey), idempotencyKey: _key);
 
   /// Withdraw: the PIN on its own sheet (the passkey instead, from it).
   Future<void> _withdraw() async {
     setState(() => (_busy = true, _error = null));
     var refused = '';
     try {
-      final to = widget.setting.withdrawTo!;
+      final to = _page.setting.withdrawTo!;
       final outcome = await askPin(
         context,
         PinAsk(
-          line: 'Withdraw ${naira(widget.amountKobo)} to ${to.accountName}',
+          line: 'Withdraw ${naira(_page.amountKobo)} to ${to.accountName}',
           passkey: true,
           submit: (digits) async {
             try {
@@ -358,10 +388,10 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final r = widget.setting;
+    final r = _page.setting;
     final to = r.withdrawTo!;
-    final amount = naira(widget.amountKobo);
-    final two = r.twoApproversAboveKobo > 0 && widget.amountKobo >= r.twoApproversAboveKobo;
+    final amount = naira(_page.amountKobo);
+    final two = r.twoApproversAboveKobo > 0 && _page.amountKobo >= r.twoApproversAboveKobo;
     if (_asked) {
       // Asked for: every withdrawal waits for the approvers' OK.
       return TkPageScreen(
@@ -376,27 +406,17 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
             label: 'Waiting for approval. $amount to ${to.accountName}.',
             excludeSemantics: true,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 24),
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(color: look.orange.withValues(alpha: 0.16), shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: TkIcon('b-clock', size: 38, stroke: 2.2, color: look.orangeInk),
+                TkReceiptTop(
+                  mark: TkMark('b-clock', ink: look.orangeInk, ground: tkAmberGround(context)),
+                  words: two ? 'Waiting for two owners’ OK' : 'Waiting for an owner’s OK',
+                  ink: look.orangeInk,
+                  amount: amount,
+                  children: [Text('to ${to.accountName} · ${to.bankName ?? 'your bank'}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted))],
                 ),
-                const SizedBox(height: 18),
-                Text(two ? 'Waiting for two owners’ OK' : 'Waiting for an owner’s OK', textAlign: TextAlign.center, style: tkText(size: 20, weight: 600, color: t.text)),
-                const SizedBox(height: 4),
-                FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
-                const SizedBox(height: 6),
-                Text('to ${to.accountName} · ${to.bankName ?? 'your bank'}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.35, color: t.muted)),
-                const SizedBox(height: 16),
-                Text(
-                  'They are asked in Taskiem. It goes the moment they say yes; it shows in your transactions.',
-                  textAlign: TextAlign.center,
-                  style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
-                ),
+                const SizedBox(height: 14),
+                const TkReceiptWords('They are asked in Taskiem. It goes the moment they say yes; it shows in your transactions.'),
               ],
             ),
           ),
@@ -413,30 +433,19 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
           container: true,
           label: 'You are withdrawing $amount to ${to.accountName}, ${to.bankName ?? ''} ${to.accountNumber}.',
           excludeSemantics: true,
-          child: Column(
-            children: [
-              Text('You are withdrawing', style: tkText(size: 14, weight: 500, color: t.muted)),
-              const SizedBox(height: 4),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkFigure(context, size: 30))),
-              const SizedBox(height: 12),
-              Text.rich(
-                TextSpan(children: [const TextSpan(text: 'to '), TextSpan(text: to.accountName, style: tkText(size: 15, weight: 600, color: t.text))]),
-                style: tkText(size: 15, color: t.text),
-              ),
-              Text('${to.bankName ?? 'Your bank'} · ${to.accountNumber}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-            ],
+          child: TkReceiptTop(
+            mark: TkMark('b-bank', duo: true, ink: look.icon, ground: look.chipOn),
+            words: 'You are withdrawing',
+            amount: amount,
+            children: [TkReceiptWho(name: to.accountName, where: '${to.bankName ?? 'Your bank'} · ${to.accountNumber}')],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-          decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
-          child: TkLines([
-            ('Arrives', 'In minutes, once approved'),
-            ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
-          ]),
-        ),
+        TkReceiptLines([
+          ('Arrives', 'In minutes, once approved'),
+          ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
+        ]),
         if (_error != null)
-          Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
+          Semantics(liveRegion: true, child: _said(_error!, look.redInk)),
       ],
     );
   }
@@ -445,20 +454,30 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
 /// The withdrawal account (owners): the bank, the number, from how much
 /// two owners approve; saved, the bank's name for it. Closes with the
 /// setting saved.
-class WithdrawalAccountPage extends StatefulWidget {
+class WithdrawalAccountPage extends StatelessWidget {
   const WithdrawalAccountPage({super.key, required this.auth, required this.setting});
   final Auth auth;
   final ReceiveMoney setting;
 
   @override
-  State<WithdrawalAccountPage> createState() => _WithdrawalAccountPageState();
+  Widget build(BuildContext context) => TkOpen(child: _WithdrawalAccountPage(this));
 }
 
-class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
-  late final _number = TextEditingController(text: widget.setting.withdrawTo?.accountNumber ?? '');
-  late final _two = TextEditingController(text: widget.setting.twoApproversAboveKobo > 0 ? (widget.setting.twoApproversAboveKobo ~/ 100).toString() : '');
-  late String? _bankCode = widget.setting.withdrawTo?.bankCode;
-  late String? _bankName = widget.setting.withdrawTo?.bankName;
+class _WithdrawalAccountPage extends StatefulWidget {
+  const _WithdrawalAccountPage(this.page);
+  final WithdrawalAccountPage page;
+
+  @override
+  State<_WithdrawalAccountPage> createState() => _WithdrawalAccountPageState();
+}
+
+class _WithdrawalAccountPageState extends State<_WithdrawalAccountPage> {
+  WithdrawalAccountPage get _page => widget.page;
+
+  late final _number = TextEditingController(text: _page.setting.withdrawTo?.accountNumber ?? '');
+  late final _two = TextEditingController(text: _page.setting.twoApproversAboveKobo > 0 ? groupNaira((_page.setting.twoApproversAboveKobo ~/ 100).toString()) : '');
+  late String? _bankCode = _page.setting.withdrawTo?.bankCode;
+  late String? _bankName = _page.setting.withdrawTo?.bankName;
   List<ListPayBanksResponseBanksItem>? _banks;
   ReceiveMoney? _saved;
   bool _busy = false;
@@ -483,7 +502,7 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
   Future<void> _pickBank() async {
     try {
       _banks ??= [
-        for (final b in (await widget.auth.api.listReceiveMoneyBanks()).banks)
+        for (final b in (await _page.auth.api.listReceiveMoneyBanks()).banks)
           ListPayBanksResponseBanksItem(code: '${b['code'] ?? ''}', name: '${b['name'] ?? ''}'),
       ]..removeWhere((b) => b.name.isEmpty || b.code.isEmpty);
     } on Object catch (e) {
@@ -501,7 +520,7 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
     setState(() => (_busy = true, _error = null));
     try {
       final two = dealKobo(_two.text);
-      final r = await widget.auth.api.putReceiveMoneyWithdrawals(
+      final r = await _page.auth.api.putReceiveMoneyWithdrawals(
         body: PutReceiveMoneyWithdrawalsRequest(bankCode: _bankCode!, bankName: _bankName, accountNumber: _digits, twoApproversAboveKobo: _two.text.trim().isEmpty ? 0 : two),
       );
       if (!mounted) return;
@@ -516,11 +535,10 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final saved = _saved;
     final ready = _bankCode != null && RegExp(r'^\d{10}$').hasMatch(_digits) && (_two.text.trim().isEmpty || dealKobo(_two.text) != null);
-    final waiting = saved?.withdrawWaiting ?? widget.setting.withdrawWaiting;
+    final waiting = saved?.withdrawWaiting ?? _page.setting.withdrawWaiting;
     return TkPageScreen(
       title: 'Withdrawal account',
       backLabel: 'Back',
@@ -531,42 +549,31 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
           ? TkCta(label: 'Done', onTap: () => Navigator.of(context).pop(saved))
           : TkCta(label: _busy ? 'Checking with the bank…' : 'Save', onTap: _busy || !ready ? null : _save),
       children: [
-        if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: Text(waiting!, style: tkText(size: 14, lineHeight: 1.4, color: look.orangeInk))),
+        if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: _said(waiting!, look.orangeInk)),
         TkFormGroup(
           children: [
-            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: _bankName ?? 'Choose your bank', onTap: () => unawaited(_pickBank()))),
+            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: _bankName ?? 'Choose your bank', empty: _bankName == null, onTap: () => unawaited(_pickBank()))),
             TkKitField(
               label: 'Account number',
               hint: saved == null ? 'The bank’s name for it is checked as it is saved.' : null,
-              child: TkTextBox(key: const ValueKey('withdraw-account'), controller: _number, size: 15, height: 46, digits: 10),
-            ),
-            if (saved?.withdrawTo != null)
-              Semantics(
-                liveRegion: true,
-                label: 'The bank says ${saved!.withdrawTo!.accountName}',
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(color: look.chipOn, shape: BoxShape.circle),
-                      alignment: Alignment.center,
-                      child: TkIcon('b-check', size: 14, stroke: 3, color: look.accent),
+              under: saved?.withdrawTo == null
+                  ? null
+                  : Semantics(
+                      liveRegion: true,
+                      label: 'The bank says ${saved!.withdrawTo!.accountName}',
+                      excludeSemantics: true,
+                      child: TkCheckedName(saved.withdrawTo!.accountName),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(saved.withdrawTo!.accountName, style: tkText(size: 16, weight: 700, letterSpacing: 0.2, color: look.accent))),
-                  ],
-                ),
-              ),
+              child: TkTextBox(key: const ValueKey('withdraw-account'), controller: _number, size: 15, digits: 10),
+            ),
             TkKitField(
               label: 'Two owners approve withdrawals over',
               hint: 'Leave it empty for one owner every time.',
-              child: TkTextBox(key: const ValueKey('withdraw-two'), controller: _two, size: 15, height: 46, money: true, prefix: '₦'),
+              child: TkTextBox(key: const ValueKey('withdraw-two'), controller: _two, size: 15, money: true, prefix: '₦'),
             ),
           ],
         ),
-        if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
+        if (_error != null) Semantics(liveRegion: true, child: _said(_error!, look.redInk)),
       ],
     );
   }
@@ -588,22 +595,32 @@ String sweepWords(ReceiveMoneySweep? s) {
 /// Automatic transfers (owners): Off, every week, or above an amount;
 /// what to keep; to the saved account, with no approval. Closes with the
 /// setting saved.
-class AutoTransfersPage extends StatefulWidget {
+class AutoTransfersPage extends StatelessWidget {
   const AutoTransfersPage({super.key, required this.auth, required this.setting});
   final Auth auth;
   final ReceiveMoney setting;
 
   @override
-  State<AutoTransfersPage> createState() => _AutoTransfersPageState();
+  Widget build(BuildContext context) => TkOpen(child: _AutoTransfersPage(this));
 }
 
-class _AutoTransfersPageState extends State<AutoTransfersPage> {
-  late final ReceiveMoneySweep? _s = widget.setting.sweep;
+class _AutoTransfersPage extends StatefulWidget {
+  const _AutoTransfersPage(this.page);
+  final AutoTransfersPage page;
+
+  @override
+  State<_AutoTransfersPage> createState() => _AutoTransfersPageState();
+}
+
+class _AutoTransfersPageState extends State<_AutoTransfersPage> {
+  AutoTransfersPage get _page => widget.page;
+
+  late final ReceiveMoneySweep? _s = _page.setting.sweep;
   late String _mode = _s?.mode ?? 'off';
   late String _day = (_s?.day ?? '').isEmpty ? 'friday' : _s!.day!;
   late final _time = TextEditingController(text: (_s?.time ?? '').isEmpty ? '18:00' : _s!.time);
-  late final _above = TextEditingController(text: (_s?.aboveKobo ?? 0) > 0 ? (_s!.aboveKobo ~/ 100).toString() : '');
-  late final _keep = TextEditingController(text: (_s?.keepKobo ?? 0) > 0 ? (_s!.keepKobo ~/ 100).toString() : '');
+  late final _above = TextEditingController(text: (_s?.aboveKobo ?? 0) > 0 ? groupNaira((_s!.aboveKobo ~/ 100).toString()) : '');
+  late final _keep = TextEditingController(text: (_s?.keepKobo ?? 0) > 0 ? groupNaira((_s!.keepKobo ~/ 100).toString()) : '');
   bool _busy = false;
   String? _error;
   ReceiveMoney? _saved;
@@ -637,7 +654,7 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
   Future<void> _save() async {
     setState(() => (_busy = true, _error = null));
     try {
-      final r = await widget.auth.api.putReceiveMoneySweep(
+      final r = await _page.auth.api.putReceiveMoneySweep(
         body: PutReceiveMoneySweepRequest(
           mode: _mode,
           day: _mode == 'weekly' ? _day : null,
@@ -662,9 +679,9 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final to = widget.setting.withdrawTo;
+    final to = _page.setting.withdrawTo;
     final problem = _problem;
-    final waiting = (_saved ?? widget.setting).sweep?.waiting;
+    final waiting = (_saved ?? _page.setting).sweep?.waiting;
     final fee = _s?.feeAllowanceKobo ?? 0;
     Widget choice(String mode, String icon, String title, String sub) => TkListRow(
       title: title,
@@ -672,6 +689,7 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
       icon: icon,
       square: look.teal,
       chevron: false,
+      strong: _mode == mode,
       trailing: TkTick(_mode == mode),
       semanticsLabel: [title, if (sub.isNotEmpty) sub, if (_mode == mode) 'chosen'].join(', '),
       onTap: to == null ? null : () => setState(() => _mode = mode),
@@ -681,9 +699,9 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
       backLabel: 'Back to Wallet',
       foot: to == null ? null : TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy || problem != null ? null : _save),
       children: [
-        if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: Text(waiting!, style: tkText(size: 14, lineHeight: 1.4, color: look.orangeInk))),
+        if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: _said(waiting!, look.orangeInk)),
         if (to == null)
-          Text('Choose the bank account withdrawals go to first: automatic transfers only ever go there.', style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted))
+          _said('Choose the bank account withdrawals go to first: automatic transfers only ever go there.', t.muted)
         else ...[
           TkSection(
             inset: 56,
@@ -701,28 +719,28 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
                   field: false,
                   child: TkChoiceChips<String>(label: 'Day', chips: [for (final (v, w) in _days) (v, w)], on: _day, onPick: (v) => setState(() => _day = v)),
                 ),
-                TkKitField(label: 'Time', hint: 'Lagos time, like 18:00', child: TkTextBox(key: const ValueKey('sweep-time'), controller: _time, size: 15, height: 46)),
+                TkKitField(label: 'Time', hint: 'Lagos time, like 18:00', child: TkTextBox(key: const ValueKey('sweep-time'), controller: _time, size: 15)),
               ],
             ),
           if (_mode == 'above')
             TkFormGroup(
               children: [
-                TkKitField(label: 'When it holds more than', child: TkTextBox(key: const ValueKey('sweep-above'), controller: _above, size: 15, height: 46, money: true, prefix: '₦')),
+                TkKitField(label: 'When it holds more than', child: TkTextBox(key: const ValueKey('sweep-above'), controller: _above, size: 15, money: true, prefix: '₦')),
               ],
             ),
           if (_mode != 'off') ...[
             TkFormGroup(
               children: [
-                TkKitField(label: 'Keep in the wallet', hint: 'Optional', child: TkTextBox(key: const ValueKey('sweep-keep'), controller: _keep, size: 15, height: 46, money: true, prefix: '₦')),
+                TkKitField(label: 'Keep in the wallet', hint: 'Optional', child: TkTextBox(key: const ValueKey('sweep-keep'), controller: _keep, size: 15, money: true, prefix: '₦')),
               ],
             ),
-            Text(
+            _said(
               'The rest goes to ${to.accountName} · ${to.bankName ?? 'your bank'} ${_masked(to.accountNumber)}${fee > 0 ? ', less ${naira(fee)} for the bank’s fee' : ''}. No approval: it only ever goes to this account.',
-              style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
+              t.muted,
             ),
           ],
-          if (problem != null) Text(problem, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
+          if (problem != null) _said(problem, look.redInk),
+          if (_error != null) Semantics(liveRegion: true, child: _said(_error!, look.redInk)),
         ],
       ],
     );

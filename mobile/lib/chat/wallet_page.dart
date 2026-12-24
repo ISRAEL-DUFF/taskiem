@@ -28,14 +28,14 @@ import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../kit/balance.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/kit.dart' show TkAppLook, TkSmallButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkSquare, TkTopCard;
-import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoute, TkSection;
 import '../kit/modal.dart' show openOrSay, showTkToast;
-import '../kit/open.dart' show TkOpen;
+import '../kit/open.dart';
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show TkLines, showTkSheet;
+import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills.dart' show buyBills;
@@ -162,32 +162,64 @@ Future<void> showAddMoney(BuildContext context, WalletRead w) {
     showTkToast(context, (w.receive?.accountProblem ?? '').isNotEmpty ? w.receive!.accountProblem! : 'Your account number is on its way. Try again in a minute.');
     return Future.value();
   }
-  return showTkSheet<void>(context, (sheet) {
-    final look = TkLook.of(sheet);
+  return showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _AddMoney(a))));
+}
+
+class _AddMoney extends StatelessWidget {
+  const _AddMoney(this.account);
+  final TkAccount account;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = account;
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     return TkFormSheet(
+      fit: true,
       title: 'Add money',
-      crumb: 'To your Taskiem wallet',
-      second: 'Copy',
-      onSecond: () => copyAccount(sheet, a),
+      sub: 'Transfer to it from any bank',
       action: 'Share details',
       actionIcon: 'b-share',
       onAction: () => shareWords(accountWords(a)),
       children: [
-        TkFormGroup(
-          title: 'Transfer to it from any bank',
-          children: [
-            TkLines([('Bank', a.bank), ('Account number', tkSpacedNumber(a.number)), if (a.name.isNotEmpty) ('Name', a.name)]),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      label: 'Account number ${a.number.split('').join(' ')}',
+                      excludeSemantics: true,
+                      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tkSpacedNumber(a.number), style: tkOpenFigure(size: 34, color: t.text))),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  TkInWords(label: 'Copy', semantics: 'Copy the account number', icon: 'b-copy', worded: true, size: 15, onTap: () => copyAccount(context, a)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text([a.bank, if (a.name.isNotEmpty) a.name].join(' · '), style: tkText(size: 16.5, weight: 500, lineHeight: 1.35, color: t.text)),
+              const SizedBox(height: 2),
+              Text('Your Taskiem wallet', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+            ],
+          ),
         ),
-        TkCallout(
-          leading: TkSquare('b-clock', color: look.teal),
-          title: 'It arrives in a minute or two',
-          sub: 'It shows in Transactions. Customers can pay into it too.',
-          color: look.teal,
+        const TkOpenLine(dashed: true),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: TkCallout(
+            leading: TkSquare('b-clock', color: look.teal),
+            title: 'It arrives in a minute or two',
+            sub: 'It shows in Transactions. Customers can pay into it too.',
+            color: look.teal,
+          ),
         ),
       ],
     );
-  });
+  }
 }
 
 /// Send: the Pay sheet, by account number for an owner, by a saved account
@@ -239,7 +271,7 @@ Future<bool> openWalletSend(BuildContext context, Auth auth, {String? first}) as
   }
   final now = ways.where((w) => w.label == first).firstOrNull ?? (ways.length == 1 ? ways.single : null);
   if (now != null) return now.open(context);
-  final k = await pickOneOf(context, title: 'Send money', choices: [for (final w in ways) (w.label, w.label, w.line)], icons: {for (final w in ways) w.label: w.icon});
+  final k = await pickOneOf(context, title: 'Send money', choices: [for (final w in ways) (w.label, w.label, w.line)], icons: {for (final w in ways) w.label: w.icon}, open: true);
   if (k == null || !context.mounted) return false;
   return ways.firstWhere((w) => w.label == k).open(context);
 }

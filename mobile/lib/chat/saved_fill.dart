@@ -10,6 +10,7 @@ import '../app/auth.dart';
 import '../app/passkey.dart' show PasskeyCancelled;
 import '../kit/kit.dart' show TkSmallButton;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkInWords, TkOpen;
 import 'groups.dart' show pickOneOf;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show SavedApi, savedKinds, savedShortHint;
@@ -26,8 +27,13 @@ class SavedButton extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) =>
-      TkSmallButton(label: picking ? 'Loading…' : label, semantics: picking ? '$semantics: loading' : semantics, onPressed: picking || busy ? null : onPressed);
+  Widget build(BuildContext context) {
+    final words = picking ? 'Loading…' : label;
+    final heard = picking ? '$semantics: loading' : semantics;
+    final press = picking || busy ? null : onPressed;
+    // The open look: words on the field's own line.
+    return TkOpen.on(context) ? TkInWords(label: words, semantics: heard, size: 15, onTap: press) : TkSmallButton(label: words, semantics: heard, onPressed: press);
+  }
 }
 
 /// The person's own saved things and, in a business, the business's, both
@@ -84,6 +90,7 @@ Future<SavedObject?> pickSaved(BuildContext context, Auth auth, {required String
     title: title,
     searchHint: got.all.length > 6 ? 'Search by name' : null,
     icon: savedKinds[kind]?.icon ?? 'b-note',
+    open: TkOpen.on(context),
     choices: [for (final x in got.all) (_key(x), _titleOf(x), savedPickSub(x, got.both))],
   );
   return got.all.where((x) => _key(x) == key).firstOrNull;
@@ -100,6 +107,7 @@ Future<String?> pickSavedPhone(BuildContext context, Auth auth) async {
     title: 'Saved phone numbers',
     searchHint: got.all.length > 6 ? 'Search by name' : null,
     icon: 'b-phone',
+    open: TkOpen.on(context),
     choices: [for (final x in got.all) (_key(x), _titleOf(x), savedPickSub(x, got.both))],
   );
   return got.all.where((x) => _key(x) == key).firstOrNull?.details.phone?.trim();

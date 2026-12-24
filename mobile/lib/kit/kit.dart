@@ -145,6 +145,14 @@ class TkButton extends StatelessWidget {
 BoxDecoration tkFieldBox(BuildContext context, {double radius = 14}) =>
     BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(radius));
 
+/// The open look's field: what is typed or chosen on a line of the page,
+/// the line in the page's own mark while it is typed in ([on]), red when
+/// it is wrong.
+BoxDecoration tkFieldLine(BuildContext context, {bool on = false, Color? ink}) {
+  final look = TkLook.of(context);
+  return BoxDecoration(border: Border(bottom: BorderSide(color: ink ?? (on ? look.on : look.line), width: on || ink != null ? 2 : 1.5)));
+}
+
 /// A field's hint: its own words' size and line, in the Chats search box's
 /// muted grey at the regular weight, so it never reads as something typed.
 TextStyle tkFieldHint(BuildContext context, TextStyle style) => style.copyWith(

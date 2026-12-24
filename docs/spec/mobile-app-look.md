@@ -17,15 +17,21 @@ any page, is the first rule here.
 It is on for nine screens: **Today, the Wallet, Orders, a shop, and the
 business's Chats**, and since 24 December 2026 the pages behind the Wallet
 and Orders: **one order, Transactions, one transaction, and Money** (You's
-Transactions with them: they are the same pages); and for the bottom bar
-under every tab. Every other page keeps the calm look below until it is
+Transactions with them: they are the same pages); later the same day **Add
+money, Send (the form, Confirm, Sent), buying airtime, data, electricity and
+TV, Bills to pay, Withdraw (its confirming, the withdrawal account,
+automatic transfers) and the PIN's sheet** (on You too: they are the same
+pages, and so its own withdrawal's Confirm); and for the bottom bar under
+every tab. Every other page keeps the calm look below until it is
 moved over.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
 `TkSection`, `TkListRow`, `TkMoneyRow`, `TkChips`, `TkStatTiles`,
-`TkBalanceCard`, `TkHeadButton`, `ChatRow`) ask `TkOpen.on(context)` and
-draw themselves so. To move a page over: put a `TkOpen` above it, look at it
+`TkBalanceCard`, `TkHeadButton`, `ChatRow`, and a form's `TkKitField`,
+`TkTextBox`, `TkPickBox`, `TkFormGroup`, `TkChoiceChips`, `TkLines`,
+`TkCallout`, `TkCta`, `TkSheet`) ask `TkOpen.on(context)` and draw
+themselves so. To move a page over: put a `TkOpen` above it, look at it
 light and dark, and fix what its own code draws by hand. A sheet or a page
 pushed from an open screen is not under its `TkOpen`.
 
@@ -48,6 +54,13 @@ pushed from an open screen is not under its `TkOpen`.
 | Transactions | All, Money in, Money out as words over one line, **Filter** at its end with how many are on; in and out side by side (`txInOut`), the net and what is pending under a line |
 | One transaction | A receipt: the mark on a round of 68, the amount at 40 (the one figure as large as that: the page is about nothing else), its state and when on one line; its lines between two dashed ones (`TkOpenLine(dashed:)`), Copy beside the reference, Show beside the payer (`TkInWords`); what happened down a line (`TkRail`); **Share receipt** fixed at the foot. Not matched yet: **Match** is the filled button, Not for an invoice… under it, and Share receipt is in words at the foot |
 | Money | The green holds the periods, the net, money in and money out, and the bars (`MoneyBars`): in and out side by side, the picked one lit. **Where it came from** is one list with what was By channel: a bar of shares, then every channel as its key (`TkKeyDot`) with its share, what went out, fees, movements and what is pending; one that only paid out is there with no share. Go to as bare icons |
+| A field | What is typed on a line of the page (19), its name over it in quiet words (14), its hint under it; the line in the page's own mark while it is typed in, red when wrong; no box. What acts on it (Saved) at the line's end in words; the bank's name for a number under it with its tick (`TkCheckedName`). **How much?** is large (31, Inter, bold, the ₦ green right against it), its thousands apart as it is typed (`NairaGroups`), smaller as it grows, never out of sight. Choices are pills with a line round each, the one chosen filled |
+| A note on a page (`TkCallout`) | No box: a bare icon, its words, amber or red only where it warns or failed |
+| Confirming money, and after (`TkReceiptTop`, `TkReceiptLines`, `TkReceiptWords`) | As one transaction's receipt: who it goes to (a face of 68) or how it stands (a mark on a pale round), a few words, the amount at 40, the name at 21, the bank; the lines between two dashed ones; what to look at first in amber; how it is confirmed; then **After paying** as rows. A meter's token on one line at 25.5 with Copy |
+| Bills to pay | The green holds what is left to pay, the week ahead as bars (`TkPineBars`), and the next bill with a lime **Pay**; then To pay, Paid, and last Paying bills (the switch, Pay from, Who approves) |
+| Withdraw | How much? on the green at 44, what the wallet holds under it with **All of it**; then To your bank with Change, and who approves it |
+| The PIN's sheet | Titled by what it pays ("Pay ₦45,000 to Chidi Okeke"); four dots, Enter your PIN, and digits of 29 with no boxes |
+| A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
 | The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone lime in the middle, in the light too |
@@ -108,7 +121,7 @@ colour (11 December 2026, "Attach's and Send's arcs").
 - `TkCallout`: a quiet `soft` note (red stays red).
 - `TkChips`, `TkChipRow`: pills apart, the chosen one `chipOn`.
 - `TkSearchBox`: a 44 px `soft` pill.
-- Fields (7 December 2026, the founder): every field is drawn as the Chats
+- Fields (7 December 2026, the founder; the open look has its own, above): every field is drawn as the Chats
   search box: a `soft` fill, no outline, and nothing on focus but the caret
   (no ring, no deeper fill, no border); the hint muted. Each keeps its own
   height, corners and size; an error is red words under it, never a red

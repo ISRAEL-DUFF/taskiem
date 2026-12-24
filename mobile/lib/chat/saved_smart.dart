@@ -17,6 +17,7 @@ import '../kit/kit.dart' show TkAppLook, TkTextButton, tkHint;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -471,6 +472,7 @@ Future<SavedPart?> pickSmartAccount(BuildContext context, {required String name,
     choices: [for (final p in parts) (p.id, p.label.isEmpty ? p.title : p.label, p.hint.isEmpty ? '@${p.name}' : p.hint)],
     value: taken,
     icon: taken == null ? 'b-bank' : null,
+    open: TkOpen.on(context),
     status: {for (final p in parts) if (p.main) p.id: 'Main'},
   );
   return parts.where((p) => p.id == id).firstOrNull;

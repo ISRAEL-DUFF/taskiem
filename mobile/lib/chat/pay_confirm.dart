@@ -24,6 +24,7 @@
 // proof is for this payment alone (its id), and "pay again" (the same
 // payment in the last day) goes with whichever way pays.
 
+import 'pay_diary.dart' show bankNameCase;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -35,6 +36,7 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import '../screens/sign_in.dart' show CodeBoxes;
 import '../screens/you_pin.dart' show pinDigits;
@@ -414,7 +416,7 @@ class PayConfirm extends ChangeNotifier {
     final limit = pinLimit;
     final outcome = await pad(
       PinAsk(
-        line: '${naira(_p.amountKobo)} to ${paymentName(_p)}',
+        line: 'Pay ${naira(_p.amountKobo)} to ${bankNameCase(paymentName(_p))}',
         note: limit == null ? null : 'Your PIN pays up to ${naira(limit)} now.',
         fingerprint: _can(PayWay.fingerprint),
         passkey: _passkeyUsable,
@@ -638,7 +640,7 @@ class PayConfirm extends ChangeNotifier {
 /// of a list whose own OK did not reach it): a small sheet with the same
 /// chooser. The payment once sent, or null.
 Future<Payment?> confirmPaymentInApp(BuildContext context, Auth auth, Payment p) =>
-    showTkSheet<Payment>(context, (_) => ConfirmPaymentSheet(auth: auth, payment: p));
+    showTkSheet<Payment>(context, (_) => TkAppLook(child: TkOpen(child: ConfirmPaymentSheet(auth: auth, payment: p))));
 
 /// The small sheet [confirmPaymentInApp] opens: who and how much, then
 /// the chooser's parts and Confirm.

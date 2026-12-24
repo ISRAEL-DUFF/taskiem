@@ -375,7 +375,7 @@ void main() {
     await settle(t);
     expect(find.text('Pay back TK-ABC123'), findsWidgets);
     // What is owed, exactly: its kobo kept.
-    expect(find.text('5000.50'), findsOneWidget);
+    expect(find.text('5,000.50'), findsOneWidget);
     expect(find.text('Their account number'), findsOneWidget);
     await t.tap(find.text('Continue'));
     await settle(t);

@@ -250,7 +250,7 @@ void main() {
     // the photo's name in amber against the bank's.
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
-    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
+    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45,000');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(api.sent('POST', '/v1/payments/name-check').last, {'account_number': '0123456789', 'bank_codes': ['058']});
     expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);

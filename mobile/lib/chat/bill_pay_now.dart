@@ -28,6 +28,7 @@ import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -102,12 +103,12 @@ class BillPayHead extends StatelessWidget {
       child: TkCallout(leading: TkSquare(icon, color: color), title: title, sub: words, subLines: 6, color: color),
     );
     Widget row(String label, int kobo) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       child: MergeSemantics(
         child: Row(
           children: [
-            Expanded(child: Text(label, style: tkText(size: 14, color: t.muted))),
-            Text(naira(kobo), style: tkText(size: 14, weight: 600, color: t.text)),
+            Expanded(child: Text(label, style: tkText(size: 15, lineHeight: 1.35, color: t.muted))),
+            Text(naira(kobo), style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text)),
           ],
         ),
       ),
@@ -127,9 +128,10 @@ class BillPayHead extends StatelessWidget {
             excludeSemantics: true,
             child: Row(
               children: [
-                TkIcon('b-check', size: 16, stroke: 2.2, color: look.accent),
-                const SizedBox(width: 6),
-                Expanded(child: Text(walletToWallet, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: look.accent))),
+                const SizedBox(width: 4),
+                TkIcon('b-check', size: 18, stroke: 2.2, color: look.accent),
+                const SizedBox(width: 8),
+                Expanded(child: Text(walletToWallet, style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: look.accent))),
               ],
             ),
           )
@@ -276,10 +278,8 @@ Future<PayBillNowResponse?> payBillFromWallet(
         title: title,
         line: line,
         head: head,
-        note: 'Enter your PIN',
         fingerprint: fingerprint,
         passkey: passkey,
-        passkeyWords: 'Use passkey',
         submit: (digits) async {
           try {
             answer = await send(pin: digits);
@@ -296,7 +296,7 @@ Future<PayBillNowResponse?> payBillFromWallet(
     } else {
       outcome = await showTkSheet<PinOutcome>(
             context,
-            (_) => TkAppLook(child: BillProofSheet(title: title, line: line, head: head, passkey: passkey, fingerprint: fingerprint)),
+            (_) => TkAppLook(child: TkOpen(child: BillProofSheet(title: title, line: line, head: head, passkey: passkey, fingerprint: fingerprint))),
           ) ??
           PinOutcome.cancelled;
     }

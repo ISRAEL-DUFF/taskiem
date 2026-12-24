@@ -132,7 +132,7 @@ class TkPageScreen extends StatelessWidget {
                           header: true,
                           child: Text(
                             title,
-                            maxLines: 2,
+                            maxLines: open ? 3 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: open ? tkOpenType(title, size: back ? 24 : 34, color: t.text) : tkDisplay(size: back ? 20 : 22, color: t.text),
                           ),

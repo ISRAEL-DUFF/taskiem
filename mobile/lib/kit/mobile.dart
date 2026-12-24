@@ -517,6 +517,8 @@ class TkChips<T> extends StatelessWidget {
       return TkTabRow(
         label: label,
         line: line,
+        // Among a page's parts, not under its head: in line with the words.
+        side: padding == EdgeInsets.zero ? 4 : 20,
         children: [
           for (final (v, words) in chips)
             TapArea(
@@ -886,7 +888,11 @@ class TkListRow extends StatelessWidget {
     this.foot,
     this.amountStruck = false,
     this.accent = false,
+    this.strong = false,
   });
+
+  /// The title bold: the choice made, over its tick.
+  final bool strong;
 
   /// The title and icon in the accent: a row that adds what is missing
   /// (Add your delivery address), as drawn.
@@ -1021,7 +1027,10 @@ class TkListRow extends StatelessWidget {
     final open = TkOpen.on(context);
     final bare = open && this.face == null && icon != null && tone == null;
     final size = bare ? 28.0 : (open ? 46.0 : 40.0);
-    final gap = open ? 16.0 : 14.0;
+    // No picture at all (a list to choose from): the words start the row.
+    // Larger text in the open look: a row grows, its words never cut.
+    final wraps = open && MediaQuery.textScalerOf(context).scale(10) > 12;
+    final gap = open ? (leading is SizedBox && (leading! as SizedBox).width == 0 ? 0.0 : 16.0) : 14.0;
     final Widget face;
     if (this.face != null) {
       face = SizedBox(width: size, height: size, child: this.face);
@@ -1115,9 +1124,9 @@ class TkListRow extends StatelessWidget {
                       Text(
                         title,
                         // A setting's words wrap beside its switch, as drawn.
-                        maxLines: titleLines ?? (trailing is TkSwitch ? 2 : 1),
+                        maxLines: wraps ? math.max(4, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
                         overflow: TextOverflow.ellipsis,
-                        style: tkText(size: open ? 16.5 : 16, weight: accent ? 600 : 500, lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
+                        style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.
@@ -1130,8 +1139,8 @@ class TkListRow extends StatelessWidget {
                                   ],
                                 )
                               : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
-                          maxLines: subFade ? 1 : subLines,
-                          softWrap: !subFade,
+                          maxLines: wraps ? math.max(6, subLines) : (subFade ? 1 : (open ? math.max(2, subLines) : subLines)),
+                          softWrap: wraps || !subFade,
                           overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
                           style: tkText(size: open ? 14 : 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
                         ),
@@ -1535,8 +1544,11 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false, this.fit = false});
+  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false, this.fit = false, this.sub});
   final String title;
+
+  /// One quiet line under the title.
+  final String? sub;
 
   /// As tall as what it holds, for a few choices (Filter orders).
   final bool fit;
@@ -1569,11 +1581,12 @@ class TkFormSheet extends StatelessWidget {
     child: TkSheet(
       fit: fit,
       title: title,
+      sub: sub,
       crumb: crumb,
       overlay: overlay,
       body: ListView(
         shrinkWrap: fit,
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        padding: EdgeInsets.fromLTRB(TkOpen.on(context) ? 16 : 14, 0, TkOpen.on(context) ? 16 : 14, 16),
         children: [
           for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],
         ],
@@ -1624,6 +1637,23 @@ class TkFormGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
+    if (TkOpen.on(context)) {
+      // The open look: on the page itself, each field on its own line.
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 18, bottom: 8),
+                child: Semantics(header: true, child: Text(title!, style: tkOpenType(title!, size: 22, lineHeight: 1.25, color: t.text))),
+              ),
+            for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 17), children[i]],
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -9,6 +9,7 @@
 // TkOpen above it, look at it, done. A sheet or a page pushed from an open
 // screen is not under it.
 
+import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,7 +17,8 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart' show TkPress;
-import 'mobile.dart' show tkAmountFits;
+import 'mobile.dart' show tkAmountFits, tkWordsWide;
+import 'sheet.dart' show TkLines;
 import 'tap_area.dart';
 
 /// The open look, for [child] and all under it.
@@ -83,7 +85,8 @@ class TkPine extends StatelessWidget {
     width: MediaQuery.sizeOf(context).width,
     child: TkTheme.recolour(
       context,
-      (x) => x.copyWith(text: white, muted: soft, tkSoft: const Color(0x24FFFFFF)),
+      // A button on it is lime, whatever the phone's theme.
+      (x) => x.copyWith(text: white, muted: soft, tkSoft: const Color(0x24FFFFFF), primary: const Color(0xFFC8F169), primaryText: const Color(0xFF0A3829)),
       child,
       look: tkLookOpenPine,
     ),
@@ -159,6 +162,20 @@ final TextStyle tkGreenMoney = tkDisplay(size: 31, weight: 700, lineHeight: 1.15
 TextStyle tkOpenAmount({required Color color, double size = 16, double weight = 600}) =>
     tkText(size: size, weight: weight, lineHeight: 1.35, color: color).copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature('cv11'), FontFeature('ss01')]);
 
+/// The figure a page or a sheet is about, off the green (what is sent, the
+/// account number to pay into): Inter, bold, tight, in its digits' own
+/// widths. As [tkGreenMoney], put it in a `FittedBox`.
+TextStyle tkOpenFigure({required double size, required Color color}) => tkDisplay(size: size, weight: 700, lineHeight: 1.15, color: color);
+
+/// The line round what is not chosen (a pill, a PIN's empty dot).
+Color tkOpenEdge(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? const Color(0xFF2C3A32) : const Color(0xFFD3DAD3);
+
+/// A PIN's empty dot.
+Color tkPinEdge(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? const Color(0xFF4A5A51) : const Color(0xFFB9C4BC);
+
+/// The pale amber behind a mark that waits.
+Color tkAmberGround(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? const Color(0xFF3A2811) : const Color(0xFFFBEBD6);
+
 /// The colours of a whole cut into shares (where money came from, what it
 /// went on), the largest first: one family of green.
 List<Color> tkOpenShares(BuildContext context) => TkTheme.of(context).mode == TkMode.dark
@@ -182,7 +199,13 @@ class TkOpenLine extends StatelessWidget {
 /// A short action in a line's own words (Show, beside what is hidden): the
 /// accent, a finger's room round it, no taller than the line.
 class TkInWords extends StatelessWidget {
-  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon});
+  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false});
+
+  /// The [icon] beside the words, not in their place.
+  final bool worded;
+
+  /// At the start of its line, in line with the words above it.
+  final bool flush;
   final String label;
   final String? semantics;
   final VoidCallback? onTap;
@@ -205,8 +228,16 @@ class TkInWords extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: icon != null ? TkIcon(icon!, size: 19, stroke: 1.9, color: ink) : Text(label, style: tkText(size: size, weight: 600, lineHeight: 1.35, color: ink)),
+            padding: EdgeInsets.only(left: flush ? 0 : 4),
+            child: icon != null && !worded
+                ? TkIcon(icon!, size: 19, stroke: 1.9, color: ink)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[TkIcon(icon!, size: 20, stroke: 1.8, color: ink), const SizedBox(width: 7)],
+                      Flexible(child: Text(label, style: tkText(size: size, weight: 600, lineHeight: 1.35, color: ink))),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -511,6 +542,199 @@ class TkFigureCross extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// How it stands, or what it is about, on a pale round over a receipt's
+/// figure: a green tick once done, an amber clock while it waits, red when
+/// it failed.
+class TkMark extends StatelessWidget {
+  const TkMark(this.icon, {super.key, required this.ink, required this.ground, this.duo = false});
+  final String icon;
+  final Color ink, ground;
+
+  /// A thing's own icon (a bank), its shape filled softly.
+  final bool duo;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: 68,
+      height: 68,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: ground),
+      child: TkIcon(icon, size: 31, stroke: duo ? 1.8 : 2.4, duo: duo, color: ink),
+    ),
+  );
+}
+
+/// A receipt's top, centred: its [mark] (whose face, how it stands), a few
+/// words ("You are sending"), the money large and whole, and [children]
+/// under it (to whom, what it buys). The caller says it all in one label.
+class TkReceiptTop extends StatelessWidget {
+  const TkReceiptTop({super.key, required this.mark, required this.words, this.ink, required this.amount, this.children = const []});
+  final Widget mark;
+  final String words;
+
+  /// The words' colour when they say how it stands; quiet words when null.
+  final Color? ink;
+  final String amount;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 4),
+      child: Column(
+        children: [
+          mark,
+          const SizedBox(height: 15),
+          Text(words, textAlign: TextAlign.center, style: tkText(size: 16, weight: ink == null ? 400 : 650, lineHeight: 1.35, color: ink ?? t.muted)),
+          const SizedBox(height: 4),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkOpenFigure(size: 40, color: t.text))),
+          const SizedBox(height: 6),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+/// A receipt's lines, label and value, torn off above and below.
+class TkReceiptLines extends StatelessWidget {
+  const TkReceiptLines(this.rows, {super.key});
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [const TkOpenLine(dashed: true), const SizedBox(height: 7), TkLines(rows), const SizedBox(height: 7), const TkOpenLine(dashed: true)],
+  );
+}
+
+/// A receipt's closing words, centred, torn off above and below: what
+/// happens next.
+class TkReceiptWords extends StatelessWidget {
+  const TkReceiptWords(this.words, {super.key});
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const TkOpenLine(dashed: true),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 18),
+        child: Text(words, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).muted)),
+      ),
+      const TkOpenLine(dashed: true),
+    ],
+  );
+}
+
+/// Whom it goes to, under a receipt's figure: the name, and where.
+class TkReceiptWho extends StatelessWidget {
+  const TkReceiptWho({super.key, required this.name, required this.where});
+  final String name, where;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Column(
+      children: [
+        Text(name, textAlign: TextAlign.center, style: tkOpenType(name, size: 21, lineHeight: 1.3, color: t.text)),
+        const SizedBox(height: 2),
+        Text(where, textAlign: TextAlign.center, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+      ],
+    );
+  }
+}
+
+/// A name the bank (or the electricity company, the TV provider) gave for
+/// the number, in the accent with its tick; a line under it, in line with
+/// the name. The caller says whose word it is.
+class TkCheckedName extends StatelessWidget {
+  const TkCheckedName(this.name, {super.key, this.sub = '', this.center = false});
+  final String name, sub;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final open = TkOpen.on(context);
+    return Column(
+      crossAxisAlignment: center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        if (name.isNotEmpty)
+          Row(
+            mainAxisSize: center ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(color: look.chipOn, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: TkIcon('b-check', size: 14, stroke: 3, color: look.accent),
+              ),
+              SizedBox(width: open ? 9 : 8),
+              Flexible(child: Text(name, style: tkText(size: open ? 16 : 17, weight: open ? 650 : 700, lineHeight: 1.3, letterSpacing: open ? 0 : 0.2, color: look.accent))),
+            ],
+          ),
+        if (sub.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(left: center || name.isEmpty || !open ? 0 : 31, top: open && name.isNotEmpty ? 2 : 0),
+            child: Text(sub, textAlign: center ? TextAlign.center : TextAlign.start, style: tkText(size: open ? 14 : 13.5, lineHeight: open ? 1.4 : 1.35, color: t.muted)),
+          ),
+      ],
+    );
+  }
+}
+
+/// The week ahead (or any few stretches) as bars on the page's green: lime
+/// where there is something, a thin line where there is not, each named.
+class TkPineBars extends StatelessWidget {
+  const TkPineBars({super.key, required this.values, required this.labels, this.height = 72});
+  final List<double> values;
+  final List<String> labels;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = values.fold<double>(0, (a, b) => b > a ? b : a);
+    final look = TkLook.of(context);
+    return ExcludeSemantics(
+      child: LayoutBuilder(builder: (context, box) {
+        // The names all of one size, the longest whole in its part.
+        final part = (box.maxWidth - 9 * (values.length - 1)) / values.length;
+        final widest = labels.fold<double>(1, (a, w) => math.max(a, tkWordsWide(context, w, tkText(size: 13, weight: 650))));
+        final size = 13.0 * math.min(1.0, part / widest);
+        return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final (i, v) in values.indexed) ...[
+            if (i > 0) const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                children: [
+                  Container(
+                    height: v <= 0 || top <= 0 ? 3 : (height * v / top).clamp(6, height),
+                    decoration: BoxDecoration(
+                      color: v > 0 ? look.accent : TkPine.white.withValues(alpha: 0.22),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(7), bottom: Radius.circular(3)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i], maxLines: 1, style: tkText(size: size, weight: v > 0 ? 650 : 400, lineHeight: 1.35, color: v > 0 ? TkPine.white : TkPine.soft))),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+      }),
     );
   }
 }

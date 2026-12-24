@@ -229,13 +229,14 @@ class TkChoiceChips<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final open = TkOpen.on(context);
     return Semantics(
       container: true,
       label: label,
       explicitChildNodes: true,
       child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: open ? 9 : 8,
+        runSpacing: open ? 9 : 8,
         children: [
           for (final (v, words) in chips)
             TapArea(
@@ -251,10 +252,13 @@ class TkChoiceChips<T> extends StatelessWidget {
                   onTap: off.containsKey(v) ? null : () => onPick(v),
                   scale: 0.95,
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(color: _is(v) ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(words, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text))),
+                    constraints: BoxConstraints(minHeight: open ? 40 : 36),
+                    padding: EdgeInsets.symmetric(horizontal: open ? 17 : 14, vertical: open ? 10.5 : 8),
+                    // The open look: a line round each, the one chosen filled.
+                    decoration: open
+                        ? BoxDecoration(color: _is(v) ? t.primary : null, border: Border.all(color: _is(v) ? t.primary : tkOpenEdge(context), width: 1.4, strokeAlign: BorderSide.strokeAlignInside), borderRadius: BorderRadius.circular(999))
+                        : BoxDecoration(color: _is(v) ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(words, style: tkText(size: open ? 15 : 13.5, weight: open ? (_is(v) ? 650 : 550) : 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text))),
                   ),
                 ),
               ),

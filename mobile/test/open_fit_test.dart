@@ -7,9 +7,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/chat/approve.dart' show TkTextBox;
 import 'package:taskiem/chat/chats.dart' show ChatsHead;
 import 'package:taskiem/chat/order_decide.dart';
 import 'package:taskiem/chat/shop.dart' show ShopBagBar;
+import 'package:taskiem/kit/forms.dart' show NairaGroups, groupNaira;
 import 'package:taskiem/kit/look.dart';
 import 'package:taskiem/kit/mobile.dart';
 import 'package:taskiem/kit/open.dart';
@@ -176,6 +178,50 @@ void main() {
       await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: ShopBagBar(count: 12, total: 125000000, onTap: () {})), k));
       await t.pumpAndSettle();
       expect(_words(t, '12 items · ₦1,250,000').didExceedMaxLines, isFalse);
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  test('naira typed gets its thousands, the caret kept after the same digits', () {
+    expect(groupNaira('45000'), '45,000');
+    expect(groupNaira('1234567.5'), '1,234,567.5');
+    expect(groupNaira('45k'), '45k');
+    expect(groupNaira(''), '');
+    TextEditingValue at(String s, int caret) => TextEditingValue(text: s, selection: TextSelection.collapsed(offset: caret));
+    final f = NairaGroups();
+    var v = f.formatEditUpdate(at('4,500', 5), at('4,5000', 6));
+    expect((v.text, v.selection.end), ('45,000', 6));
+    // A digit taken out of the middle.
+    v = f.formatEditUpdate(at('45,000', 2), at('4,000', 1));
+    expect((v.text, v.selection.end), ('4,000', 1));
+    v = f.formatEditUpdate(at('1,234', 1), at('19,234', 2));
+    expect((v.text, v.selection.end), ('19,234', 2));
+  });
+
+  testWidgets('an amount typed is whole at any size, billions on a narrow phone too', (t) async {
+    _phone(t, 340);
+    for (final scale in [1.0, 1.5, 2.0]) {
+      final c = TextEditingController();
+      addTearDown(c.dispose);
+      await t.pumpWidget(_on(SizedBox(width: 300, child: TkTextBox(controller: c, money: true, prefix: '₦', figure: 44, bare: true)), scale));
+      await t.enterText(find.byType(EditableText), '4500');
+      await t.pump();
+      final small = t.getSize(find.byType(TkTextBox)).height;
+      await t.enterText(find.byType(EditableText), '2500000000');
+      await t.pump();
+      expect(c.text, '2,500,000,000');
+      final box = t.renderObject<RenderEditable>(find.byElementPredicate((e) => e.renderObject is RenderEditable).first);
+      expect(box.maxScrollExtent, 0, reason: 'at $scale: none of it out of sight');
+      expect(t.getSize(find.byType(TkTextBox)).height, moreOrLessEquals(small, epsilon: 0.5), reason: 'the page does not move as it shrinks');
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a receipt’s amounts are never broken over two lines', (t) async {
+    _phone(t, 340);
+    for (final scale in [1.0, 1.5, 2.0]) {
+      await t.pumpWidget(_on(const SizedBox(width: 300, child: TkReceiptLines([('Balance after', '₦2,500,000,000.50'), ('Label', 'Delivery')])), scale));
+      expect(_whole(t, '₦2,500,000,000.50'), isTrue, reason: 'at $scale');
       expect(t.takeException(), isNull);
     }
   });

@@ -5,6 +5,7 @@
 // it asks for is what the sheet asks next. POST /v1/approvals/{run}/{step}.
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:math' show max;
 
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
@@ -17,10 +18,11 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../kit/boxes.dart';
-import '../kit/forms.dart' show RuneLimit;
+import '../kit/forms.dart' show NairaGroups, RuneLimit;
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormGroup;
+import '../kit/open.dart' show TkOpen;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../kit/tap_area.dart';
@@ -268,7 +270,21 @@ class TkTextBox extends StatefulWidget {
     this.voice = true,
     this.autofocus = false,
     this.grip = true,
+    this.end,
+    this.figure,
+    this.bare = false,
   });
+
+  /// At the box's end, beside what is typed: a short action (Saved, All of
+  /// it). In the open look it sits on the field's own line.
+  final Widget? end;
+
+  /// The open look: the amount a page is about, typed this large (How
+  /// much?), its thousands apart; smaller as it grows, never out of sight.
+  final double? figure;
+
+  /// The open look: no line under it (an amount on the page's green).
+  final bool bare;
   final TextEditingController controller;
 
   /// The resize grip in a long box's corner; false where the page drew
@@ -346,6 +362,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
   void initState() {
     super.initState();
     widget.controller.addListener(_typed);
+    _focus.addListener(_focused);
     VoiceTyping.changes.addListener(_voiceChanged);
     if (widget.long) _typer = VoiceTyper(widget.controller)..addListener(_voiceChanged);
   }
@@ -401,6 +418,11 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     final empty = widget.controller.text.isEmpty;
     if (over != _over) _boxes?.changed();
     if (over != _over || empty != _empty) setState(() => (_over = over, _empty = empty));
+  }
+
+  /// The open look draws the line under the box that is typed in.
+  void _focused() {
+    if (mounted && TkOpen.on(context)) setState(() {});
   }
 
   VoiceTypePhase _phase = VoiceTypePhase.idle;
@@ -483,9 +505,16 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     // only to say it listens, or is over its limit, never for focus.
     final Color? border = listening ? look.accent : (over > 0 ? t.danger : null);
     final edge = border == null ? 1.5 : 0.0;
-    final field = Material(
+    final open = TkOpen.on(context) && !listening;
+    final figure = open ? widget.figure : null;
+    TextStyle words(double size) => !open
+        ? tkText(size: size, weight: 600, lineHeight: 1.5, color: t.text)
+        : figure != null
+        ? tkDisplay(size: size, weight: 700, lineHeight: 1.15, color: t.text)
+        : tkText(size: size, weight: widget.money ? 650 : 550, lineHeight: 1.4, color: t.text);
+    Widget typed(double size) => Material(
       type: MaterialType.transparency,
-      child: _Prefixed(prefix: widget.prefix, style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.muted), child: TextField(
+      child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, child: TextField(
         controller: widget.controller,
         enabled: widget.enabled,
         focusNode: _focus,
@@ -508,16 +537,35 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         inputFormatters: [
           if (widget.digits != null) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
           if (widget.max != null) RuneLimit(widget.max!),
+          if (open && widget.money) NairaGroups(),
         ],
-        cursorColor: t.text,
+        cursorColor: open ? look.on : t.text,
+        cursorWidth: figure != null ? 2.5 : 2,
         showCursor: !TkField.debugHideCaret,
-        style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.text),
+        style: words(size),
         decoration: InputDecoration.collapsed(
           hintText: widget.hint,
-          hintStyle: tkFieldHint(context, tkText(size: widget.size, weight: 600, lineHeight: 1.5)),
+          // Quieter than what is typed, and no larger than its label asks.
+          hintStyle: figure != null ? tkText(size: 17, lineHeight: 1.4, color: t.muted) : tkFieldHint(context, words(open ? math.min(size, 17) : size)),
         ),
       )),
     );
+    final field = figure == null
+        ? typed(open && !area ? 19 : widget.size)
+        : ValueListenableBuilder(
+            valueListenable: widget.controller,
+            builder: (context, v, _) => LayoutBuilder(
+              builder: (context, box) {
+                final all = '${widget.prefix ?? ''}${v.text}';
+                final p = TextPainter(text: TextSpan(text: all, style: words(figure)), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
+                final fits = (box.maxWidth - 8) / p.width;
+                // The line keeps its height as the figure shrinks.
+                final tall = p.height;
+                p.dispose();
+                return ConstrainedBox(constraints: BoxConstraints(minHeight: tall), child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: typed(figure * fits.clamp(math.min(1.0, 18 / MediaQuery.textScalerOf(context).scale(figure)), 1.0))));
+              },
+            ),
+          );
     final box = TapField(
       child: Semantics(
         // The box is one node: typing by voice is its action.
@@ -529,20 +577,22 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
                 if (v.typed) const CustomSemanticsAction(label: 'Take out the words typed by voice'): v.takeOut,
               },
         child: Container(
-          constraints: BoxConstraints(minHeight: widget.height),
+          constraints: BoxConstraints(minHeight: open ? 48 : widget.height),
           // Where the words sat inside the outline it had: the same place,
           // the outline drawn only while it listens or is over its limit.
-          padding: EdgeInsets.fromLTRB(
+          padding: open ? EdgeInsets.fromLTRB(0, 6, 0, widget.bare ? 6 : (_focus.hasFocus || border != null ? 10.5 : 11)) : EdgeInsets.fromLTRB(
             (listening ? 12 : 16) + edge,
             (area || listening ? (listening ? 12 : 14) : 0) + edge,
             (listening ? 12 : (eye ? 4 : 16)) + edge,
             (area || listening ? (listening ? 12 : 14) : 0) + edge,
           ),
           alignment: Alignment.centerLeft,
-          decoration: border == null ? tkFieldBox(context) : tkFieldBox(context).copyWith(border: Border.all(color: border, width: 1.5)),
+          decoration: open
+              ? (widget.bare ? null : tkFieldLine(context, on: _focus.hasFocus, ink: border))
+              : border == null ? tkFieldBox(context) : tkFieldBox(context).copyWith(border: Border.all(color: border, width: 1.5)),
           child: listening
               ? VoiceTypeListening(typer: v, size: widget.size)
-              : Stack(
+              : _WithEnd(end: open ? widget.end : null, gap: 12, child: Stack(
                   key: _stack,
                   clipBehavior: Clip.none,
                   children: [
@@ -567,25 +617,47 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
                         child: CustomPaint(size: const Size(9, 9), painter: _Grip(t.muted)),
                       ),
                   ],
-                ),
+                )),
         ),
       ),
     );
-    if (v == null && over == 0) return box;
+    final row = _WithEnd(end: open ? null : widget.end, gap: 8, child: box);
+    if (v == null && over == 0) return row;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        box,
+        row,
         VoiceTypeLines(typer: v, how: mic && _focus.hasFocus && _empty, over: over),
       ],
     );
   }
 }
 
+/// What a text box holds beside its words, at the end.
+class _WithEnd extends StatelessWidget {
+  const _WithEnd({required this.end, required this.gap, required this.child});
+  final Widget? end;
+  final double gap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (end == null) return child;
+    // Larger text: under what is typed, which keeps its line.
+    if (TkOpen.on(context) && MediaQuery.textScalerOf(context).scale(10) > 15) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [child, Align(alignment: Alignment.centerRight, child: end)]);
+    }
+    return Row(children: [Expanded(child: child), SizedBox(width: gap), end!]);
+  }
+}
+
 /// A text box's field with its quiet prefix ("₦") before it, when it has one.
 class _Prefixed extends StatelessWidget {
-  const _Prefixed({required this.prefix, required this.style, required this.child});
+  const _Prefixed({required this.prefix, required this.style, required this.child, this.close = false});
+
+  /// Right against what is typed, as an amount is written (the open look).
+  final bool close;
   final String? prefix;
   final TextStyle style;
   final Widget child;
@@ -593,7 +665,7 @@ class _Prefixed extends StatelessWidget {
   @override
   Widget build(BuildContext context) => prefix == null
       ? child
-      : Row(children: [ExcludeSemantics(child: Text('${prefix!} ', style: style)), Expanded(child: child)]);
+      : Row(children: [ExcludeSemantics(child: Text(close ? prefix! : '${prefix!} ', style: style)), Expanded(child: child)]);
 }
 
 /// Chromium's resize grip: two short diagonal strokes.

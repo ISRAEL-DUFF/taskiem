@@ -19,12 +19,12 @@ import '../app/auth.dart';
 import '../app/you_money.dart' show RequestKey;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show errorWords;
-import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/network_mark.dart' show NetworkMark;
+import '../kit/open.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -122,38 +122,15 @@ class BillFor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final p = payment;
     final name = billName(p);
     final address = _str(p.bill!.address);
     final under = [billWho(p), if (address.isNotEmpty) address].join(' · ');
-    final align = center ? CrossAxisAlignment.center : CrossAxisAlignment.start;
     return Semantics(
       container: true,
       label: [if (name.isNotEmpty) '${p.bill!.biller} says $name', under].join('. '),
       excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: align,
-        children: [
-          if (name.isNotEmpty)
-            Row(
-              mainAxisSize: center ? MainAxisSize.min : MainAxisSize.max,
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(color: look.chipOn, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: TkIcon('b-check', size: 14, stroke: 3, color: look.accent),
-                ),
-                const SizedBox(width: 8),
-                Flexible(child: Text(name, style: tkText(size: 17, weight: 700, lineHeight: 1.3, letterSpacing: 0.2, color: look.accent))),
-              ],
-            ),
-          Text(under, textAlign: center ? TextAlign.center : TextAlign.start, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-        ],
-      ),
+      child: TkCheckedName(name, sub: under, center: center),
     );
   }
 }
@@ -170,19 +147,22 @@ class BillToken extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final groups = tokenGroups(token);
+    // The open look: on the page, between a receipt's torn lines.
+    final open = TkOpen.on(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 6, 6, 14),
-      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+      padding: open ? const EdgeInsets.symmetric(horizontal: 4) : const EdgeInsets.fromLTRB(16, 6, 6, 14),
+      decoration: open ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text('Token for the meter', style: tkText(size: 13, weight: 500, lineHeight: 1.3, color: t.muted)),
+                child: Text('Token for the meter', style: open ? tkText(size: 15, lineHeight: 1.35, color: t.muted) : tkText(size: 13, weight: 500, lineHeight: 1.3, color: t.muted)),
               ),
               TkTextButton(
                 label: 'Copy',
+                icon: open ? 'b-copy' : null,
                 semantics: 'Copy the token',
                 onTap: () async {
                   await Clipboard.setData(ClipboardData(text: token.replaceAll(RegExp(r'\D'), '')));
@@ -197,11 +177,11 @@ class BillToken extends StatelessWidget {
             label: 'Token ${groups.replaceAll(' ', ', ')}',
             excludeSemantics: true,
             child: Padding(
-              padding: const EdgeInsets.only(right: 10),
+              padding: EdgeInsets.only(right: open ? 0 : 10),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(groups, maxLines: 1, style: tkFigure(context, size: 24).copyWith(letterSpacing: 0.8)),
+                child: Text(groups, maxLines: 1, style: open ? tkOpenFigure(size: 25.5, color: t.text).copyWith(letterSpacing: 0) : tkFigure(context, size: 24).copyWith(letterSpacing: 0.8)),
               ),
             ),
           ),
@@ -221,6 +201,7 @@ Future<Payment?> buyBills(BuildContext context, Auth auth, {String from = 'tools
     title: 'Airtime, data and bills',
     choices: [for (final k in billKinds) (k.$1, k.$2, k.$4)],
     icons: {for (final k in billKinds) k.$1: k.$3},
+    open: true,
   );
   if (kind == null || !context.mounted) return null;
   return openPay<Payment>(context, (_) => BuyBillPage(auth: auth, category: kind, from: from, where: where));
@@ -280,7 +261,7 @@ BillBiller? billerOfNumber(List<BillBiller> billers, String number) {
 /// the biller, its name and address shown), then the amount; TV the
 /// provider, the smartcard (checked, its bouquet now), then Renew or
 /// another bouquet. Continue, then Confirm.
-class BuyBillPage extends StatefulWidget {
+class BuyBillPage extends StatelessWidget {
   const BuyBillPage({super.key, required this.auth, required this.category, this.from = 'tools', this.where});
   final Auth auth;
   final String category;
@@ -288,10 +269,20 @@ class BuyBillPage extends StatefulWidget {
   final String? where;
 
   @override
-  State<BuyBillPage> createState() => _BuyBillPageState();
+  Widget build(BuildContext context) => TkOpen(child: _BuyBillPage(this));
 }
 
-class _BuyBillPageState extends State<BuyBillPage> {
+class _BuyBillPage extends StatefulWidget {
+  const _BuyBillPage(this.page);
+  final BuyBillPage page;
+
+  @override
+  State<_BuyBillPage> createState() => _BuyBillPageState();
+}
+
+class _BuyBillPageState extends State<_BuyBillPage> {
+  BuyBillPage get _page => widget.page;
+
   List<BillBiller>? _billers;
   bool _notSetUp = false;
   String? _loadError;
@@ -321,14 +312,14 @@ class _BuyBillPageState extends State<BuyBillPage> {
   String? _error;
   Payment? _payment;
 
-  String get _cat => widget.category;
+  String get _cat => _page.category;
   bool get _phone => _cat == 'airtime' || _cat == 'data';
   bool get _fixed => _cat == 'data' || _cat == 'tv' || (_biller?.fixedPrice ?? false);
   String get _kindWords => billKinds.firstWhere((k) => k.$1 == _cat).$2;
 
   /// The person's own phone, where the app knows it.
   String? get _myNumber {
-    final p = widget.auth.me?.user?.phone;
+    final p = _page.auth.me?.user?.phone;
     if (p is! String || p.trim().isEmpty) return null;
     return localPhone(p);
   }
@@ -350,7 +341,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
 
   Future<void> _loadBillers() async {
     try {
-      final r = await widget.auth.api.listBillBillers(category: _cat);
+      final r = await _page.auth.api.listBillBillers(category: _cat);
       if (!mounted) return;
       setState(() => (_billers = r.billers, _loadError = null));
       if (r.billers.length == 1) _chooseBiller(r.billers.single);
@@ -387,7 +378,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
 
   Future<void> _loadProducts(BillBiller b) async {
     try {
-      final r = await widget.auth.api.listBillProducts(id: b.id);
+      final r = await _page.auth.api.listBillProducts(id: b.id);
       if (mounted && _biller?.id == b.id) setState(() => _products = r.products);
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -402,6 +393,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
       title: _whichBiller,
       value: _biller?.id,
       choices: [for (final b in list) (b.id, b.name, _billerLine(b))],
+      open: true,
     );
     final b = list.where((x) => x.id == id).firstOrNull;
     if (b != null && mounted) _chooseBiller(b);
@@ -429,7 +421,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
     setState(() => _picking = true);
     try {
       if (_phone) {
-        final phone = await pickSavedPhone(context, widget.auth);
+        final phone = await pickSavedPhone(context, _page.auth);
         if (phone != null && mounted) {
           _saved = null;
           _number.text = localPhone(phone);
@@ -439,7 +431,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
       final type = _cat == 'tv' ? 'tv' : 'electricity';
       final x = await pickSaved(
         context,
-        widget.auth,
+        _page.auth,
         kind: 'provider_account',
         title: _cat == 'tv' ? 'Saved TV accounts' : 'Saved meters',
         fits: (x) => (x.details.type ?? '').isEmpty || x.details.type == type,
@@ -452,7 +444,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
       if (b != null) _chooseBiller(b);
       // Bought by its id when it is the business's (or a person's own,
       // in a personal account); else by the number it holds.
-      _saved = x.owner != 'mine' || widget.auth.personal ? (id: x.id, number: n) : null;
+      _saved = x.owner != 'mine' || _page.auth.personal ? (id: x.id, number: n) : null;
       _number.text = n;
     } finally {
       if (mounted) setState(() => _picking = false);
@@ -504,7 +496,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
     final n = _toCheck!;
     setState(() => (_checkedFor = key, _check = null, _checkError = null, _checking = true));
     try {
-      final r = await widget.auth.api.validateBillCustomer(
+      final r = await _page.auth.api.validateBillCustomer(
         body: ValidateBillCustomerRequest(
           billerId: _biller!.id,
           category: _cat,
@@ -521,7 +513,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
       if (e.body['code'] == 'which_product' && options is List && options.isNotEmpty && mounted && _checkedFor == key) {
         setState(() => _checking = false);
         final list = [for (final o in options) BillProduct.fromJson(o as Map<String, dynamic>)];
-        final code = await pickOneOf(context, title: e.message, choices: [for (final p in list) (p.code, p.name, _productLine(p))]);
+        final code = await pickOneOf(context, open: true, title: e.message, choices: [for (final p in list) (p.code, p.name, _productLine(p))]);
         final p = list.where((x) => x.code == code).firstOrNull;
         if (!mounted || _checkedFor != key) return;
         if (p == null) {
@@ -584,8 +576,8 @@ class _BuyBillPageState extends State<BuyBillPage> {
   /// §5): a retry buys it once.
   final _key = RequestKey();
   Future<Payment> _post(CreateBillPurchaseRequest b) async {
-    if (!widget.auth.isYou) return (await widget.auth.api.createBillPurchase(body: b)).payment;
-    final p = (await widget.auth.api.youCreateBillPurchase(body: YouCreateBillPurchaseRequest.fromJson(b.toJson()), idempotencyKey: _key.of(b.toJson()))).payment;
+    if (!_page.auth.isYou) return (await _page.auth.api.createBillPurchase(body: b)).payment;
+    final p = (await _page.auth.api.youCreateBillPurchase(body: YouCreateBillPurchaseRequest.fromJson(b.toJson()), idempotencyKey: _key.of(b.toJson()))).payment;
     _key.done();
     return p;
   }
@@ -598,8 +590,8 @@ class _BuyBillPageState extends State<BuyBillPage> {
     savedId: _saved?.id,
     amountKobo: _fixed ? null : _kobo,
     meterType: _meterType.isEmpty ? null : _meterType,
-    from: widget.from,
-    where: widget.where,
+    from: _page.from,
+    where: _page.where,
   );
 
   /// The purchase prepared: nothing is bought. A biller or product the
@@ -622,14 +614,14 @@ class _BuyBillPageState extends State<BuyBillPage> {
           if ((code != 'which_biller' && code != 'which_product') || options is! List || options.isEmpty || !mounted) rethrow;
           if (code == 'which_biller') {
             final list = [for (final o in options) BillBiller.fromJson(o as Map<String, dynamic>)];
-            final id = await pickOneOf(context, title: e.message, choices: [for (final b in list) (b.id, b.name, _billerLine(b))]);
+            final id = await pickOneOf(context, open: true, title: e.message, choices: [for (final b in list) (b.id, b.name, _billerLine(b))]);
             final b = list.where((x) => x.id == id).firstOrNull;
             if (b == null || !mounted) return;
             setState(() => _billers ??= list);
             _chooseBiller(b);
           } else {
             final list = [for (final o in options) BillProduct.fromJson(o as Map<String, dynamic>)];
-            final code = await pickOneOf(context, title: e.message, choices: [for (final p in list) (p.code, _cat == 'data' ? dataPlanWords(p.name) : p.name, _productLine(p))]);
+            final code = await pickOneOf(context, open: true, title: e.message, choices: [for (final p in list) (p.code, _cat == 'data' ? dataPlanWords(p.name) : p.name, _productLine(p))]);
             final p = list.where((x) => x.code == code).firstOrNull;
             if (p == null || !mounted) return;
             // A meter's plan (bought at any amount) is its side.
@@ -648,7 +640,6 @@ class _BuyBillPageState extends State<BuyBillPage> {
   Widget? _found() {
     if (_toCheck == null) return null;
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final what = _cat == 'tv' ? 'smartcard' : 'meter';
     if (_checking) return Text('Checking the $what…', style: tkText(size: 14, color: t.muted));
     final err = _checkError;
@@ -670,25 +661,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
       liveRegion: true,
       label: '${_biller!.name} says ${name.isEmpty ? 'the $what is right' : name}${under.isEmpty ? '' : '. $under'}',
       excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(color: look.chipOn, shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: TkIcon('b-check', size: 14, stroke: 3, color: look.accent),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(name.isEmpty ? 'Found' : name, style: tkText(size: 16, weight: 700, letterSpacing: 0.2, color: look.accent))),
-            ],
-          ),
-          if (under.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 30), child: Text(under, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted))),
-        ],
-      ),
+      child: TkCheckedName(name.isEmpty ? 'Found' : name, sub: under),
     );
   }
 
@@ -721,7 +694,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
   }
 
   /// The number's field: the box and Saved; for a phone, My number under it.
-  Widget _numberField(String? error) {
+  Widget _numberField(String? error, {Widget? found}) {
     // The biller's own words for it when it says them ("IUC number").
     final label = (_biller?.customerRefLabel ?? '').trim();
     final numberLabel = label.isNotEmpty
@@ -735,29 +708,32 @@ class _BuyBillPageState extends State<BuyBillPage> {
     return TkKitField(
       label: numberLabel,
       error: error,
+      under: found,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TkTextBox(controller: _number, size: 16, height: 46, phone: _phone, digits: _phone ? null : 13, max: _phone ? 16 : null, plain: true),
-              ),
-              const SizedBox(width: 8),
-              SavedButton(
-                semantics: _phone ? 'A saved phone number' : 'A saved ${_cat == 'tv' ? 'TV account' : 'meter'}',
-                picking: _picking,
-                busy: _busy,
-                onPressed: () => unawaited(_pickSaved()),
-              ),
-            ],
+          TkTextBox(
+            controller: _number,
+            size: 16,
+            phone: _phone,
+            digits: _phone ? null : 13,
+            max: _phone ? 16 : null,
+            plain: true,
+            end: SavedButton(
+              semantics: _phone ? 'A saved phone number' : 'A saved ${_cat == 'tv' ? 'TV account' : 'meter'}',
+              picking: _picking,
+              busy: _busy,
+              onPressed: () => unawaited(_pickSaved()),
+            ),
           ),
           if (mine != null)
             Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: TkTextButton(
+              padding: const EdgeInsets.only(top: 8),
+              child: TkInWords(
                 label: 'My number',
                 semantics: 'Use my number, $mine',
+                size: 15,
+                flush: true,
                 onTap: () {
                   _saved = null;
                   _number.text = mine;
@@ -769,34 +745,33 @@ class _BuyBillPageState extends State<BuyBillPage> {
     );
   }
 
-  /// The amount: quick amounts as pills (those within the range), and the
-  /// box for any other.
+  /// The amount, large, and under it quick amounts as pills (those within
+  /// the range).
   Widget _amountField(List<int> quick, String? error) {
     final min = _minKobo, max = _maxKobo;
     final offered = [
       for (final n in quick)
         if ((min == null || n * 100 >= min) && (max == null || n * 100 <= max)) n * 100,
     ];
-    return TkKitField(
-      label: 'Amount',
-      field: false,
-      error: error,
-      hint: min == null || max == null ? null : '${naira(min)} to ${naira(max)}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (offered.isNotEmpty) ...[
-            TkChoiceChips<int>(
-              label: 'Quick amounts',
-              chips: [for (final k in offered) (k, naira(k))],
-              on: _kobo ?? -1,
-              onPick: (k) => _amount.text = naira(k).replaceAll('₦', ''),
-            ),
-            const SizedBox(height: 10),
-          ],
-          TkTextBox(controller: _amount, size: 18, height: 46, money: true, prefix: '₦', max: 20, hint: 'Other amount'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkKitField(
+          label: 'Amount',
+          error: error,
+          hint: min == null || max == null ? null : '${naira(min)} to ${naira(max)}',
+          child: TkTextBox(controller: _amount, money: true, figure: 31, prefix: '₦', max: 20),
+        ),
+        if (offered.isNotEmpty) ...[
+          const SizedBox(height: 13),
+          TkChoiceChips<int>(
+            label: 'Quick amounts',
+            chips: [for (final k in offered) (k, naira(k))],
+            on: _kobo ?? -1,
+            onPick: (k) => _amount.text = naira(k).replaceAll('₦', ''),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -815,6 +790,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
         icon: _cat == 'data' ? 'b-data' : 'b-tv',
         amountKobo: p.amountKobo,
         chevron: false,
+        strong: on,
         trailing: TkTick(on),
         semanticsLabel: [words, line, naira(p.amountKobo)].where((w) => w.isNotEmpty).join(', '),
         onTap: () => setState(() => _product = p),
@@ -837,9 +813,10 @@ class _BuyBillPageState extends State<BuyBillPage> {
         chips: [for (final g in groups) (g, g)],
         on: group,
         onPick: (g) => setState(() => _group = g),
-        padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
+        padding: EdgeInsets.zero,
       ),
       TkSection(
+        inset: 56,
         children: [for (final p in list.where((p) => dataPlanGroup(p.validityDays) == group)) _productRow(p)],
       ),
     ];
@@ -855,24 +832,24 @@ class _BuyBillPageState extends State<BuyBillPage> {
     final now = (_check?.valid ?? false) ? (_check?.currentProduct ?? '').trim() : '';
     // By its code, or its name where the biller answers that.
     final current = now.isEmpty ? null : list.where((p) => p.code == now).firstOrNull ?? list.where((p) => p.name.toLowerCase() == now.toLowerCase()).firstOrNull;
-    if (current == null) return [TkSection(title: 'Bouquets', children: [for (final p in list) _productRow(p)])];
+    if (current == null) return [TkSection(title: 'Bouquets', inset: 56, children: [for (final p in list) _productRow(p)])];
     return [
       TkSection(
         children: [_productRow(current, title: 'Renew ${current.name}', sub: (current.validityDays ?? 0) > 0 ? _days(current.validityDays!) : 'The bouquet it is on')],
       ),
-      TkSection(title: 'Other bouquets', children: [for (final p in list.where((p) => p.code != current.code)) _productRow(p)]),
+      TkSection(title: 'Other bouquets', inset: 56, children: [for (final p in list.where((p) => p.code != current.code)) _productRow(p)]),
     ];
   }
 
-  List<Widget> _page(({String at, String words})? problem) {
+  List<Widget> _drawn(({String at, String words})? problem) {
     final b = _biller;
     String? at(String where) => problem != null && problem.at == where && problem.words.isNotEmpty ? problem.words : null;
     final found = _found();
     final types = b == null ? const <String>[] : _meterTypes(b);
     final network = TkKitField(
-      label: _cat == 'tv' ? 'TV provider' : 'Network',
+      // Taken from the number's first digits, it says so.
+      label: _cat == 'tv' ? 'TV provider' : (_phone && _fromNumber ? 'Network · from the number' : 'Network'),
       field: false,
-      hint: _phone && _fromNumber ? 'From the number' : null,
       child: _marks(),
     );
     return switch (_cat) {
@@ -892,7 +869,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
             TkKitField(
               label: 'Electricity company',
               field: false,
-              child: TkPickBox(label: _whichBiller, shown: b?.name ?? 'Choose', onTap: () => unawaited(_pickBiller())),
+              child: TkPickBox(label: _whichBiller, shown: b?.name ?? 'Choose', empty: b == null, onTap: () => unawaited(_pickBiller())),
             ),
             if (types.length > 1)
               TkKitField(
@@ -908,8 +885,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
                   },
                 ),
               ),
-            _numberField(at('number')),
-            ?(found == null ? null : Padding(padding: const EdgeInsets.only(left: 4), child: found)),
+            _numberField(at('number'), found: found),
             _amountField(lightQuickNaira, at('amount')),
           ],
         ),
@@ -918,8 +894,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
         TkFormGroup(
           children: [
             network,
-            _numberField(at('number')),
-            ?(found == null ? null : Padding(padding: const EdgeInsets.only(left: 4), child: found)),
+            _numberField(at('number'), found: found),
           ],
         ),
         ..._bouquets(),
@@ -931,7 +906,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
   Widget build(BuildContext context) {
     final p = _payment;
     if (p != null) {
-      return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true, onBack: () => setState(() => _payment = null));
+      return PaymentSheet(key: ValueKey(p.id), auth: _page.auth, payment: p, fresh: true, onBack: () => setState(() => _payment = null));
     }
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
@@ -976,8 +951,8 @@ class _BuyBillPageState extends State<BuyBillPage> {
         else if (_billers == null)
           Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 0), child: Text('Loading…', style: tkText(size: 14, color: t.muted)))
         else ...[
-          PayBalanceRow(auth: widget.auth),
-          ..._page(problem),
+          PayBalanceRow(auth: _page.auth),
+          ..._drawn(problem),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),

@@ -540,7 +540,7 @@ void main() {
       await press(t, find.text('Continue'));
       await press(t, find.text('Withdraw ₦10,000'));
       expect(find.byType(PinPadSheet), findsOneWidget, reason: 'the PIN, not "Try again" on the fingerprint');
-      expect(find.text('Use passkey instead'), findsOneWidget);
+      expect(find.text('Use passkey'), findsOneWidget);
       if (note != null) {
         expect(find.text(note), findsOneWidget);
         await snap(t, 'you-withdraw-fingerprint-locked');

@@ -332,7 +332,7 @@ void main() {
       expect(api.sent('POST', '/v1/payments/read').last, {'text': aiWords, 'from': 'photo'});
       final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
       expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
-      expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
+      expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45,000');
       expect(find.text('Read it with AI'), findsNothing);
       // The photo's other name is said on Confirm, not on the form.
       // Asked once for this sheet.

@@ -15,6 +15,8 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'boxes.dart';
+import 'mobile.dart' show tkWordsWide;
+import 'open.dart';
 import 'tap_area.dart';
 
 /// Opens a sheet over the screen; the future ends when it closes, with
@@ -263,9 +265,10 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
     final pad = MediaQuery.paddingOf(context);
     void close() => Navigator.of(context).pop();
     final big = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final open = TkOpen.on(context);
     final Widget headRow = Padding(
                             // As drawn: 14 px from the sheet's edges.
-                            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                            padding: open ? const EdgeInsets.fromLTRB(20, 10, 12, 6) : const EdgeInsets.fromLTRB(14, 6, 14, 12),
                             child: Row(
                               children: [
                                 if (onBack != null && crumb == null) ...[
@@ -304,13 +307,15 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                                             ],
                                           ),
                                           // The app's titles: Inter, semibold, 20 (docs/spec/mobile-app-look.md).
-                                          style: lead != null || crumb != null
+                                          style: open
+                                              ? tkOpenType(title, size: 23, color: t.text)
+                                              : lead != null || crumb != null
                                               ? tkDisplay(size: 20, lineHeight: 1.15, letterSpacing: -0.6, color: t.text)
                                               : tkDisplay(size: 20, lineHeight: 1.2, letterSpacing: -0.8, color: t.text),
                                         ),
                                         if (sub != null) ...[
-                                          const SizedBox(height: 2),
-                                          Text(sub, style: tkText(size: 13, color: t.muted)),
+                                          SizedBox(height: open ? 3 : 2),
+                                          Text(sub, style: tkText(size: open ? 15 : 13, lineHeight: open ? 1.4 : 1.55, color: t.muted)),
                                         ],
                                       ],
                                     ),
@@ -431,7 +436,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                   // On the page's ground, its cards white on it.
                   decoration: BoxDecoration(
                     color: TkLook.of(context).ground,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(_full ? 0 : (widget.head ? 28 : 26))),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(_full ? 0 : (widget.head ? (TkOpen.on(context) ? 30 : 28) : 26))),
                     boxShadow: const [BoxShadow(color: Color(0x660E0F0C), offset: Offset(0, -20), blurRadius: 50, spreadRadius: -20)],
                   ),
                   // On the ground, boxes are white and soft buttons a shade
@@ -506,7 +511,8 @@ class _Round extends StatelessWidget {
           height: 40,
           decoration: BoxDecoration(color: TkLook.of(context).card, shape: BoxShape.circle),
           alignment: Alignment.center,
-          child: TkIcon(icon, size: 18, color: t.text),
+          // The open look: the cross itself, no round behind it.
+          child: TkIcon(icon, size: TkOpen.on(context) ? 24 : 18, color: TkOpen.on(context) && icon == 'close' ? t.muted : t.text),
         ),
       ),
     ));
@@ -545,6 +551,37 @@ class TkLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    if (TkOpen.on(context)) {
+      // A receipt's lines, on the page itself.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final name = tkText(size: 15, lineHeight: 1.35, color: t.muted);
+                  final said = tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text);
+                  // An amount or a word is never broken: with no room beside
+                  // its label, the value goes under it.
+                  if (tkWordsWide(context, label, name) + 16 + tkWordsWide(context, value, said, word: true) > box.maxWidth) {
+                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(label, style: name), Text(value, style: said)]);
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: name),
+                      const SizedBox(width: 16),
+                      Expanded(child: Text(value, textAlign: TextAlign.right, style: said)),
+                    ],
+                  );
+                },
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -566,8 +603,12 @@ class TkLines extends StatelessWidget {
 
 /// kit.tsx KitField (`.tk-field`): the label, the box, an error, a hint.
 class TkKitField extends StatelessWidget {
-  const TkKitField({super.key, required this.label, required this.child, this.hint, this.error, this.field = true, this.count});
+  const TkKitField({super.key, required this.label, required this.child, this.hint, this.error, this.field = true, this.count, this.under});
   final String label;
+
+  /// Between the box and its hint, on its own to a screen reader: the name
+  /// the bank gave for the number ([TkCheckedName]).
+  final Widget? under;
 
   /// Quiet at the label's end: how much is typed of how much ("32 / 300").
   final String? count;
@@ -581,6 +622,10 @@ class TkKitField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    // The open look: quiet words, then what is typed on a line of its own
+    // (TkTextBox, TkPickBox); a row of pills or marks further under them.
+    final open = TkOpen.on(context);
+    final name = open ? tkText(size: 14, lineHeight: 1.35, color: t.muted) : tkText(size: 13, weight: 600, color: t.muted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -592,23 +637,24 @@ class TkKitField extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (count == null)
-                Text(label, style: tkText(size: 13, weight: 600, color: t.muted))
+                Text(label, style: name)
               else
                 Row(
                   children: [
-                    Expanded(child: Text(label, style: tkText(size: 13, weight: 600, color: t.muted))),
+                    Expanded(child: Text(label, style: name)),
                     // "538 / 500": over the limit (words typed by voice go in
                     // whole), the count turns red and Save waits.
                     Text(count!, style: tkText(size: 12.5, color: countOver(count!) ? t.danger : t.muted)),
                   ],
                 ),
-              const SizedBox(height: 6),
+              SizedBox(height: !open ? 6 : (field || child is TkPickBox ? 0 : 11)),
               child,
             ],
           ),
         ),
-        if (error != null) ...[const SizedBox(height: 6), Text(error!, style: tkText(size: 13, weight: 600, color: t.danger))],
-        if (hint != null) ...[const SizedBox(height: 6), Text(hint!, style: tkText(size: 13, color: t.muted))],
+        if (under != null) Padding(padding: EdgeInsets.only(left: open ? 0 : 4, top: open ? 11 : 10), child: under),
+        if (error != null) ...[SizedBox(height: open ? 7 : 6), Text(error!, style: tkText(size: open ? 13.5 : 13, weight: 600, lineHeight: open ? 1.4 : 1.55, color: t.danger))],
+        if (hint != null) ...[SizedBox(height: open ? 7 : 6), Text(hint!, style: tkText(size: open ? 13.5 : 13, lineHeight: open ? 1.4 : 1.55, color: t.muted))],
       ],
     );
   }
@@ -850,7 +896,9 @@ class TkCta extends StatelessWidget {
         : (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF)));
     // `.tk-cta svg { color: var(--brand-dark) }`: lime on pine (pine on lime
     // in the dark theme).
-    final mark = danger ? ink : (dark ? t.brandDarkText : t.brandDark);
+    // The open look: the words' own colour.
+    final open = TkOpen.on(context);
+    final mark = danger || open ? ink : (dark ? t.brandDarkText : t.brandDark);
     return Semantics(
       button: true,
       enabled: onTap != null,
@@ -870,7 +918,7 @@ class TkCta extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null && !iconAfter) ...[TkIcon(icon!, size: 20, color: mark), const SizedBox(width: 8)],
-                Flexible(child: Text(label, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: ink))),
+                Flexible(child: Text(label, textAlign: TextAlign.center, style: open ? tkText(size: 16.5, weight: 650, lineHeight: 1.2, color: ink) : tkText(size: 15, weight: 700, lineHeight: 1.2, color: ink))),
                 if (icon != null && iconAfter) ...[const SizedBox(width: 8), TkIcon(icon!, size: 20, color: mark)],
               ],
             ),
@@ -894,7 +942,7 @@ class TkSheetFoot extends StatelessWidget {
     final pad = MediaQuery.paddingOf(context);
     return Container(
       // On the ground, no line over it.
-      padding: EdgeInsets.fromLTRB(14, bare ? 0 : 12, 14, 18 + pad.bottom),
+      padding: EdgeInsets.fromLTRB(TkOpen.on(context) ? 20 : 14, bare ? 0 : 12, TkOpen.on(context) ? 20 : 14, 18 + pad.bottom),
       child: child,
     );
   }
@@ -904,7 +952,11 @@ class TkSheetFoot extends StatelessWidget {
 /// field's ground with a chevron; a tap opens the choices (a sheet, a
 /// date). Inside a [TkKitField] with `field: false`.
 class TkPickBox extends StatelessWidget {
-  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap});
+  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap, this.empty = false});
+
+  /// Nothing is chosen yet: [shown] asks for it, in quiet words (the open
+  /// look).
+  final bool empty;
 
   /// What a screen reader hears it as (the field's label).
   final String label;
@@ -916,6 +968,7 @@ class TkPickBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final open = TkOpen.on(context);
     // A finger's 48 px, as the boxes beside it (46 drawn).
     return TapArea(child: Semantics(
       button: true,
@@ -927,13 +980,13 @@ class TkPickBox extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 46),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: tkFieldBox(context),
+          constraints: BoxConstraints(minHeight: open ? 48 : 46),
+          padding: open ? const EdgeInsets.fromLTRB(0, 6, 0, 11) : const EdgeInsets.symmetric(horizontal: 12),
+          decoration: open ? tkFieldLine(context) : tkFieldBox(context),
           child: Row(
             children: [
-              Expanded(child: Text(shown, style: tkText(size: 15, color: t.text))),
-              TkIcon('chevron', size: 18, color: t.muted),
+              Expanded(child: Text(shown, style: !open ? tkText(size: 15, color: t.text) : (empty ? tkText(size: 17, lineHeight: 1.5, color: t.muted) : tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text)))),
+              TkIcon('chevron', size: open ? 20 : 18, color: t.muted),
             ],
           ),
         ),

@@ -158,12 +158,12 @@ Future<String?> pickOneOf(
   Map<String, String> status = const {},
   Map<String, String> icons = const {},
   int subLines = 1,
-}) => showTkSheet<String>(
-  context,
-  (context) => TkAppLook(
-    child: _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons, subLines: subLines),
-  ),
-);
+  bool open = false,
+}) {
+  final sheet = _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons, subLines: subLines);
+  // [open]: in the open look, over a page that is (kit/open.dart).
+  return showTkSheet<String>(context, (_) => TkAppLook(child: open ? TkOpen(child: sheet) : sheet));
+}
 
 /// The words of a choice as searched: lowercase, split at anything but
 /// letters and digits.
@@ -233,13 +233,15 @@ class _PickOneState extends State<_PickOne> {
       fit: fit,
       body: ListView(
         shrinkWrap: fit,
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        padding: EdgeInsets.fromLTRB(TkOpen.on(context) ? 16 : 14, 0, TkOpen.on(context) ? 16 : 14, 16),
         children: [
           if (widget.searchHint != null) TkSearchBox(controller: _q, hint: widget.searchHint!, margin: const EdgeInsets.only(bottom: 12)),
           if (shown.isEmpty)
             const TkPanel(children: [TkEmpty(icon: 'search', title: 'Nothing has that name', line: 'Try fewer letters, or another part of its name.')])
           else
             TkPanel(
+              // The open look: the line starts with the words.
+              inset: !TkOpen.on(context) ? 66 : ((widget.icon != null || widget.icons.isNotEmpty) ? 56 : (widget.status.isNotEmpty ? 52 : 12)),
               children: [
                 for (final (k, words, sub) in shown)
                   Semantics(
@@ -250,7 +252,12 @@ class _PickOneState extends State<_PickOne> {
                       subLines: widget.subLines,
                       // The one chosen ticked at its end, as App lock's
                       // (the review, 22 December 2026), not square boxes.
-                      trailing: (widget.icons[k] ?? widget.icon) == null && widget.status[k] == null ? TkTick(k == widget.value) : null,
+                      // Each its own icon, in the open look: a way that opens a page.
+                      trailing: (widget.icons[k] ?? widget.icon) == null && widget.status[k] == null
+                          ? TkTick(k == widget.value)
+                          : TkOpen.on(context) && widget.icons.isNotEmpty
+                          ? TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted)
+                          : null,
                       // A choice with its fee at the end: the tick before it.
                       // No face or letters where there is no icon, as App lock's.
                       leading: (widget.icons[k] ?? widget.icon) != null ? null : (widget.status[k] != null ? SizedBox(width: 24, child: TkTick(k == widget.value)) : const SizedBox.shrink()),

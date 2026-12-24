@@ -425,7 +425,7 @@ void main() {
       await settle(t);
       // The sheet slides in: what it pays, its limit, the pad.
       expect(find.text('Enter your PIN'), findsOneWidget);
-      expect(find.text('₦45,000 to Adebayo Musa'), findsOneWidget);
+      expect(find.text('Pay ₦45,000 to Adebayo Musa'), findsOneWidget);
       expect(find.text('Your PIN pays up to ₦100,000 now.'), findsOneWidget);
       await typePin(t, '1111');
       await settle(t);
@@ -982,8 +982,11 @@ void main() {
     expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);
     await snap(t, 'pay-name');
     // The message's other name is said on Confirm.
+    // Shown with its comma, sent as it is.
+    expect(find.text('45,000'), findsOneWidget);
     await t.tap(find.text('Continue'));
     await settle(t);
+    expect(api.sent('POST', '/v1/payments').last['amount_kobo'], 4500000);
     expect(find.text('The message says Chidi Okafor; the bank says CHIDI OKEKE. Check with them before you pay.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
