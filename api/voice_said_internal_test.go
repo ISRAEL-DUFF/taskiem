@@ -219,12 +219,15 @@ func TestVoiceOddPrice(t *testing.T) {
 // A small price is never dropped for the item's own (typed or said).
 func TestSmallPriceIsKept(t *testing.T) {
 	for in, want := range map[string]string{
-		"I sold 1 bag of rice for 45 cash":        "45",
-		"We sold 1 bag of rice for 45 transfer":   "45",
-		"I sold 3 sweets at 20 each cash":         "60",
-		"I sold 2 bags of rice for 90,000 cash":   "90000",
-		"I sold 2 bags of rice cash":              "",
-		"I sold 2 sachets of pure water for cash": "",
+		"I sold 1 bag of rice for 45 cash":              "45",
+		"We sold 1 bag of rice for 45 transfer":         "45",
+		"I sold 1 bag of rice for 45 on credit to Bisi": "45",
+		"I sold 1 bag of rice for 45 to Bisi on credit": "45",
+		"I sold 1 bag of rice on credit to Bisi":        "",
+		"I sold 3 sweets at 20 each cash":               "60",
+		"I sold 2 bags of rice for 90,000 cash":         "90000",
+		"I sold 2 bags of rice cash":                    "",
+		"I sold 2 sachets of pure water for cash":       "",
 	} {
 		if got := engineRead(in, chatActions, understanding.Options{}); got.Action != "sales.sell" || got.Values["amount"] != want {
 			t.Errorf("%q: %s %v, want %q", in, got.Action, got.Values, want)

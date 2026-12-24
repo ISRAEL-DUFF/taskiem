@@ -233,3 +233,72 @@ func TestVoiceSaidDay(t *testing.T) {
 		t.Error("recorded under today, not asked")
 	}
 }
+
+// A sale on credit to a name that is not quite a customer's is asked
+// about, as a debt is: no debt for a name heard wrong, nor on whoever is
+// closest. Each answer records it once, on who was meant.
+func TestVoiceSaidCreditWho(t *testing.T) {
+	g := saidRig(t, "ada@voicesaid6.test")
+	sales := func() int { t.Helper(); return g.count(t, `SELECT count(*) FROM stock_sales`) }
+	labels := func(v map[string]any) string {
+		var out []string
+		for _, c := range v["choices"].([]any) {
+			out = append(out, c.(map[string]any)["label"].(string))
+		}
+		return strings.Join(out, "|")
+	}
+	asked := func(said, question, taps string) map[string]any {
+		t.Helper()
+		before := g.books(t)
+		v := g.say(t, g.owner, said)
+		if v["state"] != "unsorted" || v["ask"] != "customer" || !strings.HasPrefix(fmt.Sprint(v["question"]), question) || labels(v) != taps {
+			t.Fatalf("%q: %v %v %v %v", said, v["state"], v["ask"], v["question"], v["choices"])
+		}
+		if g.books(t) != before {
+			t.Fatalf("%q: in the books before it was answered", said)
+		}
+		return v
+	}
+	// Not in the book: a name typed, then someone new.
+	v := asked("Sold one bag of rice on credit to BC", "Who is BC?", "Someone new|Continue in chat")
+	g.owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": "Bisi"})
+	if v = g.owner.voiceEnded(t, uuid.MustParse(v["id"].(string))); v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Bisi owes it") || sales() != 1 {
+		t.Fatalf("typed Bisi: %v %v", v["state"], v["line"])
+	}
+	v = g.answer(t, asked("Sold 1 bag of rice on credit to Chidinma", "Who is Chidinma?", "Someone new|Continue in chat"), "new")
+	if v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Chidinma owes it") || sales() != 2 {
+		t.Fatalf("someone new: %v %v", v["state"], v["line"])
+	}
+	// Close to Bisi: Bisi tapped, or someone new after all.
+	v = g.answer(t, asked("Sold 1 bag of rice on credit to Bissi", "Who is Bissi?", "Bisi|Someone new|Continue in chat"), "Bisi")
+	if v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Bisi owes it") || sales() != 3 {
+		t.Fatalf("Bisi tapped: %v %v", v["state"], v["line"])
+	}
+	v = g.answer(t, asked("Sold 1 bag of rice on credit to Bissi", "Who is Bissi?", "Bisi|Someone new|Continue in chat"), "new")
+	if v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Bissi owes it") || sales() != 4 {
+		t.Fatalf("Bissi, new: %v %v", v["state"], v["line"])
+	}
+	// The name itself is not asked about; an odd price is asked first, then
+	// who, and neither again.
+	if v = g.say(t, g.owner, "Sold 1 bag of rice on credit to Bisi"); v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Bisi owes it") {
+		t.Fatalf("Bisi: %v %v", v["state"], v["question"])
+	}
+	v = g.say(t, g.owner, "Yesterday I sold 1 bag of rice for 45 on credit to Bisy")
+	if v["state"] != "waiting" || v["question"] != "₦45, or ₦45,000?" {
+		t.Fatalf("the price: %v %v", v["state"], v["question"])
+	}
+	if v = g.answer(t, v, fmt.Sprint(v["choices"].([]any)[1].(map[string]any)["value"])); v["ask"] != "customer" || !strings.HasPrefix(fmt.Sprint(v["question"]), "Who is Bisy?") {
+		t.Fatalf("then who: %v %v %v", v["state"], v["question"], v["line"])
+	}
+	if v = g.answer(t, v, "new"); v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "₦45,000 on credit") || !strings.Contains(fmt.Sprint(v["line"]), "Bisy owes it") || !strings.Contains(fmt.Sprint(v["line"]), "Kept under") {
+		t.Fatalf("then recorded: %v %v %v", v["state"], v["question"], v["line"])
+	}
+	// Two that fit: which.
+	for _, x := range []string{"invoice Ngozi Ade 5,000 for cake", "08031234511", "yes", "no", "invoice Ngozi Bello 5,000 for cake", "08031234522", "yes", "no"} {
+		taskiemSays(t, g.owner, x)
+	}
+	v = g.answer(t, asked("Sold 1 bag of rice on credit to Ngozi", "Who is Ngozi?", "Ngozi Ade|Ngozi Bello|Someone new|Continue in chat"), "Ngozi Bello")
+	if v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Ngozi Bello owes it") {
+		t.Fatalf("Ngozi Bello: %v %v", v["state"], v["line"])
+	}
+}

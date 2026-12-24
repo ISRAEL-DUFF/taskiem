@@ -2448,6 +2448,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hea
 - **The day.** "Yesterday", "on Monday", "3 days ago" put a sale, money spent and cash under that day, and the line says which. Other records, and times that name no day ("last week"), ask first, as they would go under today. The day is kept through an answer.
 - **"Each"** is the price of one, typed or said: "2 bags at 45k each" is ₦90,000.
 - **A small price is kept.** "I sold 1 bag of rice for 45 cash", typed or said, is never recorded at the list price instead. With no "for" ("1 iphone 13 cash") the amount is asked.
+- **Who a sale on credit is to** is asked when the name is no customer's own, not in the book, only close to one, or shared by several: "Who is BC?", the closest names and *Someone new*, as for a debt. An odd price is asked first. Typed, the sale is read back with who owes, as before.
 - **A story before a sale** ("I went to the bank and sold 2 bags") adds nothing to it. A sale naming something that is no thing ("90,000 cash, not 80") waits.
 
 **Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once, true or not; the words are kept as a note (VT12). Money the business owes cannot be kept (D2).

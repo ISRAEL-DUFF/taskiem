@@ -2214,7 +2214,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// on is the day the record was said to be of (VT1); zero for today.
 	var on time.Time
 	say := func(text string) (*chat, error) {
-		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on}
+		c := &chat{ch: ch, addr: addr, in: whatsapp.Inbound{Type: "text", Text: text, Forwarded: j.forwarded}, holdSend: hold, ownApp: j.ownApp, on: on, newWho: ctx.Value(voiceNewKey{}) != nil, whoLater: true}
 		c.made = func(kind string, id uuid.UUID) { madeKind, madeID = kind, &id }
 		return c, s.converse(ctx, c, j.user)
 	}
@@ -2415,7 +2415,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			end.reason = "Not sure what was sold: check it was heard right"
 		}
 	}
+	// A sale on credit to a name that is no customer's own: who it is, is
+	// asked before the debt is made, once its price is settled.
+	askWho := action == "sales.sell" && c.askWho != "" && (kind == "at_once" || j.yes)
 	switch {
+	case askWho:
+		end.state, end.reason = "unsorted", "Not a customer's name as it was heard"
 	case personAnswered && c.state == stateIdle && len(said) > 0 && !notUnderstood():
 		end.state, end.line = "recorded", last()
 	case voiceConfirming(c) && voiceAsksPerson(c):
@@ -2544,6 +2549,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	if q, ok := s.voiceNewCustomer(ctx, j, c); ok && end.state == "unsorted" {
 		end.q = q
+	}
+	if askWho {
+		end.q = s.voiceCreditWho(ctx, j, c.askWho, c.askNames)
 	}
 	// The chat asked with choices (a bill's company or plan): asked with
 	// taps, each the words said that way (VC1).

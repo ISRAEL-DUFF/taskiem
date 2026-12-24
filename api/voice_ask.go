@@ -220,6 +220,27 @@ func (s *Server) voiceNewCustomer(ctx context.Context, j voiceJob, c *chat) (voi
 	return q, true
 }
 
+// voiceCreditWho is the question for a sale on credit to a name that is
+// no customer's own: the customers found by it (found, one known only by
+// an invoice too), then the closest names in the book, three at most, and
+// Someone new.
+func (s *Server) voiceCreditWho(ctx context.Context, j voiceJob, name string, found []string) voiceQuestion {
+	q := voiceQuestion{ask: "customer", text: "Who is " + name + "? They're not in your customers by that name."}
+	add := func(n string) {
+		if len(q.choices) < 3 && !slices.ContainsFunc(q.choices, func(c VoiceChoice) bool { return strings.EqualFold(c.Value, n) }) {
+			q.choices = append(q.choices, VoiceChoice{Label: n, Value: n})
+		}
+	}
+	for _, n := range found {
+		add(n)
+	}
+	for _, c := range s.voiceCloseNames(ctx, j, name) {
+		add(c.Value)
+	}
+	q.choices = append(q.choices, VoiceChoice{Label: "Someone new", Value: voiceSomeoneNew})
+	return q
+}
+
 // voicePaidFirst is "paid Tunde 5,000" with no one said before "paid":
 // Tunde paid you, or you paid Tunde.
 var voicePaidFirst = regexp.MustCompile(`(?i)^\s*paid\s+`)
@@ -535,6 +556,13 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 			return voiceFiller.ReplaceAllString(j.words, "") + " for " + naira, false, nil
 		}
 	case "customer":
+		if voiceOnCredit(rd) {
+			// Who a sale on credit is to. Its price was settled before who
+			// was asked, so it is not asked about again.
+			if out, ok := set("paid", "credit to "+answer); ok {
+				return out, true, nil
+			}
+		}
 		if out, ok := set("who", answer); ok {
 			return out, false, nil
 		}
@@ -687,7 +715,11 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		// Someone new: the words read again as said, the new customer
 		// made from them.
 		r = r.WithContext(context.WithValue(r.Context(), voiceNewKey{}, true))
-		s.voiceSortAndReadAs(w, r, voiceToRead(j.words), false, true, "unsorted", "waiting")
+		words := voiceToRead(j.words)
+		dj := j
+		dj.words, _, _ = voiceDay(words, j.saidAt)
+		_, _, _, rd := s.voiceKind(r.Context(), dj, &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}, voiceAddr(j.id))
+		s.voiceSortAndReadAs(w, r, words, voiceOnCredit(rd), true, "unsorted", "waiting")
 		return
 	}
 	// The day it was said to be of is kept through the answer ("yesterday
@@ -824,6 +856,11 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// voiceOnCredit reports whether a reading is of a sale on credit.
+func voiceOnCredit(rd voiceReading) bool {
+	return rd.ok && rd.a.ID == "sales.sell" && strings.HasPrefix(rd.er.Values["paid"], "credit")
 }
 
 var voiceHowMany = regexp.MustCompile(`^(\d[\d,]*)\s+([a-z]+)\s+of\s`)

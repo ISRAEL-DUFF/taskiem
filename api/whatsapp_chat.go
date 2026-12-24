@@ -232,6 +232,15 @@ type chat struct {
 	// said to be another day's (a voice command's, voice_said.go); zero
 	// for today.
 	on time.Time
+	// askWho is who a sale on credit was said to be to, when that is no
+	// customer's own name: no one's, one only close to it, or more than
+	// one's. A voice command asks who before it records the debt; newWho is
+	// its answer Someone new: no one is looked for. whoLater: of several
+	// the name fits, which is asked by the caller, from askWho, once the
+	// sale is worked out.
+	askWho           string
+	askNames         []string // the customers it is close to, best first
+	newWho, whoLater bool
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).

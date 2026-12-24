@@ -924,8 +924,8 @@ func forEach(an *understanding.Analysis, sp understanding.Span) bool {
 
 var (
 	// smallPriceRe is a price too small to be read as money by itself, where
-	// a sale's price goes: "for 45 cash", "45 cash".
-	smallPriceRe = regexp.MustCompile(`(?i)\b(for\s+|at\s+)?(\d{1,2})(?:\s+each)?(?:[\s,]+(?:in\s+|by\s+|on\s+|with\s+)?(cash|transfer|pos|card))?[\s.!]*$`)
+	// a sale's price goes: "for 45 cash", "45 cash", "for 45 on credit to Bisi".
+	smallPriceRe = regexp.MustCompile(`(?i)\b(for\s+|at\s+)?(\d{1,2})(?:\s+each)?(?:(?:\s+(?:to|for)\s+[^\d]{1,60}?)?[\s,]+(?:in\s+|by\s+|on\s+|with\s+)?(cash|transfer|pos|card|credit(?:\s+(?:to|for)\s+[^\d]{1,60})?))?[\s.!]*$`)
 	smallEach    = regexp.MustCompile(`(?i)\d\s+each\b`)
 )
 

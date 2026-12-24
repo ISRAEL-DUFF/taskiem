@@ -1106,15 +1106,25 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 		if s.Invoices == nil || !c.p.Can(PermInvoiceManage) {
 			return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 		}
-		found, _, err := s.waFindDebtor(ctx, c, customer)
-		if err != nil {
-			return err
+		var found []invoicing.BookCustomer
+		var best int
+		if !c.newWho {
+			var err error
+			if found, best, err = s.waFindDebtor(ctx, c, customer); err != nil {
+				return err
+			}
+			if !takeOne(found, best, true) {
+				c.askWho = customer
+				for _, f := range found {
+					c.askNames = append(c.askNames, f.Name)
+				}
+			}
 		}
 		switch {
 		// One found, however near: the sale's read-back names them.
 		case len(found) == 1:
 			customerKey, customerID, customer = found[0].Ref(), found[0].CustomerID, found[0].Name
-		case len(found) > 0:
+		case len(found) > 0 && !c.whoLater:
 			list, err := s.pickList(ctx, c, found, false)
 			if err != nil {
 				return err
