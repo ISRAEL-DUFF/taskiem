@@ -523,7 +523,7 @@
       "reviewed": false
     },
     "invoice.chat.balance": {
-      "text": "Kana bin {business} {amount} a kan takardun kuɗi {count}. Duba su ka biya duka ko wani bangare: {link}",
+      "text": "{business} na bin ka {amount} a kan takardun kuɗi {count}. Duba su ka biya duka ko wani ɓangare: {link}",
       "reviewed": false
     },
     "invoice.chat.wait": {
@@ -1290,7 +1290,7 @@
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
     "menu.owe.send": {
-      "text": "Tuna wa mai bashi",
+      "text": "Tuna wa wanda kake bi bashi",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
     },
@@ -1665,7 +1665,7 @@
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
     "menu.school.debtors": {
-      "text": "Masu bashi, ta jinkiri",
+      "text": "Waɗanda ake bi bashi, ta jinkiri",
       "reviewed": false,
       "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
     },
@@ -1999,7 +1999,7 @@
       "reviewed": false
     },
     "money.rider.owes": {
-      "text": "yana bin {amount}",
+      "text": "ana binsa {amount}",
       "reviewed": false
     },
     "money.rider.rated": {
@@ -2368,7 +2368,7 @@
       "reviewed": false
     },
     "rider.statement.clear": {
-      "text": "Ba ka bin komai. Mun gode.",
+      "text": "Ba a bin ka komai. Mun gode.",
       "reviewed": false
     },
     "rider.statement.stock": {
@@ -4133,7 +4133,7 @@
       "reviewed": false
     },
     "wa.help.ask": {
-      "text": "• Tambayi game da teburanka: *how many customers*, *total balance*, ko wata tambaya kamar *wa ke bina fiye da 10k?*",
+      "text": "• Tambayi game da teburanka: *how many customers*, *total balance*, ko wata tambaya kamar *wa nake bi fiye da 10k?*",
       "reviewed": false
     },
     "wa.ask.what": {
@@ -4407,7 +4407,7 @@
       "reviewed": false
     },
     "wa.match.ask": {
-      "text": "{amount} ya shigo a {when} ta {channel}.\n\nShin na {number} ne, {due} da abokin ciniki ke bi? {reasons}.",
+      "text": "{amount} ya shigo a {when} ta {channel}.\n\nShin na {number} ne, {due} da ake bin abokin ciniki? {reasons}.",
       "reviewed": false
     },
     "wa.match.ask_order": {
@@ -5834,7 +5834,7 @@
       "reviewed": false
     },
     "wa.sale.credit_recorded": {
-      "text": "An rubuta a matsayin bashi: {name} yana bin sa ({number}), {total} gaba ɗaya yanzu.",
+      "text": "An rubuta a matsayin bashi: ana bin {name} ({number}), {total} gaba ɗaya yanzu.",
       "reviewed": false
     },
     "wa.sale.short": {
@@ -6432,7 +6432,7 @@
       "reviewed": false
     },
     "wa.debt.owes_short": {
-      "text": "yana bin {amount}",
+      "text": "ana binsa {amount}",
       "reviewed": false
     },
     "wa.debt.someone_new": {
@@ -6453,7 +6453,7 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lambarta, ko lokacin da kake so, kamar *5 days* ko *1 day by 5pm*. Kana iya canza shi daga baya da *credit terms 14 days*.",
+      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da ake bin su? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lambarta, ko lokacin da kake so, kamar *5 days* ko *1 day by 5pm*. Kana iya canza shi daga baya da *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
@@ -6501,7 +6501,7 @@
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
-      "text": "A rubuta cewa {name} yana bin {amount}? {due}\n{name} zai bi {total} gaba ɗaya. Ba za a aika masa komai ba.\n\nAmsa da *yes* ko *cancel*.",
+      "text": "A rubuta cewa ana bin {name} {amount}? {due}\nJimlar abin da ake bin {name} zai zama {total}. Ba za a aika masa komai ba.\n\nAmsa da *yes* ko *cancel*.",
       "reviewed": false
     },
     "wa.debt.refused": {
@@ -6509,7 +6509,7 @@
       "reviewed": false
     },
     "wa.debt.recorded": {
-      "text": "An rubuta: {name} yana bin {amount} ({number}). {name} yana bin {total} gaba ɗaya.",
+      "text": "An rubuta: ana bin {name} {amount} ({number}). Ana bin {name} {total} gaba ɗaya.",
       "reviewed": false
     },
     "wa.debt.denied": {
@@ -6517,11 +6517,11 @@
       "reviewed": false
     },
     "wa.debt.denied_read": {
-      "text": "Ba za ka iya ganin waɗanda ke bin {org} bashi ba (yana buƙatar invoice.read).",
+      "text": "Ba za ka iya ganin waɗanda {org} ke bi bashi ba (yana buƙatar invoice.read).",
       "reviewed": false
     },
     "wa.debt.no_one": {
-      "text": "Babu wanda ake kira {name} da ke bin ka. Rubuta bashi da *{name} owes* da adadin.",
+      "text": "Ba ka bin wani mai suna {name} bashi. Rubuta bashi da *{name} owes* da adadin.",
       "reviewed": false
     },
     "wa.debt.ask_how": {
@@ -6549,15 +6549,15 @@
       "reviewed": false
     },
     "wa.debt.confirm_paid": {
-      "text": "A rubuta {amount} daga {name} {how}? Zai fara biyan tsohon bashinsu. {name} zai bi {total}.\n\nAmsa da *yes* ko *cancel*.",
+      "text": "A rubuta {amount} daga {name} {how}? Zai fara biyan tsohon bashinsu. Jimlar abin da ake bin {name} zai zama {total}.\n\nAmsa da *yes* ko *cancel*.",
       "reviewed": false
     },
     "wa.debt.extra_credit": {
-      "text": "{amount} da ya wuce abin da suke bi za a ajiye a matsayin kiredit ɗinsu, don bashinsu na gaba.",
+      "text": "{amount} da ya wuce abin da ake bin su za a ajiye a matsayin kiredit ɗinsu, don bashinsu na gaba.",
       "reviewed": false
     },
     "wa.debt.paid_recorded": {
-      "text": "An rubuta {amount} daga {name}. {name} yana bin {total} yanzu.",
+      "text": "An rubuta {amount} daga {name}. Yanzu ana bin {name} {total}.",
       "reviewed": false
     },
     "wa.debt.credit_held": {
@@ -6593,11 +6593,11 @@
       "reviewed": false
     },
     "wa.debt.terms_set": {
-      "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da suke bi. Sabbin basussuka za su bi wannan.",
+      "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da ake bin su. Sabbin basussuka za su bi wannan.",
       "reviewed": false
     },
     "wa.debt.terms_set_end": {
-      "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da suke bi, har ƙarshen ranar. Sabbin basussuka za su bi wannan.",
+      "text": "Abokan ciniki yanzu suna da {terms} don biyan abin da ake bin su, har ƙarshen ranar. Sabbin basussuka za su bi wannan.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
@@ -6609,11 +6609,11 @@
       "reviewed": false
     },
     "wa.debt.nobody": {
-      "text": "Babu wanda ke bin ka komai. Rubuta bashi da *Ada owes 5,000*.",
+      "text": "Ba ka bin kowa bashi. Rubuta bashi da *Ada owes 5,000*.",
       "reviewed": false
     },
     "wa.debt.who_head": {
-      "text": "Abokan ciniki {count} suna bin ka {total}:",
+      "text": "Kana bin mutane {count} bashi, {total} gaba ɗaya:",
       "reviewed": false
     },
     "wa.debt.who_line": {
@@ -6759,7 +6759,7 @@
       "context": "Draft, not reviewed: Those who owe with no way to reach them; {names} are customers"
     },
     "wa.everyday.remind_all": {
-      "text": "A tuna wa duk masu bin bashi? Su {count} ne, {amount} gaba ɗaya:",
+      "text": "A tuna wa duk waɗanda kake bi bashi? Su {count} ne, {amount} gaba ɗaya:",
       "reviewed": false,
       "context": "Draft, not reviewed: Asks Yes before everyone who owes is sent a reminder; the names and amounts follow"
     },
@@ -6799,7 +6799,7 @@
       "context": "Draft, not reviewed: What a light bill is called in a question: the {what} of which_meter"
     },
     "wa.everyday.who_owes": {
-      "text": "Wa ke bin ka {amount}?",
+      "text": "Wa kake bi {amount}?",
       "reviewed": false,
       "context": "Draft, not reviewed: A debt said with no one named"
     },
@@ -6822,7 +6822,7 @@
       "reviewed": false
     },
     "wa.debt.statement_head": {
-      "text": "{name} yana bin {amount}:",
+      "text": "Ana bin {name} {amount}:",
       "reviewed": false
     },
     "wa.debt.statement_last": {
@@ -6840,12 +6840,12 @@
       "context": "Draft, not reviewed: Someone asks how many people visited their page, which the chat cannot tell; the words between stars are what to say instead, in English"
     },
     "wa.debt.i_owe": {
-      "text": "Wannan bashin da kai ka ci ne, don haka ba a saka shi a littafinka ba: Taskiem yana ajiye waɗanda suke da bashinka, bai fara ajiye waɗanda kake da bashinsu ba. Don kuɗin da ka biya, ka ce *spent 5,000 on fuel*.",
+      "text": "Wannan bashin da kai ka ci ne, don haka ba a saka shi a littafinka ba: Taskiem yana ajiye waɗanda kake bi bashi, bai fara ajiye waɗanda suke bin ka ba. Don kuɗin da ka biya, ka ce *spent 5,000 on fuel*.",
       "reviewed": false,
       "context": "Draft, not reviewed: said when someone tells what the business itself owes; not recorded"
     },
     "wa.debt.owes_nothing": {
-      "text": "{name} ba ya bin komai.",
+      "text": "Ba a bin {name} komai.",
       "reviewed": false
     },
     "wa.debt.send_no_address": {
@@ -6865,7 +6865,7 @@
       "reviewed": false
     },
     "wa.debt.send_confirm": {
-      "text": "In aika wa {name} abin da yake bin, {amount} ({lines}), zuwa {to}, tare da {pay}?",
+      "text": "In aika wa {name} abin da ake binsa, {amount} ({lines}), zuwa {to}, tare da {pay}?",
       "reviewed": false
     },
     "wa.debt.send_recorded": {
@@ -6893,7 +6893,7 @@
       "reviewed": false
     },
     "wa.help.debts": {
-      "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: basussukan da abokan ciniki ke bin ka",
+      "text": "• *Ada owes 5,000*, *Ada paid 2,000 cash*, *who owes me?*, *send Ada her balance*: basussukan da kake bin abokan ciniki",
       "reviewed": false
     },
     "wa.help.direct": {
@@ -8637,7 +8637,7 @@
       "reviewed": false
     },
     "order.link.over_limit_note": {
-      "text": "Yana jira: wannan oda ya wuce bashin {limit} da {business} suke ba ka (kana bin {owed}). Biya lissafinka, ko ka roƙe su su karɓa.",
+      "text": "Yana jira: wannan oda ya wuce bashin {limit} da {business} suke ba ka (ana bin ka {owed}). Biya lissafinka, ko ka roƙe su su karɓa.",
       "reviewed": false
     },
     "order.link.credit_unchecked_note": {
@@ -8649,7 +8649,7 @@
       "reviewed": false
     },
     "order.link.over_limit": {
-      "text": "Oda {reference} zuwa *{business}* ya wuce bashin {limit} da suke ba ka (kana bin {owed}). Zai jira har ka biya lissafinka ko su karɓa. Biya yanzu daga Bills.",
+      "text": "Oda {reference} zuwa *{business}* ya wuce bashin {limit} da suke ba ka (ana bin ka {owed}). Zai jira har ka biya lissafinka ko su karɓa. Biya yanzu daga Bills.",
       "reviewed": false
     },
     "order.link.within_limit_title": {
@@ -8665,7 +8665,7 @@
       "reviewed": false
     },
     "order.link.over_limit_seller": {
-      "text": "Oda {reference} daga *{buyer}* ya wuce {limit} da ka yarda (suna bin {owed}). Ba za a karɓe shi da kansa ba; za ka iya karɓa har yanzu.",
+      "text": "Oda {reference} daga *{buyer}* ya wuce {limit} da ka yarda (ana bin su {owed}). Ba za a karɓe shi da kansa ba; za ka iya karɓa har yanzu.",
       "reviewed": false
     },
     "money.daily.bills_due": {
@@ -11108,11 +11108,11 @@
       "reviewed": false
     },
     "customer.answer.owe": {
-      "text": "Kuna bin {business} {total}.",
+      "text": "{business} na bin ku {total}.",
       "reviewed": false
     },
     "customer.answer.owe_none": {
-      "text": "Ba ku bin {business} komai yanzu.",
+      "text": "{business} ba ya bin ku komai yanzu.",
       "reviewed": false
     },
     "customer.answer.invoice": {
@@ -12206,7 +12206,7 @@
       "reviewed": false
     },
     "credit.app_title": {
-      "text": "Takardar bashi {number}",
+      "text": "Takardar kiredit {number}",
       "reviewed": false
     },
     "receipt.voided": {
@@ -12226,7 +12226,7 @@
       "reviewed": false
     },
     "credit.business_line": {
-      "text": "{amount} daga {payer} an ajiye a matsayin bashinsu · {number}",
+      "text": "{amount} daga {payer} an ajiye a matsayin kiredit ɗinsu · {number}",
       "reviewed": false
     },
     "receipt.email_subject": {
@@ -12234,19 +12234,19 @@
       "reviewed": false
     },
     "credit.email_subject": {
-      "text": "Takardar bashi {number} daga {business}",
+      "text": "Takardar kiredit {number} daga {business}",
       "reviewed": false
     },
     "credit.paid_twice": {
-      "text": "Tura kuɗin ku na {amount} shima ya iso, bayan an biya {what}. An ajiye shi a matsayin bashinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar bashi {number}",
+      "text": "Tura kuɗin ku na {amount} shima ya iso, bayan an biya {what}. An ajiye shi a matsayin kiredit ɗinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar kiredit {number}",
       "reviewed": false
     },
     "credit.wallet_after_paid": {
-      "text": "Biyan ku daga walat na {amount} ya zo bayan an biya {what}. An ajiye shi a matsayin bashinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar bashi {number}",
+      "text": "Biyan ku daga walat na {amount} ya zo bayan an biya {what}. An ajiye shi a matsayin kiredit ɗinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar kiredit {number}",
       "reviewed": false
     },
     "credit.overpaid": {
-      "text": "Kun biya {amount} fiye da abin da ake bin ku a kan {what}. An ajiye shi a matsayin bashinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar bashi {number}",
+      "text": "Kun biya {amount} fiye da abin da ake bin ku a kan {what}. An ajiye shi a matsayin kiredit ɗinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar kiredit {number}",
       "reviewed": false
     },
     "receipt.you_paid.transfer": {
@@ -12262,7 +12262,7 @@
       "reviewed": false
     },
     "receipt.you_paid.credit": {
-      "text": "{amount} daga bashinku ya biya shi",
+      "text": "{amount} daga kiredit ɗinku ya biya shi",
       "reviewed": false
     },
     "receipt.you_paid.other": {
@@ -12282,7 +12282,7 @@
       "reviewed": false
     },
     "receipt.they_paid.credit": {
-      "text": "{amount} daga bashin {payer} ya biya shi",
+      "text": "{amount} daga kiredit ɗin {payer} ya biya shi",
       "reviewed": false
     },
     "receipt.they_paid.other": {
@@ -12330,11 +12330,11 @@
       "reviewed": false
     },
     "wa.debt.confirm_owes_linked": {
-      "text": "A rubuta cewa {name} yana bin {amount}? {due}\n{name} zai bi {total} gaba ɗaya. Kasuwancinku kaɗai zai gani: ba za a gaya wa {name} ba.\n\nAmsa da *yes*, *invoice* don aika wa {name} invoice a cikin bills ɗinsu maimakon haka, ko *cancel*.",
+      "text": "A rubuta cewa ana bin {name} {amount}? {due}\nJimlar abin da ake bin {name} zai zama {total}. Kasuwancinku kaɗai zai gani: ba za a gaya wa {name} ba.\n\nAmsa da *yes*, *invoice* don aika wa {name} invoice a cikin bills ɗinsu maimakon haka, ko *cancel*.",
       "reviewed": false
     },
     "wa.debt.confirm_owes_private": {
-      "text": "A rubuta cewa {name} yana bin {amount}? {due}\n{name} zai bi {total} gaba ɗaya. Kasuwancinku kaɗai zai gani: ba za a gaya wa {name} ba.\n\nAmsa da *yes* ko *cancel*.",
+      "text": "A rubuta cewa ana bin {name} {amount}? {due}\nJimlar abin da ake bin {name} zai zama {total}. Kasuwancinku kaɗai zai gani: ba za a gaya wa {name} ba.\n\nAmsa da *yes* ko *cancel*.",
       "reviewed": false
     },
     "wa.debt.paid_private": {
