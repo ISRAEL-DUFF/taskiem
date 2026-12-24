@@ -21340,8 +21340,8 @@ class CreatePaymentRequest {
   final String? orderReference;
   final String? payee;
   /// What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to
-  /// take the account it means; its main account otherwise. 409 `which_account`
-  /// when several fit and none is said.
+  /// take the account it means; the only one when one fits. 409 `which_account`
+  /// when several fit and none is said (never the main one in silence).
   final String? payeeWords;
   final String? purpose;
   final String? purposeNote;
@@ -31866,8 +31866,8 @@ class YouCreatePaymentRequest {
   final String? orderReference;
   final String? payee;
   /// What was said with a Smarto's @name ("@adeyemi opay", "ending 5485"), to
-  /// take the account it means; its main account otherwise. 409 `which_account`
-  /// when several fit and none is said.
+  /// take the account it means; the only one when one fits. 409 `which_account`
+  /// when several fit and none is said (never the main one in silence).
   final String? payeeWords;
   final String? purpose;
   final String? purposeNote;

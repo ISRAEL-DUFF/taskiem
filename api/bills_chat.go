@@ -33,7 +33,7 @@ var (
 	billLongDigits = regexp.MustCompile(`\+?\d[\d\s-]{7,18}\d`)
 	billDiscos     = regexp.MustCompile(`(?i)\b(ikeja|eko|abuja|ibadan|enugu|kano|jos|kaduna|benin|yola|port\s+harcourt|aba)\b`)
 	billTVName     = regexp.MustCompile(`(?i)\b(dstv|gotv|startimes|showmax)\b`)
-	billProductAt  = regexp.MustCompile(`(?i)\b(?:dstv|gotv|startimes|showmax)\s+([a-z][a-z +]*?)\s*(?:\bfor\b|\bto\b|\bon\b|@|\d|$)`)
+	billProductAt  = regexp.MustCompile(`(?i)\b(?:dstv|gotv|startimes|showmax)\s+([a-z][a-z +]*?)\s*(?:\bfor\b|\bto\b|\bon\b|@|\d|[,;.]|$)`)
 )
 
 // billAsk is what the words ask to buy.
