@@ -307,7 +307,7 @@ void main() {
 
     final s = await open(t, (a) => InvoiceMatchPage(auth: a), unmatched: unmatched);
     // In the soft box under the payment (the review, 22 December 2026).
-    final sale = find.textContaining('May be for sale S-7QX4KD · 2 bags Rice · recorded at 10:15', findRichText: true);
+    final sale = find.textContaining('2 bags Rice · recorded at 10:15');
     expect(sale, findsOneWidget);
     await t.ensureVisible(sale);
     await t.pump();

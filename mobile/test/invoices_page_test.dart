@@ -116,6 +116,8 @@ void main() {
     Map<String, List<Map<String, dynamic>>> saved = const {},
     SavedStub? stub,
     List<Map<String, dynamic>> claims = const [],
+    List<Map<String, dynamic>>? list,
+    int suggestions = 0,
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = Size(390, height);
@@ -144,8 +146,11 @@ void main() {
             if (p == '/v1/invoices') {
               sent.add('LIST ${req.url.query}');
               return ok({
-                'invoices': [x],
+                'invoices': list ?? [x],
               });
+            }
+            if (p == '/v1/money/suggestions') {
+              return ok({'suggestions': [for (var i = 0; i < suggestions; i++) {'id': 'S$i', 'entry_id': 'E$i', 'score': 90}]});
             }
             if (p.endsWith('/claims')) return ok({'claims': claims});
             if (p.endsWith('/pdf')) {
@@ -295,13 +300,13 @@ void main() {
     expect(sent.last, 'POST /v1/invoices/I1/send {} key');
     expect(find.text('Sent by SMS.'), findsOneWidget);
     expect(find.bySemanticsLabel('Share its page'), findsOneWidget, reason: 'in the head, once the page is known');
-    expect(find.bySemanticsLabel('Its page'), findsOneWidget);
+    expect(find.bySemanticsLabel('Open its page'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('void needs a reason; a payment undone after yes; the customer shown', (t) async {
     final sent = await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false));
-    await t.tap(find.bySemanticsLabel('More about this invoice'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Void'));
     await t.pumpAndSettle();
@@ -316,7 +321,7 @@ void main() {
     expect(sent.last, 'POST /v1/invoices/I1/void {"reason":"Wrong customer"}');
 
     await t.tap(find.bySemanticsLabel('Undo the payment of ₦10,000'));
-    await t.pump();
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Undo payment'));
     await settle(t);
     expect(sent.last, 'POST /v1/invoices/I1/payments/P1/undo {}');
@@ -347,12 +352,10 @@ void main() {
   testWidgets('amended: a discount with its reason', (t) async {
     final sent = await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), height: 3000);
     await t.tap(find.bySemanticsLabel('Amend the invoice'));
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Change: Add a line'));
     await t.pumpAndSettle();
     await t.tap(find.text('Give a discount'));
     await t.pumpAndSettle();
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Amount')), matching: find.byType(EditableText)), '2000');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^How much')), matching: find.byType(EditableText)), '2000');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Reason')), matching: find.byType(EditableText)), 'Loyal customer');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Amend the invoice').last);
@@ -547,7 +550,7 @@ void main() {
 
   testWidgets('settings: the number only moves forward; credit terms saved', (t) async {
     final sent = await open(t, (c) => InvoiceSettingsPage(auth: c.auth));
-    expect(find.textContaining('The next invoice is INV-0008.'), findsOneWidget);
+    expect(find.text('INV-0008'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Next number')), matching: find.byType(EditableText)), '3');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save settings'));
@@ -583,9 +586,9 @@ void main() {
     expect(find.textContaining('matched to this invoice on To match.'), findsOneWidget);
   });
 
-  testWidgets('M8 fixes 8: a void that fails says so in its own card; Keep it clears it', (t) async {
+  testWidgets('M8 fixes 8: a void that fails says so in its sheet, which stays; Keep it shuts it', (t) async {
     await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), voidFails: true);
-    await t.tap(find.bySemanticsLabel('More about this invoice'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Void'));
     await t.pumpAndSettle();
@@ -595,9 +598,8 @@ void main() {
     await settle(t);
     final err = find.text('It cannot be voided now.');
     expect(err, findsOneWidget);
-    expect(t.getTopLeft(err).dy, greaterThan(t.getTopLeft(find.bySemanticsLabel('Void invoice')).dy), reason: 'under its button, in its card');
     await t.tap(find.bySemanticsLabel('Keep it').first);
-    await t.pump();
+    await t.pumpAndSettle();
     expect(err, findsNothing);
   });
 
@@ -626,7 +628,7 @@ void main() {
       (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false),
       invoice: _invoice(status: 'draft'),
     );
-    await t.tap(find.bySemanticsLabel('More about this invoice'));
+    await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Edit'));
     await t.pumpAndSettle();
@@ -637,6 +639,63 @@ void main() {
     expect(find.byType(InvoicePage), findsOneWidget);
     expect(find.byType(InvoiceEditorPage), findsNothing);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the open look: the list with overdue money, one invoice, its sheets, paid, queried, the editor and the settings', (t) async {
+    final payment = {'id': 'P1', 'payment_id': 'PSK-991', 'amount_kobo': 1000000, 'how': 'exact', 'created_at': '2026-11-11T10:00:00Z', 'reasons': ['The amount is what was due']};
+    final list = [
+      {..._invoice(status: 'overdue'), 'due_on': '2026-10-20'},
+      {..._invoice(), 'id': 'I2', 'number': 'INV-0008', 'customer': {'name': 'Mama Tunde’s Market and Provisions', 'phone': '', 'email': '', 'key': 'link:B2'}, 'due_kobo': 124500000, 'total_kobo': 124500000},
+      {..._invoice(status: 'part_paid'), 'id': 'I3', 'number': 'INV-0005', 'customer': {'name': 'Chidi Foods', 'phone': '', 'email': '', 'key': 'link:B3'}},
+      {..._invoice(status: 'paid'), 'id': 'I4', 'number': 'INV-0004', 'due_kobo': 0, 'paid_kobo': 3200000},
+      {..._invoice(status: 'draft'), 'id': 'I5', 'number': 'INV-0009', 'paid_kobo': 0, 'due_kobo': 3200000},
+    ];
+    await open(t, (c) => InvoicesPage(auth: c.auth), list: list, suggestions: 2, height: 1100);
+    expect(find.bySemanticsLabel('To match: 2 payments waiting'), findsOneWidget);
+    await looks(t, 'invoices-owed');
+
+    final late = {..._invoice(status: 'overdue'), 'payments': [payment], 'amendments': [{'line': {'description': 'Discount'}, 'reason': 'Loyal customer', 'amount_kobo': -200000, 'created_at': '2026-11-12T09:00:00Z'}]};
+    await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: late, schools: true, height: 2900);
+    await t.tap(find.bySemanticsLabel('Send again'));
+    await settle(t);
+    await looks(t, 'invoice-overdue');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Void'));
+    await t.pumpAndSettle();
+    await looks(t, 'invoice-void');
+
+    await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: late);
+    await t.tap(find.bySemanticsLabel('Amend the invoice'));
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'invoice-amend');
+
+    await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: {..._invoice(status: 'paid'), 'due_kobo': 0, 'paid_kobo': 3200000, 'paid_at': '2026-11-12T10:00:00Z', 'payments': [{...payment, 'amount_kobo': 3200000}]});
+    await looks(t, 'invoice-paid');
+    await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false), invoice: _invoice(disputed: true), height: 1300);
+    await t.tap(find.text('Take an amount off'));
+    await settle(t);
+    await looks(t, 'invoice-queried');
+
+    await open(t, (c) => InvoiceEditorPage(auth: c.auth), height: 1700);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Amount')), matching: find.byType(EditableText)), '25000');
+    await t.tap(find.text('More payment options'));
+    await settle(t);
+    await looks(t, 'invoice-new');
+    await t.tap(find.bySemanticsLabel('A list of items'));
+    await settle(t);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Description')), matching: find.byType(EditableText)), 'Jollof rice tray');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Price each')), matching: find.byType(EditableText)), '15000');
+    await t.tap(find.text('Add an item'));
+    await settle(t);
+    await looks(t, 'invoice-new-items');
+    await open(t, (c) => InvoiceSettingsPage(auth: c.auth), height: 1500);
+    await t.tap(find.text('30 days'));
+    await settle(t);
+    await looks(t, 'invoice-settings');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

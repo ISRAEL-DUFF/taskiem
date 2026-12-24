@@ -21,6 +21,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app/auth.dart';
 import '../chat/attachments.dart' show VoiceBars;
 import '../kit/icon.dart';
+import '../kit/open.dart' show TkOpen;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -237,6 +238,9 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     final progress = length.inMilliseconds == 0 ? 0.0 : (_at.inMilliseconds / length.inMilliseconds).clamp(0.0, 1.0);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final ink = dark ? t.brandDarkText : t.tkOnPine;
+    // The open look: on the page itself, its button larger, no pill round it.
+    final open = !widget.bubble && TkOpen.on(context);
+    final round = open ? 46.0 : 36.0;
     return Semantics(
       label: '${widget.label}, ${_clock(length)}',
       value: _loading ? 'Loading' : (_failed ? "Couldn't load the recording" : null),
@@ -250,13 +254,13 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
           onTap: _toggle,
           child: Container(
             height: 48,
-            padding: widget.bubble ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 6, 14, 6),
-            decoration: widget.bubble ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
+            padding: widget.bubble || open ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            decoration: widget.bubble || open ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
             child: Row(
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: round,
+                  height: round,
                   decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
                   alignment: Alignment.center,
                   child: _loading
@@ -265,9 +269,9 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                           turns: _turn,
                           child: CustomPaint(size: const Size(18, 18), painter: _Ring(ink)),
                         )
-                      : TkIcon(_failed ? 'b-refund' : (_playing ? 'pause' : 'play'), size: 14, fill: !_failed, color: ink),
+                      : TkIcon(_failed ? 'b-refund' : (_playing ? 'pause' : 'play'), size: open ? 17 : 14, fill: !_failed, color: ink),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: open ? 14 : 12),
                 Expanded(
                   child: _failed
                       ? Text.rich(

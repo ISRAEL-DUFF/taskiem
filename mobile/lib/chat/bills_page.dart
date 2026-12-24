@@ -18,6 +18,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
 import '../kit/modal.dart';
 import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
@@ -782,24 +783,6 @@ class _BillPageState extends State<_BillPage> with Polling {
   }
 }
 
-/// A modal's button and its error: pressed once, busy till done.
-mixin _Sending<T extends StatefulWidget> on State<T> {
-  bool busy = false;
-  String? error;
-
-  Future<void> sending(Future<void> Function() f) async {
-    // A second press before the button shows it is busy sends nothing.
-    if (busy) return;
-    setState(() => (busy = true, error = null));
-    try {
-      await f();
-      if (mounted) Navigator.of(context).pop();
-    } on Object catch (e) {
-      if (mounted) setState(() => (error = errorWords(e), busy = false));
-    }
-  }
-}
-
 /// Paid outside Taskiem: the amount and how; its own record, the supplier told.
 class _Declare extends StatefulWidget {
   const _Declare({required this.supplier, required this.onSave});
@@ -810,7 +793,7 @@ class _Declare extends StatefulWidget {
   State<_Declare> createState() => _DeclareState();
 }
 
-class _DeclareState extends State<_Declare> with _Sending {
+class _DeclareState extends State<_Declare> with TkSending {
   final _amount = TextEditingController();
   String _how = 'transfer';
 
@@ -827,8 +810,8 @@ class _DeclareState extends State<_Declare> with _Sending {
     action: 'Record it',
     onAction: busy ? null : () => sending(() => widget.onSave(nairaKobo(_amount.text) ?? 0, _how)),
     children: [
-      _onLine(_SheetWords('Your own record, and ${widget.supplier} is told. It counts as paid when their Taskiem matches the money.')),
-      _onLine(TkKitField(
+      TkSheetWords('Your own record, and ${widget.supplier} is told. It counts as paid when their Taskiem matches the money.'),
+      tkOnLine(TkKitField(
         label: 'Amount',
         child: TkTextBox(controller: _amount, money: true, figure: 31, prefix: '₦', hint: '25,000', max: 20),
       )),
@@ -848,18 +831,6 @@ class _DeclareState extends State<_Declare> with _Sending {
   );
 }
 
-/// What a sheet does, whole, under its title.
-class _SheetWords extends StatelessWidget {
-  const _SheetWords(this.words);
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Text(words, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted));
-}
-
-/// Under a sheet's title: its words, boxes and button on one line.
-Widget _onLine(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: child);
-
 /// Query this bill: what is wrong; the supplier told.
 class _Query extends StatefulWidget {
   const _Query({required this.supplier, required this.onSend});
@@ -870,7 +841,7 @@ class _Query extends StatefulWidget {
   State<_Query> createState() => _QueryState();
 }
 
-class _QueryState extends State<_Query> with _Sending {
+class _QueryState extends State<_Query> with TkSending {
   final _reason = TextEditingController();
 
   @override
@@ -892,8 +863,8 @@ class _QueryState extends State<_Query> with _Sending {
     action: 'Send the query',
     onAction: busy || _reason.text.trim().isEmpty ? null : () => sending(() => widget.onSend(_reason.text.trim())),
     children: [
-      _onLine(_SheetWords('${widget.supplier} is told why. Until they settle it, the bill is not paid from Taskiem.')),
-      _onLine(TkKitField(
+      TkSheetWords('${widget.supplier} is told why. Until they settle it, the bill is not paid from Taskiem.'),
+      tkOnLine(TkKitField(
         label: 'What is wrong',
         child: TkTextBox(controller: _reason, lines: 3, max: 500),
       )),

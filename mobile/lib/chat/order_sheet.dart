@@ -1052,7 +1052,10 @@ class BagBar extends StatelessWidget {
 
 /// `.tk-qty`: − n +, soft, pine once in the bag.
 class QtyStepper extends StatelessWidget {
-  const QtyStepper({super.key, required this.name, required this.n, required this.on, this.onLess, this.onMore});
+  const QtyStepper({super.key, required this.name, required this.n, required this.on, this.onLess, this.onMore, this.plain = false});
+
+  /// The open look: on the page itself, no track, − and + in the accent.
+  final bool plain;
   final String name;
   final int n;
   final bool on;
@@ -1066,8 +1069,8 @@ class QtyStepper extends StatelessWidget {
     // A soft track, − and + on round card buttons, the number lime-inked
     // and the track lime-tinted once something is picked
     // (docs/spec/mobile-app-look.md, "The chat").
-    final bg = on ? look.lime.withValues(alpha: 0.22) : look.soft;
-    final ink = on ? look.limeInk : t.text;
+    final Color? bg = plain ? null : on ? look.lime.withValues(alpha: 0.22) : look.soft;
+    final ink = plain ? t.text : on ? look.limeInk : t.text;
     Widget step(String sign, String label, VoidCallback? onTap) => TapArea(child: Semantics(
       button: true,
       enabled: onTap != null,
@@ -1081,7 +1084,7 @@ class QtyStepper extends StatelessWidget {
           width: 40,
           height: 40,
           child: Center(
-            child: Container(
+            child: plain ? TkIcon(sign == '+' ? 'b-plus' : 'b-minus', size: 22, stroke: 2, color: onTap == null ? t.muted.withValues(alpha: 0.5) : look.accent) : Container(
               width: 32,
               height: 32,
               alignment: Alignment.center,
@@ -1097,7 +1100,7 @@ class QtyStepper extends StatelessWidget {
       label: 'How many $name',
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 2),
+        padding: EdgeInsets.symmetric(horizontal: plain ? 0 : 2),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1107,7 +1110,7 @@ class QtyStepper extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 28),
               child: Semantics(
                 liveRegion: true,
-                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, color: ink)),
+                child: Text('$n', textAlign: TextAlign.center, style: tkText(size: plain ? 18 : 15, weight: plain ? 650 : 700, color: ink)),
               ),
             ),
             step('+', 'One more $name', onMore),

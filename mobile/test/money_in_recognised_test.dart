@@ -245,8 +245,8 @@ void main() {
 
   testWidgets('To match: what Taskiem recognises at the top of the card; Yes explains it, a paired payout sent', (t) async {
     final s = await open(t, (a) => InvoiceMatchPage(auth: a));
-    expect(find.text('Looks like'), findsNWidgets(2));
-    expect(find.text('Owner’s money'), findsOneWidget);
+    expect(find.textContaining('Looks like'), findsNWidgets(2));
+    expect(find.text('Looks like Owner’s money'), findsOneWidget);
     expect(find.text('From the owner’s own wallet on You'), findsOneWidget);
     expect(find.text('The same amount as the ₦25,000 sent to our own account on 9 Nov'), findsOneWidget);
     await looks(t, 'money-in-recognised');
@@ -261,7 +261,7 @@ void main() {
     final s = await open(t, (a) => InvoiceMatchPage(auth: a), answer: (_) => _refused('paired'));
     await tapLabel(t, 'No, it was not Owner’s money');
     expect(find.text('From the owner’s own wallet on You'), findsNothing);
-    expect(find.text('Looks like'), findsOneWidget);
+    expect(find.textContaining('Looks like'), findsOneWidget);
     expect(posts(s.sent), isEmpty);
     await settle(t);
     await t.pump(const Duration(seconds: 31));

@@ -35,6 +35,8 @@ Future<void> _settle(WidgetTester t) async {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
     await t.pump();
   }
+  // The figure on the green has counted up.
+  await t.pump(const Duration(seconds: 1));
 }
 
 void _phone(WidgetTester t, [double height = 844]) {
@@ -216,7 +218,7 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.text('Purchases from Mama Tunde’s Market'), findsOneWidget);
-      expect(find.text('You still owe'), findsOneWidget, reason: 'the buyer\'s words');
+      expect(find.textContaining('You still owe · '), findsOneWidget, reason: 'the buyer\'s words');
     });
   });
 
@@ -299,13 +301,13 @@ void main() {
       expect(find.text('Order P-F8N6E3'), findsWidgets);
       expect(find.text('Sale to Vedhub · 10 Dec'), findsOneWidget);
       expect(find.text('Paid in full'), findsOneWidget);
-      expect(find.text('Accepted 21:10'), findsOneWidget, reason: 'Lagos time');
-      expect(find.text('Delivered 21:28'), findsOneWidget);
-      // Titled from the seller's view; each box keeps its document's number.
+      expect(find.textContaining('Placed · Accepted 21:10 · '), findsOneWidget, reason: 'Lagos time');
+      expect(find.textContaining('Delivered 21:28'), findsOneWidget);
+      // Titled from the seller's view; each step keeps its document's number.
       for (final w in ['Vedhub ordered', 'You invoiced Vedhub', 'Vedhub paid ₦1,400', 'You credited Vedhub ₦1,400', 'Bank transfer, Wema Bank', 'RCT-2026-0042', 'CRN-2026-0003']) {
         expect(find.text(w), findsOneWidget, reason: w);
       }
-      expect(find.text('Credit note'), findsOneWidget, reason: 'the credit note\'s box names it');
+      expect(find.text('Credit note'), findsOneWidget, reason: 'the credit note\'s facts name it');
       expect(find.text('Remind them'), findsNothing);
       await looks(t, 'sale-page');
       await t.tap(find.bySemanticsLabel('Download all'));
@@ -367,7 +369,7 @@ void main() {
     testWidgets('part paid, the buyer business: Pay goes as on the bill\'s card; Download all in ⋯', (t) async {
       final (asks, _) = await open(t, 's3', rel: (f, also) => SalesWith.link(f.auth(also: also), 'k1'));
       expect(find.text('Purchase from Kola Supplies · 3 Dec'), findsOneWidget);
-      // Titled from the buyer's view; the boxes say whose papers they are.
+      // Titled from the buyer's view; the facts say whose papers they are.
       for (final w in ['Kola Supplies billed you', 'You paid ₦20,000', 'You paid ₦11,250', 'Their invoice', 'You still owe']) {
         expect(find.text(w), findsWidgets, reason: w);
       }

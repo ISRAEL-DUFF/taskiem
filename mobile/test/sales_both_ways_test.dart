@@ -31,6 +31,8 @@ Future<void> _settle(WidgetTester t) async {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
     await t.pump();
   }
+  // The figure on the green has counted up.
+  await t.pump(const Duration(seconds: 1));
 }
 
 void _phone(WidgetTester t, [double height = 844]) {
@@ -203,9 +205,9 @@ void main() {
       expect(find.text('With ismarty'), findsOneWidget);
       expect(find.text('3 purchases since November 2026'), findsOneWidget);
       expect(_on(t, 'Purchases'), isTrue);
-      expect(find.text('Bought'), findsOneWidget);
-      expect(find.text('You paid'), findsOneWidget);
-      expect(find.text('You still owe'), findsOneWidget);
+      expect(find.text('Bought · 3 purchases'), findsOneWidget);
+      expect(find.textContaining('You paid · '), findsOneWidget);
+      expect(find.textContaining('You still owe · '), findsOneWidget);
       expect(find.text('Your credit with them'), findsOneWidget);
       expect(find.text('PO-0012 · their INV-0001 · 13 Dec'), findsOneWidget);
       expect(find.text('their INV-0003 · 20 Nov'), findsOneWidget);
@@ -213,7 +215,7 @@ void main() {
       await _settle(t);
       expect(_on(t, 'Sales'), isTrue);
       expect(find.text('No sales to ismarty yet'), findsOneWidget);
-      expect(find.text('Sold'), findsNothing);
+      expect(find.textContaining('Sold · '), findsNothing);
       await t.tap(find.bySemanticsLabel('Purchases'));
       await _settle(t);
       expect(find.text('1 × Ear Cleaner'), findsOneWidget);
@@ -228,8 +230,8 @@ void main() {
       await t.tap(find.bySemanticsLabel('Sales'));
       await _settle(t);
       expect(asks.length, before, reason: 'the other side as read on opening');
-      expect(find.text('Sold'), findsOneWidget);
-      expect(find.text('Still owed'), findsOneWidget);
+      expect(find.textContaining('Sold · '), findsOneWidget);
+      expect(find.textContaining('Still owed · '), findsOneWidget);
       expect(find.text('P-NT5A5Y · INV-0004 · 11 Nov'), findsOneWidget);
       await looks(t, 'sales-two-way');
     });
@@ -237,13 +239,13 @@ void main() {
     testWidgets('both, a sale the newer: on Sales', (t) async {
       await _open(t, _twoWay, sold: _sold(at: '2026-12-14T09:00:00Z'));
       expect(_on(t, 'Sales'), isTrue);
-      expect(find.text('Sold'), findsOneWidget);
+      expect(find.textContaining('Sold · '), findsOneWidget);
     });
 
     testWidgets('opened from a card: on that card\'s side, whatever is newer', (t) async {
       await _open(t, (f, also) => _twoWay(f, also, side: 'seller'));
       expect(_on(t, 'Sales'), isTrue);
-      expect(find.text('Sold'), findsOneWidget);
+      expect(find.textContaining('Sold · '), findsOneWidget);
     });
 
     testWidgets('a purchase opened by its number (a bill\'s card): found on the purchases, its page the buyer\'s', (t) async {
@@ -264,7 +266,7 @@ void main() {
       await _open(t, _twoWay, sold: _sold(none: true), bought: _bought(none: true));
       expect(find.text('No sales or purchases with ismarty yet'), findsOneWidget);
       expect(find.bySemanticsLabel('Purchases'), findsNothing);
-      expect(find.text('Sold'), findsNothing);
+      expect(find.textContaining('Sold · '), findsNothing);
     });
 
     testWidgets('a link one way: today\'s page, no switch', (t) async {

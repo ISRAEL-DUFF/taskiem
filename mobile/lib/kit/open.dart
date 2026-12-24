@@ -79,6 +79,9 @@ class TkPine extends StatelessWidget {
   /// The words that say it goes well, on the green.
   static const good = Color(0xFFD6F78C);
 
+  /// Past its day, on the green: the overdue part of a bar, how many are late.
+  static const late = Color(0xFFFFB45E);
+
   @override
   Widget build(BuildContext context) => _PineGround(
     foot: rounded ? 36 : 0,
@@ -181,6 +184,10 @@ Color tkAmberGround(BuildContext context) => TkTheme.of(context).mode == TkMode.
 List<Color> tkOpenShares(BuildContext context) => TkTheme.of(context).mode == TkMode.dark
     ? const [Color(0xFFC8F169), Color(0xFF3F9E77), Color(0xFF5F7A6C), Color(0xFF34473D)]
     : const [Color(0xFF1C8659), Color(0xFF8CCB4A), Color(0xFFBFD6C8), Color(0xFF8E9F95)];
+
+/// A few words that stand out in a line of quiet ones (13 days late), in
+/// [color]: the font's own semibold, never one the phone thickens itself.
+TextStyle tkStandOut([Color? color]) => TextStyle(fontWeight: FontWeight.w600, fontVariations: const [FontVariation('wght', 600)], color: color);
 
 /// The ground's own line across the page, from words to words.
 class TkOpenLine extends StatelessWidget {
@@ -573,13 +580,16 @@ class TkMark extends StatelessWidget {
 /// words ("You are sending"), the money large and whole, and [children]
 /// under it (to whom, what it buys). The caller says it all in one label.
 class TkReceiptTop extends StatelessWidget {
-  const TkReceiptTop({super.key, required this.mark, required this.words, this.ink, required this.amount, this.children = const []});
+  const TkReceiptTop({super.key, required this.mark, required this.words, this.ink, required this.amount, this.struck = false, this.children = const []});
   final Widget mark;
   final String words;
 
   /// The words' colour when they say how it stands; quiet words when null.
   final Color? ink;
   final String amount;
+
+  /// Struck through: it no longer counts (a voided receipt).
+  final bool struck;
   final List<Widget> children;
 
   @override
@@ -593,7 +603,7 @@ class TkReceiptTop extends StatelessWidget {
           const SizedBox(height: 15),
           Text(words, textAlign: TextAlign.center, style: tkText(size: 16, weight: ink == null ? 400 : 650, lineHeight: 1.35, color: ink ?? t.muted)),
           const SizedBox(height: 4),
-          FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: tkOpenFigure(size: 40, color: t.text))),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(amount, maxLines: 1, style: struck ? tkOpenFigure(size: 40, color: t.muted).copyWith(decoration: TextDecoration.lineThrough, decorationColor: t.muted) : tkOpenFigure(size: 40, color: t.text))),
           const SizedBox(height: 6),
           ...children,
         ],

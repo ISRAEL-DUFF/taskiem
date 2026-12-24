@@ -893,7 +893,11 @@ class TkListRow extends StatelessWidget {
     this.amountStruck = false,
     this.accent = false,
     this.strong = false,
+    this.over = '',
   });
+
+  /// What the title is, small and grey over it (How, over Transfer).
+  final String over;
 
   /// The title bold: the choice made, over its tick.
   final bool strong;
@@ -1139,6 +1143,7 @@ class TkListRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (over.isNotEmpty) Text(over, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
                       if (mark == null) name else Row(
                         children: [
                           Flexible(child: name),
@@ -1651,7 +1656,7 @@ class TkFormSheet extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Semantics(liveRegion: true, child: Text(words, textAlign: TextAlign.center, style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text))),
+          child: Semantics(liveRegion: true, child: Text(words, textAlign: TextAlign.center, style: TkOpen.on(context) ? tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted) : tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text))),
         ),
         buttons,
       ],

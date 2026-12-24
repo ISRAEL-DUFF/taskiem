@@ -546,7 +546,9 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         decoration: InputDecoration.collapsed(
           hintText: widget.hint,
           // Quieter than what is typed, and no larger than its label asks.
-          hintStyle: figure != null ? tkText(size: 17, lineHeight: 1.4, color: t.muted) : tkFieldHint(context, words(open ? math.min(size, 17) : size)),
+          // A large figure's hint as large, faint: it stands where the
+          // figure will.
+          hintStyle: figure != null ? words(size).copyWith(color: t.muted.withValues(alpha: 0.55)) : tkFieldHint(context, words(open ? math.min(size, 17) : size)),
         ),
       )),
     );
@@ -556,7 +558,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
             valueListenable: widget.controller,
             builder: (context, v, _) => LayoutBuilder(
               builder: (context, box) {
-                final all = '${widget.prefix ?? ''}${v.text}';
+                final all = '${widget.prefix ?? ''}${v.text.isEmpty ? widget.hint ?? '' : v.text}';
                 final p = TextPainter(text: TextSpan(text: all, style: words(figure)), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
                 final fits = (box.maxWidth - 8) / p.width;
                 // The line keeps its height as the figure shrinks.

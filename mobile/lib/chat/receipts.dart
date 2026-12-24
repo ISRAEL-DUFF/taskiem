@@ -20,12 +20,13 @@ import '../app/links.dart' show openInBrowser;
 import '../app/lock.dart' show stepOut;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
-import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkWordsFoot;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkLines;
+import '../kit/sheet.dart' show TkCta, TkLines;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -310,12 +311,14 @@ class ReceiptPage extends StatelessWidget {
   final String? pdfPath;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final r = receipt;
     final (state, ink, icon) = r.voided
-        ? ('Voided: ${(r.voidReason ?? '').isEmpty ? 'the payment was undone' : r.voidReason}', t.danger, 'b-x-ring')
+        ? ('Voided: ${(r.voidReason ?? '').isEmpty ? 'the payment was undone' : r.voidReason}', t.danger, 'b-x')
         : r.leftKobo > 0
         ? ('${naira(r.leftKobo)} still to pay', look.orangeInk, 'b-clock')
         : ('Paid in full', look.accent, 'b-check');
@@ -323,82 +326,53 @@ class ReceiptPage extends StatelessWidget {
     return TkPageScreen(
       title: 'Receipt',
       backLabel: 'Back to the chat',
-      foot: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: TkButtonRow([
-          if (pdfPath != null) TkSmallButton(label: 'Download', icon: 'b-download', onPressed: () => openDocPdf(context, auth, pdfPath!, r.number, from: business)),
-          TkSmallButton(
-            label: 'Share',
-            icon: 'b-share',
-            primary: true,
-            onPressed: pdfPath == null && link.isEmpty ? null : () => shareDoc(context, auth, pdfPath: pdfPath, name: 'Receipt ${r.number}', link: link),
-          ),
-        ]),
-      ),
+      foot: _docFoot(context, auth, pdfPath: pdfPath, name: 'Receipt ${r.number}', number: r.number, link: link, business: business),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (business.isNotEmpty) Text(business, style: tkText(size: 13.5, color: t.muted)),
-              const SizedBox(height: 4),
-              Text('Receipt ${r.number}', style: tkText(size: 17, weight: 600, color: t.text)),
-              const SizedBox(height: 10),
-              Text(
-                naira(r.amountKobo),
-                semanticsLabel: naira(r.amountKobo),
-                style: tkFigure(context, color: r.voided ? t.muted : null).copyWith(decoration: r.voided ? TextDecoration.lineThrough : null, decorationColor: t.muted),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  ExcludeSemantics(child: TkIcon(icon, size: 16, stroke: 2.2, color: ink)),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(state, style: tkText(size: 14, weight: 600, color: ink))),
-                ],
-              ),
-            ],
-          ),
+        TkReceiptTop(
+          mark: TkMark(icon, ink: ink, ground: r.voided || r.leftKobo > 0 ? look.soft : look.chipOn),
+          words: [if (business.isNotEmpty) business, 'Receipt ${r.number}'].join(' · '),
+          amount: naira(r.amountKobo),
+          struck: r.voided,
+          children: [Text(state, textAlign: TextAlign.center, style: tkText(size: 15.5, weight: 650, lineHeight: 1.4, color: ink))],
         ),
-        TkSection(
-          inset: 56,
-          children: [
-            if (from.isNotEmpty) TkListRow(title: from, sub: 'Received from', icon: 'b-person', chevron: false, titleLines: 2),
-            TkListRow(title: receiptWhen(r.paidAt), sub: 'Date', icon: 'b-calendar', chevron: false, titleLines: 2),
-            TkListRow(title: receiptMethodWords(r.method, r.methodDetail), sub: 'Paid by', icon: r.method == 'wallet' ? 'b-money-out' : 'b-bank', chevron: false, titleLines: 2),
-            if ((r.invoiceNumber ?? '').isNotEmpty) TkListRow(title: r.invoiceNumber!, sub: 'For invoice', icon: 'b-file', chevron: false, titleLines: 2),
-            if ((r.orderReference ?? '').isNotEmpty) TkListRow(title: r.orderReference!, sub: 'For order', icon: 'b-bag', chevron: false, titleLines: 2),
-          ],
-        ),
-        TkSection(
-          inset: 56,
-          children: [
-            TkListRow(title: 'Paid', icon: 'b-money-in', amountKobo: r.amountKobo, chevron: false, titleLines: 2),
-            TkListRow(title: 'Still to pay', icon: 'b-clock', amountKobo: r.leftKobo, chevron: false, titleLines: 2),
-            if (r.totalKobo > 0) TkListRow(title: 'Total of the bill', icon: 'b-receipt', amountKobo: r.totalKobo, chevron: false, titleLines: 2),
-          ],
-        ),
-        if (link.isNotEmpty)
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(
-                title: 'Check this receipt',
-                sub: linkShown(link),
-                subLines: 2,
-                icon: 'b-shield',
-                chevron: false,
-                titleLines: 2,
-                onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(link)), 'The check page didn’t open. Try again.'),
-              ),
-            ],
-          ),
-        const SizedBox(height: 16),
+        TkReceiptLines([
+          if (from.isNotEmpty) ('Received from', from),
+          ('Date', receiptWhen(r.paidAt)),
+          ('Paid by', receiptMethodWords(r.method, r.methodDetail)),
+          if ((r.invoiceNumber ?? '').isNotEmpty) ('For invoice', r.invoiceNumber!),
+          if ((r.orderReference ?? '').isNotEmpty) ('For order', r.orderReference!),
+          if (r.totalKobo > 0) ('Total of the bill', naira(r.totalKobo)),
+          ('Paid', naira(r.amountKobo)),
+          ('Still to pay', naira(r.leftKobo)),
+        ]),
+        if (link.isNotEmpty) _checkRow(context, 'Check this receipt', link),
       ],
     );
   }
 }
+
+/// A receipt's or a credit note's foot: Download in words where its PDF can
+/// be read, and Share.
+Widget _docFoot(BuildContext context, Auth auth, {required String? pdfPath, required String name, required String number, required String link, required String business}) {
+  final share = TkCta(
+    label: 'Share',
+    icon: 'b-share',
+    waits: false,
+    onTap: pdfPath == null && link.isEmpty ? null : () => shareDoc(context, auth, pdfPath: pdfPath, name: name, link: link),
+  );
+  return pdfPath == null ? share : TkWordsFoot(label: 'Download', icon: 'b-download', onTap: () => openDocPdf(context, auth, pdfPath, number, from: business), cta: share);
+}
+
+/// The page that says the paper is real, opened in the browser.
+Widget _checkRow(BuildContext context, String title, String link) => TkListRow(
+  title: title,
+  sub: linkShown(link),
+  subLines: 2,
+  icon: 'b-shield',
+  titleLines: 2,
+  trailing: TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted),
+  onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(link)), 'The check page didn’t open. Try again.'),
+);
 
 /// A credit note's page: as a receipt's, for money kept as credit.
 class CreditNotePage extends StatelessWidget {
@@ -410,66 +384,35 @@ class CreditNotePage extends StatelessWidget {
   final String? pdfPath;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final look = TkLook.of(context);
     final c = credit;
     final link = c.link ?? '';
     final shown = creditWords(words).isEmpty ? creditReasonWords(c.reason, c.amountKobo, business) : creditWords(words);
     return TkPageScreen(
       title: 'Credit note',
       backLabel: 'Back to the chat',
-      foot: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: TkButtonRow([
-          if (pdfPath != null) TkSmallButton(label: 'Download', icon: 'b-download', onPressed: () => openDocPdf(context, auth, pdfPath!, c.number, from: business)),
-          TkSmallButton(
-            label: 'Share',
-            icon: 'b-share',
-            primary: true,
-            onPressed: pdfPath == null && link.isEmpty ? null : () => shareDoc(context, auth, pdfPath: pdfPath, name: 'Credit note ${c.number}', link: link),
-          ),
-        ]),
-      ),
+      foot: _docFoot(context, auth, pdfPath: pdfPath, name: 'Credit note ${c.number}', number: c.number, link: link, business: business),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (business.isNotEmpty) Text(business, style: tkText(size: 13.5, color: t.muted)),
-              const SizedBox(height: 4),
-              Text('Credit note ${c.number}', style: tkText(size: 17, weight: 600, color: t.text)),
-              const SizedBox(height: 10),
-              Text(naira(c.amountKobo), style: tkFigure(context)),
-              const SizedBox(height: 6),
-              Text(shown, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
-            ],
-          ),
-        ),
-        TkSection(
-          inset: 56,
+        TkReceiptTop(
+          mark: TkMark('b-card', duo: true, ink: look.accent, ground: look.chipOn),
+          words: [if (business.isNotEmpty) business, 'Credit note ${c.number}'].join(' · '),
+          amount: naira(c.amountKobo),
           children: [
-            TkListRow(title: receiptWhen(c.issuedAt), sub: 'Date', icon: 'b-calendar', chevron: false, titleLines: 2),
-            TkListRow(title: c.invoiceNumber, sub: 'For invoice', icon: 'b-file', chevron: false, titleLines: 2),
-            TkListRow(title: receiptMethodWords(c.method), sub: 'The money came by', icon: c.method == 'wallet' ? 'b-money-out' : 'b-bank', chevron: false, titleLines: 2),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(shown, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).muted)),
+            ),
           ],
         ),
-        if (link.isNotEmpty)
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(
-                title: 'Check this credit note',
-                sub: linkShown(link),
-                subLines: 2,
-                icon: 'b-shield',
-                chevron: false,
-                titleLines: 2,
-                onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(link)), 'The check page didn’t open. Try again.'),
-              ),
-            ],
-          ),
-        const SizedBox(height: 16),
+        TkReceiptLines([
+          ('Date', receiptWhen(c.issuedAt)),
+          ('For invoice', c.invoiceNumber),
+          ('The money came by', receiptMethodWords(c.method)),
+        ]),
+        if (link.isNotEmpty) _checkRow(context, 'Check this credit note', link),
       ],
     );
   }

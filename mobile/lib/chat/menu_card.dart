@@ -682,6 +682,13 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
 
   bool get _ready => _fields.every((f) => f.optional == true || _boxes[f.key]!.text.trim().isNotEmpty);
 
+  /// A field's answer; an amount without the commas the open look's box
+  /// groups it with.
+  String _answer(ChatField f) {
+    final v = _boxes[f.key]!.text.trim();
+    return f.kind == 'money' ? v.replaceAll(',', '') : v;
+  }
+
   /// What the button says it does (docs/spec/app-finishing-touches.md, 2g):
   /// Save debt, Send; else the action's title.
   String get _doWords => switch (widget.action.id) {
@@ -690,11 +697,19 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
     _ => widget.action.title,
   };
 
+  /// A new debt is drawn in the open look, with the rest of Who owes you
+  /// (docs/spec/mobile-app-look.md); the other forms are not yet.
+  bool get _open => widget.action.id == 'owe.add';
+
   @override
-  Widget build(BuildContext context) => TkFormSheet(
+  Widget build(BuildContext context) => _open ? TkAppLook(child: TkOpen(child: Builder(builder: _form))) : _form(context);
+
+  Widget _form(BuildContext context) => TkFormSheet(
+    fit: _open,
+    secondUnder: _open,
     title: widget.action.title,
     action: _doWords,
-    onAction: _ready ? () => Navigator.of(context).pop({for (final f in _fields) f.key: _boxes[f.key]!.text.trim()}) : null,
+    onAction: _ready ? () => Navigator.of(context).pop({for (final f in _fields) f.key: _answer(f)}) : null,
     second: 'Cancel',
     onSecond: () => Navigator.of(context).pop(),
     children: [
@@ -740,6 +755,8 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                   max: 150,
                   money: f.kind == 'money',
                   prefix: f.kind == 'money' ? '₦' : null,
+                  figure: _open && f.kind == 'money' ? 31 : null,
+                  hint: !_open ? null : (f.kind == 'money' ? '0' : (f.key == 'for' ? 'Such as cloud hosting' : null)),
                   signed: f.kind == 'signed',
                   digits: f.kind == 'number' ? 6 : null,
                 ),

@@ -26,7 +26,12 @@ it, the transfer sheet** (a customer's too, paying an invoice), **Paid outside
 Taskiem and Query this bill**; then **the You side** (24 December 2026):
 its Chats, Wallet (before it is opened too) and Daily limit, Orders and one
 order, Discover with a category, its Filters and its area, a product, a
-service, a business's page, and Settings; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
+service, a business's page, and Settings; then **money owed and sales**
+(24 December 2026): Invoices, one invoice and its sheets (query, amend,
+void, a payment they say they made), a new invoice, Invoice settings, To
+match, Who owes you with a customer's sheet, Someone paid and a new debt, a
+chat's Sales and Purchases, one sale, the statement, a receipt, a credit note
+and a recorded sale; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
 moved over: the pages behind You's Settings (privacy, the PIN, blocked
 people, saved addresses…), Archived, New chat, message requests, and the
 business's own **Find a business**, which shares Discover's parts
@@ -82,6 +87,16 @@ pushed from an open screen is not under its `TkOpen`.
 | A product or a service | The photo or drawing edge to edge, the page lapping up over it, round at 30; the name at 27, the price at 28 with the rating at its end; a size sold out struck through; Chat as an icon with its word beside the one filled button |
 | A business's page | Its name at 30 (smaller when a word of it would break) with the shield, beside its face of 76; the button; Their shop, Book, Share as bare icons over a line (`TkRoundActions`); photos at 250 by 176; the hours' week with today bold, no band; Report last, in red |
 | You's Settings | The photo at 72 with the name; the sections' rows with bare icons |
+| A page about what is owed or sold (`TkMoneyTop`, `TkMoneyShares`) | On the green: what the figure is with how many or how late at its end, the figure at 38, a line under it, what is late in amber; then a bar of shares with a line for each (Paid, Still owed). The cards of these in a chat stay the chat's own |
+| Invoices | What is owed on the green with how much is late; the states as words over a line; each customer's face, the invoice, when it is due and the amount left |
+| One invoice | What is left on the green, or a receipt's top once nothing is; the lines and the total, the customer's face, the payments, Messages about it. **Edit** and **Void** are under ⋯; amending and voiding each ask in a sheet |
+| Who owes you | The total on the green with how many owe and how much is late; Everyone, Late, Due soon as words over a line; a row a customer. A customer's sheet: the face, Owes at 40, what they owe, **Record payment**, then Send a reminder and Merge in words |
+| Someone paid | Received at 31, how as pills, what it pays with **Choose**, and Still owing after this |
+| A chat's Sales | On the green, Sales and Purchases where they trade both ways, over what was sold (or bought), paid and still owed; the credit as a row; the months as sections, a cancelled sale's amount struck |
+| One sale (`TkStageBar`, `TkTimeline`) | What it was, the amount at 38 with how it stands at its end in colour; the stages as a thick bar in parts; **What happened** as a dot a step down a line, each with its time, its document's facts as plain lines and View … in words; what is left once more at the foot (26). **See in chat** in words beside the one filled button |
+| A statement | What they owe on the green (what you owe when they owe nothing), the oldest due date, what is overdue, how much of the credit is used as a bar, red once over; **Credit** as two figures side by side (`TkTwoFigures`); each side's documents, the other side's total at the end of its heading |
+| A receipt, a credit note | A receipt's top and lines; a voided one's amount struck and red words for why; Check this receipt as a row; **Download** in words beside **Share** |
+| A recorded sale | The total at 38, who said it and when; the recording on the page itself, its button 46, the words said at 18; Delete the recording last, in red |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |

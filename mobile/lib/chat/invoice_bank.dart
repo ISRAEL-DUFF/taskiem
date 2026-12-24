@@ -21,7 +21,9 @@ import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
+import '../kit/open.dart' show TkCheckedName;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -95,7 +97,7 @@ typedef BankAccountChange = ({Map<String, dynamic>? account});
 /// Your bank account: the sheet to set, change or take it off (owners).
 /// Null when closed with nothing changed.
 Future<BankAccountChange?> openBankAccountSheet(BuildContext context, Auth auth, Map<String, dynamic>? now) =>
-    showTkSheet<BankAccountChange>(context, (_) => BankAccountSheet(auth: auth, now: now));
+    showTkOpenSheet<BankAccountChange>(context, (_) => BankAccountSheet(auth: auth, now: now));
 
 class BankAccountSheet extends StatefulWidget {
   const BankAccountSheet({super.key, required this.auth, this.now});
@@ -282,17 +284,14 @@ class _BankAccountSheetState extends State<BankAccountSheet> {
               field: false,
               child: TkPickBox(label: 'Bank', shown: _banks == null && _error == null ? 'Loading the banks…' : (_bank.isEmpty ? 'Choose the bank' : _bank), onTap: _pickBank),
             ),
-            TkKitField(label: 'Account number', hint: '10 digits', child: TkTextBox(controller: _number, digits: 10)),
-            if (named)
-              Semantics(
-                liveRegion: true,
-                label: 'The bank’s name for it: $said',
-                excludeSemantics: true,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text(said, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: look.accent)),
-                ),
-              ),
+            TkKitField(
+              label: 'Account number',
+              hint: named ? null : '10 digits',
+              under: named
+                  ? Semantics(liveRegion: true, label: 'The bank’s name for it: $said', excludeSemantics: true, child: TkCheckedName(said))
+                  : null,
+              child: TkTextBox(controller: _number, digits: 10),
+            ),
             if (said == '')
               Padding(
                 padding: const EdgeInsets.only(left: 4),
@@ -310,7 +309,7 @@ class _BankAccountSheetState extends State<BankAccountSheet> {
           leading: TkSquare('b-key', color: look.lime),
           title: 'Shown on your invoices (page, PDF and chat)',
           sub: 'While no payments connection or Taskiem wallet takes them. Changing it needs your passkey.',
-          subLines: 3,
+          subLines: 5,
           color: look.lime,
         ),
         if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, subLines: 3, color: look.red),

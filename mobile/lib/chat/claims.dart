@@ -16,13 +16,12 @@ import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show TkMoneyField, errorWords, nairaKobo, nairaText;
-import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../kit/sheet.dart';
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardButton;
@@ -105,14 +104,14 @@ String _invoicePath(String invoice, [String tail = '']) => '/v1/invoices/${Uri.e
 /// Confirm a claim (the seller): its sheet, read first; true once counted.
 /// [invoice] is the invoice's id or number, [from] who said it.
 Future<bool> openConfirmClaim(BuildContext context, Auth auth, {required String invoice, required String claim, required String from, DateTime Function()? now}) async {
-  final done = await showTkSheet<bool>(context, (_) => ConfirmClaimSheet(auth: auth, invoice: invoice, claim: claim, from: from, now: now));
+  final done = await showTkOpenSheet<bool>(context, (_) => ConfirmClaimSheet(auth: auth, invoice: invoice, claim: claim, from: from, now: now));
   return done == true;
 }
 
 /// "I didn't get it" (the seller): the words to send, changeable; true once
 /// sent.
 Future<bool> openDeclineClaim(BuildContext context, Auth auth, {required String invoice, required String claim, required String from, required int amountKobo, required String reference}) async {
-  final done = await showTkSheet<bool>(
+  final done = await showTkOpenSheet<bool>(
     context,
     (_) => DeclineClaimSheet(auth: auth, invoice: invoice, claim: claim, from: from, amountKobo: amountKobo, reference: reference),
   );
@@ -198,6 +197,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
       context,
       title: 'How they paid',
       value: _how,
+      open: true,
       choices: const [('transfer', 'Transfer', ''), ('cash', 'Cash', ''), ('other', 'Other', '')],
     );
     if (v != null && mounted) setState(() => _how = v);
@@ -251,8 +251,9 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
     if (c == null) {
       return TkFormSheet(
         title: 'Confirm payment',
+        fit: true,
         action: 'Count it',
-        children: [if (_error != null) TkErrorBox(_error!) else const TkLoading()],
+        children: [if (_error != null) TkErrorBox(_error!) else const TkSkeleton(rows: 3, label: 'Loading…')],
       );
     }
     final number = c['invoice_number'] as String? ?? '';
@@ -264,27 +265,59 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
       after > 0 ? '${naira(after)} left after this' : (after == 0 ? 'Paid in full after this' : '${naira(-after)} more than is left: kept as their credit'),
       'a receipt goes to ${widget.from}',
     ].join(' · ');
-    Widget change(String what, VoidCallback onTap) => TkTextButton(label: 'Change', semantics: 'Change $what', onTap: _busy ? null : onTap);
+    Widget change(String what, VoidCallback onTap) => TkInWords(label: 'Change', size: 15, semantics: 'Change $what', onTap: _busy ? null : onTap);
+    // What a line is over what it says, its Change at the end.
+    Widget line(String icon, String label, String value, [Widget? end]) => TkListRow(
+      title: value,
+      over: label,
+      titleLines: 3,
+      icon: icon,
+      chevron: false,
+      merge: false,
+      trailing: end,
+    );
     return TkFormSheet(
       title: 'Confirm payment',
       crumb: 'Counted on $number · ${naira(left)} to pay',
+      fit: true,
       action: _busy ? 'Counting…' : (kobo > 0 ? 'Count ${naira(kobo)} on $number' : 'Count it'),
       onAction: _busy ? null : _count,
       foot: foot,
       children: [
-        TkFormGroup(
+        const SizedBox(height: 0),
+        tkOnLine(
+          _changing
+              ? TkKitField(
+                  label: 'Received',
+                  child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 38, autofocus: true),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Received', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(kobo), maxLines: 1, style: tkOpenFigure(size: 38, color: t.text))),
+                        ),
+                        const SizedBox(width: 10),
+                        Padding(padding: const EdgeInsets.only(bottom: 6), child: change('what was received', () => setState(() => _changing = true))),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
+        TkSection(
+          inset: 48,
           children: [
-            TkListRow(title: widget.from, sub: 'From', icon: 'b-person', chevron: false),
-            if (_changing)
-              Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 8), child: TkMoneyField(label: 'Received', controller: _amount))
-            else
-              TkListRow(title: naira(kobo), sub: 'Received', icon: 'b-money-in', chevron: false, merge: false, trailing: change('what was received', () => setState(() => _changing = true))),
-            TkListRow(title: claimHowTitle(_how), sub: 'How', icon: _how == 'cash' ? 'b-cash' : 'b-bank', chevron: false, merge: false, trailing: change('how they paid', _pickHow)),
-            TkListRow(title: _day(_on), sub: 'On', icon: 'b-calendar', chevron: false, merge: false, trailing: change('the day', _pickDay)),
+            line('b-person', 'From', widget.from),
+            line(_how == 'cash' ? 'b-cash' : 'b-bank', 'How', claimHowTitle(_how), change('how they paid', _pickHow)),
+            line('b-calendar', 'On', _day(_on), change('the day', _pickDay)),
           ],
         ),
         if (w != null) _WaitingNote(waiting: w, from: widget.from, use: _useWaiting, onPick: (v) => setState(() => _useWaiting = v), now: _now),
-        if ((c['note'] as String? ?? '').isNotEmpty) Text('“${c['note']}”', style: tkText(size: 13.5, color: t.muted)),
+        if ((c['note'] as String? ?? '').isNotEmpty) TkQuiet('“${c['note']}”'),
         if (_error != null) TkErrorBox(_error!),
       ],
     );
@@ -305,8 +338,6 @@ class _WaitingNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final at = DateTime.tryParse(waiting['received_at'] as String? ?? '')?.toLocal();
     final when = at == null
         ? ''
@@ -317,28 +348,32 @@ class _WaitingNote extends StatelessWidget {
     final into = channel.isEmpty || channel == 'cash' || channel == 'bank' || channel == 'upload' ? ' in' : ' into ${_bankName(channel)}';
     final title = '${naira((waiting['amount_kobo'] as num).toInt())} came$into${when.isEmpty ? '' : ' $when'}';
     final named = waiting['name_matches'] == true ? 'From $from, waiting in To match.' : 'Waiting in To match.';
-    return Semantics(
-      container: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                TkIcon('b-money-in', size: 18, color: look.accent),
-                const SizedBox(width: 8),
-                Expanded(child: Text(title, style: tkText(size: 14.5, weight: 600, lineHeight: 1.3, color: t.text))),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text('$named Counting it is the same money, not twice.', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-            const SizedBox(height: 8),
-            TkChoiceChips<bool>(label: 'This payment', chips: const [(true, 'Use this payment'), (false, 'Record it apart')], on: use, onPick: onPick),
-          ],
+    // The one chosen filled, the other in words.
+    Widget way(bool v, String words) => Semantics(
+      selected: use == v,
+      child: use == v ? TkSmallButton(label: words, primary: true, roomy: true, onPressed: () => onPick(v)) : TkInWords(label: words, size: 15, semantics: words, onTap: () => onPick(v)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const TkOpenLine(dashed: true),
+        TkListRow(
+          title: title,
+          titleLines: 3,
+          sub: '$named Counting it is the same money, not twice.',
+          subLines: 6,
+          icon: 'b-money-in',
+          chevron: false,
+          merge: false,
         ),
-      ),
+        // Under the words; on a narrow phone from the page's edge, so both
+        // stay on one line, in sight.
+        Padding(
+          padding: EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width < 385 ? 4 : 52, 2, 0, 16),
+          child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [way(true, 'Use this payment'), way(false, 'Record it apart')]),
+        ),
+        const TkOpenLine(dashed: true),
+      ],
     );
   }
 }
@@ -395,18 +430,15 @@ class _DeclineClaimSheetState extends State<DeclineClaimSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     return TkFormSheet(
       title: 'You didn’t get ${naira(widget.amountKobo)}?',
+      sub: '${widget.from} is told in this chat. Nothing is counted.',
+      fit: true,
       action: _busy ? 'Sending…' : 'Send',
       onAction: _busy ? null : _send,
       children: [
-        Text('${widget.from} is told in this chat. Nothing is counted.', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
-        TkFormGroup(
-          children: [
-            TkKitField(label: 'What they get', hint: 'You can change these words', child: TkTextBox(controller: _words, lines: 3, max: 1000)),
-          ],
-        ),
+        const SizedBox(height: 0),
+        tkOnLine(TkKitField(label: 'What they get', hint: 'You can change these words', child: TkTextBox(controller: _words, lines: 3, max: 1000))),
         if (_error != null) TkErrorBox(_error!),
       ],
     );

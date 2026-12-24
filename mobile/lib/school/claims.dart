@@ -18,6 +18,7 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../theme/look.dart';
+import '../kit/open.dart' show TkOpen;
 import '../kit/mobile.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import 'school_words.dart';
@@ -97,12 +98,14 @@ class _ClaimCardState extends State<ClaimCard> {
 
   @override
   Widget build(BuildContext context) {
+    // To match is in the open look; the school's own pages are not yet.
+    final open = TkOpen.on(context);
     final amount = naira(kobo(_c['amount_kobo']));
     final undo = widget.auth.can('invoice.manage');
     final me = widget.auth.me?.user?.id;
     final explained = maps(_c['explained']);
     Widget words(List<Widget> buttons) => Padding(
-      padding: const EdgeInsets.only(left: 50),
+      padding: EdgeInsets.only(left: open ? 40 : 50),
       child: Wrap(spacing: 8, children: buttons),
     );
     return Column(
@@ -117,7 +120,7 @@ class _ClaimCardState extends State<ClaimCard> {
               sub: claimLine(_c, student: widget.student),
               subLines: 3,
               icon: 'b-query',
-              tone: CardTone.warn,
+              tone: open ? null : CardTone.warn,
               chevron: false,
             ),
             for (final x in explained)

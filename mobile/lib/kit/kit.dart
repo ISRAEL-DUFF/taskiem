@@ -757,8 +757,12 @@ class TkBadge extends StatelessWidget {
 /// The web's `button.small` in a list's row: a pill 36 px tall, 11.9 px words;
 /// pine (lime on dark) when [primary], the danger colour's words when [danger].
 class TkSmallButton extends StatelessWidget {
-  const TkSmallButton({super.key, required this.label, this.onPressed, this.primary = false, this.danger = false, this.semantics, this.icon, this.badge = 0, this.raised = false});
+  const TkSmallButton({super.key, required this.label, this.onPressed, this.primary = false, this.danger = false, this.semantics, this.icon, this.badge = 0, this.raised = false, this.roomy = false});
   final String label;
+
+  /// The open look: a row's own main action (Match, Confirm received), a
+  /// little larger, as drawn.
+  final bool roomy;
 
   /// A count after the words (how many filters are on), when more than 0
   /// (the app's own look only).
@@ -799,8 +803,8 @@ class TkSmallButton extends StatelessWidget {
         onTap: onPressed ?? () {},
         child: Container(
           // 40 tall, and room above and below words on two lines (as drawn).
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          constraints: BoxConstraints(minHeight: roomy ? 42 : 40),
+          padding: EdgeInsets.symmetric(horizontal: roomy ? 20 : 14, vertical: 8),
           decoration: BoxDecoration(
             color: primary ? t.primary : (danger ? t.tkDangerBg : (raised ? t.panel : t.tkSoft)),
             borderRadius: BorderRadius.circular(999),
@@ -811,7 +815,7 @@ class TkSmallButton extends StatelessWidget {
             heightFactor: 1,
             child: () {
               final ink = primary ? t.primaryText : (danger ? t.tkDangerInk : t.text);
-              final words = Text(label, textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: ink));
+              final words = Text(label, textAlign: TextAlign.center, style: tkText(size: roomy ? 15 : 13.5, weight: roomy ? 650 : 600, lineHeight: 1.2, color: ink));
               if (icon == null && badge <= 0) return words;
               return Row(
                 mainAxisSize: MainAxisSize.min,

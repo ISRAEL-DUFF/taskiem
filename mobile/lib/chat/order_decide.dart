@@ -134,7 +134,7 @@ class _DecideSheet extends StatelessWidget {
                     TextSpan(text: one.who),
                     if (one.mark != null) ...[
                       const TextSpan(text: ' · '),
-                      TextSpan(text: one.mark, style: TextStyle(fontWeight: FontWeight.w600, color: one.paid ? look.accent : t.text)),
+                      TextSpan(text: one.mark, style: tkStandOut(one.paid ? look.accent : t.text)),
                     ],
                     if (decline && one.reference.isNotEmpty) TextSpan(text: '\nOrder ${one.reference}'),
                   ],

@@ -126,7 +126,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel('Change what was received'));
     await t.pump();
-    final box = find.descendant(of: find.bySemanticsLabel(RegExp('^Received in naira')), matching: find.byType(EditableText));
+    final box = find.descendant(of: find.bySemanticsLabel(RegExp('^Received')), matching: find.byType(EditableText));
     await t.enterText(box, '9,000');
     await t.pump();
     expect(find.text('Count ₦9,000 on INV-0001'), findsOneWidget);

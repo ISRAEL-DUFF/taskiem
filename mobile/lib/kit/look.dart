@@ -616,7 +616,10 @@ class TkFlow extends StatelessWidget {
 /// A whole cut into shares: one bar, a gap between each share, and the key
 /// under it.
 class TkSplitBar extends StatelessWidget {
-  const TkSplitBar({super.key, required this.parts, this.percent = true, this.legend = true});
+  const TkSplitBar({super.key, required this.parts, this.percent = true, this.legend = true, this.height = 12});
+
+  /// The bar's own (8 on a page's green).
+  final double height;
 
   /// False where the rows under the bar are its key.
   final bool legend;
@@ -635,7 +638,7 @@ class TkSplitBar extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: SizedBox(
-            height: 12,
+            height: height,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1306,7 +1309,10 @@ class TkMiniTile extends StatelessWidget {
 
 /// The buttons of a top card, side by side, sharing its width.
 class TkButtonRow extends StatelessWidget {
-  const TkButtonRow(this.buttons, {super.key});
+  const TkButtonRow(this.buttons, {super.key, this.gap = 8});
+
+  /// Between them (22 between two fields of the open look, each on a line).
+  final double gap;
   final List<Widget> buttons;
 
   @override
@@ -1315,12 +1321,12 @@ class TkButtonRow extends StatelessWidget {
       ? Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(height: 8), buttons[i]],
+            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) SizedBox(height: gap), buttons[i]],
           ],
         )
       : Row(
           children: [
-            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: buttons[i])],
+            for (var i = 0; i < buttons.length; i++) ...[if (i > 0) SizedBox(width: gap), Expanded(child: buttons[i])],
           ],
         );
 }

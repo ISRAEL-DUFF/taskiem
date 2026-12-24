@@ -477,7 +477,8 @@ void main() {
     expect(find.text('INV-0007 · Cloud hosting'), findsOneWidget);
     expect(find.text('Paid in full'), findsOneWidget);
     expect(find.text('₦5,000 of it'), findsOneWidget);
-    expect(find.text('Still owing after this: ₦4,700'), findsOneWidget);
+    expect(find.text('Still owing after this'), findsOneWidget);
+    expect(find.text('₦4,700'), findsOneWidget);
     await looks(t, 'owe-someone-paid');
 
     await t.tap(find.text('Record ₦17,000'));
@@ -507,11 +508,13 @@ void main() {
     );
     await t.tap(find.text('Open'));
     await settle(t);
-    expect(find.text('Owes ₦21,700'), findsOneWidget);
+    expect(find.text('Owes'), findsOneWidget);
+    expect(find.text('₦21,700'), findsOneWidget);
     expect(find.text('Cloud hosting'), findsOneWidget);
     expect(find.text('Record payment'), findsOneWidget);
     expect(find.text('Send a reminder'), findsOneWidget);
     expect(find.text('Merge with another customer'), findsOneWidget);
+    await looks(t, 'owe-customer');
 
     await t.tap(find.text('Send a reminder'));
     await settle(t);

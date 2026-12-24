@@ -220,7 +220,7 @@ class _WithdrawPageState extends State<_WithdrawPage> {
                 children: [
                   Expanded(
                     child: Text.rich(
-                      TextSpan(children: [const TextSpan(text: 'Available '), TextSpan(text: naira(a), style: const TextStyle(fontWeight: FontWeight.w600, color: TkPine.white))]),
+                      TextSpan(children: [const TextSpan(text: 'Available '), TextSpan(text: naira(a), style: tkStandOut(TkPine.white))]),
                       style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft),
                     ),
                   ),

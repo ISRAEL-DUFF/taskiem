@@ -545,7 +545,11 @@ TextStyle tkFormNow(TkTokens t) => tkText(size: 14, color: t.muted);
 /// Label and value rows, as drawn: small, the label muted, the value
 /// firm, 6 px apart.
 class TkLines extends StatelessWidget {
-  const TkLines(this.rows, {super.key});
+  const TkLines(this.rows, {super.key, this.inks = const {}});
+
+  /// The open look: a value in a colour of its own, by its label (a state
+  /// with something to do).
+  final Map<String, Color> inks;
   final List<(String, String)> rows;
 
   @override
@@ -562,7 +566,7 @@ class TkLines extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, box) {
                   final name = tkText(size: 15, lineHeight: 1.35, color: t.muted);
-                  final said = tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.text);
+                  final said = tkText(size: 15, weight: 600, lineHeight: 1.35, color: inks[label] ?? t.text);
                   // An amount or a word is never broken: with no room beside
                   // its label, the value goes under it.
                   if (tkWordsWide(context, label, name) + 16 + tkWordsWide(context, value, said, word: true) > box.maxWidth) {
@@ -861,8 +865,11 @@ class TkGhostButton extends StatelessWidget {
 
 /// `.tk-cta`: the sheet's main button (`.tk-cta-danger` red), with an icon.
 class TkCta extends StatelessWidget {
-  const TkCta({super.key, required this.label, this.onTap, this.icon, this.danger = false, this.iconAfter = false, this.waits = true});
+  const TkCta({super.key, required this.label, this.onTap, this.icon, this.danger = false, this.iconAfter = false, this.waits = true, this.semantics});
   final String label;
+
+  /// What a screen reader hears it as, when more than its words.
+  final String? semantics;
   final VoidCallback? onTap;
   final String? icon;
   final bool danger;
@@ -901,9 +908,10 @@ class TkCta extends StatelessWidget {
     final open = TkOpen.on(context);
     final mark = danger || open ? ink : (dark ? t.brandDarkText : t.brandDark);
     return Semantics(
+      container: true,
       button: true,
       enabled: onTap != null,
-      label: label,
+      label: semantics ?? label,
       onTap: onTap,
       excludeSemantics: true,
       child: TkPress(

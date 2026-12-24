@@ -427,7 +427,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await _linked(t, l);
     await _press(t, 'View receipt RCT-2026-0042');
-    expect(find.text('Receipt RCT-2026-0042'), findsOneWidget);
+    expect(find.textContaining(' · Receipt RCT-2026-0042'), findsOneWidget);
     await _press(t, 'Download');
     expect(calls.where((r) => r.url.path == '$base/receipts/r-RCT-2026-0042/pdf'), hasLength(2));
     expect(find.byType(PdfViewerScreen), findsOneWidget);
@@ -456,8 +456,9 @@ void main() {
     expect(find.textContaining('also arrived, after invoice INV-0008 was paid'), findsOneWidget);
     expect(find.text('Credit with Mama Tunde\'s Market'), findsOneWidget);
     await _press(t, 'View credit note CRN-2026-0003');
-    expect(find.text('Credit note CRN-2026-0003'), findsOneWidget);
+    expect(find.textContaining(' · Credit note CRN-2026-0003'), findsOneWidget);
     expect(find.text('Check this credit note'), findsOneWidget);
+    await looks(t, 'credit-note-page');
     await _drain(t);
   });
 
@@ -509,7 +510,7 @@ void main() {
       expect(find.text('You paid ₦85,000 from your wallet'), findsOneWidget);
       expect(find.text('Credit with Ada’s Kitchen'), findsOneWidget);
       await _press(t, 'View receipt RCT-2026-0117');
-      expect(find.text('Receipt RCT-2026-0117'), findsOneWidget);
+      expect(find.textContaining(' · Receipt RCT-2026-0117'), findsOneWidget);
       expect(find.text('Paid in full'), findsOneWidget);
       await looks(t, 'receipt-page');
       await _press(t, 'Download');
@@ -625,7 +626,7 @@ void main() {
     await t.tap(line);
     await _settle(t);
     expect(calls.where((r) => r.url.path == '/v1/receipts/RCT-2026-0042'), hasLength(1));
-    expect(find.text('Receipt RCT-2026-0042'), findsOneWidget);
+    expect(find.textContaining(' · Receipt RCT-2026-0042'), findsOneWidget);
     expect(find.text('Vedhub'), findsOneWidget, reason: 'received from');
     await _drain(t);
   });
