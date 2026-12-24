@@ -2486,7 +2486,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		if named.About != "" {
 			end.line = named.About + ". " + end.line
 		}
-		end.q = voiceQuestion{ask: "confirm", text: end.line, choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
+		end.q = voiceQuestion{ask: "confirm", text: c.tapFirst, choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
 		if j.follow != nil {
 			j.follow.Now = true
 			voiceShowChange(j, &end)
