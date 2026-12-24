@@ -286,9 +286,15 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
               ),
               if (r.closedReply) ...[
                 tkOnLine(
-                  TkKitField(
-                    label: 'Your words',
-                    child: TkTextBox(controller: _words, lines: 2, max: 300, enabled: _manage, hint: closedDefault),
+                  // Over words of their own: how to have the standard ones back
+                  // (they show in the box once it is empty).
+                  ListenableBuilder(
+                    listenable: _words,
+                    builder: (context, _) => TkKitField(
+                      label: 'Your words',
+                      hint: _words.text.trim().isEmpty ? null : 'Empty: “$closedDefault”',
+                      child: TkTextBox(controller: _words, lines: 2, max: 300, enabled: _manage, hint: closedDefault),
+                    ),
                   ),
                 ),
                 if (_manage)

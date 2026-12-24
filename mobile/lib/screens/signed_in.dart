@@ -211,35 +211,39 @@ class _SignedInScreenState extends State<SignedInScreen> {
               ),
             ],
           ),
-        TkSection(
-          title: 'This phone',
-          inset: 56,
-          children: [
-            if (notify != null && _notifies)
-              TkListRow(
-                title: 'Notifications',
-                sub: notify.noGoogle ? 'This phone cannot get them' : (!notify.isOn ? 'Off' : (notify.mine?.preview == false ? 'On · says only that something came' : 'On · shows what the message says')),
-                icon: 'b-bell',
-                trailing: const TkGoes(),
-                onTap: () => _open(NotificationsPage(notify: notify)),
-              ),
-            if (prefs != null) ...[
-              ListenableBuilder(
-                listenable: prefs,
-                // A switch, as drawn: on locks at once; the row opens when
-                // it locks (at once, after a minute, after half an hour).
-                builder: (context, _) => TkListRow(
-                  title: 'App lock',
-                  sub: prefs.lock ? (prefs.lockAfter == Duration.zero ? 'Every time it opens' : '${lockTimeLabel(prefs.lockAfter!)} away') : 'Fingerprint, face or PIN to open',
-                  icon: 'b-lock',
-                  merge: false,
-                  trailing: TkSwitch(label: 'App lock', on: prefs.lock, onChanged: (on) => _lock(prefs, on)),
-                  onTap: () => unawaited(showAppLock(context, prefs, widget.unlocker)),
+        // Follows the phone's notifications: they may still be starting.
+        ListenableBuilder(
+          listenable: Listenable.merge([notify]),
+          builder: (context, _) => TkSection(
+            title: 'This phone',
+            inset: 56,
+            children: [
+              if (notify != null && _notifies)
+                TkListRow(
+                  title: 'Notifications',
+                  sub: notify.noGoogle ? 'This phone cannot get them' : (!notify.isOn ? 'Off' : notify.mine == null ? 'On' : (notify.mine!.preview == false ? 'On · says only that something came' : 'On · shows what the message says')),
+                  icon: 'b-bell',
+                  trailing: const TkGoes(),
+                  onTap: () => _open(NotificationsPage(notify: notify)),
                 ),
-              ),
-              _Appearance(prefs: prefs),
+              if (prefs != null) ...[
+                ListenableBuilder(
+                  listenable: prefs,
+                  // A switch, as drawn: on locks at once; the row opens when
+                  // it locks (at once, after a minute, after half an hour).
+                  builder: (context, _) => TkListRow(
+                    title: 'App lock',
+                    sub: prefs.lock ? (prefs.lockAfter == Duration.zero ? 'Every time it opens' : '${lockTimeLabel(prefs.lockAfter!)} away') : 'Fingerprint, face or PIN to open',
+                    icon: 'b-lock',
+                    merge: false,
+                    trailing: TkSwitch(label: 'App lock', on: prefs.lock, onChanged: (on) => _lock(prefs, on)),
+                    onTap: () => unawaited(showAppLock(context, prefs, widget.unlocker)),
+                  ),
+                ),
+                _Appearance(prefs: prefs),
+              ],
             ],
-          ],
+          ),
         ),
         // How the person hears of orders (busy-day.md, phase 4): their own
         // choice, for those who work the orders.
@@ -549,7 +553,7 @@ class NotificationsPage extends StatelessWidget {
       backLabel: backLabel,
       children: [
         // Blocked has its own words, with the way out.
-        if (n.error != null && !(n.blocked && !n.isOn)) TkErrorBox(n.error!),
+        if (n.error != null && !(n.blocked && !n.isOn && n.error == PhoneNotifications.blockedWords)) TkErrorBox(n.error!),
         if (n.noGoogle)
           TkCallout(
             leading: TkSquare('b-bell', color: look.teal),

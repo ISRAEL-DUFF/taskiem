@@ -590,7 +590,7 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
               icon: 'b-whatsapp',
               state: rests ? 'Resting' : 'Linked',
               ink: rests ? TkPine.late : null,
-              end: b.verifiedAt is String ? 'since ${_fmt(DateTime.parse(b.verifiedAt as String))}' : '',
+              end: b.verifiedAt is String ? '${rests ? 'linked ' : ''}since ${_fmt(DateTime.parse(b.verifiedAt as String))}' : '',
               // The number in groups (+234 803 123 9001).
               figure: showPhone(number),
               line: rests ? _rests('number') : what,
@@ -655,6 +655,16 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
               ),
               if (ProofField.shows(widget.auth)) ProofField(auth: widget.auth, controller: _proof),
               TkCta(label: 'Send a code', onTap: busy || proofAsked(widget.auth) == null ? null : _send),
+              // A new one asked for, and the first one came after all.
+              if (_anew)
+                Center(
+                  child: TkInWords(
+                    label: 'I have a code',
+                    size: 15.5,
+                    room: const EdgeInsets.fromLTRB(16, 4, 20, 10),
+                    onTap: busy ? null : () => setState(() => (_anew = false, error = null)),
+                  ),
+                ),
             ],
     );
   }
@@ -771,7 +781,7 @@ class _TelegramPageState extends _Section<TelegramPage> {
               icon: 'b-telegram',
               state: rests ? 'Resting' : 'Linked',
               ink: rests ? TkPine.late : null,
-              end: b.verifiedAt != null ? 'since ${_fmt(b.verifiedAt!)}' : '',
+              end: b.verifiedAt != null ? '${rests ? 'linked ' : ''}since ${_fmt(b.verifiedAt!)}' : '',
               figure: (b.username ?? '').isNotEmpty ? '@${b.username}' : 'Your Telegram account',
               line: rests ? _rests('account') : what,
             ),

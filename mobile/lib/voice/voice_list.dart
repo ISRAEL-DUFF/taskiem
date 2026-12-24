@@ -523,9 +523,10 @@ String voiceTitle(VoiceCommand c) {
     'recorded' => line.isNotEmpty ? line : 'Recorded',
     'answered' => or('Answered', 'Answered'),
     'sent' => or('Sent', 'Sent'),
-    // Under Send or pay, its own words below it say what waits.
-    'held' => line.isNotEmpty ? line : 'Held: not sent yet',
-    'ready_to_pay' => line.isNotEmpty ? line : 'Ready to pay',
+    // Its Send or Pay below it says what waits; someone else's, with none,
+    // says it here.
+    'held' => c.canSort && line.isNotEmpty ? line : or('Held', 'Held: not sent yet'),
+    'ready_to_pay' => c.canSort && line.isNotEmpty ? line : or('Ready to pay', 'Ready to pay'),
     'undone' => or('Undone', 'Undone'),
     'dont_send' => or('Not sent', 'Not sent'),
     'waiting' => line.isNotEmpty ? line : (c.question.isNotEmpty ? c.question : voiceStateWords(c)),

@@ -397,8 +397,12 @@ class PhoneNotifications extends ChangeNotifier {
     await _registerYou(t);
   });
 
+  /// Said when the phone's own settings have them off; the Notifications
+  /// page shows its own words for that, with the way out, in its place.
+  static const blockedWords = 'Notifications are off for Taskiem in this phone’s settings. Turn them on there (Settings, Apps, Taskiem, Notifications), then try again.';
+
   static String _notAllowed(bool blocked) => blocked
-      ? 'Notifications are off for Taskiem in this phone’s settings. Turn them on there (Settings, Apps, Taskiem, Notifications), then try again.'
+      ? blockedWords
       : 'Notifications were not allowed. Turn this on again and choose Allow when the phone asks.';
 
   Future<void> _register(String token, {bool known = false, String? replaces}) async {
@@ -455,7 +459,7 @@ class PhoneNotifications extends ChangeNotifier {
     final allowed = await p.ask();
     blocked = allowed == PushPermission.denied;
     if (blocked) {
-      throw ApiError(0, {'error': 'Notifications are off for Taskiem in this phone’s settings. Turn them on there (Settings, Apps, Taskiem, Notifications), then try again.'});
+      throw ApiError(0, {'error': blockedWords});
     }
     // Android's "Don't allow", which it may ask again: nothing is on.
     if (allowed != PushPermission.granted) {

@@ -1256,7 +1256,13 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
           TkMiddleWords('Back', semantics: 'Back to the number', onTap: _busy ? null : () => setState(() => (_step = _Step.number, _error = null))),
         ],
       _Step.code => [
-          TkPageSays(two ? 'Two codes to type' : 'Type the code'),
+          // Heard as it comes: where the code went (seen in the box's label).
+          Semantics(
+            liveRegion: true,
+            container: true,
+            label: sent == null || testModeVia(sent.sentVia) ? null : sentWords(sent.sentVia, _e164),
+            child: TkPageSays(two ? 'Two codes to type' : 'Type the code'),
+          ),
           // The codes in the person's Taskiem chat, or the test server's.
           if (testModeVia(sent?.sentVia))
             Semantics(

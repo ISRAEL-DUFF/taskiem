@@ -77,8 +77,11 @@ String tkHoursSummary(List<TkHoursDay> week) {
     return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}, ${runs.first.words}';
   }
   if (runs.length == 2) return runs.map((r) => '${days(r)} ${r.words}').join(', ');
-  return 'Hours differ by day';
+  return tkHoursDiffer;
 }
+
+/// Said where the days are too many to say in a line.
+const tkHoursDiffer = 'Hours differ by day';
 
 /// The server's line under a business's name ("Open now, closes at
 /// 18:00", "Closed now. Opens tomorrow at 09:00") as the row says it: the

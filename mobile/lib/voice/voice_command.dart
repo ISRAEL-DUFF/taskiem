@@ -378,7 +378,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
   }
 
   Future<void> _typeIt() async {
-    final words = await showTkOpenSheet<String>(context, (_) => VoiceWordsSheet(words: '', short: true, title: 'Type it', crumb: _c.question, action: 'Answer', label: 'Your answer'));
+    final words = await showTkOpenSheet<String>(context, (_) => VoiceWordsSheet(words: '', type: true, title: 'Type it', crumb: _c.question, action: 'Answer', label: 'Your answer'));
     if (words != null && mounted) await _post('answer', {'words': words});
   }
 
@@ -949,10 +949,10 @@ String voiceMakeStart(String what, VoiceCommand note) {
 
 /// Change the words: typed as they should have been heard, read again.
 class VoiceWordsSheet extends StatefulWidget {
-  const VoiceWordsSheet({super.key, required this.words, this.title = 'Change the words', this.crumb = 'Read again as you put them', this.action = 'Read it', this.label = 'What was said', this.quote = '', this.short = false});
+  const VoiceWordsSheet({super.key, required this.words, this.title = 'Change the words', this.crumb = 'Read again as you put them', this.action = 'Read it', this.label = 'What was said', this.quote = '', this.type = false});
 
-  /// One line to type in (an answer, not a sentence).
-  final bool short;
+  /// Opened to type in: the box has the keyboard at once.
+  final bool type;
   final String words;
 
   /// What was said, under the box: the note it is made from.
@@ -993,7 +993,9 @@ class _VoiceWordsSheetState extends State<VoiceWordsSheet> {
         children: [
           TkKitField(
             label: widget.label,
-            child: widget.short ? TkTextBox(controller: _words, autofocus: true) : TkTextBox(controller: _words, lines: 3, height: 92, size: 15),
+            // Three lines: an answer may be a sentence, and a long box has the
+            // microphone for typing by voice.
+            child: TkTextBox(controller: _words, autofocus: widget.type, lines: 3, height: 92, size: 15),
           ),
         ],
       ),

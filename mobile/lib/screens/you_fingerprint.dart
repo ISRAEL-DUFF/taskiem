@@ -440,6 +440,13 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
                 TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-send', amountKobo: me.oneKobo),
                 TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', amountKobo: me.dayKobo),
               ],
+            )
+          // On for another phone: what is left today is the person's, not a phone's.
+          else if (phones.isNotEmpty)
+            TkSection(
+              title: 'What it pays',
+              inset: 56,
+              children: [TkListRow(title: 'Left to pay today', sub: 'From your other phones', icon: 'b-calendar', amountKobo: me.leftTodayKobo)],
             ),
           TkSection(
             title: 'Your phones',

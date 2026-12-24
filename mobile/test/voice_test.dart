@@ -23,7 +23,9 @@ import 'package:taskiem/chat/pick_problem.dart' show openPhoneSettings;
 import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkRowEnd;
 import 'package:taskiem/voice/voice_command.dart';
-import 'package:taskiem/voice/voice_list.dart';
+import 'package:taskiem/chat/approve.dart' show TkTextBox;
+import 'package:taskiem/voice/voice_list.dart' as rows show voiceTitle;
+import 'package:taskiem/voice/voice_list.dart' hide voiceTitle;
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, showVoiceIntro, voiceMenuHint;
 import 'package:taskiem/voice/voice_player.dart' show VoiceRecording, voiceSweepTemp;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
@@ -626,6 +628,13 @@ void main() {
     q.dispose();
   });
 
+  test('someone else’s unsent message or unpaid payment says so on its row', () {
+    VoiceCommand c(String state, bool mine) => VoiceCommand({'id': 'c', 'state': state, 'line': 'Invoice to Kemi, ₦18,500', 'can_sort': mine});
+    expect(rows.voiceTitle(c('held', true)), 'Invoice to Kemi, ₦18,500', reason: 'Send is under it');
+    expect(rows.voiceTitle(c('held', false)), 'Held: Invoice to Kemi, ₦18,500');
+    expect(rows.voiceTitle(c('ready_to_pay', false)), 'Ready to pay: Invoice to Kemi, ₦18,500');
+  });
+
   testWidgets('a question answered by voice is its own answer, never a new command; Type it answers in words', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
@@ -665,6 +674,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Type it'));
     await t.pumpAndSettle();
+    expect(t.widget<TkTextBox>(find.byType(TkTextBox)).long, isTrue, reason: 'long enough for typing by voice, and for a sentence');
     await t.enterText(find.byType(EditableText), '5k');
     await t.pump();
     await t.tap(find.text('Answer'));

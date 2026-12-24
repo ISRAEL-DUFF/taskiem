@@ -67,9 +67,12 @@ class _VoiceAboutPageState extends State<VoiceAboutPage> {
     unawaited(_load());
   }
 
+  /// The most it reads at once.
+  static const _most = 100;
+
   Future<void> _load() async {
     try {
-      final res = await widget.auth.transport.send('GET', voiceApi, query: {'about': '${widget.link.kind}:${widget.link.id}', 'limit': '100'});
+      final res = await widget.auth.transport.send('GET', voiceApi, query: {'about': '${widget.link.kind}:${widget.link.id}', 'limit': '$_most'});
       final items = res is Map ? (res['commands'] as List? ?? const []) : const [];
       if (!mounted) return;
       setState(() {
@@ -111,7 +114,7 @@ class _VoiceAboutPageState extends State<VoiceAboutPage> {
             art: link.kind == 'product' ? TkIcon(voiceLinkIcon(link.kind), size: 34, stroke: 1.6, duo: true, color: TkLook.of(context).icon) : TkFace(tkInitials(name), size: 56, name: name),
             title: name,
             lines: [
-              if (list.isEmpty) 'Nothing said about $name yet.' else [list.length == 1 ? '1 note' : '${list.length} notes', 'the newest ${dayWords(list.first.saidAt, now)}'].join(' · '),
+              if (list.isEmpty) 'Nothing said about $name yet.' else [list.length == 1 ? '1 note' : (list.length >= _most ? 'The newest $_most notes' : '${list.length} notes'), '${list.length >= _most ? 'the latest' : 'the newest'} ${dayWords(list.first.saidAt, now)}'].join(' · '),
             ],
           ),
         for (final d in days.entries)

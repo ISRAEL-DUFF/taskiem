@@ -19,7 +19,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek, tkWeekDays;
+import '../kit/hours.dart' show tkHoursDiffer, tkHoursSummary, tkHoursWeek, tkWeekDays;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
@@ -86,6 +86,9 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
   String _savedArea = '';
   String? _areaError;
 
+  /// The Area sheet is up: put away while it saves, a refusal is a toast.
+  bool _areaOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -131,8 +134,10 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
       return true;
     } on Object catch (e) {
       if (!mounted) return false;
-      setState(() => (_busy = false, _areaError = area ? sayFailure(e) : _areaError));
-      if (!area) showTkToast(context, sayFailure(e), error: true);
+      final under = area && _areaOpen;
+      setState(() => (_busy = false, _areaError = under ? sayFailure(e) : _areaError));
+      if (!under) showTkToast(context, sayFailure(e), error: true);
+      if (area && !_areaOpen) _area.text = _savedArea;
       return false;
     }
   }
@@ -149,11 +154,15 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
     if (pick != null && pick != (s.category ?? '') && mounted) await _put(PutDiscoverSettingsRequest(category: pick));
   }
 
-  Future<void> _saveArea() async {
-    if (await _put(PutDiscoverSettingsRequest(area: _area.text.trim()), area: true) && mounted) showTkToast(context, 'Area saved');
+  Future<bool> _saveArea() async {
+    final ok = await _put(PutDiscoverSettingsRequest(area: _area.text.trim()), area: true);
+    if (ok && mounted) showTkToast(context, 'Area saved');
+    return ok;
   }
 
   Future<void> _areaSheet() async {
+    _areaOpen = true;
+    _areaError = null;
     await showTkOpenSheet<void>(
       context,
       (sheet) => StatefulBuilder(
@@ -166,9 +175,10 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
               ? null
               : () async {
                   set(() {});
-                  await _saveArea();
-                  if (_areaError == null && sheet.mounted) Navigator.of(sheet).pop();
-                  if (sheet.mounted) set(() {});
+                  final ok = await _saveArea();
+                  // Put away while it saved: the page under it is not closed too.
+                  if (ok && sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true) Navigator.of(sheet).pop();
+                  if (ctx.mounted) set(() {});
                 },
           second: 'Cancel',
           secondUnder: true,
@@ -186,6 +196,9 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
         ),
       ),
     );
+    _areaOpen = false;
+    // Put away without Save: as it was saved (one still going says how it went).
+    if (mounted && !_busy) _area.text = _savedArea;
   }
 
   Future<void> _hours() async {
@@ -301,8 +314,13 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
   /// The week in a line: "Mon to Sat, 08:00 to 18:30; Sun closed".
   String _hoursWords(DiscoverSettings s) {
     final week = tkHoursWeek(s.hours ?? s.listing.hours);
-    final line = tkHoursSummary(week).replaceAll('–', ' to ');
+    var line = tkHoursSummary(week).replaceAll('–', ' to ');
     if (line.isEmpty) return 'Not set yet';
+    // Too many different days for a line: the first one's, and how many more.
+    if (line == tkHoursDiffer) {
+      final open = [for (var i = 0; i < 7; i++) if (!week[i].closed) i];
+      line = '${tkWeekDays[open.first]} ${week[open.first].words.replaceAll('–', ' to ')} and ${open.length - 1} more days';
+    }
     final shut = [for (var i = 0; i < 7; i++) if (week[i].closed) tkWeekDays[i]];
     return '$line${shut.length == 1 ? '; ${shut.single} closed' : ''}${s.hours == null ? ' · from your shop' : ''}';
   }
