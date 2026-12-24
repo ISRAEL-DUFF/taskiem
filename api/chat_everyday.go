@@ -363,8 +363,9 @@ var everydayShapes = []everydayShape{
 		}
 		return everydayRead{}, false
 	}},
-	// Something new to count: it is asked whether it is sold.
-	{re: evRe(`(?:(?:please\s+)?add|(?:i|we)\s+(?:want|wan|need)\s+(?:to\s+)?(?:start\s+)?(?:count(?:ing)?|add(?:ing)?|track(?:ing)?|keep(?:ing)?)|(?:start|begin)\s+(?:count|track|keep)ing)\s+(?:a\s+)?(?:new\s+(?:item|stock|product|goods|thing)s?[\s,:]+)?(?:called\s+|named\s+)?(\p{L}[\p{L}' -]{1,40}?)[\s,]+([1-9]\d{0,2}(?:,?\d{3})?)(?:\s+(\p{L}{2,20}))?`), asks: true, to: func(m []string, w everydayWorld) (everydayRead, bool) {
+	// Something new to count: it is asked whether it is sold. "add product X
+	// 3,000" is the shop page's own command, and its number a price.
+	{re: evRe(`(?:(?:please\s+)?add\s+(?:a\s+)?new\s+(?:item|stock|goods|thing)s?[\s,:]+|(?:(?:i|we)\s+(?:want|wan|need)\s+(?:to\s+)?(?:start\s+)?(?:count(?:ing)?|track(?:ing)?)|(?:start|begin)\s+(?:count|track)ing)\s+)(?:called\s+|named\s+)?(\p{L}[\p{L}' -]{1,40}?)[\s,]+([1-9]\d{0,2}(?:,?\d{3})?)(?:\s+(\p{L}{2,20}))?`), asks: true, to: func(m []string, w everydayWorld) (everydayRead, bool) {
 		name := evThing(m[1])
 		if name == "" || w.has == nil || w.has(name) || m[3] != "" && !evIsUnit(m[3]) {
 			return everydayRead{}, false
