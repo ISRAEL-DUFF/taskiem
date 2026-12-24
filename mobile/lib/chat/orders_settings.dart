@@ -209,7 +209,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
               line: acceptingWords(_places),
             ),
       children: [
-        if (_error != null && s == null) TkNotLoaded('Couldn’t load your settings', why: _error!, onTry: () => unawaited(_load())),
+        if (_error != null && s == null) TkNotLoaded('Couldn’t load your settings', why: _error!, onTry: _load),
         if (s == null && _error == null) const TkLoading(rows: 4, label: 'Loading your settings…'),
         if (s != null) ...[
           // Several places: each one's switches are on its own page, so the

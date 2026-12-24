@@ -3,6 +3,8 @@
 // green, one of a few in a sheet, steps in order down a line, and a state in
 // words at a row's end.
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
@@ -324,17 +326,32 @@ class TkStepBars extends StatelessWidget {
 
 /// A page that could not be read, in its middle: [title] ("Couldn’t load
 /// your places"), why under it, and Try again.
-class TkNotLoaded extends StatelessWidget {
+class TkNotLoaded extends StatefulWidget {
   const TkNotLoaded(this.title, {super.key, required this.why, required this.onTry});
   final String title, why;
-  final VoidCallback onTry;
+
+  /// Reads it again; the words say so until it answers.
+  final Future<void> Function() onTry;
+
+  @override
+  State<TkNotLoaded> createState() => _TkNotLoadedState();
+}
+
+class _TkNotLoadedState extends State<TkNotLoaded> {
+  bool _trying = false;
+
+  Future<void> _again() async {
+    setState(() => _trying = true);
+    await widget.onTry();
+    if (mounted) setState(() => _trying = false);
+  }
 
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     container: true,
     explicitChildNodes: true,
-    child: TkEmpty(mark: 'b-alert', ring: true, amber: true, title: title, line: why, action: TkMiddleWords('Try again', onTap: onTry)),
+    child: TkEmpty(mark: 'b-alert', ring: true, amber: true, title: widget.title, line: widget.why, action: TkMiddleWords(_trying ? 'Trying…' : 'Try again', onTap: _trying ? null : () => unawaited(_again()))),
   );
 }
 

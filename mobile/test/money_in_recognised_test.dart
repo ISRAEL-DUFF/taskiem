@@ -425,7 +425,11 @@ void main() {
 
   testWidgets('settings: refused in plain words; staff see and hide words; a reader only sees', (t) async {
     await open(t, (a) => MoneyInSettingsPage(auth: a), answer: (_) => _refused('stopped'));
-    await tapLabel(t, 'Stop treating M•••’s money this way');
+    // A finger over the word reaches it too.
+    await t.ensureVisible(find.text('Stop'));
+    await t.pump();
+    await t.tapAt(t.getRect(find.text('Stop')).topCenter - const Offset(0, 12));
+    await settle(t);
     await t.tap(find.text('Stop the rule'));
     await settle(t);
     expect(find.text('That rule was stopped already: Taskiem no longer marks this payer’s money.'), findsOneWidget);

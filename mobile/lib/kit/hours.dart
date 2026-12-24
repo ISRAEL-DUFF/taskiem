@@ -278,3 +278,13 @@ class _TkHoursRowState extends State<TkHoursRow> {
     );
   }
 }
+
+/// The week in a line for a row: [tkHoursSummary], its times said "to". Too
+/// many different days for a line: the first one's, and that the others
+/// differ, never as if they were the same. Empty when no day is open.
+String tkHoursLine(List<TkHoursDay> week) {
+  final line = tkHoursSummary(week).replaceAll('–', ' to ');
+  if (line != tkHoursDiffer) return line;
+  final first = week.indexWhere((d) => !d.closed);
+  return '${tkWeekDays[first]} ${week[first].words.replaceAll('–', ' to ')}, other days differ';
+}

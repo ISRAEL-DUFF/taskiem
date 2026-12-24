@@ -267,6 +267,7 @@ class TkTextBox extends StatefulWidget {
     this.plain = false,
     this.phone = false,
     this.email = false,
+    this.theirs = false,
     this.max,
     this.enabled = true,
     this.prefix,
@@ -343,6 +344,9 @@ class TkTextBox extends StatefulWidget {
 
   /// An email address: its keyboard, and the phone's own offered.
   final bool email;
+
+  /// An [email] of someone else (the accountant's): your own is not offered.
+  final bool theirs;
 
   /// `maxLength`: at most this many characters.
   final int? max;
@@ -585,9 +589,12 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
             : widget.money || widget.decimal
             ? const TextInputType.numberWithOptions(decimal: true)
             : (area ? TextInputType.multiline : TextInputType.text),
-        autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : (widget.email ? const [AutofillHints.email] : null),
+        autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : (widget.email && !widget.theirs ? const [AutofillHints.email] : null),
         inputFormatters: [
           if (widget.digits != null) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
+          // A name in the large type wraps, but is one line: a line break
+          // pasted in is a space.
+          if (title != null && !area) FilteringTextInputFormatter.deny(RegExp(r'\s*[\r\n]+\s*'), replacementString: ' '),
           if (widget.max != null) RuneLimit(widget.max!),
           if (open && widget.money) NairaGroups(),
         ],

@@ -6,6 +6,7 @@
 // how long orders usually take (phase 6), per place; Places, a place's
 // page and Staff by place (phase 7).
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/rendering.dart';
@@ -472,14 +473,51 @@ void main() {
   testWidgets('settings that could not be read: said, and tried again', (t) async {
     final s = _Server();
     var down = true;
+    Completer<void>? wait;
     final f = Fixture('chats');
-    final a = f.auth(also: (r) async => down && r.url.path == '/v1/order-settings' ? s.ok({'error': 'That did not go.'}, 500) : s.answer(r));
+    final a = f.auth(also: (r) async {
+      if (r.url.path == '/v1/order-settings') await wait?.future;
+      return down && r.url.path == '/v1/order-settings' ? s.ok({'error': 'That did not go.'}, 500) : s.answer(r);
+    });
     await show(t, OrdersSettingsPage(auth: a));
     expect(find.text('Couldn’t load your settings'), findsOneWidget);
     await looks(t, 'orders-settings-error');
+    // While it is read again its words say so.
+    wait = Completer<void>();
+    await t.tap(find.bySemanticsLabel('Try again'));
+    await t.pump();
+    expect(find.text('Trying…'), findsOneWidget);
+    wait.complete();
+    wait = null;
+    await settle(t);
+    expect(find.text('Try again'), findsOneWidget, reason: 'it failed again');
     down = false;
     await tap(t, find.bySemanticsLabel('Try again'));
     expect(find.text('Your day'), findsOneWidget);
+  });
+
+  testWidgets('a long name keeps Main place, every area and the staff show, and Reorder has room for a finger', (t) async {
+    const long = 'The Lekki Phase One Kitchen and Grill by the Admiralty Toll';
+    final zones = [for (var i = 1; i <= 30; i++) 'Delivery area $i'];
+    final s = _Server(two: true);
+    s.places.first.addAll({'name': long, 'zones': zones});
+    await show(t, PlacesPage(auth: auth(s)), height: 2400);
+    bool cut(Pattern words) => t.renderObject<RenderParagraph>(find.textContaining(words, findRichText: true).first).didExceedMaxLines;
+    expect(cut('Main place'), isFalse);
+    expect(cut('Delivery area 30'), isFalse);
+    final words = t.getRect(find.text('Reorder'));
+    await t.tapAt(words.bottomCenter + const Offset(0, 12));
+    await t.pumpAndSettle();
+    expect(find.text('Reorder places'), findsOneWidget);
+    expect(cut('Main place'), isFalse);
+  });
+
+  testWidgets('a line break pasted into a place’s name is a space', (t) async {
+    final s = _Server();
+    await show(t, PlacePage(auth: auth(s), place: null, places: s.places, zones: s.zones, staff: s.staff), height: 2400);
+    await t.enterText(find.byType(EditableText).first, 'Lekki shop\n4 Admiralty Way');
+    await t.pump();
+    expect(find.text('Lekki shop 4 Admiralty Way'), findsOneWidget);
   });
 
   test('a place’s own hours in words', () {
@@ -491,7 +529,7 @@ void main() {
     expect(placeHoursWords(week([x, x, x, x, x, '', ''])), ('Mon to Fri, 08:00 to 18:30', 'Closed on Saturday and Sunday'));
     expect(placeHoursWords(week([x, x, x, x, x, x, x])), ('Every day, 08:00 to 18:30', 'Open every day'));
     expect(placeHoursWords(week(['', '', '', '', '', '', ''])).$1, 'Closed every day');
-    expect(placeHoursWords(week([x, '09:00-17:00', '10:00-17:00', x, x, x, x])).$1, 'Mon 08:00 to 18:30 and 6 more days');
+    expect(placeHoursWords(week([x, '09:00-17:00', '10:00-17:00', x, x, x, x])).$1, 'Mon 08:00 to 18:30, other days differ');
   });
 
   testWidgets('places, a place and staff at large text on a small phone: nothing cut off', (t) async {

@@ -232,7 +232,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
       ],
       onRefresh: _load,
       children: [
-        if (_error != null && on == null) TkNotLoaded('Couldn’t load the settings', why: _error!, onTry: () => unawaited(_load())),
+        if (_error != null && on == null) TkNotLoaded('Couldn’t load the settings', why: _error!, onTry: _load),
         if (_error != null && on != null) TkErrorBox(_error!),
         if (on == null && _error == null) const TkLoading(rows: 4, label: 'Loading the settings…'),
         if (on != null) ...[
@@ -366,11 +366,12 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
     return KeyedSubtree(
       key: ValueKey('rule ${r['id']}'),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 15, 4, 15),
+        // Over the words, room for a finger on Stop.
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 15),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(child: SizedBox(width: 28, child: Center(child: TkIcon(reasonIcon(_str(r['reason'])), size: 26, stroke: 1.7, duo: true, color: stopped ? t.muted : TkLook.of(context).icon)))),
+            ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(top: 15), child: SizedBox(width: 28, child: Center(child: TkIcon(reasonIcon(_str(r['reason'])), size: 26, stroke: 1.7, duo: true, color: stopped ? t.muted : TkLook.of(context).icon))))),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -381,11 +382,11 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 12,
                     children: [
-                      ExcludeSemantics(child: Text(rulePayer(r), style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: ink))),
+                      ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(top: 15, bottom: 6), child: Text(rulePayer(r), style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: ink)))),
                       if (stopped)
-                        ExcludeSemantics(child: Text('Stopped', style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.muted)))
+                        ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(top: 15, bottom: 6), child: Text('Stopped', style: tkText(size: 15, weight: 600, lineHeight: 1.35, color: t.muted))))
                       else if (_owner)
-                        TkInWords(label: 'Stop', semantics: 'Stop treating ${_str(r['payer'])}’s money this way', danger: true, size: 15, onTap: () => _stop(r)),
+                        TkInWords(label: 'Stop', semantics: 'Stop treating ${_str(r['payer'])}’s money this way', danger: true, size: 15, room: const EdgeInsets.fromLTRB(14, 15, 0, 6), onTap: () => _stop(r)),
                     ],
                   ),
                   Semantics(

@@ -19,7 +19,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/hours.dart' show tkHoursDiffer, tkHoursSummary, tkHoursWeek, tkWeekDays;
+import '../kit/hours.dart' show tkHoursLine, tkHoursWeek, tkWeekDays;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
@@ -314,13 +314,8 @@ class _DiscoverSettingsPageState extends State<DiscoverSettingsPage> {
   /// The week in a line: "Mon to Sat, 08:00 to 18:30; Sun closed".
   String _hoursWords(DiscoverSettings s) {
     final week = tkHoursWeek(s.hours ?? s.listing.hours);
-    var line = tkHoursSummary(week).replaceAll('–', ' to ');
+    final line = tkHoursLine(week);
     if (line.isEmpty) return 'Not set yet';
-    // Too many different days for a line: the first one's, and how many more.
-    if (line == tkHoursDiffer) {
-      final open = [for (var i = 0; i < 7; i++) if (!week[i].closed) i];
-      line = '${tkWeekDays[open.first]} ${week[open.first].words.replaceAll('–', ' to ')} and ${open.length - 1} more days';
-    }
     final shut = [for (var i = 0; i < 7; i++) if (week[i].closed) tkWeekDays[i]];
     return '$line${shut.length == 1 ? '; ${shut.single} closed' : ''}${s.hours == null ? ' · from your shop' : ''}';
   }

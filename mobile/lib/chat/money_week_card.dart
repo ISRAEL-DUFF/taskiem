@@ -351,7 +351,7 @@ class _AccountantSheetState extends State<AccountantSheet> with TkSending {
             TkFormGroup(
               children: [
                 TkKitField(label: 'Name', child: TkTextBox(controller: _name, voice: false)),
-                TkKitField(label: 'Email', child: TkTextBox(controller: _email, email: true, voice: false)),
+                TkKitField(label: 'Email', child: TkTextBox(controller: _email, email: true, theirs: true, voice: false)),
               ],
             )
           else

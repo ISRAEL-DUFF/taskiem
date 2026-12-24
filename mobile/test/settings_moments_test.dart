@@ -130,7 +130,7 @@ void main() {
     final hours = {'days': [d('08:00', '17:00'), d('09:00', '17:00'), d('08:00', '17:00'), d('08:00', '18:00'), d('08:00', '20:00'), d('10:00', '14:00'), <Object>[]]};
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: authOf((r) => j(disc(hours: hours))))));
     await settle(t);
-    expect(find.text('Mon 08:00 to 17:00 and 5 more days; Sun closed'), findsOneWidget);
+    expect(find.text('Mon 08:00 to 17:00, other days differ; Sun closed'), findsOneWidget);
   });
 
   Future<void> openArea(WidgetTester t, Auth auth) async {

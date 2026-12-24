@@ -125,7 +125,7 @@ class _LabelsPageState extends State<LabelsPage> {
       ],
       onRefresh: _load,
       children: [
-        if (_error != null && list == null) TkNotLoaded('Couldn’t load your labels', why: _error!, onTry: () => unawaited(_load())),
+        if (_error != null && list == null) TkNotLoaded('Couldn’t load your labels', why: _error!, onTry: _load),
         if (_error != null && list != null) TkErrorBox(_error!),
         if (list == null && _error == null) const TkLoading(rows: 3, label: 'Loading your labels…'),
         if (list != null && list.isEmpty) const TkEmpty(mark: 'b-tag', ring: true, title: 'No labels yet', line: 'Label a purchase or an expense, and it is here.'),

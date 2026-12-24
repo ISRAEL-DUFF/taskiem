@@ -19,7 +19,7 @@ import 'package:flutter/widgets.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/hours.dart' show tkHoursDiffer, tkHoursSummary, tkHoursWeek, tkWeekDays;
+import '../kit/hours.dart' show tkHoursLine, tkHoursWeek;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart' show TkFace;
@@ -90,11 +90,8 @@ String staffPlacesWords(Map<String, dynamic> s, List<Map<String, dynamic>> place
 (String, String) placeHoursWords(Map<String, dynamic>? hours) {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   final week = tkHoursWeek(hours);
-  var line = tkHoursSummary(week).replaceAll('–', ' to ');
+  final line = tkHoursLine(week);
   if (line.isEmpty) return ('Closed every day', '');
-  final open = [for (var i = 0; i < week.length; i++) if (!week[i].closed) i];
-  // Too many different days for a line: the first one's, and how many more.
-  if (line == tkHoursDiffer) line = '${tkWeekDays[open.first]} ${week[open.first].words.replaceAll('–', ' to ')} and ${open.length - 1} more days';
   final shut = [for (var i = 0; i < week.length; i++) if (week[i].closed) days[i]];
   return (
     line,
@@ -217,12 +214,21 @@ class _PlacesPageState extends State<PlacesPage> {
   @override
   Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
 
+  /// The finger's room over the words that act, the line's own words beside
+  /// them as low.
+  static const _sayRoom = 8.0;
+
   /// What the list is, quiet, and what acts on it at the line's end.
   Widget _says(BuildContext context, String words, [Widget? end]) => tkOnLine(
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: Text(words, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted))),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(top: end == null ? 0 : _sayRoom),
+            child: Text(words, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
+          ),
+        ),
         if (end != null) ...[const SizedBox(width: 14), end],
       ],
     ),
@@ -233,11 +239,13 @@ class _PlacesPageState extends State<PlacesPage> {
   Widget _row(BuildContext context, Map<String, dynamic> p, int i, {required bool several}) => TkListRow(
     key: ValueKey('place ${_str(p['id'])}'),
     title: _str(p['name']),
-    titleLines: 2,
+    // Its whole name (60 letters) and Main place after it.
+    titleLines: 6,
     after: p['main'] == true ? 'Main place' : '',
     afterInk: TkLook.of(context).accent,
     sub: [placeLine(p), placeAreasLine(p, _staff)].where((x) => x.isNotEmpty).join('\n'),
-    subLines: 5,
+    // Every area it serves, and how many work there after them.
+    subLines: 24,
     face: several ? TkTurn(i + 1) : const TkSoftRound('b-store'),
     trailing: const TkGoes(),
     onTap: () => unawaited(_open(p)),
@@ -255,13 +263,13 @@ class _PlacesPageState extends State<PlacesPage> {
       onRefresh: _load,
       foot: places == null ? null : TkCta(label: 'Add a place', icon: 'b-plus', waits: false, onTap: () => unawaited(_open(null))),
       children: [
-        if (places == null && _error != null) TkNotLoaded('Couldn’t load your places', why: _error!, onTry: () => unawaited(_load())),
+        if (places == null && _error != null) TkNotLoaded('Couldn’t load your places', why: _error!, onTry: _load),
         if (places == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your places…'),
         if (places != null) ...[
           _says(
             context,
             'Where you make and hand over orders',
-            several ? TkInWords(label: 'Reorder', semantics: 'Put your places in order', size: 15, room: const EdgeInsets.only(left: 10, bottom: 8), onTap: () => setState(() => _order = [...places])) : null,
+            several ? TkInWords(label: 'Reorder', semantics: 'Put your places in order', size: 15, room: const EdgeInsets.fromLTRB(14, _sayRoom, 0, 14), onTap: () => setState(() => _order = [...places])) : null,
           ),
           TkSection(inset: 74, children: [for (final (i, p) in places.indexed) _row(context, p, i, several: several)]),
           if (several && main != null)
@@ -327,7 +335,7 @@ class _PlacesPageState extends State<PlacesPage> {
                 TkListRow(
                   key: ValueKey('order ${_str(p['id'])}'),
                   title: _str(p['name']),
-                  titleLines: 2,
+                  titleLines: 8,
                   after: p['main'] == true ? 'Main place' : '',
                   afterInk: TkLook.of(context).accent,
                   sub: _str(p['address']).trim(),
@@ -745,7 +753,7 @@ class _StaffByPlacePageState extends State<StaffByPlacePage> {
       backLabel: 'Back to Places',
       onRefresh: _load,
       children: [
-        if (staff == null && _error != null) TkNotLoaded('Couldn’t load your staff', why: _error!, onTry: () => unawaited(_load())),
+        if (staff == null && _error != null) TkNotLoaded('Couldn’t load your staff', why: _error!, onTry: _load),
         if (staff == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your staff…'),
         if (staff != null && staff.isEmpty) const TkEmpty(mark: 'b-people', ring: true, title: 'No one else works the orders yet', line: 'Each sees their places’ orders only.'),
         if (staff != null && staff.isNotEmpty) ...[
