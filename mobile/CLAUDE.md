@@ -43,11 +43,12 @@ render and compare.
 
 **The open look (23 December 2026) is replacing calm, screen by screen**
 (`docs/spec/mobile-app-look.md`, "The open look"). Today, the Wallet,
-Orders, a shop, the business's Chats and the bottom bar are in it: no cards
+Orders, a shop, the business's Chats, one order, Transactions, one
+transaction, Money and the bottom bar are in it: no cards
 at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
-in force and the kit draws itself so; on those five, its rules win over the
+in force and the kit draws itself so; on those nine, its rules win over the
 calm ones here. Do not put a page in it, or take one out, unless asked; a
 kit part changed must be looked at in both.
 
@@ -122,7 +123,8 @@ kit part changed must be looked at in both.
 | Paying or withdrawing (Send money, a payment, Withdraw) | Its own pages, never a sheet: `openPay(context, (_) => PaySheet(...))`, with the page's button fixed at the bottom (`TkPageScreen(foot:)`); the PIN only when Pay is tapped, on its sheet (`askPin`, `chat/pin_pad.dart`; `PayConfirm.pinPad`); the bank's name right under the bank, in the accent; Narration and Label optional, nothing chosen for them (docs/spec/mobile-app-look.md, "Paying a person") |
 | A list of chats (the business's Chats, You's Chats) | As `ChatsScreen` (`chat/chats.dart`): a `Column` of `ChatsHead` ("Chats", whose under it, `onSearch:` the full search, ⋯, the main round button) and `ChatsSearch` fixed under the phone's bar, then an `Expanded` list: `TkChips(padding: chatChipsPadding)`, the rows in `ChatRowsCard` 12 from the left, each a `ChatRow` (`shield: true` after a checked business's name, its words in the row's semantics label); typing narrows in place with `matchChats` / `matchWords` (`chat/words.dart`) |
 | A list to choose from with a search (banks) | A page with the search fixed under the head (`TkPageScreen(under: TkSearchBox(...))`, as `PayBankPage`): only the list scrolls |
-| Money in and out side by side | `txInOut(context, inFigure:, outFigure:)` (one soft panel split in two; `apart: true` for two panels, as Money) |
+| Money in and out side by side | `txInOut(context, inFigure:, outFigure:)` (the open look: two figures with a thin line between) |
+| In the open look: a bar of shares whose rows are its key; steps down a line; a short word that acts at a line's end (Show, Copy); a dashed line; a thing sold beside its name | `TkSection(lead: TkSplitBar(legend: false))` with `TkKeyDot` in each row's `leading:`, or `TkKeyLines`; `TkRail`; `TkInWords`; `TkOpenLine(dashed: true)` (`kit/open.dart`); `TkItemArt` (`kit/shop_art.dart`) |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |
 | A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |

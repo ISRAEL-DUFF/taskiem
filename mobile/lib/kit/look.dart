@@ -616,7 +616,10 @@ class TkFlow extends StatelessWidget {
 /// A whole cut into shares: one bar, a gap between each share, and the key
 /// under it.
 class TkSplitBar extends StatelessWidget {
-  const TkSplitBar({super.key, required this.parts, this.percent = true});
+  const TkSplitBar({super.key, required this.parts, this.percent = true, this.legend = true});
+
+  /// False where the rows under the bar are its key.
+  final bool legend;
   final List<({String label, int share, Color color})> parts;
 
   /// Each share's percent after its label in the key (false: the label
@@ -647,8 +650,8 @@ class TkSplitBar extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Wrap(
+        if (legend) const SizedBox(height: 10),
+        if (legend) Wrap(
           spacing: 12,
           runSpacing: 4,
           children: [
@@ -923,6 +926,35 @@ class TkSteps extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: done ? look.lime : look.card, border: done ? null : Border.all(color: t.muted, width: 2)),
     );
     final label = steps.map((s) => '${s.label}${s.done ? (s.when.isEmpty ? ', done' : ', ${s.when}') : ', not yet'}').join('; ');
+    // The open look: a bar in as many parts, filled as far as it has gone,
+    // each part's word under it, the one it is at bold.
+    if (TkOpen.on(context) && !_large(context)) {
+      final at = steps.lastIndexWhere((s) => s.done);
+      return Semantics(
+        container: true,
+        label: label,
+        excludeSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, s) in steps.indexed) ...[
+              if (i > 0) const SizedBox(width: 5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(height: 7, decoration: BoxDecoration(color: s.done ? look.on : look.line, borderRadius: BorderRadius.circular(4))),
+                    const SizedBox(height: 9),
+                    Text(s.label, maxLines: 2, style: tkText(size: 13, weight: i == at ? 700 : (s.done ? 550 : 400), lineHeight: 1.35, color: s.done ? t.text : t.muted)),
+                    if (s.when.isNotEmpty) Text(s.when, maxLines: 2, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     // With large text, the steps down the card: across, their words break.
     if (_large(context)) {
       return Semantics(

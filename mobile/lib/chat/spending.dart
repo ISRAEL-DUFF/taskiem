@@ -12,6 +12,7 @@ import '../app/auth.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkCallout, TkEyebrow, TkHighlight, TkHighlights, TkSplitBar, TkSquare, TkTopCard, tkFigure;
 import '../kit/mobile.dart' show TkChips, TkListRow, TkRoute, TkSection;
+import '../kit/open.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -31,18 +32,36 @@ String spendingLine(MoneySpendingLabelsItem l) => [
 ].join(' · ');
 
 /// Running costs, Bought to sell or make with, and Bought to keep as one
-/// bar, its amounts in the key (or its shares, where tiles say the
-/// amounts).
-Widget spendingSplit(BuildContext context, MoneySpending s, {bool amounts = true}) {
+/// bar, its shares in the key (the tiles under it say the amounts).
+Widget _spendingSplit(BuildContext context, MoneySpending s) {
   final look = TkLook.of(context);
-  final total = s.totalKobo <= 0 ? 1 : s.totalKobo;
-  int share(int k) => k <= 0 ? 0 : (100 * k / total).round().clamp(1, 100);
   return TkSplitBar(
-    percent: !amounts,
     parts: [
-      (label: amounts ? 'Running costs ${naira(s.runningCostsKobo)}' : 'Running', share: share(s.runningCostsKobo), color: look.orange),
-      (label: amounts ? 'Bought to sell or make with ${naira(s.boughtToSellKobo)}' : 'To sell', share: share(s.boughtToSellKobo), color: look.teal),
-      (label: amounts ? 'Bought to keep ${naira(s.boughtToKeepKobo)}' : 'To keep', share: share(s.boughtToKeepKobo), color: look.violet),
+      (label: 'Running', share: _share(s, s.runningCostsKobo), color: look.orange),
+      (label: 'To sell', share: _share(s, s.boughtToSellKobo), color: look.teal),
+      (label: 'To keep', share: _share(s, s.boughtToKeepKobo), color: look.violet),
+    ],
+  );
+}
+
+int _share(MoneySpending s, int k) => k <= 0 ? 0 : (100 * k / (s.totalKobo <= 0 ? 1 : s.totalKobo)).round().clamp(1, 100);
+
+/// The same on Money (the open look): the bar, its key a line each with
+/// its amount.
+Widget _spendingKey(BuildContext context, MoneySpending s) {
+  final colours = tkOpenShares(context);
+  final parts = [
+    for (final (i, (words, kobo)) in [('Running costs', s.runningCostsKobo), ('Bought to sell or make with', s.boughtToSellKobo), ('Bought to keep', s.boughtToKeepKobo)].indexed)
+      if (kobo > 0) (color: colours[i], words: words, amount: naira(kobo), kobo: kobo),
+  ];
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(
+        child: TkSplitBar(percent: false, legend: false, parts: [for (final p in parts) (label: p.words, share: _share(s, p.kobo), color: p.color)]),
+      ),
+      const SizedBox(height: 10),
+      TkKeyLines([for (final p in parts) (color: p.color, words: p.words, amount: p.amount)]),
     ],
   );
 }
@@ -117,11 +136,12 @@ class _SpendingCardState extends State<SpendingCard> {
     if (s == null) return const SizedBox.shrink();
     return TkSection(
       title: 'Spending by label',
+      inset: 56,
       onSeeAll: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SpendingPage(auth: widget.auth, now: widget.now))),
       seeAllLabel: 'See spending by label, month by month',
       empty: 'Nothing spent in this period.',
+      lead: s.totalKobo > 0 ? Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 4), child: _spendingKey(context, s)) : null,
       children: [
-        if (s.totalKobo > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 12), child: spendingSplit(context, s)),
         for (final l in s.labels.take(3)) _labelRow(context, l),
       ],
     );
@@ -214,7 +234,7 @@ class _SpendingPageState extends State<SpendingPage> {
                   '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}',
                   style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
                 ),
-                if (s.totalKobo > 0) ...[const SizedBox(height: 12), spendingSplit(context, s, amounts: false)],
+                if (s.totalKobo > 0) ...[const SizedBox(height: 12), _spendingSplit(context, s)],
               ],
             ),
           ),

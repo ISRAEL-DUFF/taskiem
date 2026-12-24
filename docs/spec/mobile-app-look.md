@@ -14,9 +14,12 @@ drawings of five screens. A first version set everything on white cards and
 was turned down: the app had cards before and left them. **No cards**, on
 any page, is the first rule here.
 
-It is on for five screens: **Today, the Wallet, Orders, a shop, and the
-business's Chats**, and for the bottom bar under every tab. Every other page
-keeps the calm look below until it is moved over.
+It is on for nine screens: **Today, the Wallet, Orders, a shop, and the
+business's Chats**, and since 24 December 2026 the pages behind the Wallet
+and Orders: **one order, Transactions, one transaction, and Money** (You's
+Transactions with them: they are the same pages); and for the bottom bar
+under every tab. Every other page keeps the calm look below until it is
+moved over.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
@@ -41,6 +44,12 @@ pushed from an open screen is not under its `TkOpen`.
 | Asking about an order (Accept, Decline) | `askOrders` (`mobile/lib/chat/order_decide.dart`): the order as a small receipt on a sheet as tall as it is: the face, the question in Geologica, who and the mark, the items line by line, the total at 26, one button the sheet's width, a short line under it, Not now. Several orders: their faces together, each one's name and money. Never a title over a paragraph and two buttons: the founder turned that down as "very very ugly" (23 December 2026). Accepting a linked business's order asks the same way everywhere (24 December 2026): its page and sheet, its card and an offer in their chat, and Agree in the Taskiem chat (`askTradeOrder`; from a card, `askTradeOrderCard` reads the order first for its items) |
 | Any other "Are you sure?" | `askSure`, the same sheet (`TkSureSheet`) on every page, calm ones too (the founder, 23 December 2026: "build it for all 68"): a person's face, or the icon of what it is about on a pale round (red where it removes or ends something, else green); the question; what will happen in grey, in even lines; an amount on a line of its own at 26; one button the sheet's width that says what it does; Not now or Keep it under it, never "Cancel". On the dark theme a red button's words are dark, not white |
 | A shop's item with no photo | Food Nigerians know is drawn (`mobile/lib/kit/shop_art.dart`), by the item's own name; meat only where the name says it, swallow only with a soup sold with it. Anything else keeps its letter. A photo always takes the drawing's place |
+| One order | The customer (face 60, their name at 24) and the total (26, how it is paid under it) lead; **Show** beside "Details hidden"; Call, WhatsApp, Map and Email as bare icons between two lines once shown. Then where it stands (22, amber while it waits, red when money is owed back) with its time at the end, and how far it has gone as a bar in parts (`TkSteps`). What they ordered with each thing's drawing or letter (`TkItemArt`), the total at 26. Not paid: a word under the total, all of it as Payment in About this order. **Cancel order** is last on the page; Take it back and Invoice this order are in the head's one ⋯ |
+| Transactions | All, Money in, Money out as words over one line, **Filter** at its end with how many are on; in and out side by side (`txInOut`), the net and what is pending under a line |
+| One transaction | A receipt: the mark on a round of 68, the amount at 40 (the one figure as large as that: the page is about nothing else), its state and when on one line; its lines between two dashed ones (`TkOpenLine(dashed:)`), Copy beside the reference, Show beside the payer (`TkInWords`); what happened down a line (`TkRail`); **Share receipt** fixed at the foot. Not matched yet: **Match** is the filled button, Not for an invoice… under it, and Share receipt is in words at the foot |
+| Money | The green holds the periods, the net, money in and money out, and the bars (`MoneyBars`): in and out side by side, the picked one lit. **Where it came from** is one list with what was By channel: a bar of shares, then every channel as its key (`TkKeyDot`) with its share, what went out, fees, movements and what is pending; one that only paid out is there with no share. Go to as bare icons |
+| A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
+| A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
 | The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone lime in the middle, in the light too |
 
 ## The look: calm, as WhatsApp's (December 2026)

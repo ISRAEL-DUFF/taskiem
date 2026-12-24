@@ -7,6 +7,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../theme/look.dart';
 import '../theme/theme.dart';
 
 /// A drawing's file and the ground it sits on, light and dark.
@@ -50,4 +51,34 @@ class ShopArtTile extends StatelessWidget {
     alignment: Alignment.center,
     child: SvgPicture.asset('assets/shop/${art.file}.svg', width: side * 0.9, height: side * 0.9),
   );
+}
+
+/// A thing sold, small beside its name (an order's items): its drawing, or
+/// its letter on a tint of its own, as the shop draws it.
+class TkItemArt extends StatelessWidget {
+  const TkItemArt(this.name, {super.key, this.side = 46});
+  final String name;
+  final double side;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final art = shopArt(name);
+    final tints = [look.lime, look.teal, look.orange, look.blue, look.violet];
+    final tint = tints[name.codeUnits.fold(0, (a, b) => a + b) % tints.length];
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: art != null
+            ? ShopArtTile(art, side: side)
+            : Container(
+                width: side,
+                height: side,
+                color: tint.withValues(alpha: 0.2),
+                alignment: Alignment.center,
+                child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), textScaler: TextScaler.noScaling, style: tkText(size: side * 0.4, weight: 600, color: TkTheme.tokens(context).text.withValues(alpha: 0.62))),
+              ),
+      ),
+    );
+  }
 }

@@ -22,6 +22,7 @@ import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/open.dart' show TkOpen;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection, TkTick;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
@@ -1044,7 +1045,8 @@ class WhatItWasSection extends StatelessWidget {
               ),
               if ((manage && x.undoneAt == null && x.sentBack == null) || ((x.pairedPayout ?? '').isNotEmpty && onPayout != null))
                 Padding(
-                  padding: const EdgeInsets.only(left: 50),
+                  // Under the row's own words.
+                  padding: EdgeInsets.only(left: TkOpen.on(context) ? 42 : 50),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Wrap(

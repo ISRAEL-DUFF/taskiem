@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'icon.dart';
 import 'kit.dart' show TkPress;
 import 'tap_area.dart';
 
@@ -141,6 +142,83 @@ final TextStyle tkGreenMoney = tkDisplay(size: 31, weight: 700, lineHeight: 1.15
 TextStyle tkOpenAmount({required Color color, double size = 16, double weight = 600}) =>
     tkText(size: size, weight: weight, lineHeight: 1.35, color: color).copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature('cv11'), FontFeature('ss01')]);
 
+/// The colours of a whole cut into shares (where money came from, what it
+/// went on), the largest first: one family of green.
+List<Color> tkOpenShares(BuildContext context) => TkTheme.of(context).mode == TkMode.dark
+    ? const [Color(0xFFC8F169), Color(0xFF3F9E77), Color(0xFF5F7A6C), Color(0xFF34473D)]
+    : const [Color(0xFF1C8659), Color(0xFF8CCB4A), Color(0xFFBFD6C8), Color(0xFFDDE6DF)];
+
+/// The ground's own line across the page, from words to words.
+class TkOpenLine extends StatelessWidget {
+  const TkOpenLine({super.key, this.dashed = false});
+
+  /// As a receipt is torn.
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: dashed ? CustomPaint(painter: _Dashes(TkLook.of(context).line), child: const SizedBox(height: 2)) : ColoredBox(color: TkLook.of(context).line, child: const SizedBox(height: 1)),
+  );
+}
+
+/// A short action in a line's own words (Show, beside what is hidden): the
+/// accent, a finger's room round it, no taller than the line.
+class TkInWords extends StatelessWidget {
+  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon});
+  final String label;
+  final String? semantics;
+  final VoidCallback? onTap;
+  final double size;
+
+  /// An icon in the words' place (Copy).
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = onTap == null ? TkTheme.tokens(context).muted : TkLook.of(context).accent;
+    return TapArea(
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: semantics ?? label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: icon != null ? TkIcon(icon!, size: 19, stroke: 1.9, color: ink) : Text(label, style: tkText(size: size, weight: 600, lineHeight: 1.35, color: ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dashes extends CustomPainter {
+  _Dashes(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    // As many dashes as fit, the last ending where the line does.
+    final n = (size.width / 10).ceil();
+    if (n < 2) return;
+    final step = (size.width - 6) / (n - 1);
+    for (var i = 0; i < n; i++) {
+      canvas.drawLine(Offset(i * step, 1), Offset(i * step + 6, 1), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => old.color != color;
+}
+
 /// A page's scrolling part in the open look: its green ([hero], when it
 /// has one) and then what it holds on the page.
 Widget tkOpenList(BuildContext context, {Widget? hero, required List<Widget> children, required double bottom, bool pulls = false}) {
@@ -196,11 +274,114 @@ class TkTabMark extends StatelessWidget {
   );
 }
 
+/// What happened, in order, down a line: a ring each, the last filled, its
+/// words, when and how under them, and its money at the end.
+class TkRail extends StatelessWidget {
+  const TkRail({super.key, required this.steps});
+  final List<({String title, String line, String amount})> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    // The ring is centred on the title's first line.
+    final first = MediaQuery.textScalerOf(context).scale(16.5) * 1.3;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, s) in steps.indexed)
+          MergeSemantics(
+            child: Stack(
+              children: [
+                if (i > 0) Positioned(left: 17, top: 0, height: 7 + first / 2 - 7, child: ColoredBox(color: look.line, child: const SizedBox(width: 2))),
+                if (i < steps.length - 1) Positioned(left: 17, top: 7 + first / 2 + 7, bottom: 0, child: ColoredBox(color: look.line, child: const SizedBox(width: 2))),
+                Positioned(
+                  left: 11,
+                  top: 7 + first / 2 - 7,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: i == steps.length - 1 ? look.on : null, border: Border.all(color: look.on, width: 2.4)),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(48, 7, 4, 11),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.title, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
+                            if (s.line.isNotEmpty) Text(s.line, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+                          ],
+                        ),
+                      ),
+                      if (s.amount.isNotEmpty) ...[const SizedBox(width: 10), Text(s.amount, style: tkOpenAmount(color: t.text))],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The dot that ties a row to its part of a [TkSplitBar], in an icon's
+/// place at the row's start.
+class TkKeyDot extends StatelessWidget {
+  const TkKeyDot(this.color, {super.key, this.room = 28});
+  final Color color;
+  final double room;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(width: room, height: 11, child: Center(child: Container(width: 11, height: 11, decoration: BoxDecoration(color: color, shape: BoxShape.circle)))),
+  );
+}
+
+/// A [TkSplitBar]'s key, a line each: its dot, its words, its money at the
+/// end, whole.
+class TkKeyLines extends StatelessWidget {
+  const TkKeyLines(this.lines, {super.key});
+  final List<({Color color, String words, String amount})> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Column(
+      children: [
+        for (final l in lines)
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  TkKeyDot(l.color, room: 11),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text(l.words, style: tkText(size: 14, lineHeight: 1.35, color: t.muted))),
+                  const SizedBox(width: 10),
+                  Text(l.amount, style: tkOpenAmount(size: 14, weight: 650, color: t.text)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Tabs in a row over a hairline, scrolling sideways past the screen's
 /// edge: the open look's filters, in words (`TkChips`) or in figures
 /// ([TkFigureTabs]).
 class TkTabRow extends StatelessWidget {
-  const TkTabRow({super.key, required this.label, required this.children, this.gap = 26, this.side = 20});
+  const TkTabRow({super.key, required this.label, required this.children, this.gap = 26, this.side = 20, this.line = true});
+
+  /// False where the row it is in draws the line (a Filter at its end).
+  final bool line;
   final String label;
   final List<Widget> children;
   final double gap, side;
@@ -211,7 +392,7 @@ class TkTabRow extends StatelessWidget {
     label: label,
     explicitChildNodes: true,
     child: DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))),
+      decoration: BoxDecoration(border: line ? Border(bottom: BorderSide(color: TkLook.of(context).line)) : null),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),

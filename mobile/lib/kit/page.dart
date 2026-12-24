@@ -175,7 +175,15 @@ class TkPageScreen extends StatelessWidget {
             )),
             ?under,
             Expanded(child: list),
-            if (foot != null) Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),
+            // The open look: a line over it, in line with the page's words.
+            if (foot != null && open)
+              Container(
+                padding: EdgeInsets.fromLTRB(20, 12, 20, 14 + pad.bottom),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: TkLook.of(context).line))),
+                child: foot,
+              )
+            else if (foot != null)
+              Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),
           ],
         ),
       ),

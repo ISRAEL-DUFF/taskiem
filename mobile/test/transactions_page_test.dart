@@ -178,6 +178,7 @@ void main() {
           ];
           return ok({'entries': rows, if (rows.length == _first.length) 'next': 'c1', 'totals': _totals, 'channels': ['cash', 'iswallet/taskiem', 'paystack/main']});
         }
+        if (p == '/v1/money/entries/E2') return ok({'revealed': false, 'entry': {..._first[1], 'recorded_at': '2026-11-25T07:00:00Z', 'source': 'entered', 'history': [], 'counts': []}});
         if (p.startsWith('/v1/money/entries/')) return ok(q['reveal'] == 'true' ? {..._detail, 'revealed': true, 'payer': 'Bola Ade', 'payer_account': '0123456789'} : _detail);
         if (p == '/v1/money/exports/log') return http.Response(q['format'] == 'pdf' ? '%PDF-1.4' : 'date,amount\n', 200, headers: {'content-type': q['format'] == 'pdf' ? 'application/pdf' : 'text/csv'});
         if (p == '/v1/money/summary') return ok({'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'channels': [], 'invoices_paid': 0, 'invoices_paid_kobo': 0, 'leaks_opened': 0, 'leaks_opened_kobo': 0, 'leaks_open': 0, 'leaks_open_kobo': 0, 'recovered_kobo': 0, 'unit': 'hour', 'buckets': []});
@@ -327,17 +328,16 @@ void main() {
     final sent = await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E1', now: () => _now), height: 1500);
     expect(sent.first, 'GET /v1/money/entries/E1 ');
     expect(find.text('+₦25,000'), findsOneWidget);
-    expect(find.text('Successful'), findsWidgets);
-    expect(find.text('25 Nov 2026, 09:00'), findsOneWidget);
+    expect(find.text('Successful · 25 Nov 2026, 09:00', findRichText: true), findsOneWidget, reason: 'its state and when, on one line');
     expect(find.text('P-1'), findsOneWidget);
     expect(find.text('B••• · ••6789'), findsOneWidget);
     expect(find.text('₦375'), findsOneWidget);
-    expect(find.text('Invoice INV-0104'), findsOneWidget);
+    expect(find.text('Invoice INV-0104'), findsNWidgets(2), reason: 'what it is matched to, and what it paid for');
     expect(find.text('What happened'), findsOneWidget);
     expect(find.textContaining('Told by the payments account'), findsOneWidget, reason: 'how Taskiem heard of it, a step in What happened');
     await looks(t, 'transaction');
     await snap(t, 'transaction');
-    await t.tap(find.text('Copy reference'));
+    await t.tap(find.bySemanticsLabel('Copy reference'));
     await t.pump();
     expect(copied, 'P-1');
     expect(find.text('Reference copied'), findsOneWidget);
@@ -345,12 +345,22 @@ void main() {
     await t.tap(find.text('Share receipt'));
     await t.pump();
     expect(words.single, startsWith('Money in: +₦25,000\nPayment\nSuccessful\n25 Nov 2026, 09:00\nReference: P-1\nPaystack (main)'));
-    await t.ensureVisible(find.text('Show who paid'));
-    await t.tap(find.text('Show who paid'));
+    await t.ensureVisible(find.bySemanticsLabel(RegExp('^Show who paid')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Show who paid')));
     await settle(t);
     expect(sent.last, 'GET /v1/money/entries/E1 reveal=true');
     expect(find.text('Bola Ade · 0123456789'), findsOneWidget);
-    expect(find.text('Show who paid'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Show who paid')), findsNothing);
+  });
+
+  testWidgets('one not matched yet: Match is its button, Share receipt in words at the foot', (t) async {
+    await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E2', now: () => _now), height: 1100);
+    expect(find.text('Not matched yet'), findsOneWidget);
+    expect(find.bySemanticsLabel('Match it to an invoice or order'), findsOneWidget);
+    expect(find.bySemanticsLabel('Not for an invoice: say what it was'), findsOneWidget);
+    expect(find.bySemanticsLabel('Share receipt'), findsOneWidget);
+    await looks(t, 'transaction-to-match');
+    await expectPressable(t);
   });
 
   testWidgets('the Wallet tab: See all is every transaction', (t) async {

@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'mobile.dart';
+import 'open.dart';
 import 'sheet.dart';
 import 'tap_area.dart';
 
@@ -183,8 +184,9 @@ class TkFilterChip extends StatelessWidget {
           child: Container(
             // Grows with large text; as wide as its words.
             constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-            decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(999)),
+            // The open look: words and their ✕, no pill.
+            padding: TkOpen.on(context) ? const EdgeInsets.fromLTRB(0, 6, 8, 6) : const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            decoration: TkOpen.on(context) ? null : BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(999)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

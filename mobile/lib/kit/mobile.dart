@@ -428,7 +428,7 @@ class TkScreen extends StatelessWidget {
               );
               }),
             )),
-            ?under,
+            if (under != null) on(under!),
             Expanded(child: list),
           ],
         ),
@@ -492,7 +492,10 @@ class TkHeadButton extends StatelessWidget {
 
 /// Chips across, scrolling sideways: one on (a period, a filter).
 class TkChips<T> extends StatelessWidget {
-  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}});
+  const TkChips({super.key, required this.chips, required this.on, required this.onPick, this.label = 'Show', this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10), this.off = const {}, this.line = true});
+
+  /// The open look: false where the row it is in draws the line.
+  final bool line;
 
   /// Choices that cannot be picked now, with why (a line a customer
   /// stopped): drawn quiet, said as not enabled with the reason as a hint.
@@ -513,6 +516,7 @@ class TkChips<T> extends StatelessWidget {
       // The open look: words over a hairline, a line under the chosen one.
       return TkTabRow(
         label: label,
+        line: line,
         children: [
           for (final (v, words) in chips)
             TapArea(
@@ -693,8 +697,12 @@ class TkSummary extends StatelessWidget {
 /// A section: its title (and a count), "See all ›" at its end, and its
 /// rows on a rounded panel, a hairline between them.
 class TkSection extends StatelessWidget {
-  const TkSection({super.key, this.title, this.count, this.onSeeAll, this.seeAllLabel, this.children = const [], this.empty, this.trailing, this.inset = 66});
+  const TkSection({super.key, this.title, this.count, this.onSeeAll, this.seeAllLabel, this.children = const [], this.empty, this.trailing, this.inset = 66, this.lead});
   final String? title;
+
+  /// Between the title and the rows, no hairline under it: a bar the rows
+  /// are the key of.
+  final Widget? lead;
 
   /// Where the hairline between rows starts: after a 40 px face (66), or a
   /// 30 px square icon (56).
@@ -788,6 +796,7 @@ class TkSection extends StatelessWidget {
                 ],
               ),
             ),
+          ?lead,
           if (rows.isNotEmpty)
             // One summary too long to fit whole: all of the section's short.
             TkShortFigures(
@@ -1394,6 +1403,7 @@ class TkTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
+    final open = TkOpen.on(context);
     Widget tile(TkTile x) => TapArea(
       child: Semantics(
         button: true,
@@ -1412,6 +1422,10 @@ class TkTiles extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
+                    // The open look: the icon on the page itself.
+                    if (open)
+                      SizedBox(width: 44, height: 40, child: Center(child: TkIcon(x.icon, size: 30, stroke: 1.7, duo: true, color: TkLook.of(context).icon)))
+                    else
                     Container(
                       width: 52,
                       height: 52,
