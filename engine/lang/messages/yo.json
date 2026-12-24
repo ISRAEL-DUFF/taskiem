@@ -6397,11 +6397,19 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà ránṣẹ́. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
+      "text": "Ìgbà mélòó lẹ máa ń fún àwọn oníbàárà láti san ohun tí wọ́n jẹ? Ìránnilétí yóò lọ lẹ́yìn èyí nìkan.\n{list}\n\nẸ fi nọ́ńbà rẹ̀ ránṣẹ́, tàbí àkókò tiyín, bíi *5 days*. Ẹ lè yí i padà lẹ́yìn pẹ̀lú *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "Kò sí àkókò kan pàtó (kò sí ìránnilétí)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "Ọjọ́ 1",
+      "reviewed": false
+    },
+    "wa.debt.terms_again": {
+      "text": "Iye àkókò náà kò yé mi. Ó lè jẹ́ ọjọ́ 1 sí 365: ẹ fi àkókò ránṣẹ́ bíi *5 days* tàbí *2 weeks*, tàbí nọ́ńbà láti inú àkójọ náà.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {

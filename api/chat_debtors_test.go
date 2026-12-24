@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -365,5 +366,74 @@ func TestChatDebtorBookLanguages(t *testing.T) {
 	w.say(t, in, "ee")
 	if r := w.say(t, in, "onye ji m ugwo"); strings.Contains(r, "₦4,000") {
 		t.Errorf("ig after paying: %q", r)
+	}
+}
+
+// How long customers have to pay is the owner's own time, not only one of
+// the list: a time as said, or in other words read by the model; what is
+// not a time is told so, and the debt waits on.
+func TestChatCreditTermsOwnTime(t *testing.T) {
+	w := newWAWorld(t)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	const ask = "How long do you give customers to pay"
+	owner := w.tenant(t, "Mama Put", "owner@mamaput.test")
+	const on = "+2348010000071"
+	w.bind(t, owner, on)
+	// asked is a first debt waiting on the question, the terms not yet set.
+	asked := func() string {
+		t.Helper()
+		w.srv.ResetLimiters()
+		w.say(t, on, "cancel")
+		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE customer_invoice_settings SET credit_days = NULL, credit_terms_at = NULL`); err != nil {
+			t.Fatal(err)
+		}
+		w.say(t, on, "Ada owes 5,000")
+		if r := w.say(t, on, "skip"); !strings.Contains(r, ask) || !strings.Contains(r, "*5 days*") {
+			t.Fatalf("asked: %q", r)
+		}
+		return on
+	}
+	answer := func(on, text string) string {
+		t.Helper()
+		var out []string
+		for _, m := range w.send(t, on, whatsapptest.Text(text)) {
+			out = append(out, m.Text)
+		}
+		return strings.Join(out, "\n")
+	}
+	for text, want := range map[string]string{"1 day": "1 day ", "1 days": "1 day ", "5": "5 days", "2 weeks": "14 days", "a month": "30 days", "3": "30 days",
+		"credit terms 5 days": "5 days"} {
+		if r := answer(asked(), text); !strings.Contains(r, "Customers now have "+want) || !strings.Contains(r, "Record that Ada owes ₦5,000?") {
+			t.Errorf("%q: %q", text, r)
+		}
+	}
+	asked()
+	for _, text := range []string{"0", "400 days", "soon"} {
+		if r := answer(on, text); !strings.Contains(r, "1 to 365 days") || strings.Contains(r, ask) {
+			t.Errorf("%q: %q", text, r)
+		}
+	}
+	if r := answer(on, "none"); !strings.Contains(r, "No fixed time") || !strings.Contains(r, "Record that Ada owes ₦5,000?") {
+		t.Errorf("none: %q", r)
+	}
+	if r := w.say(t, on, "no"); !strings.Contains(r, "Nothing was recorded") {
+		t.Errorf("no: %q", r)
+	}
+	if r := w.say(t, on, "credit terms 3 weeks"); !strings.Contains(r, "Customers now have 21 days") {
+		t.Errorf("the command: %q", r)
+	}
+
+	// In other words: the model is given the question, its answer read by
+	// the same rules.
+	reply := `{"kind":"command","command":"credit terms 10 days","reply":""}`
+	fake := &ai.Fake{Respond: func(ai.Request) (*ai.Response, error) { return &ai.Response{Text: reply}, nil }}
+	w.srv.Languages = &api.LanguageSettings{Enabled: []lang.Tag{lang.EN}, Model: fake}
+	if r := answer(asked(), "let them have ten days please"); !strings.Contains(r, "Customers now have 10 days") {
+		t.Errorf("by the model: %q", r)
+	}
+	reply = `{"kind":"command","command":"who owes me","reply":""}`
+	if r := answer(asked(), "let them have some time"); !strings.Contains(r, "1 to 365 days") {
+		t.Errorf("another command from the model: %q", r)
 	}
 }

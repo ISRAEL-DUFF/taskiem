@@ -26,7 +26,7 @@ Debts are kept with your invoices, so a debt you write down and an invoice you s
 - *balance Ada* shows what Ada owes, line by line.
 - *send Ada her balance* sends her one message with everything she owes and a way to pay it all or part: her own account number, or a link.
 - *sold 3 bags of rice 45,000 credit to Ada* takes the rice off your stock and writes down what she owes.
-- *credit terms 14 days* changes how long customers have to pay.
+- *credit terms 14 days* changes how long customers have to pay: any time from 1 day to 365, or *credit terms none*.
 
 To remind everyone who owes you, pick the template **Chase overdue invoices every day** with **One message per customer**, or tell Taskiem *remind my customers who owe me*.
 

@@ -6396,11 +6396,19 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lamba. Kana iya canza shi daga baya da *credit terms 14 days*.",
+      "text": "Tsawon wane lokaci kake bai wa abokan ciniki don biyan abin da suke bi? Tunatarwa za ta tafi bayan haka kawai.\n{list}\n\nAika lambarta, ko lokacin da kake so, kamar *5 days*. Kana iya canza shi daga baya da *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "Babu ƙayyadadden lokaci (babu tunatarwa)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "Kwana 1",
+      "reviewed": false
+    },
+    "wa.debt.terms_again": {
+      "text": "Ban gane tsawon lokacin ba. Zai iya zama kwanaki 1 zuwa 365: aika lokaci kamar *5 days* ko *2 weeks*, ko lamba daga jerin.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {

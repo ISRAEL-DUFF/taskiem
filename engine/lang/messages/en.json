@@ -7495,7 +7495,7 @@
       "context": "several customers match a name"
     },
     "wa.debt.ask_terms": {
-      "text": "How long do you give customers to pay what they owe? Reminders go only after this.\n{list}\n\nSend a number. You can change it later with *credit terms 14 days*.",
+      "text": "How long do you give customers to pay what they owe? Reminders go only after this.\n{list}\n\nSend its number, or your own time, like *5 days*. You can change it later with *credit terms 14 days*.",
       "reviewed": true,
       "context": "the owner's credit terms, asked once before the first notebook debt"
     },
@@ -7503,6 +7503,16 @@
       "text": "No fixed time (no reminders)",
       "reviewed": true,
       "context": "credit terms: no fixed time"
+    },
+    "wa.debt.one_day": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "credit terms: one day"
+    },
+    "wa.debt.terms_again": {
+      "text": "I did not get how long. It can be 1 to 365 days: send a time like *5 days* or *2 weeks*, or a number from the list.\n{list}",
+      "reviewed": true,
+      "context": "the reply to the credit terms question was not a time from 1 to 365 days"
     },
     "wa.debt.days": {
       "text": "{days} days",

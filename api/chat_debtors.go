@@ -88,9 +88,11 @@ var (
 	custPaidRe = regexp.MustCompile(`(?i)^(.{1,60}?)\s+(?:paid|has paid|don pay)\s+(\S+)(?:\s+(cash|transfer|bank))?$`)
 	whoOwesRe  = regexp.MustCompile(`(?i)^(?:who\s+(?:owes|owe|dey owe|don owe)\s+me|(?:my\s+)?debtors|people\s+who\s+owe\s+me|customers\s+who\s+owe(?:\s+me)?)$`)
 	balanceRe  = regexp.MustCompile(`(?i)^(?:balance|statement)\s+(?:for\s+|of\s+)?(.{1,60})$`)
-	termsRe    = regexp.MustCompile(`(?i)^credit\s+terms?\s+(?:(\d{1,3})\s*days?|(none|no fixed time|off))$`)
-	sendBalRe  = regexp.MustCompile(`(?i)^send\s+(?:(.{1,60}?)\s+(?:her|his|their)\s+balance|(.{1,60}?)'s\s+balance|(?:the\s+)?balance\s+to\s+(.{1,60}))$`)
-	custNumRe  = regexp.MustCompile(`(?i)^(.{1,60}?)(?:'s)?\s+(?:number|phone(?:\s+number)?)\s+(?:is\s+)?(\+?[\d][\d\s-]{6,20})$`)
+	termsRe    = regexp.MustCompile(`(?i)^credit\s+terms?\s+((?:\d{1,4}|an?|one)\s*(?:days?|weeks?|months?)?|none|no fixed time|off)$`)
+	// timeRe is a length of time as said: "1 day", "5", "2 weeks", "a month".
+	timeRe    = regexp.MustCompile(`(?i)^(\d{1,4}|an?|one)\s*(days?|weeks?|months?)?$`)
+	sendBalRe = regexp.MustCompile(`(?i)^send\s+(?:(.{1,60}?)\s+(?:her|his|their)\s+balance|(.{1,60}?)'s\s+balance|(?:the\s+)?balance\s+to\s+(.{1,60}))$`)
+	custNumRe = regexp.MustCompile(`(?i)^(.{1,60}?)(?:'s)?\s+(?:number|phone(?:\s+number)?)\s+(?:is\s+)?(\+?[\d][\d\s-]{6,20})$`)
 	// notACustomer are words a sentence about the business itself starts
 	// with: "I paid 5,000" is not a customer called I.
 	notACustomer = map[string]bool{"i": true, "we": true, "me": true, "you": true, "he": true, "she": true, "they": true, "who": true}
@@ -200,6 +202,42 @@ func (s *Server) waDebtLanguage(ctx context.Context, c *chat, text string) (bool
 // creditChoices are the credit terms offered, in days (0: no fixed time).
 var creditChoices = []int{7, 14, 30, 0}
 
+// readTerms reads credit terms as said, with or without "credit terms"
+// before them: a number is days, a month 30 of them, "none" no fixed time
+// (0). ok is false for anything else, and for a time not 1 to 365 days.
+func readTerms(text string) (days int, ok bool) {
+	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
+	if m := termsRe.FindStringSubmatch(t); m != nil {
+		t = m[1]
+	}
+	switch strings.ToLower(t) {
+	case "none", "no fixed time", "off":
+		return 0, true
+	}
+	m := timeRe.FindStringSubmatch(t)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		if m[2] == "" {
+			return 0, false // "a", "one": of what is not said
+		}
+		n = 1
+	}
+	switch unit := strings.ToLower(m[2]); {
+	case strings.HasPrefix(unit, "week"):
+		n *= 7
+	case strings.HasPrefix(unit, "month"):
+		n *= 30
+	}
+	return n, n >= 1 && n <= 365
+}
+
+// termsAnswers are the credit terms question's answers, as the model is
+// told them (chat_understand.go modelAnswer): what readTerms reads.
+var termsAnswers = []string{"credit terms 14 days (any number of days, 1 to 365)", "credit terms none (no fixed time)"}
+
 // waDebtCommand reads the debtor book's words in English; false for text
 // that is none of them.
 func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (bool, error) {
@@ -211,10 +249,9 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 	case whoOwesRe.MatchString(t):
 		return true, s.waWhoOwes(ctx, c)
 	case termsRe.MatchString(t):
-		m := termsRe.FindStringSubmatch(t)
-		days := 0
-		if m[1] != "" {
-			days, _ = strconv.Atoi(m[1])
+		days, ok := readTerms(t)
+		if !ok {
+			return true, c.say(ctx, s, c.t("wa.debt.terms_bad"))
 		}
 		return true, s.waCreditTerms(ctx, c, days)
 	case balanceRe.MatchString(t):
@@ -478,6 +515,9 @@ func termsList(c *chat) string {
 func termsWords(c *chat, days int) string {
 	if days == 0 {
 		return c.t("wa.debt.no_fixed_time")
+	}
+	if days == 1 {
+		return c.t("wa.debt.one_day")
 	}
 	return c.t("wa.debt.days", "days", strconv.Itoa(days))
 }
@@ -907,11 +947,20 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 		}
 		return s.waOwesTerms(ctx, c, d)
 	case "terms":
-		n, ok := num()
-		if !ok || n < 1 || n > len(creditChoices) {
-			return c.say(ctx, s, c.t("wa.debt.ask_terms", "list", termsList(c)))
+		// One of the list by its number, or any time of their own; the
+		// answer says back what was set.
+		if n, ok := num(); ok && n >= 1 && n <= len(creditChoices) {
+			return s.waSetTerms(ctx, c, d, creditChoices[n-1])
 		}
-		return s.waSetTerms(ctx, c, d, creditChoices[n-1])
+		days, ok := readTerms(text)
+		if !ok && !timeRe.MatchString(strings.TrimSpace(text)) {
+			// In other words ("give them till weekend"): the model's reading.
+			days, ok = readTerms(s.modelAnswer(ctx, c, text, c.t("wa.debt.ask_terms", "list", termsList(c)), termsAnswers))
+		}
+		if !ok {
+			return c.say(ctx, s, c.t("wa.debt.terms_again", "list", termsList(c)))
+		}
+		return s.waSetTerms(ctx, c, d, days)
 	case "apply":
 		switch cmd {
 		case "yes", "y", "ok", "okay":
