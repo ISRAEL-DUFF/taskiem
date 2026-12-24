@@ -35,6 +35,9 @@ const double statusBar = 47;
 const double gestureBar = 24;
 const int fps = 30;
 
+/// VIDEO_RATIO=3: pixels to a point (2 unless said), for an ad's close-ups.
+final double _ratio = double.tryParse(Platform.environment['VIDEO_RATIO'] ?? '') ?? 2;
+
 class Film {
   Film._(this.t, this.dir, this.name, this._shadows);
 
@@ -257,7 +260,7 @@ class Film {
       final view = t.binding.renderViews.first;
       // ignore: invalid_use_of_protected_member
       final layer = view.debugLayer! as OffsetLayer;
-      final image = await layer.toImage(const Rect.fromLTWH(0, 0, phoneWidth, phoneHeight), pixelRatio: 2);
+      final image = await layer.toImage(const Rect.fromLTWH(0, 0, phoneWidth, phoneHeight), pixelRatio: _ratio);
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       File('$dir/f${(_n).toString().padLeft(5, '0')}.png').writeAsBytesSync(png!.buffer.asUint8List());
       image.dispose();
