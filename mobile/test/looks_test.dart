@@ -9,7 +9,7 @@ void main() {
   test('every picture in test/looks/ is taken by a test, light and dark', () {
     final names = <String>{};
     for (final f in Directory('test').listSync().whereType<File>().where((f) => f.path.endsWith('_test.dart'))) {
-      for (final m in RegExp(r"looks\(t, '([a-z0-9-]+)'\)").allMatches(f.readAsStringSync())) {
+      for (final m in RegExp(r"[lL]ooks\(t, '([a-z0-9-]+)'\)").allMatches(f.readAsStringSync())) {
         names.add(m.group(1)!);
       }
     }

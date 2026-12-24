@@ -15,7 +15,6 @@ import '../app/auth.dart';
 import '../kit/forms.dart' show TkStepper, errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/market.dart' show TkPickChip;
 import '../kit/mobile.dart';
@@ -360,106 +359,8 @@ class _HowItIsSoldState extends State<HowItIsSold> {
     final main = _main;
     final at = _at;
     final atName = _atName;
-    Widget choice((String, String, String, String) c) => Semantics(
-      checked: kind == c.$1,
-      child: TkListRow(
-        key: ValueKey('sold ${c.$1}'),
-        title: c.$2,
-        sub: c.$3,
-        subLines: 2,
-        icon: c.$4,
-        chevron: false,
-        trailing: TkTick(kind == c.$1),
-        onTap: _sets && !_busy ? () => _pick(c.$1) : null,
-      ),
-    );
-    Widget limitRow(String place, String title) {
-      final d = _day(place);
-      final n = _limits[place] ?? 0;
-      return TkListRow(
-        key: ValueKey('limit $place'),
-        title: title,
-        sub: soldTodayLine(_int(d['sold']), n, out: d['out'] == true),
-        subLines: 2,
-        icon: several ? 'b-store' : 'b-gauge',
-        amount: n > 0 ? '$n' : 'None',
-        chevron: false,
-        semanticsLabel: _sets ? '$title: ${n > 0 ? '$n' : 'none'}. Change it' : null,
-        onTap: _sets && !_busy ? () => unawaited(_limit(place, several ? 'Daily limit at $title' : 'Daily limit')) : null,
-      );
-    }
 
-    if (TkOpen.on(context)) return _open(context, kind: kind, several: several, main: main, at: at, atName: atName);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TkFormGroup(title: 'How it is sold', children: [for (final c in soldKinds) choice(c)]),
-        if (kind == 'daily') ...[
-          const SizedBox(height: 12),
-          TkFormGroup(
-            title: several ? 'Daily limit' : null,
-            children: [
-              if (several)
-                for (final p in _places) limitRow(_str(p['id']), _str(p['name']))
-              else
-                limitRow(main, 'Daily limit'),
-            ],
-          ),
-        ],
-        if (kind == 'to_order') ...[
-          const SizedBox(height: 12),
-          TkFormGroup(
-            children: [
-              TkListRow(
-                key: const ValueKey('cap'),
-                title: 'Most a day',
-                sub: capTodayLine(_int(_day(at)['sold']), _int(k['day_cap']), out: _out),
-                subLines: 2,
-                icon: 'b-gauge',
-                amount: _int(k['day_cap']) > 0 ? '${_int(k['day_cap'])}' : 'None',
-                chevron: false,
-                semanticsLabel: _sets ? 'Most a day: ${_int(k['day_cap']) > 0 ? '${_int(k['day_cap'])}' : 'none'}. Change it' : null,
-                onTap: _sets && !_busy ? () => unawaited(_cap()) : null,
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 12),
-        // Two or more of the person's places: which one out, back on sale
-        // and made act at.
-        if (_choosing && atName.isNotEmpty) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkPickChip(words: 'Place: $atName', said: 'Place: $atName. Change the place', onTap: () => unawaited(_choosePlace())),
-          ),
-          const SizedBox(height: 4),
-        ],
-        if (kind == 'daily') ...[
-          TkFormGroup(
-            children: [
-              TkListRow(
-                key: const ValueKey('made today'),
-                title: atName.isEmpty ? 'Made today' : 'Made today at $atName',
-                titleLines: 2,
-                icon: 'b-check',
-                amount: '${_int(_day(at)['made'])}',
-                chevron: false,
-                semanticsLabel: 'Made today${atName.isEmpty ? '' : ' at $atName'}: ${_int(_day(at)['made'])}. Change it',
-                onTap: _busy ? null : () => unawaited(_madeToday()),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
-        Align(
-          alignment: Alignment.centerLeft,
-          // As the form's own buttons (Sizes and colours' Set up).
-          child: _out
-              ? TkSoftButton(label: 'Back on sale today', semanticsLabel: 'Put ${widget.name} back on sale today', onTap: _busy ? null : () => unawaited(_backOn()))
-              : TkSoftButton(label: 'We’re out for today', semanticsLabel: '${widget.name}: we’re out for today', onTap: _busy ? null : () => unawaited(_markOut())),
-        ),
-      ],
-    );
+    return _open(context, kind: kind, several: several, main: main, at: at, atName: atName);
   }
 
   /// The open look: the four ways with a round tick, then today: how many are
@@ -575,29 +476,7 @@ class _CountSheetState extends State<CountSheet> {
   late int _n = widget.value;
 
   @override
-  Widget build(BuildContext context) => TkOpen.on(context) ? _open(context) : TkFormSheet(
-    title: widget.title,
-    action: 'Save',
-    onAction: () => Navigator.of(context).pop(_n),
-    second: 'Cancel',
-    onSecond: () => Navigator.of(context).pop(),
-    children: [
-      TkFormGroup(
-        children: [
-          TkListRow(
-            title: widget.label,
-            sub: _n == 0 && widget.none != null ? widget.none! : '',
-            icon: 'b-gauge',
-            chevron: false,
-            merge: false,
-            trailing: TkStepper(label: widget.label, value: _n, onChanged: (n) => setState(() => _n = n)),
-          ),
-        ],
-      ),
-    ],
-  );
-
-  Widget _open(BuildContext context) => TkFormSheet(
+  Widget build(BuildContext context) => TkFormSheet(
     title: widget.title,
     fit: true,
     secondUnder: true,

@@ -15,7 +15,6 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
-import '../kit/api_image.dart';
 import '../kit/forms.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
@@ -473,7 +472,7 @@ class PhotoFailures extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        (TkOpen.on(context) ? TkWrong.new : TkErrorBox.new)(
+        TkWrong(
           [
             failed.length == 1 ? 'A photo did not go:' : '${failed.length} photos did not go:',
             for (final f in failed) '• ${pickName(f.pick)}: ${f.why}',
@@ -489,23 +488,6 @@ class PhotoFailures extends StatelessWidget {
       ],
     );
   }
-}
-
-/// As drawn: the photos centred on their card, the main one 96 square (or
-/// its letters on its tone), the rest 72; each with its links under it.
-class _PhotoStrip extends StatelessWidget {
-  const _PhotoStrip({required this.name, required this.tiles, this.label});
-  final String name;
-  final List<Widget> tiles;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: label,
-    explicitChildNodes: true,
-    child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.end, children: tiles),
-  );
 }
 
 /// `.tk-photo-none`: a product's letters, 96 square, on its name's tone.
@@ -526,35 +508,6 @@ class PhotoNone extends StatelessWidget {
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
         alignment: Alignment.center,
         child: Text(tileLetters(name), style: tkText(size: 28, weight: 800, color: ink)),
-      ),
-    );
-  }
-}
-
-/// `.tk-photo-acts`: small links under a photo (Make main, Remove).
-class _PhotoLink extends StatelessWidget {
-  const _PhotoLink({required this.label, required this.said, this.onTap});
-  final String label;
-  final String said;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return TapArea(
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        label: said,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Text(
-            label,
-            style: tkText(size: 13, color: t.accent, decoration: TextDecoration.underline),
-          ),
-        ),
       ),
     );
   }
@@ -669,7 +622,6 @@ class _ProductPhotosState extends State<ProductPhotos> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final may = widget.canEdit && widget.auth.can('storefront.manage');
     final shots = [
       if (_item?['photo'] is Map) (_item!['photo'] as Map).cast<String, dynamic>(),
@@ -677,68 +629,7 @@ class _ProductPhotosState extends State<ProductPhotos> {
     ];
     final ids = _ids;
     final quiet = _sending != null;
-    if (TkOpen.on(context)) return _open(context, shots, ids, may: may, quiet: quiet);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _PhotoStrip(
-          name: widget.name,
-          label: 'Photos of ${widget.name}',
-          tiles: [
-            if (shots.isEmpty) PhotoNone(name: widget.name),
-            for (var i = 0; i < shots.length; i++)
-              Column(
-                key: ValueKey(i < ids.length ? ids[i] : 'shot$i'),
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    image: true,
-                    label: i == 0 ? '${widget.name}, its main photo' : '${widget.name}, photo ${i + 1}',
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(i == 0 ? 18 : 14),
-                      child: _thumb(shots[i]) == null
-                          ? Container(width: i == 0 ? 96 : 72, height: i == 0 ? 96 : 72, color: t.tkLimeSoft)
-                          : ApiImage(transport: _t, path: _thumb(shots[i])!, width: i == 0 ? 96 : 72, height: i == 0 ? 96 : 72),
-                    ),
-                  ),
-                  if (may && i < ids.length) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (i > 0) ...[
-                          _PhotoLink(
-                            label: 'Make main',
-                            said: 'Make main, photo ${i + 1}',
-                            onTap: quiet ? null : () => _act(() async => _t.send('PUT', '$_path/main?media=${Uri.encodeQueryComponent(ids[i])}')),
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        _PhotoLink(
-                          label: 'Remove',
-                          said: 'Remove, ${i == 0 ? 'the main photo' : 'photo ${i + 1}'}',
-                          onTap: quiet ? null : () => _act(() async => _t.send('DELETE', '$_path?media=${Uri.encodeQueryComponent(ids[i])}')),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-          ],
-        ),
-        if (may && _read) ...[
-          const SizedBox(height: 10),
-          PhotoAdd(pickers: widget.pickers, room: maxGallery + 1 - ids.length, busy: quiet, onPick: _send, onError: (w) => setState(() => _error = w)),
-        ],
-        if (_sending != null) ...[const SizedBox(height: 8), sendingLine(context, _sending)],
-        if (_failed.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          PhotoFailures(failed: _failed, busy: quiet, onRetry: () => _send([for (final f in _failed) f.pick])),
-        ],
-        if (_error != null) ...[const SizedBox(height: 8), TkErrorBox(_error!)],
-      ],
-    );
+    return _open(context, shots, ids, may: may, quiet: quiet);
   }
 
   /// The one shown large, of a product's photos (the open look).
@@ -891,69 +782,7 @@ class PendingPhotos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    if (TkOpen.on(context)) return _open(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (picks.isNotEmpty) ...[
-          _PhotoStrip(
-            name: '',
-            label: 'Photos to add',
-            tiles: [
-              for (var i = 0; i < picks.length; i++)
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(i == 0 ? 18 : 14),
-                      child: picks[i].file != null
-                          ? Image.memory(
-                              picks[i].file!.bytes,
-                              width: i == 0 ? 96 : 72,
-                              height: i == 0 ? 96 : 72,
-                              fit: BoxFit.cover,
-                              semanticLabel: 'Photo ${i + 1} to add',
-                            )
-                          : Container(
-                              width: 72,
-                              height: 72,
-                              padding: const EdgeInsets.all(6),
-                              color: t.tkSoft,
-                              alignment: Alignment.center,
-                              child: Text(
-                                pickName(picks[i]),
-                                textAlign: TextAlign.center,
-                                style: tkText(size: 11, weight: 600, color: t.text),
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 4),
-                    _PhotoLink(label: 'Remove', said: 'Remove photo ${i + 1}', onTap: busy ? null : () => onChange([...picks]..removeAt(i))),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-        ] else ...[
-          // As drawn: no photo yet, a camera on violet where it will go.
-          Center(
-            child: ExcludeSemantics(
-              child: Container(
-                width: 96,
-                height: 96,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: TkLook.of(context).violet.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
-                child: TkIcon('b-camera', size: 26, stroke: 2, color: TkLook.of(context).violetInk),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-        PhotoAdd(pickers: pickers, room: maxGallery + 1 - picks.length, busy: busy, onPick: (more) => onChange([...picks, ...more]), onError: onError),
-      ],
-    );
+    return _open(context);
   }
 
   /// The open look: a place for the photo, dashed; those chosen side by
@@ -1190,10 +1019,7 @@ class _ProductFormState extends State<ProductForm> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final chosen = _chosen;
-    final kobo = nairaKobo(_price.text);
     final tradeKobo = nairaKobo(_tradePrice.text);
     final floorKobo = _floor.text.trim().isEmpty ? 0 : nairaKobo(_floor.text);
     final names = {for (final l in _linked ?? const <Map<String, dynamic>>[]) l['id'] as String: l['name'] as String? ?? ''};
@@ -1206,218 +1032,7 @@ class _ProductFormState extends State<ProductForm> {
         child: SizesEditor(auth: widget.auth, item: _it, onSaved: widget.onSaved, onCancel: () => setState(() => _sizesOpen = false), pickers: widget.pickers),
       );
     }
-    if (TkOpen.on(context)) return _open(context, chosen: chosen, names: names, sizes: sizes, line: line, tradeKobo: tradeKobo, floorKobo: floorKobo);
-    return TkToolForm(
-      save: _save,
-      onSaved: widget.onSaved,
-      canEdit: widget.canEdit,
-      onCancel: widget.onCancel,
-      ready: _ready(kobo, tradeKobo, floorKobo),
-      children: [
-        // As drawn (docs/spec/mobile-app-look.md, "The remaining screens"):
-        // the photo on its card, then Prices, then who sees it, its sizes
-        // and whether it shows, as rows; then Details.
-        TkFormGroup(children: [
-  ProductPhotos(auth: widget.auth, row: _id, name: _it['name'] as String? ?? '', canEdit: widget.canEdit, pickers: widget.pickers),
-        ]),
-        TkFormGroup(title: 'Prices', children: [
-          if (chosen != null) ...[
-          // `.tk-form-two`: two columns, 12 apart.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TkMoneyField(label: 'Storefront price', controller: _price),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TkMoneyField(label: listLabel(chosen['name'] as String? ?? ''), controller: _tradePrice),
-              ),
-            ],
-          ),
-          if ((_lists?.length ?? 0) > 1)
-            _ListPick(
-              lists: _lists!,
-              value: chosen['id'] as String,
-              onPick: (id) => setState(() {
-                _listId = id;
-                _tradeTyped = false;
-                _share = null;
-                _picking = false;
-                _fillTyped();
-              }),
-            ),
-          if (_floors != null)
-            TkMoneyField(
-              label: 'Lowest price',
-              controller: _floor,
-              hint: (floorKobo ?? 0) > 0 && (tradeKobo ?? 0) > 0 && floorKobo! > tradeKobo!
-                  ? 'Higher than the trade price: every offer will wait for you.'
-                  : 'Staff can agree offers down to this. Under it, an offer waits for your OK. Buyers never see it.',
-            ),
-          ] else
-            TkMoneyField(label: 'Price', controller: _price),
-        ]),
-        if (chosen != null) ...[
-          // `.tk-share-box`: who sees the list, and Change.
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(14)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Shared with', style: tkText(size: 15, weight: 600, color: t.text)),
-                      const SizedBox(height: 2),
-                      Text(sharedWords(_sharing, names), style: tkText(size: 13, color: t.muted)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                TapArea(
-                  child: Semantics(
-                    button: true,
-                    expanded: _picking,
-                    label: '${_picking ? 'Done' : 'Change'} who sees the ${chosen['name']} list',
-                    onTap: () => setState(() => _picking = !_picking),
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      onTap: () => setState(() => _picking = !_picking),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        alignment: Alignment.center,
-                        child: Text(_picking ? 'Done' : 'Change', style: tkText(size: 14, weight: 700, color: dark ? t.brandDark : t.brand)),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_picking)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: (_linked ?? const []).isEmpty
-                  ? Text('No linked businesses yet. Link with a business to share a list.', style: tkText(size: 13, color: t.muted))
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final l in _linked!)
-                          TapArea(
-                            child: Semantics(
-                              checked: _sharing.contains(l['id']),
-                              label: l['name'] as String? ?? '',
-                              excludeSemantics: true,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => setState(
-                                  () => _share = _sharing.contains(l['id']) ? (_sharing.where((x) => x != l['id']).toList()) : [..._sharing, l['id'] as String],
-                                ),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(minHeight: 40),
-                                  child: Row(
-                                    children: [
-                                      TkCheckbox(checked: _sharing.contains(l['id'])),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(l['name'] as String? ?? '', style: tkText(size: 14, weight: 500, color: t.text)),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
-        ],
-        // What a sale of it lowers (S2, what-a-business-buys.md §4.5): its
-        // stock item, how many one sale uses, its count; chosen here.
-        CountedByRow(
-          auth: widget.auth,
-          product: _id,
-          name: _it['name'] as String? ?? '',
-          sizes: sizes,
-          canEdit: widget.canEdit,
-          onChanged: (n) => setState(() => _count = _countWas = n),
-        ),
-        if (!sizes)
-          TkFormRow(
-            title: 'In stock',
-            sub: _count == null ? 'No count yet: set one' : 'Counts down as orders are accepted',
-            trailing: TkStepper(label: 'In stock', value: _count ?? 0, onChanged: (n) => setState(() => _count = n)),
-          ),
-        TkFormRow(
-          title: 'Sizes and colours',
-          sub: !sizes
-              ? 'A count for each size and colour'
-              : line == null
-              ? 'Loading…'
-              : '${sizesWords(line.count)}${line.stock != null ? ' · ${line.stock} in stock' : ''}${line.low > 0 ? ' · ${line.low} low' : ''}',
-          trailing: widget.canEdit
-              ? TkSoftButton(
-                  label: sizes ? 'Change' : 'Set up',
-                  semanticsLabel: '${sizes ? 'Change' : 'Set up'} sizes and colours',
-                  onTap: widget.onSizes ?? () => setState(() => _sizesOpen = true),
-                )
-              : const SizedBox.shrink(),
-        ),
-        TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
-        // How it is sold, what is sold of it today and We're out for today
-        // (docs/spec/busy-day.md, phase 5): for those who work the orders,
-        // saved by itself.
-        if (widget.auth.can('storefront.manage|order.handle'))
-          TkFormLive(child: HowItIsSold(auth: widget.auth, id: _id, name: _it['name'] as String? ?? '')),
-        // As drawn, the prices come first under the photo; the name (in the
-        // title already) and the category to change, after them.
-        TkFormGroup(title: 'Details', children: [
-        TkKitField(
-          label: 'Name',
-          child: TkTextBox(controller: _name, max: 120),
-        ),
-        CategoryField(transport: _t, controller: _category),
-        ]),
-        // Its choices to pick when ordering (shopping plan P7): a size, or
-        // extras that add to the price; the shop's page asks them.
-        if (widget.canEdit && _it['material'] != true) ...[
-          OptionGroupsEditor(groups: _groups, onChanged: () => setState(() {})),
-          if (_groupsChanged && optionsProblem(_groups) != null)
-            Semantics(liveRegion: true, child: Text(optionsProblem(_groups)!, style: tkText(size: 14, lineHeight: 1.4, color: t.danger))),
-        ],
-        // Seen, not changed, by one who may not change them.
-        if (!widget.canEdit && _it['material'] != true) OptionGroupsView(groups: _groups),
-        if (chosen != null)
-          // `.tk-share-note`: dashed, on the green tone.
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: t.toneGreenBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Color.lerp(t.borderStrong, t.brandDark, 0.7)!),
-            ),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Saving posts a line in this chat',
-                    style: tkText(size: 13, weight: 700, lineHeight: 1.45, color: t.toneGreenInk),
-                  ),
-                  TextSpan(text: ' and updates the price for every business on the ${listLabel(chosen['name'] as String? ?? '')}.'),
-                ],
-              ),
-              style: tkText(size: 13, lineHeight: 1.45, color: t.toneGreenInk),
-            ),
-          ),
-      ],
-    );
+    return _open(context, chosen: chosen, names: names, sizes: sizes, line: line, tradeKobo: tradeKobo, floorKobo: floorKobo);
   }
 
   bool _ready(int? kobo, int? tradeKobo, int? floorKobo) =>
@@ -1609,7 +1224,6 @@ class _ListPick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final now = lists.where((l) => l['id'] == value).map((l) => l['name'] as String? ?? '').firstOrNull ?? '';
     Future<void> open() async {
       final v = await showTkModalChoices(
@@ -1621,46 +1235,7 @@ class _ListPick extends StatelessWidget {
       if (v != null) onPick(v);
     }
 
-    if (TkOpen.on(context)) return TkKitField(label: 'Price list', field: false, child: TkPickBox(label: 'Price list', shown: now, onTap: () => unawaited(open())));
-    return Row(
-      children: [
-        Expanded(
-          child: Text('Price list', style: tkText(size: 13, weight: 600, color: t.muted)),
-        ),
-        const SizedBox(width: 12),
-        TapArea(
-          child: Semantics(
-            button: true,
-            label: 'Price list: $now',
-            onTap: open,
-            excludeSemantics: true,
-            child: GestureDetector(
-              onTap: open,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 40, maxWidth: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: tkFieldBox(context, radius: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        now,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tkText(size: 15, weight: 600, color: t.text),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    RotatedBox(quarterTurns: 1, child: TkIcon('chevron', size: 12, color: t.text)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+    return TkKitField(label: 'Price list', field: false, child: TkPickBox(label: 'Price list', shown: now, onTap: () => unawaited(open())));
   }
 }
 
@@ -1762,7 +1337,6 @@ class _ProductAddState extends State<ProductAdd> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final kobo = nairaKobo(_price.text);
-    final open = TkOpen.on(context);
     return TkToolForm(
       save: _save,
       onSaved: widget.onSaved,
@@ -1778,10 +1352,10 @@ class _ProductAddState extends State<ProductAdd> {
             PhotoFailures(failed: _failed)
           else
             TkFormGroup(children: [PendingPhotos(picks: _picks, pickers: widget.pickers, onChange: (p) => setState(() => _picks = p), onError: (w) => setState(() => _photoError = w))]),
-        if (_photoError != null) (open ? TkWrong.new : TkErrorBox.new)(_photoError!),
+        if (_photoError != null) TkWrong(_photoError!),
         if (_added != null)
           Text('${_name.text.trim()} is in your products.', style: tkFormNow(t))
-        else if (open) ...[
+        else ...[
           TkFormGroup(
             children: [
               TkKitField(
@@ -1799,28 +1373,6 @@ class _ProductAddState extends State<ProductAdd> {
               CategoryField(transport: _t, controller: _category),
             ],
           ),
-          TkFormRow(
-            title: 'In stock now',
-            trailing: TkStepper(label: 'In stock now', value: _count, onChanged: (n) => setState(() => _count = n)),
-          ),
-        ] else ...[
-          TkFormGroup(title: 'Details', children: [
-            TkKitField(
-              label: 'Name',
-              child: TkTextBox(controller: _name, hint: 'Rice, 50kg bag', max: 120),
-            ),
-            CategoryField(transport: _t, controller: _category),
-          ]),
-          TkFormGroup(children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: TkMoneyField(label: 'Price', controller: _price)),
-                const SizedBox(width: 12),
-                Expanded(child: TkKitField(label: 'Sold by the', child: TkTextBox(controller: _unit, hint: 'bag, carton…'))),
-              ],
-            ),
-          ]),
           TkFormRow(
             title: 'In stock now',
             trailing: TkStepper(label: 'In stock now', value: _count, onChanged: (n) => setState(() => _count = n)),
@@ -1875,8 +1427,7 @@ class _StockInFormState extends State<StockInForm> {
       ready: _n > 0,
       canEdit: widget.canEdit,
       children: [
-        if (TkOpen.on(context))
-          TkStepper(
+        TkStepper(
             label: 'Came in',
             big: true,
             value: _n,
@@ -1891,14 +1442,7 @@ class _StockInFormState extends State<StockInForm> {
                 style: tkText(size: 15.5, color: t.muted),
               ),
             ),
-          )
-        else ...[
-          Text('Now: ${now == null ? 'no count yet' : quantity(now, it['unit'] as String?)}', style: tkFormNow(t)),
-          TkFormRow(
-            title: 'Came in',
-            trailing: TkStepper(label: 'Came in', value: _n, onChanged: (n) => setState(() => _n = n)),
           ),
-        ],
         TkKitField(
           label: 'Note',
           hint: 'Who brought it, a delivery note…',

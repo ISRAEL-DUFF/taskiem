@@ -14,7 +14,7 @@ drawings of five screens. A first version set everything on white cards and
 was turned down: the app had cards before and left them. **No cards**, on
 any page, is the first rule here.
 
-It is on for nine screens: **Today, the Wallet, Orders, a shop, and the
+It is on for **Today, the Wallet, Orders, a shop, and the
 business's Chats**, and since 24 December 2026 the pages behind the Wallet
 and Orders: **one order, Transactions, one transaction, and Money** (You's
 Transactions with them: they are the same pages); later the same day **Add
@@ -31,7 +31,12 @@ service, a business's page, and Settings; then **money owed and sales**
 void, a payment they say they made), a new invoice, Invoice settings, To
 match, Who owes you with a customer's sheet, Someone paid and a new debt, a
 chat's Sales and Purchases, one sale, the statement, a receipt, a credit note
-and a recorded sale; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
+and a recorded sale; then **products, stock, bookings and suppliers**
+(24 December 2026): Products and one product with all its sheets, price
+lists, services, Other pages and their items, Stock and one item, counting
+the shelf, Sell, scanning, To make today, Things we have, Bookings, one
+booking, the hours and days off, Supplies, an order to a supplier, Suppliers
+and what you buy from them; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
 moved over: the pages behind You's Settings (privacy, the PIN, blocked
 people, saved addresses…), Archived, New chat, message requests, and the
 business's own **Find a business**, which shares Discover's parts
@@ -97,6 +102,17 @@ pushed from an open screen is not under its `TkOpen`.
 | A statement | What they owe on the green (what you owe when they owe nothing), the oldest due date, what is overdue, how much of the credit is used as a bar, red once over; **Credit** as two figures side by side (`TkTwoFigures`); each side's documents, the other side's total at the end of its heading |
 | A receipt, a credit note | A receipt's top and lines; a voided one's amount struck and red words for why; Check this receipt as a row; **Download** in words beside **Share** |
 | A recorded sale | The total at 38, who said it and when; the recording on the page itself, its button 46, the words said at 18; Delete the recording last, in red |
+| A thing with no photo, wherever the business keeps it (`TkGoodsArt`) | Its drawing where it is food Nigerians know, else its letters, on a pale square of its own colour: 46 in a row, 54 on its sheet; a photo takes its place |
+| Products | The categories as words over a line, Category opening its choice; each product's square, its price and what it counts; the price, count and hide lists the same rows |
+| One product | The photo at 190 with the others small under it and a dashed square for one more; then its fields on lines; Sizes, Choices, How it is sold and Counted by as rows that open their own sheets |
+| A sheet about one thing (`TkThingHead`, `TkStepper(big:)`) | The thing at its top with how it stands now at its end; how many with the figure at 48 between a round − and +, and under it what that makes ("The count goes from 4 → 6 bags") |
+| Stock | What it is worth on the green, how many are low in amber; Sold and Not sold as words over a line; each item with a bar of how full it is; the shelf counted on a page of its own; how much missing is a leak as a row with Change |
+| To make today, How it is sold | How many of how many as a large figure with a bar (`TkDoneOf`) |
+| Bookings | The days as a strip, the times down the side; one booking: the face, who and when, Call and Text as icons, what it costs, then what can be done in words. The hours of a week, days off and how soon as rows; a date may be typed in words |
+| Supplies | What is on order on the green with what is still owed in amber, and how many are Draft, Sent, Confirmed and Coming in (`TkPineCounts`); Order what is low as the first row; Needs you, then On the way: what comes next is the one filled button of an order, the rest in words |
+| An order to a supplier | What it waits for in lime, the total, what came and what is owed, its steps, and the answer (**All came** with Not all came under it, or **Accept the change**) all on the green; then the supplier with what they said; what they can supply before what was ordered; How should we treat it?, with **Confirm the order** at the page's foot; Cancel the order last, in red |
+| Goods in, Not all came | One thing: its figure large, "1 bag short" under it in amber. Several: a row each |
+| Suppliers | What is owed on the green in its shares (bills on Taskiem, unpaid orders); a row each. A supplier's sheet: the face, how orders reach them, You owe at 38, then rows, Change and Retire in words. **Settings** holds who sends a large order and where linked suppliers deliver, each a row with Change |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |

@@ -50,7 +50,9 @@ the bottom bar are in it, and the You side's own pages (Chats, Wallet, Daily
 limit, Orders, Discover and all it opens, Settings), and money owed and sales
 (Invoices and one invoice with their sheets, To match, Who owes you with its
 sheets, a chat's Sales, one sale, the statement, a receipt, a credit note, a
-recorded sale): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+recorded sale), and products, stock, bookings and suppliers with all their
+pages and sheets (a tool's form in the chat's tools sheet too: `_openForms`,
+`chat/tool_sheet.dart`): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -137,6 +139,11 @@ kit part changed must be looked at in both.
 | In the open look: a sheet of a page there; its words; sending from it | `showTkOpenSheet(context, builder)` (a pushed sheet is not under the page's `TkOpen`), `TkSheetWords`, the `TkSending` mixin (`kit/open_money.dart`) |
 | In the open look: a page's foot of a quieter action in words beside the filled one | `TkWordsFoot(label:, icon:, onTap:, cta:)` (`kit/open_money.dart`): one under the other with large text |
 | In the open look: a quiet line in a section; something wrong or said; anything of the page's own on its margins; filters across the page | `TkQuiet`; `TkWrong`, `TkSaid`; `tkOnLine(child)`; `TkWide(child:)` (`kit/open_money.dart`); a few words that stand out in a quiet line: `tkStandOut(color)` (`kit/open.dart`), never a bare `FontWeight` |
+| In the open look: a thing the business sells, counts or orders | `TkGoodsArt(name, letters: tileLetters(name), side: 46)` (`kit/shop_art.dart`); `ProductPhoto` where it may have a photo; as a bill's lines `TkBill(art:)` |
+| In the open look: a sheet about one thing; how many of it; done of a whole; two short fields side by side; a figure typed at a row's end; a note under two fields; a place for a photo | `TkThingHead`; `TkStepper(big: true, under:)`; `TkDoneOf`; `TkTwoFields`; `TkCountBox`; `TkFieldNote`; `TkDashedSquare` (`kit/open_stock.dart`) |
+| In the open look: how many stand at each stage, on the green; the green's words in a colour of their own (what an order waits for) | `TkPineCounts([(words, n)])`; `TkMoneyTop(labelInk: tkLookOpenPine.limeInk)` (`kit/open_money.dart`) |
+| In the open look: a row's name with what it is counted in; words that end its line; "from" before its price; a filter that opens a choice; words that act with a caret | `TkListRow(after:, subEnd:, amountLead:)`; `TkChips(opens:)`; `TkInWords(caret: true)` |
+| A large face of someone whose row shows their letters | `TkFace(tkInitials(name), size: 64, name: name)`: the same colour as their row |
 | How many are unread | `UnreadCount` (`chat/chats.dart`): WhatsApp's green circle, white number, on both sides. Do not change its green |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |

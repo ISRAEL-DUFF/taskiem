@@ -15,14 +15,13 @@ import '../api/api.g.dart' show ItemOption;
 import '../kit/forms.dart' show TkFormRow, TkMoneyField, TkStepper, nairaKobo, nairaText;
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
-import '../kit/open.dart' show TkInWords, TkOpen;
+import '../kit/open.dart' show TkInWords;
 import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/filters.dart' show TkChoiceChips;
-import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/theme.dart';
 import 'words.dart' show naira;
 import 'approve.dart' show TkTextBox;
-import 'groups.dart' show pickOneOf;
 
 /// The most groups of choices an item has, and choices in a group
 /// (storefront.OptionsCell; web/src/lib/fronts.ts).
@@ -215,88 +214,6 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
     widget.onChanged();
   }
 
-  Future<void> _pickWay(OptionGroupForm g) async {
-    final name = g.name.text.trim().isEmpty ? 'these choices' : g.name.text.trim();
-    final v = await pickOneOf(
-      context,
-      title: 'Customers choose',
-      value: g.pick.name,
-      choices: [
-        (OptionPick.one.name, optionPickWords[OptionPick.one]!, 'One of $name, as a size'),
-        (OptionPick.any.name, optionPickWords[OptionPick.any]!, 'As extras: none, one or all'),
-        if (g.choices.length > 1) (OptionPick.most.name, optionPickWords[OptionPick.most]!, 'As up to 2 sauces'),
-      ],
-    );
-    if (v == null || !mounted) return;
-    _change(() {
-      g.pick = OptionPick.values.byName(v);
-      if (g.most >= g.choices.length) g.most = g.choices.length > 1 ? g.choices.length - 1 : 1;
-    });
-  }
-
-  Widget _group(BuildContext context, int i, OptionGroupForm g) {
-    final label = g.name.text.trim().isEmpty ? 'Group ${i + 1}' : g.name.text.trim();
-    return TkFormGroup(
-      title: 'Choices ${i + 1}',
-      children: [
-        TkKitField(
-          label: 'Name',
-          child: TkTextBox(controller: g.name, max: 40, voice: false, hint: i == 0 ? 'Size' : 'Extras'),
-        ),
-        TkKitField(
-          label: 'Customers choose',
-          field: false,
-          child: TkPickBox(label: 'Customers choose from $label', shown: optionPickWords[g.pick]!, onTap: () => unawaited(_pickWay(g))),
-        ),
-        if (g.pick == OptionPick.most)
-          TkFormRow(
-            title: 'Up to',
-            trailing: TkStepper(
-              label: 'How many of $label a customer may choose',
-              what: 'choice',
-              value: g.most,
-              max: g.choices.length > 1 ? g.choices.length - 1 : 1,
-              onChanged: (n) => _change(() => g.most = n < 1 ? 1 : n),
-            ),
-          ),
-        for (final (j, c) in g.choices.indexed)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                flex: 3,
-                child: TkKitField(
-                  label: 'Choice ${j + 1}',
-                  child: TkTextBox(controller: c.name, max: 40, voice: false, hint: j == 0 ? 'Small' : 'Large'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: TkMoneyField(label: 'Adds (₦)', controller: c.price),
-              ),
-              if (g.choices.length > 1)
-                TkHeadButton(
-                  icon: 'b-x',
-                  label: 'Remove ${c.name.text.trim().isEmpty ? 'choice ${j + 1}' : c.name.text.trim()} from $label',
-                  onTap: () => _change(() => _drop(g.choices.removeAt(j))),
-                )
-              else
-                const SizedBox(width: 48),
-            ],
-          ),
-        Wrap(
-          spacing: 16,
-          children: [
-            if (g.choices.length < maxOptionChoices)
-              TkTextButton(label: 'Add a choice', semantics: 'Add a choice to $label', onTap: () => _change(() => g.choices.add(OptionChoiceForm()))),
-            TkTextButton(label: 'Remove this group', semantics: 'Remove $label', danger: true, onTap: () => _change(() => _drop(_groups.removeAt(i)))),
-          ],
-        ),
-      ],
-    );
-  }
-
   /// The open look: a group on a sheet of its own; a new one left with
   /// nothing in it is taken out again.
   Future<void> _sheet(OptionGroupForm g) async {
@@ -345,31 +262,7 @@ class _OptionGroupsEditorState extends State<OptionGroupsEditor> {
 
   @override
   Widget build(BuildContext context) {
-    if (TkOpen.on(context)) return _open(context);
-    // Spaced as a page's parts are (TkPageScreen: 18 between them).
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 18,
-      children: [
-        for (final (i, g) in _groups.indexed) _group(context, i, g),
-        if (_groups.length < maxOptionGroups)
-          TkSection(
-            title: _groups.isEmpty ? 'Choices' : null,
-            inset: 56,
-            children: [
-              TkListRow(
-                title: _groups.isEmpty ? 'Add choices' : 'Add another group of choices',
-                titleLines: 2,
-                sub: _groups.isEmpty ? 'A size, or extras that add to the price' : '',
-                icon: 'b-plus',
-                accent: true,
-                chevron: false,
-                onTap: widget.busy ? null : () => _change(() => _groups.add(OptionGroupForm())),
-              ),
-            ],
-          ),
-      ],
-    );
+    return _open(context);
   }
 }
 
