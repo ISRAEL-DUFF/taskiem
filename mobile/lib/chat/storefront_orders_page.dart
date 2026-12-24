@@ -7,6 +7,7 @@
 // how orders are offered to them.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
@@ -803,7 +804,10 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       // Whole, however long: it is what to do.
       if (_str(o['note']).isNotEmpty) TkListRow(title: 'Note', sub: _str(o['note']), subLines: 20, icon: 'b-note', square: look.violet),
       // The top says Not paid; here, when it is paid.
-      if (!booking && _str(o['paid_at']).isEmpty && status != 'refund_due') TkListRow(title: 'Payment', sub: paymentSummary(o), subLines: 2, icon: 'b-cash', square: look.lime),
+      // And where there is no total for it to stand under (tickets, a
+      // class), how it was paid.
+      if (!booking && ((_str(o['paid_at']).isEmpty && status != 'refund_due') || orderTotal(o) == '—'))
+        TkListRow(title: 'Payment', sub: _paid(o).paid ? _paid(o).words : paymentSummary(o), subLines: 2, icon: 'b-cash', square: look.lime),
       if (_str(o['fulfilment']).isNotEmpty)
         TkListRow(
           title: 'Fulfilment',
@@ -813,6 +817,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
         ),
       if (status == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty)
         TkListRow(title: 'Payment expires', sub: whenLabel(_str(o['expires_at'])), icon: 'b-clock', square: look.orange),
+      // When it came, where no steps say it.
+      if (!booking && !(kind == 'order' && _flowing.contains(status)) && _str(o['created_at']).isNotEmpty)
+        TkListRow(title: 'Ordered', sub: whenLabel(_str(o['created_at'])), icon: 'b-clock', square: look.blue),
       if (_str(o['decided_at']).isNotEmpty)
         TkListRow(
           title: 'Decided',
@@ -860,6 +867,14 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
   /// What they ordered, a line each: its drawing, what and how many, its
   /// money; the delivery; the total large.
   Widget _items(TkTokens t, Map<String, dynamic> o, List<Map<String, dynamic>> basket) {
+    final style = tkText(size: 16.5, weight: 450, lineHeight: 1.3, color: t.text);
+    final money = tkOpenAmount(color: t.text);
+    // Beside the picture (60) and a long amount a name would break: every
+    // amount goes under its name then, so they read alike.
+    final room = MediaQuery.sizeOf(context).width - 40 - 60 - 12;
+    bool breaks(String name, String amount) =>
+        amount.isNotEmpty && (!tkAmountFits(context, amount, money) || tkWordsWide(context, name, style, word: true) + tkWordsWide(context, amount, money) > room);
+    final below = basket.any((l) => l['line_kobo'] != null && breaks(_str(l['name']), naira(_int(l['line_kobo'])))) || (_str(o['zone']).isNotEmpty && breaks('Delivery to ${_str(o['zone'])}', naira(_int(o['delivery_kobo']))));
     Widget line(Widget pic, String name, int n, String sub, String amount) => MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
@@ -873,13 +888,14 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
                 children: [
                   Text.rich(
                     TextSpan(text: name, children: [if (n != 1) TextSpan(text: ' × $n', style: TextStyle(color: t.muted))]),
-                    style: tkText(size: 16.5, weight: 450, lineHeight: 1.3, color: t.text),
+                    style: style,
                   ),
                   if (sub.isNotEmpty) Text(sub, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+                  if (below && amount.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: money)),
                 ],
               ),
             ),
-            if (amount.isNotEmpty) ...[const SizedBox(width: 12), Text(amount, style: tkOpenAmount(color: t.text))],
+            if (!below && amount.isNotEmpty) ...[const SizedBox(width: 12), Text(amount, style: money)],
           ],
         ),
       ),
@@ -1080,6 +1096,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     );
   }
 
+  /// Where an order's steps are shown: on its way, or done.
+  static const _flowing = {'received', 'awaiting_payment', 'paid', 'accepted', 'dispatched', 'on_the_way', 'arrived', 'completed'};
+
   /// Where it stands (a booking's time): its stage, when, how far it has
   /// gone, and what to do now: its rider, a refund, Move or Cancel.
   Widget _top(TkTokens t, Map<String, dynamic> o) {
@@ -1107,7 +1126,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     var over = booking ? st.label : '';
     final decided = _str(o['decided_at']);
     final refused = const {'declined', 'refund_due', 'refunded'}.contains(status);
-    final flowing = const {'received', 'awaiting_payment', 'paid', 'accepted', 'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status);
+    final flowing = _flowing.contains(status);
     final ordered = 'ordered ${relativeAge(_str(o['created_at']), now)}';
     // At the end: when payment expires, when it was declined, or how long
     // ago it was ordered (its time is on the first step, or here).
@@ -1374,6 +1393,15 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       final r = (await _auth.transport.send('GET', '/v1/storefront/orders/$_ref', query: {'reveal': 'true'}) as Map).cast<String, dynamic>();
       if (mounted) setState(() => _revealed = _map(_map(r['order'])['customer']));
     }, '');
+    // The face and its gap (75) and the page's sides (40) taken off: a name
+    // whose longest word is wider still is written smaller, not broken.
+    final beside = MediaQuery.sizeOf(context).width - 40 - 75;
+    final longest = tkWordsWide(context, name, tkOpenType(name, size: 24, color: t.text), word: true);
+    var nameSize = 24.0;
+    while (nameSize > 12 && tkWordsWide(context, name, tkOpenType(name, size: nameSize, color: t.text), word: true) > beside) {
+      nameSize -= 1;
+    }
+    final nameStyle = tkOpenType(name, size: nameSize, color: t.text);
     Widget who = Row(
       children: [
         TkFace(tkInitials(name), size: 60, colors: tkFaceFor(name)),
@@ -1382,7 +1410,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Semantics(header: true, child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: tkOpenType(name, size: 24, color: t.text))),
+              Semantics(header: true, child: Text(name, style: nameStyle)),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
@@ -1416,8 +1444,11 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
           );
     final large = MediaQuery.textScalerOf(context).scale(10) > 15;
     final wide = MediaQuery.sizeOf(context).width;
-    // A total too long to sit beside the name goes under it, whole.
-    final under = large || !tkAmountFits(context, orderTotal(o), tkOpenAmount(size: 26, weight: 700, color: t.text), share: 0.42);
+    // A total too long to sit beside the name goes under it, whole; so does
+    // any that would break the name's longest word (the face takes 75).
+    final sum = tkOpenAmount(size: 26, weight: 700, color: t.text);
+    final end = math.max(tkWordsWide(context, orderTotal(o), sum), tkWordsWide(context, paid.words, tkText(size: 14, weight: 600)));
+    final under = large || !tkAmountFits(context, orderTotal(o), sum, share: 0.42) || longest > beside - 12 - end;
     final acts = <(String, String, String, VoidCallback)>[
       if (phone.isNotEmpty && !isMasked(phone)) ('b-phone', 'Call', 'Call $phone', () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
       if (wa != null) ('b-chat', 'WhatsApp', 'WhatsApp', () => openOrSay(context, () => openOutside(Uri.parse(wa)), 'WhatsApp could not be opened.')),
@@ -1426,6 +1457,8 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     ];
     final facts = [
       if (!hidden && address.isNotEmpty) address,
+      // Given, though hidden: said so as the server masks it.
+      if (isMasked(email) && phone.isNotEmpty) 'Email: $email',
       for (final (k, v) in [
         ('Landmark', _str(c['landmark'])),
         if (!pin.startsWith('https://')) ('Location', pin),
@@ -1729,7 +1762,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
               if (_int(cur['fee_kobo']) > 0) 'fee ${naira(_int(cur['fee_kobo']))}',
               if (_int(cur['rating']) > 0) 'rated ${cur['rating']} of 5',
             ].join(' · '),
-            subLines: 3,
+            subLines: 8,
             merge: false,
             trailing: riderPhone.isEmpty || isMasked(riderPhone)
                 ? null

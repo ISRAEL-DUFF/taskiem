@@ -613,9 +613,10 @@ class _OrdersTabState extends State<_Orders> with Polling {
   ];
 
   /// Decline, asked first.
-  Future<void> _decline(List<String> refs) async {
-    final sure = await askOrders(context, _toAsk([for (final r in _rows) if (refs.contains(_str(r['reference']))) r]), decline: true);
-    if (sure && mounted) await _batch('decline', refs);
+  Future<void> _decline(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+    final sure = await askOrders(context, _toAsk(rows), decline: true);
+    if (sure && mounted) await _batch('decline', [for (final r in rows) _str(r['reference'])]);
   }
 
   /// Accept, asked first however it was asked for (the row's button, a
@@ -726,7 +727,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
       case 'accept':
         await _accept([r]);
       case 'decline':
-        await _decline([ref]);
+        await _decline([r]);
       case 'move':
         await _single(next, r, said: 'Moved to $nextName', undo: stage);
       case 'done':
@@ -1043,7 +1044,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
     final uses = _tabs.any((x) => x['stage'] == 'on_the_way');
     final acts = <({String label, String said, bool primary, VoidCallback go})>[
       if (_stage == 'to_accept') ...[
-        (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(refs))),
+        (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(picked))),
         (label: 'Accept $n', said: 'Accept $n', primary: true, go: () => unawaited(_accept(picked))),
       ],
       if (_working) ...[

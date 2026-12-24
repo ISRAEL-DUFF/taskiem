@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/chats.dart' show ChatsHead;
 import 'package:taskiem/chat/order_decide.dart';
+import 'package:taskiem/chat/shop.dart' show ShopBagBar;
 import 'package:taskiem/kit/look.dart';
 import 'package:taskiem/kit/mobile.dart';
 import 'package:taskiem/kit/open.dart';
@@ -167,5 +168,15 @@ void main() {
     await t.pumpAndSettle();
     expect(_whole(t, 'Chats'), isTrue);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('the bag bar’s total is never cut', (t) async {
+    for (final (w, k) in [(360.0, 1.0), (340.0, 1.0), (360.0, 1.4), (340.0, 2.0)]) {
+      _phone(t, w);
+      await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: ShopBagBar(count: 12, total: 125000000, onTap: () {})), k));
+      await t.pumpAndSettle();
+      expect(_words(t, '12 items · ₦1,250,000').didExceedMaxLines, isFalse);
+      expect(t.takeException(), isNull);
+    }
   });
 }

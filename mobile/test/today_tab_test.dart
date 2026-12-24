@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -391,6 +392,20 @@ void main() {
     expect(asked, contains('POST /v1/chat/actions/sales.today/run'));
     expect(find.text('Sales today: ₦45,000 from 3 sales.'), findsOneWidget);
     expect(find.text("Today's sales"), findsWidgets, reason: 'the answer\'s title');
+  });
+
+  testWidgets('the amount to approve is read whole at any text size', (t) async {
+    await open(t);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (w, k) in [(390.0, 1.0), (360.0, 1.4), (340.0, 2.0)]) {
+      t.view.physicalSize = Size(w, 4000);
+      t.platformDispatcher.textScaleFactorTestValue = k;
+      await settle(t);
+      final line = find.textContaining('₦156,000 · asked');
+      expect(line, findsOneWidget, reason: '$w wide, text $k');
+      expect(t.renderObject<RenderParagraph>(find.descendant(of: line, matching: find.byType(RichText))).didExceedMaxLines, isFalse, reason: '$w wide, text $k');
+      expect(find.text('Approve'), findsOneWidget);
+    }
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

@@ -42,7 +42,7 @@ import 'transactions_page.dart' show MoneyTransactionsPage;
 import 'wallet_page.dart' show WalletPage;
 import 'words.dart' show naira;
 import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers;
-import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkInitials;
+import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkAmountFits, tkInitials;
 import '../theme/look.dart';
 import 'taskiem.dart' show appPageOf, openAppPage;
 import 'products_page.dart' show ProductsPage;
@@ -905,26 +905,28 @@ class _TodayTabState extends State<_Today> with Polling {
                 final w = subjectWords(a['subject']);
                 final step = _str(a['step_name']);
                 final firstPay = a['first_payment'] == true;
-                return Row(
-                  children: [
-                    Expanded(
-                      child: TkListRow(
-                        title: step,
-                        // The amount leads its line, dark: it is what is approved.
-                        subLead: w.amount == null ? null : Text(w.amount!, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
-                        sub: [if (w.amount != null) '·', firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' '),
-                        semanticsLabel: '$step${w.amount != null ? ', ${w.amount}' : ''}. ${firstPay ? 'First payment to this account. ' : ''}Asked ${shortWhen(_str(a['requested_at']), now)}. Open approvals on the web',
-                        icon: 'b-receipt',
-                        square: firstPay ? look.orange : look.violet,
-                        onTap: () => _web('/approvals'),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: TkSmallButton(label: 'Approve', semantics: 'Approve $step', primary: true, onPressed: () => _approve(a)),
-                    ),
-                  ],
+                final approve = TkSmallButton(label: 'Approve', semantics: 'Approve $step', primary: true, onPressed: () => _approve(a));
+                // What is approved is always read whole: with large text or
+                // a long amount, Approve goes under it.
+                final beside = MediaQuery.textScalerOf(context).scale(10) <= 13 && (w.amount == null || tkAmountFits(context, w.amount!, tkText(size: 14, weight: 600)));
+                final row = TkListRow(
+                  title: step,
+                  titleLines: 5,
+                  // The amount leads its line, dark: it is what is approved.
+                  subStart: w.amount,
+                  subLines: 3,
+                  sub: [if (w.amount != null) '·', firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' '),
+                  semanticsLabel: '$step${w.amount != null ? ', ${w.amount}' : ''}. ${firstPay ? 'First payment to this account. ' : ''}Asked ${shortWhen(_str(a['requested_at']), now)}. Open approvals on the web',
+                  icon: 'b-receipt',
+                  square: firstPay ? look.orange : look.violet,
+                  onTap: () => _web('/approvals'),
                 );
+                return beside
+                    ? Row(children: [Expanded(child: row), Padding(padding: const EdgeInsets.only(right: 4), child: approve)])
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [row, Padding(padding: const EdgeInsets.only(left: 48, bottom: 14), child: approve)],
+                      );
               }(),
             if (approvals.length > 5) TkListRow(title: 'See all approvals', icon: 'b-receipt', square: look.violet, onTap: () => _web('/approvals')),
             for (final f in _forms.take(3))

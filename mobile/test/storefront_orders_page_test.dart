@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -187,6 +188,60 @@ void main() {
     await t.tap(find.text('Ngozi'));
     await settle(t);
     expect(find.text('Order OR-5K2Q'), findsOneWidget);
+  });
+
+  testWidgets('an order whole on a narrow phone: the name, each line’s money, the rider’s fee and rating', (t) async {
+    bool whole(String words) {
+      final p = t.renderObject<RenderParagraph>(find.descendant(of: find.text(words).first, matching: find.byType(RichText)));
+      return !p.didExceedMaxLines && p.getMinIntrinsicWidth(double.infinity) <= p.size.width + 0.5;
+    }
+
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (w, k) in [(340.0, 1.0), (360.0, 1.4), (340.0, 2.0)]) {
+      t.platformDispatcher.textScaleFactorTestValue = k;
+      for (final name in ['Adebayo Okonkwo', 'Oluwaseunfunmi Adebayo-Ogunleye Catering']) {
+        await serve(
+          t,
+          (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+          size: Size(w, 4000),
+          order: _order(status: 'completed', more: {
+            'customer': {'name': name, 'phone': '08031234567'},
+            'total_kobo': 4250000,
+            'basket': [
+              {'name': 'Generator', 'quantity': 1, 'line_kobo': 250000000000},
+              {'name': 'Chapman', 'quantity': 1, 'line_kobo': 150000},
+            ],
+          }),
+          deliveries: [
+            {'id': 'D1', 'rider': 'Bayo', 'rider_phone': '•••4567', 'status': 'delivered', 'fee_kobo': 150000, 'zone': 'Victoria Island and Ikoyi', 'rating': 5, 'offered_at': '2026-11-12T10:00:00Z', 'delivered_at': '2026-11-12T10:44:00Z', 'confirmed_at': '2026-11-12T10:50:00Z', 'fee_paid': 'bank'},
+          ],
+        );
+        final about = '$name, $w wide, text $k';
+        expect(whole(name), isTrue, reason: about);
+        expect(find.text('₦2,500,000,000'), findsOneWidget, reason: about);
+        expect(whole('Generator'), isTrue, reason: about);
+        expect(whole('Chapman'), isTrue, reason: about);
+        final rider = t.renderObject<RenderParagraph>(find.descendant(of: find.textContaining('rated 5 of 5'), matching: find.byType(RichText)));
+        expect(rider.didExceedMaxLines, isFalse, reason: about);
+      }
+    }
+  });
+
+  testWidgets('no total or steps: how it was paid and when it was ordered are in About; a masked email is said', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(kind: 'tickets', more: {'paid_by': 'transfer', 'fulfilment': null, 'basket': const <Object>[]}),
+    );
+    expect(find.text('Paid by transfer'), findsOneWidget);
+    expect(find.text('Ordered'), findsOneWidget);
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'price_changed', more: {'customer': {'name': 'N•••', 'phone': '•••4567', 'email': 'n•••@x'}, 'paid_at': null, 'created_at': '2026-11-09T09:15:00Z'}),
+    );
+    expect(find.textContaining('10:15'), findsOneWidget);
+    expect(find.text('Email: n•••@x'), findsOneWidget);
   });
 
   testWidgets('an order: its details; offered to a free rider; the match undone; the customer shown', (t) async {

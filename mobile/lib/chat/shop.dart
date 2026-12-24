@@ -808,7 +808,17 @@ class ShopBagBar extends StatelessWidget {
               children: [
                 TkIcon('b-bag', size: 23, stroke: 1.8, duo: true, color: ink),
                 const SizedBox(width: 10),
-                Expanded(child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16.5, weight: 600, color: ink).copyWith(fontFeatures: tkTabular))),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    // The total whole: too wide, it shrinks, never cut.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(words, maxLines: 1, softWrap: false, style: tkText(size: 16.5, weight: 600, color: ink).copyWith(fontFeatures: tkTabular)),
+                    ),
+                  ),
+                ),
                 Text('View bag', style: tkText(size: 16.5, weight: 600, color: ink)),
               ],
             ),

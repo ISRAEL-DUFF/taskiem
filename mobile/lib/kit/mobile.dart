@@ -881,6 +881,7 @@ class TkListRow extends StatelessWidget {
     this.summary = false,
     this.merge = true,
     this.subLead,
+    this.subStart,
     this.under,
     this.foot,
     this.amountStruck = false,
@@ -949,6 +950,10 @@ class TkListRow extends StatelessWidget {
   /// A small mark before the line under the title (a business's star
   /// before its rating, "★ 4.6 · Open now").
   final Widget? subLead;
+
+  /// Words that lead [sub], dark and bold (an amount): words, not a
+  /// [subLead], so they wrap with the line and are never dropped whole.
+  final String? subStart;
   final int subLines;
 
   /// The sub on one line that fades at its end, never "…": words heard
@@ -1118,7 +1123,12 @@ class TkListRow extends StatelessWidget {
                         // Up to two lines, as drawn.
                         Text.rich(
                           subLead == null
-                              ? TextSpan(text: sub)
+                              ? TextSpan(
+                                  children: [
+                                    if (subStart != null) TextSpan(text: '$subStart ', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
+                                    TextSpan(text: sub),
+                                  ],
+                                )
                               : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
                           maxLines: subFade ? 1 : subLines,
                           softWrap: !subFade,
@@ -1267,13 +1277,13 @@ class TkMoneyRow extends StatelessWidget {
     final titleStyle = tkText(size: open ? 16.5 : 16, weight: 500, lineHeight: 1.3, color: t.text);
     // In the open look, what is at the end leaves the name's longest word
     // whole: the page's sides (40), the icon (44) and the gap (10) taken off.
-    final word = open ? _wide(context, title, titleStyle, word: true) : 0.0;
+    final word = open ? tkWordsWide(context, title, titleStyle, word: true) : 0.0;
     bool besides(double end) => !open || word <= MediaQuery.sizeOf(context).width - 94 - end;
-    final amountWide = _wide(context, amount, amountStyle);
+    final amountWide = tkWordsWide(context, amount, amountStyle);
     final below = !tkAmountFits(context, amount, amountStyle, share: 0.45) || !besides(amountWide);
     // Beside a long amount there is no room under it, and a long when would
     // take the name's: the line keeps it.
-    final at = open && !below && when != null && tkAmountFits(context, when!, small) && besides(math.max(amountWide, _wide(context, when!, small))) ? when : null;
+    final at = open && !below && when != null && tkAmountFits(context, when!, small) && besides(math.max(amountWide, tkWordsWide(context, when!, small))) ? when : null;
     final line = at != null && sub.startsWith('$at · ') ? sub.substring(at.length + 3) : sub;
     final state = status == null
         ? null
@@ -1335,7 +1345,7 @@ class TkMoneyRow extends StatelessWidget {
 
 /// How wide [words] are on one line, at the text size in force; with
 /// [word], their longest word.
-double _wide(BuildContext context, String words, TextStyle style, {bool word = false}) {
+double tkWordsWide(BuildContext context, String words, TextStyle style, {bool word = false}) {
   final tp = TextPainter(text: TextSpan(text: words, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
   final w = word ? tp.minIntrinsicWidth : tp.width;
   tp.dispose();
