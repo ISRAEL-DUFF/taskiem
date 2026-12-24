@@ -61,7 +61,7 @@ export async function riderTaps(rq, rider, want, { wait = 25 } = {}) {
 
 // The rider sends a photo (a WhatsApp image message, signed as WhatsApp's webhook is).
 import { createHmac } from "node:crypto";
-import { PLATFORM, APP_SECRET, ADA } from "../howto/whatsapp.mjs";
+import { APP_SECRET, ADA } from "../howto/whatsapp.mjs";
 export async function riderSendsPhoto(rq, rider, { on = ADA } = {}) {
   const body = JSON.stringify({
     object: "whatsapp_business_account",

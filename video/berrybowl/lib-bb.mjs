@@ -22,7 +22,7 @@ const require = createRequire(path.join(here, "..", "..", "web", "package.json")
 export const { chromium } = require("@playwright/test");
 export { sleep };
 // A visitor's tap: scroll it into view gently, look, then touch.
-export const tapper = (page) => async (loc, { look = 700 } = {}) => {
+export const tapper = () => async (loc, { look = 700 } = {}) => {
   await loc.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
   await sleep(look);
   await loc.tap({ force: true });

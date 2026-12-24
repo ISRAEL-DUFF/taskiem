@@ -5,7 +5,7 @@
 // Wants the order paid (ch4-money.mjs).
 //   node video/berrybowl/ch3-office.mjs
 import { act, build, say } from "../howto/howto.mjs";
-import { getState, putState, staff, closeAll, stiller, tapper, sleep, ring } from "./lib-bb.mjs";
+import { getState, staff, closeAll, stiller, tapper, sleep, ring } from "./lib-bb.mjs";
 import { session, riderTaps, riderSendsPhoto, RIDERS } from "./riders-bb.mjs";
 
 const order = getState();

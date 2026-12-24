@@ -8,7 +8,7 @@ import { request as httpsRequest } from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { act, build, say } from "../howto/howto.mjs";
-import { STILLS, stiller, putState, sleep } from "./lib-bb.mjs";
+import { stiller, putState, sleep } from "./lib-bb.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(here, "..", "..", "web", "package.json"));

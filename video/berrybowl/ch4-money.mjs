@@ -25,7 +25,6 @@ await act(page, "bb4-money", "Bisi Adeyemi · Berrybowl Kitchen, the owner", asy
   await transferArrives({ account_number: order.account_number, amount_kobo: order.amount_kobo });
   await say("Taskiem matches the transfer to her order by itself.", 0);
   // The list refreshes itself; Refresh is there too.
-  const row = page.locator("li, tr, a").filter({ hasText: order.reference }).first();
   for (let i = 0; i < 20; i++) {
     await sleep(1500);
     if ((await page.getByText("Waiting for payment").count()) === 0) break;

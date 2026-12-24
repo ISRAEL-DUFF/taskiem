@@ -42,7 +42,7 @@ describe("mentions in the composer", () => {
   });
   it("does not take words after a tag already picked as a search for it", () => {
     const names = ["ade", "Rice, 50kg bag"];
-    const at = (text: string) => mentionQuery(text, text.length)!;
+    const at = (text: string) => mentionQuery(text, text.length) as NonNullable<ReturnType<typeof mentionQuery>>;
     expect(alreadyPicked(at("send 20k to @ade "), names)).toBe(true);
     expect(alreadyPicked(at("send 20k to @Ade for groceries"), names)).toBe(true);
     expect(alreadyPicked(at("#Rice, 50kg bag and"), names)).toBe(true);
@@ -54,7 +54,7 @@ describe("mentions in the composer", () => {
   });
 
   it("knows words that ran past a name typed by hand", () => {
-    const at = (text: string) => mentionQuery(text, text.length)!;
+    const at = (text: string) => mentionQuery(text, text.length) as NonNullable<ReturnType<typeof mentionQuery>>;
     const taskiem = [{ label: "", items: [{ kind: "taskiem", id: "taskiem", name: "Taskiem", sub: "" } as Suggestion] }];
     const mama = [{ label: "Businesses", items: [{ kind: "business", id: "l1", name: "Mama Nkechi Foods", sub: "" } as Suggestion] }];
     expect(ranPast(at("@ade for"), [])).toBe(true);

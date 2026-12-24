@@ -18,7 +18,7 @@ import { request as httpsRequest } from "node:https";
 import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { record, sleep, OUT } from "../recording/lib.mjs";
+import { record, sleep } from "../recording/lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(here, "..", "..", "web", "package.json"));
