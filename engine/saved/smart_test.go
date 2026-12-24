@@ -74,7 +74,7 @@ func TestLabelsAndNetworks(t *testing.T) {
 		{KindBankAccount, "Adeyemi", map[string]any{"bank_name": "Providus Bank"}, "Providus"},
 		{KindPerson, "Adeyemi", map[string]any{"phone": "+2348031234567"}, "MTN"},
 		{KindPerson, "Adeyemi", map[string]any{"phone": "+2348021234567"}, "Airtel"},
-		{KindPerson, "Adeyemi", map[string]any{"email": "a@b.ng"}, "details"},
+		{KindPerson, "Adeyemi", map[string]any{"email": "a@b.ng"}, "Email"},
 		{KindPlace, "Lekki office", map[string]any{}, "Lekki office"},
 		{KindPlace, "Home", map[string]any{"default": true}, "home"},
 	} {

@@ -109,6 +109,10 @@ The picker over the message box ("/product", "/invoice", "@"):
 - With nothing typed, the newest first (as now).
 - Offline, it searches what the phone has kept, and says "Searching what is on
   this phone".
+- A name once picked is done: typing on after it ("@ade for groceries") is the
+  message, and the picker stays shut until another mark, or the name itself
+  changed. For a name typed by hand, it shuts once the words after it match
+  nothing. Words typed in the search box keep it open.
 
 ## 8. What changes for the API
 

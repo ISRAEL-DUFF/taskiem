@@ -1,0 +1,87 @@
+{
+  "number": 1,
+  "slug": "open-your-shop",
+  "title": "Open your shop",
+  "headline": "Open your *shop*",
+  "sub": "Sign up, tell Taskiem about your business, and be found.",
+  "mood": "sparse",
+  "films": [
+    "open-your-shop",
+    "be-found"
+  ],
+  "narration": {
+    "open-your-shop": {
+      "en": [
+        "Zainab runs Zuri Atelier.",
+        "She opens Taskiem, types her phone number and taps Continue.",
+        "Taskiem sends a code to her WhatsApp. She types it in.",
+        "Her name, and a tick that she is eighteen or over.",
+        "She agrees to the terms and taps Create.",
+        "Now her business. Start something.",
+        "She picks A business and types the business name.",
+        "She chooses I sell things, then taps Start the business."
+      ],
+      "pcm": [
+        "Zainab dey run Zuri Atelier.",
+        "She open Taskiem, type her phone number, tap Continue.",
+        "Taskiem send code to her WhatsApp. She type am in.",
+        "Her name, and tick say she don reach eighteen.",
+        "She agree to the terms and tap Create.",
+        "Now her business. Start something.",
+        "She pick A business and type the business name.",
+        "She choose I sell things, then tap Start the business."
+      ]
+    },
+    "be-found": {
+      "en": [
+        "Buyers must find Zainab. She opens the menu.",
+        "She taps Your business in Explore, and turns on Be found.",
+        "She types her area, Surulere, so nearby buyers find her.",
+        "Under What you sell she picks Fashion, then taps Save.",
+        "Her card shows what buyers will see.",
+        "Later, a buyer taps Find a business.",
+        "Zuri Atelier is in the list, with a Connect button."
+      ],
+      "pcm": [
+        "Buyers must find Zainab. She open the menu.",
+        "She tap Your business in Explore, and turn on Be found.",
+        "She type her area, Surulere, so near buyers fit find her.",
+        "For What you sell she pick Fashion, then tap Save.",
+        "Her card show wetin buyers go see.",
+        "Later, buyer go tap Find a business.",
+        "Zuri Atelier dey the list, with Connect button."
+      ]
+    }
+  },
+  "bridge": {
+    "en": "Her shop is open, but the shelves are empty. What does she put on them?",
+    "pcm": "Shop don open, but shelf dey empty. Wetin she go put for inside?"
+  },
+  "next": {
+    "number": 2,
+    "title": "Put your goods in",
+    "headline": "Put your *goods* in"
+  },
+  "flow": [
+    {
+      "id": "E1-C1",
+      "who": "Zainab Yusuf",
+      "purpose": "cold open: a busy tailor with a buzzing phone",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Measures a length of indigo-and-gold Ankara across a cutting table with her tape measure while her phone buzzes again and again beside her; she glances at it, laughs softly and shakes her head",
+      "setting": "Zuri Atelier workroom, Surulere: a bright room, a cutting table with bolts of Ankara, two sewing machines, a rack of finished outfits in plastic covers, a window on a yellow-painted wall",
+      "camera": "slow push-in, eye-level, medium shot"
+    },
+    {
+      "id": "E1-C2",
+      "who": "Zainab Yusuf",
+      "purpose": "bridge: an empty rack, a pile of fabric",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Looks at an empty clothes rack, then at a tall stack of folded Ankara fabric on the table, and nods slowly with her hands on her hips",
+      "setting": "Zuri Atelier workroom, Surulere: a bright room, a cutting table with bolts of Ankara, a nearly empty clothes rack, a window on a yellow-painted wall",
+      "camera": "medium shot from the side, then a gentle pan to the fabric"
+    }
+  ]
+}

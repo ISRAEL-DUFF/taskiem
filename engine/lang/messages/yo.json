@@ -3427,6 +3427,10 @@
       "text": "@{name} jẹ́ {kind}: invoice ń lọ sọ́dọ̀ ènìyàn tàbí iṣẹ́ òwò. Ẹ kọ: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Ẹni tó ń gbé e wá yóò pe {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "A ó fi jíṣẹ́ sí @{name}: {address}.",
       "reviewed": false
@@ -3445,6 +3449,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} kò ní nọ́mbà fóònù fún rider. Ẹ fi ọ̀kan kún un ní ojú-ìwé Saved, lẹ́yìn náà ẹ gbìyànjú lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Lọ́wọ́ ta ni kó ti wá? Àwọn tó ń ta {items}:\n{list}\nẸ fi nọ́mbà dáhùn.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Kò sí {items} nínú àkójọ iye owó àwọn olùpèsè tí ẹ so pọ̀ mọ́. Ẹ sọ ẹni tó ti máa wá: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -8557,6 +8569,10 @@
       "text": "*{name}* ko pin iye owo pẹlu rẹ. Beere lọwọ wọn, tabi fi *order from {name}* ranṣẹ.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* ní ju ẹyọ kan lọ tó bá a mu: {list}. Ẹ tún un fi ránṣẹ́ pẹ̀lú orúkọ ní kíkún.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "Ko si *{item}* ninu iye owo *{name}*. Fi *prices from {name}* ranṣẹ lati ri wọn.",
       "reviewed": false
@@ -11391,7 +11407,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn; \"send 20k to @{name}\" yóò sanwó sí àkáǹtì rẹ̀ tó ṣe pàtàkì.",
+      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn. Tí méjì bá wà nínú irú kan, Taskiem yóò béèrè èwo ni.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -11448,6 +11464,10 @@
     },
     "wa.smart.which_person": {
       "text": "Èwo nínú àwọn àlàyé @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Ímeèlì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà tàbí orúkọ rẹ̀.",
       "reviewed": false
     },
     "wa.smart.which_part": {

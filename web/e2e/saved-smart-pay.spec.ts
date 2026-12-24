@@ -192,6 +192,20 @@ test("a Smarto's parts in the @ picker; the pay card's part and Change, at 360 p
   await expect(box).toHaveValue(`send 20k to @adeyemi ${opay.label.toLowerCase()} `);
   await axeBoth(page, "a part picked into the words", width, "smart-pay-part-picked");
 
+  // Typing on after the name picked is the message, not a search: the
+  // picker stays shut. A new "@" opens it.
+  await box.pressSequentially("for");
+  await expect(picker).toHaveCount(0);
+  await box.pressSequentially(" baby snacks");
+  await expect(picker).toHaveCount(0);
+  await box.pressSequentially(" @");
+  await expect(picker).toBeVisible();
+  // The name typed by hand, and words that ran past it: shut too.
+  await box.fill("send 20k to @adeyemi");
+  await expect(picker).toBeVisible();
+  await box.pressSequentially(" for snacks");
+  await expect(picker).toHaveCount(0);
+
   // The words sent; the card says which account was taken.
   await box.fill("send 20k to @adeyemi for baby snacks");
   await box.press("Enter");

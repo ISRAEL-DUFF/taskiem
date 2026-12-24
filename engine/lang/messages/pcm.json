@@ -3541,6 +3541,10 @@
       "text": "@{name} na {kind}: invoice dey go to person or business. Write: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "The rider go call {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "We go deliver am to @{name}: {address}.",
       "reviewed": false
@@ -3559,6 +3563,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} no get phone for the rider. Add one for am for the Saved page, then try again.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Who e go come from? Who dey sell {items}:\n{list}\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "{items} no dey any of your linked suppliers' price lists. Talk who e go come from: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -8809,6 +8821,10 @@
       "text": "*{name}* never share price list with you. Ask dem, or send *order from {name}*.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* get pass one wey fit: {list}. Send am again with the full name.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "*{item}* no dey *{name}* price list. Send *prices from {name}* to see am.",
       "reviewed": false
@@ -11631,7 +11647,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem; \"send 20k to @{name}\" go pay im main account.",
+      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem. If two of one kind dey, Taskiem go ask which one.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -11688,6 +11704,10 @@
     },
     "wa.smart.which_person": {
       "text": "Which one of @{name} details?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Which email for @{name}?\n{list}\n\nReply with the number or im name.",
       "reviewed": false
     },
     "wa.smart.which_part": {

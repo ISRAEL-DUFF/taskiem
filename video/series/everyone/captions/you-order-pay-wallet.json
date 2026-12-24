@@ -1,0 +1,31 @@
+[
+  {
+    "t": 0.0,
+    "text": "Tobi opens his Ada’s Kitchen chat from You to pay his order.",
+    "who": "Tobi · Ada’s Kitchen"
+  },
+  {
+    "t": 4.4,
+    "text": "The order card shows ₦10,000 due, with two ways to pay."
+  },
+  {
+    "t": 7.2,
+    "text": "He taps Pay from wallet on the order card."
+  },
+  {
+    "t": 10.2,
+    "text": "The Confirm page shows ₦10,000 from his wallet, arriving at once."
+  },
+  {
+    "t": 13.6,
+    "text": "He taps Pay, then types his PIN on the app’s own keypad."
+  },
+  {
+    "t": 19.267,
+    "text": "The receipt says Transfer successful. He taps Done."
+  },
+  {
+    "t": 22.4,
+    "text": "The order card shows Paid, and its pay buttons are gone."
+  }
+]

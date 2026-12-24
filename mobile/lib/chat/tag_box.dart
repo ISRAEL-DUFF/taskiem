@@ -93,6 +93,14 @@ class TagBox {
   /// The words changed by a pick, not by typing: the picker stays shut
   /// until the next keystroke (the web reads the tag on input only).
   bool _picking = false;
+
+  /// The names picked into these words: typing on after one is the message
+  /// going on, not a search. Forgotten when the box is emptied.
+  final _named = <String>{};
+
+  /// The tag's words were last typed in the picker's own search box, not in
+  /// the message: the picker stays, whatever it finds.
+  bool _bySearch = false;
   ({String q, List<TagSuggestion> list})? _found;
   Timer? _soon;
 
@@ -113,13 +121,26 @@ class TagBox {
 
   String get _words => query != null && grouped() && query!.mark == '@' ? query!.query.trim() : '';
 
+  /// The message ran on past a name typed by hand, and nothing has those
+  /// words: the floating picker is not drawn (it comes back should Explore
+  /// find a business by them).
+  bool hidden(List<TagGroup> groups) {
+    final q = query;
+    return q != null && !_bySearch && (_chip == null || _chip == 'saved') && ranPast(q, groups);
+  }
+
   /// The text or the caret moved.
-  void typed() {
+  void typed() => _read();
+
+  void _read({bool bySearch = false}) {
     if (_picking) return;
     final v = text.value;
+    if (v.text.isEmpty) _named.clear();
     final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset;
-    final q = tagQuery(v.text, caret);
+    var q = tagQuery(v.text, caret);
+    if (q != null && !bySearch && alreadyPicked(q, _named)) q = null;
     if (q == query) return;
+    _bySearch = bySearch;
     // Another tag begun: the picker starts again on its own chip.
     if (q == null || query == null || q.start != query!.start || q.mark != query!.mark || q.kind != query!.kind) {
       _chip = null;
@@ -353,7 +374,12 @@ class TagBox {
     final from = q.start + 1 + head;
     final end = (from + q.query.length).clamp(0, v.text.length);
     final next = v.text.substring(0, from) + words + v.text.substring(end);
+    // The box's listeners read the tag as typed in the message: read here
+    // first, as the search it is.
+    _picking = true;
     text.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: from + words.length));
+    _picking = false;
+    _read(bySearch: true);
   }
 
   /// Save "@mum"… under Saved, once the saved things are read and none
@@ -435,6 +461,7 @@ class TagBox {
       return;
     }
     final next = s.kind == 'saved' && body != null ? insertWords(v.text, q, caret < end ? end : caret, body) : insertTag(v.text, q, caret < end ? end : caret, s.tagName, kind: s.kind);
+    if (s.kind != 'saved' || body == null) _named.add(s.tagName);
     if (s.kind != 'taskiem' && (s.kind != 'saved' || (savedAsTags && body == null))) picked.add(s);
     _picking = true;
     text.value = TextEditingValue(text: next.text, selection: TextSelection.collapsed(offset: next.caret));
@@ -511,6 +538,7 @@ class _Floating extends StatelessWidget {
     final q = box.query;
     if (q == null || !box.floats) return const SizedBox.shrink();
     final groups = box.groups();
+    if (box.hidden(groups)) return const SizedBox.shrink();
     // Empty under the tag's own words with no chips to try: nothing shown.
     if (groups.every((g) => g.items.isEmpty) && box.chips().length < 2) return const SizedBox.shrink();
     return TagPicker(

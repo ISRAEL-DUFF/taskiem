@@ -3426,6 +3426,10 @@
       "text": "@{name} bụ {kind}: akwụkwọ ụgwọ na-aga n'aka mmadụ ma ọ bụ azụmahịa. Dee: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Onye na-ebuga ya ga-akpọ {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "A ga-ebuga ya na @{name}: {address}.",
       "reviewed": false
@@ -3444,6 +3448,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} enweghị nọmba ekwentị maka onye na-ebuga ihe. Tinye otu na ya na peeji Saved, wee nwaa ọzọ.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Ònye ka ọ ga-esi n'aka ya? Ndị na-ere {items}:\n{list}\nZaa na nọmba ya.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Ọ dịghị {items} n'ndepụta ọnụahịa nke ndị na-ebubata gị i jikọtara. Kwuo onye ọ ga-esi n'aka ya: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -8555,6 +8567,10 @@
       "text": "*{name}* ekesaghị ndepụta ọnụahịa gị. Jụọ ha, ma ọ bụ zipu *order from {name}*.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* nwere ihe karịrị otu dabara: {list}. Zigharịa ya na aha zuru ezu.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "*{item}* adịghị na ọnụahịa *{name}*. Zipu *prices from {name}* ka ịhụ ha.",
       "reviewed": false
@@ -11389,7 +11405,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "Ejikọtala ha n'okpuru @{name}: {parts}. Pịa @{name} ka ịhụ ha; \"send 20k to @{name}\" ga-akwụ ụgwọ na akaụntụ isi ya.",
+      "text": "Ejikọtala ha n'okpuru @{name}: {parts}. Pịa @{name} ka ịhụ ha. Ọ bụrụ na e nwere abụọ n'otu ụdị, Taskiem ga-ajụ nke ọ bụ.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -11446,6 +11462,10 @@
     },
     "wa.smart.which_person": {
       "text": "Olee nke n'ime nkọwa @{name}?\n{list}\n\nZaa na nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Ozi-e olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ ma ọ bụ aha ya.",
       "reviewed": false
     },
     "wa.smart.which_part": {

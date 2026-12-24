@@ -3427,6 +3427,10 @@
       "text": "@{name} {kind} ne: invoice yana zuwa ga mutum ko kasuwanci. Rubuta: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Mai kawowa zai kira {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "Za a kai wa @{name}: {address}.",
       "reviewed": false
@@ -3445,6 +3449,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} ba shi da lambar waya don mai kai kaya. Ƙara ɗaya a shafin Saved, sannan ka sake gwadawa.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Daga wa za a kawo? Masu sayar da {items}:\n{list}\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "Babu {items} a jerin farashin masu kawo maka kaya da kuke haɗe. Faɗi daga wa: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -8556,6 +8568,10 @@
       "text": "*{name}* ba su raba jerin farashi da kai ba. Ka tambaye su, ko ka aika *order from {name}*.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* na da fiye da ɗaya da ya dace: {list}. Sake aikawa da cikakken suna.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "Babu *{item}* a jerin farashin *{name}*. Aika *prices from {name}* don ganin su.",
       "reviewed": false
@@ -11390,7 +11406,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su; \"send 20k to @{name}\" zai biya babban asusunsa.",
+      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su. Idan akwai biyu na iri ɗaya, Taskiem zai tambaya wanne.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -11447,6 +11463,10 @@
     },
     "wa.smart.which_person": {
       "text": "Wanne daga cikin bayanan @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Wane imel ne na @{name}?\n{list}\n\nAmsa da lambar ko sunansa.",
       "reviewed": false
     },
     "wa.smart.which_part": {

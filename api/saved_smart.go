@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Smartos (docs/spec/saved-smart-objects.md, phase 1): a saved thing of
@@ -208,6 +209,10 @@ func setPartsTx(ctx context.Context, tx pgx.Tx, o savedOwner, smart uuid.UUID, i
 		label string
 		main  bool
 	}
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM saved_objects WHERE id = $1`, smart).Scan(&name); err != nil {
+		return err
+	}
 	var ps []part
 	perKind, mainOf, seen := map[string]int{}, map[string]bool{}, map[uuid.UUID]bool{}
 	for _, p := range in {
@@ -229,7 +234,7 @@ func setPartsTx(ctx context.Context, tx pgx.Tx, o savedOwner, smart uuid.UUID, i
 		if perKind[x.Kind] > saved.MaxPartsOfKind {
 			return saved.Refuse("A Smarto holds up to 5 of one kind. Make a second one for the rest.")
 		}
-		label := saved.Label(x.Kind, x.Title, x.Details)
+		label := saved.LabelIn(name, x.Kind, x.Title, x.Details)
 		if p.Label != nil {
 			l := strings.Join(strings.Fields(*p.Label), " ")
 			if l == "" || len([]rune(l)) > saved.MaxPartLabel {
@@ -601,10 +606,10 @@ func groupOfferTx(ctx context.Context, tx pgx.Tx, o savedOwner, name string, in 
 			}
 			offer["parts"] = parts
 		} else {
-			l := saved.Label(holder.Kind, holder.Title, holder.Details)
+			l := saved.LabelIn(name, holder.Kind, holder.Title, holder.Details)
 			offer["holder_label"], offer["holder_name"] = l, free(l)
 		}
-		newLabel := saved.Label(in.Kind, deref(in.Title), newDetails(in))
+		newLabel := saved.LabelIn(name, in.Kind, deref(in.Title), newDetails(in))
 		offer["new_label"], offer["new_name"] = newLabel, free(newLabel)
 		return nil
 	}()
@@ -941,6 +946,20 @@ func (p partRow) chatHint() string {
 		return p.view.Label
 	}
 	return c.MaskedHint(p.view.Kind)
+}
+
+// chatLine is a part as a message lists it: "GTB: GTBank ••5432"; its
+// label alone when the hint only says it again ("Ikeja").
+func (p partRow) chatLine() string { return partLine(p.view.Label, p.chatHint()) }
+
+func partLine(label, hint string) string {
+	if !strings.HasPrefix(hint, "•") && !strings.Contains(hint, "•••@") {
+		hint = whatsapp.SafeText(hint) // masked already, else made safe
+	}
+	if strings.EqualFold(label, hint) {
+		return whatsapp.SafeText(label)
+	}
+	return whatsapp.SafeText(label) + ": " + hint
 }
 
 // smartLabelTx is the Smarto a payment's account was taken from, with
