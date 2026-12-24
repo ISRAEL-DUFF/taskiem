@@ -246,6 +246,9 @@ type chat struct {
 	mainOffer   *smartMainOffer
 	// smartAll: "all of them" was answered to a share's which part.
 	smartAll bool
+	// riderPhone is which of a Smarto's phones the rider calls ("MTN
+	// ••4567"), said when it has several and the place none of its own.
+	riderPhone string
 	// smartPrefer is the part a request points to among those that fit
 	// (an MTN recharge: the MTN number; airtime_chat.go).
 	smartPrefer func(smartPart) bool

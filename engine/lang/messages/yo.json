@@ -3407,6 +3407,10 @@
       "text": "@{name} jẹ́ {kind}: invoice ń lọ sọ́dọ̀ ènìyàn tàbí iṣẹ́ òwò. Ẹ kọ: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Ẹni tó ń gbé e wá yóò pe {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "A ó fi jíṣẹ́ sí @{name}: {address}.",
       "reviewed": false
@@ -11161,6 +11165,10 @@
     },
     "wa.smart.which_person": {
       "text": "Èwo nínú àwọn àlàyé @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Ímeèlì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà tàbí orúkọ rẹ̀.",
       "reviewed": false
     },
     "wa.smart.which_part": {

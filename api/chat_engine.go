@@ -1220,6 +1220,7 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 	er := c.engine
 	if er == nil || c.engineText != text {
 		er = s.engineReadChat(ctx, c, text)
+		c.engineText = text
 	}
 	if er == nil {
 		return false, nil

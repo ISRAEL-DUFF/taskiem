@@ -3521,6 +3521,10 @@
       "text": "@{name} na {kind}: invoice dey go to person or business. Write: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "The rider go call {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "We go deliver am to @{name}: {address}.",
       "reviewed": false
@@ -11394,6 +11398,10 @@
     },
     "wa.smart.which_person": {
       "text": "Which one of @{name} details?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Which email for @{name}?\n{list}\n\nReply with the number or im name.",
       "reviewed": false
     },
     "wa.smart.which_part": {

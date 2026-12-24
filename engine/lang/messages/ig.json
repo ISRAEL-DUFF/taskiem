@@ -3406,6 +3406,10 @@
       "text": "@{name} bụ {kind}: akwụkwọ ụgwọ na-aga n'aka mmadụ ma ọ bụ azụmahịa. Dee: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Onye na-ebuga ya ga-akpọ {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "A ga-ebuga ya na @{name}: {address}.",
       "reviewed": false
@@ -11159,6 +11163,10 @@
     },
     "wa.smart.which_person": {
       "text": "Olee nke n'ime nkọwa @{name}?\n{list}\n\nZaa na nọmba ahụ.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Ozi-e olee maka @{name}?\n{list}\n\nZaa na nọmba ahụ ma ọ bụ aha ya.",
       "reviewed": false
     },
     "wa.smart.which_part": {

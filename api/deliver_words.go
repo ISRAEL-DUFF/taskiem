@@ -27,7 +27,7 @@ import (
 // Yes.
 
 var (
-	deliverItems = regexp.MustCompile(`(?is)^\s*(?:(?:please|pls|abeg|kindly)[\s,]+)?(?:deliver|delivery(?:\s+of)?)\s+(.+?)[\s,]+to\s+@([a-z0-9][a-z0-9_-]{0,31})\s*[.!]?\s*$`)
+	deliverItems = regexp.MustCompile(`(?is)^\s*(?:(?:please|pls|abeg|kindly)[\s,]+)?(?:deliver|delivery(?:\s+of)?)\s+(.+?)[\s,]+to\s+@([a-z0-9][a-z0-9_-]{0,31})` + placeCalled + `\s*[.!]?\s*$`)
 	deliverFrom  = regexp.MustCompile(`(?is)^(.+?)\s+from\s+(.+)$`)
 	// How many said twice ("two 2 bags"), or as a word ("two bags").
 	deliverTwice = regexp.MustCompile(`(?i)\b([a-z]+)\s+(\d+)\b`)
@@ -39,9 +39,10 @@ var deliverNumbers = map[string]int{"a": 1, "an": 1, "one": 1, "two": 2, "three"
 	"nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20}
 
 // deliverAsk is what the words want delivered, from whom when said (as an
-// order writes it, "@Dangote Stores"), and the saved place's name.
+// order writes it, "@Dangote Stores"), and the saved place's name, with
+// which of a Smarto's places when said ("oshodi").
 type deliverAsk struct {
-	Items, From, Place string
+	Items, From, Place, Part string
 }
 
 // readDeliverItems reads "deliver <how many of what> [from <supplier>] to
@@ -52,7 +53,7 @@ func readDeliverItems(text string) (deliverAsk, bool) {
 	if m == nil {
 		return deliverAsk{}, false
 	}
-	a := deliverAsk{Items: strings.TrimSpace(m[1]), Place: m[2]}
+	a := deliverAsk{Items: strings.TrimSpace(m[1]), Place: m[2], Part: strings.TrimSpace(m[3])}
 	if f := deliverFrom.FindStringSubmatch(a.Items); f != nil && !strings.Contains(f[1], "@") {
 		a.Items, a.From = strings.TrimSpace(f[1]), "@"+strings.TrimPrefix(strings.TrimSpace(f[2]), "@")
 	}
@@ -78,14 +79,18 @@ func readDeliverItems(text string) (deliverAsk, bool) {
 
 // order is the ask as an order to a supplier is written.
 func (a deliverAsk) order(from string) string {
-	return "buy " + a.Items + " from " + from + ", deliver to @" + a.Place
+	return "buy " + a.Items + " from " + from + ", deliver to " + a.to()
 }
+
+// to is the place as said: "@ade", "@ade oshodi".
+func (a deliverAsk) to() string { return strings.TrimSpace("@" + a.Place + " " + a.Part) }
 
 // chatSupplierPick is things to deliver waiting for which supplier, by
 // number.
 type chatSupplierPick struct {
 	Items string   `json:"items"`
 	Place string   `json:"place"`
+	Part  string   `json:"part,omitempty"`
 	Names []string `json:"names"`
 }
 
@@ -116,6 +121,12 @@ func (s *Server) waDeliverItems(ctx context.Context, c *chat, text string) (bool
 	}); err != nil {
 		return true, err
 	}
+	if a.Part != "" {
+		// Words after the name that are none of its places: not this.
+		if ids, err := s.smartCalled(ctx, c, got, saved.NeedPlace, a.Part); err != nil || len(ids) == 0 {
+			return false, err
+		}
+	}
 	if len(got) == 0 {
 		if hit, _ := links.Mentioned(linked, a.Place); len(hit) > 0 {
 			// A linked business, not a saved place: the order's own words
@@ -132,10 +143,10 @@ func (s *Server) waDeliverItems(ctx context.Context, c *chat, text string) (bool
 	}
 	if strings.Contains(a.Items, "@") {
 		// Several suppliers, each named with its own things.
-		return s.waMentionOrder(ctx, c, "buy "+a.Items+", deliver to @"+a.Place)
+		return s.waMentionOrder(ctx, c, "buy "+a.Items+", deliver to "+a.to())
 	}
 	// The suppliers whose prices have everything asked.
-	pick := chatSupplierPick{Items: a.Items, Place: a.Place}
+	pick := chatSupplierPick{Items: a.Items, Place: a.Place, Part: a.Part}
 	var lines []string
 	for _, p := range prices {
 		i := slices.IndexFunc(linked, func(l links.Link) bool { return l.ID == p.LinkID })
@@ -186,6 +197,6 @@ func (s *Server) waSupplierPickReply(ctx context.Context, c *chat, cmd string) (
 	if n < 1 || n > len(pick.Names) {
 		return false, nil
 	}
-	a := deliverAsk{Items: pick.Items, Place: pick.Place}
+	a := deliverAsk{Items: pick.Items, Place: pick.Place, Part: pick.Part}
 	return s.waMentionOrder(ctx, c, a.order("@"+pick.Names[n-1]))
 }

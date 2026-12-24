@@ -3849,6 +3849,11 @@
       "reviewed": true,
       "context": "An invoice was asked for a saved thing that is not a person (a place, an account…); {kind} is what it is"
     },
+    "wa.deliver.rider": {
+      "text": "The rider calls {phone}.",
+      "reviewed": true,
+      "context": "Under where an order is delivered, when the saved name has several phones and the address none: which one the rider calls"
+    },
     "wa.deliver.to": {
       "text": "Delivered to @{name}: {address}.",
       "reviewed": true,
@@ -12833,6 +12838,11 @@
       "text": "Which of @{name}'s details?\n{list}\n\nReply with the number.",
       "reviewed": true,
       "context": "A Smarto has several people and none was said; a numbered list follows"
+    },
+    "wa.smart.which_email": {
+      "text": "Which email for @{name}?\n{list}\n\nReply with the number or its name.",
+      "reviewed": true,
+      "context": "An invoice to a Smarto with several emails: which one it goes to, as a numbered list"
     },
     "wa.smart.which_part": {
       "text": "Which one of @{name}?\n{list}\n\nReply with the number.",

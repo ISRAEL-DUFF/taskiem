@@ -3407,6 +3407,10 @@
       "text": "@{name} {kind} ne: invoice yana zuwa ga mutum ko kasuwanci. Rubuta: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "Mai kawowa zai kira {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "Za a kai wa @{name}: {address}.",
       "reviewed": false
@@ -11160,6 +11164,10 @@
     },
     "wa.smart.which_person": {
       "text": "Wanne daga cikin bayanan @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Wane imel ne na @{name}?\n{list}\n\nAmsa da lambar ko sunansa.",
       "reviewed": false
     },
     "wa.smart.which_part": {

@@ -93,7 +93,8 @@ A part's label is taken when it is grouped, and the owner can change it (1 to 20
 
 - a bank account: the bank's short name ("GTB", "Opay", "Access");
 - a phone (a person's phone, or an account with a provider for a phone): its network from the number's prefix ("MTN", "Airtel", "Glo", "9mobile");
-- a place: its title, or "home" for the owner's default place;
+- a place: its title, or "home" for the owner's default place; its area when the title is only the Smarto's own name again ("save adeyemi: 12 Allen Avenue, Ikeja": "Ikeja", `@adeyemi-ikeja`);
+- a person with an email and no phone: "Email";
 - anything else: its kind ("email", "file", "car").
 
 Two parts with one label get a number ("GTB 2").
@@ -148,6 +149,12 @@ How it is said (from 24 December 2026, with no model needed):
 - **The person first too**: "recharge @adeyemi N500 MTN airtime", "top up @adeyemi 1k", "send @adeyemi 500 airtime", as "recharge N500 MTN airtime to @adeyemi".
 - **An invoice as people ask for it**: "send a 50k invoice to @adeyemi for cleaning services rendered", "send @adeyemi an invoice of 50k for cleaning", "create a 50k invoice for @adeyemi for cleaning", as "invoice @adeyemi 50k for cleaning". "Create" with a schedule or an event ("every month", "when an order is paid") or a workflow still builds.
 - **A delivery with no supplier said**: "deliver 2 bags of rice to @adeyemi" is an order to a linked supplier whose shared prices have everything asked. One has it: that one. Several: Taskiem asks which, with what each would cost. None: it says how to name one ("deliver 2 bags of rice from @supplier to @adeyemi"). The draft names the supplier, the total and the address, and is sent only on Yes. It does not take from the business's own stock.
+
+**What a part is called** (`Part.Called`, `engine/saved/smart.go`), in a request right after the name and in the answer to "which?": its label; its bank's or provider's own name, short or the first word ("opay" for OPay Digital Services Limited); a place's area ("oshodi"); an email's words before the @ and its domain's first ("bookings" for bookings@adelodge.example). An answer that is one part's whole name is that part ("ade 2", not "ade"). Two that fit are asked again.
+
+- **A delivery**: "deliver 2 bags of rice to @adeyemi oshodi", "buy … from @supplier, deliver to @adeyemi's Oshodi". Words after the name that are none of his places ("tomorrow") are not guessed at.
+- **An invoice** goes to an email first: with one email that is the one, with two Taskiem asks "Which email for @adeyemi?", listing them masked. "send a 50k invoice to @adeyemi bookings for …" says which.
+- **The rider's phone** is the address's own, else the Smarto's. With several phones it is the main one, and the draft says so before anything is sent: "The rider calls MTN ••4567."
 
 ### 6.3 Money is never guessed
 

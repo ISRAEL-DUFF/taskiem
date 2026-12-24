@@ -229,16 +229,10 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	// "…, deliver to @warehouse": a saved place, where what it buys is
 	// delivered (saved objects S2); read off the order's words.
 	body := text
-	if m := deliverTail.FindStringSubmatch(text); m != nil && c.p != nil {
-		if n, err := saved.Name(m[1]); err == nil {
-			got, err := s.savedFind(ctx, c, n)
-			if err != nil {
-				return true, err
-			}
-			if len(got) > 0 {
-				body = deliverTail.ReplaceAllString(text, "")
-			}
-		}
+	if at, _, _, some, err := s.orderTail(ctx, c, text); err != nil {
+		return true, err
+	} else if some {
+		body = text[:at]
 	}
 	var linked []links.Link
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
@@ -390,6 +384,9 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	deliver := ""
 	if to != nil {
 		deliver = "\n" + c.t("wa.deliver.to", "name", place, "address", whatsapp.SafeText(address))
+		if c.riderPhone != "" {
+			deliver += "\n" + c.t("wa.deliver.rider", "phone", c.riderPhone)
+		}
 	}
 	switch {
 	case errors.Is(err, errNoRiderPhone):

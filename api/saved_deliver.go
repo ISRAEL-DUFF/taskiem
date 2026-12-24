@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/links"
@@ -92,6 +93,9 @@ func (s *Server) waDeliverToSaved(ctx context.Context, c *chat, text string) (bo
 		return true, s.purchaseChatFail(ctx, c, err)
 	}
 	said := c.t("wa.deliver.set", "reference", sent.Reference, "name", x.Name, "address", whatsapp.SafeText(address))
+	if c.riderPhone != "" {
+		said += "\n" + c.t("wa.deliver.rider", "phone", c.riderPhone)
+	}
 	if verb == "send" {
 		if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
 			s.Logger.Warn("stock: sending an order", "err", err)
@@ -130,26 +134,50 @@ func (s *Server) riderPhoneTx(ctx context.Context, tx pgx.Tx, c *chat, d *links.
 
 // deliverTail is "…, deliver to @warehouse" at the end of an order to
 // linked businesses (mentions.go): where what it buys is delivered.
-var deliverTail = regexp.MustCompile(`(?i)[\s,;.]*(?:and\s+)?(?:deliver|send)(?:\s+(?:it|them|all|everything))?\s+to\s+@([a-z0-9][a-z0-9_-]{0,31})\s*[.!]?\s*$`)
+var deliverTail = regexp.MustCompile(`(?i)[\s,;.]*(?:and\s+)?(?:deliver|send)(?:\s+(?:it|them|all|everything))?\s+to\s+@([a-z0-9][a-z0-9_-]{0,31})` + placeCalled + `\s*[.!]?\s*$`)
+
+// placeCalled is which of a Smarto's places, right after its name: "to
+// @ade oshodi", "to @ade's market road".
+const placeCalled = `(?:(?:['’]s)?[ \t]+([\p{L}\d][\p{L}\d '’-]{0,30}?))?`
+
+// orderTail is where an order's words say what it buys is delivered: from
+// where in them, the saved things of the name, and that name; ok false
+// when they do not, or name a place the saved thing does not have ("to
+// @ade tomorrow"). The place said is kept as the part picked.
+func (s *Server) orderTail(ctx context.Context, c *chat, text string) (at int, got []savedFound, name string, ok bool, err error) {
+	m := deliverTail.FindStringSubmatchIndex(text)
+	if m == nil || c.p == nil {
+		return 0, nil, "", false, nil
+	}
+	name, nerr := saved.Name(text[m[2]:m[3]])
+	if nerr != nil {
+		return 0, nil, "", false, nil //nolint:nilerr // not a saved thing's name: the words as they are
+	}
+	if got, err = s.savedFind(ctx, c, name); err != nil || len(got) == 0 {
+		return 0, nil, "", false, err
+	}
+	if m[4] >= 0 {
+		ids, err := s.smartCalled(ctx, c, got, saved.NeedPlace, text[m[4]:m[5]])
+		if err != nil || len(ids) == 0 {
+			return 0, nil, "", false, err
+		}
+		if len(ids) == 1 && c.smartChoice == uuid.Nil {
+			c.smartChoice = ids[0]
+		}
+	}
+	return m[0], got, name, true, nil
+}
 
 // orderPlace is the saved place an order's words end with ("deliver to
 // @warehouse"), read off them: the words without it, and where; ok false
 // when the person was told why not (or asked which), so the order waits.
 func (s *Server) orderPlace(ctx context.Context, c *chat, text string) (rest string, d *links.DeliverTo, place, address string, ok bool, err error) {
-	m := deliverTail.FindStringSubmatchIndex(text)
-	if m == nil {
-		return text, nil, "", "", true, nil
-	}
-	name, nerr := saved.Name(text[m[2]:m[3]])
-	if nerr != nil {
-		return text, nil, "", "", true, nil //nolint:nilerr // not a saved thing's name: the words as they are
-	}
-	got, err := s.savedFind(ctx, c, name)
+	at, got, name, some, err := s.orderTail(ctx, c, text)
 	if err != nil {
 		return "", nil, "", "", false, err
 	}
-	if len(got) == 0 {
-		return "", nil, "", "", false, c.say(ctx, s, c.t("wa.saved.share_none", "name", name))
+	if !some {
+		return text, nil, "", "", true, nil
 	}
 	one, picked, err := s.savedPickOne(ctx, c, chatSavedPick{Kind: "order", Text: text, Name: name}, got)
 	if !picked || err != nil {
@@ -162,7 +190,7 @@ func (s *Server) orderPlace(ctx context.Context, c *chat, text string) (rest str
 		return "", nil, "", "", false, c.say(ctx, s, c.t("wa.deliver.saved_kind", "name", one.row.Name, "kind", savedKindWords(one.row)))
 	}
 	to, address := placeDeliverTo(one.row)
-	return text[:m[0]], &to, one.row.Name, address, true, nil
+	return text[:at], &to, one.row.Name, address, true, nil
 }
 
 // errNoRiderPhone: a place with no phone, and the business has no delivery
