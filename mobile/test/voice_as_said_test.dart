@@ -66,7 +66,7 @@ void main() {
     expect(find.text('Needs your tap'), findsOneWidget);
     expect(find.text('Sale: 2 cartons of peanuts, ₦11,500'), findsOneWidget, reason: 'what it became leads');
     expect(find.text('Confirm'), findsOneWidget, reason: 'what its tap does');
-    expect(find.text('Note: Groundnut'), findsOneWidget, reason: 'the same note said 4 times is one row');
+    expect(find.text('Groundnut'), findsOneWidget, reason: 'the same note said 4 times is one row');
     expect(find.text('Said 4 times'), findsOneWidget);
     expect(find.text('Ada Obi'), findsNothing, reason: 'her own name is not repeated');
     expect(find.text('Tunde'), findsOneWidget, reason: 'someone else\'s is');

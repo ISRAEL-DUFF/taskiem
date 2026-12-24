@@ -1963,7 +1963,7 @@ void main() {
     await _looks(t, 'voice-refused');
 
     const id = '66666666-6666-4666-8666-666666666666';
-    Future<void> show(String look, Map<String, dynamic> with_) async {
+    Future<void> show(Map<String, dynamic> with_) async {
       await t.pumpWidget(const SizedBox());
       await t.pumpWidget(
         TaskiemApp(
@@ -1972,24 +1972,29 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await _looks(t, look);
     }
 
-    await show('voice-ready-to-pay', {'state': 'ready_to_pay', 'action': 'money.send', 'words': 'send Dele Foods 40,000', 'line': '₦40,000 to Dele Foods, ready to pay', 'made_kind': 'payment', 'made_id': 'p1'});
+    await show({'state': 'ready_to_pay', 'action': 'money.send', 'words': 'send Dele Foods 40,000', 'line': '₦40,000 to Dele Foods, ready to pay', 'made_kind': 'payment', 'made_id': 'p1'});
+    await _looks(t, 'voice-ready-to-pay');
     expect(find.text('Pay ₦40,000'), findsOneWidget);
-    await show('voice-needs-photo', {
+    await show({
       'state': 'needs_photo', 'words': 'delivered the Lekki one', 'line': 'Waiting for the photo', 'made_kind': 'delivery_step', 'made_id': 'd1',
       'delivery': {'ref': 'DL-204', 'business': 'Mama Tee Kitchen', 'area': 'Lekki Phase 1', 'step': 'delivered'},
     });
-    await show('voice-twice', {'state': 'recorded', 'words': 'sold 3 indomie 1500', 'line': 'Sale recorded: 3 Indomie, ₦1,500', 'made_kind': 'sale', 'made_id': 's1', 'twice': true, 'can_undo': true, 'wrong': true});
-    await show('voice-one-of-several', {'state': 'recorded', 'words': 'sold 1 rice', 'all_words': 'sold 1 rice, and Ada paid 5,000 cash', 'part': 1, 'parts': 2, 'line': 'Sale recorded: 1 rice, ₦4,500', 'made_kind': 'sale', 'made_id': 's1', 'has_recording': false, 'can_undo': true});
-    await show('voice-nothing-heard', {'state': 'unsorted', 'words': '', 'question': '', 'reason': 'I couldn’t hear anything', 'choices': <Object>[]});
+    await _looks(t, 'voice-needs-photo');
+    await show({'state': 'recorded', 'words': 'sold 3 indomie 1500', 'line': 'Sale recorded: 3 Indomie, ₦1,500', 'made_kind': 'sale', 'made_id': 's1', 'twice': true, 'can_undo': true, 'wrong': true});
+    await _looks(t, 'voice-twice');
+    await show({'state': 'recorded', 'words': 'sold 1 rice', 'all_words': 'sold 1 rice, and Ada paid 5,000 cash', 'part': 1, 'parts': 2, 'line': 'Sale recorded: 1 rice, ₦4,500', 'made_kind': 'sale', 'made_id': 's1', 'has_recording': false, 'can_undo': true});
+    await _looks(t, 'voice-one-of-several');
+    await show({'state': 'unsorted', 'words': '', 'question': '', 'reason': 'I couldn’t hear anything', 'choices': <Object>[]});
+    await _looks(t, 'voice-nothing-heard');
     await t.tap(find.text('Type it'));
     await t.pumpAndSettle();
     await _looks(t, 'voice-type-answer');
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
-    await show('voice-long-note', {'state': 'note', 'words': 'Ada owes 5,000, she will pay at the end of the month when her salary comes in, and she wants two more bags of rice kept for her until then'});
+    await show({'state': 'note', 'words': 'Ada owes 5,000, she will pay at the end of the month when her salary comes in, and she wants two more bags of rice kept for her until then'});
+    await _looks(t, 'voice-long-note');
     await t.ensureVisible(find.text('Make it into something'));
     await t.tap(find.text('Make it into something'));
     await t.pumpAndSettle();
