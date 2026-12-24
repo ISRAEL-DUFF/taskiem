@@ -96,6 +96,8 @@ ALTER TABLE money_leaks ADD CONSTRAINT money_leaks_kind_check CHECK (kind IN ('u
 
 -- Across tenants, for the background work: the live prod connections of
 -- the rails that list their settlements, not read in the last 3 hours.
+-- All of them: a business that does not use Money is passed over without
+-- being marked read, so a limit would let those hold back the rest.
 CREATE POLICY dispatch ON money_settlement_reads FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (tenant_id, channel, last_run_at) ON money_settlement_reads TO taskiem_dispatch;
 -- +goose StatementBegin
@@ -106,7 +108,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     LEFT JOIN money_settlement_reads r ON r.tenant_id = c.tenant_id AND r.channel = c.connector || '/' || c.name
    WHERE c.environment = 'prod' AND c.status = 'active' AND c.mode IS DISTINCT FROM 'test' AND c.connector = ANY (p_connectors)
      AND (r.last_run_at IS NULL OR r.last_run_at < now() - interval '3 hours')
-   ORDER BY r.last_run_at NULLS FIRST LIMIT 200
+   ORDER BY r.last_run_at NULLS FIRST
 $$;
 -- +goose StatementEnd
 ALTER FUNCTION taskiem_money_settlement_targets(text[]) OWNER TO taskiem_dispatch;

@@ -385,6 +385,35 @@ func TestPaidToTheBalance(t *testing.T) {
 	})
 }
 
+// Businesses that do not use Money are passed over, however many: they do
+// not hold back the ones that do.
+func TestBusinessesWithoutMoneyHoldNobodyBack(t *testing.T) {
+	w := newWorld(t)
+	other := uuid.New()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO tenants (id, name, plan_id) VALUES ($1, 'No Money', gen_random_uuid())`, []any{other}},
+		{`INSERT INTO business_areas (tenant_id, area, enabled, updated_by) VALUES ($1, 'money', false, 'test')`, []any{other}},
+		{`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
+			SELECT gen_random_uuid(), $1, 'prod', 'paystack', 'c' || n, 'api_key', 'active', 'live' FROM generate_series(1, 250) n`, []any{other}},
+		{`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
+			VALUES (gen_random_uuid(), $1, 'prod', 'paystack', 'main', 'api_key', 'active', 'live')`, []any{w.env.Tenant}},
+		{`INSERT INTO money_settlement_reads (tenant_id, channel, last_run_at) VALUES ($1, 'paystack/main', now() - interval '4 hours')`, []any{w.env.Tenant}},
+	} {
+		if _, err := w.env.DB.Admin.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.r.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.rail.calls) != 1 {
+		t.Errorf("%d reads, want this business's one", len(w.rail.calls))
+	}
+}
+
 func TestTargets(t *testing.T) {
 	w := newWorld(t)
 	add := func(connector, name string, mode any) {
@@ -396,6 +425,21 @@ func TestTargets(t *testing.T) {
 	add("paystack", "main", "live")
 	add("paystack", "trial", "test")
 	add("slack", "main", nil)
+	// Not live, disconnected, or read an hour ago: not due.
+	for _, q := range []string{
+		`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode) VALUES (gen_random_uuid(), $1, 'dev', 'paystack', 'dev', 'api_key', 'active', 'live')`,
+		`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode) VALUES (gen_random_uuid(), $1, 'prod', 'paystack', 'gone', 'api_key', 'disabled', 'live')`,
+		`INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode) VALUES (gen_random_uuid(), $1, 'prod', 'paystack', 'read', 'api_key', 'active', 'live')`,
+		`INSERT INTO money_settlement_reads (tenant_id, channel, last_run_at) VALUES ($1, 'paystack/read', now() - interval '1 hour')`,
+	} {
+		if _, err := w.env.DB.Admin.Exec(ctx, q, w.env.Tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var due []string
+	if err := w.env.DB.App.QueryRow(ctx, `SELECT array_agg(channel) FROM taskiem_money_settlement_targets('{paystack}')`).Scan(&due); err != nil || len(due) != 1 || due[0] != channel {
+		t.Errorf("due: %v %v", due, err)
+	}
 	if err := w.r.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
