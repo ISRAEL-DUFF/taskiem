@@ -5,6 +5,7 @@ package api_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -383,5 +384,21 @@ func TestVoiceActsGiveNoSentenceAway(t *testing.T) {
 		if n > 0 {
 			t.Errorf("%s: %d sentences have six words running of an example the model is given", f, n)
 		}
+	}
+}
+
+// The model reads the words with the names put right, once; what it picks
+// says who the name was taken for (VT10).
+func TestVoiceAIMisheardName(t *testing.T) {
+	const read = "Bisi came with that matter again, 5,000 naira still dey outside"
+	g, m := voiceAIRig(t, "ai-misheard@voice.test", map[string]string{read: picks("owe", "who", "Bisi", "amount", "5000 naira")})
+	v := g.say(t, g.owner, "Bissi came with that matter again, 5,000 naira still dey outside")
+	if m.count() != 1 || v["state"] != "waiting" || !strings.Contains(fmt.Sprint(v["question"]), "I took “Bissi” for Bisi.") || !strings.Contains(saidText(v), "Bisi owes ₦5,000") {
+		t.Errorf("%d asked (%v): %v %v", m.count(), m.asked, v["state"], saidText(v))
+	}
+	// Nothing of the model's to read: a note, and it is asked once.
+	v = g.say(t, g.owner, "Bissi came with one long story about her brother")
+	if m.count() != 2 || v["state"] != "note" && v["state"] != "unsorted" {
+		t.Errorf("%d asked: %v %v", m.count(), v["state"], saidText(v))
 	}
 }

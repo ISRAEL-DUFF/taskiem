@@ -36,6 +36,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/understanding"
+	"github.com/israel-duff/taskiem/engine/voice"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -401,6 +402,7 @@ func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) [
 			return nil
 		}
 	}
+	heard := said
 	said = strings.ToLower(said)
 	type near struct {
 		name string
@@ -422,6 +424,14 @@ func (s *Server) voiceCloseNames(ctx context.Context, j voiceJob, said string) [
 			}
 			if strings.HasPrefix(lower, said) || len(said) >= 3 && strings.HasPrefix(first[0], said[:3]) {
 				d = min(d, 1)
+			}
+			// Or it sounds like it ("BC" for Bisi, VT10).
+			if _, ok := voice.SoundApart(heard, lower); ok {
+				d = min(d, 1)
+			} else if len(first) > 0 {
+				if _, ok := voice.SoundApart(heard, first[0]); ok {
+					d = min(d, 1)
+				}
 			}
 			if d <= 2 {
 				all = append(all, near{voiceTitle(n), d})
@@ -711,7 +721,7 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if heard != nil {
-		words, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
+		words, _, why := s.voiceTranscribe(r.Context(), p.TenantID, p.UserID, heard.data, heard.mime)
 		if words == "" {
 			s.fail(w, r, fmt.Errorf("%w: %s", errConflict, strings.ToLower(why[:1])+why[1:]))
 			return
@@ -742,6 +752,26 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 		if _, ok := readVoiceFix(words); !ok {
 			words = "no, " + words
 		}
+		s.voiceSortAndReadAs(w, r, words, false, true, "unsorted", "waiting")
+		return
+	}
+	if in.Value == voiceAsHeard && j.words != "" && slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == voiceAsHeard }) {
+		// Not the name it was taken for (VT10): read as it was heard.
+		r = r.WithContext(context.WithValue(r.Context(), voiceAsHeardKey{}, true))
+		s.voiceSortAndReadAs(w, r, voiceToRead(j.words), false, true, "unsorted", "waiting")
+		return
+	}
+	if ask == "name" && j.words != "" && in.Value != voiceContinue {
+		if in.Value != "" && !slices.ContainsFunc(offered, func(c VoiceChoice) bool { return c.Value == in.Value }) {
+			s.fail(w, r, fmt.Errorf("%w: tap one of the names, or say the name", errBadRequest))
+			return
+		}
+		words, err := s.voiceNamePicked(r.Context(), j, in.Value, in.Words)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), voiceNamePickedKey{}, true))
 		s.voiceSortAndReadAs(w, r, words, false, true, "unsorted", "waiting")
 		return
 	}

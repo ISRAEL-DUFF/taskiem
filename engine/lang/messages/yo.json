@@ -2934,6 +2934,16 @@
       "text": "Ẹ jọ̀wọ́ ẹ tẹ ìdáhùn yín: ohùn tí a gbà sílẹ̀ wà fún bíbẹ̀rẹ̀ nǹkan tuntun nìkan.",
       "reviewed": false
     },
+    "voice.took": {
+      "text": "Mo gba “{heard}” sí {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "Kò dá mi lójú pé mo gbọ́ “{word}” dáadáa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "Ohùn àti àwọn ohùn tí a gbà sílẹ̀ nìkan ni mo lè gbọ́. Ẹ jọ̀wọ́ ẹ tẹ ọ̀rọ̀ yín.",
       "reviewed": false

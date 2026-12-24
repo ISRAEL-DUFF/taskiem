@@ -1581,6 +1581,9 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 	if words != "" && !answered {
 		j.follow, j.replies, j.ai = nil, nil, "" // put right by hand: read from the start
 	}
+	if r.Context().Value(voiceAsHeardKey{}) != nil {
+		j.ai, j.asSaid = "", true
+	}
 	j.asRead()
 	switch {
 	case words != "" && j.ai != "":
@@ -1937,9 +1940,18 @@ type voiceJob struct {
 	// those before it (voice_replies.go).
 	asked   string
 	replies []voiceReply
+	// unsure are the words the speech service was not sure of; took, the
+	// names taken for the business's own; asSaid, that they are to be read
+	// as they were heard (voice_heard.go).
+	unsure []string
+	took   []voiceTook
+	asSaid bool
 	// ai is Taskiem's command of what the model read of the words
-	// (voice_ai.go), read in their place; aiTried, that it came to nothing.
+	// (voice_ai.go), read in their place, or the words with the names put
+	// right (voice_heard.go); picked, that it is the model's; aiTried, that
+	// it came to nothing.
 	ai      string
+	picked  bool
 	aiTried bool
 }
 
@@ -2075,6 +2087,7 @@ type voiceEnd struct {
 // whatever becomes of the request that read it.
 func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 	ctx = context.WithoutCancel(ctx)
+	voiceTookSay(&e, j.took)
 	if e.state == "waiting" && e.action == "saved.add" {
 		e.line = voiceLines(e.line, 4) // what is saved, to check it was heard right
 	}
@@ -2181,21 +2194,21 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 // voiceRead puts a command in words and reads it.
 func (s *Server) voiceRead(ctx context.Context, j voiceJob) {
 	if j.words == "" {
-		words, reason := s.voiceHear(ctx, j)
+		words, unsure, reason := s.voiceHear(ctx, j)
 		if words == "" {
 			s.voiceFinish(ctx, j, voiceEnd{state: "unsorted", reason: reason, q: voiceAgain(reason)})
 			return
 		}
-		j.words = words
+		j.words, j.unsure = words, unsure
 	}
 	s.voiceReadWords(ctx, j)
 }
 
 // voiceHear transcribes a command's recording: its words, or why none.
-func (s *Server) voiceHear(ctx context.Context, j voiceJob) (string, string) {
+func (s *Server) voiceHear(ctx context.Context, j voiceJob) (words string, unsure []string, why string) {
 	defer s.voiceAudio.Delete(voiceAudioKey{j.tenant, j.id})
 	if s.Voice == nil || s.Voice.Provider == nil {
-		return "", "Voice isn't set up here yet: play it and fill it in"
+		return "", nil, "Voice isn't set up here yet: play it and fill it in"
 	}
 	var data []byte
 	var mime string
@@ -2205,20 +2218,21 @@ func (s *Server) voiceHear(ctx context.Context, j voiceJob) (string, string) {
 		var err error
 		if data, _, err = s.Media.GetFile(ctx, j.tenant, *j.audioPath); err != nil {
 			s.Logger.Warn("voice: reading a recording", "err", err)
-			return "", "The recording could not be read"
+			return "", nil, "The recording could not be read"
 		}
 		mime = media.AudioType(data)
 	}
 	if len(data) == 0 {
-		return "", "The recording was lost before it was read"
+		return "", nil, "The recording was lost before it was read"
 	}
 	return s.voiceTranscribe(ctx, j.tenant, j.user, data, mime)
 }
 
-// voiceTranscribe puts a recording in words: its words, or why none.
-func (s *Server) voiceTranscribe(ctx context.Context, tenant, user uuid.UUID, data []byte, mime string) (string, string) {
+// voiceTranscribe puts a recording in words: its words, with those the
+// speech service was not sure of, or why none.
+func (s *Server) voiceTranscribe(ctx context.Context, tenant, user uuid.UUID, data []byte, mime string) (words string, unsure []string, why string) {
 	if s.Voice == nil || s.Voice.Provider == nil {
-		return "", "Voice isn't set up here yet: play it and fill it in"
+		return "", nil, "Voice isn't set up here yet: play it and fill it in"
 	}
 	audio := voice.Audio{Data: data, MimeType: mime, Prompt: s.voicePrompt(ctx, tenant, user)}
 	// The person's language in their Taskiem chat, as a hint.
@@ -2230,16 +2244,16 @@ func (s *Server) voiceTranscribe(ctx context.Context, tenant, user uuid.UUID, da
 	cancel()
 	switch {
 	case errors.Is(err, voice.ErrEmpty) || err == nil && strings.TrimSpace(got.Text) == "":
-		return "", "Nothing was heard"
+		return "", nil, "Nothing was heard"
 	case err != nil:
 		s.Logger.Warn("voice: transcribing a command", "provider", s.Voice.Provider.Name(), "err", err)
-		return "", "Not put in words: the speech service did not answer"
+		return "", nil, "Not put in words: the speech service did not answer"
 	}
 	text := strings.TrimSpace(got.Text)
 	if utf8.RuneCountInString(text) > voiceMaxTranscript {
 		text = string([]rune(text)[:voiceMaxTranscript])
 	}
-	return text, ""
+	return text, got.Unsure(), ""
 }
 
 // voicePaymentLink finds the payment a chat's answer links to.
@@ -2325,6 +2339,14 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			}
 			s.Logger.Warn("voice: keeping the things said", "err", err)
 		}
+	}
+	// Names heard as they sound are taken for the business's own (VT10,
+	// voice_heard.go), and shown before anything is made of them.
+	if nj, end, done := s.voiceMisheard(ctx, j); done {
+		s.voiceFinish(ctx, j, end)
+		return
+	} else {
+		j = nj
 	}
 	// The words kept are the ones read (put right by hand, or heard); the
 	// numbers said in words are read as figures (§9.1).
@@ -2639,6 +2661,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			// Only a sale, money spent and cash are kept under another day.
 			kind = "waiting"
 			end.reason = "Said of " + dayPhrase + ": it would go under today"
+		case voiceUnsureOf(heard, j.unsure, rd) != "":
+			kind = "waiting"
+			end.reason = "Not sure I heard “" + voiceUnsureOf(heard, j.unsure, rd) + "” right: check it"
 		case tapFirst || voiceSaidShort(heard):
 			// Read by its parts, or its amount made out (VT3): shown first.
 			kind = "waiting"

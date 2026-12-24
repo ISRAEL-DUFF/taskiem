@@ -3269,6 +3269,16 @@
       "reviewed": true,
       "context": "A voice note in the middle of something"
     },
+    "voice.took": {
+      "text": "I took “{heard}” for {name}.",
+      "reviewed": true,
+      "context": "Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "I am not sure I heard “{word}” right.",
+      "reviewed": true,
+      "context": "Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "I can only listen to voice notes and audio. Please type your message.",
       "reviewed": true,

@@ -71861,7 +71861,7 @@ components:
                 type: string
         ask:
           type: string
-          enum: [amount, customer, confirm, again, words, delivery, cash, which, pick, chat, follow]
+          enum: [amount, customer, confirm, again, words, delivery, cash, which, pick, chat, follow, name]
           description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref. which: read two ways as likely ("paid Tunde 5,000"), a tap each whose value is the words said that way, read again as if said so. follow: which of the last records an "undo that" or a "no, it was 3" is of (§41), a tap each. pick: a question the chat asked with its choices (a bill chat: the chat''s own question asked back, its buttons or menu as taps (value r:<button> or t:<number>), a typed answer its reply. Any question that waits may have a choice Continue in chat (value continue): what was said goes on in the person''s chat with Taskiem (continued).''s company or plan), each tap''s value the words said with that choice.'
         question:
           type: string

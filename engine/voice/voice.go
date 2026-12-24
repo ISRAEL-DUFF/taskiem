@@ -1,8 +1,8 @@
 // Package voice turns voice notes into text (spec 11.6, decision 0029):
 // one small interface in front of a speech-to-text service, a fake for
-// tests, and an implementation for the OpenAI-compatible transcription
+// tests, and implementations for the OpenAI-compatible transcription
 // endpoint (OpenAI's own, or a self-hosted server speaking the same API),
-// built from its public API reference.
+// ElevenLabs' and Intron's, each built from its public API reference.
 //
 // Transcription is a beta, off unless an operator configures a provider
 // (TASKIEM_TRANSCRIBE_*) and a tenant turns voice notes on. Audio is held
@@ -38,12 +38,21 @@ type Transcript struct {
 	Text string
 	// Language is what the provider reports it heard, when it says.
 	Language string
+	// Words are the words one by one with how sure the provider was of
+	// each; none when it does not say.
+	Words []Word
 }
 
 // Provider transcribes audio. Implementations must not keep the audio.
 type Provider interface {
 	Name() string
 	Transcribe(ctx context.Context, a Audio) (Transcript, error)
+}
+
+// Hosted is a provider at one host, which the egress guard lets it reach.
+type Hosted interface {
+	Provider
+	Host() string
 }
 
 // Errors a caller tells people apart.
@@ -358,8 +367,8 @@ func OggDuration(data []byte) (time.Duration, bool) {
 
 // Config selects a provider (docs/languages.md#voice-notes).
 type Config struct {
-	// Provider: "openai" (the OpenAI-compatible transcription API), "fake"
-	// (tests only), or "" for none: voice notes are answered with a
+	// Provider: "openai" (the OpenAI-compatible transcription API),
+	// "elevenlabs", "intron", "fake" (tests only), or "" for none: voice notes are answered with a
 	// request to type.
 	Provider string
 	BaseURL  string
@@ -386,9 +395,19 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		if c.Model == "" {
 			c.Model = DefaultOpenAIModel
 		}
+	case "elevenlabs", "intron":
+		if c.APIKey == "" {
+			return c, fmt.Errorf("TASKIEM_TRANSCRIBE_PROVIDER=%s needs TASKIEM_TRANSCRIBE_API_KEY", c.Provider)
+		}
+		switch {
+		case c.Provider == "intron" && c.Model != "":
+			return c, errors.New("TASKIEM_TRANSCRIBE_MODEL: intron has no models to choose")
+		case c.Provider == "elevenlabs" && c.Model == "":
+			c.Model = DefaultElevenLabsModel
+		}
 	case "fake":
 	default:
-		return c, fmt.Errorf("TASKIEM_TRANSCRIBE_PROVIDER: unknown provider %q (openai)", c.Provider)
+		return c, fmt.Errorf("TASKIEM_TRANSCRIBE_PROVIDER: unknown provider %q (openai, elevenlabs or intron)", c.Provider)
 	}
 	if s := get("TASKIEM_TRANSCRIBE_MAX_BYTES"); s != "" {
 		n, err := strconv.ParseInt(s, 10, 64)
@@ -456,6 +475,10 @@ func New(c Config, client HTTPClient) (Provider, error) {
 		return nil, nil
 	case "openai":
 		return &OpenAI{BaseURL: c.BaseURL, APIKey: c.APIKey, Model: c.Model, HTTP: client}, nil
+	case "elevenlabs":
+		return &ElevenLabs{BaseURL: c.BaseURL, APIKey: c.APIKey, Model: c.Model, HTTP: client}, nil
+	case "intron":
+		return &Intron{BaseURL: c.BaseURL, APIKey: c.APIKey, HTTP: client}, nil
 	case "fake":
 		return &Fake{}, nil
 	}

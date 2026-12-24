@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT9 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§46](voice.md#46-the-ai-reader-as-built-vt9)), VT9 still to be measured with a real model; the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT10 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§47](voice.md#47-hearing-as-built-vt10)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 and VT12 are planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -197,7 +197,9 @@ After VT3 to VT8, what is still not read goes to the AI reader: it picks an acti
 
 As built: [voice.md §46](voice.md#46-the-ai-reader-as-built-vt9). The measuring run is ready and waits for the AI key (N6). Of the 1,021 sentences, about 100 reach the reader; the rules read the rest.
 
-### VT10: hearing
+### VT10: hearing: built, no service chosen yet
+
+As built: [voice.md §47](voice.md). **The names and the unsure words are done; the services are ready to compare.** What is left needs people: the recordings (§6.1, [how](../../evals/voice/recording.md)) and a key for each service. **OpenAI turns the model used by default off on 26 February 2027**, so the choice has a date.
 
 | Task | What |
 | --- | --- |

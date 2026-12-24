@@ -3039,6 +3039,16 @@
       "text": "Abeg type your answer: voice note na only to start new tin.",
       "reviewed": false
     },
+    "voice.took": {
+      "text": "I take “{heard}” as {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "I no sure say I hear “{word}” well.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "Na only voice note and audio I fit listen to. Abeg type your message.",
       "reviewed": false

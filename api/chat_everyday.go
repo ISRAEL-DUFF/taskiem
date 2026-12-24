@@ -37,6 +37,10 @@ type everydayRead struct {
 // record reports whether it changes the books.
 func (r everydayRead) record() bool { return r.Kind != "read" }
 
+// evAnother is another thing done, told after money spent ("spent 5,000 on
+// fuel and I sold 1 bag of rice for 45,000"): not what it was spent on.
+var evAnother = regexp.MustCompile(`(?i)(?:\b(?:and|then|also)|[,;.])\s+(?:(?:and|then|also)\s+)*(?:(?:(?:i|we)(?:'ve)?\s+)?(?:(?:have|has|had|don|just|also|already)\s+)*sold\s+\S.*\d|(?:i|we)(?:'ve)?\s+(?:(?:have|has|had|don|just|also|already)\s+)*(?:spent|received|collected|paid|bought)\s.*\d|(?:[\p{L}\p{M}'-]+\s+){1,3}?(?:(?:have|has|had|don|just|also|already)\s+)*paid\s+(?:me|us)\b)`)
+
 // everydayItem is a thing the shop stocks.
 type everydayItem struct {
 	Name, Unit string
@@ -596,6 +600,9 @@ func everyday(text string, w everydayWorld) (everydayRead, bool) {
 				continue
 			}
 			if r, ok := x.to(m, w); ok {
+				if r.Action == "money.spent" && evAnother.MatchString(r.Say) {
+					continue
+				}
 				r.Say = evNaira.ReplaceAllString(strings.TrimSpace(r.Say), "$1")
 				if strings.HasPrefix(r.Action, "sales.") && r.Kind == "read" {
 					r.Action = evSalesPage(r.Say)

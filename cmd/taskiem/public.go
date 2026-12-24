@@ -242,7 +242,12 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	// and then, and once more as the server stops (ecommerce §10.5).
 	srv.Visits = publicweb.NewVisits(publicweb.DBWriteVisits(pool), log.With("server", "public"))
 	if v := cfg.Languages.Voice; v.Provider != "" {
-		srv.Speech = speechProvider(v, log)
+		speech, err := speechProvider(v, log)
+		if err != nil {
+			pool.Close()
+			return nil, nil, nil, err
+		}
+		srv.Speech = speech
 	}
 	if k := cfg.Public.Key; k != nil {
 		if srv.FormKey, err = storefront.FormKey(k); err != nil {

@@ -70,8 +70,14 @@ func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*ap
 	if c.Voice.Provider == "" {
 		return ls, nil, nil
 	}
-	o := speechProvider(c.Voice, log)
-	log.Info("voice-note transcription on (beta)", "provider", o.Name(), "host", o.Host(), "model", o.Model,
+	o, err := speechProvider(c.Voice, log)
+	if err != nil {
+		return nil, nil, err
+	}
+	if c.Voice.Provider == "openai" && c.Voice.BaseURL == "" && voice.OpenAIEnds(c.Voice.Model) {
+		log.Warn("OpenAI turns this transcription model off on 26 February 2027: choose another (TASKIEM_TRANSCRIBE_MODEL)", "model", c.Voice.Model)
+	}
+	log.Info("voice-note transcription on (beta)", "provider", o.Name(), "host", o.Host(), "model", c.Voice.Model,
 		"max_seconds", int(c.Voice.Limits.MaxDuration/time.Second), "retention", c.Voice.Retention.String())
 	return ls, &api.VoiceSettings{Provider: o, Limits: c.Voice.Limits, Retention: c.Voice.Retention}, nil
 }
@@ -79,8 +85,20 @@ func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*ap
 // speechProvider is the speech service of c, through the egress guard to
 // the one host configured: the API's, and the public host's for the
 // family page's Ask by voice (docs/spec/voice.md §36).
-func speechProvider(c voice.Config, log *slog.Logger) *voice.OpenAI {
-	o := &voice.OpenAI{BaseURL: c.BaseURL, APIKey: c.APIKey, Model: c.Model}
-	o.HTTP = (&egress.Guard{Logger: log}).Client(egress.Policy{Tenant: "platform", Hosts: []string{o.Host()}, Purpose: "voice_transcription"}, 60*time.Second)
-	return o
+func speechProvider(c voice.Config, log *slog.Logger) (voice.Hosted, error) {
+	host := ""
+	if p, err := voice.New(c, nil); err != nil {
+		return nil, err
+	} else if h, ok := p.(voice.Hosted); ok {
+		host = h.Host()
+	}
+	p, err := voice.New(c, (&egress.Guard{Logger: log}).Client(egress.Policy{Tenant: "platform", Hosts: []string{host}, Purpose: "voice_transcription"}, 60*time.Second))
+	if err != nil {
+		return nil, err
+	}
+	h, ok := p.(voice.Hosted)
+	if !ok {
+		return nil, fmt.Errorf("TASKIEM_TRANSCRIBE_PROVIDER=%s has no host to reach", c.Provider)
+	}
+	return h, nil
 }

@@ -1,6 +1,6 @@
 # Voice sentences
 
-What owners say to Taskiem, and what should come of it. The words are given as text, so this measures what Taskiem does with them, not how well speech is heard. **Written by engineering, not taken from owners**; made-up names and numbers only. The rules are in [docs/spec/voice.md](../../docs/spec/voice.md) §38 to §46, the plan in [build-plan-voice-top-notch.md](../../docs/spec/build-plan-voice-top-notch.md).
+What owners say to Taskiem, and what should come of it. The words are given as text, so this measures what Taskiem does with them, not how well speech is heard. That is measured with recordings, which are not kept here: [recording.md](recording.md). **Written by engineering, not taken from owners**; made-up names and numbers only. The rules are in [docs/spec/voice.md](../../docs/spec/voice.md) §38 to §46, the plan in [build-plan-voice-top-notch.md](../../docs/spec/build-plan-voice-top-notch.md).
 
 - `said.jsonl`: 250 sentences: the plan's 225, 15 of what did not happen (VT1) and 10 the menus teach (VT2).
 - `everyday.jsonl`: 146 more for VT3, sales to bills, written by another AI agent and used while building. Some of its expected answers were put right on review, where the sentence allowed another good end (a transfer or a new name may be asked about).

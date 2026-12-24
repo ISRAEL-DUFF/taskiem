@@ -72,10 +72,10 @@ The audio is held in memory only and wiped after the call. The transcript is per
 
 | Variable | |
 | --- | --- |
-| `TASKIEM_TRANSCRIBE_PROVIDER` | `openai`: the OpenAI-compatible transcription API. Unset: voice notes are off |
+| `TASKIEM_TRANSCRIBE_PROVIDER` | `openai`: the OpenAI-compatible transcription API; `elevenlabs`; `intron` (Sahara, made for African speech). Unset: voice notes are off |
 | `TASKIEM_TRANSCRIBE_API_KEY` | The provider's key, from the deployment's Secret |
-| `TASKIEM_TRANSCRIBE_BASE_URL` | `https://api.openai.com` by default; any https server speaking the same API, such as a self-hosted speech server |
-| `TASKIEM_TRANSCRIBE_MODEL` | `whisper-1` by default |
+| `TASKIEM_TRANSCRIBE_BASE_URL` | The service's own by default. For `openai`, `https://api.openai.com`, or any https server speaking the same API, such as a self-hosted speech server |
+| `TASKIEM_TRANSCRIBE_MODEL` | `openai`: `whisper-1` by default. **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027**: with OpenAI itself, set `gpt-transcribe` before then (the server warns in its log). `elevenlabs`: `scribe_v2` by default. `intron`: none to set |
 | `TASKIEM_TRANSCRIBE_MAX_SECONDS` | Longest voice note taken, default 60, at most 300 |
 | `TASKIEM_TRANSCRIBE_MAX_BYTES` | Largest file taken, default 1 MiB, at most 16 MiB |
 | `TASKIEM_TRANSCRIBE_RETENTION` | How long sealed transcripts are kept, default `168h`, between `1h` and `2160h` |

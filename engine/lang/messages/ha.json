@@ -2934,6 +2934,16 @@
       "text": "Don Allah ka rubuta amsarka: saƙon murya don fara sabon abu ne kawai.",
       "reviewed": false
     },
+    "voice.took": {
+      "text": "Na ɗauki “{heard}” a matsayin {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "Ban tabbata na ji “{word}” daidai ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "Saƙon murya da sauti kawai zan iya saurara. Don Allah ka rubuta saƙonka.",
       "reviewed": false

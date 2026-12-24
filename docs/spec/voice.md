@@ -2635,3 +2635,50 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not me
 **Measuring it.** `TestVoiceAIEval` says all 1,021 sentences with no model and with each model named, and reports how many more are right, how many were read wrong and shown, any wrong record (which fails the run), the tokens, the cost and the time. With a model that reads nothing, about 100 of the 1,021 reach the reader and no score changes. To run it: GitHub, Actions, *ai-eval*, *Run workflow*, suite **voice**. It needs the repository secret `ANTHROPIC_API_KEY`.
 
 **Plans.** Shop and Shop Plus have no AI allowance today (`ai_monthly_tokens` is 0, `deploy/plans.yaml`), so there voice works by the rules alone. Whether they get the reader is D3, to be decided on the measured cost.
+
+## 47. Hearing, as built (VT10)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not measured on real people yet, and no service is chosen**: that needs the recordings and the services' keys (below). The rules are in `api/voice_heard.go`; how names are compared is in `engine/voice/names.go`.
+
+**A name heard as it sounds.** Speech services write a name they do not know as it sounds: "BC paid me 2,000", "2 bags of reis". Before, that was "no one called BC", or a sale of a thing not stocked, recorded at once with the rice still in the books.
+
+- A name that is not one of the business's own, but sounds like one, is taken for it. **Nothing is recorded before a tap**: "I took “BC” for Bisi. ₦2,000: is that right?", with **Yes** and **No, BC**. No reads the words again as they were heard.
+- Two that sound alike are asked about: "I heard “Phanta”. Who or what is that?", a tap each.
+- A question is answered at once, with "I took “BC” for Bisi." on top.
+- "BC owes me 5,000" may well be someone new, so it asks "Who is BC?" as before, now with Bisi as the first tap.
+- Compared with: customers, people on open orders and bookings, products, stock, staff, riders, suppliers, students, each only for a person who may see them. What a thing is counted in ("5 derika of beans") is matched too.
+- Only words heard. Words typed or put right by hand are taken as they are.
+- **It is done on Taskiem, after the words come back. No customer's or student's name is sent to the speech service** (D16). Products, staff and riders' first names are still sent as hints.
+- Voice notes in the Taskiem chat, WhatsApp and Telegram do the same, and say so under the answer. The chat asks for a yes before it records.
+
+**What the service was not sure of.** ElevenLabs and OpenAI's `gpt-` models say how sure they are of each word. A number or a name under 0.5 waits for a tap: "Not sure I heard “90,000” right: check it". Other unsure words do not matter. `whisper-1` and Intron do not say, so nothing changes with them. 0.5 is a first guess (`voice.UnsureUnder`); the recordings will set it.
+
+**The services.** Any of these can be set ([Languages](../languages.md#voice-notes)). The new ones are built from their published documentation, read 24 December 2026, and tried against stand-ins only.
+
+| | Names sent as hints | Says how sure | Price published | Languages |
+| --- | --- | --- | --- | --- |
+| OpenAI `gpt-transcribe` | yes, one by one | yes | $0.0045 a minute | hints for Yoruba, Hausa, Igbo; no figures given |
+| OpenAI `whisper-1` (today's default) | yes, as a sentence | no | $0.006 a minute | the same |
+| ElevenLabs `scribe_v2` | yes, one by one | yes | $0.25 an hour with names | Hausa good, Igbo and Yoruba moderate, by its own account; Pidgin not listed |
+| Intron Sahara | no | no | none found | English, Pidgin, Yoruba, Hausa, Igbo |
+
+- **OpenAI turns `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` off on 26 February 2027.** A deployment that uses OpenAI itself must set another (`gpt-transcribe`) before then, or voice stops. The server warns in its log when it starts. The default stays, since self-hosted servers use that name.
+- Their stated formats cover the phone's M4A, the browser's WebM and WhatsApp's Ogg. AMR, from some old phones, is not listed by any.
+- ElevenLabs keeps recordings unless the account has zero retention, which it sells to enterprises only. The terms are to be read before any business's voice is sent (needs-people L5).
+- Spitch's documentation could not be read, so it is left out.
+
+**Choosing one.** `tools/voicecompare` plays the same recordings to each service and reports amounts, names and words right, by language and by quiet or noisy place, the time, the cost, the formats, and what waiting on unsure numbers would catch and stop. [How to make the recordings](../../evals/voice/recording.md). It refuses a recording with no day of consent and a folder inside a repository, says the cost first, and stops at $5 unless told otherwise.
+
+**What it is worth, on made voices.** The 216 recordings of the first hearing test (the plan, §5), said to Taskiem as they were heard, a Yes tapped when asked. How many ended the same as the true words:
+
+| | Before | After |
+| --- | --- | --- |
+| Whisper (large-v2) | 150 | 179 |
+| ElevenLabs Scribe | 213 | 215 |
+
+A guide only: the voices were made, and by ElevenLabs. Whisper's "don't" for the Pidgin "don" remains; it is kept as a note, never as a record.
+
+**Fixed on the way:**
+
+- "I spent 5,000 on fuel and I sold 1 bag of rice for 45,000" was recorded as one expense, on "fuel and I sold 1 bag of rice". It is now two records. The same for "…and Bisi paid me 1,000", typed or said.
+- "Invoice Bisi, 2 cakes at 5,000", with the pause a speech service writes as a comma, took the whole sentence for the name.

@@ -2933,6 +2933,16 @@
       "text": "Biko pịnye azịza gị: ozi olu bụ naanị maka ịmalite ihe ọhụrụ.",
       "reviewed": false
     },
+    "voice.took": {
+      "text": "Ewere m “{heard}” dị ka {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: a name heard was taken for one of the business's own that sounds like it (\"BC\" for Bisi)"
+    },
+    "voice.unsure": {
+      "text": "Ejighị m n'aka na m nụrụ “{word}” nke ọma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under the answer to a voice note: an amount or a name the speech service was not sure of"
+    },
     "voice.unsupported": {
       "text": "Naanị ozi olu na ụda ka m nwere ike ige ntị. Biko pịnye ozi gị.",
       "reviewed": false

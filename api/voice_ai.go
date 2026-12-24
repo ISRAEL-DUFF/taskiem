@@ -111,20 +111,27 @@ func (s *Server) voiceAIRead(ctx context.Context, j voiceJob, ch chatChannel, ad
 func (s *Server) voiceByAI(ctx context.Context, j voiceJob, ch chatChannel, addr, heard string) bool {
 	next := j
 	next.words = heard
-	if j.ai != "" {
+	// The names it was taken for (voice_heard.go) are the model's to read
+	// by too.
+	named := len(j.took) > 0 && !j.picked
+	if j.ai != "" && !named {
 		if j.yes || j.answered {
 			return false // shown already: its end is said as any other's
 		}
-		next.ai, next.aiTried = "", true
+		next.ai, next.took, next.asSaid, next.aiTried = "", nil, true, true
 	} else {
-		cmd, asked := s.voiceAIRead(ctx, j, ch, addr, heard)
+		words := heard
+		if named {
+			words, j.ai = j.ai, ""
+		}
+		cmd, asked := s.voiceAIRead(ctx, j, ch, addr, words)
 		switch {
 		case cmd != "":
-			next.ai = cmd
+			next.ai, next.picked = cmd, true
 		case asked && looksLikeQuestion(normalizeCommand(heard), heard):
 			// Nothing voice can do: a question over the business's own
 			// tables, maybe (waAskFallback).
-			next.aiTried = true
+			next.ai, next.took, next.asSaid, next.aiTried = "", nil, true, true
 		default:
 			return false
 		}

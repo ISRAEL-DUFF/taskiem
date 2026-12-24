@@ -24,8 +24,13 @@ import (
 // sign it knows; the readers of typed words take none of those. What is
 // kept and shown is as it was heard.
 func voiceToRead(words string) string {
+	words = voiceNameComma.ReplaceAllString(words, "$1 $2")
 	return voiceStops(voiceNaira(voiceCommas(voiceSmall(understanding.SpokenNumbers(voiceShort(voiceTidy(words)))))))
 }
+
+// voiceNameComma is the pause heard after who an invoice is for ("Invoice
+// Bisi, 2 cakes at 5,000").
+var voiceNameComma = regexp.MustCompile(`(?i)^(\W*(?:please\s+)?(?:invoice|bill)\s+[\p{L}\p{M}'’-]+(?:\s+[\p{L}\p{M}'’-]+){0,2}),\s+([₦$£€]?\d|(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|half)\s)`)
 
 var (
 	voiceUnitsWord = `(one|two|three|four|five|six|seven|eight|nine)`
