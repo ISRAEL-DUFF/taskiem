@@ -510,9 +510,15 @@ func evThing(s string) string {
 // evGoods reports whether words name a thing the shop stocks, with or
 // without how many: bought, it comes in as stock.
 func evGoods(s string, w everydayWorld) bool {
+	if evFromWho.MatchString(s) {
+		return true // "bought from Dangote": a supplier's to settle, not what was bought
+	}
 	name := evThing(strings.TrimSpace(evQty.ReplaceAllString(s, "")))
 	return name != "" && w.has != nil && w.has(name)
 }
+
+// evFromWho names who it was bought from, where what was bought belongs.
+var evFromWho = regexp.MustCompile(`(?i)(?:^|\s)from\s+\S`)
 
 // evFor is who was paid, with what for.
 func evFor(who, what string) string {

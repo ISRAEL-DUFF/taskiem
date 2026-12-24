@@ -984,7 +984,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		text = c.in.Reply
 	}
 	// Said in people's own words ("I buy fuel 5k"): read as the command it
-	// is (chat_everyday.go).
+	// is (chat_everyday.go). When no command of theirs is one, the model is
+	// given what they typed, not that.
+	typed := text
 	if say, ok := s.everydayTyped(ctx, c, false); ok {
 		c.in.Text, text = say, say
 	} else if evMakeBill.MatchString(strings.TrimSpace(text)) {
@@ -1353,7 +1355,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if c.state == stateIdle {
 		// The person's own words go to the model first; a command in its
 		// own form is read by the commands below (chat_understand.go).
-		if done, err := s.waUnderstandFirst(ctx, c, text); done || err != nil {
+		if done, err := s.waUnderstandFirst(ctx, c, typed); done || err != nil {
 			return err
 		}
 		// What the business turned off is not a command here: its words pass
@@ -1645,7 +1647,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// business's own, the model below, which is told them beside every
 	// command, reads it instead (tools_read.go).
 	if c.state == stateIdle && !matched && !c.understood && !s.hasModelTools(ctx, c) {
-		if m := s.waModelIntent(ctx, c, text); m.Intent != lang.IntentNone {
+		if m := s.waModelIntent(ctx, c, typed); m.Intent != lang.IntentNone {
 			if done, err := s.waIntent(ctx, c, m); done || err != nil {
 				return err
 			}
@@ -1668,7 +1670,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 	}
 	if c.state == stateIdle && !c.understood && !c.modelTried {
-		if done, err := s.waUnderstand(ctx, c, text); done || err != nil {
+		if done, err := s.waUnderstand(ctx, c, typed); done || err != nil {
 			return err
 		}
 	}

@@ -64,7 +64,7 @@ func TestEverydayShapes(t *testing.T) {
 	}
 	for _, s := range []string{
 		"I will buy fuel 5k tomorrow", "I wan buy fuel 5k", "if I buy fuel 5k", "I didn't pay the electrician 15k", "we no buy fuel 5k", "I almost bought fuel 5k",
-		"I bought 10 bags of rice 400k", "transport to Lagos is 5k", "how much VAT do I owe", "should I pay the electrician 15k?", "pay payroll now", "remind Chuks", "add Kemi as cashier 08035550001", "add product Front door mat 3,000", "add dish Puff puff 500", "add new product Milo 2,000", "what did rice sell today",
+		"I bought 10 bags of rice 400k", "transport to Lagos is 5k", "how much VAT do I owe", "should I pay the electrician 15k?", "pay payroll now", "remind Chuks", "add Kemi as cashier 08035550001", "add product Front door mat 3,000", "add dish Puff puff 500", "we bought from Dangote 100,000", "add new product Milo 2,000", "what did rice sell today",
 	} {
 		if r, ok := everyday(s, w); ok {
 			t.Errorf("%q read as %+v", s, r)

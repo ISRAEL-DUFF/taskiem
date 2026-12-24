@@ -24,6 +24,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
+var typedRun = regexp.MustCompile(`(?i)^run\s`)
+
 const evPeriod = `(?:\s+(today|yesterday|this week|last week|this month|last month))?`
 
 var (
@@ -142,6 +144,9 @@ func (s *Server) everydayTyped(ctx context.Context, c *chat, loose bool) (string
 	}
 	if voiceSchoolSays(c.in.Text) && s.chatAreas(ctx, c).On(areas.Schools) {
 		return "", false // the school's words are the school's to read
+	}
+	if typedRun.MatchString(strings.TrimSpace(c.in.Text)) {
+		return "", false // "run payroll" typed runs a workflow of that name
 	}
 	// Said of another day: its day is kept with the command's words.
 	rest, day, _ := voiceDay(c.in.Text, time.Now())
