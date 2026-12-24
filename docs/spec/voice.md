@@ -2438,3 +2438,49 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - A recording's length is what it plays (Opus packets, AAC samples, fragments included); a WebM or Ogg whose times go back, or of another codec, is refused.
 - A record undone where it is kept no longer blocks reading its command again.
 - Signing out on the web while recording keeps nothing.
+
+## 38. Paying by voice (24 December 2026)
+
+"Send 2k to @mum" said to the microphone never pays. It prepares the
+payment, and the person confirms it with their PIN, fingerprint or passkey,
+as any payment. The voice is never the proof.
+
+**One sheet.** What was said opens as one sheet over the page the person is
+on: how much, the bank's name for the account, the warnings any payment has
+(first payment, a changed account, paid already today), "Heard: “send 2k to
+@mum”" with **Change**, and the PIN. The fingerprint is not asked for by
+itself: they tap for it. Change opens the usual form filled in, and the
+payment said waits until the new one is sent; a bill's Change opens that
+bill's page.
+
+**When it opens by itself.** Only when all of these hold; otherwise a quiet
+line, "Ready to pay ₦2,000 to Mum", with Pay:
+- it is the last thing they said, no more than 30 seconds ago;
+- they are still where they said it, the app or tab in front;
+- nothing else is open, nothing is being typed, and they are not talking
+  again;
+- the recording held that one thing, and they may pay (`money.pay`).
+
+**Which account.** With two or more accounts saved for the person and none
+hinted, the accounts are asked first ("Which account for @mum?"), a tap
+each, or said on the phone; then the sheet.
+
+**Much more than usual.** An amount 5 times or more what the business
+usually sends (the middle of its payments of the last 90 days; with fewer
+than 5 of them, over its big figure) is said in amber on the sheet: "Much
+more than you usually send. Check the amount."
+
+**It waits 1 hour** (`payments.expires_at`). Closed, nothing is sent and it
+waits in To sort. After the hour every way to confirm it is refused (409
+`ran_out`) and it leaves To sort. Its page and sheet say "This payment ran
+out" with **Prepare it again** (`POST /v1/payments/{id}/again`): a new
+payment with an hour of its own, the account checked again.
+
+**Who.** Staff who may not pay never see the sheet. On You there is no
+microphone for voice commands: a voice note to the Taskiem chat gives the
+chat's Ready to pay card, confirmed there.
+
+**Where.** Server `api/voice_pay.go`; phone `voice/voice_pay.dart`
+(`openVoicePay`, `voicePayNow`); web `pages/VoicePay.tsx`, opened from
+`voice.tsx`. Tests: `api/voice_pay_sheet_test.go`,
+`mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.

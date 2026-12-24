@@ -377,7 +377,11 @@ type VoiceCommand struct {
 	Delivery    *VoiceDelivery `json:"delivery,omitempty"`
 	DeliveryRef string         `json:"delivery_ref,omitempty"`
 	Wrong       bool           `json:"wrong"`
-	answerRaw   map[string]any `json:"-"`
+	// AmountKobo: a payment said, how much it is.
+	AmountKobo int64 `json:"amount_kobo,omitempty"`
+	// Payment: how the payment it made stands now (voice_pay.go).
+	Payment   *voicePayment  `json:"payment,omitempty"`
+	answerRaw map[string]any `json:"-"`
 	// saidRaw, allRaw: what it came to and the recording's words, sealed;
 	// opened by openVoice.
 	saidRaw map[string]any `json:"-"`
@@ -783,6 +787,7 @@ func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *
 		v.Line, v.Reason, v.Question, v.Choices = said.Line, said.Reason, said.Question, said.Choices
 		v.Continued = said.Continued
 		v.Reminder = said.Reminder
+		v.AmountKobo = said.AmountKobo
 		v.Delivery = said.Delivery
 		v.Wrong = voiceWrongOpen(*v)
 		if v.State == "needs_photo" && v.Delivery != nil {
@@ -834,6 +839,8 @@ type voiceSaid struct {
 	// (VC0, option B): "web" (the Taskiem chat in the app and on the web),
 	// or the chat it came from ("whatsapp", "telegram").
 	Continued string `json:"continued,omitempty"`
+	// AmountKobo: a payment asked about, how much it is.
+	AmountKobo int64 `json:"amount_kobo,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -1078,7 +1085,7 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		where += voiceSortableBy(p, &args)
 		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = 'held' AND v.action = 'auto.run' THEN 'to_run'
 				WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
-			FROM voice_commands v WHERE `+where+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
+			FROM voice_commands v WHERE `+where+voicePayStillWaits+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
 		if err != nil {
 			return err
 		}
@@ -1117,7 +1124,7 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 			where += ` AND v.id = ANY (` + n() + `)`
 		case q.Get("tab") == "to_sort":
 			args = append(args, voiceToSort)
-			where += ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
+			where += voicePayStillWaits + ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
 		case q.Get("tab") == "notes":
 			where += ` AND v.state = 'note'`
 		}
@@ -1937,9 +1944,11 @@ func (s *Server) voiceClaim(ctx context.Context, tenant, user uuid.UUID) (voiceJ
 // voiceEnd is what a command came to.
 type voiceEnd struct {
 	state, line, reason, action, madeKind string
-	madeID                                *uuid.UUID
-	words                                 string
-	lang                                  lang.Tag
+	// payKobo: money out, the amount read (0: none, or not money out).
+	payKobo int64
+	madeID  *uuid.UUID
+	words   string
+	lang    lang.Tag
 	// A note's links and day (§25.2); note, that it is one.
 	links   []VoiceLink
 	aboutOn *time.Time
@@ -2019,7 +2028,12 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery}); err != nil {
+		if e.state == "ready_to_pay" && e.madeKind == "payment" && e.madeID != nil {
+			if err := voicePaymentWaitsTx(ctx, tx, *e.madeID); err != nil {
+				return err
+			}
+		}
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, AmountKobo: e.payKobo}); err != nil {
 			return err
 		}
 		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
@@ -2198,6 +2212,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// done: it decides whether a Yes may be said for the person.
 	kind, action, amount, rd := s.voiceKind(ctx, j, ch, addr)
 	end.action = action
+	if kind == "pay" {
+		end.payKobo = amount
+	}
 	// Two readings as likely: asked which, nothing done yet.
 	if q, ok := voiceWhich(j.words, rd); ok && !j.answered && !j.yes && j.by == uuid.Nil {
 		end.state, end.reason, end.q = "unsorted", "Two ways to read it: which did you mean?", q
@@ -2247,6 +2264,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	personAnswered := false
 	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
 		personAnswered = voiceConfirming(c) && voiceAsksPerson(c)
+		ch.takeAsked() // answered now: only what is asked after it is a question
 		// The tap on the chat's question (VC0): its button pressed again,
 		// or its menu's number typed.
 		if id, ok := strings.CutPrefix(reply, "r:"); ok {
@@ -2413,6 +2431,18 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.state, end.reason = "unsorted", last()
 	default:
 		end.state, end.line = "answered", last()
+	}
+	if kind != "pay" && kind != "read" && (end.state == "answered" || end.state == "recorded") && madeID == nil && c.p != nil {
+		// Money out only the model read ("recharge this number … with 500
+		// naira"): the chat prepared it all the same, so it waits for its
+		// proof as any payment said does (voice.md §38).
+		if x, ok := s.voicePrepared(ctx, j.tenant, c.p.Actor(), said); ok {
+			end.state, end.line, end.madeKind, end.madeID, end.payKobo = "ready_to_pay", last(), "payment", &x.ID, x.AmountKobo
+			end.action = "pay.person"
+			if x.Kind == "bill" {
+				end.action = "bills.buy"
+			}
+		}
 	}
 	if madeID != nil && end.madeID == nil {
 		// Whatever state it ends in, what was made is kept with it (an

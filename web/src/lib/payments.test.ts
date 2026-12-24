@@ -11,6 +11,7 @@ import {
   payFieldProblem,
   payWarnings,
   payeeName,
+  paymentState,
   paymentStatus,
   paymentSub,
   purposeOf,
@@ -168,6 +169,8 @@ describe("what the person confirming sees", () => {
 
 describe("statuses and outcomes", () => {
   it("has words and a tone for each status", () => {
+    expect(paymentState({ status: "prepared", ran_out: true })).toEqual({ label: "Ran out", tone: "muted" });
+    expect(paymentState({ status: "paid", ran_out: true }).label).toBe("Paid");
     expect(paymentStatus("paid")).toEqual({ label: "Paid", tone: "ok" });
     expect(paymentStatus("waiting_ok")).toEqual({ label: "Waiting for the owner's OK", tone: "warn" });
     expect(paymentStatus("failed").tone).toBe("danger");

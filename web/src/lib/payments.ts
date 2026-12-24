@@ -83,6 +83,11 @@ export interface Payment {
   /** On You, what it pays from the wallet (personal-money.md phase 5): an
    * order, an invoice or a friend's share card, in a few words. */
   pays?: PaymentPays;
+  /** Said by voice (docs/spec/voice.md §38): until when it can be
+   * confirmed (an hour), whether that has passed, and what was heard. */
+  expires_at?: string;
+  ran_out?: boolean;
+  voice?: { command: string; heard: string; said_at: string; /** The amount is far over the usual, in words. */ check?: string };
 }
 
 /** What a payment from a person's wallet pays: an order ("Order MA-7KQ2
@@ -203,6 +208,11 @@ const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
 /** A payment's status in words, with its tone. */
 export const paymentStatus = (s: string): { label: string; tone: Tone } =>
   STATUS[s as PaymentStatus] ?? { label: s, tone: "muted" };
+
+/** A payment's status as its page and the list say it: one said by voice
+ * and not confirmed within its hour ran out. */
+export const paymentState = (x: Pick<Payment, "status" | "ran_out">): { label: string; tone: Tone } =>
+  x.ran_out && x.status === "prepared" ? { label: "Ran out", tone: "muted" } : paymentStatus(x.status);
 
 /** The statuses the list can be narrowed to, in the order people look. */
 export const STATUS_FILTERS: { value: string; label: string }[] = [
@@ -401,6 +411,7 @@ export function needsOkWords(needs: string): string {
 export function outcomeWords(x: Payment): string {
   switch (x.status) {
     case "prepared":
+      if (x.ran_out) return "A payment you say waits 1 hour. Nothing was sent.";
       return "Check the name the bank gave, then confirm with your passkey.";
     case "waiting_ok":
       return needsOkWords(x.needs_ok);

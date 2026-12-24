@@ -136,11 +136,14 @@ func (s *Server) voiceTell(ctx context.Context) error {
 }
 
 func voiceTellTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, now time.Time) error {
+	if err := voicePaymentsSettledTx(ctx, tx, tenant, user); err != nil {
+		return err
+	}
 	var by map[string]int
 	count := func() (int, error) {
 		by = map[string]int{}
 		rows, err := tx.Query(ctx, `SELECT CASE WHEN state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN state ELSE 'twice' END, count(*)
-			FROM voice_commands WHERE tenant_id = $1 AND user_id = $2 AND (state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR twice AND NOT twice_seen)
+			FROM voice_commands v WHERE tenant_id = $1 AND user_id = $2`+voicePayStillWaits+` AND (state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR twice AND NOT twice_seen)
 			GROUP BY 1`, tenant, user)
 		if err != nil {
 			return 0, err

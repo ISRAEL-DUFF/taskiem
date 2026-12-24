@@ -27,6 +27,7 @@ import '../kit/look.dart' show TkCallout;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_command.dart';
+import 'voice_pay.dart';
 import 'voice_queue.dart';
 
 enum VoiceTab { toSort, notes, all, phone }
@@ -274,10 +275,15 @@ class _VoiceListPageState extends State<VoiceListPage> {
     if (mounted) await _load();
   }
 
+  /// Pay: its sheet (§38), then the list as it is now.
+  Future<void> _pay(VoiceCommand c) async {
+    await openVoicePay(context, widget.queue.auth, c, onOpenPath: widget.onOpenPath);
+    if (mounted) await _load();
+  }
+
   /// One question in the Questions tab (drawing 3): its sentence, what
   /// was said and when, and its likely answers as taps.
   Widget _question(VoiceCommand c, DateTime now) {
-    final open = widget.onOpenPath;
     final madeId = c.j['made_id'] as String?;
     final answers = <(String, VoidCallback)>[
       if (c.canSort) ...[
@@ -285,7 +291,7 @@ class _VoiceListPageState extends State<VoiceListPage> {
           for (final ch in c.choices) (ch.label, () => unawaited(_tap(c, 'answer', {'value': ch.value}))),
         if (c.state == 'held') (c.heldWords.$1, () => unawaited(_tap(c, 'send'))),
         if (c.state == 'held') (c.heldWords.$2, () => unawaited(_tap(c, 'dont-send'))),
-        if (c.state == 'ready_to_pay' && madeId != null && open != null) ('Pay', () => open('/payments/$madeId')),
+        if (c.state == 'ready_to_pay' && madeId != null) (voicePayWords(c), () => unawaited(_pay(c))),
         if (c.answerable) ('Just keep it', () => unawaited(_tap(c, 'keep'))),
       ],
     ];
@@ -521,6 +527,7 @@ String voiceTitle(VoiceCommand c) {
     'answered' => or('Answered', 'Answered'),
     'sent' => or('Sent', 'Sent'),
     'held' => or('Held', 'Held: not sent yet'),
+    'ready_to_pay' when voicePayRanOut(c) => 'This payment ran out',
     'ready_to_pay' => or('Ready to pay', 'Ready to pay'),
     'undone' => or('Undone', 'Undone'),
     'dont_send' => or('Not sent', 'Not sent'),
@@ -577,7 +584,7 @@ Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap, int times = 
           'waiting' => 'Confirm',
           'unsorted' => 'Answer',
           'held' => c.heldWords.$1,
-          'ready_to_pay' => 'Pay',
+          'ready_to_pay' => voicePayWords(c),
           _ => null,
         }
       : null;

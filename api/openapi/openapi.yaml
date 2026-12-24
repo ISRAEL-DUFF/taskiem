@@ -11858,7 +11858,7 @@ paths:
       tags:
       - Payments
       summary: Try a payment again
-      description: 'A payment that failed, or that the bank sent back, prepared again as it was asked for (the same payee, amount and what for; its diary line in the same chat), checked as any payment is. Nothing is sent: it is confirmed as any payment is. 409 `not_failed` for one that did not fail.'
+      description: 'A payment that failed, or that the bank sent back, prepared again as it was asked for (the same payee, amount and what for; its diary line in the same chat), checked as any payment is. Nothing is sent: it is confirmed as any payment is. One said by voice whose hour ran out (`ran_out`) is prepared again the same way, with an hour of its own, and the old one let go. 409 `not_failed` for one that did not fail or run out.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -70772,6 +70772,32 @@ components:
         again:
           type: boolean
           description: The same amount to the same payee in the last day.
+        expires_at:
+          type: string
+          format: date-time
+          description: 'Said by voice: until when it can be confirmed (one hour, docs/spec/voice.md §38). After it, every confirmation is refused (409 `ran_out`).'
+        ran_out:
+          type: boolean
+          description: 'Said by voice and not confirmed within its hour: prepare it again (POST /v1/payments/{id}/again).'
+        voice:
+          type: object
+          additionalProperties: false
+          required: [command, heard, said_at]
+          description: 'What was said for it, while it is not sent, to who may see that voice command.'
+          properties:
+            command:
+              type: string
+              format: uuid
+              description: The voice command.
+            heard:
+              type: string
+              description: The words as heard.
+            said_at:
+              type: string
+              format: date-time
+            check:
+              type: string
+              description: 'The amount is far over the usual, in words ("Much more than you usually send. Check the amount."); absent when it is not.'
         awaits_your_ok:
           type: boolean
           description: 'Confirmed by you, and its run still waits for your own OK, which did not reach it: confirm it again (POST /v1/payments/{id}/confirm) to give it.'
@@ -71936,6 +71962,26 @@ components:
         made_id:
           type: string
           format: uuid
+        amount_kobo:
+          type: integer
+          format: int64
+          description: 'A payment said (send 2k to @mum): how much it is, as read; absent for anything else.'
+        payment:
+          type: object
+          additionalProperties: false
+          required: [status, amount_kobo, ran_out]
+          description: 'The payment it made (made_kind payment), as it stands now. One sent, cancelled or run out no longer waits to be sorted.'
+          properties:
+            status:
+              type: string
+            amount_kobo:
+              type: integer
+              format: int64
+            expires_at:
+              type: string
+              format: date-time
+            ran_out:
+              type: boolean
         sorted_at:
           type: string
           format: date-time

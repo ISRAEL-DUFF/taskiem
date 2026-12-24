@@ -37,6 +37,10 @@ export interface VoiceCommand {
   ask?: "amount" | "customer" | "confirm" | "again" | "words" | "delivery" | "cash" | "which" | "pick";
   question?: string;
   choices?: { label: string; value: string }[];
+  /** A payment said: how much it is. */
+  amount_kobo?: number;
+  /** How the payment it made stands now (§38). */
+  payment?: { status: string; amount_kobo: number; expires_at?: string; ran_out: boolean };
   /** The notes an answer came from ("what did Ada say about paying?"). */
   from_notes?: string[];
   /** The note this was made from (Make it into something). */
@@ -378,6 +382,22 @@ export function voiceSortWords(by: VoiceList["to_sort_by"]): string {
 export const voiceClock = (secs: number) =>
   `${Math.floor(secs / 60)}:${String(Math.max(0, Math.round(secs)) % 60).padStart(2, "0")}`;
 
+/** The accounts or people a payment's question can be answered with by a
+ * tap (never Continue in chat). */
+export const voicePayChoices = (c: Pick<VoiceCommand, "state" | "action" | "choices">) =>
+  c.state === "unsorted" && (c.action?.startsWith("pay.") || c.action === "bills.buy") ? (c.choices ?? []).filter((x) => x.value !== "continue") : [];
+
+/** Whether what was said is a payment to go on with now: ready to pay, or
+ * only asking which account. */
+export const voicePayOpens = (c: VoiceCommand) =>
+  c.can_sort !== false && (c.parts ?? 1) === 1 && ((c.state === "ready_to_pay" && !!c.made_id) || voicePayChoices(c).length > 0);
+
+/** How long after it was said a payment may open its dialog by itself. */
+export const VOICE_JUST_SAID_MS = 30_000;
+
+/** Said after its hour: prepared again, not paid. */
+export const voicePayRanOut = (c: Pick<VoiceCommand, "state" | "payment">) => c.state === "ready_to_pay" && c.payment?.ran_out === true;
+
 /** What a just-read command shows in the quiet line: its line, or what
  * waits, with where to go. */
 export function voiceNotice(c: VoiceCommand): {
@@ -393,6 +413,11 @@ export function voiceNotice(c: VoiceCommand): {
       kind: "info",
       linkText: "Answer",
     };
+  if (c.state === "ready_to_pay" && c.line) {
+    // Its first line: "Ready to pay ₦2,000 to Mum", "Ready to buy …".
+    const [first = ""] = c.line.split("\n");
+    return { text: /^ready to /i.test(first) ? first : `Ready to pay ${first}`, kind: "info", linkText: "Pay" };
+  }
   if (toSort(c)) {
     const text = c.reason || voiceTitle(c);
     return {

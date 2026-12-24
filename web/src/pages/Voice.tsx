@@ -32,6 +32,7 @@ import {
   voiceSeeWords,
   voiceFillPath,
   voiceMadePath,
+  voicePayRanOut,
   riderDeliveryPath,
   voiceMonthOver,
   voiceMonthWords,
@@ -580,7 +581,9 @@ export function VoiceCommandPage() {
           ? "It is made; nothing is sent until you send it. Don't send keeps it, unsent."
           : "Nothing is made or sent until you send it. Don't send makes nothing."
         : c.state === "ready_to_pay"
-          ? "Paying asks for your PIN."
+          ? voicePayRanOut(c)
+            ? "This payment ran out: one you say waits 1 hour. Nothing was sent."
+            : "Paying asks for your PIN or passkey."
           : twice
             ? "Both were recorded. If one is wrong, change it where it was recorded."
             : c.delivery && c.state === "recorded"
@@ -860,7 +863,7 @@ export function VoiceCommandPage() {
                 disabled={busy}
                 onClick={() => navigate(made)}
               >
-                Pay
+                {voicePayRanOut(c) ? "Prepare it again" : "Pay"}
               </button>
             )}
             {!waits && twice && c.can_sort === true && (

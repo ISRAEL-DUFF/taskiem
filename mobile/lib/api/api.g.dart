@@ -20781,7 +20781,7 @@ class ListPaymentsResponse {
 }
 
 class Payment {
-  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
+  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.expiresAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.ranOut, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee, this.voice});
 
   /// The account number masked (••6789).
   final String account;
@@ -20804,6 +20804,10 @@ class Payment {
   final Object? confirmedAt;
   final Object? confirmedBy;
   final DateTime createdAt;
+  /// Said by voice: until when it can be confirmed (one hour,
+  /// docs/spec/voice.md §38). After it, every confirmation is refused (409
+  /// `ran_out`).
+  final DateTime? expiresAt;
   final Object? feeKobo;
   /// The fee the payments account quoted before it was confirmed (the business
   /// pays it); null when it quotes none: the fee then shows once paid
@@ -20836,6 +20840,9 @@ class Payment {
   /// and data), utilities (electricity) or subscriptions (TV).
   final String purpose;
   final String? purposeNote;
+  /// Said by voice and not confirmed within its hour: prepare it again (POST
+  /// /v1/payments/{id}/again).
+  final bool? ranOut;
   final Object? reason;
   /// The order whose refund it pays back, when it does
   final String? refundOrder;
@@ -20855,6 +20862,9 @@ class Payment {
   final String startedFrom;
   final String status;
   final bool? tellPayee;
+  /// What was said for it, while it is not sent, to who may see that voice
+  /// command.
+  final PaymentVoice? voice;
 
   factory Payment.fromJson(Map<String, dynamic> j) => Payment(
         account: j['account'] as String,
@@ -20870,6 +20880,7 @@ class Payment {
         confirmedAt: j['confirmed_at'],
         confirmedBy: j['confirmed_by'],
         createdAt: DateTime.parse(j['created_at'] as String),
+        expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
         feeKobo: j['fee_kobo'],
         feeQuoteKobo: j['fee_quote_kobo'],
         finishedAt: j['finished_at'],
@@ -20885,6 +20896,7 @@ class Payment {
         preparedBy: j['prepared_by'] as String,
         purpose: j['purpose'] as String,
         purposeNote: j['purpose_note'] == null ? null : j['purpose_note'] as String,
+        ranOut: j['ran_out'] == null ? null : j['ran_out'] as bool,
         reason: j['reason'],
         refundOrder: j['refund_order'] == null ? null : j['refund_order'] as String,
         riderId: j['rider_id'],
@@ -20897,6 +20909,7 @@ class Payment {
         startedFrom: j['started_from'] as String,
         status: j['status'] as String,
         tellPayee: j['tell_payee'] == null ? null : j['tell_payee'] as bool,
+        voice: j['voice'] == null ? null : PaymentVoice.fromJson(j['voice'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -20913,6 +20926,7 @@ class Payment {
         'confirmed_at': ?confirmedAt,
         'confirmed_by': ?confirmedBy,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'expires_at': ?expiresAt?.toUtc().toIso8601String(),
         'fee_kobo': ?feeKobo,
         'fee_quote_kobo': ?feeQuoteKobo,
         'finished_at': ?finishedAt,
@@ -20928,6 +20942,7 @@ class Payment {
         'prepared_by': preparedBy,
         'purpose': purpose,
         'purpose_note': ?purposeNote,
+        'ran_out': ?ranOut,
         'reason': ?reason,
         'refund_order': ?refundOrder,
         'rider_id': ?riderId,
@@ -20940,6 +20955,7 @@ class Payment {
         'started_from': startedFrom,
         'status': status,
         'tell_payee': ?tellPayee,
+        'voice': ?voice?.toJson(),
       };
 }
 
@@ -21089,6 +21105,35 @@ class PaymentSmart {
         'id': id,
         'label': label,
         'name': name,
+      };
+}
+
+/// What was said for it, while it is not sent, to who may see that voice
+/// command.
+class PaymentVoice {
+  const PaymentVoice({this.check, required this.command, required this.heard, required this.saidAt});
+
+  /// The amount is far over the usual, in words ("Much more than you usually
+  /// send. Check the amount."); absent when it is not.
+  final String? check;
+  /// The voice command.
+  final String command;
+  /// The words as heard.
+  final String heard;
+  final DateTime saidAt;
+
+  factory PaymentVoice.fromJson(Map<String, dynamic> j) => PaymentVoice(
+        check: j['check'] == null ? null : j['check'] as String,
+        command: j['command'] as String,
+        heard: j['heard'] as String,
+        saidAt: DateTime.parse(j['said_at'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'check': ?check,
+        'command': command,
+        'heard': heard,
+        'said_at': saidAt.toUtc().toIso8601String(),
       };
 }
 
