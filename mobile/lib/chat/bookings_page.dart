@@ -874,12 +874,15 @@ class _BookingsPageState extends State<_BookingsPageOpen> {
     await _loadServices();
   }
 
-  Widget _timeBox(TextEditingController c, String label) => SizedBox(
-    // As wide as a time at this size of text.
-    width: MediaQuery.textScalerOf(context).scale(66) + 8,
-    child: Semantics(
-      label: label,
-      child: TkTextBox(controller: c, hint: '09:00', height: 40, size: 19),
+  // As wide as a time at the sheet's own size of text (not the page's, read
+  // when it opened).
+  Widget _timeBox(TextEditingController c, String label) => Builder(
+    builder: (context) => SizedBox(
+      width: MediaQuery.textScalerOf(context).scale(66) + 8,
+      child: Semantics(
+        label: label,
+        child: TkTextBox(controller: c, hint: '09:00', height: 40, size: 19),
+      ),
     ),
   );
 

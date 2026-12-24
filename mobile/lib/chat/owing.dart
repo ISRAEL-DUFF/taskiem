@@ -1315,7 +1315,7 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
           Stack(
             children: [
               Center(
-                child: Padding(padding: const EdgeInsets.only(top: 10), child: ExcludeSemantics(child: TkFace(tkInitials(d.name), size: 64, colors: tkFaceFor(d.name)))),
+                child: Padding(padding: const EdgeInsets.only(top: 10), child: ExcludeSemantics(child: TkFace(tkInitials(d.name), size: 64, name: d.name))),
               ),
               Positioned(top: 0, right: 0, child: TkHeadButton(icon: 'b-x', label: 'Close', onTap: () => Navigator.of(context).pop())),
             ],

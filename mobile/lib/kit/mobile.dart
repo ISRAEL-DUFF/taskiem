@@ -1105,7 +1105,9 @@ class TkListRow extends StatelessWidget {
         : whole;
     // A record's amount too long to sit beside the words goes under them,
     // whole: never cut, never short.
-    final below = shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45);
+    // Nor where the name's longest word would be split beside it (large text).
+    final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) ||
+        (wraps && amountKobo != null && shown != null && tkWordsWide(context, title, tkText(size: 17, weight: 500), word: true) > MediaQuery.sizeOf(context).width - 40 - size - gap - 10 - tkWordsWide(context, shown, amountStyle));
     final (pillBg, pillInk) = statusAccent != null ? (statusAccent!.fill.withValues(alpha: 0.16), statusAccent!.ink) : switch (statusTone) {
       CardTone.lime => (look.lime.withValues(alpha: 0.18), t.muted),
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),

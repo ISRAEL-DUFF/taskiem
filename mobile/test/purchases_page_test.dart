@@ -11,7 +11,6 @@ import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/purchases_page.dart';
 import 'package:taskiem/chat/treat_line.dart' show Treat, TreatChoices, askUses, usesQuestion;
-import 'package:taskiem/kit/page.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -226,6 +225,23 @@ void main() {
     return sent;
   }
 
+  // A sheet as a phone shows it, then the tall view back.
+  Future<void> sheetLooks(WidgetTester t, String name) async {
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, name);
+    t.view.physicalSize = const Size(390, 2600);
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tapOn(WidgetTester t, Finder f) async {
+    await t.tap(f);
+    await settle(t);
+    await t.pumpAndSettle();
+  }
+
+  Finder deliverTo() => find.bySemanticsLabel('Change where linked suppliers deliver');
+
   testWidgets('their draft confirmed: the question on each line, a remembered one as it is', (t) async {
     final sent = await open(
       t,
@@ -239,7 +255,7 @@ void main() {
     expect(find.textContaining('drafted this order for you'), findsOneWidget);
     // Asked: the line never ordered before; the other in a few words.
     expect(find.text('How should we treat it?'), findsOneWidget);
-    expect(find.text('Add to stock: Rice · Packaging'), findsOneWidget);
+    expect(find.text('Add to stock, into Rice · Packaging'), findsOneWidget);
     await looks(t, 'purchase-confirm');
     await t.tap(find.bySemanticsLabel(RegExp('^Keep track of it: Sewing machine')));
     await t.pump();
@@ -248,6 +264,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Your labels'), findsOneWidget);
     expect(find.text('Suggested'), findsOneWidget, reason: 'a new name suggested after the labels by use');
+    await sheetLooks(t, 'purchase-label');
     await t.tap(find.text('Machines'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Confirm the order'));
@@ -274,6 +291,7 @@ void main() {
     await t.tap(find.text('Make a new one'));
     await t.pumpAndSettle();
     expect(find.text('Do you sell it?'), findsOneWidget);
+    await sheetLooks(t, 'purchase-new-stock');
     await t.tap(find.text('No, I don’t'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Make it'));
@@ -306,8 +324,10 @@ void main() {
         ],
       ),
     );
-    expect(find.text('Bayo Rice Mills can supply it like this'), findsOneWidget);
-    expect(find.text('₦80,000'), findsOneWidget);
+    expect(find.text('They can supply it like this'), findsOneWidget);
+    expect(find.text('₦80,000'), findsNWidgets(2), reason: 'the line and the new total');
+    expect(find.text('2 bags · ₦80,000 each'), findsOneWidget, reason: 'what was asked for struck, then each');
+    await looks(t, 'purchase-change');
     await t.tap(find.bySemanticsLabel('Accept the change'));
     await settle(t);
     expect(sent.last, 'POST /v1/stock/purchases/P1/accept-change {}');
@@ -328,10 +348,13 @@ void main() {
       purchase: _purchase(seller: 'delivered'),
     );
     expect(find.bySemanticsLabel('All came'), findsOneWidget);
+    await looks(t, 'purchase-came');
     await t.tap(find.bySemanticsLabel('Not all came'));
     await t.pumpAndSettle();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Rice 50kg \(delivered 2\)')), matching: find.byType(EditableText)), '1');
     await t.pump();
+    expect(find.text('1 bag short'), findsOneWidget);
+    await sheetLooks(t, 'purchase-not-all');
     await t.tap(find.bySemanticsLabel('Record what came'));
     await settle(t);
     await t.pumpAndSettle();
@@ -350,8 +373,10 @@ void main() {
     expect(sent.last, 'POST /v1/stock/purchases/low {}');
     expect(find.textContaining('Garri has no supplier Taskiem knows'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+    await looks(t, 'supplies');
     await t.tap(find.bySemanticsLabel('Goods came in on PO-0012'));
     await t.pumpAndSettle();
+    await sheetLooks(t, 'supplies-goods-in');
     await t.tap(find.bySemanticsLabel('Record'));
     await settle(t);
     await t.pumpAndSettle();
@@ -359,6 +384,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
     await t.tap(find.bySemanticsLabel('Record a payment for PO-0012'));
     await t.pumpAndSettle();
+    await sheetLooks(t, 'supplies-pay');
     await t.tap(find.text('Cash'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Record the payment'));
@@ -373,16 +399,19 @@ void main() {
     expect(find.bySemanticsLabel(RegExp(r'^Bayo Rice Mills, you owe ₦20,000')), findsOneWidget, reason: 'a linked supplier is owed its open bills');
     expect(find.bySemanticsLabel(RegExp(r'^Dangote Depot, you owe ₦3,000')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^You owe your suppliers ₦23,000')), findsOneWidget);
+    await looks(t, 'suppliers');
     // A supplier's row opens what can be done to them.
     await t.tap(find.text('Bayo Rice Mills').first);
     await t.pumpAndSettle();
     expect(find.bySemanticsLabel('Statement'), findsOneWidget);
+    await sheetLooks(t, 'supplier');
     await t.tapAt(const Offset(20, 20));
     await t.pumpAndSettle();
     await t.tap(find.text('Dangote Depot'));
     await t.pumpAndSettle();
     expect(find.bySemanticsLabel('Statement'), findsNothing, reason: 'not linked');
-    await t.tap(find.bySemanticsLabel('On Taskiem'));
+    await sheetLooks(t, 'supplier-text');
+    await t.tap(find.bySemanticsLabel(RegExp('^On Taskiem\n(Say|Which)')));
     await t.pumpAndSettle();
     await t.tap(find.text('Dangote Depot Ltd'));
     await settle(t);
@@ -396,7 +425,9 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/stock/suppliers/S2/retire {}');
     await t.pump(const Duration(seconds: 5));
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A second person')), matching: find.byType(EditableText)), '');
+    await tapOn(t, find.bySemanticsLabel('Change who sends large orders'));
+    await sheetLooks(t, 'suppliers-limit');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^A second person sends orders above\$')), matching: find.byType(EditableText)), '');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save the limit'));
     await settle(t);
@@ -416,6 +447,7 @@ void main() {
         ],
       },
     );
+    await tapOn(t, deliverTo());
     await t.tap(find.bySemanticsLabel('Pick from your saved places'));
     await t.pumpAndSettle();
     expect(find.text('Saved places'), findsOneWidget);
@@ -430,6 +462,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('3 Herbert Macaulay Way, Yaba'), findsOneWidget);
     expect(find.text('+2348031120099'), findsOneWidget, reason: 'no phone saved: the one there stays');
+    await sheetLooks(t, 'suppliers-deliver');
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
     await settle(t);
     expect(sent.last, 'PUT /v1/stock/deliver-to {"address":"3 Herbert Macaulay Way, Yaba","phone":"+2348031120099"}');
@@ -438,6 +471,7 @@ void main() {
 
   testWidgets('where linked suppliers deliver: a list that cannot be read is said', (t) async {
     await open(t, (c) => SuppliersPage(auth: c.auth), savedFails: true);
+    await tapOn(t, deliverTo());
     await t.tap(find.bySemanticsLabel('Pick from your saved places'));
     await t.pump();
     expect(find.text('Saved places'), findsNothing);
@@ -454,6 +488,7 @@ void main() {
       ],
     );
     await open(t, (c) => SuppliersPage(auth: c.auth), stub: stub);
+    await tapOn(t, deliverTo());
     await t.tap(find.bySemanticsLabel('Pick from your saved places'));
     await t.pumpAndSettle();
     await t.tap(find.text('Depot'));
@@ -520,6 +555,7 @@ void main() {
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Mobile number')), matching: find.byType(EditableText)), '0803 123 4567');
     await t.tap(find.text('Beans'));
     await t.pump();
+    await sheetLooks(t, 'supplier-add');
     await t.tap(find.bySemanticsLabel('Add the supplier'));
     await settle(t);
     await t.pumpAndSettle();
@@ -563,6 +599,7 @@ void main() {
     await settle(t);
     await t.pumpAndSettle();
     expect(find.text('Put 60 Rice 50kg on Things we have, one row each?'), findsOneWidget);
+    await sheetLooks(t, 'purchase-track-many');
     expect(find.bySemanticsLabel('Just record them'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Put them on'));
     await settle(t);
@@ -728,7 +765,7 @@ void main() {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth));
     await t.tap(find.text('Dangote Depot'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('What you buy from them'));
+    await t.tap(find.bySemanticsLabel(RegExp('^What you buy from them')));
     await settle(t);
     await t.pumpAndSettle();
     expect(find.text('From Dangote Depot'), findsOneWidget);
@@ -743,6 +780,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Nylon bags'));
     await t.pumpAndSettle();
+    await sheetLooks(t, 'supplier-item');
     await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
     await t.pumpAndSettle();
@@ -764,30 +802,20 @@ void main() {
     await open(t, (c) => SuppliersPage(auth: c.auth), linksFail: true);
     await t.tap(find.text('Dangote Depot'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('On Taskiem'));
+    await t.tap(find.bySemanticsLabel(RegExp('^On Taskiem\n(Say|Which)')));
     await settle(t);
     expect(find.text('Something broke.'), findsOneWidget);
     expect(find.textContaining('You are not linked'), findsNothing);
   });
 
-  testWidgets('M8 fixes 2: the Stock card read again on return from an order', (t) async {
-    final f = <String>[];
-    final sent = await open(
-      t,
-      (c) => TkPageScreen(
-        title: 'Supplies',
-        children: [PurchasesCard(auth: c.auth, items: const [], onChanged: () => f.add('changed'), full: true)],
-      ),
-      purchase: _purchase(seller: 'accepted'),
-    );
-    await t.tap(find.bySemanticsLabel('Open PO-0012'));
-    await t.pumpAndSettle();
-    await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Back')).first);
-    await t.pumpAndSettle();
-    await settle(t);
-    expect(f, contains('changed'), reason: 'the card and the screen read again');
-    expect(sent, isNotNull);
+  testWidgets('M8 fixes 2: Supplies read again on return from an order', (t) async {
+    final p = _purchase(seller: 'accepted');
+    await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: p);
+    expect(find.text('Confirmed'), findsOneWidget, reason: 'only the count on the green');
+    await tapOn(t, find.bySemanticsLabel('Open PO-0012'));
+    p['status'] = 'confirmed';
+    await tapOn(t, find.bySemanticsLabel(RegExp('^Back')).first);
+    expect(find.text('Confirmed'), findsNWidgets(2), reason: 'the list is read again');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -846,6 +874,7 @@ void main() {
 
   testWidgets('where linked suppliers deliver: a typed address saved, then offered as a place, and saved', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms);
+    await tapOn(t, deliverTo());
     await t.enterText(field('Address'), '12 Admiralty Way, Lekki');
     await t.enterText(field('Number the rider calls'), '+2348031120099');
     await t.pump();
@@ -868,6 +897,7 @@ void main() {
 
   testWidgets('where linked suppliers deliver: the place’s name taken, another asked for', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms, placeAnswers: [409, 201]);
+    await tapOn(t, deliverTo());
     await t.enterText(field('Address'), 'Shop 4, Ikota Market');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
@@ -890,6 +920,7 @@ void main() {
   testWidgets('where linked suppliers deliver: a saved place picked is not offered; nor to one who may not manage saved things', (t) async {
     final stub = SavedStub(business: [savedThing('B1', 'business', 'place', 'warehouse', 'Warehouse', 'Lekki', {'line': '12 Admiralty Way', 'area': 'Lekki'})]);
     await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms, stub: stub);
+    await tapOn(t, deliverTo());
     await t.tap(find.bySemanticsLabel('Pick from your saved places'));
     await t.pumpAndSettle();
     await t.tap(find.text('Warehouse'));
@@ -899,6 +930,7 @@ void main() {
     expect(find.textContaining('Save this place'), findsNothing);
     await t.pump(const Duration(seconds: 5));
     await open(t, (c) => SuppliersPage(auth: c.auth));
+    await tapOn(t, deliverTo());
     await t.enterText(field('Address'), '12 Admiralty Way, Lekki');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
@@ -909,6 +941,7 @@ void main() {
 
   testWidgets('where linked suppliers deliver: a long address saved as a place cut to its 200, at a comma', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms);
+    await tapOn(t, deliverTo());
     final long = 'Plot 12 Admiralty Way, ${'Behind the big blue gate ' * 6}Lekki Phase 1, Opposite the filling station, Lagos';
     expect(long.length, inInclusiveRange(201, 300));
     await t.enterText(field('Address'), long);
@@ -927,6 +960,7 @@ void main() {
 
   testWidgets('where linked suppliers deliver: only the number changed after: the place still offered, with the new number', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms);
+    await tapOn(t, deliverTo());
     await t.enterText(field('Address'), '12 Admiralty Way, Lekki');
     await t.enterText(field('Number the rider calls'), '+2348031120099');
     await t.pump();
@@ -934,6 +968,7 @@ void main() {
     await settle(t);
     await t.pump(const Duration(seconds: 5));
     expect(find.text('Save this place for next time?'), findsOneWidget);
+    await tapOn(t, deliverTo());
     await t.enterText(field('Number the rider calls'), '+2348039990000');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));
@@ -952,6 +987,7 @@ void main() {
 
   testWidgets('where linked suppliers deliver: no name could be made: one asked for, the sheet empty', (t) async {
     final sent = await open(t, (c) => SuppliersPage(auth: c.auth), perms: savedPerms, placeAnswers: ['name_needed', 201]);
+    await tapOn(t, deliverTo());
     await t.enterText(field('Address'), 'Shop 4, Ikota Market');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save where they deliver'));

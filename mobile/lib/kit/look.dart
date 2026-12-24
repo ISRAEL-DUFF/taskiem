@@ -553,66 +553,6 @@ class TkChartKey extends StatelessWidget {
   }
 }
 
-/// A stage orders move through: its word, how many are in it, its colour.
-typedef TkStage = ({String label, int count, Color ink, Color dot});
-
-/// The stages side by side, an arrow between each, the count large in the
-/// stage's colour and a dot for each order (up to six).
-class TkFlow extends StatelessWidget {
-  const TkFlow({super.key, required this.stages});
-  final List<TkStage> stages;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      container: true,
-      label: stages.map((s) => '${s.label}: ${s.count}').join(', '),
-      excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < stages.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: TkIcon('chevron', size: 14, color: t.muted.withValues(alpha: 0.6)),
-              ),
-            Expanded(
-              child: Column(
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('${stages[i].count}', maxLines: 1, style: tkFigure(context, size: 30, color: stages[i].count == 0 ? t.muted : stages[i].ink)),
-                  ),
-                  // One word is never broken ("Confirme-d"): it is made a little smaller.
-                  if (!stages[i].label.contains(' '))
-                    FittedBox(fit: BoxFit.scaleDown, child: Text(stages[i].label, maxLines: 1, style: tkText(size: 12, weight: 600, lineHeight: 1.25, color: t.muted)))
-                  else
-                    Text(stages[i].label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: 600, lineHeight: 1.25, color: t.muted)),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 7,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var d = 0; d < math.min(stages[i].count, 6); d++) ...[
-                          if (d > 0) const SizedBox(width: 3),
-                          Container(width: 7, height: 7, decoration: BoxDecoration(color: stages[i].dot, shape: BoxShape.circle)),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// A whole cut into shares: one bar, a gap between each share, and the key
 /// under it.
 class TkSplitBar extends StatelessWidget {
@@ -678,8 +618,12 @@ class TkSplitBar extends StatelessWidget {
 
 /// Initials on a warm gradient, as the head shows the person.
 class TkFace extends StatelessWidget {
-  const TkFace(this.initials, {super.key, this.size = 40, this.colors});
+  const TkFace(this.initials, {super.key, this.size = 40, this.colors, this.name});
   final String initials;
+
+  /// Whose face, for its colour to be the one their row's letters have
+  /// ([TkListRow.letters]); else the letters choose it.
+  final String? name;
   final double size;
 
   /// Kept for the callers that pass a name's gradient ([tkFaceFor]); the
@@ -693,8 +637,8 @@ class TkFace extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceTint(context, initials).$1),
-      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: tkFaceTint(context, initials).$2)),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: tkFaceTint(context, name ?? initials).$1),
+      child: Text(initials, maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.36, weight: 600, color: tkFaceTint(context, name ?? initials).$2)),
     ),
   );
 }
@@ -1152,7 +1096,10 @@ typedef TkBillLine = ({String name, String sub, Widget? under, String amount});
 /// What was ordered on a card: each line with its amount, a hairline, the
 /// total large.
 class TkBill extends StatelessWidget {
-  const TkBill({super.key, required this.lines, this.totalLabel = 'Total', required this.total});
+  const TkBill({super.key, required this.lines, this.totalLabel = 'Total', required this.total, this.art});
+
+  /// The open look: each line's picture before its name.
+  final Widget Function(int i)? art;
   final List<TkBillLine> lines;
   final String totalLabel;
   final String total;
@@ -1164,16 +1111,17 @@ class TkBill extends StatelessWidget {
     final money = tkOpenAmount(color: t.text);
     // Beside a long amount a name would break: every amount goes under its
     // name then, so they read alike.
-    final room = MediaQuery.sizeOf(context).width - 40 - 12;
+    final room = MediaQuery.sizeOf(context).width - 40 - 12 - (art == null ? 0 : 62);
     final below = lines.any((l) => !tkAmountFits(context, l.amount, money) || tkWordsWide(context, l.name, style, word: true) + tkWordsWide(context, l.amount, money) > room);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final l in lines)
+        for (final (i, l) in lines.indexed)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
             child: Row(
               children: [
+                if (art != null) ...[ExcludeSemantics(child: art!(i)), const SizedBox(width: 16)],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

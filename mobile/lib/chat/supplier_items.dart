@@ -12,17 +12,20 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/list.dart' show TkEmpty, TkLoading;
-import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart' show TkPageScreen;
-import '../kit/sheet.dart' show showTkSheet;
-import '../theme/look.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkWrong, showTkOpenSheet;
+import '../kit/shop_art.dart' show TkGoodsArt;
+import '../kit/icon.dart' show TkIcon;
+import '../theme/theme.dart';
 import 'groups.dart' show askSure;
+import 'tools.dart' show tileLetters;
 import 'treat_line.dart';
 
 /// The page of one supplier's remembered items.
-class SupplierItemsPage extends StatefulWidget {
+class SupplierItemsPage extends StatelessWidget {
   const SupplierItemsPage({super.key, required this.auth, required this.supplierId, required this.name, this.link = ''});
   final Auth auth;
   final String supplierId;
@@ -31,16 +34,26 @@ class SupplierItemsPage extends StatefulWidget {
   /// The link, for a supplier on Taskiem.
   final String link;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<SupplierItemsPage> createState() => _SupplierItemsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _SupplierItemsPageOpen(this));
 }
 
-class _SupplierItemsPageState extends State<SupplierItemsPage> {
+class _SupplierItemsPageOpen extends StatefulWidget {
+  const _SupplierItemsPageOpen(this.page);
+  final SupplierItemsPage page;
+
+  @override
+  State<_SupplierItemsPageOpen> createState() => _SupplierItemsPageState();
+}
+
+class _SupplierItemsPageState extends State<_SupplierItemsPageOpen> {
+  SupplierItemsPage get _page => widget.page;
   List<ItemMemory>? _items;
   String? _error;
-  late final TreatChoices _choices = TreatChoices(widget.auth);
+  late final TreatChoices _choices = TreatChoices(_page.auth);
 
-  bool get _linked => widget.link.isNotEmpty;
+  bool get _linked => _page.link.isNotEmpty;
 
   @override
   void initState() {
@@ -51,7 +64,7 @@ class _SupplierItemsPageState extends State<SupplierItemsPage> {
 
   Future<void> _load() async {
     try {
-      final list = _linked ? (await widget.auth.api.listItemLinks(link: widget.link)).itemLinks : (await widget.auth.api.listSupplierItems(id: widget.supplierId)).items;
+      final list = _linked ? (await _page.auth.api.listItemLinks(link: _page.link)).itemLinks : (await _page.auth.api.listSupplierItems(id: _page.supplierId)).items;
       list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       if (mounted) setState(() => (_items = list, _error = null));
     } on Object catch (e) {
@@ -60,9 +73,9 @@ class _SupplierItemsPageState extends State<SupplierItemsPage> {
   }
 
   Future<void> _open(ItemMemory m) async {
-    final said = await showTkSheet<String>(
+    final said = await showTkOpenSheet<String>(
       context,
-      (_) => _ItemSheet(auth: widget.auth, memory: m, supplier: widget.name, supplierId: widget.supplierId, link: widget.link, choices: _choices),
+      (_) => _ItemSheet(auth: _page.auth, memory: m, supplier: _page.name, supplierId: _page.supplierId, link: _page.link, choices: _choices),
     );
     if (said == null || !mounted) return;
     showTkToast(context, said);
@@ -71,40 +84,34 @@ class _SupplierItemsPageState extends State<SupplierItemsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
     final list = _items;
-    final manage = widget.auth.can('storefront.manage');
+    final manage = _page.auth.can('storefront.manage');
     return TkPageScreen(
       // The title on one line, the supplier under it (the review, 22 December 2026).
       title: 'What you buy',
-      sub: 'From ${widget.name}',
+      sub: 'From ${_page.name}',
       titleSize: 22,
       backLabel: 'Back to Suppliers',
       description: 'How each of their items is treated when you order it: just recorded, added to stock, or kept track of on Things we have, and its label. A change applies to orders after it.',
       onRefresh: _load,
       children: [
-        if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3),
+        if (_error != null) TkWrong(_error!),
         if (list == null && _error == null) const TkLoading(rows: 3, label: 'Loading what you buy from them…'),
         if (list != null && list.isEmpty)
-          TkEmpty(icon: 'tag', title: 'Nothing remembered yet', line: 'The first order of each item from ${widget.name} asks how to treat it, and it is remembered here.'),
+          TkEmpty(icon: 'tag', title: 'Nothing remembered yet', line: 'The first order of each item from ${_page.name} asks how to treat it, and it is remembered here.'),
         if (list != null && list.isNotEmpty)
           TkSection(
             children: [
               for (final m in list)
                 TkListRow(
                   title: m.name,
-                  sub: treatLine(Treat.ofMemory(m)),
-                  icon: switch (m.treatment) {
-                    'stock' => 'b-box',
-                    'track' => 'b-hash',
-                    _ => 'b-receipt',
-                  },
-                  square: switch (m.treatment) {
-                    'stock' => look.teal,
-                    'track' => look.violet,
-                    _ => look.blue,
-                  },
-                  semanticsLabel: '${m.name}: ${treatLine(Treat.ofMemory(m))}',
+                  titleLines: 3,
+                  sub: treatLine(Treat.ofMemory(m), into: true),
+                  subLines: 3,
+                  leading: TkGoodsArt(m.name, letters: tileLetters(m.name), side: 46),
+                  trailing: manage ? TkIcon('chevron', size: 20, color: t.muted) : null,
+                  semanticsLabel: '${m.name}: ${treatLine(Treat.ofMemory(m), into: true)}',
                   onTap: manage ? () => _open(m) : null,
                 ),
             ],
@@ -210,6 +217,8 @@ class _ItemSheetState extends State<_ItemSheet> {
   Widget build(BuildContext context) => TkFormSheet(
     title: _m.name,
     crumb: widget.supplier,
+    fit: true,
+    secondUnder: true,
     action: _busy ? 'Saving…' : 'Save',
     onAction: _busy || !_v.ready || _v.same(Treat.ofMemory(_m)) ? null : _save,
     second: 'Forget',
@@ -219,7 +228,7 @@ class _ItemSheetState extends State<_ItemSheet> {
       if (!widget.choices.ready)
         const TkLoading(rows: 2, label: 'Loading your stock items and labels…')
       else
-        TreatQuestion(item: _m.name, supplier: widget.supplier, value: _v, choices: widget.choices, onChanged: _busy ? null : (v) => setState(() => _v = v)),
+        TreatQuestion(named: false, item: _m.name, supplier: widget.supplier, value: _v, choices: widget.choices, onChanged: _busy ? null : (v) => setState(() => _v = v)),
     ],
   );
 }

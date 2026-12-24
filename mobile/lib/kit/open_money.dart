@@ -21,8 +21,15 @@ import 'tap_area.dart' show TapArea;
 /// (how many, when it is due), the figure, a line under it, and whatever
 /// comes after (a bar and its key, the page's button).
 class TkMoneyTop extends StatelessWidget {
-  const TkMoneyTop({super.key, required this.label, this.end = '', this.late = false, required this.kobo, this.sub = '', this.subLate = '', this.lateFirst = false, this.children = const [], this.semanticsLabel});
+  const TkMoneyTop({super.key, required this.label, this.end = '', this.late = false, required this.kobo, this.sub = '', this.subLate = '', this.lateFirst = false, this.children = const [], this.semanticsLabel, this.labelInk, this.subDot = true});
+
+  /// False: [sub] and [subLate] are one sentence, no dot between.
+  final bool subDot;
   final String label;
+
+  /// [label] in a colour of its own, bold: how a thing stands (an order to a
+  /// supplier's Say what came).
+  final Color? labelInk;
 
   /// At the line's end; [late]: in red, it has passed its day.
   final String end;
@@ -60,7 +67,7 @@ class TkMoneyTop extends StatelessWidget {
               alignment: WrapAlignment.spaceBetween,
               spacing: 10,
               children: [
-                Text(label, style: small),
+                Text(label, style: labelInk == null ? small : small.merge(tkStandOut(labelInk!))),
                 if (end.isNotEmpty) Text(end, style: late ? small.merge(tkStandOut(tkLookOpenPine.redInk)) : small),
               ],
             ),
@@ -75,7 +82,7 @@ class TkMoneyTop extends StatelessWidget {
               Text.rich(
                 () {
                   final red = TextSpan(text: subLate, style: tkStandOut(TkPine.late));
-                  final dot = sub.isEmpty || subLate.isEmpty ? '' : ' · ';
+                  final dot = sub.isEmpty || subLate.isEmpty ? '' : (subDot ? ' · ' : ' ');
                   return TextSpan(children: lateFirst ? [red, TextSpan(text: '$dot$sub')] : [TextSpan(text: '$sub$dot'), red]);
                 }(),
                 style: small,
@@ -84,6 +91,46 @@ class TkMoneyTop extends StatelessWidget {
             ...children,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// How many stand at each stage, side by side on the green (Draft, Sent,
+/// Confirmed, Coming in): none faint, some in lime. Two across with large
+/// text.
+class TkPineCounts extends StatelessWidget {
+  const TkPineCounts(this.counts, {super.key});
+  final List<(String, int)> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    final across = MediaQuery.textScalerOf(context).scale(10) > 13 ? 2 : counts.length;
+    Widget one((String, int) c) => Column(
+      children: [
+        FittedBox(fit: BoxFit.scaleDown, child: Text('${c.$2}', maxLines: 1, style: tkOpenFigure(size: 25, color: c.$2 > 0 ? tkLookOpenPine.limeInk : TkPine.white.withValues(alpha: 0.55)))),
+        const SizedBox(height: 5),
+        // One word is never broken ("Confirme-d"): a little smaller instead.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(c.$1, maxLines: 1, style: tkText(size: 13, weight: c.$2 > 0 ? 600 : 400, lineHeight: 1.35, color: c.$2 > 0 ? TkPine.white : TkPine.soft)),
+        ),
+      ],
+    );
+    return Semantics(
+      container: true,
+      label: counts.map((c) => '${c.$1}: ${c.$2}').join(', '),
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          for (var i = 0; i < counts.length; i += across) ...[
+            if (i > 0) const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final c in counts.skip(i).take(across)) Expanded(child: one(c))],
+            ),
+          ],
+        ],
       ),
     );
   }
