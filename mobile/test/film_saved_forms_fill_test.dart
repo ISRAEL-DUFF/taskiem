@@ -54,5 +54,5 @@ void main() {
     film.say('His name, phone and email are filled in for her.');
     await film.hold(3.0);
     await film.finish();
-  }, timeout: const Timeout(Duration(minutes: 40)));
+  }, skip: !filming, timeout: const Timeout(Duration(minutes: 40)));
 }

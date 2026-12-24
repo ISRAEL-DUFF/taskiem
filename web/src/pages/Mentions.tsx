@@ -16,7 +16,9 @@ import {
   insertMention,
   insertWords,
   mentionParts,
+  alreadyPicked,
   mentionQuery,
+  ranPast,
   stillNamed,
   suggest,
   unlinkedSuggestion,
@@ -91,6 +93,12 @@ export function useMentions(
 ) {
   const [q, setQ] = useState<MentionQuery | null>(null);
   const [picked, setPicked] = useState<Suggestion[]>([]);
+  // The names picked into these words: typing on after one is the message
+  // going on, not a search. Forgotten when the box is emptied or sent.
+  const named = useRef(new Set<string>());
+  // The words were last typed in the picker's own search box, not in the
+  // message: the picker stays, whatever it finds.
+  const [bySearch, setBySearch] = useState(false);
   // A Smarto opened to its parts ("@adeyemi ›"), by its id.
   const [opened, setOpened] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
@@ -249,6 +257,10 @@ export function useMentions(
     if (saved) saved.items = [...saved.items, row];
     else groups.push({ label: "Saved", items: [row] });
   }
+  // The message ran on past a name typed by hand, and nothing has those
+  // words: the picker is not drawn (it comes back should Explore find a
+  // business by them).
+  const hidden = !!q && !!grouped && !bySearch && (chosen?.tag !== tagKey || chip === "saved") && ranPast(q, groups);
   const shown = groups.flatMap((g) => g.items);
   // What Enter takes: the first match. The Taskiem row, always offered,
   // only when "Taskiem" is what is being typed ("@4500" stays as typed).
@@ -258,8 +270,11 @@ export function useMentions(
       (s.kind !== "taskiem" && s.kind !== "category" && s.kind !== "save-new") ||
       (q && q.query.length > 0 && "taskiem".startsWith(q.query.toLowerCase())),
   );
-  const update = (value: string, caret: number | null) => {
-    const next = mentionQuery(value, caret ?? value.length);
+  const update = (value: string, caret: number | null, searched = false) => {
+    if (value === "") named.current.clear();
+    let next = mentionQuery(value, caret ?? value.length);
+    if (next && !searched && alreadyPicked(next, named.current)) next = null;
+    setBySearch(searched);
     if (next?.mark === "@" || (next?.mark === "/" && !next.kind)) sources.wantSaved?.();
     setQ(next);
   };
@@ -309,6 +324,7 @@ export function useMentions(
         : insertMention(text, q, end, s.said ?? s.name, s.kind);
     // The words and the caret move together, at once: a caret put back a
     // frame later would land the next key typed at the end of the box.
+    if (s.kind !== "saved" || s.body === undefined) named.current.add(s.said ?? s.name);
     flushSync(() => {
       setText(next.text);
       if (s.kind !== "taskiem" && (s.kind !== "saved" || (sources.savedAsTags && s.body === undefined)))
@@ -320,7 +336,7 @@ export function useMentions(
   };
   /** Keys in the text box: true when a suggestion took them. */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (shown.length === 0) return false;
+    if (hidden || shown.length === 0) return false;
     const first = enterPick;
     if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && first) {
       e.preventDefault();
@@ -363,6 +379,7 @@ export function useMentions(
   const pickedPeople = () => picked.filter((p) => p.kind === "customer").map((p) => ({ id: p.id, name: p.name }));
   const reset = () => {
     setPicked([]);
+    named.current.clear();
     setQ(null);
   };
   /** The search box typed in: its words in the text box, after the mark
@@ -374,7 +391,7 @@ export function useMentions(
     const end = Math.min(from + q.query.length, text.length);
     const next = text.slice(0, from) + words + text.slice(end);
     setText(next);
-    update(next, from + words.length);
+    update(next, from + words.length, true);
     const el = box.current;
     requestAnimationFrame(() => el?.setSelectionRange(from + words.length, from + words.length));
   };
@@ -386,6 +403,7 @@ export function useMentions(
     // Only saved things to offer (a chat with no one else to name).
     atLabel: sources.atLabel ?? (sources["@"].length === 0 && sources.saved ? "Saved things" : undefined),
     q,
+    hidden,
     shown,
     enterPick,
     groups,
@@ -444,6 +462,7 @@ export function MentionList({ m }: { m: Mentions }) {
 export function GroupedPicker({ m }: { m: Mentions }) {
   const open =
     !!m.grouped &&
+    !m.hidden &&
     (m.q?.mark === "@" || m.q?.mark === "/") &&
     (m.shown.length > 0 || m.chips.length > 1);
   const p = usePresence(open, 150);

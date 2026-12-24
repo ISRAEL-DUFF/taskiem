@@ -49,5 +49,5 @@ void main() {
     await scrollTo(film, t, find.textContaining('owners and admins'));
     await film.hold(3.4);
     await film.finish();
-  }, timeout: const Timeout(Duration(minutes: 40)));
+  }, skip: !filming, timeout: const Timeout(Duration(minutes: 40)));
 }

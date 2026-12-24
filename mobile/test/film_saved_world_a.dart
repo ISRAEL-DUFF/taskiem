@@ -94,7 +94,7 @@ class SavedChat {
   http.Response? answer(http.Request req) {
     final p = req.url.path;
     if (p == _path && req.method == 'GET') return _ok({'messages': history});
-    if (p == '$_path' && req.method == 'POST') {
+    if (p == _path && req.method == 'POST') {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       final text = '${body['text'] ?? ''}'.trim();
       final reply = body['reply'] as String?;
@@ -127,9 +127,9 @@ class SavedChat {
   /// Installs the person's own chat in the world's shell routes.
   void install() {
     assert(!business);
-    w.api.routes['GET /v1/me/taskiem-chat'] = (r) => answer(r as http.Request);
-    w.api.routes['POST /v1/me/taskiem-chat'] = (r) => answer(r as http.Request);
-    w.api.routes['GET /v1/me/chat/actions'] = (r) => answer(r as http.Request);
+    w.api.routes['GET /v1/me/taskiem-chat'] = (r) => answer(r);
+    w.api.routes['POST /v1/me/taskiem-chat'] = (r) => answer(r);
+    w.api.routes['GET /v1/me/chat/actions'] = (r) => answer(r);
   }
 }
 

@@ -147,5 +147,5 @@ void main() {
     await film.settle();
     await film.hold(3.0);
     await film.finish();
-  });
+  }, skip: !filming);
 }

@@ -9,7 +9,6 @@
 //   VIDEO_DIR=$S/films/saved flutter test test/film_saved_save_in_words_test.dart
 //   python3 video/phone/compose.py --frames $S/films/saved/saved-save-in-words --out w.mp4 --captions --time 13:00
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/taskiem.dart' show TaskiemScreen;
 
@@ -69,5 +68,5 @@ void main() {
     film.say('Saved as @mum. From now on, @mum is enough.');
     await film.hold(3.6);
     await film.finish();
-  });
+  }, skip: !filming);
 }

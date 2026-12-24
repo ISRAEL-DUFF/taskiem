@@ -22,7 +22,6 @@ import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'film.dart';
-import 'film_saved_save_from_app_test.dart' show fill;
 import 'film_saved_world.dart';
 import 'film_saved_world_e.dart';
 import 'film_you_ep34_world.dart' show adaChat, textMsg;
@@ -184,5 +183,5 @@ void main() {
     film.say('The note says Saved as yours. She can call it up as @our-account.');
     await film.hold(3.2);
     await film.finish();
-  });
+  }, skip: !filming);
 }

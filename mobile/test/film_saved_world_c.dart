@@ -16,7 +16,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
-import 'package:taskiem/app/auth.dart' show Auth;
 import 'package:taskiem/app/prefs.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/chats.dart';

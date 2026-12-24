@@ -69,5 +69,5 @@ void main() {
     await film.drag(find.byType(Scrollable).first, const Offset(0, -420), seconds: 0.7);
     await film.hold(3.6);
     await film.finish();
-  });
+  }, skip: !filming);
 }

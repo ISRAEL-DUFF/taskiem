@@ -94,5 +94,5 @@ void main() {
     await film.tap(find.text('People'), then: 1.2);
     await film.hold(2.8);
     await film.finish();
-  }, timeout: const Timeout(Duration(minutes: 40)));
+  }, skip: !filming, timeout: const Timeout(Duration(minutes: 40)));
 }

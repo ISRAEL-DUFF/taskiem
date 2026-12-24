@@ -82,5 +82,5 @@ void main() {
     film.say('@ade-opay is @ade again, one account on its own.');
     await film.hold(3.2);
     await film.finish();
-  });
+  }, skip: !filming);
 }

@@ -92,5 +92,5 @@ void main() {
     film.say('The card follows: the payment is now to his OPay account.');
     await film.hold(3.6);
     await film.finish();
-  });
+  }, skip: !filming);
 }

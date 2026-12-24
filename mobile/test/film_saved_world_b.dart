@@ -14,7 +14,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+// The stand-ins the plugins' own tests use, there through image_picker.
+// ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+// ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart' show MockPlatformInterfaceMixin;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/passkey.dart' show PasskeyCancelled, PasskeyPlatform, passkeys;

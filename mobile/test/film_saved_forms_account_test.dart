@@ -69,5 +69,5 @@ void main() {
     film.say('With your passkey, the account number fills in too.');
     await film.hold(3.2);
     await film.finish();
-  }, timeout: const Timeout(Duration(minutes: 40)));
+  }, skip: !filming, timeout: const Timeout(Duration(minutes: 40)));
 }

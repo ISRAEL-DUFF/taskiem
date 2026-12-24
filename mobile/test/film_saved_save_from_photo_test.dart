@@ -14,7 +14,6 @@
 
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/attachments.dart' show AttachmentView;
@@ -120,5 +119,5 @@ void main() {
     await film.settle();
     await film.hold(2.4);
     await film.finish();
-  });
+  }, skip: !filming);
 }

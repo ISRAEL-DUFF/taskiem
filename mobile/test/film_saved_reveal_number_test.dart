@@ -52,5 +52,5 @@ void main() {
     await film.settle();
     await film.hold(3.2);
     await film.finish();
-  }, timeout: const Timeout(Duration(minutes: 40)));
+  }, skip: !filming, timeout: const Timeout(Duration(minutes: 40)));
 }

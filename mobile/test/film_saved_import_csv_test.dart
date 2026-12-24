@@ -11,7 +11,6 @@
 import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/saved_import.dart' show pickSavedFile;
 
@@ -94,5 +93,5 @@ void main() {
     await scrollTo(film, t, find.text('Sweet Sugar Supplies'));
     await film.hold(3.0);
     await film.finish();
-  });
+  }, skip: !filming);
 }

@@ -10,7 +10,6 @@
 //   VIDEO_DIR=$S/films/saved flutter test test/film_saved_save_more_words_test.dart
 //   python3 video/phone/compose.py --frames $S/films/saved/saved-save-more-words --out m.mp4 --captions --time 13:00
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/taskiem.dart' show TaskiemScreen;
 
@@ -109,5 +108,5 @@ void main() {
     await film.settle();
     await film.hold(3.2);
     await film.finish();
-  });
+  }, skip: !filming);
 }

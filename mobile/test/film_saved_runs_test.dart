@@ -8,7 +8,6 @@
 //   VIDEO_DIR=$S/films/saved flutter test test/film_saved_runs_test.dart
 //   python3 video/phone/compose.py --frames $S/films/saved/saved-runs --out s.mp4 --captions --time 13:00
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'film.dart';
@@ -64,5 +63,5 @@ void main() {
     film.say('Going or Failed tells how each run stands.');
     await film.hold(3.6);
     await film.finish();
-  });
+  }, skip: !filming);
 }

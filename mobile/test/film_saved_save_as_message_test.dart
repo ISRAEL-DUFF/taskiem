@@ -100,5 +100,5 @@ void main() {
     await film.settle();
     await film.hold(2.6);
     await film.finish();
-  });
+  }, skip: !filming);
 }

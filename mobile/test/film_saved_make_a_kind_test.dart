@@ -86,5 +86,5 @@ void main() {
     await film.tap(find.text('Save something'), then: 1.2);
     await film.hold(3.0);
     await film.finish();
-  });
+  }, skip: !filming);
 }

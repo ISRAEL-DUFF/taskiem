@@ -126,5 +126,5 @@ void main() {
     film.say('Its name is free to use again.');
     await film.hold(3.0);
     await film.finish();
-  });
+  }, skip: !filming);
 }

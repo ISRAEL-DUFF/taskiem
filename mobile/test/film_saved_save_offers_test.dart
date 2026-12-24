@@ -117,7 +117,7 @@ void main() {
     // ---- The bakery: a new customer's first order.
     await t.pumpWidget(const SizedBox());
     final f = Fixture('chats');
-    final ok = (Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
     var savedAs = '';
     final auth = f.auth(
       also: (req) async {
@@ -190,5 +190,5 @@ void main() {
     await film.settle();
     await film.hold(3.2);
     await film.finish();
-  });
+  }, skip: !filming);
 }

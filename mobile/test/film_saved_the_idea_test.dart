@@ -8,7 +8,6 @@
 //   VIDEO_DIR=$S/films/saved flutter test test/film_saved_the_idea_test.dart
 //   python3 video/phone/compose.py --frames $S/films/saved/saved-the-idea --out i.mp4 --captions --time 13:00
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/taskiem.dart' show TaskiemScreen;
 
@@ -57,5 +56,5 @@ void main() {
     film.say('Save it once, then say the name. Nothing typed twice.');
     await film.hold(3.2);
     await film.finish();
-  });
+  }, skip: !filming);
 }
