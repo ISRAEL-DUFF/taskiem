@@ -51,6 +51,8 @@ import '../chat/you_wallet.dart' show YouPayLimitPage, YouWalletPage;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, tkOnLine;
+import '../kit/open_settings.dart' show TkMiddleWords, TkPageSays, TkStepBars;
 import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
 import '../kit/polling.dart';
@@ -1205,82 +1207,102 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
     });
   }
 
+  static const _keeps = 'Your account keeps everything: your chats, orders and businesses.';
+
+  /// Where a code went, over its boxes.
+  static String _sentLabel(String? via, String which, String phone) => switch (via) {
+        'sms' => 'Sent by SMS to $which, $phone',
+        'telegram' => 'Sent on Telegram to $which, $phone',
+        'taskiem_chat' || 'test' => 'The code for $which, $phone',
+        _ => 'Sent on WhatsApp to $which, $phone',
+      };
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
     final sent = _sent;
     final old = widget.auth.me?.user?.phone as String?;
-    final look = TkLook.of(context);
-    // As the app's own pages: the number in a form group, a choice as rows,
-    // each code as six boxes (as main's sign-in), the app's main button.
+    final soft = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+    final two = _needsOld && old != null;
     final List<Widget> body = switch (_step) {
       _Step.number => [
-          if (_note != null) Semantics(liveRegion: true, child: Text(_note!, style: tkText(size: 14, color: t.text))),
+          if (_note != null) Semantics(liveRegion: true, child: tkOnLine(Text(_note!, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: t.text)))),
+          TkPageSays(old == null ? 'What is your phone number?' : 'What is your new number?'),
           TkFormGroup(
             children: [
               TkKitField(
-                label: 'New phone number',
+                label: old == null ? 'Phone number' : 'New phone number',
                 hint: 'A Nigerian number can start with 0. For another country, start with + and its code.',
-                child: TkTextBox(key: const ValueKey('new-phone'), controller: _phone, phone: true, size: 15, height: 46),
+                error: _error,
+                child: TkTextBox(key: const ValueKey('new-phone'), controller: _phone, phone: true),
               ),
+              Text('We send it a code. $_keeps', style: soft),
+              TkCta(label: _busy ? 'Sending…' : 'Go on', semantics: 'Go on: send a code to it', onTap: _busy ? null : _send),
             ],
           ),
-          TkCta(label: _busy ? 'Sending…' : 'Send a code', onTap: _busy ? null : _send),
         ],
       _Step.old => [
-          Text(
-            'To keep your account safe, we also check it\'s you. Do you still have your old number${old == null ? '' : ', ${showPhone(old)}'}?',
-            style: tkText(size: 15, lineHeight: 1.4, color: t.text),
-          ),
+          TkPageSays('Do you still have ${old == null ? 'your old number' : keepPhonesWhole(showPhone(old))}?', line: 'To keep your account safe, we also check it’s you.'),
           TkSection(
             inset: 56,
             children: [
-              TkListRow(title: 'Yes, send it a code', sub: old == null ? '' : showPhone(old), icon: 'b-phone', square: look.lime, onTap: _busy ? null : _yes),
-              TkListRow(title: 'No, prove it\'s me another way', sub: 'A passkey, an email link or your password', icon: 'b-shield', square: look.blue, onTap: _busy ? null : _no),
+              TkListRow(title: 'Yes, send it a code', sub: 'A code goes to both numbers', icon: 'b-check-ring', trailing: const TkGoes(), onTap: _busy ? null : _yes),
+              TkListRow(title: 'No, prove it another way', sub: 'A passkey, an email link or your password', icon: 'b-shield', trailing: const TkGoes(), onTap: _busy ? null : _no),
             ],
           ),
+          if (_error != null) TkErrorBox(_error!),
+          TkMiddleWords('Back', semantics: 'Back to the number', onTap: _busy ? null : () => setState(() => (_step = _Step.number, _error = null))),
         ],
       _Step.code => [
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              // Phone numbers never split across lines (the review).
-              keepPhonesWhole('${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${_needsOld && old != null && sent?.oldSentVia != null ? switch (sent?.oldSentVia) {
-                    'taskiem_chat' => ' The code for your old number is there too.',
-                    'test' => '',
-                    _ => ' And one to your old number, ${showPhone(old)}.',
-                  } : ''}'),
-              style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
+          TkPageSays(two ? 'Two codes to type' : 'Type the code'),
+          // The codes in the person's Taskiem chat, or the test server's.
+          if (testModeVia(sent?.sentVia))
+            Semantics(
+              liveRegion: true,
+              child: tkOnLine(Text(keepPhonesWhole('${sentWords(sent?.sentVia ?? 'whatsapp', _e164)}${two && sent?.oldSentVia == 'taskiem_chat' ? ' The code for your old number is there too.' : ''}'), style: soft)),
             ),
-          ),
           if (sent?.testCode case final code?)
             TestCodeCallout(code: code, which: _needsOld ? 'for your new number' : null, onFill: _busy ? null : () => setState(() => _code.text = code)),
           if (sent?.oldTestCode case final oldCode? when _needsOld)
             TestCodeCallout(code: oldCode, which: 'for your old number', onFill: _busy ? null : () => setState(() => _old.text = oldCode)),
           TkFormGroup(
             children: [
-              TkKitField(label: 'Code sent to your new number', field: false, child: CodeBoxes(key: const ValueKey('new-code'), controller: _code)),
-              if (_left > 0)
-                Text('You can ask for a new code in ${countdown(_left)}.', style: tkHint(t))
-              else
-                Center(child: TkLink(bold: true, label: 'Send a new code', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld)))),
-              if (sent?.sentVia != 'sms' && !testModeVia(sent?.sentVia))
-                Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld, sms: true)))),
+              TkKitField(
+                label: keepPhonesWhole(_sentLabel(sent?.sentVia, old == null ? 'your number' : 'your new number', showPhone(_e164))),
+                field: false,
+                child: CodeBoxes(key: const ValueKey('new-code'), controller: _code, lined: true),
+              ),
+              if (_needsOld)
+                TkKitField(
+                  label: keepPhonesWhole(_sentLabel(sent?.oldSentVia ?? sent?.sentVia, 'your old number', old == null ? '' : showPhone(old))),
+                  field: false,
+                  child: CodeBoxes(key: const ValueKey('old-code'), controller: _old, lined: true),
+                ),
+              if (_error != null) TkErrorBox(_error!),
+              TkCta(label: _busy || _done ? 'Checking…' : 'Confirm the new number', onTap: _busy || _done ? null : _verify),
             ],
           ),
-          if (_needsOld)
-            TkFormGroup(children: [TkKitField(label: 'Code sent to your old number', field: false, child: CodeBoxes(key: const ValueKey('old-code'), controller: _old))]),
-          TkCta(label: _busy || _done ? 'Checking…' : 'Confirm the new number', onTap: _busy || _done ? null : _verify),
+          Column(
+            children: [
+              if (_left > 0)
+                Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('You can ask for ${two ? 'new codes' : 'a new code'} in ${countdown(_left)}', textAlign: TextAlign.center, style: tkText(size: 15, weight: 550, lineHeight: 1.4, color: t.muted)))
+              else
+                TkMiddleWords(two ? 'Send new codes' : 'Send a new code', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld))),
+              if (sent?.sentVia != 'sms' && !testModeVia(sent?.sentVia))
+                TkMiddleWords('Send by SMS instead', onTap: _busy ? null : () => _run(() => _start(_e164, confirmOld: _needsOld, sms: true))),
+            ],
+          ),
         ],
     };
     return TkPageScreen(
-      title: old == null ? 'Add your phone' : 'Change your number',
-      titleSize: 30,
+      title: old == null ? 'Add your phone' : 'Change number',
       backLabel: 'Back to Settings',
+      description: _keeps,
       children: [
-        Text('Your account keeps everything: your chats, orders and businesses.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
+        TkStepBars(at: _step == _Step.number ? 1 : (old == null || _step == _Step.old ? 2 : 3), of: old == null ? 2 : 3),
         ...body,
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }

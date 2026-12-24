@@ -28,8 +28,12 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/kit.dart' show TkLink;
-import '../kit/sheet.dart' show TkCta, TkKitField, TkLines;
+import '../kit/list.dart' show TkLoading;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkQuiet, tkOnLine;
+import '../kit/open_pay.dart' show TkPineCta;
+import '../kit/open_settings.dart' show TkMiddleWords;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
@@ -100,9 +104,11 @@ String _say(Object e) => switch (e) {
 
 /// How setting the PIN is confirmed here: a code to the phone first (what
 /// everyone has), else the passkey on this phone ([byPasskey] when the
-/// person chose it), else an authenticator code; null when none can.
-String? pinWay(MePin p, {required bool passkey, bool byPasskey = false}) {
+/// person chose it), else an authenticator code ([byApp] when chosen); null
+/// when none can.
+String? pinWay(MePin p, {required bool passkey, bool byPasskey = false, bool byApp = false}) {
   final ways = p.ways;
+  if (byApp && ways.contains('totp')) return 'totp';
   final canPasskey = ways.contains('passkey') && passkey;
   if (ways.contains('code') && !(byPasskey && canPasskey)) return 'code';
   if (canPasskey) return 'passkey';
@@ -140,6 +146,7 @@ class _PinFormState extends State<PinForm> {
   String? _problem;
   bool _busy = false;
   bool _byPasskey = false;
+  bool _byApp = false;
 
   /// Where the code went (masked), once sent.
   String? _sentTo;
@@ -157,7 +164,7 @@ class _PinFormState extends State<PinForm> {
     super.dispose();
   }
 
-  String? get _way => pinWay(widget.pin, passkey: widget.passkey, byPasskey: _byPasskey);
+  String? get _way => pinWay(widget.pin, passkey: widget.passkey, byPasskey: _byPasskey, byApp: _byApp);
 
   void _setBusy(bool b) {
     setState(() => _busy = b);
@@ -221,7 +228,11 @@ class _PinFormState extends State<PinForm> {
     } on Object catch (e) {
       if (mounted) {
         if (e is ApiError && e.has('code_wrong')) _code.clear();
-        setState(() => _problem = _say(e));
+        setState(() {
+          _problem = _say(e);
+          // The PIN itself refused: back to it, to type another.
+          if (e is ApiError && e.status == 400 && !e.has('code_wrong')) _sentTo = null;
+        });
       }
     }
     if (mounted) _setBusy(false);
@@ -245,67 +256,69 @@ class _PinFormState extends State<PinForm> {
       'code' => '${widget.hint} We send a code to ${widget.pin.codeTo ?? 'your phone'} to check it is you.',
       _ => widget.hint,
     };
+    final ways = widget.pin.ways;
+    void by({bool passkey = false, bool app = false}) => setState(() => (_byPasskey = passkey, _byApp = app, _problem = null, _sentTo = null));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: widget.first ? 'Your PIN' : 'New PIN',
-              field: false,
-              child: CodeBoxes(key: const ValueKey('pin-new'), controller: _pin, length: pinDigits, obscure: true, hint: 'New PIN', onChanged: (_) => setState(() => (_problem = null, _sentTo = null))),
-            ),
-            TkKitField(
-              label: 'The same PIN again',
-              field: false,
-              hint: sent ? null : hint,
-              child: CodeBoxes(
-                key: const ValueKey('pin-again'),
-                controller: _again,
-                length: pinDigits,
-                obscure: true,
-                hint: 'New PIN again',
-                onChanged: (_) => setState(() => (_problem = null, _sentTo = null)),
-                onSubmitted: (_) => way == 'code' && !sent ? _sendCode() : _save(),
-              ),
-            ),
-            if (way == 'totp') TkKitField(label: 'A code from your authenticator app', child: TkTextBox(key: const ValueKey('pin-totp'), controller: _totp, digits: 6)),
-          ],
-        ),
         if (sent) ...[
-          const SizedBox(height: 14),
           if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
           TkFormGroup(
             title: 'The code we sent',
             children: [
-              TkKitField(
-                label: 'Code',
-                field: false,
-                hint: '${sentToWords(_sentVia, _sentTo ?? 'your phone')}. It works for 10 minutes, for your PIN only.',
-                child: CodeBoxes(key: const ValueKey('pin-code'), controller: _code, hint: 'Code', onChanged: (_) => setState(() => _problem = null), onSubmitted: (_) => _save()),
-              ),
+              Text('${sentToWords(_sentVia, _sentTo ?? 'your phone')}. It works for 10 minutes, for your PIN only.', style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+              CodeBoxes(key: const ValueKey('pin-code'), controller: _code, lined: true, hint: 'Code', onChanged: (_) => setState(() => _problem = null), onSubmitted: (_) => _save()),
             ],
           ),
-        ],
+        ] else
+          TkFormGroup(
+            children: [
+              TkKitField(
+                label: widget.first ? 'Your PIN' : 'New PIN',
+                field: false,
+                child: CodeBoxes(key: const ValueKey('pin-new'), controller: _pin, length: pinDigits, lined: true, obscure: true, hint: 'New PIN', onChanged: (_) => setState(() => (_problem = null, _sentTo = null))),
+              ),
+              TkKitField(
+                label: 'The same PIN again',
+                field: false,
+                child: CodeBoxes(
+                  key: const ValueKey('pin-again'),
+                  controller: _again,
+                  length: pinDigits,
+                  lined: true,
+                  obscure: true,
+                  hint: 'New PIN again',
+                  onChanged: (_) => setState(() => (_problem = null, _sentTo = null)),
+                  onSubmitted: (_) => way == 'code' && !sent ? _sendCode() : _save(),
+                ),
+              ),
+              Text(hint, style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+              if (way == 'totp') TkKitField(label: 'A code from your authenticator app', child: TkTextBox(key: const ValueKey('pin-totp'), controller: _totp, digits: 6)),
+            ],
+          ),
         if (_problem != null) ...[
           const SizedBox(height: 14),
           Semantics(
             liveRegion: true,
-            child: TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Not saved', sub: _problem, subLines: 4, color: look.red),
+            child: TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Not saved', sub: _problem, subLines: 4, color: look.red),
           ),
         ],
-        const SizedBox(height: 14),
-        TkCta(label: _busy ? (way == 'code' && !sent ? 'Sending…' : 'Saving…') : action, onTap: _busy ? null : (way == 'code' && !sent ? _sendCode : _save)),
-        if (sent) Center(child: TkLink(label: 'Send the code again', bold: true, onTap: _busy ? null : _sendCode)),
-        if (way == 'passkey' && widget.pin.ways.contains('code'))
-          Center(child: TkLink(label: 'Use a code to my phone instead', bold: true, onTap: _busy ? null : () => setState(() => (_byPasskey = false, _problem = null)))),
-        if (way == 'code' && !sent && widget.passkey && widget.pin.ways.contains('passkey'))
-          Center(child: TkLink(label: 'Use my passkey instead', bold: true, onTap: _busy ? null : () => setState(() => (_byPasskey = true, _problem = null)))),
+        const SizedBox(height: 22),
+        tkOnLine(TkCta(label: _busy ? (way == 'code' && !sent ? 'Sending…' : 'Saving…') : action, onTap: _busy ? null : (way == 'code' && !sent ? _sendCode : _save))),
         if (way == 'code' && !sent)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('Your PIN is saved once you type the code.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-          ),
+            padding: const EdgeInsets.only(top: 14, bottom: 4),
+            child: Text('Your PIN is saved once you type the code.', textAlign: TextAlign.center, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+          )
+        else
+          const SizedBox(height: 6),
+        if (sent) ...[
+          TkMiddleWords('Send the code again', onTap: _busy ? null : _sendCode),
+          TkMiddleWords('Choose another PIN', onTap: _busy ? null : () => setState(() => (_sentTo = null, _problem = null))),
+        ],
+        if (way != 'code' && ways.contains('code')) TkMiddleWords('Use a code to my phone instead', onTap: _busy ? null : by),
+        if (way != 'passkey' && widget.passkey && ways.contains('passkey')) TkMiddleWords('Use my passkey instead', onTap: _busy ? null : () => by(passkey: true)),
+        if (way != 'totp' && ways.contains('totp')) TkMiddleWords('Use my code app', onTap: _busy ? null : () => by(app: true)),
       ],
     );
   }
@@ -326,15 +339,17 @@ class _NoWay extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: TkCallout(leading: TkSquare('b-phone', color: look.violet), title: 'Add your phone first', sub: pinNoWay, subLines: 4, color: look.violet),
+          child: TkCallout(leading: TkSquare('b-phone', color: look.orange), title: 'Add your phone first', sub: pinNoWay, subLines: 4, color: look.orange),
         ),
         const SizedBox(height: 14),
-        TkCta(
-          label: 'Add my phone',
-          onTap: () async {
-            await tkPush<void>(context, ChangeNumberScreen(auth: auth));
-            onBack();
-          },
+        tkOnLine(
+          TkCta(
+            label: 'Add my phone',
+            onTap: () async {
+              await tkPush<void>(context, ChangeNumberScreen(auth: auth));
+              onBack();
+            },
+          ),
         ),
       ],
     );
@@ -410,15 +425,17 @@ class _PinStepScreenState extends State<PinStepScreen> {
     final p = _pin;
     if (p == null) return ColoredBox(color: TkLook.of(context).ground, child: const SizedBox.expand());
     final way = pinWay(p, passkey: _passkey);
-    return TkPageScreen(
-      title: 'Set your PIN',
-      titleSize: 30,
-      back: false,
-      description: '4 digits of your own, for approving on WhatsApp and paying small amounts. You can set it later in Settings.',
-      children: [
-        if (way == null) _NoWay(auth: widget.auth, onBack: _check) else PinForm(auth: widget.auth, pin: p, passkey: _passkey, first: true, onSaved: _saved, onBusy: (b) => setState(() => _busy = b)),
-        Center(child: TkLink(label: 'Not now', bold: true, onTap: _busy ? null : widget.onDone)),
-      ],
+    return TkOpen(
+      child: TkPageScreen(
+        title: 'Set your PIN',
+        titleSize: 24,
+        back: false,
+        description: '4 digits of your own, for approving on WhatsApp and paying small amounts. You can set it later in Settings.',
+        children: [
+          if (way == null) _NoWay(auth: widget.auth, onBack: _check) else PinForm(auth: widget.auth, pin: p, passkey: _passkey, first: true, onSaved: _saved, onBusy: (b) => setState(() => _busy = b)),
+          TkMiddleWords('Not now', onTap: _busy ? null : widget.onDone),
+        ],
+      ),
     );
   }
 }
@@ -484,76 +501,119 @@ class _PinScreenState extends State<PinScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
-    final t = TkTheme.tokens(context);
     final p = _pin;
     final now = widget.now();
-    final List<Widget> body;
-    if (p == null) {
-      body = [
-        if (_loadError != null)
-          TkCallout(
-            leading: TkSquare('b-alert', color: look.orange),
-            title: 'Your PIN could not be read',
-            sub: _loadError,
-            color: look.orange,
-            button: 'Try again',
-            onPressed: _load,
-          ),
-      ];
-    } else if (!p.set) {
-      final way = pinWay(p, passkey: _passkey);
-      body = [
-        if (p.renew == true) const _Renew(),
-        if (way == null) _NoWay(auth: widget.auth, onBack: _load) else PinForm(auth: widget.auth, pin: p, passkey: _passkey, first: true, onSaved: _saved),
-      ];
-    } else {
-      final locked = p.lockedUntil != null && p.lockedUntil!.isAfter(now) ? p.lockedUntil : null;
-      final way = pinWay(p, passkey: _passkey);
-      body = [
-        TkFormGroup(
-          children: [
-            TkLines([
-              ('PIN', '••••'),
-              if (p.setAt != null) ('Set', pinWhen(p.setAt!, now)),
-              ('Pays', 'Up to ₦100,000 a payment'),
-            ]),
-          ],
-        ),
-        if (locked != null)
-          TkCallout(
-            leading: TkSquare('b-lock', color: look.red),
-            title: 'Locked until ${pinWhen(locked, now)}',
-            sub: 'Too many wrong tries. Until then, confirm with your passkey.',
-            subLines: 3,
-            color: look.red,
-          ),
-        if (_error != null)
-          Semantics(
-            liveRegion: true,
-            child: TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Not done', sub: _error, subLines: 4, color: look.red),
-          ),
-        if (!_changing) ...[
-          TkCta(label: 'Change PIN', onTap: () => setState(() => (_changing = true, _error = null))),
-          Center(child: TkLink(label: 'Remove my PIN', bold: true, onTap: _busy ? null : _remove)),
-        ] else if (way == null)
-          _NoWay(auth: widget.auth, onBack: _load)
-        else
-          PinForm(auth: widget.auth, pin: p, passkey: _passkey, first: false, onSaved: _saved, onBusy: (b) => setState(() => _busy = b)),
-        if (_changing) Center(child: TkLink(label: 'Cancel', bold: true, onTap: _busy ? null : () => setState(() => (_changing = false, _error = null)))),
-        Text(
-          'Your PIN is never shown, and Taskiem never asks for it in a message.',
-          style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-        ),
-      ];
-    }
+    final set = p?.set == true;
+    final locked = p?.lockedUntil != null && p!.lockedUntil!.isAfter(now) ? p.lockedUntil : null;
+    final way = p == null ? null : pinWay(p, passkey: _passkey);
     return TkPageScreen(
-      title: p != null && !p.set ? 'Set your PIN' : 'PIN',
-      titleSize: 30,
+      title: p != null && !set ? 'Set your PIN' : 'PIN',
       backLabel: widget.backLabel,
       description: pinUses,
-      children: body,
+      hero: !set
+          ? null
+          : _PinTop(
+              set: p!.setAt == null ? '' : 'Set ${pinWhen(p.setAt!, now)}',
+              locked: locked == null ? null : 'Locked until ${pinWhen(locked, now)}',
+              onChange: _changing ? null : () => setState(() => (_changing = true, _error = null)),
+            ),
+      children: [
+        if (p == null) ...[
+          if (_loadError != null)
+            TkCallout(
+              leading: TkSquare('b-alert', color: look.red),
+              title: 'Your PIN could not be read',
+              sub: _loadError,
+              color: look.red,
+              under: true,
+              button: 'Try again',
+              onPressed: _load,
+            )
+          else
+            const TkLoading(label: 'Loading your PIN…'),
+        ] else if (!set) ...[
+          if (p.renew == true) const _Renew(),
+          if (way == null) _NoWay(auth: widget.auth, onBack: _load) else PinForm(auth: widget.auth, pin: p, passkey: _passkey, first: true, onSaved: _saved),
+        ] else ...[
+          if (_error != null)
+            Semantics(
+              liveRegion: true,
+              child: TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Not done', sub: _error, subLines: 4, color: look.red),
+            ),
+          if (!_changing)
+            TkSection(
+              inset: 56,
+              children: [
+                // On the green the words are of the lock: what it pays is here.
+                if (locked != null) const TkListRow(title: 'Pays', sub: _pays, icon: 'b-money'),
+                TkListRow(title: 'Remove my PIN', icon: 'b-trash', danger: true, onTap: _busy ? null : _remove),
+              ],
+            )
+          else ...[
+            if (way == null)
+              _NoWay(auth: widget.auth, onBack: _load)
+            else
+              PinForm(auth: widget.auth, pin: p, passkey: _passkey, first: false, onSaved: _saved, onBusy: (b) => setState(() => _busy = b)),
+            TkMiddleWords('Cancel', quiet: true, onTap: _busy ? null : () => setState(() => (_changing = false, _error = null))),
+          ],
+          const TkQuiet('Your PIN is never shown, and Taskiem never asks for it in a message.'),
+        ],
+      ],
+    );
+  }
+}
+
+const _pays = 'Up to ₦100,000 a payment';
+
+/// On the green: the PIN as four dots, when it was set, what it pays, or
+/// until when it is locked; and Change PIN.
+class _PinTop extends StatelessWidget {
+  const _PinTop({required this.set, this.locked, this.onChange});
+  final String set;
+  final String? locked;
+
+  /// None while it is being changed, under the green.
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = tkText(size: 15, lineHeight: 1.4, color: TkPine.soft);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 10,
+            children: [
+              Text(locked ?? 'Your PIN', style: locked == null ? small : small.merge(tkStandOut(TkPine.late))),
+              if (set.isNotEmpty) Text(set, style: small),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 18, bottom: 20),
+            child: Semantics(
+              label: locked == null ? 'Your PIN is set, and never shown' : 'Your PIN is locked',
+              child: Row(
+                children: [
+                  for (var i = 0; i < pinDigits; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16),
+                      child: Container(width: 15, height: 15, decoration: BoxDecoration(color: locked == null ? TkPine.white : TkPine.soft.withValues(alpha: 0.45), shape: BoxShape.circle)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Text(locked == null ? 'Pays up to ₦100,000 a payment, and approves on WhatsApp' : 'Too many wrong tries. Until then, confirm with your passkey.', style: small),
+          if (onChange != null) TkPineCta(label: 'Change PIN', onTap: onChange),
+        ],
+      ),
     );
   }
 }

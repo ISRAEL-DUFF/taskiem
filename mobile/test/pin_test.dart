@@ -159,6 +159,7 @@ void main() {
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '111111');
     await press(t, find.bySemanticsLabel('Set your PIN').last);
     expect(find.text('That code is not right. Check it, or ask for a new one.'), findsOneWidget);
+    await looks(t, 'pin-code');
     expect(find.byType(YouHome), findsNothing);
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '482913');
     await press(t, find.bySemanticsLabel('Set your PIN').last);
@@ -175,7 +176,7 @@ void main() {
     await _page(t, api);
     expect(find.text('Add your phone first'), findsOneWidget);
     expect(find.byKey(const ValueKey('pin-new')), findsNothing);
-    await snap(t, 'pin-no-way');
+    await looks(t, 'pin-no-way');
     await drain(t);
   });
 
@@ -186,7 +187,7 @@ void main() {
     await _page(t, api);
     expect(find.text('PINs are now 4 digits'), findsOneWidget);
     expect(find.byKey(const ValueKey('pin-new')), findsOneWidget);
-    await snap(t, 'pin-renew');
+    await looks(t, 'pin-renew');
     await drain(t);
   });
 
@@ -211,7 +212,7 @@ void main() {
     await settle(t);
     await press(t, find.text('PIN'));
     expect(find.text('Change PIN'), findsOneWidget);
-    expect(find.text('••••'), findsOneWidget);
+    expect(find.bySemanticsLabel('Your PIN is set, and never shown'), findsOneWidget);
     await drain(t);
   });
 
@@ -220,7 +221,7 @@ void main() {
     final api = you();
     api.routes['GET /v1/me/pin'] = (_) => pin(lockedUntil: at.add(const Duration(minutes: 15)));
     await _page(t, api);
-    expect(find.text('today at 08:30'), findsOneWidget);
+    expect(find.text('Set today at 08:30'), findsOneWidget);
     expect(find.text('Up to ₦100,000 a payment'), findsOneWidget);
     expect(find.text('Locked until today at 10:45'), findsOneWidget);
     expect(find.textContaining('Can pay from'), findsNothing);
@@ -231,6 +232,7 @@ void main() {
     api.routes['GET /v1/me/pin'] = (_) => pin();
     await _page(t, api);
     expect(find.textContaining('Locked until'), findsNothing);
+    await looks(t, 'pin-set');
     await drain(t);
   });
 
@@ -263,7 +265,7 @@ void main() {
     expect(find.text('Use my passkey instead'), findsNothing);
     expect(find.bySemanticsLabel('Confirm with your passkey and save'), findsNothing);
     await _pin(t, '4027', '4027');
-    await snap(t, 'pin-change');
+    await looks(t, 'pin-change');
     await press(t, find.bySemanticsLabel('Send me a code'));
     await typeIn(t, find.byKey(const ValueKey('pin-code')), '482913');
     await press(t, find.bySemanticsLabel('Save the new PIN'));

@@ -23,9 +23,10 @@ import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField;
-import '../kit/icon.dart' show TkIcon;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, tkOnLine;
+import '../kit/open_settings.dart' show TkMiddleWords, TkPageSays;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'second_proof.dart' show noWayHere;
 import '../voice/voice_sign_out.dart' show signOutAsking;
 
@@ -170,9 +171,11 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
     });
   }
 
+  static const _short = 'At least 12 characters.';
+
   void _setPassword() {
     final p = _password.text;
-    if (p.length < 12) return setState(() => _error = 'At least 12 characters.');
+    if (p.length < 12) return setState(() => _error = _short);
     if (p != _again.text) return setState(() => _error = 'The two passwords are not the same.');
     _run(() async {
       await widget.auth.transport.send('POST', '/v1/me/password', body: {'new_password': p});
@@ -188,81 +191,69 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
       });
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final sent = _sentTo;
     final business = widget.auth.me?.tenantName;
+    void back() => setState(() => (_way = null, _sentTo = null, _error = null));
+    final other = TkMiddleWords('Use another way', onTap: _busy ? null : back);
     final List<Widget> body = switch ((_way, sent)) {
       (_Way.email, final String to) => [
-          Semantics(
-            liveRegion: true,
-            child: TkCallout(
-              leading: TkSquare('b-mail', color: look.teal),
-              title: 'We sent a link to $to',
-              sub: 'Open it to confirm your email, then come back here.',
-              subLines: 3,
-              color: look.teal,
-            ),
-          ),
-          TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', onTap: _busy ? null : () => _run(_check)),
-          Center(child: TkLink(bold: true, label: 'Use another way', onTap: _busy ? null : () => setState(() => (_way = null, _sentTo = null))))
+          Semantics(liveRegion: true, child: TkPageSays('We sent a link to $to', icon: 'b-mail', line: 'Open it to confirm your email, then come back here.')),
+          if (_error != null) TkErrorBox(_error!),
+          tkOnLine(TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', onTap: _busy ? null : () => _run(_check))),
+          other,
         ],
       (_Way.email, _) => [
+          const TkPageSays('Add an email'),
           TkFormGroup(children: [
             TkKitField(
               label: 'Your email',
               hint: 'We send a link to it. Open the link to confirm it.',
-              child: TkTextBox(key: const ValueKey('way-email'), controller: _email, plain: true, size: 15, height: 46),
+              error: _error,
+              child: TkTextBox(key: const ValueKey('way-email'), controller: _email, email: true, autofocus: true),
             ),
+            TkCta(label: _busy ? 'Sending…' : 'Send the link', onTap: _busy ? null : _sendLink),
           ]),
-          TkCta(label: _busy ? 'Sending…' : 'Send the link', onTap: _busy ? null : _sendLink),
-          Center(child: TkLink(bold: true, label: 'Use another way', onTap: _busy ? null : () => setState(() => _way = null))),
+          other,
         ],
       (_Way.password, _) => [
+          const TkPageSays('Set a password'),
           TkFormGroup(children: [
-            TkKitField(label: 'New password', hint: '12 characters or more.', child: TkTextBox(key: const ValueKey('way-password'), controller: _password, secret: true, size: 15, height: 46)),
-            TkKitField(label: 'New password again', child: TkTextBox(key: const ValueKey('way-again'), controller: _again, secret: true, size: 15, height: 46)),
+            TkKitField(label: 'New password', hint: '12 characters or more.', error: _error == _short ? _error : null, child: TkTextBox(key: const ValueKey('way-password'), controller: _password, secret: true, autofocus: true)),
+            TkKitField(label: 'New password again', error: _error == _short ? null : _error, child: TkTextBox(key: const ValueKey('way-again'), controller: _again, secret: true)),
+            TkCta(label: _busy ? 'Saving…' : 'Set password', onTap: _busy ? null : _setPassword),
           ]),
-          TkCta(label: _busy ? 'Saving…' : 'Set password', onTap: _busy ? null : _setPassword),
-          Center(child: TkLink(bold: true, label: 'Use another way', onTap: _busy ? null : () => setState(() => _way = null))),
+          other,
         ],
       (null, _) => [
+          TkPageSays(
+            'One more way in, that is only yours',
+            icon: 'b-shield',
+            line: widget.step && business != null && business.isNotEmpty ? 'Before $business opens: ${signInWayWhy[0].toLowerCase()}${signInWayWhy.substring(1)}' : signInWayWhy,
+          ),
           TkSection(
-            title: 'Choose one',
             inset: 56,
             children: [
-              TkListRow(title: 'Add an email', sub: 'We send a link to confirm it', icon: 'b-mail', square: look.teal, onTap: _busy ? null : () => setState(() => _way = _Way.email)),
-              TkListRow(title: 'Set a password', sub: '12 characters or more', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Way.password)),
+              TkListRow(title: 'Add an email', sub: 'We send a link to confirm it', icon: 'b-mail', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Way.email, _error = null))),
+              TkListRow(title: 'Set a password', sub: '12 characters or more', icon: 'b-lock', trailing: const TkGoes(), onTap: _busy ? null : () => setState(() => (_way = _Way.password, _error = null))),
               if (_passkey)
-                TkListRow(title: 'Add a passkey', sub: 'Fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
+                TkListRow(title: 'Add a passkey', sub: 'Fingerprint, face or screen lock', icon: 'b-key', trailing: const TkGoes(), onTap: _busy ? null : _addPasskey),
             ],
           ),
+          if (_error != null) TkErrorBox(_error!),
         ],
     };
     return TkPageScreen(
       title: signInWayPageTitle,
-      titleSize: 30,
+      titleSize: 24,
       back: !widget.step,
       backLabel: widget.backLabel,
       description: 'Taskiem asks for it when you sign in on a new phone, with the code to your number. $noWayHere',
       children: [
-        // A plain line, not a card (the review, 22 December 2026).
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-shield', size: 18, color: TkLook.of(context).icon)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '${widget.step && business != null && business.isNotEmpty ? 'Before $business opens' : 'Why it matters'}: ${signInWayWhy[0].toLowerCase()}${signInWayWhy.substring(1)}',
-                style: tkText(size: 14, lineHeight: 1.4, color: TkTheme.tokens(context).muted),
-              ),
-            ),
-          ],
-        ),
         ...body,
-        if (_error != null) TkErrorBox(_error!),
-        if (widget.step) Center(child: TkLink(bold: true, label: 'Sign out', onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth)))),
+        if (widget.step) TkMiddleWords('Sign out', quiet: true, onTap: _busy ? null : () => unawaited(signOutAsking(context, widget.auth))),
       ],
     );
   }

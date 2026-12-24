@@ -432,15 +432,19 @@ void main() {
     server.answers['POST /v1/me/phone/verify'] = () => _json({'phone': '+2348039990000'});
     await press(t, 'Change number');
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '08039990000');
-    await press(t, 'Send a code');
+    await looks(t, 'change-number-new');
+    await press(t, 'Go on');
     final start = server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body!;
     expect(start, {'phone': '+2348039990000'}, reason: 'asked first, not guessed');
     // The server says the old number is needed: asked, as on the web.
-    expect(find.text('To keep your account safe, we also check it\'s you. Do you still have your old number, +234 803 123 0000?'), findsOneWidget);
-    expect(find.text('No, prove it\'s me another way'), findsOneWidget);
+    expect(find.text(keepPhonesWhole('Do you still have +234 803 123 0000?')), findsOneWidget);
+    expect(find.text('To keep your account safe, we also check it’s you.'), findsOneWidget);
+    expect(find.text('No, prove it another way'), findsOneWidget);
+    await looks(t, 'change-number-old');
     await press(t, 'Yes, send it a code');
     expect(server.calls.lastWhere((c) => c.path == '/v1/me/phone/start').body, {'phone': '+2348039990000', 'confirm_old': true});
-    expect(find.text(keepPhonesWhole('We sent a 6-digit code by SMS to +234 803 999 0000. And one to your old number, +234 803 123 0000.')), findsOneWidget, reason: 'each number kept on one line');
+    expect(find.text(keepPhonesWhole('Sent by SMS to your new number, +234 803 999 0000')), findsOneWidget, reason: 'each number kept on one line');
+    expect(find.text(keepPhonesWhole('Sent on WhatsApp to your old number, +234 803 123 0000')), findsOneWidget);
     await snap(t, 'change-number');
     await looks(t, 'change-number');
     // A wrong code: said, and nobody is signed out.
@@ -534,15 +538,15 @@ void main() {
     await t.pumpWidget(TaskiemApp(home: ChangeNumberScreen(auth: auth)));
     await settle(t);
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '+44 7700 900123');
-    await press(t, 'Send a code');
+    await press(t, 'Go on');
     expect(server.calls.last.body, {'phone': '+447700900123'});
-    await press(t, 'No, prove it\'s me another way');
+    await press(t, 'No, prove it another way');
     expect(find.text('Prove it\'s you'), findsOneWidget);
     await typeIn(t, labelled('Your password'), 'my long password');
     await press(t, 'Confirm with my password');
     expect(server.calls.any((c) => c.path == '/v1/auth/second-proof/password'), isTrue);
-    expect(find.text('Code sent to your new number'), findsOneWidget);
-    expect(find.text('Code sent to your old number'), findsNothing);
+    expect(find.textContaining('to your new number'), findsOneWidget);
+    expect(find.textContaining('your old number'), findsNothing);
     // The code ran out: back to the number, saying so; still signed in.
     await typeIn(t, find.byKey(const ValueKey('new-code')), '222222');
     await t.tap(find.text('Confirm the new number').last);

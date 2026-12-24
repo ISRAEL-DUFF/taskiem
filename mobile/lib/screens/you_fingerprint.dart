@@ -22,14 +22,19 @@ import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/kit.dart' show TkLink, TkSmallButton, TkTextButton;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
+import '../kit/open_pay.dart' show TkPineCta, TkPineFigure, TkPineSays, TkSheetFigure;
+import '../kit/open_settings.dart' show TkMiddleWords;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkSheet;
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
 import 'test_code.dart';
 import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
@@ -52,7 +57,7 @@ String _say(Object e) => switch (e) {
 
 /// Opens [FingerprintOnSheet]; true once it is on.
 Future<bool> turnOnFingerprintSheet(BuildContext context, Auth auth, {String crumb = 'Settings'}) async =>
-    await showTkSheet<bool>(context, (_) => FingerprintOnSheet(auth: auth, crumb: crumb)) == true;
+    await showTkOpenSheet<bool>(context, (_) => FingerprintOnSheet(auth: auth, crumb: crumb)) == true;
 
 /// Turning paying by fingerprint on for this phone: the limits, then one
 /// way of proving it is the person.
@@ -165,104 +170,101 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
     'pin' => 'Use my PIN instead',
     'passkey' => 'Use my passkey instead',
     'code' => 'Send a code to my phone instead',
-    _ => 'Use my authenticator app instead',
+    _ => 'Use my code app',
   };
 
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final me = _me;
-    final children = <Widget>[
-      TkCallout(
-        leading: TkSquare('fingerprint', color: look.lime),
-        title: 'Up to ${naira(me?.oneKobo ?? 50000000)} a payment',
-        sub: '${naira(me?.dayKobo ?? 100000000)} a day, on this phone only, after its fingerprint or face check. Bigger payments and lists still take your passkey.',
-        subLines: 4,
-        color: look.lime,
-      ),
-      if (me != null && _way == null) ...[
-        TkCallout(
-          leading: TkSquare('b-key', color: look.violet),
-          title: 'Set your PIN first',
-          sub: 'Turning it on is confirmed with your 4-digit PIN or a code to your phone.',
-          subLines: 4,
-          color: look.violet,
-        ),
-        Center(
-          child: TkLink(
-            label: 'Set my PIN',
-            bold: true,
-            onTap: () async {
-              await tkPush<void>(context, PinScreen(auth: widget.auth));
-              await _load();
-            },
-          ),
-        ),
-      ],
-      if (_way == 'pin')
-        TkFormGroup(
-          title: 'Confirm it is you',
-          children: [
-            TkKitField(
-              label: 'Your PIN',
-              field: false,
-              child: CodeBoxes(key: const ValueKey('fingerprint-pin'), controller: _pin, length: payPinLength, obscure: true, hint: 'Your PIN'),
-            ),
-          ],
-        ),
-      if (_way == 'code' && _sent && _testCode != null) TestCodeCallout(code: _testCode!, onFill: _busy ? null : () => setState(() => _code.text = _testCode!)),
-      if (_way == 'code')
-        TkFormGroup(
-          title: 'Confirm it is you',
-          children: [
-            if (_sent)
-              TkKitField(
-                label: 'The code sent to your phone',
-                hint: testModeVia(_sentVia) ? '${sentToWords(_sentVia, 'your phone')}. It works for 10 minutes.' : null,
-                field: false,
-                child: CodeBoxes(key: const ValueKey('fingerprint-code'), controller: _code),
-              )
-            else
-              TkKitField(
-                label: 'A code to your phone',
-                hint: 'By WhatsApp, or by SMS. It works for 10 minutes.',
-                field: false,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkSmallButton(label: 'Send the code', icon: 'b-send', primary: true, onPressed: _busy ? null : _sendCode),
-                ),
-              ),
-          ],
-        ),
-      if (_way == 'totp')
-        TkFormGroup(
-          title: 'Confirm it is you',
-          children: [TkKitField(label: 'A code from your authenticator app', child: TkTextBox(key: const ValueKey('fingerprint-totp'), controller: _totp, digits: 6))],
-        ),
-      if (_error != null)
-        Semantics(
-          liveRegion: true,
-          child: TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Not turned on', sub: _error, subLines: 4, color: look.red),
-        ),
-      for (final w in _ways)
-        if (w != _way && !_busy)
-          Center(
-            child: TkLink(
-              label: _other(w),
-              bold: true,
-              onTap: () => setState(() => (_way = w, _error = null)),
-            ),
-          ),
-    ];
-    return TkFormSheet(
+    final soft = tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).muted);
+    final others = [for (final w in _ways) if (w != _way && !_busy) TkMiddleWords(_other(w), onTap: () => setState(() => (_way = w, _error = null)))];
+    final on = TkCta(label: _busy ? 'Turning on…' : 'Turn it on', onTap: !_busy && _ready ? _on : null);
+    return TkSheet(
       title: 'Pay by fingerprint',
       crumb: widget.crumb,
-      action: _busy ? 'Turning on…' : 'Turn it on',
-      actionIcon: 'fingerprint',
-      onAction: !_busy && _ready ? _on : null,
-      second: 'Not now',
-      onSecond: _busy ? null : () => Navigator.of(context).pop(false),
-      children: children,
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          TkSheetFigure(
+            'Up to ${naira(me?.oneKobo ?? 50000000)}',
+            after: 'a payment',
+            line: '${naira(me?.dayKobo ?? 100000000)} a day, on this phone only, after its fingerprint or face check. Bigger payments and lists still take your passkey.',
+          ),
+          const SizedBox(height: 22),
+          if (_error != null) ...[
+            Semantics(
+              liveRegion: true,
+              child: TkCallout(leading: TkSquare('b-alert', color: look.red), title: me == null ? 'This could not be read' : 'Not turned on', sub: _error, subLines: 4, color: look.red),
+            ),
+            const SizedBox(height: 18),
+          ],
+          if (me == null && _error == null) const TkLoading(rows: 1, label: 'Loading…'),
+          if (me != null && _way == null) ...[
+            TkCallout(
+              leading: TkSquare('b-key', color: look.orange),
+              title: 'Set your PIN first',
+              sub: 'Turning it on is confirmed with your 4-digit PIN or a code to your phone.',
+              subLines: 4,
+              color: look.orange,
+            ),
+            const SizedBox(height: 20),
+            tkOnLine(
+              TkCta(
+                label: 'Set my PIN',
+                waits: false,
+                onTap: () async {
+                  await tkPush<void>(context, PinScreen(auth: widget.auth));
+                  await _load();
+                },
+              ),
+            ),
+          ],
+          if (_way == 'pin')
+            TkFormGroup(
+              children: [
+                TkKitField(
+                  label: 'Confirm it is you with your PIN',
+                  field: false,
+                  child: CodeBoxes(key: const ValueKey('fingerprint-pin'), controller: _pin, length: payPinLength, lined: true, obscure: true, hint: 'Your PIN'),
+                ),
+                on,
+              ],
+            ),
+          if (_way == 'code' && _sent && _testCode != null) TestCodeCallout(code: _testCode!, onFill: _busy ? null : () => setState(() => _code.text = _testCode!)),
+          if (_way == 'code')
+            TkFormGroup(
+              children: _sent
+                  ? [
+                      TkKitField(
+                        label: 'The code sent to your phone',
+                        hint: testModeVia(_sentVia) ? '${sentToWords(_sentVia, 'your phone')}. It works for 10 minutes.' : 'It works for 10 minutes.',
+                        field: false,
+                        child: CodeBoxes(key: const ValueKey('fingerprint-code'), controller: _code, lined: true),
+                      ),
+                      on,
+                    ]
+                  : [
+                      Text('Confirm it is you with a code to your phone, by WhatsApp or by SMS. It works for 10 minutes.', style: soft),
+                      TkCta(label: _busy ? 'Sending…' : 'Send the code', onTap: _busy ? null : _sendCode),
+                    ],
+            ),
+          if (_way == 'totp')
+            TkFormGroup(
+              children: [
+                TkKitField(label: 'Confirm it is you with a code from your authenticator app', child: TkTextBox(key: const ValueKey('fingerprint-totp'), controller: _totp, digits: 6)),
+                on,
+              ],
+            ),
+          const SizedBox(height: 6),
+          if (_way == 'code' && _sent) TkMiddleWords('Send the code again', onTap: _busy ? null : _sendCode),
+          ...others,
+          // With a way to turn it on, the sheet's × is the way out.
+          if (_way == null) TkMiddleWords('Not now', onTap: _busy ? null : () => Navigator.of(context).pop(false)),
+        ],
+      ),
     );
   }
 }
@@ -351,85 +353,118 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final me = _me;
     final here = _here;
-    final List<Widget> body;
-    if (me == null) {
-      body = [
-        if (_loadError != null)
-          TkCallout(
-            leading: TkSquare('b-alert', color: look.orange),
-            title: 'This could not be read',
-            sub: _loadError,
-            color: look.orange,
-            button: 'Try again',
-            onPressed: _load,
-          )
-        else
-          const TkLoading(label: 'Loading…'),
-      ];
-    } else {
-      final phones = [...me.devices]..sort((a, b) => (b.id == here ? 1 : 0) - (a.id == here ? 1 : 0));
-      body = [
-        TkSection(
-          title: 'This phone',
-          inset: 56,
-          children: [
-            TkListRow(
-              title: 'Pay with my fingerprint',
-              titleLines: 2,
-              sub: here != null ? 'On · up to ${naira(me.oneKobo)} a payment' : (_can ? 'Off' : 'Set up a fingerprint or face on this phone first'),
-              icon: 'fingerprint',
-              square: look.lime,
-              chevron: false,
-              trailing: TkSwitch(label: 'Pay with my fingerprint', on: here != null, onChanged: _busy || (!_can && here == null) ? null : _toggle),
-            ),
-          ],
-        ),
-        // Each figure a row, its figure at the end.
-        TkSection(
-          title: 'What it pays',
-          children: [
-            TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-money-out', square: look.orange, amountKobo: me.oneKobo, summary: true, chevron: false),
-            TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', square: look.blue, amountKobo: me.dayKobo, summary: true, chevron: false),
-            TkListRow(title: 'Left today', icon: 'b-clock', square: look.teal, amountKobo: me.leftTodayKobo, summary: true, chevron: false),
-          ],
-        ),
-        TkSection(
-          title: 'Your phones',
-          inset: 56,
-          children: [
-            if (phones.isEmpty) const TkListRow(title: 'None yet', sub: 'Turn it on above, on each phone you pay from', icon: 'b-device', chevron: false),
-            for (final d in phones)
-              TkListRow(
-                title: d.name,
-                sub: [
-                  d.id == here ? 'This phone' : (d.platform == 'ios' ? 'iPhone' : 'Android'),
-                  'turned on ${_when(d.createdAt)}',
-                  if (d.lastUsedAt != null) 'paid ${_when(d.lastUsedAt!)}',
-                ].join(' · '),
-                // Three facts beside Remove: two lines, never cut.
-                subLines: 2,
-                icon: 'b-device',
-                square: look.teal,
-                chevron: false,
-                // In words: Remove asks before it removes.
-                trailing: TkTextButton(danger: true, label: 'Remove', semantics: 'Remove ${d.name}', onTap: _busy ? null : () => _remove(d)),
-              ),
-          ],
-        ),
-        // What still takes the passkey is in About this page (fingerprintUses).
-      ];
-    }
+    final phones = me == null ? const <FingerprintDevice>[] : ([...me.devices]..sort((a, b) => (b.id == here ? 1 : 0) - (a.id == here ? 1 : 0)));
     return TkPageScreen(
       title: 'Fingerprint',
-      titleSize: 30,
       backLabel: widget.backLabel,
       description: fingerprintUses,
       onRefresh: _load,
-      children: body,
+      hero: me == null
+          ? null
+          : here != null
+          ? TkPineFigure(
+              label: 'Left to pay today',
+              end: 'of ${naira(me.dayKobo)}',
+              figure: naira(me.leftTodayKobo),
+              bottom: 16,
+              children: [
+                const SizedBox(height: 18),
+                TkProgress(me.dayKobo == 0 ? 0 : (me.leftTodayKobo / me.dayKobo).clamp(0.0, 1.0), color: tkLookOpenPine.limeInk, semanticsLabel: 'Left to pay today'),
+                Container(
+                  margin: const EdgeInsets.only(top: 22),
+                  padding: const EdgeInsets.only(top: 14, bottom: 8),
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: TkPine.white.withValues(alpha: 0.18)))),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(child: TkIcon('fingerprint', size: 24, color: tkLookOpenPine.limeInk)),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Pay with my fingerprint', style: tkText(size: 16.5, weight: 550, lineHeight: 1.3, color: TkPine.white)),
+                              Text('On this phone', style: tkText(size: 14, lineHeight: 1.4, color: TkPine.soft)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      TkSwitch(label: 'Pay with my fingerprint', on: true, onPine: true, onChanged: _busy ? null : _toggle),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(padding: const EdgeInsets.only(left: 18), child: Align(alignment: Alignment.centerLeft, child: ExcludeSemantics(child: TkIcon('fingerprint', size: 42, stroke: 1.5, color: tkLookOpenPine.limeInk)))),
+                  TkPineSays(
+                    title: 'Pay by fingerprint or face',
+                    sub: 'Up to ${naira(me.oneKobo)} a payment and ${naira(me.dayKobo)} a day, on this phone only. Bigger payments and lists still take your passkey.',
+                    children: [TkPineCta(label: 'Turn it on', under: _can ? '' : 'Set up a fingerprint or face on this phone first', onTap: _busy || !_can ? null : () => _toggle(true))],
+                  ),
+                ],
+              ),
+            ),
+      children: [
+        if (me == null)
+          if (_loadError != null)
+            TkCallout(
+              leading: TkSquare('b-alert', color: look.red),
+              title: 'This could not be read',
+              sub: _loadError,
+              color: look.red,
+              under: true,
+              button: 'Try again',
+              onPressed: _load,
+            )
+          else
+            const TkLoading(label: 'Loading…')
+        else ...[
+          // Off, the limits are in the words on the green.
+          if (here != null)
+            TkSection(
+              title: 'What it pays',
+              inset: 56,
+              children: [
+                TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-send', trailing: Text(naira(me.oneKobo), style: tkOpenAmount(color: TkTheme.tokens(context).text))),
+                TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', trailing: Text(naira(me.dayKobo), style: tkOpenAmount(color: TkTheme.tokens(context).text))),
+              ],
+            ),
+          TkSection(
+            title: 'Your phones',
+            inset: 56,
+            empty: 'None yet. Turn it on above, on each phone you pay from.',
+            children: [
+              for (final d in phones)
+                TkListRow(
+                  title: d.name,
+                  sub: [
+                    d.id == here ? 'This phone' : (d.platform == 'ios' ? 'iPhone' : 'Android'),
+                    'turned on ${_when(d.createdAt)}',
+                    if (d.lastUsedAt != null) 'paid ${_when(d.lastUsedAt!)}',
+                  ].join(' · '),
+                  // Three facts beside Remove, never cut.
+                  subLines: 3,
+                  icon: 'b-device',
+                  // In words: Remove asks before it removes.
+                  trailing: TkInWords(danger: true, size: 15, label: 'Remove', semantics: 'Remove ${d.name}', onTap: _busy ? null : () => _remove(d)),
+                ),
+            ],
+          ),
+          // What still takes the passkey is in About this page (fingerprintUses).
+        ],
+      ],
     );
   }
 }

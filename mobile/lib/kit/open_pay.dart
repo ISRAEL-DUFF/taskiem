@@ -282,7 +282,10 @@ class TkPineWhole extends StatelessWidget {
 /// The figure a sheet is about, at its top, and a line under it (₦850,000
 /// to 3 people on 28 Nov).
 class TkSheetFigure extends StatelessWidget {
-  const TkSheetFigure(this.figure, {super.key, this.line = ''});
+  const TkSheetFigure(this.figure, {super.key, this.after = '', this.line = ''});
+
+  /// Quieter after the figure (a payment).
+  final String after;
   final String figure, line;
 
   @override
@@ -291,7 +294,11 @@ class TkSheetFigure extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FittedBox(fit: BoxFit.scaleDown, child: Text(figure, maxLines: 1, style: tkOpenFigure(size: 34, color: TkTheme.tokens(context).text))),
+          FittedBox(fit: BoxFit.scaleDown, child: Text.rich(
+              TextSpan(text: figure, children: [if (after.isNotEmpty) TextSpan(text: ' $after', style: tkText(size: 16, lineHeight: 1.3, letterSpacing: 0, color: TkTheme.tokens(context).muted))]),
+              maxLines: 1,
+              style: tkOpenFigure(size: 34, color: TkTheme.tokens(context).text),
+            )),
           if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(line, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted))),
         ],
       ),

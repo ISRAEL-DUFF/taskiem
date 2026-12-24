@@ -493,7 +493,10 @@ class _CodeBoxesState extends State<CodeBoxes> {
     final t = TkTheme.tokens(context);
     final text = widget.controller.text;
     final focused = _focus.hasFocus;
-    return SizedBox(
+    // On lines, a short code keeps its digits together, not spread over the
+    // page.
+    final short = widget.lined && widget.length < 6;
+    final boxes = SizedBox(
       height: 54,
       child: Stack(
         children: [
@@ -501,7 +504,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
             child: Row(
               children: [
                 for (var i = 0; i < widget.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
+                  if (i > 0) SizedBox(width: short ? 14 : 8),
                   Expanded(
                     // Every box drawn as a field (tkFieldBox): no ring on
                     // the one typed in next, only its caret.
@@ -553,6 +556,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
         ],
       ),
     );
+    return short ? Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: widget.length * 72 - 14), child: boxes)) : boxes;
   }
 }
 

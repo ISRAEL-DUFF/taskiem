@@ -50,7 +50,10 @@ class TkWhose extends StatelessWidget {
 /// A page's own words, large where it has no figure and no green (Work from
 /// your WhatsApp), and what they mean under them.
 class TkPageSays extends StatelessWidget {
-  const TkPageSays(this.title, {super.key, this.line = '', this.size = 26});
+  const TkPageSays(this.title, {super.key, this.line = '', this.size = 26, this.icon});
+
+  /// Large over the words, tinted, in the accent (a shield).
+  final String? icon;
   final String title, line;
   final double size;
 
@@ -61,6 +64,11 @@ class TkPageSays extends StatelessWidget {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (icon != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Align(alignment: Alignment.centerLeft, child: ExcludeSemantics(child: TkIcon(icon!, size: 44, stroke: 1.5, duo: true, color: TkLook.of(context).accent))),
+            ),
           Semantics(header: true, child: Text(title, style: tkOpenType(title, size: size, lineHeight: 1.2, color: t.text))),
           if (line.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(line, style: tkText(size: 15, lineHeight: 1.45, color: t.muted))),
         ],
@@ -232,4 +240,50 @@ class TkStepsDown extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A quieter thing to do under a page's main button, in words, in the
+/// middle: another way, or a way out ([quiet], in grey).
+class TkMiddleWords extends StatelessWidget {
+  const TkMiddleWords(this.label, {super.key, this.onTap, this.semantics, this.quiet = false});
+  final String label;
+  final VoidCallback? onTap;
+  final String? semantics;
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TkInWords(label: label, semantics: semantics, size: 15.5, quiet: quiet, room: const EdgeInsets.fromLTRB(16, 9, 20, 9), onTap: onTap),
+  );
+}
+
+/// How far a few steps are, over the page's words: a bar each, those reached
+/// filled.
+class TkStepBars extends StatelessWidget {
+  const TkStepBars({super.key, required this.at, required this.of});
+
+  /// The step now, from 1.
+  final int at;
+  final int of;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Step $at of $of',
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          for (var i = 1; i <= of; i++) ...[
+            if (i > 1) const SizedBox(width: 6),
+            Expanded(
+              child: Container(
+                height: 4,
+                decoration: BoxDecoration(color: i <= at ? TkTheme.tokens(context).primary : TkLook.of(context).line, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
 }

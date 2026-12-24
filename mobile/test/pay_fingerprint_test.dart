@@ -387,7 +387,7 @@ void main() {
     expect(find.text('Set my PIN'), findsOneWidget);
     expect(find.text('Confirm with my passkey'), findsNothing);
     expect(find.text('Use my passkey instead'), findsNothing);
-    await snap(t, 'fingerprint-set-pin-first');
+    await looks(t, 'fingerprint-set-pin-first');
     await t.tap(find.text('Not now'));
     await settle(t);
   });
@@ -412,7 +412,7 @@ void main() {
     await settle(t);
     expect(find.text('Up to ₦500,000 a payment'), findsOneWidget);
     expect(find.text('Send a code to my phone instead'), findsOneWidget);
-    await snap(t, 'fingerprint-on-light');
+    await looks(t, 'fingerprint-turn-on');
     final pad = find.descendant(of: find.byKey(const ValueKey('fingerprint-pin')), matching: find.byType(EditableText));
     await t.enterText(pad, '111111');
     await settle(t);
@@ -474,7 +474,7 @@ void main() {
       };
       await t.pumpWidget(TaskiemApp(mode: mode, home: FingerprintScreen(auth: api.auth, now: () => DateTime.utc(2026, 11, 25, 12))));
       await settle(t);
-      expect(find.text('On · up to ₦500,000 a payment'), findsOneWidget);
+      expect(find.text('On this phone'), findsOneWidget);
       expect(find.text('₦700,000'), findsOneWidget);
       expect(find.textContaining('This phone · turned on'), findsOneWidget);
       expect(find.textContaining('paid today'), findsOneWidget);
@@ -494,7 +494,8 @@ void main() {
       expect(api.sent('DELETE', '/v1/me/fingerprint/k1'), hasLength(1));
       expect(await api.keys.read('paykey:u1'), isNull);
       expect(fake.keys, isEmpty);
-      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('Turn it on'), findsOneWidget);
+      await looks(t, 'fingerprint-off');
       await t.pump(const Duration(seconds: 5));
     });
   }
@@ -509,7 +510,7 @@ void main() {
     await t.tap(find.text('Send a code to my phone instead'));
     await settle(t);
     expect(find.text('Send the code'), findsOneWidget);
-    await snap(t, 'fingerprint-on-code-dark');
+    await looks(t, 'fingerprint-turn-on-code');
     await expectPressable(t);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: _Host((c) => turnOnFingerprintSheet(c, api.auth), [])), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: FingerprintScreen(auth: api.auth)), drive: settle);
