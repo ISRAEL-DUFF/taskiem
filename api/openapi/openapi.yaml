@@ -2744,6 +2744,173 @@ paths:
                 $ref: '#/components/schemas/MoneyInSettings'
         default:
           $ref: '#/components/responses/Error'
+  /v1/money/settlements:
+    get:
+      operationId: listMoneySettlements
+      tags:
+      - Invoices
+      summary: What payment companies paid to the bank
+      description: "What each connected payment company says it paid, or is about to pay, to the business's own bank account (docs/spec/reconciliation-plan.md R1), newest first, 50 at a time; what each still holds (held: paid by customers and in no payout yet), and which connections are read and when (every 3 hours). Payouts are of sales the money log has already: none of this is money in. held and sources come with the first page only. No bank statement is needed: the company's word is taken unless someone says a payout did not arrive."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: before
+        in: query
+        description: The id of the last payout had, for those older than it
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The payouts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settlements, more, held, sources]
+                properties:
+                  settlements:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MoneySettlement'
+                  more:
+                    type: boolean
+                    description: There are older ones
+                  held:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name, kobo, payments, since]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        kobo:
+                          type: integer
+                        payments:
+                          type: integer
+                        since:
+                          type: string
+                          format: date-time
+                          description: The oldest payment held
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [channel, name, last_ok_at, failing]
+                      properties:
+                        channel:
+                          type: string
+                        name:
+                          type: string
+                        last_ok_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        failing:
+                          type: boolean
+                          description: The last three reads or more failed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settlements/{id}:
+    get:
+      operationId: getMoneySettlement
+      tags:
+      - Invoices
+      summary: One payout and the payments in it
+      description: "The payout, its payments (the first 500, newest first, each with its movement in the money log when it has one), and ask: words to send the payment company about it, with the payout's id, amount and day."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The payout
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settlement, payments, ask]
+                properties:
+                  settlement:
+                    $ref: '#/components/schemas/MoneySettlement'
+                  payments:
+                    type: array
+                    items:
+                      type: object
+                      required: [reference, amount_kobo]
+                      properties:
+                        reference:
+                          type: string
+                        amount_kobo:
+                          type: integer
+                        fee_kobo:
+                          type: integer
+                        occurred_at:
+                          type: string
+                          format: date-time
+                        entry_id:
+                          type: string
+                          format: uuid
+                          description: The movement in the money log
+                  ask:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/settlements/{id}/missing:
+    post:
+      operationId: sayMoneySettlementMissing
+      tags:
+      - Invoices
+      summary: Say a payout did not arrive
+      description: "missing true: the company says it paid this and it is not in the bank; a leak of kind payout_missing opens until it is taken back (missing false) or closed. 409 when the company does not say it paid it to the bank. Audited (money.settlement_missing)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [missing]
+              properties:
+                missing:
+                  type: boolean
+      responses:
+        '200':
+          description: The payout as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneySettlement'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/settlements/review:
     post:
       operationId: reviewMoneySettlements
@@ -78962,6 +79129,61 @@ components:
             - integer
             - 'null'
             description: The whole payment's amount
+    MoneySettlement:
+      type: object
+      description: What a payment company paid, or is about to pay, to the business's bank at once
+      required: [id, channel, name, payout_id, status, net_kobo, taken_kobo, currency, destination, settled_at, late, payments, unheard]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+        name:
+          type: string
+          description: The company, such as Paystack
+        payout_id:
+          type: string
+          description: The company's own id for it
+        status:
+          type: string
+          enum: [paid, pending, failed, unknown]
+        net_kobo:
+          type: integer
+          description: What reaches the bank; below zero when more was taken back than sold
+        gross_kobo:
+          type: integer
+          description: What customers paid, when the company says
+        fee_kobo:
+          type: integer
+          description: The company's charges, when it says
+        taken_kobo:
+          type: integer
+          description: What else was taken off (refunds and disputes)
+        currency:
+          type: string
+        destination:
+          type: string
+          enum: [bank, balance]
+          description: The business's bank account, or its balance with the company
+        settled_at:
+          type: string
+          format: date-time
+          description: The day it is paid
+        late:
+          type: boolean
+          description: A whole working day passed after its day and the company does not say it paid it
+        missing_at:
+          type: string
+          format: date-time
+          description: When someone said it did not arrive
+        missing_by:
+          type: string
+        payments:
+          type: integer
+        unheard:
+          type: integer
+          description: Payments in it that the money log does not have
     MoneyLeak:
       type: object
       required: [id, kind, amount_kobo, detail, status, opened_at]
@@ -78971,7 +79193,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [unmatched, overdue, duplicate, overpaid, void_paid, fee]
+          enum: [unmatched, overdue, duplicate, overpaid, void_paid, fee, rider_owes, stock_short, stock_negative, stock_count, payout_late, payout_missing, not_paid_out]
         entry_id:
           type: string
           format: uuid

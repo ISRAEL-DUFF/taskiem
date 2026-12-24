@@ -1,0 +1,405 @@
+package settlements_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/leaks"
+	"github.com/israel-duff/taskiem/engine/moneylog"
+	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
+	"github.com/israel-duff/taskiem/engine/settlements"
+)
+
+var ctx = context.Background()
+
+const channel = "paystack/main"
+
+// fakeRail answers the payouts and payments it is given.
+type fakeRail struct {
+	list     []any
+	payments map[string][]any
+	cut      bool // the payouts are more than one read holds
+	cutOne   string
+	err      error
+	calls    []map[string]any
+	hears    bool // lists no payouts, only the payments in one
+}
+
+func (f *fakeRail) rail() invoicing.Rail {
+	return invoicing.Rail{Connector: "paystack", Connection: "main", Name: "Paystack",
+		Caps: map[string]connector.CapabilityMap{"list_settlements": {}, "settlement_payments": {}}}
+}
+func (f *fakeRail) Capable(context.Context, uuid.UUID, string) ([]invoicing.Rail, error) {
+	return []invoicing.Rail{f.rail()}, nil
+}
+func (f *fakeRail) ResolveChannel(_ context.Context, _ uuid.UUID, ch, capability string) (invoicing.Rail, error) {
+	if ch != channel || f.hears && capability == "list_settlements" {
+		return invoicing.Rail{}, invoicing.ErrNoRail
+	}
+	return f.rail(), nil
+}
+func (f *fakeRail) Call(_ context.Context, _ uuid.UUID, _ invoicing.Rail, capability string, in map[string]any, _ effects.KeyInput) (map[string]any, error) {
+	in["_"] = capability
+	f.calls = append(f.calls, in)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if capability == "list_settlements" {
+		return map[string]any{"settlements": f.list, "truncated": f.cut}, nil
+	}
+	id, _ := in["settlement_id"].(string)
+	return map[string]any{"payments": f.payments[id], "truncated": f.cutOne == id}, nil
+}
+
+type world struct {
+	t    *testing.T
+	env  *rt.Env
+	rail *fakeRail
+	r    *settlements.Reader
+	now  time.Time
+}
+
+func newWorld(t *testing.T) *world {
+	env := rt.New(t)
+	w := &world{t: t, env: env, rail: &fakeRail{payments: map[string][]any{}}, now: time.Now().UTC().Truncate(time.Second)}
+	w.r = &settlements.Reader{Pool: env.DB.App, Rails: w.rail, Connectors: func() []string { return []string{"paystack"} }, Now: func() time.Time { return w.now }}
+	return w
+}
+
+func (w *world) in(fn func(pgx.Tx) error) {
+	w.t.Helper()
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.env.Tenant}, fn); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// look reads again, some hours later.
+func (w *world) look() error {
+	w.now = w.now.Add(4 * time.Hour)
+	return w.r.Look(ctx, w.env.Tenant, channel)
+}
+
+func (w *world) sale(ref string, kobo int64, ago time.Duration) {
+	w.t.Helper()
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	if _, err := log.RecordEvent(ctx, w.env.Tenant, "prod", "paystack", "main", "payment.received",
+		map[string]any{"payment_id": ref, "amount_kobo": kobo, "paid_at": time.Now().Add(-ago).UTC().Format(time.RFC3339)}); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func payout(id, status string, gross, fee, net int64, at time.Time) map[string]any {
+	return map[string]any{"settlement_id": id, "status": status, "gross_kobo": gross, "fee_kobo": fee, "net_kobo": net, "currency": "NGN", "settled_at": at.UTC().Format(time.RFC3339)}
+}
+
+func pay(ref string, kobo int64, ago time.Duration) map[string]any {
+	return map[string]any{"reference": ref, "amount_kobo": kobo, "fee_kobo": kobo / 100, "occurred_at": time.Now().Add(-ago).UTC().Format(time.RFC3339)}
+}
+
+func (w *world) list() []settlements.Settlement {
+	w.t.Helper()
+	var out []settlements.Settlement
+	w.in(func(tx pgx.Tx) (err error) {
+		out, _, err = settlements.List(ctx, tx, w.env.Tenant, (*settlements.Calendar)(nil).LateBefore(time.Now()), nil, 50)
+		return err
+	})
+	return out
+}
+
+func (w *world) held() []settlements.Held {
+	w.t.Helper()
+	var out []settlements.Held
+	w.in(func(tx pgx.Tx) (err error) {
+		out, err = settlements.HeldNow(ctx, tx, w.env.Tenant)
+		return err
+	})
+	return out
+}
+
+// open are the open payout leaks, by kind.
+func (w *world) open() map[string]int64 {
+	w.t.Helper()
+	if _, err := (&leaks.Detector{Pool: w.env.DB.App}).Tenant(ctx, w.env.Tenant); err != nil {
+		w.t.Fatal(err)
+	}
+	out := map[string]int64{}
+	w.in(func(tx pgx.Tx) error {
+		list, err := leaks.List(ctx, tx, w.env.Tenant, "open", 50)
+		for _, l := range list {
+			switch l.Kind {
+			case "payout_late", "payout_missing", "not_paid_out", "fee":
+				out[l.Kind] += l.AmountKobo
+			}
+		}
+		return err
+	})
+	return out
+}
+
+const dayLong = 24 * time.Hour
+
+func TestPayoutsAreKeptAndCheckedAgainstTheSales(t *testing.T) {
+	w := newWorld(t)
+	w.sale("A", 1000000, 12*dayLong)
+	w.sale("B", 2000000, 3*dayLong)
+	w.sale("LEFT", 500000, 11*dayLong) // in no payout, though B, days newer, is
+	w.sale("NEW", 700000, time.Hour)   // held
+	w.rail.list = []any{
+		payout("1", "paid", 1000000, 10000, 990000, time.Now().Add(-11*dayLong)),
+		payout("2", "paid", 2000000, 20000, 1880000, time.Now().Add(-2*dayLong)), // ₦1,000 taken back
+	}
+	w.rail.payments["1"] = []any{pay("A", 1000000, 12*dayLong)}
+	w.rail.payments["2"] = []any{pay("B", 2000000, 3*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	got := w.list()
+	if len(got) != 2 || got[0].PayID != "2" || got[0].Name != "Paystack" || got[0].TakenKobo != 100000 || got[0].Payments != 1 || got[0].Unheard != 0 || got[0].Late {
+		t.Fatalf("payouts %+v", got)
+	}
+	if h := w.held(); len(h) != 1 || h[0].Kobo != 1200000 || h[0].Payments != 2 {
+		t.Errorf("held %+v", h)
+	}
+	if o := w.open(); len(o) != 1 || o["not_paid_out"] != 500000 {
+		t.Errorf("leaks %v", o)
+	}
+	// Payments are linked to the log.
+	w.in(func(tx pgx.Tx) error {
+		_, pays, err := settlements.Get(ctx, tx, w.env.Tenant, got[0].ID, time.Now())
+		if err == nil && (len(pays) != 1 || pays[0].EntryID == nil) {
+			t.Errorf("payments %+v", pays)
+		}
+		return err
+	})
+	// The payout that has it comes: nothing is left out, and the leak
+	// closes by itself.
+	w.rail.list = append(w.rail.list, payout("3", "paid", 500000, 5000, 495000, time.Now()))
+	w.rail.payments["3"] = []any{pay("LEFT", 500000, 11*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 0 {
+		t.Errorf("leaks after it came %v", o)
+	}
+	if h := w.held(); len(h) != 1 || h[0].Kobo != 700000 {
+		t.Errorf("held %+v", h)
+	}
+	// Charged above the rate agreed, as the payout says: the payments
+	// carry no fee of their own.
+	w.in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO money_fee_rates (tenant_id, channel, percent_bp) VALUES ($1, $2, 50)`, w.env.Tenant, channel)
+		return err
+	})
+	if o := w.open(); o["fee"] != 5000+10000+2500 {
+		t.Errorf("overcharged: %v", o)
+	}
+	// Nothing here is money in.
+	var n int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM money_entries WHERE tenant_id = $1`, w.env.Tenant).Scan(&n); err != nil || n != 4 {
+		t.Errorf("%d entries %v", n, err)
+	}
+}
+
+func TestLateFailedAndMissingPayouts(t *testing.T) {
+	w := newWorld(t)
+	old := payout("1", "pending", 100000, 0, 100000, time.Now().Add(-12*dayLong))
+	w.rail.list = []any{old, payout("2", "pending", 200000, 0, 200000, time.Now()), payout("3", "unknown", 300000, 0, 300000, time.Now().Add(-12*dayLong))}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 1 || o["payout_late"] != 100000 {
+		t.Fatalf("late: %v", o)
+	}
+	// Paid after all: the leak closes. Then the owner says it never came.
+	old["status"] = "paid"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 0 {
+		t.Fatalf("paid since: %v", o)
+	}
+	ids := map[string]uuid.UUID{}
+	for _, s := range w.list() {
+		ids[s.PayID] = s.ID
+	}
+	say := func(id uuid.UUID, missing bool) (err error) {
+		w.in(func(tx pgx.Tx) error {
+			err = settlements.SayMissing(ctx, tx, w.env.Tenant, id, missing, "user:ada", time.Now())
+			return nil
+		})
+		return err
+	}
+	if err := say(ids["2"], true); !errors.Is(err, settlements.ErrNotPaid) {
+		t.Errorf("one not paid yet said to be missing: %v", err)
+	}
+	if err := say(uuid.New(), true); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("no such payout: %v", err)
+	}
+	if err := say(ids["1"], true); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 1 || o["payout_missing"] != 100000 {
+		t.Errorf("missing: %v", o)
+	}
+	// Read again, it stays said; taken back, the leak closes.
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); o["payout_missing"] != 100000 {
+		t.Errorf("forgotten at a read: %v", o)
+	}
+	if err := say(ids["1"], false); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 0 {
+		t.Errorf("taken back: %v", o)
+	}
+	old["status"] = "failed"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); o["payout_late"] != 100000 {
+		t.Errorf("failed: %v", o)
+	}
+}
+
+// A payout read only in part, or a read that failed, never says a sale is
+// held or left out.
+func TestNothingIsSaidOnHalfARead(t *testing.T) {
+	w := newWorld(t)
+	w.sale("A", 1000000, 12*dayLong)
+	w.rail.err = errors.New("no answer")
+	if err := w.look(); err == nil {
+		t.Fatal("a failure is not said")
+	}
+	if h := w.held(); len(h) != 0 {
+		t.Errorf("held after a failure: %+v", h)
+	}
+	w.rail.err = nil
+	w.rail.list = []any{payout("1", "paid", 9000000, 0, 9000000, time.Now().Add(-dayLong))}
+	w.rail.payments["1"] = []any{pay("Z", 2000000, dayLong)}
+	w.rail.cutOne = "1"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if h, o := w.held(), w.open(); len(h) != 0 || len(o) != 0 {
+		t.Errorf("held %+v, leaks %v", h, o)
+	}
+}
+
+// A connection is read once in three hours, whoever asks, and a payment
+// moves only from a payout that failed.
+func TestReadOnceAndPaymentsMoveFromAFailedPayout(t *testing.T) {
+	w := newWorld(t)
+	one := payout("1", "paid", 100000, 0, 100000, time.Now().Add(-2*dayLong))
+	w.rail.list = []any{one}
+	w.rail.payments["1"] = []any{pay("A", 100000, 3*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	n := len(w.rail.calls)
+	if err := w.r.Look(ctx, w.env.Tenant, channel); err != nil || len(w.rail.calls) != n {
+		t.Errorf("read again at once: %d calls, %v", len(w.rail.calls)-n, err)
+	}
+	if err := w.look(); err != nil || len(w.rail.calls) != n+1 {
+		t.Errorf("an unchanged payout's payments read again: %d calls, %v", len(w.rail.calls)-n, err)
+	}
+	w.rail.list = append(w.rail.list, payout("2", "paid", 100000, 0, 100000, time.Now().Add(-dayLong)))
+	w.rail.payments["2"] = w.rail.payments["1"]
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	of := func() map[string]int {
+		m := map[string]int{}
+		for _, s := range w.list() {
+			m[s.PayID] = s.Payments
+		}
+		return m
+	}
+	if m := of(); m["1"] != 1 || m["2"] != 0 {
+		t.Errorf("in two payouts: %v", m)
+	}
+	one["status"] = "failed"
+	w.rail.list[1].(map[string]any)["status"] = "pending"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if m := of(); m["1"] != 0 || m["2"] != 1 {
+		t.Errorf("after the first failed: %v", m)
+	}
+}
+
+// A rail that lists no payouts says each as it pays it: heard twice it is
+// one, its payments are read, and nothing is said of what it holds.
+func TestHeardPayouts(t *testing.T) {
+	w := newWorld(t)
+	w.rail.hears = true
+	w.sale("A", 1000000, 12*dayLong)
+	w.sale("B", 2000000, 3*dayLong)
+	for range 2 {
+		w.in(func(tx pgx.Tx) error {
+			return settlements.Heard(ctx, tx, w.env.Tenant, channel, "Monnify", map[string]any{"settlement_id": "S1", "net_kobo": int64(1980000)}, time.Now())
+		})
+	}
+	w.rail.payments["S1"] = []any{pay("B", 2000000, 3*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	got := w.list()
+	if len(got) != 1 || got[0].Name != "Paystack" || got[0].Status != "paid" || got[0].NetKobo != 1980000 || got[0].Payments != 1 {
+		t.Fatalf("heard: %+v", got)
+	}
+	if h, o := w.held(), w.open(); len(h) != 0 || len(o) != 0 {
+		t.Errorf("held %+v, leaks %v", h, o)
+	}
+}
+
+// Money put in the business's balance with the company is not said to have
+// reached its bank, nor asked about there.
+func TestPaidToTheBalance(t *testing.T) {
+	w := newWorld(t)
+	one := payout("1", "paid", 100000, 0, 100000, time.Now().Add(-dayLong))
+	one["destination"] = "balance"
+	w.rail.list = []any{one}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	got := w.list()
+	if len(got) != 1 || got[0].Destination != "balance" {
+		t.Fatalf("%+v", got)
+	}
+	w.in(func(tx pgx.Tx) error {
+		if err := settlements.SayMissing(ctx, tx, w.env.Tenant, got[0].ID, true, "user:ada", time.Now()); !errors.Is(err, settlements.ErrNotPaid) {
+			t.Errorf("said missing: %v", err)
+		}
+		return nil
+	})
+}
+
+func TestTargets(t *testing.T) {
+	w := newWorld(t)
+	add := func(connector, name string, mode any) {
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode)
+			VALUES (gen_random_uuid(), $1, 'prod', $2, $3, 'api_key', 'active', $4)`, w.env.Tenant, connector, name, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("paystack", "main", "live")
+	add("paystack", "trial", "test")
+	add("slack", "main", nil)
+	if err := w.r.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.rail.calls) != 1 {
+		t.Errorf("%d reads: %v", len(w.rail.calls), w.rail.calls)
+	}
+}

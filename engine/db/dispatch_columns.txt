@@ -1892,6 +1892,9 @@ whatsapp_templates.status
 whatsapp_templates.meta_category
 whatsapp_templates.meta_matches
 storefronts.followup_whatsapp
+money_settlement_reads.channel
+money_settlement_reads.last_run_at
+money_settlement_reads.tenant_id
 money_spaces.user_id
 money_spaces.tenant_id
 money_space_spends.user_id

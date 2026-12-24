@@ -18,8 +18,11 @@ import (
 // business calls each of its POS terminals.
 
 func (s *Server) moneySettlementRoutes(r chi.Router) {
-	manage := s.need(PermInvoiceManage)
+	read, manage := s.need(PermInvoiceRead), s.need(PermInvoiceManage)
 	r.With(manage, s.tenantWide).Post("/money/settlements/review", s.reviewCountedTwice)
+	r.With(read).Get("/money/settlements", s.listSettlements) // money_payouts.go
+	r.With(read).Get("/money/settlements/{id}", s.getSettlement)
+	r.With(manage, s.tenantWide).Post("/money/settlements/{id}/missing", s.saySettlementMissing)
 	r.With(manage, s.tenantWide).Put("/money/terminals", s.nameTerminal)
 }
 

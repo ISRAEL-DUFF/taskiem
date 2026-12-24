@@ -87,6 +87,12 @@ func leakTitle(kind string, kobo int64) string {
 		return n + " of stock below zero"
 	case "stock_count":
 		return n + " missing at a count"
+	case "payout_late":
+		return n + " not paid out on time"
+	case "payout_missing":
+		return n + " you did not get"
+	case "not_paid_out":
+		return n + " left out of your payouts"
 	}
 	return n + " may be leaking"
 }

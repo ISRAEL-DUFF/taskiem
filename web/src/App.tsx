@@ -24,6 +24,7 @@ import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
 import { MoneyInSettings } from "./pages/MoneyInSettings";
+import { MoneyPayout, MoneyPayouts } from "./pages/MoneyPayouts";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
@@ -1123,6 +1124,8 @@ function SignedIn() {
                       element={<MoneyTransaction />}
                     />
                     <Route path="/money/fees" element={<MoneyFees />} />
+                    <Route path="/money/payouts" element={<MoneyPayouts />} />
+                    <Route path="/money/payouts/:id" element={<MoneyPayout />} />
                     <Route path="/money/owed" element={<WhoOwesPage />} />
                     <Route path="/payments" element={<PaymentsPage />} />
                     <Route path="/payments/several" element={<PayListPage />} />

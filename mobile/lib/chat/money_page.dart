@@ -974,6 +974,9 @@ String leakKindWords(String kind) => switch (kind) {
   'stock_short' => 'Sold more than the stock',
   'stock_negative' => 'Stock below zero',
   'stock_count' => 'Missing at a count',
+  'payout_late' => 'Payout not on time',
+  'payout_missing' => 'Payout you did not get',
+  'not_paid_out' => 'Sale left out of your payouts',
   _ => kind.replaceAll('_', ' '),
 };
 

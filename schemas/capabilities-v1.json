@@ -403,7 +403,8 @@
                 "gross_kobo": { "type": "integer", "description": "What customers paid" },
                 "fee_kobo": { "type": "integer", "description": "The rail's charges" },
                 "currency": { "type": "string" },
-                "settled_at": { "type": "string", "description": "The day it is paid, RFC 3339" }
+                "settled_at": { "type": "string", "description": "The day it is paid, RFC 3339" },
+                "destination": { "enum": ["bank", "balance"], "description": "Where it goes: the business's bank account, or its balance with the rail; the bank when left out" }
               }
             }
           },
@@ -958,6 +959,20 @@
         "properties": {
           "payout_id": { "type": "string" },
           "reason": { "type": "string" }
+        }
+      }
+    },
+    "settlement.paid": {
+      "title": "The payment company paid the business's bank",
+      "correlation": "settlement_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlement_id", "net_kobo"],
+        "properties": {
+          "settlement_id": { "type": "string", "description": "The id settlement_payments takes" },
+          "net_kobo": { "type": "integer", "description": "What reached the bank" },
+          "settled_at": { "type": "string" }
         }
       }
     },

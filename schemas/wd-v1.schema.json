@@ -2045,6 +2045,7 @@
                         "virtual_account.credited",
                         "pos.sale",
                         "pos.withdrawal",
+                        "settlement.paid",
                         "books.invoice.created",
                         "books.invoice.paid",
                         "books.payment.recorded"

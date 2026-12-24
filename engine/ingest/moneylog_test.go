@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/connectors/moniepoint"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
@@ -86,6 +87,41 @@ func TestMoneyLogHearsEveryEvent(t *testing.T) {
 		if err := db.InTenantTx(ctx, w.DB.App, []uuid.UUID{w.Tenant}, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, q); return err }); err == nil {
 			t.Errorf("the app role may %s", q)
 		}
+	}
+}
+
+// What Moniepoint says it paid to the business's bank is kept as a payout,
+// once however often it is delivered, and is never money in; one heard in
+// dev is nothing.
+func TestSettlementHeardIsAPayoutNotMoney(t *testing.T) {
+	w := newWorld(t)
+	if err := w.Registry.Register(moniepoint.New(moniepoint.Options{})); err != nil {
+		t.Fatal(err)
+	}
+	w.h.MoneyLog = &moneylog.Log{Pool: w.DB.App, PII: w.Vault}
+	for _, env := range []string{"prod", "dev"} {
+		if _, err := w.Vault.CreateConnection(ctx, w.Tenant, env, "moniepoint", "main", "api_key", map[string]string{"api_key": "MK_TEST_X", "secret_key": "sk_x"}, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, d := range []struct{ env, ref string }{{"prod", "LB8HG1"}, {"prod", "LB8HG1"}, {"dev", "DEV1"}} {
+		body := []byte(`{"eventType":"SETTLEMENT","eventData":{"amount":"1199.00","settlementReference":"` + d.ref + `","transactionsCount":1}}`)
+		if st, out := w.post(t, "/connectors/moniepoint@1/event?env="+d.env, body, "monnify-signature", sign(sha512.New, "sk_x", body)); st != 202 {
+			t.Fatalf("%d: %d %v", i, st, out)
+		}
+	}
+	if got := w.moneyLog(t); len(got) != 0 {
+		t.Errorf("in the log: %+v", got)
+	}
+	var n int
+	var ref, channel, status, name string
+	var kobo int64
+	if err := w.DB.Admin.QueryRow(ctx, `SELECT count(*) OVER (), s.settlement_id, s.channel, s.status, s.net_kobo, r.name FROM money_settlements s
+		JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel WHERE s.tenant_id = $1`, w.Tenant).Scan(&n, &ref, &channel, &status, &kobo, &name); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || ref != "LB8HG1" || channel != "moniepoint/main" || status != "paid" || kobo != 119900 || name == "" {
+		t.Errorf("payouts: %d %s %s %s %d %q", n, ref, channel, status, kobo, name)
 	}
 }
 

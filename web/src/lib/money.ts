@@ -16,6 +16,9 @@ export type LeakKind =
   | "duplicate"
   | "overpaid"
   | "void_paid"
+  | "payout_late"
+  | "payout_missing"
+  | "not_paid_out"
   | "fee"
   | "rider_owes"
   | "stock_short"
@@ -157,6 +160,9 @@ const LEAK_KINDS: Record<LeakKind, string> = {
   stock_short: "Sold more than the stock",
   stock_negative: "Stock below zero",
   stock_count: "Missing at a count",
+  payout_late: "Payout not on time",
+  payout_missing: "Payout you did not get",
+  not_paid_out: "Sale left out of your payouts",
 };
 
 /** A leak's kind in words. */

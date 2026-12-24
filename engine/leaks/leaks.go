@@ -26,6 +26,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
 
@@ -47,6 +48,9 @@ type Detector struct {
 	// Opened, when set, is told the leaks a look at a tenant opened, once
 	// they are kept (the Taskiem chat's leak cards).
 	Opened func(ctx context.Context, tenant uuid.UUID, opened []Leak)
+	// Calendar says which days payouts are made on; nil knows Nigeria's
+	// fixed holidays only.
+	Calendar *settlements.Calendar
 }
 
 func (d *Detector) now() time.Time {
@@ -107,6 +111,16 @@ func nairaSQL(expr string) string { return fmt.Sprintf(naira, expr) }
 // stockCostSQL is a movement's item's cost as shrinkage values it
 // (stock.CostSQL), so a leak and the shrinkage report agree.
 const stockCostSQL = stock.CostSQL
+
+// A payout's company and its day, in the payout rules (s the payout, r its
+// connection's reads); leftOutAfter is settlements.LeftOutAfter.
+const (
+	settledBy = `COALESCE(NULLIF(r.name, ''), split_part(s.channel, '/', 1))`
+	settledTo = `(CASE s.destination WHEN 'balance' THEN 'balance with it' ELSE 'bank' END)`
+	settledOn = `to_char(s.settled_at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY')`
+)
+
+var leftOutAfter = fmt.Sprintf("%d hours", int(settlements.LeftOutAfter.Hours()))
 
 // Tenant opens the tenant's new leaks, updates the amounts of open ones,
 // and resolves those whose cause went away. It returns how many it
@@ -185,7 +199,17 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				'a fee of ' || ` + nairaSQL("e.fee_kobo") + ` || ' on ' || ` + nairaSQL("e.amount_kobo") + ` || ' through ' || e.channel || ', where the agreed rate makes ' || ` + nairaSQL("x.expected") + `
 				FROM money_entries e JOIN money_fee_rates r ON r.tenant_id = e.tenant_id AND r.channel = e.channel
 				CROSS JOIN LATERAL (SELECT LEAST(COALESCE(r.cap_kobo, 9223372036854775807), (e.amount_kobo * r.percent_bp + 9999) / 10000 + r.flat_kobo) AS expected) x
-				WHERE e.tenant_id = $1 AND e.fee_kobo IS NOT NULL AND e.amount_kobo IS NOT NULL AND e.fee_kobo > x.expected`},
+				WHERE e.tenant_id = $1 AND e.fee_kobo IS NOT NULL AND e.amount_kobo IS NOT NULL AND e.fee_kobo > x.expected
+				UNION ALL
+				-- The payment did not say its fee; the payout it is in does.
+				SELECT m.entry::text, m.entry, NULL::uuid, m.fee_kobo - x.expected,
+				'a fee of ' || ` + nairaSQL("m.fee_kobo") + ` || ' on ' || ` + nairaSQL("m.amount_kobo") + ` || ' through ' || m.channel || ', where the agreed rate makes ' || ` + nairaSQL("x.expected") + `
+				FROM (SELECT p.*, ` + settlements.EntryOf + ` AS entry FROM money_settlement_payments p WHERE p.tenant_id = $1 AND p.fee_kobo > 0) m
+				JOIN money_fee_rates r ON r.tenant_id = $1 AND r.channel = m.channel
+				CROSS JOIN LATERAL (SELECT LEAST(COALESCE(r.cap_kobo, 9223372036854775807), (m.amount_kobo * r.percent_bp + 9999) / 10000 + r.flat_kobo) AS expected) x
+				WHERE m.fee_kobo > x.expected
+				  AND NOT EXISTS (SELECT 1 FROM money_entries e WHERE COALESCE(e.corrects, e.id) = m.entry AND e.tenant_id = $1 AND e.fee_kobo IS NOT NULL)
+				  AND m.entry IS NOT NULL`},
 			// Cash a rider took at the door and still owes, beyond the
 			// business's limit (dispatch D4); the rider's name is sealed, so
 			// Riders > Owed names them.
@@ -210,11 +234,34 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				FROM stock_movements m LEFT JOIN stock_settings ss ON ss.tenant_id = m.tenant_id
 				WHERE m.tenant_id = $1 AND m.reason = 'count' AND m.change < 0
 				  AND (` + stockCostSQL + ` = 0 OR -m.change * ` + stockCostSQL + ` > COALESCE(ss.count_limit_kobo, 500000))`},
+			// Payouts to the bank (docs/spec/reconciliation-plan.md, R1): one a
+			// working day past its day or that failed, as the payment company
+			// itself says; one it says it made and the owner says did not
+			// arrive; and a sale in none of its payouts, though payments days
+			// newer are.
+			{"payout_late", `SELECT s.id::text || ':' || s.status, NULL::uuid, NULL::uuid, s.net_kobo,
+				CASE WHEN s.status = 'failed' THEN ` + settledBy + ` || ' says its payout of ' || ` + nairaSQL("s.net_kobo") + ` || ' to your ' || ` + settledTo + ` || ' failed on ' || ` + settledOn + `
+				ELSE ` + nairaSQL("s.net_kobo") + ` || ' from ' || ` + settledBy + ` || ' was due in your ' || ` + settledTo + ` || ' on ' || ` + settledOn + ` || ' and it does not say it has paid it' END
+				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+				WHERE s.tenant_id = $1 AND s.currency = 'NGN' AND s.net_kobo > 0 AND s.read_at > now() - interval '3 days'
+				  AND (s.status = 'failed' OR s.status = 'pending' AND (s.settled_at AT TIME ZONE 'Africa/Lagos')::date < $2::date)`},
+			{"payout_missing", `SELECT s.id::text || ':' || floor(extract(epoch FROM s.missing_at))::bigint, NULL::uuid, NULL::uuid, s.net_kobo,
+				` + settledBy + ` || ' says it paid ' || ` + nairaSQL("s.net_kobo") + ` || ' to your bank on ' || ` + settledOn + ` || ', and you said it did not arrive. Ask it about payout ' || s.settlement_id
+				FROM money_settlements s LEFT JOIN money_settlement_reads r ON r.tenant_id = s.tenant_id AND r.channel = s.channel
+				WHERE s.tenant_id = $1 AND s.currency = 'NGN' AND s.net_kobo > 0 AND s.missing_at IS NOT NULL`},
+			{"not_paid_out", `SELECT u.entry_id::text, u.entry_id, NULL::uuid, u.kobo,
+				` + nairaSQL("u.kobo") + ` || ' a customer paid through ' || u.name || ' on ' || to_char(u.at AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' (' || u.reference || ') is in none of its payouts, though later payments are'
+				FROM (` + settlements.UnpaidSQL + `) u
+				WHERE u.at < (SELECT max(p.occurred_at) FROM money_settlement_payments p JOIN money_settlements s ON s.id = p.settlement AND s.status = 'paid'
+				               WHERE p.tenant_id = $1 AND p.channel = u.channel) - interval '` + leftOutAfter + `'`},
 		}
 		current := map[string]map[string]bool{}
 		for _, f := range rules {
 			args := []any{tenant}
-			if strings.Contains(f.query, "$2") {
+			switch {
+			case f.kind == "payout_late":
+				args = append(args, d.Calendar.LateBefore(now))
+			case strings.Contains(f.query, "$2"):
 				args = append(args, now.Add(-UnmatchedAfter))
 			}
 			rows, err := tx.Query(ctx, f.query, args...)

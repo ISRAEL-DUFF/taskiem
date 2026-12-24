@@ -9,6 +9,7 @@ import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyParts";
+import { LastPayoutLine } from "./MoneyPayouts";
 import { SpendingCard } from "./MoneySpending";
 import { MoneyInByKind, ReasonPicker, useReasons } from "./MoneyIn";
 import { explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
@@ -124,6 +125,7 @@ export function MoneyTabs() {
       </NavLink>
       <NavLink to="/money/wallet">Wallet</NavLink>
       <NavLink to="/money/transactions">Transactions</NavLink>
+      <NavLink to="/money/payouts">Paid to your bank</NavLink>
       <NavLink to="/money/leaks">Leaks</NavLink>
       <NavLink to="/money/statements">Upload statement</NavLink>
       <NavLink to="/money/entries">Cash and expenses</NavLink>
@@ -322,6 +324,7 @@ export function MoneyOverview() {
                 <Icon name="chevron" className="go" />
               </Link>
             )}
+            <LastPayoutLine />
             <Link className="list-row" to={transactionsLink(choice, p)} data-testid="money-transactions">
               <span className="list-icon">
                 <Icon name="transactions" />

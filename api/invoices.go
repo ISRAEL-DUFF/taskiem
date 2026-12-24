@@ -520,6 +520,7 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runInvoicePayments(ctx)
 	go s.runLinkMirrors(ctx) // linked invoices into their buyers' bills (bills.go)
 	go s.runSchoolAccounts(ctx)
+	go s.runSettlements(ctx) // money_payouts.go
 	go s.runSchoolFamilyInbox(ctx)
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -551,7 +552,7 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 // a while, and must not hold back a customer waiting for an account
 // number or a paid invoice's run.
 func (s *Server) runInvoicePayments(ctx context.Context) {
-	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened}
+	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened, Calendar: s.Payouts}
 	if s.Invoices.LinkReceived == nil {
 		// A payment through a customer's link is the customer's money.
 		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {
