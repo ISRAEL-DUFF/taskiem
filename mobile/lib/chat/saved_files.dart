@@ -12,19 +12,17 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
-import '../kit/sheet.dart';
-import '../theme/look.dart';
-import 'approve.dart' show TkTextBox;
+import '../kit/open_money.dart' show TkQuiet;
+import '../kit/open_saved.dart' show showTkGoRows, TkFileRow;
+import '../kit/open_stock.dart' show TkDashedBox;
 import 'attachments.dart' show PickedFile, fileSize, handOffFile, showPhoto;
 import 'composer.dart' show Pickers;
-import 'groups.dart' show pickAction;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
+import 'saved_one.dart' show SavedNameBox, savedNameField, savedNoteField, savedTitleField;
 import 'tags.dart' show TagSuggestion;
-import 'saved_runs.dart' show SavedRunsSection;
 import 'saved_smart.dart' show saveOrGroup;
 
 /// A saved file as lists name it: its upload's id, name, type and size.
@@ -73,10 +71,14 @@ Future<void> openSavedFile(BuildContext context, Auth auth, bool mine, String id
 
 /// Choose a photo or a PDF and upload it to save; null when put away.
 Future<SavedFileMeta?> pickSavedFile(BuildContext context, Auth auth, bool mine, Pickers pickers) async {
-  final what = await pickAction(context, title: 'A photo or document', actions: const [
-    ('photo', 'A photo', 'b-camera', false),
-    ('document', 'A PDF', 'b-note', false),
-  ]);
+  final what = await showTkGoRows(
+    context,
+    title: 'A photo or document',
+    rows: const [
+      (key: 'photo', words: 'A photo', sub: 'From your phone’s photos', icon: 'b-image'),
+      (key: 'document', words: 'A PDF', sub: 'From your phone’s files, up to 25 MB', icon: 'b-file'),
+    ],
+  );
   if (what == null) return null;
   final f = what == 'photo' ? await pickers.photo() : await pickers.document();
   if (f == null) return null;
@@ -103,7 +105,7 @@ class SavedFileSheet extends StatefulWidget {
 
 class _SavedFileSheetState extends State<SavedFileSheet> {
   late final SavedObject? _x = widget.thing;
-  late final _name = TextEditingController(text: _x != null ? '@${_x.name}' : ((widget.startName ?? '').isEmpty ? '' : '@${widget.startName}'));
+  late final _name = SavedNameBox(_x?.name ?? widget.startName ?? '');
   late final _title = TextEditingController(text: _x?.title ?? (widget.start?.name.replaceFirst(RegExp(r'\.[a-zA-Z0-9]{1,5}$'), '') ?? ''));
   late final _note = TextEditingController(text: _x?.details.note ?? '');
   late SavedFileMeta? _file = widget.start;
@@ -111,6 +113,16 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
   bool _busy = false;
   bool _uploading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in [_name, _title]) {
+      c.addListener(() {
+        if (_error != null) setState(() => _error = null);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -155,38 +167,34 @@ class _SavedFileSheetState extends State<SavedFileSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final x = _x;
     final shown = _file ?? _had;
     return TkFormSheet(
       title: x == null ? 'Save a photo or document' : 'Change @${x.name}',
+      fit: true,
       crumb: 'Saved',
       action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || _uploading ? null : _save,
+      onAction: _busy || _uploading || shown == null ? null : _save,
+      wrong: _error,
       children: [
+        if (shown == null) ...[
+          TkDashedBox(label: _uploading ? 'Checking the file…' : 'Choose a photo or PDF', onTap: _uploading ? null : _pick),
+          const TkQuiet('A photo, or a PDF up to 25 MB. It is checked before it is kept.'),
+        ] else
+          TkFileRow(
+            name: shown.name,
+            icon: shown.type.startsWith('image/') ? 'b-image' : 'b-file',
+            sub: _uploading ? 'Checking the file…' : '${fileSize(shown.size)} · checked',
+            act: 'Choose another',
+            onAct: _uploading ? null : _pick,
+          ),
         TkFormGroup(
           children: [
-            TkKitField(
-              label: 'The photo or document',
-              hint: 'A photo, or a PDF up to 25 MB. It is checked before it is kept',
-              field: false,
-              child: TkPickBox(
-                label: 'The photo or document',
-                shown: _uploading ? 'Checking the file…' : (shown == null ? 'Choose a photo or PDF' : '${shown.name} · ${fileSize(shown.size)}'),
-                onTap: _pick,
-              ),
-            ),
+            savedNameField(_name, hint: 'Such as @menu or @cac-certificate'),
+            savedTitleField(_title, hint: 'Our menu'),
+            savedNoteField(_note),
           ],
         ),
-        TkFormGroup(
-          children: [
-            TkKitField(label: 'Name to call it up by', hint: 'Such as @menu or @cac-certificate', child: TkTextBox(controller: _name, max: 33, plain: true)),
-            TkKitField(label: 'Title', hint: 'How it is shown', child: TkTextBox(controller: _title, max: 80)),
-            TkKitField(label: 'Note', hint: 'Optional, for your own reference', child: TkTextBox(controller: _note, max: 200)),
-          ],
-        ),
-        if (_x != null && !widget.api.mine) SavedRunsSection(auth: widget.api.auth, id: _x.id),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
   }

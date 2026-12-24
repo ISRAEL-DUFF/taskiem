@@ -60,8 +60,10 @@ payroll cards in a chat stay the chat's), and a business's Settings with what
 it opens (Notifications, App lock, WhatsApp, Telegram, Slack, Passkeys, Your
 phones, the PIN, the fingerprint, Change number, a way to sign in, Customer
 chats, Discover, Ratings), and Voice (its settings, the list, a voice note,
-notes, the listening sheets, typing by voice; not Saved things, Orders
-settings or Money's settings): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+notes, the listening sheets, typing by voice), and Saved things on both sides
+with all their sheets (saving from a chat too; `SavedCardView` and
+`AddToSavedNote` stay the chat's) and Saved addresses (not Orders settings or
+Money's settings): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -159,6 +161,9 @@ kit part changed must be looked at in both.
 | In the open look: a page's green with more than one figure of money (`kit/open_pay.dart`) | `TkPineFigure` (how many of how many, hours: no money) with `TkPineKey` under a bar; `TkPineSays` (words, no figure); `TkPineWhole` (what the shares add up to); `TkPineCta` (the lime button on it); `TkPineBars(over:)`; the shares' colours `tkPayShares`, `tkPineTeal` |
 | In the open look: people on a page; a week; a task; two times to choose | `TkFaceUnder` (a face with its name and a word under it, `dot:` how they stand, `on:` chosen); `TkPageScreen(lead:)` (whose page it is); `TkWeekRounds`; `TkTaskRing`; `TkTimes` with `pickClock` (`chat/give_task.dart`) (`kit/open_pay.dart`) |
 | In the open look: a sheet's figure or whose it is at its top; two answers at a row's end; a mark there; where money went; done | `TkSheetFigure`, `TkSheetName`, `TkFormSheet(lead:)`; `TkEndActs`; `TkEndMark`; `TkPaidInto`; `TkDoneSheet` (`kit/open_pay.dart`) |
+| In the open look: a saved thing in a row; the sheet of one; the fields it is saved with; picking its kind or another thing | `SavedRow`; `SavedOneSheet`, `SavedKindOneSheet`; `SavedNameBox` with `savedNameField`, `savedTitleField`, `savedNoteField`, `SavedDateBox`; `pickSavedKind`, `pickSavedThing` (`chat/saved_one.dart`) |
+| In the open look: a mark where a face would be; two who may be one; a fact with a word that acts at its end (Show, Copy); what a page means; what may be done with one thing; a file chosen, a file's lines; how it came out (`kit/open_saved.dart`) | `TkSoftRound`; `TkTwoFaces`; `TkShownFact`, `TkShownTick`; `showTkAbout`; `showTkActs`, `showTkGoRows`; `TkDashedBox` (`kit/open_stock.dart`), `TkFileRow`, `TkFileLine`; `TkCameOut`; a sheet's "@name" in green: `TkSheet(at:)`, `TkFormSheet(at:)`, in any words `tkNamesIn` |
+| In the open look: how a row stands, on its title's line | `TkListRow(stateUp: true, status:)` |
 | In the open look: a code asked for before something is done in Payrolla | `PayrollCodeStep` (`chat/payroll_code.dart`), on `CodeBoxes(lined: true)` |
 | In the open look: words a sheet is about, typed as large as its title; a row that is done or off | `TkTextBox(title: 23)`; `TkListRow(quiet: true)`; the time a late thing was due, amber: `subStartColor:` |
 | In the open look: settings | `TkWhose` (whose they are), `TkEndWords` / `TkEndGoes` (how a row stands, how many, at its end), `showTkPick` (one of a few in a sheet, `TkPickRow`s), `TkPageSays` (a page's own words, large), `TkPineLinked` (what is linked, on the green), `TkStepsDown` (steps to do, numbered), `TkStepBars`, `TkMiddleWords` (another way, in words in the middle) (`kit/open_settings.dart`); blocked by the phone: `openPhoneSettings()` (`chat/pick_problem.dart`) |

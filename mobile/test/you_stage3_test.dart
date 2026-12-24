@@ -534,6 +534,7 @@ void main() {
     await typeIn(t, field('Phone for delivery'), '123');
     await press(t, find.text('Save'));
     expect(find.text('The phone for delivery doesn\'t look like a phone number.'), findsOneWidget);
+    await looks(t, 'saved-address-add');
     await typeIn(t, field('Phone for delivery'), '08031234567');
     await press(t, find.bySemanticsLabel('Make this my default').last);
     await press(t, find.text('Save'));
@@ -543,10 +544,23 @@ void main() {
     await looks(t, 'saved-addresses');
 
     await press(t, find.text('Work'));
+    await looks(t, 'saved-address-change');
     await press(t, find.text('Delete'));
     await press(t, find.text('Delete address'));
     expect(api.sent('DELETE', '/v1/me/addresses/a2'), hasLength(1));
     expect(find.text('Work'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('no addresses yet', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/me/addresses'] = (_) => {'addresses': <Object>[]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAddressesPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('No saved addresses yet'), findsOneWidget);
+    expect(find.text('Only you see this list. A business sees only the address on your order with it.'), findsOneWidget);
+    await looks(t, 'saved-addresses-none');
     await drain(t);
   });
 

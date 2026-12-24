@@ -22,8 +22,12 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart';
+import '../kit/mobile.dart' show tkInitials;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_saved.dart' show TkTwoFaces;
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'my_chat.dart' show sayFailure;
 
 /// An offer's words as a note shows them: the first sentence its title,
@@ -111,35 +115,47 @@ class _SavedSuggestionsState extends State<SavedSuggestions> {
   @override
   Widget build(BuildContext context) {
     if (_list.isEmpty) return const SizedBox.shrink();
-    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, s) in _list.indexed) ...[
-          if (i > 0) const SizedBox(height: 8),
+        for (final s in _list) ...[
           () {
             final (title, ask) = offerLines(s.words);
+            final two = [if (s.into != null) s.into!.title, for (final x in s.things) x.title];
+            final offer = groupWord(s);
             return Semantics(
               key: ValueKey('suggestion ${s.key}'),
               container: true,
-              child: TkCallout(
-                leading: TkSquare('b-list', color: look.teal),
-                title: title,
-                sub: ask,
-                color: look.teal,
-                subLines: 3,
-                foot: _Answers(
-                  yes: groupWord(s),
-                  yesSemantics: '${groupWord(s)}: @${s.name}',
-                  no: 'Not now',
-                  noSemantics: 'Not now: @${s.name}',
-                  busy: _busy,
-                  onYes: () => unawaited(_group(s)),
-                  onNo: () => unawaited(_notNow(s)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (two.length > 1) TkTwoFaces(two[0], two[1]) else if (two.isNotEmpty) TkFace(tkInitials(two.first), size: 46, name: two.first),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text)),
+                          if (ask.isNotEmpty) Text(ask, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                          Wrap(
+                            spacing: 22,
+                            children: [
+                              TkInWords(label: offer, semantics: '$offer: @${s.name}', size: 15.5, flush: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: _busy ? null : () => unawaited(_group(s))),
+                              TkInWords(label: 'Not now', semantics: 'Not now: @${s.name}', size: 15.5, flush: true, quiet: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: _busy ? null : () => unawaited(_notNow(s))),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
           }(),
+          const TkOpenLine(),
         ],
       ],
     );

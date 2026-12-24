@@ -143,7 +143,7 @@ class _SheetSteps extends InheritedWidget {
 /// screen; down again, its own height; thrown down, or pulled past a third
 /// of its height, it closes; let go early, it springs back.
 class TkSheet extends StatefulWidget {
-  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false, this.head = true, this.whole = false});
+  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.at = '', this.sub, this.bareFooter = false, this.fit = false, this.head = true, this.whole = false});
 
   /// The whole screen from the start (a long form: one product), its head
   /// under the phone's bar; pulled down it is a sheet again.
@@ -174,6 +174,10 @@ class TkSheet extends StatefulWidget {
   /// then 22 px), and `.tk-sheet-sub`, a line under it (the Buyer design).
   final Widget? lead;
   final String? sub;
+
+  /// The open look: the name a thing is called up by ("@bayo"), green,
+  /// before [sub].
+  final String at;
 
   /// kit.css `.tk-sheet-foot:has(.tk-bag)`: no line above, no top padding.
   final bool bareFooter;
@@ -322,7 +326,13 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                                               ? tkDisplay(size: 20, lineHeight: 1.15, letterSpacing: -0.6, color: t.text)
                                               : tkDisplay(size: 20, lineHeight: 1.2, letterSpacing: -0.8, color: t.text),
                                         ),
-                                        if (sub != null) ...[
+                                        if (widget.at.isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text.rich(
+                                            TextSpan(text: widget.at, style: tkStandOut(TkLook.of(context).accent).copyWith(fontSize: 16), children: [if ((sub ?? '').isNotEmpty) TextSpan(text: ' · $sub', style: tkText(size: 15, color: t.muted))]),
+                                            style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
+                                          ),
+                                        ] else if (sub != null) ...[
                                           SizedBox(height: open ? 3 : 2),
                                           Text(sub, style: tkText(size: open ? 15 : 13, lineHeight: open ? 1.4 : 1.55, color: t.muted)),
                                         ],
@@ -619,8 +629,12 @@ class TkLines extends StatelessWidget {
 
 /// kit.tsx KitField (`.tk-field`): the label, the box, an error, a hint.
 class TkKitField extends StatelessWidget {
-  const TkKitField({super.key, required this.label, required this.child, this.hint, this.error, this.field = true, this.count, this.under});
+  const TkKitField({super.key, required this.label, required this.child, this.hint, this.error, this.field = true, this.picks = false, this.count, this.under});
   final String label;
+
+  /// [child] holds a [TkPickBox] inside something else: set as near its
+  /// label as the box alone is.
+  final bool picks;
 
   /// Between the box and its hint, on its own to a screen reader: the name
   /// the bank gave for the number ([TkCheckedName]).
@@ -663,7 +677,7 @@ class TkKitField extends StatelessWidget {
                     Text(count!, style: tkText(size: 12.5, color: countOver(count!) ? t.danger : t.muted)),
                   ],
                 ),
-              SizedBox(height: !open ? 6 : (field || child is TkPickBox ? 0 : 11)),
+              SizedBox(height: !open ? 6 : (field || picks || child is TkPickBox ? 0 : 11)),
               child,
             ],
           ),

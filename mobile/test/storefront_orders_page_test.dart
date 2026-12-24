@@ -1002,8 +1002,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Another name'), findsOneWidget);
     expect(find.text('@ngozi is taken'), findsOneWidget);
-    expect(find.text('@ngozi'), findsOneWidget, reason: 'the field, filled in to change');
     final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Name to call it up by')), matching: find.byType(EditableText));
+    expect(t.widget<EditableText>(field).controller.text, 'ngozi', reason: 'the field, filled in to change');
+    await looks(t, 'save-another-name');
     await t.enterText(field, '@ngozi eze');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save').last);

@@ -70,7 +70,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
     // Its row: the title, @name and the labels of its parts; a chip of its own.
-    expect(find.text('@adeyemi · GTB · Opay · MTN'), findsOneWidget);
+    expect(find.text('@adeyemi · GTB, Opay, MTN'), findsOneWidget);
     expect(find.text('Smartos'), findsOneWidget);
     await looks(t, 'saved-smarto');
     await press(t, find.text('Smartos'));
@@ -78,7 +78,7 @@ void main() {
     await press(t, find.text('All'));
 
     // Its sheet: the parts by kind, the main one marked.
-    await press(t, find.text('@adeyemi · GTB · Opay · MTN'));
+    await press(t, find.text('@adeyemi · GTB, Opay, MTN'));
     // (The page behind has a chip of each kind too.)
     expect(find.text('Accounts'), findsNWidgets(2));
     expect(find.text('People'), findsNWidgets(2));
@@ -91,6 +91,7 @@ void main() {
     // Opay made the main account: GTB no longer is; MTN stays main.
     await press(t, find.text('Opay'));
     expect(find.text('Rename label'), findsOneWidget);
+    await looks(t, 'saved-smarto-part');
     await press(t, find.text('Make main'));
     expect(api.body(api.sent('PUT', '/v1/saved/m1/parts').last), {
       'parts': [
@@ -109,6 +110,7 @@ void main() {
     await press(t, find.text('MTN'));
     await press(t, find.text('Remove from @adeyemi'));
     expect(find.text('Only @adeyemi-opay is left in @adeyemi'), findsOneWidget);
+    await looks(t, 'saved-smarto-name-back');
     await press(t, find.text('Yes, give it back'));
     expect(api.body(api.sent('POST', '/v1/saved/m1/ungroup').single), {'name_to': 'a2'});
     expect(find.text('@adeyemi-opay is @adeyemi again'), findsOneWidget);
@@ -120,11 +122,12 @@ void main() {
     final api = business();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
-    await press(t, find.text('@adeyemi · GTB · Opay · MTN'));
+    await press(t, find.text('@adeyemi · GTB, Opay, MTN'));
     await press(t, find.text('Add a part'));
     // Only what is not in it already.
+    await looks(t, 'saved-smarto-add');
     expect(find.text('Bola’s home'), findsNWidgets(2));
-    expect(find.text('@adeyemi-gtb · GTBank ••6789'), findsNWidgets(2)); // the page's row and the Smarto's, not a choice
+    expect(find.textContaining(RegExp(r'^@adeyemi-gtb · GTBank\s••6789$')), findsNWidgets(2)); // the page's row and the Smarto's, not a choice
     await press(t, find.text('Bola’s home').last);
     expect(api.body(api.sent('PUT', '/v1/saved/m1/parts').last)['parts'], [
       {'id': 'a1', 'label': 'GTB', 'main': true},
@@ -133,6 +136,8 @@ void main() {
       {'id': 'h1'},
     ]);
     expect(find.text('Ikeja'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7)); // the notice over the sheet's end gone
+    await settle(t);
     await press(t, find.text('Ungroup'));
     expect(find.text('Ungroup @adeyemi?'), findsOneWidget);
     await press(t, find.text('Ungroup').last);
@@ -164,12 +169,12 @@ void main() {
     await press(t, find.text('A person'));
     await typeIn(t, field('Name to call it up by'), 'adeyemi');
     await typeIn(t, field('Title'), 'Adeyemi');
-    await typeIn(t, field('Phone'), '08031234567');
+    await typeIn(t, field('Phone (optional)'), '08031234567');
     await press(t, find.text('Save'));
     // The offer: what has the name, and the names each keeps.
     expect(find.text('Group under @adeyemi?'), findsOneWidget);
     expect(find.text('@adeyemi is taken by Adeyemi (GTBank ••6789). Group them under @adeyemi?'), findsOneWidget);
-    expect(find.text('@adeyemi-gtb · GTBank ••6789'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^@adeyemi-gtb · GTBank\s••6789$')), findsOneWidget);
     expect(find.text('@adeyemi-mtn · MTN'), findsOneWidget);
     await looks(t, 'saved-group-offer');
 
@@ -185,7 +190,7 @@ void main() {
     expect(sent['name'], 'adeyemi');
     expect(sent['saved'], api.body(api.sent('POST', '/v1/me/saved').last));
     expect(find.text('@adeyemi now holds @adeyemi-gtb and @adeyemi-mtn'), findsOneWidget);
-    expect(find.text('@adeyemi · GTB · MTN'), findsOneWidget);
+    expect(find.text('@adeyemi · GTB, MTN'), findsOneWidget);
     await drain(t);
   });
 
@@ -199,7 +204,7 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
-    await press(t, find.text('@adeyemi-opay · Opay ••5485'));
+    await press(t, find.textContaining(RegExp(r'^@adeyemi-opay · Opay\s••5485$')));
     await press(t, find.text('Remove'));
     await press(t, find.text('Remove').last);
     expect(find.text('Only @adeyemi-gtb is left in @adeyemi'), findsOneWidget);

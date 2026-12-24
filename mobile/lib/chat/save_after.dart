@@ -8,15 +8,11 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
-import '../kit/open.dart' show TkOpen;
 import '../kit/open_money.dart' show showTkOpenSheet;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
-import '../theme/look.dart';
-import 'approve.dart' show TkTextBox;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
+import 'saved_one.dart' show SavedNameBox, savedNameField;
 import 'saved_picks.dart' show SavedPicks;
 import 'saved_smart.dart' show SavedGroupOffer, offerGroup;
 
@@ -111,7 +107,7 @@ Future<SavedObject?> saveOrAskName(
   }
   if (!context.mounted) return null;
   ApiError? ended;
-  final x = await (TkOpen.on(context) ? showTkOpenSheet<SavedObject> : showTkSheet<SavedObject>)(context, (_) => SaveNameSheet(taken: needed ? '' : name, needed: needed, save: save, ended: (e) => ended = e));
+  final x = await showTkOpenSheet<SavedObject>(context, (_) => SaveNameSheet(taken: needed ? '' : name, needed: needed, save: save, ended: (e) => ended = e));
   if (ended case final e?) throw e;
   return x;
 }
@@ -151,14 +147,14 @@ class SaveNameSheet extends StatefulWidget {
 }
 
 class _SaveNameSheetState extends State<SaveNameSheet> {
-  late final _name = TextEditingController(text: widget.taken.isEmpty ? '' : '@${widget.taken}');
+  late final _name = SavedNameBox(widget.taken);
   bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _name.addListener(() => setState(() {}));
+    _name.addListener(() => setState(() => _error = null));
   }
 
   @override
@@ -187,32 +183,16 @@ class _SaveNameSheetState extends State<SaveNameSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    return TkFormSheet(
-      title: widget.needed ? 'Give it a name to call\u00A0it\u00A0up\u00A0by' : 'Another name',
-      crumb: widget.needed ? null : (widget.taken.isEmpty ? 'That name is taken' : '@${widget.taken} is taken'),
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy || cleanSavedName(_name.text).isEmpty ? null : _go,
-      second: 'Not now',
-      onSecond: () => Navigator.of(context).pop(),
-      children: [
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Name to call it up by',
-              hint: 'Letters and numbers, with "-" between words',
-              child: TkTextBox(controller: _name, max: 33, plain: true),
-            ),
-          ],
-        ),
-        if (_error != null)
-          TkCallout(
-            leading: TkSquare('b-warn', color: look.red),
-            title: _error!,
-            color: look.red,
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    title: widget.needed ? 'Give it a name to call\u00A0it\u00A0up\u00A0by' : 'Another name',
+    crumb: widget.needed ? null : (widget.taken.isEmpty ? 'That name is taken' : '@${widget.taken} is taken'),
+    fit: true,
+    action: _busy ? 'Saving…' : 'Save',
+    onAction: _busy || cleanSavedName(_name.text).isEmpty ? null : _go,
+    second: 'Not now',
+    secondUnder: true,
+    onSecond: () => Navigator.of(context).pop(),
+    wrong: _error,
+    children: [TkFormGroup(children: [savedNameField(_name, hint: 'Letters and numbers, with "-" between words')])],
+  );
 }

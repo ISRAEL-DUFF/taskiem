@@ -12,9 +12,8 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/modal.dart';
-import '../kit/sheet.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import 'attachments.dart' show PickedFile;
-import 'groups.dart' show pickOneOf;
 import 'menu.dart' show MenuItem;
 import 'my_chat.dart' show sayFailure;
 import 'pay_chip.dart' show collectFromChatPhoto, mayPayFromMessages, payFromChatPhoto;
@@ -23,6 +22,7 @@ import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto;
 import 'saved_files.dart' show SavedFileSheet, uploadSavedFile;
 import 'saved_accounts.dart';
 import 'saved_kinds.dart' show SavedCustomSheet;
+import 'saved_one.dart' show pickSavedKind;
 import 'saved_picks.dart' show SavedPicks;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
@@ -68,21 +68,17 @@ Future<void> saveNamed(BuildContext context, Auth auth, String name, {bool busin
     // Only the kinds Taskiem knows, then.
   }
   if (!context.mounted) return;
-  final kind = await pickOneOf(
-    context,
-    title: 'Save @$name',
-    choices: [for (final m in made) ('k:${m.id}', 'A ${m.name.toLowerCase()}', ''), for (final e in savedKinds.entries) (e.key, e.value.one, '')],
-  );
+  final kind = await pickSavedKind(context, made, name: name);
   if (kind == null || !context.mounted) return;
   if (kind.startsWith('k:')) {
     final m = made.firstWhere((m) => 'k:${m.id}' == kind);
-    final done = await showTkSheet<bool>(context, (_) => SavedCustomSheet(api: api, kind: m, startName: name));
+    final done = await showTkOpenSheet<bool>(context, (_) => SavedCustomSheet(api: api, kind: m, startName: name));
     if (done == true && context.mounted) _saved(context, 'Saved');
     return;
   }
   // A photo or document: its own sheet, with the name.
   if (kind == 'file') {
-    final done = await showTkSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: api.auth, startName: name));
+    final done = await showTkOpenSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: api.auth, startName: name));
     if (done == true && context.mounted) _saved(context, 'Saved');
     return;
   }
@@ -91,8 +87,8 @@ Future<void> saveNamed(BuildContext context, Auth auth, String name, {bool busin
 
 Future<void> _open(BuildContext context, SavedApi api, SavedCard start) async {
   final done = start.kind == 'bank_account'
-      ? (await showTkSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: start))) != null
-      : (await showTkSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: start.kind, start: start))) == true;
+      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: start))) != null
+      : (await showTkOpenSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: start.kind, start: start))) == true;
   if (done && context.mounted) _saved(context, 'Saved');
 }
 
@@ -113,7 +109,7 @@ Future<void> saveFromChatFile(BuildContext context, Auth auth, String path, Stri
     final meta = await uploadSavedFile(auth, api.mine, PickedFile(bytes: Uint8List.fromList(bytes), name: name, type: type));
     _fileBusy = false;
     if (!context.mounted) return;
-    final done = await showTkSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: auth, start: meta));
+    final done = await showTkOpenSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: auth, start: meta));
     if (done == true && context.mounted) _saved(context, 'Saved');
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, sayFailure(e), error: true);

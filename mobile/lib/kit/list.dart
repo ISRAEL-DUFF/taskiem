@@ -12,7 +12,7 @@ import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
-import 'open.dart' show TkInWords, TkOpen;
+import 'open.dart' show TkInWords, TkMark, TkOpen, tkMarkGround, tkStandOut;
 import 'kit.dart';
 import 'tap_area.dart';
 
@@ -85,12 +85,37 @@ class _TkSearchBoxState extends State<TkSearchBox> {
                     ),
                   ),
                 ),
+                // The open look: what was typed taken away again.
+                if (TkOpen.on(context))
+                  ValueListenableBuilder(
+                    valueListenable: widget.controller,
+                    builder: (context, v, _) => v.text.isEmpty
+                        ? const SizedBox.shrink()
+                        : TapArea(
+                            child: Semantics(
+                              button: true,
+                              label: 'Clear the search',
+                              excludeSemantics: true,
+                              onTap: _clear,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _clear,
+                                child: Padding(padding: const EdgeInsets.only(left: 10), child: TkIcon('b-x', size: 18, stroke: 2, color: t.muted)),
+                              ),
+                            ),
+                          ),
+                  ),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  void _clear() {
+    widget.controller.clear();
+    widget.onChanged?.call('');
   }
 }
 
@@ -341,11 +366,23 @@ class TkRow extends StatelessWidget {
 /// kit.tsx KitEmpty: the icon on the lime tint, a title, a line, and a
 /// button when there is one.
 class TkEmpty extends StatelessWidget {
-  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false, this.mark});
+  List<InlineSpan> _words(BuildContext context) {
+    final i = at.isEmpty ? -1 : line!.indexOf(at);
+    if (i < 0) return [TextSpan(text: line)];
+    return [TextSpan(text: line!.substring(0, i)), TextSpan(text: at, style: tkStandOut(TkLook.of(context).accent)), TextSpan(text: line!.substring(i + at.length))];
+  }
+
+  const TkEmpty({super.key, this.icon = 'info', required this.title, this.line, this.action, this.calm = false, this.mark, this.ring = false, this.at = ''});
   final String icon;
+
+  /// The open look: words of [line] in the accent (the @name it is about).
+  final String at;
 
   /// The open look: a large line icon over the words (a tick: all is done).
   final String? mark;
+
+  /// The open look: [mark] on a pale green round (a list with nothing in it).
+  final bool ring;
 
   /// A grey round with a grey icon, as the calm look's rows (Chats with
   /// nothing yet), not the green square.
@@ -365,9 +402,9 @@ class TkEmpty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (mark != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ExcludeSemantics(child: TkIcon(mark!, size: 50, stroke: 1.6, duo: true, color: TkLook.of(context).accent))),
+            if (mark != null && ring) Padding(padding: const EdgeInsets.only(bottom: 16), child: TkMark(mark!, duo: true, ink: TkLook.of(context).accent, ground: tkMarkGround(context))) else if (mark != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: ExcludeSemantics(child: TkIcon(mark!, size: 50, stroke: 1.6, duo: true, color: TkLook.of(context).accent))),
             Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 24, color: t.text)),
-            if (line != null) ...[const SizedBox(height: 7), Text(line!, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted))],
+            if (line != null) ...[const SizedBox(height: 7), Text.rich(TextSpan(children: _words(context)), textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted))],
             if (action != null) ...[const SizedBox(height: 16), action!],
           ],
         ),

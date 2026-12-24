@@ -14,7 +14,7 @@ import '../app/auth.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
-import '../kit/sheet.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'cards.dart' show CardButton;
@@ -171,10 +171,10 @@ Future<void> saveSavedCard(BuildContext context, Auth auth, SavedCard c, {bool m
   mine = mine || !auth.can('saved.manage');
   final api = SavedApi(auth, mine);
   final done = c.kind == 'bank_account'
-      ? (await showTkSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: c))) != null
+      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: c))) != null
       // A made-up kind's card is kept as a text of its lines: the receiver
       // has no such kind.
-      : (await showTkSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: c.kind == 'custom' ? 'text' : c.kind, start: c))) == true;
+      : (await showTkOpenSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: c.kind == 'custom' ? 'text' : c.kind, start: c))) == true;
   if (done && context.mounted) showTkToast(context, mine ? 'Saved as yours' : 'Saved for the business');
 }
 

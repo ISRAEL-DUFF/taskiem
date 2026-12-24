@@ -303,7 +303,8 @@ class TkTextBox extends StatefulWidget {
   /// Focused as it is first drawn (the next student's box, opened by Next).
   final bool autofocus;
 
-  /// Quiet before the words ("₦"), as a money box is drawn.
+  /// Quiet before the words ("₦"), as a money box is drawn; "@" before a
+  /// name stays while it is empty.
   final String? prefix;
 
   /// `min-height` and the words' size: 54 and 17, or 44 and 16 in a
@@ -562,7 +563,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         : tkText(size: size, weight: widget.money || widget.decimal ? 650 : 550, lineHeight: 1.4, color: t.text);
     Widget typed(double size) => Material(
       type: MaterialType.transparency,
-      child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, empty: open && RegExp('[A-Za-z]').hasMatch(widget.hint ?? '') ? widget.controller : null, child: TextField(
+      child: _Prefixed(prefix: widget.prefix, style: open ? words(size).copyWith(color: look.accent) : tkText(size: size, weight: 600, lineHeight: 1.5, color: t.muted), close: open, empty: open && widget.prefix != '@' && RegExp('[A-Za-z]').hasMatch(widget.hint ?? '') ? widget.controller : null, child: TextField(
         controller: widget.controller,
         enabled: widget.enabled,
         focusNode: _focus,

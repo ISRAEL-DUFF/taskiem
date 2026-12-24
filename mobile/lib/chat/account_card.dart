@@ -13,17 +13,17 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show AccountReadCard, Payment, ReadPaymentResponse, SaveChatAccountRequest;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/mobile.dart' show TkFormSheet, TkFormGroup;
+import '../kit/mobile.dart' show TkFormGroup, TkFormSheet;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'alerts.dart' show alertCardLook;
-import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardButton, CardPill;
 import 'pay_chip.dart' show askToSave, payFormsOf, payFromReading;
 import 'pay_sheet.dart' show PaySheet, openPay;
 import 'saved_accounts.dart' show cleanSavedName, savedNameProblem;
+import 'saved_one.dart' show SavedNameBox, savedNameField;
 import 'words.dart' show CardTone;
 
 /// An account card's JSON (kind account_read), or null when it cannot be
@@ -94,7 +94,7 @@ class _AccountChatCardState extends State<AccountChatCard> {
 
   Future<void> _save() async {
     if (_busy) return;
-    final c = await showTkSheet<AccountReadCard>(context, (_) => AccountSaveSheet(auth: widget.auth, id: widget.id, suggested: _now.saveAs));
+    final c = await showTkOpenSheet<AccountReadCard>(context, (_) => AccountSaveSheet(auth: widget.auth, id: widget.id, suggested: _now.saveAs));
     if (c != null && mounted) setState(() => _now = c);
   }
 
@@ -171,7 +171,7 @@ class AccountSaveSheet extends StatefulWidget {
 }
 
 class _AccountSaveSheetState extends State<AccountSaveSheet> {
-  late final _name = TextEditingController(text: '@${widget.suggested}');
+  late final _name = SavedNameBox(widget.suggested);
   bool _busy = false;
 
   @override
@@ -203,16 +203,12 @@ class _AccountSaveSheetState extends State<AccountSaveSheet> {
   @override
   Widget build(BuildContext context) => TkFormSheet(
     title: 'Save as',
+    fit: true,
     action: _busy ? 'Saving…' : 'Save',
     onAction: _busy ? null : () => unawaited(_save()),
     second: 'Cancel',
+    secondUnder: true,
     onSecond: () => Navigator.of(context).pop(),
-    children: [
-      TkFormGroup(
-        children: [
-          TkKitField(label: 'Name to call it by', hint: 'Small letters, numbers and -', child: TkTextBox(controller: _name, max: 33, plain: true)),
-        ],
-      ),
-    ],
+    children: [TkFormGroup(children: [savedNameField(_name, label: 'Name to call it by', hint: 'Small letters, numbers and -')])],
   );
 }

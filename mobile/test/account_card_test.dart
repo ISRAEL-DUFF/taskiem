@@ -166,7 +166,7 @@ void main() {
     await t.tap(find.text('Save as @francis'));
     await settle(t);
     expect(find.text('Save as'), findsOneWidget);
-    expect(find.text('@francis'), findsOneWidget);
+    expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, 'francis', reason: 'the @ stands before the box');
     expect(find.text('Small letters, numbers and -'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
     await looks(t, 'account-save-sheet');

@@ -11,6 +11,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
@@ -18,22 +19,28 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../app/passkey.dart' show PasskeyCancelled, passkeys;
-import '../kit/list.dart' show TkEmpty, TkLoading;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart' show TkGoes, TkQuiet, TkWordsFoot, showTkOpenSheet;
+import '../kit/open_saved.dart' show showTkAbout;
+import '../kit/open_settings.dart' show TkEndWords;
+import '../kit/open_stock.dart' show TkTwoFields;
+import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
-import '../screens/settings_more.dart' show SettingsNote, SettingsPage;
 import '../theme/look.dart';
 import 'approve.dart' show TkTextBox;
-import 'groups.dart' show pickAction, pickOneOf, askSure;
+import 'groups.dart' show pickOneOf, askSure;
 import 'my_chat.dart' show sayFailure;
 import 'composer.dart' show Pickers;
 import 'saved_files.dart';
 import 'saved_import.dart' show SavedImportSheet;
 import 'saved_kinds.dart';
-import 'words.dart' show CardTone, initialsOf;
-import 'saved_runs.dart' show SavedRunsSection;
+import 'words.dart' show CardTone;
+import 'saved_one.dart';
 import 'saved_suggest.dart' show SavedSuggestions, loadSuggestions;
 import 'saved_smart.dart';
 
@@ -95,24 +102,24 @@ const providerTypes = <(String, String)>[
 /// what to say when it is needed and missing, and whether it is long text.
 const savedFields = <String, List<({String key, String label, String hint, String? need, bool long})>>{
   'person': [
-    (key: 'phone', label: 'Phone', hint: 'Optional', need: null, long: false),
-    (key: 'email', label: 'Email', hint: 'Optional', need: null, long: false),
-    (key: 'address', label: 'Address', hint: 'Optional', need: null, long: false),
-    (key: 'birthday', label: 'Birthday', hint: 'Optional, like 1970-03-21', need: null, long: false),
+    (key: 'phone', label: 'Phone', hint: '', need: null, long: false),
+    (key: 'email', label: 'Email', hint: '', need: null, long: false),
+    (key: 'address', label: 'Address', hint: '', need: null, long: false),
+    (key: 'birthday', label: 'Birthday', hint: '', need: null, long: false),
   ],
   'place': [
     (key: 'line', label: 'Street and number', hint: '', need: 'Give the place its street and number.', long: false),
-    (key: 'area', label: 'Area', hint: 'Optional, such as Yaba', need: null, long: false),
-    (key: 'landmark', label: 'Landmark', hint: 'Optional: what a rider looks for', need: null, long: false),
-    (key: 'phone', label: 'Phone for the rider', hint: 'Optional', need: null, long: false),
+    (key: 'area', label: 'Area', hint: 'Such as Yaba', need: null, long: false),
+    (key: 'landmark', label: 'Landmark', hint: 'What a rider looks for', need: null, long: false),
+    (key: 'phone', label: 'Phone for the rider', hint: '', need: null, long: false),
   ],
   'text': [
-    (key: 'body', label: 'The text', hint: 'Up to 4,000 characters. It goes into your message, to change before sending', need: 'Write the text.', long: true),
+    (key: 'body', label: 'The text', hint: 'It goes into your message, to change before sending', need: 'Write the text.', long: true),
   ],
   'provider_account': [
     (key: 'provider', label: 'Provider', hint: 'Such as Ikeja Electric, DSTV or MTN', need: 'Give the provider’s name, like Ikeja Electric or DSTV.', long: false),
     (key: 'number', label: 'Number with them', hint: 'A meter, smartcard, phone or student number', need: 'Give the number you have with them.', long: false),
-    (key: 'name_on_it', label: 'Name on the account', hint: 'Optional', need: null, long: false),
+    (key: 'name_on_it', label: 'Name on the account', hint: '', need: null, long: false),
   ],
 };
 
@@ -283,7 +290,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   int _limit = 0;
   SavedProviderResponse? _provider;
   String? _error;
-  final _shown = <String, String>{};
+  final _q = TextEditingController();
   bool _checked = false;
   // A filter: '' (all), a kind Taskiem knows, or one of the owner's (k:<id>).
   String _kind = '';
@@ -300,7 +307,14 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   @override
   void initState() {
     super.initState();
+    _q.addListener(() => setState(() {}));
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -314,8 +328,6 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
         // The kinds the owner made, missing: those Taskiem knows still work.
       }
       if (!mounted) return;
-      // What a passkey showed is let go whenever the list is read again.
-      _shown.clear();
       setState(() => (_list = l.saved, _limit = l.limit, _provider = p, _kinds = kinds, _error = null));
       // The offers, read with the list: shown only when there are some.
       if (_manage && l.saved.length > 1) {
@@ -338,42 +350,36 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     }
   }
 
-  /// Save something: which kind first.
-  Future<void> _add() async {
+  /// Save something: which kind first; [name] is the name looked for and
+  /// not found.
+  Future<void> _add([String name = '']) async {
     final made = _kinds?.kinds ?? const <SavedKind>[];
-    final k = await pickAction(
-      context,
-      title: 'Save something',
-      actions: [
-        for (final m in made) ('k:${m.id}', 'A ${m.name.toLowerCase()}', 'b-box', false),
-        for (final e in savedKinds.entries) (e.key, e.value.one, e.value.icon, false),
-      ],
-    );
+    final k = await pickSavedKind(context, made, name: name);
     if (k == null || !mounted) return;
     if (k.startsWith('k:')) {
       final m = made.where((m) => 'k:${m.id}' == k).firstOrNull;
-      if (m != null) await _editCustom(m);
+      if (m != null) await _editCustom(m, null, name);
       return;
     }
-    if (k == 'file') return _editFile();
-    await (k == 'bank_account' ? _edit() : _editThing(k));
+    if (k == 'file') return _editFile(null, name);
+    await (k == 'bank_account' ? _edit(null, name) : _editThing(k, null, name));
   }
 
   /// Import from a file: the business's things from a CSV.
   Future<void> _import() async {
     // Read again however it is closed: Done, or the cross after saving.
-    await showTkSheet<bool>(context, (_) => SavedImportSheet(auth: widget.auth));
+    await showTkOpenSheet<bool>(context, (_) => SavedImportSheet(auth: widget.auth));
     if (mounted) await _load();
   }
 
   /// Save a photo or document, or change one.
-  Future<void> _editFile([SavedObject? x]) async {
-    final saved = await showTkSheet<bool>(context, (_) => SavedFileSheet(api: _api, auth: widget.auth, thing: x, pickers: widget.pickers));
+  Future<void> _editFile([SavedObject? x, String name = '']) async {
+    final saved = await showTkOpenSheet<bool>(context, (_) => SavedFileSheet(api: _api, auth: widget.auth, thing: x, startName: name, pickers: widget.pickers));
     if (saved == true && mounted) await _load();
   }
 
-  Future<void> _editCustom(SavedKind kind, [SavedObject? x]) async {
-    final saved = await showTkSheet<bool>(context, (_) => SavedCustomSheet(api: _api, kind: kind, thing: x));
+  Future<void> _editCustom(SavedKind kind, [SavedObject? x, String name = '']) async {
+    final saved = await showTkOpenSheet<bool>(context, (_) => SavedCustomSheet(api: _api, kind: kind, thing: x, startName: name));
     if (saved == true && mounted) await _load();
   }
 
@@ -381,19 +387,14 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   Future<void> _editKind([SavedKind? kind]) async {
     final made = _kinds?.kinds ?? const <SavedKind>[];
     final starters = [for (final st in _kinds?.starters ?? const <SavedKindListStartersItem>[]) if (!made.any((k) => k.name.toLowerCase() == st.name.toLowerCase())) st];
-    final k = await showTkSheet<SavedKind>(context, (_) => SavedKindSheet(api: _api, kind: kind, starters: starters));
+    final k = await showTkOpenSheet<SavedKind>(context, (_) => SavedKindSheet(api: _api, kind: kind, starters: starters));
     if (k == null || !mounted) return;
     showTkToast(context, kind == null ? '${k.name} made' : 'Kind changed');
     await _load();
   }
 
   Future<void> _kindRow(SavedKind k) async {
-    final pick = await pickAction(
-      context,
-      title: k.name,
-      note: '${k.fields.length} ${k.fields.length == 1 ? 'field' : 'fields'} · ${k.count} saved',
-      actions: [('change', 'Change', 'b-note', false), ('remove', 'Remove', 'b-x', true)],
-    );
+    final pick = await showTkOpenSheet<String>(context, (_) => SavedKindOneSheet(kind: k));
     if (!mounted) return;
     switch (pick) {
       case 'change':
@@ -412,16 +413,16 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     }
   }
 
-  Future<void> _editThing(String kind, [SavedObject? x]) async {
-    final saved = await showTkSheet<bool>(context, (_) => SavedThingSheet(api: _api, kind: kind, thing: x));
+  Future<void> _editThing(String kind, [SavedObject? x, String name = '']) async {
+    final saved = await showTkOpenSheet<bool>(context, (_) => SavedThingSheet(api: _api, kind: kind, thing: x, startName: name));
     if (saved == true && mounted) await _load();
   }
 
-  Future<void> _edit([SavedObject? x]) async {
+  Future<void> _edit([SavedObject? x, String name = '']) async {
     final p = _provider;
-    final problem = await showTkSheet<String>(
+    final problem = await showTkOpenSheet<String>(
       context,
-      (_) => SavedAccountSheet(api: _api, thing: x, checks: !widget.mine && p?.connected != null, unconnected: !widget.mine && p != null && p.connected == null),
+      (_) => SavedAccountSheet(api: _api, thing: x, startName: name, checks: !widget.mine && p?.connected != null, unconnected: !widget.mine && p != null && p.connected == null),
     );
     if (problem == null || !mounted) return;
     if (problem.isNotEmpty) showTkToast(context, problem);
@@ -430,49 +431,26 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
 
   /// A Smarto's sheet: its parts, and changing them.
   Future<void> _smart(SavedObject x) async {
-    final changed = await showTkSheet<bool>(context, (_) => SmartoSheet(api: _api, smarto: x, others: _list ?? const [], manage: _manage));
-    if (changed == true && mounted) await _load();
+    // Read again however it is closed: a part may be changed and the sheet
+    // put away with its cross.
+    var changed = false;
+    await showTkOpenSheet<bool>(context, (_) => SmartoSheet(api: _api, smarto: x, others: _list ?? const [], manage: _manage, onChanged: () => changed = true));
+    if (changed && mounted) await _load();
   }
 
   Future<void> _row(SavedObject x) async {
     if (x.kind == 'smart') return _smart(x);
-    final bank = x.kind == 'bank_account';
     final made = _kindOf(x);
-    final hidden = made != null && made.fields.any((f) => (f.sensitive ?? false) && '${x.values?[f.key] ?? ''}'.isNotEmpty);
-    final c = savedCheck(x);
-    final pick = await pickAction(
-      context,
-      title: x.title,
-      note: bank
-          ? '@${x.name} · ${x.hint} · ${c.words}'
-          : made != null
-          ? [for (final (l, v) in savedValueLines(made, x)) '$l: $v'].join('\n')
-          : '@${x.name} · ${x.hint}',
-      actions: [
-        ('change', 'Change', 'b-note', false),
-        if (x.kind == 'file') ('open', 'Open', 'b-eye', false),
-        if (bank && !_shown.containsKey(x.id)) ('show', 'Show the number', 'b-eye', false),
-        if (hidden) ('show', 'Show hidden', 'b-eye', false),
-        ('remove', 'Remove', 'b-x', true),
-      ],
-    );
+    final pick = await showTkOpenSheet<String>(context, (_) => SavedOneSheet(api: _api, thing: x, kind: made));
     if (!mounted) return;
     switch (pick) {
-      case 'open':
-        final f = savedFileOfThing(x);
-        if (f != null) await openSavedFile(context, widget.auth, widget.mine, x.id, f);
       case 'change':
-        if (x.kind == 'file') {
-          await _editFile(x);
-          return;
-        }
-        if (x.kind == 'custom') {
-          if (made != null) await _editCustom(made, x);
-          return;
-        }
-        await (bank ? _edit(x) : _editThing(x.kind, x));
-      case 'show':
-        await _reveal(x);
+        await switch (x.kind) {
+          'file' => _editFile(x),
+          'custom' => made == null ? Future<void>.value() : _editCustom(made, x),
+          'bank_account' => _edit(x),
+          _ => _editThing(x.kind, x),
+        };
       case 'remove':
         await _remove(x);
     }
@@ -481,23 +459,6 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   Future<void> _openFile(SavedObject x) async {
     final f = savedFileOfThing(x);
     if (f != null) await openSavedFile(context, widget.auth, widget.mine, x.id, f);
-  }
-
-  Future<void> _reveal(SavedObject x) async {
-    try {
-      final n = await _api.reveal(x.id);
-      if (!mounted) return;
-      final made = _kindOf(x);
-      if (made != null) {
-        await showSavedValues(context, made, x, n.values);
-        return;
-      }
-      setState(() => _shown[x.id] = n.number);
-    } on PasskeyCancelled {
-      return;
-    } on Object catch (e) {
-      if (mounted) showTkToast(context, sayFailure(e), error: true);
-    }
   }
 
   Future<void> _remove(SavedObject x) async {
@@ -525,15 +486,72 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   }
 
   Future<void> _openWallet() async {
-    final opened = await showTkSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
+    final opened = await showTkOpenSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
     if (opened == true && mounted) {
       showTkToast(context, 'Your Taskiem wallet is open');
       await _load();
     }
   }
 
+  /// What the page means, each part said once (its ⋯).
+  void _about() {
+    final p = _provider?.connected;
+    unawaited(
+      showTkAbout(
+        context,
+        title: 'About Saved',
+        lines: [
+          if (p != null) (icon: 'b-bank', words: 'Names are checked with the bank through ${p.wallet ? 'your Taskiem wallet' : p.name}.'),
+          if (widget.mine)
+            (icon: 'b-lock', words: 'Only you see these. No business you work in sees this list.')
+          else
+            (icon: 'b-people', words: 'Everyone in the business sees them, account numbers masked.'),
+          if (!_manage) (icon: 'b-person', words: 'The business’s owners and admins add and change them.'),
+          if (_manage) (icon: 'b-key', words: 'Changing a bank account, or seeing its number in full, asks for your passkey.'),
+        ],
+      ),
+    );
+  }
+
+  Widget _thingRow(SavedObject x) {
+    if (x.kind == 'smart') {
+      return SavedRow(
+        key: ValueKey('saved ${x.id}'),
+        kind: x.kind,
+        title: x.title,
+        name: x.name,
+        // The labels of its parts.
+        hint: x.hint.replaceAll(' · ', ', '),
+        goes: true,
+        semanticsLabel: '${x.title}, @${x.name}, a $smartoOne: ${x.hint}',
+        onTap: () => _smart(x),
+      );
+    }
+    final bank = x.kind == 'bank_account';
+    final c = savedCheck(x);
+    // A file opens for whoever sees it, staff too.
+    final opens = !x.toChange && x.kind == 'file';
+    return SavedRow(
+      key: ValueKey('saved ${x.id}'),
+      kind: x.kind,
+      title: x.title,
+      name: x.name,
+      hint: x.hint,
+      provider: x.details.type,
+      fileType: x.details.fileType,
+      // A state in words, amber only when there is something to do.
+      state: bank ? (c.checked ? 'Checked' : 'Not checked') : '',
+      stateTone: c.checked ? CardTone.plain : CardTone.warn,
+      end: opens ? TkEndWords('Open', ink: TkLook.of(context).accent) : null,
+      semanticsLabel: bank ? '${x.title}, @${x.name}, ${x.hint}. ${c.words}' : '${opens ? 'Open ' : ''}${x.title}, @${x.name}, ${x.hint}',
+      onTap: x.toChange ? () => _row(x) : (opens ? () => _openFile(x) : null),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final look = TkLook.of(context);
     final every = _list;
     final made = _kinds?.kinds ?? const <SavedKind>[];
@@ -544,24 +562,31 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     ];
     String heldName(String k) => k == 'smart' ? smartoMany : (k.startsWith('k:') ? made.firstWhere((m) => 'k:${m.id}' == k).name : savedKinds[k]!.many);
     final kind = held.contains(_kind) ? _kind : '';
-    final list = every == null ? null : [for (final x in every) if (kind.isEmpty || (kind.startsWith('k:') ? 'k:${x.kindId}' == kind : x.kind == kind)) x];
+    // Found by the name called up by, the title or what it holds.
+    final q = _q.text.trim().toLowerCase();
+    final list = every == null ? const <SavedObject>[] : [for (final x in every) if ((kind.isEmpty || (kind.startsWith('k:') ? 'k:${x.kindId}' == kind : x.kind == kind)) && savedFound(x, q)) x];
     final p = _provider;
     final full = every != null && every.length >= _limit;
-    final connect = p != null && p.connected == null && p.owner;
-    // Its notes in About, never under the list (the review, 22 December
-    // 2026): each said as before.
-    final notes = [
-      if (p?.connected != null) 'Names are checked with the bank through ${p!.connected!.wallet ? 'your Taskiem wallet' : p.connected!.name}.',
-      widget.mine
-          ? 'Only you see these. No business you work in sees this list.'
-          : _manage
-          ? 'Everyone in the business sees them, account numbers masked.'
-          : 'The business’s owners and admins add and change them.',
-      if (_manage && (every?.any((x) => x.kind == 'bank_account') ?? false)) 'Changing a bank account, or seeing its number in full, asks for your passkey.',
-    ];
-    return SettingsPage(
+    final some = every != null && every.isNotEmpty;
+    final connect = q.isEmpty && p != null && p.connected == null && p.owner;
+    final add = _manage && every != null && !full;
+    final finds = cleanSavedName(q);
+    final cta = TkCta(label: 'Save something', icon: widget.mine ? 'b-plus' : null, onTap: () => unawaited(_add()));
+    return TkPageScreen(
       title: 'Saved',
-      description: notes.join('\n\n'),
+      backLabel: 'Back to Settings',
+      menu: [('About this page', _about)],
+      onRefresh: _load,
+      under: !some
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TkSearchBox(controller: _q, hint: 'Find by name', label: 'Find a saved thing by name', margin: const EdgeInsets.fromLTRB(20, 4, 20, 4)),
+                if (held.length > 1) TkChips<String>(label: 'Kinds', chips: [('', 'All'), for (final k in held) (k, heldName(k))], on: kind, onPick: (k) => setState(() => _kind = k)),
+              ],
+            ),
+      foot: !add ? null : (widget.mine ? cta : TkWordsFoot(label: 'Import a file', onTap: () => unawaited(_import()), cta: cta)),
       children: [
         if (_error != null)
           TkCallout(
@@ -572,33 +597,25 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
             button: 'Try again',
             onPressed: () => unawaited(_load()),
           ),
-        if (connect) ...[
-          TkCallout(
-            leading: TkSquare('b-bank', color: look.orange),
-            title: 'Check names with the bank',
-            sub: 'Connect a payments account, and the bank’s name for each account you save is checked.',
-            color: look.orange,
-            subLines: 3,
-          ),
+        if (connect)
           TkSection(
-            title: 'Connect a payments account',
+            title: 'Check names with the bank',
+            lead: const TkQuiet('Connect a payments account, and the bank’s name for each account you save is checked.'),
             inset: 56,
             children: [
-              if ((p.wallet?.available ?? false) && (p.wallet?.plan ?? false))
-                TkListRow(title: 'Open a Taskiem wallet', sub: 'Your email and the director’s BVN', icon: 'b-bank', square: look.lime, onTap: _openWallet),
+              if ((p.wallet?.available ?? false) && (p.wallet?.plan ?? false)) TkListRow(title: 'Open a Taskiem wallet', sub: 'Your email and the director’s BVN', icon: 'b-bank', trailing: const TkGoes(), onTap: _openWallet),
               TkListRow(
                 title: 'I already have an account',
                 sub: [for (final x in p.providers ?? const <SavedProviderResponseProvidersItem>[]) x.name].join(', '),
                 icon: 'b-tools',
-                square: look.teal,
+                trailing: const TkGoes(),
                 onTap: () => _openWeb('/connections'),
               ),
             ],
           ),
-        ],
-        if (list == null && _error == null) const TkLoading(label: 'Loading your saved things…'),
+        if (every == null && _error == null) const TkLoading(label: 'Loading your saved things…'),
         // Things that look like one person's, offered for grouping (Smartos phase 4).
-        if (_manage && _offers.isNotEmpty)
+        if (_manage && q.isEmpty && kind.isEmpty && _offers.isNotEmpty)
           SavedSuggestions(
             auth: widget.auth,
             mine: widget.mine,
@@ -607,79 +624,32 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
             onGrouped: () => unawaited(_load()),
           ),
         if (every != null && every.isEmpty)
-          const TkPanel(children: [TkEmpty(icon: 'b-bank', title: 'Nothing saved yet', line: 'Save an account, a person, a place or a text once, and call it up by its name, like @bayo.')]),
-        if (held.length > 1)
-          TkChips<String>(
-            label: 'Kinds',
-            padding: EdgeInsets.zero,
-            chips: [('', 'All'), for (final k in held) (k, heldName(k))],
-            on: kind,
-            onPick: (k) => setState(() => _kind = k),
-          ),
-        if (list != null && (list.isNotEmpty || (_manage && !full)))
+          const TkEmpty(mark: 'b-bookmark', ring: true, title: 'Nothing saved yet', line: 'Save an account, a person, a place or a text once, and call it up by its name, like @bayo.', at: '@bayo'),
+        if (list.isNotEmpty)
           TkSection(
-            title: list.isEmpty ? null : (kind.isNotEmpty ? heldName(kind) : (held.length == 1 ? heldName(held.first) : 'Everything')),
-            inset: 56,
-            children: [
-              for (final x in list)
-                () {
-                  final bank = x.kind == 'bank_account';
-                  final c = savedCheck(x);
-                  final shown = _shown[x.id];
-                  // A Smarto: its initials, and the labels of its parts.
-                  if (x.kind == 'smart') {
-                    return TkListRow(
-                      key: ValueKey('saved ${x.id}'),
-                      title: x.title,
-                      sub: x.hint.isEmpty ? '@${x.name}' : '@${x.name} · ${x.hint}',
-                      // The size of the icons beside it, so the rows line up.
-                      face: TkFace(initialsOf(x.title), size: 28),
-                      icon: 'b-list',
-                      square: look.teal,
-                      semanticsLabel: '${x.title}, @${x.name}, a $smartoOne: ${x.hint}',
-                      onTap: () => _smart(x),
-                    );
-                  }
-                  return TkListRow(
-                    key: ValueKey('saved ${x.id}'),
-                    title: x.title,
-                    // A bank and its number kept together on one line.
-                    sub: x.hint.isEmpty ? '@${x.name}' : '@${x.name} · ${(shown != null ? '${savedShortHint(x)} $shown' : x.hint).replaceAll(' ', '\u00a0')}',
-                    icon: x.kind == 'custom' ? 'b-box' : (savedKinds[x.kind]?.icon ?? 'b-note'),
-                    square: x.kind == 'custom' ? look.violet : (!bank ? look.teal : (c.checked ? look.lime : look.orange)),
-                    // Calm: a state in words, orange only when there is something to do.
-                    status: bank ? (c.checked ? 'Checked' : 'Not checked') : null,
-                    statusTone: c.checked ? CardTone.plain : CardTone.warn,
-                    semanticsLabel: bank ? '${x.title}, @${x.name}, ${x.hint}. ${c.words}' : '${x.title}, @${x.name}, ${x.hint}',
-                    // A file opens for whoever sees it, staff too.
-                    onTap: x.toChange ? () => _row(x) : (x.kind == 'file' ? () => _openFile(x) : null),
-                  );
-                }(),
-              if (_manage && !full) TkListRow(title: 'Save something', icon: 'b-plus', square: look.teal, onTap: _add),
-              // A business's things from a CSV (saved objects S3).
-              if (_manage && !full && !widget.mine) TkListRow(title: 'Import from a file', sub: 'A CSV of up to 200 things', icon: 'b-upload', square: look.teal, onTap: _import),
-            ],
+            title: q.isNotEmpty ? null : (kind.isNotEmpty ? heldName(kind) : (connect ? 'Everything' : null)),
+            count: q.isEmpty && kind.isNotEmpty ? list.length : null,
+            children: [for (final x in list) _thingRow(x)],
+          ),
+        if (some && list.isEmpty && q.isNotEmpty)
+          TkEmpty(
+            title: 'Nothing called “${_q.text.trim()}”',
+            action: !add ? null : TkInWords(label: savedNameProblem(finds) == null ? 'Save @$finds' : 'Save something', onTap: () => unawaited(_add(savedNameProblem(finds) == null ? finds : ''))),
           ),
         // Kinds the owner made (saved objects S1, part 5).
-        if (_kinds != null && (made.isNotEmpty || _manage))
+        if (q.isEmpty && _kinds != null && (made.isNotEmpty || _manage))
           TkSection(
             title: widget.mine ? 'Your own kinds' : 'The business’s own kinds',
             inset: 56,
             children: [
               for (final k in made)
-                TkListRow(
-                  key: ValueKey('kind ${k.id}'),
-                  title: k.name,
-                  sub: '${k.fields.length} ${k.fields.length == 1 ? 'field' : 'fields'} · ${k.count} saved',
-                  icon: 'b-box',
-                  square: look.violet,
-                  onTap: _manage ? () => _kindRow(k) : null,
-                ),
-              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant', icon: 'b-plus', square: look.violet, onTap: _editKind),
+                TkListRow(key: ValueKey('kind ${k.id}'), title: k.name, sub: savedKindLine(k), icon: 'b-box', trailing: _manage ? const TkGoes() : null, onTap: _manage ? () => _kindRow(k) : null),
+              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant', icon: 'b-plus', accent: true, onTap: _editKind),
             ],
           ),
+        if (!_manage && every != null) const TkQuiet('The business’s owners and admins add and change them.'),
         // Full: said on the page, as it stops a new one being saved.
-        if (!widget.mine && full) SettingsNote('You have $_limit saved things, the most you can keep.'),
+        if (_manage && full) TkQuiet('You have $_limit saved, the most there can be. Remove one to save another.'),
       ],
     );
   }
@@ -690,7 +660,10 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
 /// name for it shows before it is saved. Pops "" when saved, or the reason
 /// its name could not be checked just now.
 class SavedAccountSheet extends StatefulWidget {
-  const SavedAccountSheet({super.key, required this.api, this.thing, required this.checks, this.unconnected = false, this.start});
+  const SavedAccountSheet({super.key, required this.api, this.thing, required this.checks, this.unconnected = false, this.start, this.startName = ''});
+
+  /// The name it starts with (one looked for and not found).
+  final String startName;
   final SavedApi api;
   final SavedObject? thing;
 
@@ -709,7 +682,7 @@ class SavedAccountSheet extends StatefulWidget {
 class _SavedAccountSheetState extends State<SavedAccountSheet> {
   late final SavedObject? _x = widget.thing;
   late final SavedObjectDetails? _from = widget.start == null ? null : SavedObjectDetails.fromJson(widget.start!.details);
-  late final _name = TextEditingController(text: _x == null ? ((widget.start?.name ?? '').isEmpty ? '' : '@${widget.start!.name}') : '@${_x.name}');
+  late final _name = SavedNameBox(_x?.name ?? widget.start?.name ?? widget.startName)..addListener(_touched);
   late final _title = TextEditingController(text: _x?.title ?? widget.start?.title ?? '');
   late final _number = TextEditingController(text: _from?.accountNumber ?? '');
   late final _note = TextEditingController(text: _x?.details.note ?? '');
@@ -734,6 +707,11 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// Put right as they type: what was wrong is no longer said.
+  void _touched() {
+    if (_error != null) setState(() => _error = null);
   }
 
   Future<void> _loadBanks() async {
@@ -849,41 +827,26 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
     return TkFormSheet(
       title: x == null ? 'Save an account' : 'Change @${x.name}',
       crumb: 'Saved',
+      fit: true,
       action: _busy ? 'Saving…' : (x == null ? 'Save account' : 'Save changes'),
       onAction: _busy ? null : _save,
+      wrong: _error,
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name to call it up by', hint: 'Such as @mum or @bayo', child: TkTextBox(controller: _name, max: 33, plain: true)),
-            TkKitField(label: 'Title', hint: 'How it is shown, such as Bayo (rice)', child: TkTextBox(controller: _title, max: 80)),
-          ],
-        ),
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Bank',
-              field: false,
-              child: TkPickBox(label: 'Bank', shown: _banks == null ? 'Loading the banks…' : (b?.name ?? 'Choose the bank'), onTap: _pickBank),
-            ),
+            savedNameField(_name),
+            savedTitleField(_title),
+            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: _banks == null ? 'Loading the banks…' : (b?.name ?? 'Choose the bank'), empty: b == null, onTap: _pickBank)),
             TkKitField(
               label: 'Account number',
-              hint: x == null ? '10 digits' : 'Leave it empty to keep ${x.details.accountNumber ?? 'the number'}',
-              child: TkTextBox(controller: _number, digits: 10),
+              hint: x == null ? null : 'Leave it empty to keep ${x.details.accountNumber ?? 'the number'}',
+              child: TkTextBox(controller: _number, digits: 10, hint: '10 digits'),
             ),
-            TkKitField(label: 'Note', hint: 'Optional, for your own reference', child: TkTextBox(controller: _note, max: 200)),
+            if (_bankName != null) SavedBankSays(_bankName!),
+            savedNoteField(_note),
           ],
         ),
-        if (_bankName != null && _bankName!.isNotEmpty)
-          TkCallout(leading: TkSquare('b-check', color: look.lime), title: 'The bank’s name for it', sub: _bankName, color: look.lime),
-        if (_bankName == '')
-          TkCallout(
-            leading: TkSquare('b-warn', color: look.red),
-            title: 'The bank has no account with that number',
-            sub: 'Check the number and the bank.',
-            color: look.red,
-          ),
-        if (x != null && _accountChanges)
-          TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Changing the account asks for your passkey', color: look.violet),
+        if (x != null && _accountChanges) TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Changing the account asks for your passkey', color: look.violet),
         if (widget.unconnected)
           TkCallout(
             leading: TkSquare('b-bank', color: look.orange),
@@ -892,7 +855,6 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
             color: look.orange,
             subLines: 3,
           ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
   }
@@ -988,7 +950,10 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
 /// one: its name, title, note and the kind's own fields (savedFields). No
 /// passkey: none of these moves money. Pops true when saved.
 class SavedThingSheet extends StatefulWidget {
-  const SavedThingSheet({super.key, required this.api, required this.kind, this.thing, this.start});
+  const SavedThingSheet({super.key, required this.api, required this.kind, this.thing, this.start, this.startName = ''});
+
+  /// The name it starts with (one looked for and not found).
+  final String startName;
   final SavedApi api;
   final String kind;
   final SavedObject? thing;
@@ -1004,7 +969,7 @@ class SavedThingSheet extends StatefulWidget {
 class _SavedThingSheetState extends State<SavedThingSheet> {
   late final SavedObject? _x = widget.thing;
   late final SavedObjectDetails? _from = widget.start == null ? null : SavedObjectDetails.fromJson(widget.start!.details);
-  late final _name = TextEditingController(text: _x == null ? ((widget.start?.name ?? '').isEmpty ? '' : '@${widget.start!.name}') : '@${_x.name}');
+  late final _name = SavedNameBox(_x?.name ?? widget.start?.name ?? widget.startName);
   late final _title = TextEditingController(text: _x?.title ?? widget.start?.title ?? '');
   late final _note = TextEditingController(text: _x?.details.note ?? '');
   late final _fields = {
@@ -1016,6 +981,19 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    for (final c in [_name, _title, ..._fields.values]) {
+      c.addListener(_touched);
+    }
+  }
+
+  /// Put right as they type: what was wrong is no longer said.
+  void _touched() {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  @override
   void dispose() {
     for (final c in [_name, _title, _note, ..._fields.values]) {
       c.dispose();
@@ -1023,9 +1001,12 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
     super.dispose();
   }
 
-  Future<void> _pickType() async {
-    final v = await pickOneOf(context, title: 'What the provider is', value: _type, choices: [for (final (k, w) in providerTypes) (k, w, '')]);
-    if (v != null && mounted) setState(() => _type = v);
+  Future<void> _pickBirthday() async {
+    final was = DateTime.tryParse(_fields['birthday']!.text.trim());
+    final now = DateTime.now();
+    final d = await showDatePicker(context: context, initialDate: was == null || was.isAfter(now) || was.year < 1900 ? DateTime(now.year - 30) : was, firstDate: DateTime(1900), lastDate: now);
+    if (d == null || !mounted) return;
+    setState(() => _fields['birthday']!.text = '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}');
   }
 
   Future<void> _save() async {
@@ -1067,56 +1048,67 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
     }
   }
 
+  /// One of the kind's own fields.
+  Widget _field(String key, {bool beside = false}) {
+    final f = savedFields[widget.kind]!.firstWhere((f) => f.key == key);
+    final c = _fields[key]!;
+    final label = f.need == null && !beside ? '${f.label} (optional)' : f.label;
+    if (key == 'birthday') return TkKitField(label: label, field: false, picks: true, child: SavedDateBox(label: label, what: f.label, value: c.text.trim(), onPick: () => unawaited(_pickBirthday()), onClear: () => setState(c.clear)));
+    final number = widget.kind == 'provider_account' && key == 'number';
+    return TkKitField(
+      label: label,
+      hint: f.hint.isEmpty || !(number || f.long) ? null : f.hint,
+      count: f.long ? '${c.text.characters.length} of 4,000' : null,
+      child: TkTextBox(
+        controller: c,
+        lines: f.long ? 5 : 1,
+        max: f.long ? 4000 : 200,
+        phone: key == 'phone',
+        email: key == 'email',
+        plain: key == 'email' || number,
+        hint: beside ? 'Optional' : key == 'email' ? 'name@example.com' : (number || f.long || f.hint.isEmpty ? null : f.hint),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final x = _x;
     final kind = savedKinds[widget.kind]!;
     return TkFormSheet(
       title: x == null ? 'Save ${kind.one.toLowerCase()}' : 'Change @${x.name}',
+      fit: true,
       crumb: 'Saved',
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy ? null : _save,
+      wrong: _error,
       children: [
         TkFormGroup(
           children: [
-            TkKitField(
-              label: 'Name to call it up by',
-              hint: widget.kind == 'text' ? 'Such as @bank-details or @price-list' : 'Such as @mum or @warehouse',
-              child: TkTextBox(controller: _name, max: 33, plain: true),
+            savedNameField(
+              _name,
+              hint: switch (widget.kind) {
+                'text' => 'Such as @bank-details or @price-list',
+                'provider_account' => 'Such as @my-light or @dstv',
+                _ => 'Such as @mum or @warehouse',
+              },
             ),
-            TkKitField(label: 'Title', hint: 'How it is shown', child: TkTextBox(controller: _title, max: 80)),
-          ],
-        ),
-        TkFormGroup(
-          children: [
+            savedTitleField(_title),
             if (widget.kind == 'provider_account')
               TkKitField(
                 label: 'What the provider is',
                 field: false,
-                child: TkPickBox(
-                  label: 'What the provider is',
-                  shown: [for (final (k, w) in providerTypes) if (k == _type) w].firstOrNull ?? 'Choose',
-                  onTap: _pickType,
-                ),
+                child: TkChoiceChips<String>(label: 'What the provider is', chips: providerTypes, on: _type, onPick: (v) => setState(() => (_type = v, _error = null))),
               ),
-            for (final f in savedFields[widget.kind]!)
-              TkKitField(
-                label: f.label,
-                hint: f.hint.isEmpty ? null : f.hint,
-                child: TkTextBox(
-                  controller: _fields[f.key]!,
-                  lines: f.long ? 6 : 1,
-                  max: f.long ? 4000 : 200,
-                  phone: f.key == 'phone',
-                  plain: f.key == 'email',
-                ),
-              ),
-            TkKitField(label: 'Note', hint: 'Optional, for your own reference', child: TkTextBox(controller: _note, max: 200)),
+            if (widget.kind == 'place') ...[
+              _field('line'),
+              TkTwoFields(_field('area'), _field('phone', beside: true)),
+              _field('landmark'),
+            ] else
+              for (final f in savedFields[widget.kind]!) _field(f.key),
+            savedNoteField(_note),
           ],
         ),
-        if (_x != null && !widget.api.mine) SavedRunsSection(auth: widget.api.auth, id: _x.id),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
   }

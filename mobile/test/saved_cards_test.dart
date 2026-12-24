@@ -64,7 +64,7 @@ void main() {
     await press(t, find.text('Save this'));
     expect(find.byType(SavedAccountSheet), findsOneWidget);
     final fields = [for (final e in t.widgetList<EditableText>(find.descendant(of: find.byType(SavedAccountSheet), matching: find.byType(EditableText)))) e.controller.text];
-    expect(fields, containsAll(['@mum', 'Mum', '0123452222']));
+    expect(fields, containsAll(['mum', 'Mum', '0123452222']));
     expect(find.text('GTBank'), findsWidgets);
     await drain(t);
   });
@@ -151,7 +151,7 @@ void main() {
     await press(t, find.text('A person'));
     expect(find.byType(SavedThingSheet), findsOneWidget);
     final fields = [for (final e in t.widgetList<EditableText>(find.descendant(of: find.byType(SavedThingSheet), matching: find.byType(EditableText)))) e.controller.text];
-    expect(fields.first, '@landlord');
+    expect(fields.first, 'landlord');
     await drain(t);
   });
 }

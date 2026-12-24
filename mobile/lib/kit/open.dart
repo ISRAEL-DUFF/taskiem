@@ -179,6 +179,10 @@ Color tkPinEdge(BuildContext context) => TkTheme.of(context).mode == TkMode.dark
 /// The pale amber behind a mark that waits.
 Color tkAmberGround(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? const Color(0xFF3A2811) : const Color(0xFFFBEBD6);
 
+/// The pale green behind a mark that says all is well, or a list with
+/// nothing in it.
+Color tkMarkGround(BuildContext context) => TkLook.of(context).accent.withValues(alpha: TkTheme.of(context).mode == TkMode.dark ? 0.16 : 0.11);
+
 /// The colours of a whole cut into shares (where money came from, what it
 /// went on), the largest first: one family of green.
 List<Color> tkOpenShares(BuildContext context) => TkTheme.of(context).mode == TkMode.dark

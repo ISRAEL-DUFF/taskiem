@@ -15,12 +15,16 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/mobile.dart';
 import 'groups.dart' show askSure;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show showTkOpenSheet, TkQuiet, TkWrong;
+import '../kit/open_saved.dart' show TkSoftRound;
+import '../kit/open_stock.dart' show TkFieldNote, TkTwoFields;
+import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
-import '../screens/settings_more.dart' show SettingsNote, SettingsPage;
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'my_chat.dart' show sayFailure;
+import 'words.dart' show CardTone;
 
 /// How many addresses a person may keep.
 const maxSavedAddresses = 20;
@@ -60,47 +64,49 @@ class _SavedAddressesPageState extends State<SavedAddressesPage> {
   }
 
   Future<void> _edit([SavedAddress? a]) async {
-    final changed = await showTkSheet<bool>(context, (_) => AddressSheet(auth: widget.auth, address: a));
+    final changed = await showTkOpenSheet<bool>(context, (_) => AddressSheet(auth: widget.auth, address: a));
     if (changed == true) await _load();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final list = _list;
     final full = (list?.length ?? 0) >= maxSavedAddresses;
-    return SettingsPage(
+    const only = 'Only you see this list. A business sees only the address on your order with it.';
+    return TkPageScreen(
       title: 'Saved addresses',
+      backLabel: 'Back to Settings',
+      onRefresh: _load,
+      foot: list == null || full ? null : TkCta(label: 'Add an address', icon: 'b-plus', onTap: _edit),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (list == null && _error == null) const TkLoading(label: 'Loading your addresses…'),
-        if (list != null && list.isEmpty)
-          const TkPanel(children: [TkEmpty(icon: 'pin', title: 'No saved addresses yet', line: 'Save one here, or when you order, and pick it next time.')]),
-        if (list != null)
-          TkSection(
-            inset: 56,
+        if (list != null && list.isEmpty) const TkEmpty(mark: 'b-pin', ring: true, title: 'No saved addresses yet', line: 'Save one here, or when you order, and pick it next time.'),
+        if (list != null && list.isNotEmpty)
+          TkPanel(
             children: [
               for (final a in list)
                 TkListRow(
                   key: ValueKey('address ${a.id}'),
                   title: a.label,
-                  sub: [addressLine(a), if (a.landmark.isNotEmpty) a.landmark].join(' · '),
-                  subLines: 2,
-                  icon: 'b-pin',
-                  square: a.default_ ? look.lime : look.orange,
-                  trailing: a.default_ ? Text('Default', style: tkText(size: 14, color: t.muted)) : null,
-                  semanticsLabel: '${a.label}: ${addressLine(a)}${a.default_ ? ', your default' : ''}',
+                  titleLines: 2,
+                  sub: [addressLine(a), if (a.landmark.isNotEmpty) a.landmark].join('\n'),
+                  subLines: 4,
+                  face: TkSoftRound(a.label.trim().toLowerCase() == 'home' ? 'b-home' : 'b-pin'),
+                  status: a.default_ ? 'Default' : null,
+                  statusTone: CardTone.lime,
+                  stateUp: true,
+                  semanticsLabel: '${a.label}: ${addressLine(a)}${a.landmark.isEmpty ? '' : ', ${a.landmark}'}${a.default_ ? ', your default' : ''}',
                   onTap: () => _edit(a),
                 ),
-              if (!full) TkListRow(title: 'Add an address', icon: 'b-plus', square: look.teal, onTap: () => _edit()),
             ],
           ),
-        SettingsNote(
-          full
-              ? 'You can keep up to 20 addresses. Delete one you no longer use to add another.'
-              : 'Only you see this list. A business sees only the address on your order with it.',
-        ),
+        if (list != null && list.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text(only, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).muted)))
+        else if (list != null)
+          TkQuiet(full ? 'You can keep up to 20 addresses. Delete one you no longer use to add another.' : only),
       ],
     );
   }
@@ -119,15 +125,20 @@ class AddressSheet extends StatefulWidget {
 
 class _AddressSheetState extends State<AddressSheet> {
   late final SavedAddress? _a = widget.address;
-  late final _label = TextEditingController(text: _a?.label ?? '');
-  late final _line = TextEditingController(text: _a?.line ?? '');
+  late final _label = TextEditingController(text: _a?.label ?? '')..addListener(_touched);
+  late final _line = TextEditingController(text: _a?.line ?? '')..addListener(_touched);
   late final _area = TextEditingController(text: _a?.area ?? '');
   late final _landmark = TextEditingController(text: _a?.landmark ?? '');
-  late final _phone = TextEditingController(text: _a?.phone is String ? _a!.phone as String : '');
+  late final _phone = TextEditingController(text: _a?.phone is String ? _a!.phone as String : '')..addListener(_touched);
   late bool _default = _a?.default_ ?? false;
   bool _busy = false;
   String? _error;
   String? _phoneError;
+
+  /// Put right as they type: what was wrong is no longer said.
+  void _touched() {
+    if (_error != null || _phoneError != null) setState(() => (_error = null, _phoneError = null));
+  }
 
   @override
   void dispose() {
@@ -193,29 +204,28 @@ class _AddressSheetState extends State<AddressSheet> {
     return TkFormSheet(
       title: a == null ? 'Add an address' : 'Change ${a.label}',
       crumb: 'Saved addresses',
+      fit: true,
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy ? null : _save,
       second: a == null ? null : 'Delete',
       secondDanger: true,
+      secondUnder: true,
       onSecond: a == null || _busy ? null : _delete,
+      wrong: _error,
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name', hint: 'Home, Work, Mum’s place', child: TkTextBox(controller: _label, max: 40)),
-            TkKitField(label: 'Street and number', child: TkTextBox(controller: _line, lines: 2, max: 200)),
-            TkKitField(label: 'Area', hint: 'Optional', child: TkTextBox(controller: _area, max: 80)),
-            TkKitField(label: 'Landmark', hint: 'Optional: what the rider looks for', child: TkTextBox(controller: _landmark, max: 200)),
-            TkKitField(
-              label: 'Phone for delivery',
-              hint: 'Optional: when the rider should call another number',
-              error: _phoneError,
-              child: TkTextBox(controller: _phone, phone: true),
+            TkKitField(label: 'Name', hint: 'Home, Work, Mum’s place', child: TkTextBox(controller: _label, max: 40, title: 27, hint: 'Home')),
+            TkKitField(label: 'Street and number', child: TkTextBox(controller: _line, max: 200, hint: '12 Herbert Macaulay Way')),
+            TkTwoFields(
+              TkKitField(label: 'Area (optional)', child: TkTextBox(controller: _area, max: 80, hint: 'Such as Yaba')),
+              TkKitField(label: 'Phone for delivery', child: TkTextBox(controller: _phone, phone: true, hint: 'Optional')),
             ),
+            if (_phoneError != null) TkWrong(_phoneError!) else const TkFieldNote('A phone when the rider should call another number.'),
+            TkKitField(label: 'Landmark (optional)', child: TkTextBox(controller: _landmark, max: 200, hint: 'What the rider looks for')),
           ],
         ),
-        if (!(a?.default_ ?? false))
-          TkFormGroup(children: [TkSwitchRow(label: 'Make this my default', on: _default, onChanged: (v) => setState(() => _default = v))]),
-        if (_error != null) TkErrorBox(_error!),
+        if (!(a?.default_ ?? false)) TkSwitchRow(label: 'Make this my default', on: _default, onChanged: (v) => setState(() => _default = v)),
       ],
     );
   }

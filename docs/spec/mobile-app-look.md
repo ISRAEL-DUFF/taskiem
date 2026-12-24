@@ -41,10 +41,13 @@ and what you buy from them; then the school, Payroll, Team and Tasks; then
 opens (Notifications, App lock, WhatsApp, Telegram and Slack, Passkeys, Your
 phones, the PIN, the fingerprint, Change number, a way to sign in, Customer
 chats, Order notifications, Discover, Ratings), Voice's settings, the Voice
-list, a voice note, the notes, the listening sheets and typing by voice; and
+list, a voice note, the notes, the listening sheets and typing by voice; then
+**Saved things** (24 December 2026) on both sides with every sheet, a
+business's own kinds, Smartos, importing a file and saving from a chat, and
+**Saved addresses**; and
 for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over: Saved things, Orders settings and Money's settings, the pages
-behind You's Settings (privacy, blocked people, saved addresses…), Archived, New chat, message requests, and the
+moved over: Orders settings and Money's settings, the pages
+behind You's Settings (privacy, blocked people…), Archived, New chat, message requests, and the
 business's own **Find a business**, which shares Discover's parts
 (`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
 and must look as it did when they change.
@@ -146,6 +149,10 @@ pushed from an open screen is not under its `TkOpen`.
 | A voice note | The recording and what was said together on the green: a lime button and its wave (`TkVoiceWave`), the words large in Geologica; a question's figure there too. Under it what it came to or waits for as rows, one filled button, the others in words side by side, the line that explains it, and Delete the recording last. A question to answer: the question large, its answers, **Answer by voice**, Type it, then the other ways as rows |
 | Listening | A green sheet up from the bottom (`TkGreenSheet`): Listening…, how many wait to be sent in amber, the wave in lime, the time large, Cancel and Done. Held: the same, with Slide left to cancel and Let go to send either side of the lit microphone, wherever it sits (`micUp`). No microphone: why, and Open settings |
 | Typing by voice | What is typed stays in the box; under it a green panel (`TkGreenPanel`) with the wave, the time and Done |
+| Saved things | A find box, the kinds as words over a line, then each thing: a face for someone or an account, else its mark on a soft round (`TkSoftRound`), its **@name** green before its hint, Checked or Not checked on the title's line (`SavedRow`). Two that may be one stand first with both faces and Group, Not now in words. The business's own kinds as rows; **Save something** filled at the foot beside Import a file. What the page means is in its ⋯, About this page (`showTkAbout`); staff see who may change them. Nothing found by a name: Save @that-name |
+| A saved thing | Pressed, its own sheet: each fact with its word at the end (`TkShownFact`): **Show** asks for the passkey and the number opens on its line, large and in groups, then Copy; Open for a file; a sealed one with a lock. Then the runs that read it, Change, and Remove in red with what it does. A Smarto: its parts under Accounts, People, with counts and Main; a part pressed has its own sheet |
+| Saving one, a kind, a file of them | The name typed large after a green @ that is always there (`SavedNameBox`: one typed or pasted is taken off), what the bank calls the number under it, optional fields said so. A kind's fields are rows, each pressed for its own sheet (what it is, Required, Sensitive, Never share, Move it up, Remove this field). A file: a dashed place to choose it (`TkDashedBox`), then To save and Saved already, or What to fix by line; then how it came out (`TkCameOut`) |
+| Saved addresses | A home or a pin on a soft round, the address over two lines, Default in green on the title's line; the form with its name large and the area beside the phone, what is wrong with the phone under the two |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |

@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'forms.dart' show NairaGroups;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'icon.dart' show TkIcon;
 import 'open.dart';
 import 'mobile.dart' show tkWordsWide;
 import 'tap_area.dart' show TapArea;
@@ -95,6 +96,51 @@ class TkDashedSquare extends StatelessWidget {
     if (onTap == null) return ExcludeSemantics(child: box);
     return TapArea(
       child: Semantics(button: true, label: semantics, excludeSemantics: true, onTap: onTap, child: TkPress(onTap: onTap, child: box)),
+    );
+  }
+}
+
+/// Where a file goes, before there is one: a dashed box across the sheet,
+/// what to choose in green words under an arrow; pressed, it opens the
+/// phone's own.
+class TkDashedBox extends StatelessWidget {
+  const TkDashedBox({super.key, required this.label, this.icon = 'b-upload', this.onTap, this.height = 124});
+  final String label, icon;
+  final VoidCallback? onTap;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = onTap == null ? TkTheme.tokens(context).muted : TkLook.of(context).accent;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: TkPress(
+          onTap: onTap,
+          scale: 0.985,
+          child: CustomPaint(
+            painter: _DashedEdge(tkOpenEdge(context), 20),
+            child: Container(
+              constraints: BoxConstraints(minHeight: height),
+              padding: const EdgeInsets.all(16),
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TkIcon(icon, size: 27, stroke: 1.8, color: ink),
+                  const SizedBox(height: 7),
+                  Text(label, textAlign: TextAlign.center, style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: ink)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

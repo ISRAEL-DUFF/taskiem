@@ -939,7 +939,12 @@ class TkListRow extends StatelessWidget {
     this.quiet = false,
     this.iconColor,
     this.waits = false,
+    this.stateUp = false,
   });
+
+  /// The open look: [status] on the title's own line, so the line under it
+  /// has the row's whole width (Saved's Checked).
+  final bool stateUp;
 
   /// The open look's line icon in amber: it waits for an answer.
   final bool waits;
@@ -1178,6 +1183,7 @@ class TkListRow extends StatelessWidget {
     final pressWide = wraps && trailing != null ? _endWide(context, trailing!) : 0.0;
     final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) || (figureWide > 0 && figureWide + 10 + (trailing is TkGoes ? 28 : pressWide) > room);
     final stateBelow = stateWide > 0 && stateWide + 10 + pressWide > room;
+    final up = open && stateUp && status != null && !stateBelow;
     final subWide = amountSub == null || !wraps ? 0.0 : tkWordsWide(context, amountSub!, tkText(size: 14));
     final subBelow = subWide > 0 && subWide + 10 + pressWide > room;
     final pressBelow = pressWide > 0 && pressWide + 10 + (below ? 0 : figureWide) > room;
@@ -1234,20 +1240,30 @@ class TkListRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (over.isNotEmpty) Text(over, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
-              if (mark == null) name else Row(
+              if (up)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(child: name),
+                    const SizedBox(width: 10),
+                    Text(status!, maxLines: 1, style: statusTone == CardTone.plain ? tkText(size: 14, color: t.muted) : tkText(size: 14, weight: 600, color: statusTone == CardTone.lime ? look.accent : pillInk)),
+                  ],
+                )
+              else if (mark == null) name else Row(
                 children: [
                   Flexible(child: name),
                   const SizedBox(width: 5),
                   ExcludeSemantics(child: TkIcon(mark!, size: 15, stroke: 2, color: look.accent)),
                 ],
               ),
-              if (sub.isNotEmpty)
+              if (sub.isNotEmpty || (open && (subStart ?? '').isNotEmpty))
                 // Up to two lines, as drawn.
                 Text.rich(
                   subLead == null
                       ? TextSpan(
                           children: [
-                            if (subStart != null) TextSpan(text: '$subStart ', style: subStartColor == null ? TextStyle(fontWeight: FontWeight.w600, color: t.text) : tkStandOut(subStartColor!)),
+                            if (subStart != null) TextSpan(text: sub.isEmpty ? subStart : '$subStart ', style: subStartColor == null ? TextStyle(fontWeight: FontWeight.w600, color: t.text) : tkStandOut(subStartColor!)),
                             TextSpan(text: sub),
                             if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: subEndColor == null ? TextStyle(fontWeight: FontWeight.w600, color: t.text) : tkStandOut(subEndColor)),
                           ],
@@ -1282,7 +1298,7 @@ class TkListRow extends StatelessWidget {
             ],
           ),
         ),
-        if ((shown != null && !below) || (status != null && !stateBelow) || (amountSub != null && !subBelow)) ...[
+        if ((shown != null && !below) || (status != null && !stateBelow && !up) || (amountSub != null && !subBelow)) ...[
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -1295,7 +1311,7 @@ class TkListRow extends StatelessWidget {
               ],
               // Calm: a state in words, no pill; coloured only when
               // it is something to act on.
-              if (status != null && !stateBelow) ...[
+              if (status != null && !stateBelow && !up) ...[
                 if (shown != null && !below) const SizedBox(height: 3),
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
@@ -1717,8 +1733,11 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird});
+  const TkFormSheet({super.key, required this.title, this.at = '', this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird});
   final String title;
+
+  /// The name a thing is called up by, green before [sub] ([TkSheet.at]).
+  final String at;
 
   /// Under the main button beside [second] ([secondUnder]): the way out in
   /// red (Reject, by Send a new code).
@@ -1768,6 +1787,7 @@ class TkFormSheet extends StatelessWidget {
     child: TkSheet(
       fit: fit,
       title: title,
+      at: at,
       sub: sub,
       lead: lead,
       crumb: crumb,

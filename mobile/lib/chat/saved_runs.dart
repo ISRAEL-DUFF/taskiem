@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/mobile.dart';
-import '../theme/look.dart';
 import 'words.dart' show CardTone;
 
 /// Which steps read it, in words (savedUses.ts stepsWords).
@@ -51,7 +50,6 @@ class _SavedRunsSectionState extends State<SavedRunsSection> {
   Widget build(BuildContext context) {
     final runs = _runs;
     if (runs == null) return const SizedBox.shrink();
-    final look = TkLook.of(context);
     return TkSection(
       title: 'Runs that read it',
       inset: 56,
@@ -63,14 +61,13 @@ class _SavedRunsSectionState extends State<SavedRunsSection> {
             title: u.workflow.isEmpty ? 'A workflow' : u.workflow,
             sub: '${savedStepsWords(u.steps)} · version ${u.version}',
             icon: 'b-flow',
-            square: u.status == 'failed' ? look.red : look.teal,
             status: switch (u.status) {
               'completed' => 'Done',
               'failed' => 'Failed',
               'running' || 'waiting' || 'queued' => 'Going',
               _ => null,
             },
-            statusTone: u.status == 'failed' ? CardTone.danger : (u.status == 'completed' ? CardTone.lime : CardTone.plain),
+            statusTone: u.status == 'failed' ? CardTone.danger : (u.status == 'completed' ? CardTone.plain : CardTone.plain),
             chevron: false,
           ),
       ],

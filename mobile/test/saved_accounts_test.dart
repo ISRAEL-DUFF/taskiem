@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/app/passkey.dart';
 import 'package:taskiem/chat/groups.dart' show choiceMatches;
 import 'package:taskiem/chat/saved_accounts.dart';
-import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -79,8 +78,13 @@ Api business({Map<String, dynamic> provider = _wallet}) {
 
 Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
 
-/// A page's note, in its About (the review, 22 December 2026).
-Finder inAbout(String words) => find.byWidgetPredicate((w) => w is TkPageScreen && (w.description ?? '').contains(words));
+/// A page's note, in its About, opened from its ⋯ and put away again.
+Future<void> inAbout(WidgetTester t, String words) async {
+  await press(t, find.bySemanticsLabel('More'));
+  await press(t, find.text('About this page'));
+  expect(find.text(words), findsOneWidget);
+  await press(t, find.text('Done'));
+}
 
 void main() {
   setUpAll(loadFonts);
@@ -141,9 +145,9 @@ void main() {
 
     // A place changed field by field, no passkey asked.
     await press(t, find.text('Our warehouse'));
-    expect(find.text('Show the number'), findsNothing);
+    expect(find.bySemanticsLabel('Show the number'), findsNothing);
     await press(t, find.text('Change'));
-    await typeIn(t, field('Landmark'), 'by the blue gate');
+    await typeIn(t, field('Landmark (optional)'), 'by the blue gate');
     await press(t, find.text('Save'));
     final body = api.body(api.sent('PUT', '/v1/saved/w1').last);
     expect((body['details'] as Map)['landmark'], 'by the blue gate');
@@ -171,7 +175,7 @@ void main() {
     expect(find.text('Checked'), findsOneWidget);
     expect(find.text('Not checked'), findsOneWidget);
     expect(find.text('Names are checked with the bank through your Taskiem wallet.'), findsNothing, reason: 'in About');
-    expect(inAbout('Names are checked with the bank through your Taskiem wallet.'), findsOneWidget);
+    await inAbout(t, 'Names are checked with the bank through your Taskiem wallet.');
     expect(find.text('Check names with the bank'), findsNothing);
     // Why the landlord's name is not checked, on its actions.
     await press(t, find.text('Landlord'));
@@ -195,7 +199,7 @@ void main() {
     await press(t, find.text('Guaranty Trust Bank').last);
     await typeIn(t, field('Account number'), '0123454321');
     await settle(t);
-    expect(find.text('ADA OBI STORES'), findsOneWidget);
+    expect(find.textContaining('ADA OBI STORES'), findsOneWidget);
     expect(api.body(api.sent('POST', '/v1/name-check').last), {'account_number': '0123454321', 'bank_code': '000013', 'bank_name': 'Guaranty Trust Bank', 'code_from': 'iswallet/taskiem'});
     await press(t, find.text('Save account'));
     expect(api.body(api.sent('POST', '/v1/saved').last), {
@@ -282,8 +286,7 @@ void main() {
     await settle(t);
     expect(find.text('Check names with the bank'), findsNothing);
     expect(find.text('Save something'), findsNothing);
-    expect(find.text('The business’s owners and admins add and change them.'), findsNothing, reason: 'in About');
-    expect(inAbout('The business’s owners and admins add and change them.'), findsOneWidget);
+    expect(find.text('The business’s owners and admins add and change them.'), findsOneWidget);
     await drain(t);
   });
 
@@ -300,12 +303,12 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: SavedAccountsPage(auth: api.auth(), mine: true)));
     await settle(t);
     expect(find.text('Only you see these. No business you work in sees this list.'), findsNothing, reason: 'in About');
-    expect(inAbout('Only you see these. No business you work in sees this list.'), findsOneWidget);
+    await inAbout(t, 'Only you see these. No business you work in sees this list.');
     expect(api.sent('GET', '/v1/saved/provider'), isEmpty);
     await press(t, find.text('Mum'));
-    await press(t, find.text('Show the number'));
+    await press(t, find.bySemanticsLabel('Show the number'));
     expect(api.body(api.sent('POST', '/v1/me/saved/step-up/options').last), {'operation': 'saved.reveal', 'target': 'm1'});
-    expect(find.textContaining('0123452222'), findsOneWidget);
+    expect(find.text('0123 452 222'), findsOneWidget);
     await drain(t);
   });
 
@@ -374,12 +377,13 @@ void main() {
 
     // Hidden until a passkey: then in full.
     await press(t, find.text('Delivery van'));
-    expect(find.textContaining('Chassis number: ••3456'), findsOneWidget);
-    await press(t, find.text('Show hidden'));
+    expect(find.text('••••••3456'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Show the chassis number'));
     expect(api.body(api.sent('POST', '/v1/me/saved/step-up/options').last), {'operation': 'saved.reveal', 'target': 'v1'});
     expect(find.text('JTDBR32E720123456'), findsOneWidget);
     expect(find.text('3 Mar 2027'), findsOneWidget);
-    await press(t, find.text('Done'));
+    await t.tapAt(const Offset(5, 5));
+    await settle(t);
 
     // A kind made from a starter: Car is made already, so Pet is offered.
     await press(t, find.text('Make a kind'));
@@ -395,7 +399,7 @@ void main() {
     await press(t, find.text('Save something'));
     await press(t, find.text('A car'));
     await typeIn(t, field('Name to call it up by'), 'truck');
-    await typeIn(t, field('Title (how it is shown)'), 'The truck');
+    await typeIn(t, field('Title'), 'The truck');
     await press(t, find.text('Save'));
     expect(find.text('Plate number is needed.'), findsOneWidget);
     await looks(t, 'saved-custom-sheet');
@@ -439,8 +443,9 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(), mine: true)));
     await settle(t);
     await press(t, find.text('Car').last);
-    await press(t, find.text('Change'));
+    await press(t, find.text('Change the kind'));
     // Colour removed: its values go.
+    await press(t, find.text('Colour'));
     await press(t, find.bySemanticsLabel('Remove Colour'));
     expect(find.textContaining('Saving deletes what your saved things hold in Colour'), findsOneWidget);
     // A new field of an account: always sealed; of a file: no Sensitive.

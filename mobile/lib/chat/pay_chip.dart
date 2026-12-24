@@ -22,9 +22,9 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart' show TkPress;
+import '../kit/open_money.dart' show showTkOpenSheet;
 import '../kit/tap_area.dart' show TapArea;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'menu_card.dart' show catalogueOf;
@@ -287,7 +287,7 @@ class _PayChipState extends State<PayChip> {
     final r = _r;
     if (r == null || _opening) return;
     _opening = true;
-    final saved = await showTkSheet<PaySaved>(context, (_) => PaySaveSheet(auth: widget.auth, reading: r));
+    final saved = await showTkOpenSheet<PaySaved>(context, (_) => PaySaveSheet(auth: widget.auth, reading: r));
     _opening = false;
     if (saved == null || !mounted) return;
     final now = ReadPaymentResponse(
