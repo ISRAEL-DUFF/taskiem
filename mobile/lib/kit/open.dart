@@ -793,8 +793,12 @@ class TkCopyLine extends StatelessWidget {
 /// The week ahead (or any few stretches) as bars on the page's green: lime
 /// where there is something, a thin line where there is not, each named.
 class TkPineBars extends StatelessWidget {
-  const TkPineBars({super.key, required this.values, this.labels = const [], this.height = 72});
+  const TkPineBars({super.key, required this.values, this.labels = const [], this.height = 72, this.over = const []});
   final List<double> values;
+
+  /// Each one's own figure, short, over it (4.83m): the last is what the
+  /// page is about, lime and bold, those before it quiet.
+  final List<String> over;
 
   /// Under each; none for a day's hours, too many to name.
   final List<String> labels;
@@ -819,15 +823,19 @@ class TkPineBars extends StatelessWidget {
             Expanded(
               child: Column(
                 children: [
+                  if (over.isNotEmpty) ...[
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(over[i], maxLines: 1, style: tkText(size: 13, weight: i == values.length - 1 ? 700 : 400, lineHeight: 1.35, color: i == values.length - 1 ? TkPine.white : TkPine.soft))),
+                    const SizedBox(height: 5),
+                  ],
                   Container(
                     height: v <= 0 || top <= 0 ? 3 : (height * v / top).clamp(6, height),
                     decoration: BoxDecoration(
-                      color: v > 0 ? look.accent : TkPine.white.withValues(alpha: 0.22),
+                      color: v > 0 && (over.isEmpty || i == values.length - 1) ? look.accent : TkPine.white.withValues(alpha: 0.22),
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(7), bottom: Radius.circular(3)),
                     ),
                   ),
                   if (labels.isNotEmpty) const SizedBox(height: 8),
-                  if (labels.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i], maxLines: 1, style: tkText(size: size, weight: v > 0 ? 650 : 400, lineHeight: 1.35, color: v > 0 ? TkPine.white : TkPine.soft))),
+                  if (labels.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, child: Text(labels[i], maxLines: 1, style: tkText(size: size, weight: v > 0 && (over.isEmpty || i == values.length - 1) ? 650 : 400, lineHeight: 1.35, color: v > 0 && (over.isEmpty || i == values.length - 1) ? TkPine.white : TkPine.soft))),
                 ],
               ),
             ),

@@ -18,16 +18,18 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkSmallButton, TkTextButton;
+import '../kit/kit.dart' show TkSmallButton;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../kit/page.dart';
-import '../kit/sheet.dart';
-import '../screens/sign_in.dart' show CodeBoxes;
 import '../theme/look.dart';
 import 'groups.dart' show askSure;
+import 'payroll_code.dart';
 import 'payroll_schedules.dart' show openPayrollSetup;
+import 'words.dart' show CardTone;
 
 /// How the business's Payrolla is connected.
 enum PayrollConnectionState { none, ended, key, oneStep }
@@ -40,10 +42,13 @@ PayrollConnectionState payrollConnectionState(GetPayrollConnectionResponse c) {
 }
 
 /// An approver's line: their role and what Payrolla lets them do.
-String payrollApproverSub(PayrollApprover a) {
-  final role = switch (a.role) { 'OWNER' => 'Owner', 'ADMIN' => 'Admin', 'APPROVER' => 'Approver', _ => 'In Payrolla' };
+String payrollApproverSub(PayrollApprover a) => [_approverDoes(a), if (!a.canConfirm) 'No phone for codes yet'].join(' · ');
+
+String _role(PayrollApprover a) => switch (a.role) { 'OWNER' => 'Owner', 'ADMIN' => 'Admin', 'APPROVER' => 'Approver', _ => 'In Payrolla' };
+
+String _approverDoes(PayrollApprover a) {
   final can = [if (a.canApprove) 'approves', if (a.canPay) 'pays'].join(' and ');
-  return [role, if (can.isNotEmpty) can[0].toUpperCase() + can.substring(1), if (!a.canConfirm) 'No phone for codes yet'].join(' · ');
+  return [_role(a), if (can.isNotEmpty) can[0].toUpperCase() + can.substring(1)].join(' · ');
 }
 
 String _linkedName(PayrollApprover a) {
@@ -64,23 +69,33 @@ String payrollKey() {
   return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 }
 
-class PayrollSettingsPage extends StatefulWidget {
+class PayrollSettingsPage extends StatelessWidget {
   const PayrollSettingsPage({super.key, required this.auth, this.backLabel = 'Back to Payroll'});
   final Auth auth;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollSettingsPage> createState() => _PayrollSettingsPageState();
+  Widget build(BuildContext context) => TkOpen(child: _SettingsOpen(this));
 }
 
-class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
+class _SettingsOpen extends StatefulWidget {
+  const _SettingsOpen(this.page);
+  final PayrollSettingsPage page;
+
+  @override
+  State<_SettingsOpen> createState() => _PayrollSettingsPageState();
+}
+
+class _PayrollSettingsPageState extends State<_SettingsOpen> {
   GetPayrollConnectionResponse? _conn;
   GetPayrollApproversResponse? _approvers;
   Object? _error;
   Object? _approversError;
   bool _busy = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => widget.page.auth;
 
   @override
   void initState() {
@@ -114,7 +129,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
       openOrSay(context, () => openOutside(Uri.parse('${_auth.transport.base}/payroll/settings')), 'Taskiem on the web could not be opened.');
 
   Future<void> _link(PayrollApprover a) async {
-    final linked = await showTkSheet<bool>(context, (_) => PayrollLinkSheet(auth: _auth, approver: a));
+    final linked = await showTkOpenSheet<bool>(context, (_) => PayrollLinkSheet(auth: _auth, approver: a));
     if (linked == true && mounted) {
       showTkToast(context, 'Your Payrolla account is linked');
       await _loadApprovers();
@@ -137,102 +152,103 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
     }
   }
 
+  Widget _company(String company, String sub, String state, CardTone tone) => TkListRow(
+    title: company.isEmpty ? 'Your company' : company,
+    sub: sub,
+    titleLines: 2,
+    icon: 'b-store',
+    status: state,
+    statusTone: tone,
+    statusAccent: tone == CardTone.lime ? (fill: TkLook.of(context).lime, ink: TkLook.of(context).accent) : null,
+    semanticsLabel: [company.isEmpty ? 'Your company' : company, state, if (sub.isNotEmpty) sub].join(', '),
+  );
+
+  Widget _setup() => TkListRow(
+    title: 'How payroll is set up',
+    sub: 'Pay days, tax and pension',
+    titleLines: 2,
+    icon: 'b-list',
+    trailing: const TkGoes(),
+    onTap: () => unawaited(openPayrollSetup(context, _auth)),
+  );
+
   List<Widget> _connection(BuildContext context, GetPayrollConnectionResponse c) {
     final look = TkLook.of(context);
     final owner = c.isOwner;
     final company = c.connection?.company?.name ?? '';
-    Widget webButton(String label) =>
-        Align(alignment: AlignmentDirectional.centerStart, child: TkSmallButton(label: label, primary: true, onPressed: () => unawaited(_openWeb())));
+    // Under the note it answers, in line with its words.
+    Widget webButton(String label) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Padding(padding: const EdgeInsets.only(top: 14), child: TkSmallButton(label: label, primary: true, onPressed: () => unawaited(_openWeb()))),
+    );
     switch (payrollConnectionState(c)) {
       case PayrollConnectionState.none:
         return [
           TkCallout(
-            leading: TkSquare('b-calendar', color: look.violet),
+            leading: TkSquare('b-calendar', color: look.teal),
             title: 'Connect Payrolla',
             sub: owner
                 ? 'Connect in one step on Taskiem’s web: you allow Taskiem in Payrolla, and can sign up there if you are not on Payrolla yet.'
                 : 'Ask the owner to connect Payrolla.',
-            subLines: 4,
-            color: look.violet,
+            subLines: 6,
+            color: look.teal,
+            foot: owner ? webButton('Connect Payrolla') : null,
           ),
-          if (owner) webButton('Connect Payrolla'),
         ];
       case PayrollConnectionState.ended:
         return [
+          if (company.isNotEmpty) TkSection(title: 'Payrolla', inset: 56, children: [_company(company, '', 'Ended', CardTone.danger)]),
           TkCallout(
             leading: TkSquare('b-alert', color: look.red),
             title: owner ? 'Payrolla is no longer connected' : 'Payroll isn’t connected right now',
             sub: owner ? 'Connect again to see and run your payroll here.' : 'The owner has been told.',
             subLines: 3,
             color: look.red,
+            foot: owner ? webButton('Reconnect Payrolla') : null,
           ),
-          if (owner) webButton('Reconnect Payrolla'),
         ];
       case PayrollConnectionState.key:
         return [
-          TkSection(title: 'Payrolla', inset: 56, children: [
-            TkListRow(title: company.isEmpty ? 'Your company' : company, sub: 'Connected with a key', icon: 'b-calendar', square: look.teal, chevron: false),
-            TkListRow(
-              title: 'How payroll is set up',
-              sub: 'Pay days, tax and pension',
-              subLines: 1,
-              icon: 'b-tools',
-              square: look.teal,
-              onTap: () => unawaited(openPayrollSetup(context, _auth)),
-            ),
-          ]),
-          if (owner) ...[
+          TkSection(title: 'Payrolla', inset: 56, children: [_company(company, 'Connected with a key', 'Connected', CardTone.lime), _setup()]),
+          if (owner)
             TkCallout(
               leading: TkSquare('b-alert', color: look.orange),
               title: 'Reconnect Payrolla',
               sub: 'Connect again in one step so you can run payroll here.',
               subLines: 3,
               color: look.orange,
+              under: true,
+              button: 'Reconnect Payrolla',
+              onPressed: () => unawaited(_openWeb()),
             ),
-            webButton('Reconnect Payrolla'),
-          ],
         ];
       case PayrollConnectionState.oneStep:
         return [
-          TkSection(title: 'Payrolla', inset: 56, children: [
-            TkListRow(
-              title: company.isEmpty ? 'Your company' : company,
-              sub: c.connection?.test == true ? 'Connected · Test, no real money' : 'Connected',
-              icon: 'b-calendar',
-              square: look.lime,
-              chevron: false,
-            ),
-            TkListRow(
-              title: 'How payroll is set up',
-              sub: 'Pay days, tax and pension',
-              subLines: 1,
-              icon: 'b-tools',
-              square: look.teal,
-              onTap: () => unawaited(openPayrollSetup(context, _auth)),
-            ),
-          ]),
+          TkSection(
+            title: 'Payrolla',
+            inset: 56,
+            children: [_company(company, c.connection?.test == true ? 'Test, no real money' : 'In one step', 'Connected', CardTone.lime), _setup()],
+          ),
         ];
     }
   }
 
-  Widget _approver(BuildContext context, PayrollApprover a, GetPayrollApproversResponse list) {
-    final look = TkLook.of(context);
+  Widget _approver(PayrollApprover a, GetPayrollApproversResponse list) {
     final mayLink = list.mayLink && list.me == null && a.linked == null && a.canConfirm;
     final mayUnlink = a.linked != null && (a.me || list.isOwner);
+    final more = [if (!a.canConfirm) 'No phone for codes yet', if (!a.me) payrollLinkedWords(a)].join(' · ');
     return TkListRow(
-      title: a.name,
+      title: a.me ? '${a.name} (you)' : a.name,
       letters: a.name,
-      sub: '${payrollApproverSub(a)} · ${payrollLinkedWords(a)}',
-      subLines: 3,
-      square: a.me ? look.lime : null,
-      chevron: false,
+      sub: [_approverDoes(a), if (more.isNotEmpty) more].join('\n'),
+      subLines: 5,
+      titleLines: 2,
       semanticsLabel: '${a.name}: ${payrollApproverSub(a)}, ${payrollLinkedWords(a)}',
       trailing: mayLink
-          // In words at the row's end (the review, 22 December 2026).
-          ? TkTextButton(label: 'Link', semantics: 'Link my Payrolla account: ${a.name}', onTap: () => unawaited(_link(a)))
+          ? TkInWords(label: 'Link', size: 15, semantics: 'Link my Payrolla account: ${a.name}', onTap: () => unawaited(_link(a)))
           : mayUnlink
-              ? TkTextButton(label: 'Unlink', danger: true, semantics: 'Unlink ${a.name}', onTap: _busy ? null : () => unawaited(_unlink(a)))
-              : null,
+          ? TkInWords(label: 'Unlink', size: 15, semantics: 'Unlink ${a.name}', onTap: _busy ? null : () => unawaited(_unlink(a)))
+          : null,
     );
   }
 
@@ -244,8 +260,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
     final rows = [...?list?.approvers]..sort((a, b) => (b.me ? 2 : b.suggested ? 1 : 0) - (a.me ? 2 : a.suggested ? 1 : 0));
     return TkPageScreen(
       title: 'Payroll settings',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'How Taskiem reaches your Payrolla, and who approves your payroll. Approving from Taskiem is done as your own Payrolla account, linked once with a code.',
       onRefresh: _load,
       children: [
@@ -258,9 +273,9 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
         if (list != null)
           TkSection(
             title: 'Who can approve in Payrolla',
-            inset: 56,
+            count: rows.isEmpty ? null : rows.length,
             empty: 'No one in Payrolla can approve payroll yet.',
-            children: [for (final a in rows) _approver(context, a, list)],
+            children: [for (final a in rows) _approver(a, list)],
           ),
       ],
     );
@@ -279,12 +294,11 @@ class PayrollLinkSheet extends StatefulWidget {
   State<PayrollLinkSheet> createState() => _PayrollLinkSheetState();
 }
 
-class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
+class _PayrollLinkSheetState extends State<PayrollLinkSheet> with TkSending {
   final _code = TextEditingController();
   StartPayrollLinkResponse? _sent;
-  String? _problem;
   bool _needNew = false;
-  bool _busy = false;
+  bool _asking = false;
   String _key = payrollKey();
 
   @override
@@ -295,16 +309,16 @@ class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
 
   Future<void> _send({bool again = false}) async {
     if (again) _key = payrollKey();
-    setState(() => (_busy = true, _problem = null));
+    setState(() => (_asking = true, error = null));
     try {
       final r = await widget.auth.api.startPayrollLink(user: widget.approver.userId, body: StartPayrollLinkRequest(key: _key));
       if (!mounted) return;
       _code.clear();
       setState(() => (_sent = r, _needNew = false));
     } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
+      if (mounted) setState(() => error = errorWords(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _asking = false);
     }
   }
 
@@ -312,18 +326,19 @@ class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
     final sent = _sent;
     final code = _code.text.replaceAll(RegExp(r'\D'), '');
     if (sent == null || code.length != 6) return;
-    setState(() => (_busy = true, _problem = null));
-    try {
-      // Each try at a code is its own submission.
-      await widget.auth.api.confirmPayrollLink(
-          user: widget.approver.userId, body: ConfirmPayrollLinkRequest(challengeId: sent.challenge.challengeId, code: code, key: payrollKey()));
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      final c = e is ApiError ? e.body['code'] : null;
-      if (mounted) setState(() => (_problem = errorWords(e), _needNew = c == 'code_expired' || c == 'code_locked' || c == 'code_used'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await sending(() async {
+      try {
+        // Each try at a code is its own submission.
+        await widget.auth.api.confirmPayrollLink(
+          user: widget.approver.userId,
+          body: ConfirmPayrollLinkRequest(challengeId: sent.challenge.challengeId, code: code, key: payrollKey()),
+        );
+        return true;
+      } on ApiError catch (e) {
+        _needNew = codeIsOver(e);
+        rethrow;
+      }
+    });
   }
 
   @override
@@ -331,13 +346,18 @@ class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
     final look = TkLook.of(context);
     final sent = _sent;
     final who = widget.approver.name;
+    final wait = busy || _asking;
+    final asks = sent == null || _needNew;
     return TkFormSheet(
-      title: 'Link your Payrolla account',
-      crumb: who,
-      action: sent == null ? (_busy ? 'Sending…' : 'Send me a code') : (_needNew ? 'Send a new code' : 'Link my account'),
-      onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send(again: _needNew) : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
-      onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send(again: true)) : null,
+      fit: true,
+      title: 'Link my Payrolla account',
+      crumb: '$who · ${_role(widget.approver)}',
+      wrong: sent == null ? error : null,
+      action: _asking ? 'Sending…' : (busy ? 'Linking…' : (sent == null ? 'Send me a code' : (_needNew ? 'Send a new code' : 'Link my account'))),
+      onAction: wait ? null : () => unawaited(asks ? _send(again: _needNew) : _confirm()),
+      second: asks ? 'Cancel' : 'Send a new code',
+      secondUnder: true,
+      onSecond: wait ? null : () => asks ? Navigator.of(context).pop() : unawaited(_send(again: true)),
       children: [
         if (sent == null)
           TkCallout(
@@ -346,19 +366,9 @@ class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
             sub: 'Payrolla sends a code to $who’s own phone, email or authenticator app. Only they can finish this.',
             subLines: 4,
             color: look.teal,
-          ),
-        if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Type it here. Taskiem sends it to Payrolla once and keeps it nowhere.', subLines: 4, color: look.teal),
-          TkFormGroup(children: [
-            TkKitField(
-              label: 'The code from Payrolla',
-              hint: sent.safer ? 'A code from an authenticator app is safer: set one up in Payrolla.' : null,
-              field: false,
-              child: CodeBoxes(key: const ValueKey('payroll-link-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
-            ),
-          ]),
-        ],
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+          )
+        else
+          PayrollCodeStep(boxKey: const ValueKey('payroll-link-code'), sentTo: sent.sentTo, safer: sent.safer, code: _code, wrong: error, onChanged: () => setState(() => error = null)),
       ],
     );
   }

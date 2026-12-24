@@ -21,6 +21,7 @@ import 'icon.dart';
 import 'kit.dart';
 import 'open.dart';
 import 'open_money.dart' show TkWrong;
+import 'open_pay.dart' show TkEndActs, TkTimes;
 import 'open_stock.dart' show TkCountBox;
 import 'look.dart' show tkTabular, tkFaceGrey, tkFaceTint;
 import 'list.dart' show TkLoading;
@@ -934,7 +935,15 @@ class TkListRow extends StatelessWidget {
     this.after = '',
     this.subEnd = '',
     this.subEndColor,
+    this.subStartColor,
+    this.quiet = false,
   });
+
+  /// [subStart] in a colour (the time a late task was due by, in amber).
+  final Color? subStartColor;
+
+  /// The title grey: it is done, nothing more to do with it.
+  final bool quiet;
 
   /// [subEnd] in a colour (how late: "41 days late", in red).
   final Color? subEndColor;
@@ -1174,7 +1183,7 @@ class TkListRow extends StatelessWidget {
       // A setting's words wrap beside its switch, as drawn.
       maxLines: wraps ? math.max(12, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
       overflow: TextOverflow.ellipsis,
-      style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
+      style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : (quiet ? t.muted : t.text))),
     );
     // The open look: the bar as wide as the row, under its words and
     // what stands at its end both.
@@ -1229,7 +1238,7 @@ class TkListRow extends StatelessWidget {
                   subLead == null
                       ? TextSpan(
                           children: [
-                            if (subStart != null) TextSpan(text: '$subStart ', style: TextStyle(fontWeight: FontWeight.w600, color: t.text)),
+                            if (subStart != null) TextSpan(text: '$subStart ', style: subStartColor == null ? TextStyle(fontWeight: FontWeight.w600, color: t.text) : tkStandOut(subStartColor!)),
                             TextSpan(text: sub),
                             if (subEnd.isNotEmpty) TextSpan(text: ' · $subEnd', style: subEndColor == null ? TextStyle(fontWeight: FontWeight.w600, color: t.text) : tkStandOut(subEndColor)),
                           ],
@@ -1497,6 +1506,8 @@ double _endWide(BuildContext context, Widget end) => switch (end) {
   TkSmallButton(label: final l, roomy: final r) => tkWordsWide(context, l, tkText(size: r ? 15 : 14, weight: 600)) + (r ? 42 : 30),
   // The same whatever number it holds: one typed in must not move away.
   TkStepper(big: false) => 104 + tkWordsWide(context, '000', tkText(size: 18, weight: 700)),
+  final TkEndActs e => e.wide(context),
+  final TkTimes e => e.wide(context),
   TkCountBox() => math.max(82, tkWordsWide(context, '0000', tkText(size: 23, weight: 700))),
   _ => 0,
 };
@@ -1693,8 +1704,16 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false});
+  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.wrong, this.danger = false, this.fit = false, this.sub, this.secondUnder = false, this.lead, this.third, this.onThird});
   final String title;
+
+  /// Under the main button beside [second] ([secondUnder]): the way out in
+  /// red (Reject, by Send a new code).
+  final String? third;
+  final VoidCallback? onThird;
+
+  /// Before the title: whose sheet it is (a face of 56).
+  final Widget? lead;
 
   /// The quieter button under the main one, in words, not beside it.
   final bool secondUnder;
@@ -1737,6 +1756,7 @@ class TkFormSheet extends StatelessWidget {
       fit: fit,
       title: title,
       sub: sub,
+      lead: lead,
       crumb: crumb,
       overlay: overlay,
       body: ListView(
@@ -1757,7 +1777,16 @@ class TkFormSheet extends StatelessWidget {
                 children: [
                   TkCta(label: action, icon: actionIcon, danger: danger, onTap: onAction),
                   const SizedBox(height: 6),
-                  TkGhostButton(label: second!, danger: secondDanger, onTap: onSecond),
+                  if (third == null)
+                    TkGhostButton(label: second!, danger: secondDanger, onTap: onSecond)
+                  else
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      children: [
+                        TkInWords(label: second!, size: 16, room: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), onTap: onSecond),
+                        TkInWords(label: third!, size: 16, danger: true, room: const EdgeInsets.symmetric(horizontal: 14, vertical: 13), onTap: onThird),
+                      ],
+                    ),
                 ],
               )
             : Row(

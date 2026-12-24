@@ -421,7 +421,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.byType(PayrollPage), findsOneWidget);
     expect(find.bySemanticsLabel('Back to Taskiem'), findsOneWidget);
-    expect(find.text('Payroll runs in Payrolla'), findsOneWidget);
+    expect(find.textContaining('Payroll runs in Payrolla'), findsOneWidget);
   });
   testWidgets('a menu row whose page is /payroll/account-changes opens Account changes, back to Taskiem', (t) async {
     t.view.physicalSize = const Size(390, 844);
@@ -464,6 +464,6 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.byType(PayrollChangesPage), findsOneWidget);
     expect(find.bySemanticsLabel('Back to Taskiem'), findsOneWidget);
-    expect(find.text('No account change is waiting.'), findsOneWidget);
+    expect(find.text('No account change is waiting'), findsOneWidget);
   });
 }

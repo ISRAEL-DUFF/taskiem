@@ -4,6 +4,8 @@
 // .auth-brand, .auth-line, .auth-main .login). Two ways, as on the web:
 // email and password, and a code sent to the person's WhatsApp or Telegram.
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
@@ -17,6 +19,7 @@ import '../app/phone.dart';
 import '../app/passkey.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/open.dart' show tkOpenEdge;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 
@@ -450,7 +453,11 @@ class _ChatSignInState extends State<_ChatSignIn> with AuthActing {
 /// message; read as one field, "Code". [obscure] shows a dot for each
 /// digit (a PIN), and the field is read as [hint].
 class CodeBoxes extends StatefulWidget {
-  const CodeBoxes({super.key, required this.controller, this.onChanged, this.onSubmitted, this.length = 6, this.obscure = false, this.hint = 'Code'});
+  const CodeBoxes({super.key, required this.controller, this.onChanged, this.onSubmitted, this.length = 6, this.obscure = false, this.hint = 'Code', this.lined = false, this.wrong = false});
+
+  /// The open look: each on a line of its own, no box round it; [wrong], the
+  /// lines in red.
+  final bool lined, wrong;
   final TextEditingController controller;
   final bool obscure;
   final String hint;
@@ -501,10 +508,19 @@ class _CodeBoxesState extends State<CodeBoxes> {
                     child: Container(
                       height: 54,
                       alignment: Alignment.center,
-                      decoration: tkFieldBox(context, radius: 12),
+                      decoration: widget.lined
+                          ? BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: widget.wrong ? t.danger : (focused && i == math.min(text.length, widget.length - 1) ? TkLook.of(context).accent : tkOpenEdge(context)),
+                                  width: 2,
+                                ),
+                              ),
+                            )
+                          : tkFieldBox(context, radius: 12),
                       child: focused && i == text.length && !TkField.debugHideCaret
                           ? Container(width: 2, height: 26, color: t.text)
-                          : Text(i < text.length ? (widget.obscure ? '•' : text[i]) : '', style: tkDisplay(size: 22, color: t.text)),
+                          : Text(i < text.length ? (widget.obscure ? '•' : text[i]) : '', style: tkDisplay(size: widget.lined ? 27 : 22, weight: widget.lined ? 700 : 600, color: t.text)),
                     ),
                   ),
                 ],

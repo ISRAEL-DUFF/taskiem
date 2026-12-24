@@ -7,6 +7,9 @@
 // asked, Can't), and for those who give them, everyone's (Remind, Give to
 // someone else, Call off) and those that repeat.
 
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 
@@ -18,21 +21,26 @@ import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show errorWords, nairaKobo;
 import '../kit/kit.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_pay.dart';
+import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/round_actions.dart' show TkRoundAction;
+import '../kit/sheet.dart' show TkCta, TkKitField, TkPickBox, TkSheet;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel;
-import 'give_task.dart' show GiveTask, roleWords, weekdays, whoChoices;
-import 'groups.dart' show askSure, pickOneOf;
+import 'give_task.dart' show GiveTask, pickClock, roleWords, weekdays, whoChoices;
+import 'groups.dart' show askSure, pickOneOf, pickAction;
 import 'pay_sheet.dart' show openPay, PaySheet, paymentSentWords, staffPayAction;
 import 'payroll_page.dart' show PayrollStaffPage, maySeePayroll;
 import 'money_sheets.dart' show dateLabel;
-import 'words.dart' show CardTone, naira;
-import '../kit/icon.dart';
+import 'words.dart' show dayKey, naira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
@@ -226,7 +234,7 @@ String taskSub(Map<String, dynamic> t, bool mine, DateTime now) {
   return [
     if (!mine) taskWho(t) else if (_str(t['to_role']).isNotEmpty && _str(t['taken_by']).isEmpty) 'for ${taskWho(t)}',
     if (s == 'open' && _str(t['due_at']).isNotEmpty) dueWords(_str(t['due_at']), now),
-    if (s == 'done') _str(t['done_at']).isNotEmpty ? 'done at ${_hm(_str(t['done_at']))}' : 'done',
+    if (s == 'done') doneWords(_str(t['done_at']), now),
     if (s == 'cant') _str(t['cant_why']).isNotEmpty ? 'can’t: “${t['cant_why']}”' : 'sent back',
     if (s == 'cancelled') 'called off',
     if (t['photo'] == true && s == 'open') 'photo when done',
@@ -234,44 +242,50 @@ String taskSub(Map<String, dynamic> t, bool mine, DateTime now) {
   ].join(' · ');
 }
 
-/// tasks.ts taskBadge.
-({String text, CardTone tone})? taskBadge(Map<String, dynamic> t) => switch (t['state']) {
-  'done' => (text: 'Done', tone: CardTone.lime),
-  'cant' => (text: 'Can’t', tone: CardTone.danger),
-  'cancelled' => (text: 'Called off', tone: CardTone.plain),
-  _ => t['late'] == true ? (text: 'Late', tone: CardTone.warn) : null,
-};
-
 /// tasks.ts repeatWords.
 String repeatWords(Map<String, dynamic> r) {
   if (r['every'] == 'day') return 'Every day at ${r['at']}';
   return 'Every ${weekdays.where((w) => w.$1 == r['day']).map((w) => w.$2).firstOrNull ?? 'week'} at ${r['at']}';
 }
 
-Widget _notice(TkTokens t, String text) => Semantics(
-  liveRegion: true,
-  container: true,
-  child: Container(
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(14)),
-    child: Text(text, style: tkText(size: 15, color: t.text)),
-  ),
-);
+/// When a task was done: "today 18:10", "yesterday 18:10", "Tue 10 Nov, 18:10".
+String doneWords(String doneAt, DateTime now) {
+  final d = DateTime.tryParse(doneAt);
+  if (d == null) return 'done';
+  final k = _day(d);
+  final hm = _hm(doneAt);
+  if (k == _day(now)) return 'today $hm';
+  if (k == _day(now.subtract(const Duration(days: 1)))) return 'yesterday $hm';
+  final l = _lagos(d);
+  return '${_weekdaysShort[l.weekday - 1]} ${l.day} ${_months[l.month - 1]}, $hm';
+}
 
 // --- Staff ---
 
 /// The people of the business: added by phone, who is in today, the
 /// invitations waiting, removing someone who has left.
-class StaffPage extends StatefulWidget {
-  const StaffPage({super.key, required this.auth});
+class StaffPage extends StatelessWidget {
+  const StaffPage({super.key, required this.auth, this.now});
   final Auth auth;
 
+  /// The time (a test's own).
+  final DateTime Function()? now;
+
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<StaffPage> createState() => _StaffPageState();
+  Widget build(BuildContext context) => TkOpen(child: _StaffOpen(this));
 }
 
-class _StaffPageState extends State<StaffPage> with Polling {
+class _StaffOpen extends StatefulWidget {
+  const _StaffOpen(this.page);
+  final StaffPage page;
+
+  @override
+  State<_StaffOpen> createState() => _StaffPageState();
+}
+
+class _StaffPageState extends State<_StaffOpen> with Polling {
   Map<String, dynamic>? _view;
   Map<String, dynamic>? _day;
   List<Map<String, dynamic>> _tasks = const [];
@@ -280,7 +294,8 @@ class _StaffPageState extends State<StaffPage> with Polling {
   String? _actError;
   bool _busy = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => widget.page.auth;
+  DateTime get _now => (widget.page.now ?? DateTime.now)();
 
   @override
   void initState() {
@@ -327,11 +342,7 @@ class _StaffPageState extends State<StaffPage> with Polling {
   }
 
   Future<void> _add() async {
-    final out = await showTkModal<({bool sent, String name})>(
-      context,
-      title: 'Add staff',
-      builder: (_) => _AddStaff(auth: _auth, own: _own),
-    );
+    final out = await showTkOpenSheet<({bool sent, String name})>(context, (_) => _AddStaff(auth: _auth, own: _own));
     if (out == null || !mounted) return;
     showTkToast(
       context,
@@ -351,16 +362,19 @@ class _StaffPageState extends State<StaffPage> with Polling {
     final shifts = d == null ? const <Map<String, dynamic>>[] : _maps(d['shifts']);
     final invites = v == null ? const <Map<String, dynamic>>[] : _maps(v['invites']);
     final people = v == null ? const <Map<String, dynamic>>[] : _maps(v['people']);
-    // Each person's day: in now, been and gone, late, or off.
-    ({String word, String under, Color dot, Color fill, Color ink, int order}) state(Map<String, dynamic> p) {
+    // Each person's day: in now, been and gone, late, or off; its colour on
+    // the page, and its dot on the green.
+    ({String word, String under, Color dot, Color ink, int order}) state(Map<String, dynamic> p) {
       final id = _str(p['user_id']);
       final s = shifts.where((x) => x['user_id'] == id).lastOrNull;
       final l = late.where((x) => x['user_id'] == id).firstOrNull;
-      if (s != null && _str(s['out_at']).isEmpty) return (word: 'In', under: _hm(_str(s['in_at'])), dot: look.lime, fill: look.lime, ink: look.limeInk, order: 0);
-      if (l != null) return (word: 'Late', under: 'late', dot: look.orange, fill: look.orange, ink: look.orangeInk, order: 1);
-      if (s != null) return (word: 'Gone', under: 'out ${_hm(_str(s['out_at']))}', dot: look.teal, fill: look.teal, ink: look.tealInk, order: 2);
-      return (word: 'Off', under: 'off', dot: t.muted.withValues(alpha: 0.5), fill: t.muted, ink: t.muted, order: 3);
+      if (s != null && _str(s['out_at']).isEmpty) return (word: 'In', under: _hm(_str(s['in_at'])), dot: tkLookOpenPine.limeInk, ink: look.accent, order: 0);
+      if (l != null) return (word: 'Late', under: 'late', dot: TkPine.late, ink: look.orangeInk, order: 1);
+      if (s != null) return (word: 'Gone', under: 'out ${_hm(_str(s['out_at']))}', dot: tkPineTeal, ink: t.muted, order: 2);
+      return (word: 'Off', under: 'off', dot: TkPine.soft.withValues(alpha: 0.6), ink: t.muted, order: 3);
     }
+
+    String nameOf(Map<String, dynamic> p) => _str(p['name']).isNotEmpty ? _str(p['name']) : _str(p['email']);
     final ordered = [...people]..sort((a, b) => state(a).order - state(b).order);
     final came = people.where((p) => shifts.any((x) => x['user_id'] == p['user_id'])).length;
     final tasks = _tasks;
@@ -369,81 +383,84 @@ class _StaffPageState extends State<StaffPage> with Polling {
     final doneToday = tasks.where((x) => x['state'] == 'done' && _str(x['done_at']).isNotEmpty && _day0(_str(x['done_at']), _str(d?['day']))).length;
     String? phoneOf(String id) => people.where((p) => p['user_id'] == id).map((p) => _str(p['phone'])).where((x) => x.isNotEmpty).firstOrNull;
     final firstLate = late.firstOrNull;
-    final latePhone = firstLate == null ? null : phoneOf(_str(firstLate['user_id']));
+    final latePhone = late.length != 1 ? null : phoneOf(_str(firstLate!['user_id']));
+    final lateName = firstLate == null ? '' : _str(firstLate['name']);
     return TkPageScreen(
       title: 'Team',
-      titleSize: 30,
+      description: 'The people who work with you: who is in today, what each one does, and the invitations waiting. Someone clocks in by saying “in” to Taskiem on WhatsApp.',
       onRefresh: _load,
-      action: TkHeadButton(icon: 'b-plus', label: 'Add staff', onTap: _add),
+      foot: v == null ? null : TkCta(label: 'Add staff', icon: 'b-plus', waits: false, onTap: _add),
+      hero: v == null || people.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TkPineFigure(
+                  semanticsLabel: 'Today',
+                  label: 'In today',
+                  end: d == null ? '' : dayLabel(_str(d['day'])).split(' ').take(3).join(' '),
+                  figure: '$came',
+                  after: 'of ${people.length}',
+                  sub: 'They said “in” to Taskiem on WhatsApp',
+                  bottom: 18,
+                ),
+                // To the screen's edge, and past it as they scroll.
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(9, 0, 9, 24),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final p in ordered)
+                        SizedBox(
+                          width: MediaQuery.textScalerOf(context).scale(74),
+                          child: TkFaceUnder(name: nameOf(p), word: state(p).under, dot: state(p).dot, ink: state(p).word == 'Late' ? TkPine.late : null),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_actError != null) TkErrorBox(_actError!),
         if (v == null && _error == null) const TkLoading(rows: 4, label: 'Loading your staff…'),
-        if (v != null && people.isNotEmpty)
-          TkTopCard(
-            semanticsLabel: 'Today',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow('In today', color: look.limeInk, trailing: d == null ? null : dayLabel(_str(d['day'])).split(' ').take(3).join(' ')),
-                const SizedBox(height: 6),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: '$came', style: tkFigure(context, size: 30)),
-                      TextSpan(text: ' of ${people.length}', style: tkDisplay(size: 22, color: t.muted)),
-                    ],
-                  ),
-                ),
-                Text('They said “in” to Taskiem on WhatsApp', style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-                const SizedBox(height: 14),
-                TkFaceRow(faces: [for (final p in ordered) (name: _str(p['name']).isNotEmpty ? _str(p['name']) : _str(p['email']), dot: state(p).dot, under: state(p).under)]),
-                if (firstLate != null) ...[
-                  const SizedBox(height: 14),
-                  TkCallout(
-                    leading: TkSquare('b-clock', color: look.orange),
-                    title: late.length == 1 ? '${_str(firstLate['name'])} is late' : '${late.length} are late',
-                    sub: late.length == 1 ? 'Due at ${firstLate['due']} · not in yet' : late.map((l) => '${l['name']} (${l['due']})').join(', '),
-                    color: look.orange,
-                    button: late.length == 1 && latePhone != null ? 'Call' : null,
-                    semantics: 'Call ${_str(firstLate['name'])}',
-                    onPressed: latePhone == null ? null : () => openOrSay(context, () => callPhone(latePhone), 'That number could not be called.'),
-                  ),
-                ],
-              ],
-            ),
+        if (v != null && firstLate != null)
+          TkCallout(
+            leading: TkSquare('b-clock', color: look.orange),
+            title: late.length == 1 ? '$lateName is late' : '${late.length} are late',
+            sub: late.length == 1 ? 'Due at ${firstLate['due']} · not in yet' : late.map((l) => '${l['name']} (${l['due']})').join(', '),
+            subLines: 6,
+            color: look.orange,
+            under: true,
+            button: latePhone != null ? 'Call ${lateName.split(' ').first}' : null,
+            semantics: 'Call $lateName',
+            onPressed: latePhone == null ? null : () => openOrSay(context, () => callPhone(latePhone), 'That number could not be called.'),
           ),
         if (v != null)
-          TkHighlights(
-            tiles: [
-              TkHighlight(
-                label: 'Tasks',
-                icon: 'b-check',
-                color: look.blueInk,
-                trailing: lateTasks > 0 ? '$lateTasks late' : null,
-                value: '${open.length} open',
-                line: '$doneToday done today',
-                onTap: () => _go(TasksPage(auth: _auth, backLabel: 'Back to Team')),
+          TkPanel(
+            inset: 56,
+            children: [
+              TkListRow(
+                title: 'Tasks',
+                sub: ['$doneToday done today', if (lateTasks > 0) '$lateTasks late'].join(' · '),
+                icon: 'b-check-ring',
+                amount: '${open.length} open',
                 semanticsLabel: 'Tasks: ${open.length} open${lateTasks > 0 ? ', $lateTasks late' : ''}',
-              ),
-              TkHighlight(
-                label: 'Invited',
-                icon: 'b-chat',
-                color: look.violetInk,
-                value: '${invites.length} waiting',
-                line: 'to join on WhatsApp',
+                onTap: () => _go(TasksPage(auth: _auth, now: widget.page.now, backLabel: 'Back to Team')),
               ),
             ],
           ),
         if (v != null)
           TkSection(
             title: 'Your staff',
-            trailing: Text('${people.length}', style: tkText(size: 14, weight: 600, color: t.muted)),
+            count: people.isEmpty ? null : people.length,
             empty: 'No one yet. Add the people who work with you.',
             children: [
               for (final p in ordered)
                 () {
-                  final name = _str(p['name']).isNotEmpty ? _str(p['name']) : _str(p['email']);
+                  final name = nameOf(p);
                   final s = state(p);
                   final id = _str(p['user_id']);
                   final shift = shifts.where((x) => x['user_id'] == id).lastOrNull;
@@ -451,18 +468,19 @@ class _StaffPageState extends State<StaffPage> with Polling {
                   return TkListRow(
                     title: '$name${p['you'] == true ? ' (you)' : ''}',
                     letters: name,
+                    titleLines: 2,
                     sub: [
                       _strs(p['roles']).map(roleWords).join(', '),
                       if (s.word == 'In' && shift != null) 'in since ${_hm(_str(shift['in_at']))}',
                       if (s.word == 'Gone' && shift != null) shiftWords(shift).toLowerCase(),
-                      if (s.word == 'Late' && due != null) 'due at ${due['due']}',
+                      if (s.word == 'Late' && due != null) 'due ${due['due']}',
                       if (s.word == 'Off') 'off today',
-                      if (p['chat'] != true) 'web only',
+                      if (p['chat'] != true) 'on the web only',
                     ].where((x) => x.isNotEmpty).join(' · '),
+                    subLines: 4,
                     status: s.word,
-                    statusAccent: (fill: s.fill, ink: s.ink),
-                    waiting: s.word == 'Late',
-                    onTap: () => _go(StaffPersonPage(auth: _auth, user: id, canRemove: p['you'] != true)),
+                    statusAccent: s.word == 'In' || s.word == 'Late' ? (fill: s.ink, ink: s.ink) : null,
+                    onTap: () => _go(StaffPersonPage(auth: _auth, user: id, canRemove: p['you'] != true, now: widget.page.now)),
                   );
                 }(),
             ],
@@ -470,37 +488,38 @@ class _StaffPageState extends State<StaffPage> with Polling {
         if (invites.isNotEmpty)
           TkSection(
             title: 'Waiting to join',
+            count: invites.length,
             children: [
               for (final x in invites)
                 () {
                   final who = _str(x['name']).isNotEmpty ? _str(x['name']) : _str(x['phone']);
-                  final left = DateTime.tryParse(_str(x['expires_at']))?.difference(DateTime.now()).inDays;
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: TkListRow(
-                          title: who,
-                          letters: who,
-                          sub: [
-                            _strs(x['roles']).map(roleWords).join(', '),
-                            if (_str(x['inviter']).isNotEmpty) 'invited by ${x['inviter']}',
-                            if (left != null && left >= 0) '${left == 1 ? '1 day' : '$left days'} left' else if (_str(x['sent_at']).isEmpty) 'not sent yet',
-                          ].where((s) => s.isNotEmpty).join(' · '),
-                          onTap: _busy ? null : () => _invite(x, who),
-                          semanticsLabel: '$who, waiting to join',
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: TkTextButton(label: 'Send again', semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
-                      ),
-                    ],
+                  final left = _left(x);
+                  return TkListRow(
+                    title: who,
+                    letters: who,
+                    titleLines: 2,
+                    sub: [_inviteWho(x), if (left.isNotEmpty) left].where((s) => s.isNotEmpty).join(' · '),
+                    subLines: 4,
+                    onTap: _busy ? null : () => _invite(x, who),
+                    semanticsLabel: '$who, waiting to join',
+                    trailing: TkInWords(label: 'Send again', size: 15, semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
                   );
                 }(),
             ],
           ),
       ],
     );
+  }
+
+  /// "Shift manager · invited by Ada".
+  String _inviteWho(Map<String, dynamic> x) =>
+      [_strs(x['roles']).map(roleWords).join(', '), if (_str(x['inviter']).isNotEmpty) 'invited by ${x['inviter']}'].where((s) => s.isNotEmpty).join(' · ');
+
+  /// "5 days left", or that it was not sent.
+  String _left(Map<String, dynamic> x) {
+    final left = DateTime.tryParse(_str(x['expires_at']))?.difference(_now);
+    if (left != null && !left.isNegative) return left.inDays == 0 ? 'its last day' : '${left.inDays == 1 ? '1 day' : '${left.inDays} days'} left';
+    return _str(x['sent_at']).isEmpty ? 'not sent yet' : '';
   }
 
   /// Whether a time falls on [day] (the clock's today), else today.
@@ -517,7 +536,30 @@ class _StaffPageState extends State<StaffPage> with Polling {
 
   /// An invitation pressed: send it again, or cancel it after yes.
   Future<void> _invite(Map<String, dynamic> x, String who) async {
-    final pick = await showTkModalChoices(context, title: who, choices: [('send', 'Send again'), ('cancel', 'Cancel the invitation')]);
+    final left = _left(x);
+    final phone = _str(x['phone']);
+    final pick = await showTkOpenSheet<String>(
+      context,
+      (context) => TkFormSheet(
+        fit: true,
+        lead: TkFace(tkInitials(who), size: 56, name: who),
+        title: who,
+        sub: _inviteWho(x),
+        action: 'Send the invitation again',
+        actionIcon: 'b-send',
+        onAction: () => Navigator.of(context).pop('send'),
+        second: 'Cancel the invitation',
+        secondDanger: true,
+        secondUnder: true,
+        onSecond: () => Navigator.of(context).pop('cancel'),
+        children: [
+          TkFactLines([
+            (words: 'Joins on WhatsApp', note: '', end: left),
+            if (phone.isNotEmpty && phone != who) (words: 'Their number', note: '', end: groupedPhone(phone)),
+          ]),
+        ],
+      ),
+    );
     if (!mounted) return;
     if (pick == 'send') return _sendAgain(x, who);
     if (pick != 'cancel') return;
@@ -544,13 +586,11 @@ class _AddStaff extends StatefulWidget {
   State<_AddStaff> createState() => _AddStaffState();
 }
 
-class _AddStaffState extends State<_AddStaff> {
+class _AddStaffState extends State<_AddStaff> with TkSending {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   String _role = 'cashier';
   bool _tried = false;
-  bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -580,87 +620,67 @@ class _AddStaffState extends State<_AddStaff> {
     }
   }
 
+  Future<void> _send() async {
+    setState(() => _tried = true);
+    if (staffProblem(_name.text, _phone.text, _role) != null) return;
+    await sending(() async {
+      final r =
+          (await widget.auth.transport.send(
+            'POST',
+            '/v1/staff/invites',
+            body: {
+              'name': _name.text.trim(),
+              'phone': _phone.text.trim(),
+              'roles': [_role],
+            },
+          ) as Map?)?.cast<String, dynamic>() ??
+          const {};
+      return (sent: r['sent'] == true, name: _name.text.trim());
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final problem = staffProblem(_name.text, _phone.text, _role);
     final help = staffRoles.where((r) => r.$1 == _role).map((r) => r.$3).firstOrNull;
-    final choices = [for (final r in staffRoles) (r.$1, r.$2), for (final r in widget.own) (r, roleWords(r))];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return TkFormSheet(
+      fit: true,
+      title: 'Add staff',
+      wrong: _tried && problem != null ? problem : error,
+      action: busy ? 'Sending…' : 'Send the invitation',
+      actionIcon: busy ? null : 'b-send',
+      onAction: busy ? null : _send,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkKitField(
-          label: 'Their name',
-          child: TkTextBox(controller: _name, max: 80, plain: true),
-        ),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Their mobile number',
-          hint: 'Taskiem sends them a WhatsApp message to join.',
-          child: Row(
-            children: [
-              Expanded(child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567')),
-              const SizedBox(width: 8),
-              SavedButton(semantics: 'Pick a saved phone number', picking: _picking, busy: _busy, onPressed: _phoneFromSaved),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        TkKitField(
-          field: false,
-          label: 'What they do',
-          hint: help,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TkSmallButton(
-              label: choices.where((c) => c.$1 == _role).map((c) => c.$2).firstOrNull ?? _role,
-              semantics: 'What they do: ${roleWords(_role)}',
-              onPressed: () async {
-                final v = await showTkModalChoices(context, title: 'What they do', value: _role, choices: choices);
-                if (v != null) setState(() => _role = v);
-              },
-            ),
-          ),
-        ),
-        if (_tried && problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger)),
-          ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        TkFormGroup(
           children: [
-            TkButton(
-              label: 'Send the invitation',
-              primary: true,
-              enabled: !_busy,
-              onPressed: () async {
-                setState(() => _tried = true);
-                if (problem != null) return;
-                setState(() => (_busy = true, _error = null));
-                try {
-                  final r =
-                      (await widget.auth.transport.send(
-                        'POST',
-                        '/v1/staff/invites',
-                        body: {
-                          'name': _name.text.trim(),
-                          'phone': _phone.text.trim(),
-                          'roles': [_role],
-                        },
-                      ) as Map?)?.cast<String, dynamic>() ??
-                      const {};
-                  if (context.mounted) Navigator.of(context).pop((sent: r['sent'] == true, name: _name.text.trim()));
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
+            TkKitField(
+              label: 'Their name',
+              child: TkTextBox(controller: _name, max: 80, plain: true),
             ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
+            TkKitField(
+              label: 'Their mobile number',
+              hint: 'Taskiem sends them a WhatsApp message to join.',
+              child: TkTextBox(
+                controller: _phone,
+                phone: true,
+                hint: '0803 123 4567',
+                end: SavedButton(semantics: 'Pick a saved phone number', picking: _picking, busy: busy, onPressed: _phoneFromSaved),
+              ),
+            ),
+            TkKitField(
+              field: false,
+              label: 'What they do',
+              hint: help,
+              child: TkChoiceChips<String>(
+                label: 'What they do',
+                chips: [for (final r in staffRoles) (r.$1, r.$2), for (final r in widget.own) (r, roleWords(r))],
+                on: _role,
+                onPick: (v) => setState(() => _role = v),
+              ),
+            ),
           ],
         ),
       ],
@@ -679,8 +699,11 @@ const staffOpAccount = 'staff.account';
 
 /// One person of the business: their job, usual hours and pay for the
 /// record, and how they are doing.
-class StaffPersonPage extends StatefulWidget {
-  const StaffPersonPage({super.key, required this.auth, required this.user, this.canRemove = false, this.backLabel = 'Back to Team'});
+class StaffPersonPage extends StatelessWidget {
+  const StaffPersonPage({super.key, required this.auth, required this.user, this.canRemove = false, this.backLabel = 'Back to Team', this.now});
+
+  /// The time (a test's own).
+  final DateTime Function()? now;
   final Auth auth;
   final String user;
   final String backLabel;
@@ -688,11 +711,21 @@ class StaffPersonPage extends StatefulWidget {
   /// Someone other than the person looking: Remove from the business.
   final bool canRemove;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<StaffPersonPage> createState() => _StaffPersonPageState();
+  Widget build(BuildContext context) => TkOpen(child: _PersonOpen(this));
 }
 
-class _StaffPersonPageState extends State<StaffPersonPage> {
+class _PersonOpen extends StatefulWidget {
+  const _PersonOpen(this.page);
+  final StaffPersonPage page;
+
+  @override
+  State<_PersonOpen> createState() => _StaffPersonPageState();
+}
+
+class _StaffPersonPageState extends State<_PersonOpen> {
   Map<String, dynamic>? _p;
   String? _error;
   String _period = 'week';
@@ -700,7 +733,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
   String? _figuresError;
   bool _busy = false;
 
-  String get _path => '/v1/staff/${Uri.encodeComponent(widget.user)}';
+  String get _path => '/v1/staff/${Uri.encodeComponent(widget.page.user)}';
 
   @override
   void initState() {
@@ -711,7 +744,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
 
   Future<void> _load() async {
     try {
-      final p = (await widget.auth.transport.send('GET', _path) as Map).cast<String, dynamic>();
+      final p = (await widget.page.auth.transport.send('GET', _path) as Map).cast<String, dynamic>();
       if (mounted) setState(() => (_p = p, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -722,7 +755,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
     final asked = _period;
     setState(() => (_figures = null, _figuresError = null));
     try {
-      final f = (await widget.auth.transport.send('GET', '$_path/figures', query: {'period': asked}) as Map).cast<String, dynamic>();
+      final f = (await widget.page.auth.transport.send('GET', '$_path/figures', query: {'period': asked}) as Map).cast<String, dynamic>();
       if (mounted && asked == _period) setState(() => _figures = f);
     } on Object catch (e) {
       if (mounted && asked == _period) setState(() => _figuresError = errorWords(e));
@@ -730,26 +763,26 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
   }
 
   Future<void> _change(String name, Map<String, dynamic> pr) async {
-    final saved = await showTkModal<bool>(context, title: 'Change $name', builder: (_) => _EditProfile(auth: widget.auth, path: _path, profile: pr));
+    final saved = await showTkOpenSheet<bool>(context, (_) => _EditProfile(auth: widget.page.auth, path: _path, profile: pr, name: name));
     if (saved == true && mounted) {
       showTkToast(context, 'Saved');
       await _load();
     }
   }
 
-  bool get _owner => (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
+  bool get _owner => (widget.page.auth.me?.roles as List?)?.contains('owner') ?? false;
 
   /// The account linked sent (null unlinks it): asked first with no
   /// proof, so what stops it is said before the passkey is asked for;
   /// then the passkey for the staff member (staff.account on their id).
   Future<void> _putAccount(String? savedId) async {
     Future<void> send(Map<String, dynamic>? passkey) =>
-        widget.auth.api.putStaffPayAccount(user: widget.user, body: PutStaffPayAccountRequest(savedId: savedId, passkey: passkey));
+        widget.page.auth.api.putStaffPayAccount(user: widget.page.user, body: PutStaffPayAccountRequest(savedId: savedId, passkey: passkey));
     try {
       await send(null);
     } on ApiError catch (e) {
       if (e.status != 403 || e.body['step_up'] == null) rethrow;
-      await send(await passkeyProof(widget.auth, _str(e.body['operation']).ifEmpty(staffOpAccount), _str(e.body['target']).ifEmpty(widget.user)));
+      await send(await passkeyProof(widget.page.auth, _str(e.body['operation']).ifEmpty(staffOpAccount), _str(e.body['target']).ifEmpty(widget.page.user)));
     }
   }
 
@@ -761,7 +794,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
     try {
       final List<SavedObject> list;
       try {
-        list = (await widget.auth.api.listSaved(kind: 'bank_account')).saved.where((x) => x.kind == 'bank_account').toList();
+        list = (await widget.page.auth.api.listSaved(kind: 'bank_account')).saved.where((x) => x.kind == 'bank_account').toList();
       } on Object catch (e) {
         if (mounted) showTkToast(context, errorWords(e), error: true);
         return;
@@ -776,6 +809,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
       final id = await pickOneOf(
         context,
         title: 'Where we pay $name',
+        open: true,
         icon: 'b-bank',
         searchHint: list.length > 8 ? 'Search saved accounts' : null,
         choices: [
@@ -833,14 +867,14 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
   /// Pay on a staff member: the Pay sheet, to the account linked to them,
   /// for wages unless changed.
   Future<void> _pay(String name) async {
-    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.auth, action: staffPayAction(name), staffId: widget.user, from: 'tools'),
+    final paid = await openPay<Payment>(context, (_) => PaySheet(auth: widget.page.auth, action: staffPayAction(name), staffId: widget.page.user, from: 'tools'),
     );
     if (paid != null && mounted) showTkToast(context, '${paymentSentWords(paid)}: ${naira(paid.amountKobo)} to $name');
   }
 
-  /// Where we pay them: the account linked (masked), Pay, and for owners
-  /// Link, Change, Unlink; salaries are Payrolla's.
-  Widget _whereWePay(TkLook look, Map<String, dynamic> p, String name) {
+  /// Where we pay them: the account linked (masked), and for owners Link,
+  /// Change, Unlink (Pay is on the green); salaries are Payrolla's.
+  Widget _whereWePay(Map<String, dynamic> p, String name) {
     final a = p['pay_account'] is Map ? _map(p['pay_account']) : null;
     final owner = _owner;
     return TkSection(
@@ -851,46 +885,48 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
           TkListRow(
             title: _str(a['title']).isNotEmpty ? _str(a['title']) : '@${_str(a['name'])}',
             sub: [payAccountWords(a), _str(a['account_name'])].where((w) => w.isNotEmpty).join(' · '),
+            titleLines: 2,
+            subLines: 4,
             icon: 'b-bank',
-            square: look.teal,
-            chevron: false,
+            foot: !owner
+                ? null
+                : Padding(
+                    // Under the row's own words.
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Wrap(
+                    spacing: 6,
+                    children: [
+                      TkInWords(label: 'Change', size: 15, flush: true, room: const EdgeInsets.fromLTRB(0, 8, 14, 15), semantics: 'Change where $name is paid', onTap: _busy ? null : () => _link(name, a)),
+                      TkInWords(label: 'Unlink', size: 15, danger: true, room: const EdgeInsets.fromLTRB(0, 8, 14, 15), semantics: 'Unlink $name’s account', onTap: _busy ? null : () => _unlink(name)),
+                    ],
+                  )),
           )
         else
           TkListRow(
             title: 'No account linked',
-            sub: owner ? 'Link a saved account' : 'An owner links a saved account',
+            sub: owner ? 'Link a saved account, with your passkey' : 'An owner links a saved account',
+            subLines: 3,
             icon: 'b-bank',
-            square: look.violet,
-            chevron: false,
+            alsoTaps: owner && !_busy ? () => _link(name, null) : null,
+            trailing: owner ? TkInWords(label: 'Link', size: 15, semantics: 'Link an account for $name', onTap: _busy ? null : () => _link(name, null)) : null,
           ),
-        if (a != null && widget.auth.can('money.pay'))
-          TkListRow(title: 'Pay $name', sub: 'To this account, outside payroll', icon: 'b-cash', square: look.lime, semanticsLabel: 'Pay $name', onTap: () => _pay(name)),
-        if (owner)
-          TkListRow(
-            title: a == null ? 'Link an account' : 'Change the account',
-            sub: 'Confirmed with your passkey',
-            icon: 'b-key',
-            square: look.blue,
-            semanticsLabel: a == null ? 'Link an account for $name' : 'Change where $name is paid',
-            onTap: _busy ? null : () => _link(name, a),
-          ),
-        if (owner && a != null)
-          TkListRow(title: 'Unlink', sub: 'The saved account stays saved', icon: 'b-x', square: look.red, semanticsLabel: 'Unlink $name’s account', onTap: _busy ? null : () => _unlink(name)),
-        if (maySeePayroll(widget.auth))
+        if (maySeePayroll(widget.page.auth))
           () {
             final pr = p['payrolla'] is Map ? _map(p['payrolla']) : null;
             final who = pr == null ? '' : _str(pr['name']);
             return TkListRow(
               title: pr == null ? 'In Payrolla' : 'In Payrolla: ${who.isEmpty ? 'linked' : who}',
+              titleLines: 2,
               sub: pr == null ? 'Not linked yet · salaries are paid through Payrolla' : 'Their salary is paid through Payrolla',
+              subLines: 3,
               icon: 'b-calendar',
-              square: look.orange,
+              trailing: const TkGoes(),
               semanticsLabel: pr == null ? '$name is not linked in Payrolla. Staff in Payrolla' : '$name is $who in Payrolla. Staff in Payrolla',
-              onTap: () => _push(context, PayrollStaffPage(auth: widget.auth, backLabel: 'Back to $name')).then((_) => _load()),
+              onTap: () => _push(context, PayrollStaffPage(auth: widget.page.auth, backLabel: 'Back to $name')).then((_) => _load()),
             );
           }()
         else
-          TkListRow(title: 'Salaries', sub: 'Paid through Payrolla, not here', icon: 'b-calendar', square: look.orange, chevron: false),
+          const TkListRow(title: 'Salaries', sub: 'Paid through Payrolla, not here', icon: 'b-calendar'),
       ],
     );
   }
@@ -907,7 +943,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
     );
     if (!yes || !mounted) return;
     try {
-      await widget.auth.transport.send('POST', '$_path/remove', body: const {});
+      await widget.page.auth.transport.send('POST', '$_path/remove', body: const {});
       if (!mounted) return;
       showTkToast(context, '$name removed');
       Navigator.of(context).maybePop();
@@ -918,164 +954,187 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final p = _p;
     final name = p == null ? '' : (_str(p['name']).isNotEmpty ? _str(p['name']) : (_str(p['email']).isNotEmpty ? _str(p['email']) : 'Someone'));
     final pr = p == null ? const <String, dynamic>{} : _map(p['profile']);
     final f = _figures;
     final phone = p == null ? '' : _str(p['phone']);
-    final wa = whatsappLink(phone);
     final job = _str(pr['title']).isNotEmpty ? _str(pr['title']) : (p == null ? '' : _strs(p['roles']).map(roleWords).join(', '));
+    void change() => _change(name, pr);
     return TkPageScreen(
       title: p == null ? 'Staff' : name,
-      titleSize: 22,
-      backLabel: widget.backLabel,
+      lead: p == null ? null : TkFace(tkInitials(name), size: 46, name: name),
+      sub: p == null ? null : [job, if (phone.isNotEmpty) groupedPhone(phone) else _str(p['email'])].where((x) => x.isNotEmpty).join(' · '),
+      backLabel: widget.page.backLabel,
       onRefresh: () async {
         await _load();
         await _loadFigures();
       },
-      action: p == null ? null : TkHeadButton(icon: 'b-more', label: 'More about $name', onTap: () async {
-        final pick = await showTkModalChoices(context, title: name, choices: [('change', 'Change their job, hours and pay')]);
-        if (pick == 'change' && mounted) await _change(name, pr);
-      }),
-      under: TkChips<String>(
-        label: 'Show',
-        chips: const [('day', 'Today'), ('week', 'This week'), ('month', 'This month')],
-        on: _period,
-        onPick: (v) {
-          if (_period == v) return;
-          setState(() => _period = v);
-          _loadFigures();
-        },
-      ),
+      menu: [if (p != null) ('Change their job, hours and pay', change)],
+      under: p == null
+          ? null
+          : TkChips<String>(
+              label: 'Show',
+              line: false,
+              chips: const [('day', 'Today'), ('week', 'This week'), ('month', 'This month')],
+              on: _period,
+              onPick: (v) {
+                if (_period == v) return;
+                setState(() => _period = v);
+                _loadFigures();
+              },
+            ),
+      hero: p == null ? null : _green(p, name, phone, f),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (p == null && _error == null) const TkLoading(rows: 4, label: 'Loading…'),
         if (_figuresError != null) TkErrorBox(_figuresError!),
         if (p != null && f == null && _figuresError == null) const TkLoading(rows: 3, label: 'Loading their figures…'),
-        if (p != null && f != null) ..._figuresCards(t, look, f),
-        if (p != null)
-          TkPersonCard(
-            name: name,
-            sub: [if (phone.isNotEmpty) groupedPhone(phone) else _str(p['email']), job].where((x) => x.isNotEmpty).join(' · '),
-            actions: [
-              if (phone.isNotEmpty) (icon: 'b-phone', label: 'Call', semantics: 'Call $name', onTap: () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
-              if (wa != null) (icon: 'b-chat', label: 'WhatsApp', semantics: 'WhatsApp $name', onTap: () => openOrSay(context, () => openOutside(Uri.parse(wa)), 'WhatsApp could not be opened.')),
-            ],
-          ),
+        if (p != null && f != null) _did(f),
         if (p != null)
           TkSection(
             title: 'Their job',
             inset: 56,
+            trailing: TkInWords(label: 'Change', size: 15, semantics: 'Change their job, hours and pay', onTap: change),
             children: [
               TkListRow(
                 title: job.isEmpty ? 'What they do' : job,
+                titleLines: 2,
                 sub: [
                   if (_str(pr['started_on']).isNotEmpty) 'Since ${dateLabel(_str(pr['started_on']))}',
-                  p['chat'] == true ? 'on chat' : 'web only',
+                  p['chat'] == true ? 'on chat' : 'on the web only',
                 ].join(' · '),
                 icon: 'b-people',
-                square: look.teal,
-                onTap: () => _change(name, pr),
               ),
-              TkListRow(title: 'Hours', sub: rotaWords(_maps(pr['rota'])), subLines: 2, icon: 'b-clock', square: look.blue, onTap: () => _change(name, pr)),
+              TkListRow(title: 'Hours', sub: rotaWords(_maps(pr['rota'])), subLines: 8, icon: 'b-clock'),
               TkListRow(
                 title: 'Pay',
-                sub: payWords(pr).isNotEmpty ? '${payWords(pr)} · for your records' : 'Not set · for your records',
+                sub: payWords(pr).isEmpty ? 'Not set · for your records' : 'For your records',
                 icon: 'b-cash',
-                square: look.lime,
-                onTap: () => _change(name, pr),
+                amountKobo: payWords(pr).isEmpty ? null : _int(pr['pay_kobo']),
+                amountSub: payWords(pr).isEmpty ? null : _per[pr['pay_per']],
               ),
-              if (_str(pr['note']).isNotEmpty) TkListRow(title: 'Note', sub: _str(pr['note']), icon: 'b-note', square: look.violet, onTap: () => _change(name, pr)),
+              if (_str(pr['note']).isNotEmpty) TkListRow(title: 'Note', sub: _str(pr['note']), subLines: 20, icon: 'b-note'),
             ],
           ),
-        if (p != null) _whereWePay(look, p, name),
-        if (p != null && widget.canRemove)
-          TkSection(
-            inset: 56,
-            children: [TkListRow(title: 'Remove from the business', icon: 'b-x', square: look.red, semanticsLabel: 'Remove $name', onTap: () => _remove(p, name))],
-          ),
+        if (p != null) _whereWePay(p, name),
+        if (p != null && widget.page.canRemove)
+          tkOnLine(TkWordsLine(TkInWords(label: 'Remove $name from the business', size: 15.5, flush: true, danger: true, semantics: 'Remove $name', onTap: () => _remove(p, name)))),
       ],
     );
   }
 
-  /// The top card (hours, time keeping, the week's days) and the tiles
-  /// (sales, tasks, the till at handover).
-  List<Widget> _figuresCards(TkTokens t, TkLook look, Map<String, dynamic> f) {
-    final minutes = _int(f['minutes']);
-    final shifts = _int(f['shifts']);
-    final lateDays = _strs(f['late_days']);
-    final missed = _strs(f['missed_days']);
-    String count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+  static String _count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+
+  /// The green: the hours worked, time keeping, this week's days, and
+  /// calling, writing to or paying them.
+  Widget _green(Map<String, dynamic> p, String name, String phone, Map<String, dynamic>? f) {
+    final wa = whatsappLink(phone);
+    final minutes = _int(f?['minutes']);
+    final shifts = _int(f?['shifts']);
+    final lateDays = _strs(f?['late_days']);
+    final missed = _strs(f?['missed_days']);
     final keeping = [
-      count(shifts, 'shift'),
-      lateDays.isEmpty ? 'never late' : 'late ${lateDays.length == 1 ? 'once' : '${lateDays.length} times'}',
-      missed.isEmpty ? 'no days missed' : '${count(missed.length, 'day')} missed',
+      if (shifts > 0) lateDays.isEmpty ? 'never late' : 'late ${lateDays.length == 1 ? 'once' : '${lateDays.length} times'}',
+      if (shifts > 0 || missed.isNotEmpty) missed.isEmpty ? 'no days missed' : '${_count(missed.length, 'day')} missed',
     ].join(' · ');
-    // This week's days, Monday first, marking the late and missed ones.
-    final now = _lagos(DateTime.now());
-    final monday = DateTime.utc(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+    final actions = [
+      if (phone.isNotEmpty) TkRoundAction(icon: 'b-phone', label: 'Call', semantics: 'Call $name', onTap: () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
+      if (wa != null) TkRoundAction(icon: 'b-chat', label: 'WhatsApp', semantics: 'WhatsApp $name', onTap: () => openOrSay(context, () => openOutside(Uri.parse(wa)), 'WhatsApp could not be opened.')),
+      if (p['pay_account'] is Map && widget.page.auth.can('money.pay')) TkRoundAction(icon: 'b-cash', label: 'Pay', semantics: 'Pay $name', onTap: () => _pay(name)),
+    ];
+    return TkPineFigure(
+      label: 'Hours worked',
+      end: f == null || shifts == 0 ? '' : _count(shifts, 'shift'),
+      figure: f == null ? (_figuresError == null ? '…' : '–') : (shifts == 0 ? 'None' : '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m'),
+      sub: f == null ? '' : [if (shifts == 0) 'No shifts clocked', if (keeping.isNotEmpty) keeping].join(' · '),
+      children: [
+        if (f != null && _period == 'week') ...[
+          const SizedBox(height: 16),
+          TkWeekRounds(_week(p, shifts, lateDays, missed)),
+          if (lateDays.isNotEmpty || missed.isNotEmpty)
+            TkPineKey(top: 14, [
+              if (lateDays.isNotEmpty) (color: TkPine.late, words: 'Late', n: null),
+              if (missed.isNotEmpty) (color: tkLookOpenPine.redInk, words: 'Missed', n: null),
+            ]),
+        ],
+        if (actions.isNotEmpty) TkPineActions(items: actions),
+      ],
+    );
+  }
+
+  /// This week's days, Monday first: late, missed, and those they came on in
+  /// time. The server says which were late and missed; a day before today
+  /// they were due and neither is one they came on, as far as their shifts
+  /// allow (someone who joined on Wednesday was not due on Monday).
+  List<({String letter, String date, String said, Color? fill, bool faint})> _week(Map<String, dynamic> p, int shifts, List<String> late, List<String> missed) {
+    final now = _lagos((widget.page.now ?? DateTime.now)());
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final monday = today.subtract(Duration(days: now.weekday - 1));
     String key(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final due = {for (final r in _maps(_map(p['profile'])['rota'])) _str(r['day'])};
+    final started = _str(_map(p['profile'])['started_on']);
+    final days = [for (var i = 0; i < 7; i++) monday.add(Duration(days: i))];
+    final inTime = {
+      for (final (i, d) in days.indexed)
+        if (d.isBefore(today) && due.contains(weekdays[i].$1) && !late.contains(key(d)) && !missed.contains(key(d)) && key(d).compareTo(started) >= 0) key(d),
+    };
+    final known = inTime.length + late.length <= shifts;
+    // Today too, where a shift is left over that no earlier day had.
+    final t = key(today);
+    if (known && due.contains(weekdays[now.weekday - 1].$1) && !late.contains(t) && !missed.contains(t) && inTime.length + late.length < shifts) inTime.add(t);
+    return [
+      for (final (i, d) in days.indexed)
+        () {
+          final k = key(d);
+          final (word, fill) = missed.contains(k)
+              ? ('missed', tkLookOpenPine.redInk)
+              : late.contains(k)
+              ? ('late', TkPine.late)
+              : known && inTime.contains(k)
+              ? ('in on time', tkLookOpenPine.limeInk)
+              : ('', null);
+          return (letter: _weekdaysShort[i], date: '${d.day}', said: word.isEmpty ? '' : '${weekdays[i].$2} $word', fill: fill, faint: d.isAfter(today));
+        }(),
+    ];
+  }
+
+  /// What they did in the period: sales, tasks, the till at handover.
+  Widget _did(Map<String, dynamic> f) {
     final sales = _map(f['sales']);
+    final sold = _int(sales['count']);
     final hand = _maps(f['handovers']).where((h) => h['diff_kobo'] != null).toList();
     final diff = hand.fold(0, (n, h) => n + _int(h['diff_kobo']));
     final tk = _map(f['tasks']);
-    return [
-      TkTopCard(
-        semanticsLabel: 'Hours worked',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TkEyebrow('Hours worked', color: look.tealInk, trailing: switch (_period) { 'day' => 'today', 'month' => 'this month', _ => 'this week' }),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(shifts == 0 ? 'None' : '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m', style: tkFigure(context, size: 30)),
-            ),
-            Text(shifts == 0 ? 'No shifts clocked' : keeping, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
-            if (_period == 'week') ...[
-              const SizedBox(height: 14),
-              TkDayMarks(
-                days: [
-                  for (var i = 0; i < 7; i++)
-                    () {
-                      final k = key(monday.add(Duration(days: i)));
-                      final l = lateDays.contains(k), m = missed.contains(k);
-                      return (letter: const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i], word: l ? 'late' : (m ? 'missed' : ''), color: l ? look.orange : (m ? look.red : null));
-                    }(),
-                ],
-              ),
-            ],
-          ],
+    return TkSection(
+      title: switch (_period) { 'day' => 'Today', 'month' => 'This month', _ => 'This week' },
+      inset: 56,
+      children: [
+        TkListRow(
+          title: 'Sales',
+          sub: [if (sold > 0) _count(sold, 'sale') else 'none recorded', if (_int(f['orders']) > 0) _count(_int(f['orders']), 'order')].join(' · '),
+          icon: 'b-bag',
+          amount: sold == 0 ? 'None' : null,
+          amountKobo: sold == 0 ? null : _int(sales['total_kobo']),
         ),
-      ),
-      TkStatTiles([
-        (
-          label: 'Sales',
-          ink: look.limeInk,
-          value: _int(sales['count']) == 0 ? 'None' : naira(_int(sales['total_kobo'])),
-          line: [if (_int(sales['count']) > 0) count(_int(sales['count']), 'sale'), if (_int(f['orders']) > 0) count(_int(f['orders']), 'order')].join(' · ').ifEmpty('none recorded'),
-        ),
-        (
-          label: 'Tasks',
-          ink: look.blueInk,
-          value: '${_int(tk['done'])} done',
-          line: [
+        TkListRow(
+          title: 'Tasks',
+          sub: [
             if (_int(tk['done_late']) > 0) '${_int(tk['done_late'])} late',
             if (_int(tk['open']) > 0) '${_int(tk['open'])} open',
             if (_int(tk['cant']) > 0) '${_int(tk['cant'])} sent back',
           ].join(' · ').ifEmpty('none open'),
+          icon: 'b-check-ring',
+          amount: '${_int(tk['done'])} done',
         ),
-        (
-          label: 'Till',
-          ink: diff < 0 ? look.orangeInk : look.tealInk,
-          value: hand.isEmpty ? '—' : (diff == 0 ? 'Right' : naira(diff.abs())),
-          line: hand.isEmpty ? 'no handover' : (diff < 0 ? 'short at handover' : (diff > 0 ? 'over at handover' : count(hand.length, 'handover'))),
+        TkListRow(
+          title: 'Till',
+          sub: hand.isEmpty ? 'no handover' : (diff == 0 ? _count(hand.length, 'handover') : 'at handover'),
+          icon: 'b-cash',
+          amount: hand.isEmpty ? '–' : (diff == 0 ? 'Right' : '${naira(diff.abs())} ${diff < 0 ? 'short' : 'over'}'),
         ),
-      ]),
-    ];
+      ],
+    );
   }
 }
 
@@ -1084,7 +1143,8 @@ extension on String {
 }
 
 class _EditProfile extends StatefulWidget {
-  const _EditProfile({required this.auth, required this.path, required this.profile});
+  const _EditProfile({required this.auth, required this.path, required this.profile, required this.name});
+  final String name;
   final Auth auth;
   final String path;
   final Map<String, dynamic> profile;
@@ -1093,38 +1153,22 @@ class _EditProfile extends StatefulWidget {
   State<_EditProfile> createState() => _EditProfileState();
 }
 
-class _EditProfileState extends State<_EditProfile> {
+class _EditProfileState extends State<_EditProfile> with TkSending {
   late final _title = TextEditingController(text: _str(widget.profile['title']));
-  late final _started = TextEditingController(text: _str(widget.profile['started_on']));
+  late String _started = _str(widget.profile['started_on']);
   late final _note = TextEditingController(text: _str(widget.profile['note']));
-  late final _pay = TextEditingController(
-    text: widget.profile['pay_kobo'] is num
-        ? (_int(widget.profile['pay_kobo']) / 100).toStringAsFixed(_int(widget.profile['pay_kobo']) % 100 == 0 ? 0 : 2)
-        : '',
-  );
+  late final _pay = TextEditingController(text: widget.profile['pay_kobo'] is num ? naira(_int(widget.profile['pay_kobo'])).substring(1) : '');
   late String _per = _str(widget.profile['pay_per']).isNotEmpty ? _str(widget.profile['pay_per']) : 'month';
-  late final Map<String, ({bool on, TextEditingController start, TextEditingController end})> _days = {
+  late final Map<String, ({bool on, String start, String end})> _days = {
     for (final (d, _) in weekdays)
       d: () {
         final r = _maps(widget.profile['rota']).where((x) => x['day'] == d).firstOrNull;
-        return (
-          on: r != null,
-          start: TextEditingController(text: r == null ? '08:00' : _str(r['start'])),
-          end: TextEditingController(text: r == null ? '16:00' : _str(r['end'])),
-        );
+        return (on: r != null, start: r == null ? '08:00' : _str(r['start']), end: r == null ? '16:00' : _str(r['end']));
       }(),
   };
   bool _tried = false;
-  bool _busy = false;
-  String? _error;
 
-  List<TextEditingController> get _boxes => [
-    _title,
-    _started,
-    _note,
-    _pay,
-    for (final d in _days.values) ...[d.start, d.end],
-  ];
+  List<TextEditingController> get _boxes => [_title, _note, _pay];
 
   @override
   void initState() {
@@ -1142,125 +1186,116 @@ class _EditProfileState extends State<_EditProfile> {
     super.dispose();
   }
 
+  Future<void> _pickStarted() async {
+    // One already there may be taken off again, as it could be when typed.
+    if (_started.isNotEmpty) {
+      final what = await pickAction(context, title: 'The day they started', actions: const [('pick', 'Choose another day', 'b-calendar', false), ('none', 'Take the date off', 'b-x', true)]);
+      if (what == null || !mounted) return;
+      if (what == 'none') return setState(() => _started = '');
+    }
+    final now = DateTime.now();
+    final had = DateTime.tryParse(_started) ?? now;
+    final d = await showDatePicker(context: context, initialDate: had, firstDate: DateTime(math.min(1970, had.year)), lastDate: DateTime(math.max(now.year, had.year) + 1, 12, 31));
+    if (d != null && mounted) setState(() => _started = dayKey(d));
+  }
+
+  Future<void> _pickTime(String day, {required bool end}) async {
+    final x = _days[day]!;
+    final at = await pickClock(context, end ? x.end : x.start);
+    if (at != null && mounted) setState(() => _days[day] = (on: x.on, start: end ? x.start : at, end: end ? at : x.end));
+  }
+
+  String? get _problem => profileProblem(title: _title.text, note: _note.text, pay: _pay.text, days: _days);
+
+  Future<void> _save() async {
+    setState(() => _tried = true);
+    if (_problem != null) return;
+    final pay = _pay.text.replaceAll(RegExp(r'[,\s₦]'), '');
+    final body = {
+      'title': _title.text.trim(),
+      if (_started.isNotEmpty) 'started_on': _started,
+      'note': _note.text.trim(),
+      if (pay.isNotEmpty) ...{'pay_kobo': nairaKobo(pay), 'pay_per': _per},
+      'rota': [
+        for (final (d, _) in weekdays)
+          if (_days[d]!.on) {'day': d, 'start': _days[d]!.start, 'end': _days[d]!.end},
+      ],
+    };
+    await sending(() async {
+      await widget.auth.transport.send('PUT', '${widget.path}/profile', body: body);
+      return true;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final days = {for (final e in _days.entries) e.key: (on: e.value.on, start: e.value.start.text.trim(), end: e.value.end.text.trim())};
-    var problem = profileProblem(title: _title.text, note: _note.text, pay: _pay.text, days: days);
-    if (problem == null && _started.text.trim().isNotEmpty && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(_started.text.trim())) {
-      problem = 'The day they started does not look right.';
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final problem = _problem;
+    return TkFormSheet(
+      title: 'Change ${widget.name}',
+      wrong: _tried && problem != null ? problem : error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy ? null : _save,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(false),
       children: [
-        TkKitField(
-          label: 'Job title',
-          hint: 'Like Head chef or Cashier, up to 60 letters.',
-          child: TkTextBox(controller: _title, max: 60),
-        ),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'The day they started',
-          hint: 'As 2026-11-12.',
-          child: TkTextBox(controller: _started, hint: '2026-11-12'),
-        ),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Pay, for your records (₦)',
-          hint: 'Leave it empty for none. Only people who manage staff see it.',
-          child: TkTextBox(controller: _pay, money: true, hint: '80000'),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        TkFormGroup(
           children: [
-            for (final (v, w) in const [('hour', 'an hour'), ('day', 'a day'), ('week', 'a week'), ('month', 'a month')])
-              Semantics(
-                selected: _per == v,
-                child: TkSmallButton(label: w, semantics: 'Per: $w', primary: _per == v, onPressed: () => setState(() => _per = v)),
+            TkTwoFields(
+              TkKitField(
+                label: 'Job title',
+                child: TkTextBox(controller: _title, max: 60, hint: 'Head chef'),
               ),
+              TkKitField(
+                label: 'Started',
+                field: false,
+                child: TkPickBox(label: 'The day they started', shown: _started.isEmpty ? 'Not set' : dateLabel(_started), empty: _started.isEmpty, icon: 'b-calendar', onTap: _pickStarted),
+              ),
+            ),
+            TkKitField(
+              label: 'Pay, for your records',
+              child: TkTextBox(controller: _pay, money: true, prefix: '₦', figure: 31, hint: '80,000'),
+            ),
+            TkChoiceChips<String>(
+              label: 'Paid by',
+              chips: const [('hour', 'an hour'), ('day', 'a day'), ('week', 'a week'), ('month', 'a month')],
+              said: const {'hour': 'Per: an hour', 'day': 'Per: a day', 'week': 'Per: a week', 'month': 'Per: a month'},
+              on: _per,
+              onPick: (v) => setState(() => _per = v),
+            ),
+            Text('Leave it empty for none. Only people who manage staff see it.', style: tkText(size: 14, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
           ],
         ),
-        const SizedBox(height: 12),
-        Text('Usual hours', style: tkText(size: 13, weight: 600, color: t.muted)),
-        Text('Clocking in is measured against these. An end before the start runs past midnight.', style: tkHint(t)),
-        for (final (d, label) in weekdays) ...[
-          TkChoiceRow(
-            control: TkCheckbox(checked: _days[d]!.on),
-            label: Text(label, style: tkText(size: 15, color: t.text)),
-            onTap: () => setState(() => _days[d] = (on: !_days[d]!.on, start: _days[d]!.start, end: _days[d]!.end)),
+        TkSection(
+          title: 'Usual hours',
+          inset: 56,
+          lead: const Padding(
+            padding: EdgeInsets.only(bottom: 4),
+            child: TkSheetWords('Clocking in is measured against these. An end before the start runs past midnight.'),
           ),
-          if (_days[d]!.on)
-            Padding(
-              padding: const EdgeInsets.only(left: 36, bottom: 6),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                children: [
-                  SizedBox(
-                    width: 120,
-                    child: TkKitField(
-                      label: '$label from',
-                      child: TkTextBox(controller: _days[d]!.start, hint: '08:00'),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 120,
-                    child: TkKitField(
-                      label: '$label to',
-                      child: TkTextBox(controller: _days[d]!.end, hint: '16:00'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Note',
-          child: TkTextBox(controller: _note, lines: 3, max: 500),
-        ),
-        if (_tried && problem != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger)),
-          ),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
           children: [
-            TkButton(
-              label: 'Save',
-              primary: true,
-              enabled: !_busy,
-              onPressed: () async {
-                setState(() => _tried = true);
-                if (problem != null) return;
-                final pay = _pay.text.replaceAll(RegExp(r'[,\s₦]'), '');
-                final body = {
-                  'title': _title.text.trim(),
-                  if (_started.text.trim().isNotEmpty) 'started_on': _started.text.trim(),
-                  'note': _note.text.trim(),
-                  if (pay.isNotEmpty) ...{'pay_kobo': nairaKobo(pay), 'pay_per': _per},
-                  'rota': [
-                    for (final (d, _) in weekdays)
-                      if (days[d]!.on) {'day': d, 'start': days[d]!.start, 'end': days[d]!.end},
-                  ],
-                };
-                setState(() => (_busy = true, _error = null));
-                try {
-                  await widget.auth.transport.send('PUT', '${widget.path}/profile', body: body);
-                  if (context.mounted) Navigator.of(context).pop(true);
-                } on Object catch (e) {
-                  if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-                }
-              },
+            for (final (d, label) in weekdays)
+              () {
+                final x = _days[d]!;
+                return TkListRow(
+                  title: label,
+                  quiet: !x.on,
+                  leading: SizedBox(width: 28, child: Center(child: TkRoundTick(x.on))),
+                  merge: false,
+                  semanticsLabel: '$label, ${x.on ? 'works' : 'off'}',
+                  onTap: () => setState(() => _days[d] = (on: !x.on, start: x.start, end: x.end)),
+                  status: x.on ? null : 'Off',
+                  trailing: x.on ? TkTimes(what: label, from: x.start, to: x.end, onFrom: () => _pickTime(d, end: false), onTo: () => _pickTime(d, end: true)) : null,
+                );
+              }(),
+          ],
+        ),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Note',
+              child: TkTextBox(controller: _note, lines: 3, max: 500),
             ),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop(false)),
           ],
         ),
       ],
@@ -1281,7 +1316,7 @@ TaskPhotoPick pickTaskPhoto = () async {
 
 /// Tasks: the person's own and, for those who give them, everyone's and
 /// those that repeat.
-class TasksPage extends StatefulWidget {
+class TasksPage extends StatelessWidget {
   const TasksPage({super.key, required this.auth, this.now, this.backLabel = 'Back'});
   final Auth auth;
 
@@ -1289,11 +1324,21 @@ class TasksPage extends StatefulWidget {
   final String backLabel;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<TasksPage> createState() => _TasksPageState();
+  Widget build(BuildContext context) => TkOpen(child: _TasksOpen(this));
 }
 
-class _TasksPageState extends State<TasksPage> with Polling {
+class _TasksOpen extends StatefulWidget {
+  const _TasksOpen(this.page);
+  final TasksPage page;
+
+  @override
+  State<_TasksOpen> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends State<_TasksOpen> with Polling {
   Map<String, dynamic>? _mine;
   Map<String, dynamic>? _all;
   bool _everyone = false;
@@ -1305,8 +1350,8 @@ class _TasksPageState extends State<TasksPage> with Polling {
   bool _busy = false;
   String _said = '';
 
-  Auth get _auth => widget.auth;
-  DateTime get _now => (widget.now ?? DateTime.now)();
+  Auth get _auth => widget.page.auth;
+  DateTime get _now => (widget.page.now ?? DateTime.now)();
 
   @override
   void initState() {
@@ -1316,13 +1361,26 @@ class _TasksPageState extends State<TasksPage> with Polling {
   }
 
   Future<void> _load() async {
+    // The list asked for, whichever tab is on by the time it comes.
+    final all = _everyone;
     try {
-      final r = (await _auth.transport.send('GET', '/v1/staff/tasks', query: _everyone ? {'all': 'true'} : null) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_everyone ? _all = r : _mine = r, _error = null));
+      final r = await _read(all: all);
+      if (mounted) setState(() => (all ? _all = r : _mine = r, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
+      return;
+    }
+    // How many are everyone's, for its tab, before it is opened.
+    if (all || _all != null || _mine?['give'] != true) return;
+    try {
+      final r = await _read(all: true);
+      if (mounted) setState(() => _all = r);
+    } on Object {
+      // The tab says no number.
     }
   }
+
+  Future<Map<String, dynamic>> _read({required bool all}) async => (await _auth.transport.send('GET', '/v1/staff/tasks', query: all ? {'all': 'true'} : null) as Map).cast<String, dynamic>();
 
   Future<void> _run(Future<void> Function() f, String done) async {
     setState(() => (_busy = true, _actError = null, _said = ''));
@@ -1341,7 +1399,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
   List<ListStaffTasksResponsePeopleItem> get _people => [for (final p in _maps(_mine?['people'])) ListStaffTasksResponsePeopleItem.fromJson(p)];
 
   Future<void> _give() async {
-    final given = await showTkSheet<bool>(context, (_) => GiveTask(auth: _auth, people: _people, now: widget.now, title: 'Give a task'));
+    final given = await showTkOpenSheet<bool>(context, (_) => GiveTask(auth: _auth, people: _people, now: widget.page.now, title: 'Give a task'));
     if (given == true && mounted) {
       setState(() => _said = 'Task given. They hear in their chat.');
       await _load();
@@ -1373,17 +1431,22 @@ class _TasksPageState extends State<TasksPage> with Polling {
   }
 
   Future<void> _cant(Map<String, dynamic> t) async {
-    final why = await showTkModal<String>(
-      context,
-      title: 'Can’t do it',
-      builder: (_) => _Why(task: t),
-    );
+    final why = await showTkOpenSheet<String>(context, (_) => _Why(task: t));
     if (why == null) return;
     await _run(() => _auth.transport.send('POST', _path(t, '/cant'), body: {'why': why}), 'Sent back to ${t['giver']}');
   }
 
   Future<void> _pass(Map<String, dynamic> t) async {
-    final who = await showTkModalChoices(context, title: 'Who it is for now', value: '', choices: whoChoices(_people));
+    final choices = whoChoices(_people);
+    final who = await pickOneOf(
+      context,
+      title: 'Who it is for now',
+      open: true,
+      faces: true,
+      icons: {for (final (v, _) in choices) if (v.startsWith('role:')) v: 'b-people'},
+      searchHint: choices.length > 12 ? 'Search your staff' : null,
+      choices: [for (final (v, words) in choices) (v, words, '')],
+    );
     if (who == null || who.isEmpty) return;
     final i = who.indexOf(':');
     final kind = who.substring(0, i), id = who.substring(i + 1);
@@ -1400,26 +1463,51 @@ class _TasksPageState extends State<TasksPage> with Polling {
     final mine = !_everyone;
     final free = open && _str(task['to_role']).isNotEmpty && _str(task['taken_by']).isEmpty;
     final choices = [
-      if (_str(task['photo_url']).isNotEmpty) ('photo', 'See the photo'),
-      // A role's task shows I'll do it; done straight away from here.
-      if (mine && free) ('done', task['photo'] == true ? 'Done, with a photo' : 'Done'),
-      if (mine && open) ('cant', 'Can’t do it'),
-      if (!mine && open) ('remind', 'Remind ${taskWho(task)}'),
-      if (!mine && (open || task['state'] == 'cant')) ('pass', 'Give to someone else'),
-      if (!mine && (open || task['state'] == 'cant')) ('off', 'Call it off'),
+      if (_str(task['photo_url']).isNotEmpty) (key: 'photo', words: 'See the photo', icon: 'b-camera', danger: false),
+      // A role's task shows I'll do it; taken or done straight away from here.
+      if (mine && free) (key: 'take', words: 'I’ll do it', icon: 'b-hand', danger: false),
+      if (mine && open) (key: 'done', words: task['photo'] == true ? 'Done, with a photo' : 'Done', icon: task['photo'] == true ? 'b-camera' : 'b-check-ring', danger: false),
+      if (!mine && open) (key: 'remind', words: 'Remind ${taskWho(task)}', icon: 'b-bell', danger: false),
+      if (!mine && (open || task['state'] == 'cant')) (key: 'pass', words: 'Give to someone else', icon: 'b-people', danger: false),
+      if (mine && open) (key: 'cant', words: 'Can’t do it', icon: 'b-x', danger: true),
+      if (!mine && (open || task['state'] == 'cant')) (key: 'off', words: 'Call it off', icon: 'b-trash', danger: true),
     ];
     if (choices.isEmpty) return;
-    final pick = await showTkModalChoices(context, title: what, choices: choices);
+    final sub = taskSub(task, mine, _now);
+    final pick = await showTkOpenSheet<String>(
+      context,
+      (context) => TkAppLook(
+        child: TkSheet(
+          title: what,
+          crumb: sub.isEmpty ? null : sub[0].toUpperCase() + sub.substring(1),
+          fit: true,
+          body: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              TkPanel(
+                inset: 56,
+                children: [
+                  for (final c in choices) TkListRow(title: c.words, titleLines: 2, icon: c.icon, danger: c.danger, trailing: c.danger ? null : const TkGoes(), onTap: () => Navigator.of(context).pop(c.key)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     if (!mounted) return;
     switch (pick) {
       case 'photo':
         await openOrSay(context, () => openInBrowser(Uri.parse(_str(task['photo_url']))), 'The photo could not be opened.');
+      case 'take':
+        await _take(task);
       case 'done':
         await _done(task);
       case 'cant':
         await _cant(task);
       case 'remind':
-        await _run(() => _auth.transport.send('POST', _path(task, '/remind'), body: const {}), 'Reminded ${taskWho(task)}');
+        await _remind(task);
       case 'pass':
         await _pass(task);
       case 'off':
@@ -1428,105 +1516,46 @@ class _TasksPageState extends State<TasksPage> with Polling {
     }
   }
 
-  Widget _row(TkTokens t, TkLook look, Map<String, dynamic> task, DateTime now) {
+  Future<void> _take(Map<String, dynamic> task) => _run(() => _auth.transport.send('POST', _path(task, '/take'), body: const {}), 'It is yours');
+  Future<void> _remind(Map<String, dynamic> task) => _run(() => _auth.transport.send('POST', _path(task, '/remind'), body: const {}), 'Reminded ${taskWho(task)}');
+
+  Widget _row(TkLook look, Map<String, dynamic> task, DateTime now) {
     final what = _str(task['what']);
-    final state = _str(task['state']);
-    final open = state == 'open';
+    final open = task['state'] == 'open';
     final mine = !_everyone;
     final free = open && _str(task['to_role']).isNotEmpty && _str(task['taken_by']).isEmpty;
     final late = open && task['late'] == true;
-    final done = state == 'done';
-    final badge = taskBadge(task);
-    final Widget? button = mine && free
-        ? TkSmallButton(
-            label: 'I’ll do it',
-            semantics: 'I’ll do it: $what',
-            onPressed: _busy ? null : () => _run(() => _auth.transport.send('POST', _path(task, '/take'), body: const {}), 'It is yours'),
-          )
+    final done = task['state'] == 'done';
+    final Widget? end = mine && free
+        ? TkSmallButton(label: 'I’ll do it', semantics: 'I’ll do it: $what', primary: true, roomy: true, onPressed: _busy ? null : () => _take(task))
         : mine && open
-        ? TkSmallButton(
-            label: task['photo'] == true ? 'Done, with a photo' : 'Done',
-            semantics: '${task['photo'] == true ? 'Done, with a photo' : 'Done'}: $what',
-            primary: true,
-            onPressed: _busy ? null : () => _done(task),
-          )
-        : !mine && late
-        ? TkSmallButton(
-            label: 'Remind',
-            semantics: 'Remind ${taskWho(task)}: $what',
-            onPressed: _busy ? null : () => _run(() => _auth.transport.send('POST', _path(task, '/remind'), body: const {}), 'Reminded ${taskWho(task)}'),
-          )
+        ? TkSmallButton(label: 'Done', semantics: '${task['photo'] == true ? 'Done, with a photo' : 'Done'}: $what', primary: true, roomy: true, onPressed: _busy ? null : () => _done(task))
+        : !mine && open
+        ? TkInWords(label: 'Remind', size: 15, semantics: 'Remind ${taskWho(task)}: $what', onTap: _busy ? null : () => _remind(task))
+        : _str(task['photo_url']).isNotEmpty
+        ? const TkEndMark('b-camera', said: 'With a photo')
         : null;
-    final (pillFill, pillInk) = switch (badge?.tone) {
-      CardTone.warn => (look.orange, look.orangeInk),
-      CardTone.danger => (look.red, look.redInk),
-      CardTone.lime => (look.lime, look.limeInk),
-      _ => (t.muted, t.muted),
-    };
-    return TkPress(
+    var sub = taskSub(task, mine, now);
+    if (done && mine && sub.isNotEmpty) sub = sub[0].toUpperCase() + sub.substring(1);
+    // Your own late one: when it was due leads, in amber.
+    final due = late && mine && _str(task['due_at']).isNotEmpty ? dueWords(_str(task['due_at']), now) : '';
+    if (due.isNotEmpty) sub = taskSub({...task, 'due_at': null}, mine, now);
+    return TkListRow(
+      title: what,
+      titleLines: 4,
+      quiet: done,
+      leading: SizedBox(width: 28, child: Center(child: TkTaskRing(done: done, late: late))),
+      subStart: due.isEmpty ? null : due,
+      subStartColor: look.orangeInk,
+      sub: due.isEmpty || sub.isEmpty ? sub : '· $sub',
+      subLines: 6,
       onTap: () => _more(task),
-      scale: 0.985,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-        child: Row(
-          children: [
-            ExcludeSemantics(
-              child: Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: done ? look.lime : null,
-                  border: done ? null : Border.all(color: late ? look.orange : t.muted, width: 2),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: done ? const TkIcon('b-check', size: 15, stroke: 2.6, color: Color(0xFFFFFFFF)) : null,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: MergeSemantics(
-                child: Semantics(
-                  button: true,
-                  onTap: () => _more(task),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        what,
-                        style: tkText(size: 15.5, weight: 500, lineHeight: 1.3, color: done ? t.muted : t.text, decoration: done ? TextDecoration.lineThrough : null),
-                      ),
-                      Text(taskSub(task, mine, now), style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (badge != null && !done || button != null) ...[
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (badge != null && !done)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                      decoration: BoxDecoration(color: pillFill.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-                      child: Text(badge.text, style: tkText(size: 11.5, weight: 700, color: pillInk)),
-                    ),
-                  if (badge != null && !done && button != null) const SizedBox(height: 6),
-                  ?button,
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+      trailing: end,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final give = _mine?['give'] == true;
     final v = _everyone ? _all : _mine;
@@ -1540,16 +1569,18 @@ class _TasksPageState extends State<TasksPage> with Polling {
     final counted = late.length + open.length + done.length;
     final mineCount = _maps(_mine?['tasks']).where((x) => x['state'] == 'open').length;
     final allCount = _all == null ? null : _maps(_all!['tasks']).where((x) => x['state'] == 'open').length;
+    final figure = !_repeating && counted > 0;
     return TkPageScreen(
       title: 'Tasks',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      description: 'What is to be done, by whom and by when. Someone given a task hears of it in their chat.',
+      backLabel: widget.page.backLabel,
       onRefresh: _load,
-      action: give ? TkHeadButton(icon: 'b-plus', label: 'Give a task', primary: true, onTap: _give) : null,
+      foot: give ? TkCta(label: 'Give a task', icon: 'b-plus', waits: false, onTap: _give) : null,
       under: give
           ? TkChips<String>(
               label: 'Show',
-              chips: [('mine', 'Yours · $mineCount'), ('all', allCount == null ? 'Everyone’s' : 'Everyone’s · $allCount'), ('repeat', 'Repeating')],
+              line: false,
+              chips: [('mine', 'Yours $mineCount'), ('all', allCount == null ? 'Everyone’s' : 'Everyone’s $allCount'), ('repeat', 'Repeating')],
               on: _repeating ? 'repeat' : (_everyone ? 'all' : 'mine'),
               onPick: (k) {
                 final all = k != 'mine';
@@ -1558,43 +1589,55 @@ class _TasksPageState extends State<TasksPage> with Polling {
               },
             )
           : null,
+      hero: figure
+          ? TkPineFigure(
+              semanticsLabel: 'Tasks: ${done.length} done, ${open.length} open, ${late.length} late',
+              label: _everyone ? 'Everyone’s' : 'Yours',
+              end: '$counted given',
+              figure: '${done.length}',
+              after: 'of $counted done',
+              children: [
+                const SizedBox(height: 16),
+                TkSplitBar(
+                  height: 8,
+                  legend: false,
+                  parts: [
+                    (label: 'Done', share: done.length, color: tkLookOpenPine.limeInk),
+                    (label: 'Open', share: open.length, color: tkPineTeal),
+                    (label: 'Late', share: late.length, color: TkPine.late),
+                  ],
+                ),
+                TkPineKey([
+                  if (done.isNotEmpty) (color: tkLookOpenPine.limeInk, words: 'Done', n: done.length),
+                  if (open.isNotEmpty) (color: tkPineTeal, words: 'Open', n: open.length),
+                  if (late.isNotEmpty) (color: TkPine.late, words: 'Late', n: late.length),
+                ]),
+              ],
+            )
+          : give
+          ? const SizedBox(height: 26)
+          : null,
       children: [
-        if (_said.isNotEmpty) _notice(t, _said),
+        if (_said.isNotEmpty) TkSaid([_said]),
         if (_error != null) TkErrorBox(_error!),
         if (_actError != null) TkErrorBox(_actError!),
         if (v == null && _error == null) const TkLoading(rows: 3, label: 'Loading the tasks…'),
         if (_repeating) ...[
           if (v != null)
             TkSection(
+              title: 'Repeating',
+              count: repeats.isEmpty ? null : repeats.length,
               inset: 56,
               empty: 'Nothing repeats. Give a task and choose how often.',
               children: [
                 for (final r in repeats)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TkListRow(
-                          title: _str(r['what']),
-                          sub: [taskWho({...r, 'taken_by': null}), repeatWords(r), if (r['photo'] == true) 'photo when done'].join(' · '),
-                          icon: 'b-flow',
-                          square: look.violet,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: TkSmallButton(
-                          label: 'Stop',
-                          semantics: 'Stop: ${r['what']}',
-                          onPressed: _busy
-                              ? null
-                              : () async {
-                                  final yes = await askSure(context, title: 'Stop “${r['what']}”?', body: 'Tasks it made stay.', ok: 'Stop it', cancel: 'Keep it', danger: true, icon: 'b-clock');
-                                  if (!yes) return;
-                                  await _run(() => _auth.transport.send('DELETE', '/v1/staff/task-repeats/${Uri.encodeComponent(_str(r['id']))}'), 'Stopped');
-                                },
-                        ),
-                      ),
-                    ],
+                  TkListRow(
+                    title: _str(r['what']),
+                    titleLines: 4,
+                    sub: [repeatWords(r), taskWho({...r, 'taken_by': null}), if (r['photo'] == true) 'photo when done'].join(' · '),
+                    subLines: 4,
+                    icon: 'b-calendar',
+                    trailing: TkInWords(label: 'Stop', size: 15, danger: true, semantics: 'Stop: ${r['what']}', onTap: _busy ? null : () => _stop(r)),
                   ),
               ],
             ),
@@ -1604,43 +1647,18 @@ class _TasksPageState extends State<TasksPage> with Polling {
               icon: 'check',
               title: _everyone ? 'No tasks this week.' : 'You have no tasks',
               line: _everyone ? null : 'When someone gives you one, it shows here and in your chat.',
-              action: give ? TkSmallButton(label: 'Give a task', primary: true, onPressed: _give) : null,
             ),
-          if (counted > 0)
-            TkTopCard(
-              semanticsLabel: 'Tasks: ${done.length} done, ${open.length} open, ${late.length} late',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TkEyebrow(_everyone ? 'Everyone’s' : 'Yours', color: look.blueInk, trailing: '$counted given'),
-                  const SizedBox(height: 6),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: '${done.length}', style: tkFigure(context, size: 30)),
-                        TextSpan(text: ' of $counted done', style: tkDisplay(size: 22, color: t.muted)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TkSplitBar(
-                    percent: false,
-                    parts: [
-                      (label: 'Done ${done.length}', share: done.length, color: look.lime),
-                      (label: 'Open ${open.length}', share: open.length, color: look.blue),
-                      (label: 'Late ${late.length}', share: late.length, color: look.orange),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          if (late.isNotEmpty) TkSection(title: 'Late', count: late.length, inset: 50, children: [for (final x in late) _row(t, look, x, now)]),
-          if (open.isNotEmpty) TkSection(title: 'Open', inset: 50, children: [for (final x in open) _row(t, look, x, now)]),
-          if (back.isNotEmpty) TkSection(title: 'Sent back or called off', inset: 50, children: [for (final x in back) _row(t, look, x, now)]),
-          if (done.isNotEmpty) TkSection(title: 'Done', inset: 50, children: [for (final x in done) _row(t, look, x, now)]),
+          for (final (title, list) in [('Late', late), ('Open', open), ('Sent back or called off', back), ('Done', done)])
+            if (list.isNotEmpty) TkSection(title: title, count: list.length, inset: 56, children: [for (final x in list) _row(look, x, now)]),
         ],
       ],
     );
+  }
+
+  Future<void> _stop(Map<String, dynamic> r) async {
+    final yes = await askSure(context, title: 'Stop “${r['what']}”?', body: 'Tasks it made stay.', ok: 'Stop it', cancel: 'Keep it', danger: true, icon: 'b-clock');
+    if (!yes) return;
+    await _run(() => _auth.transport.send('DELETE', '/v1/staff/task-repeats/${Uri.encodeComponent(_str(r['id']))}'), 'Stopped');
   }
 }
 
@@ -1663,28 +1681,25 @@ class _WhyState extends State<_Why> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('${widget.task['what']}. ${widget.task['giver']} hears that you can’t, and why.', style: tkText(size: 15, color: t.text)),
-        const SizedBox(height: 10),
-        TkKitField(
-          label: 'Why',
-          child: TkTextBox(controller: _why, max: 300, hint: 'No fuel'),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            TkButton(label: 'Send it back', primary: true, onPressed: () => Navigator.of(context).pop(_why.text.trim())),
-            TkButton(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    title: 'Can’t do it',
+    crumb: _str(widget.task['what']),
+    action: 'Send it back',
+    onAction: () => Navigator.of(context).pop(_why.text.trim()),
+    second: 'Cancel',
+    secondUnder: true,
+    onSecond: () => Navigator.of(context).pop(),
+    children: [
+      TkSheetWords('${widget.task['giver']} hears that you can’t, and why.'),
+      TkFormGroup(
+        children: [
+          TkKitField(
+            label: 'Why',
+            child: TkTextBox(controller: _why, lines: 2, max: 300, hint: 'No fuel'),
+          ),
+        ],
+      ),
+    ],
+  );
 }

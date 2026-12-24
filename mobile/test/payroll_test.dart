@@ -198,7 +198,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
     }
-    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 1200));
   }
 
   void phone(WidgetTester t, [double tall = 800]) {
@@ -222,11 +222,12 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
     expect(find.text('Payroll'), findsWidgets);
-    expect(find.text('Latest run'), findsOneWidget);
+    expect(find.text('See November’s payroll'), findsOneWidget);
     expect(find.text('₦4,825,000'), findsWidgets);
-    expect(find.text('Nov 2026'), findsOneWidget);
-    expect(find.text('Oct 2026'), findsOneWidget);
-    expect(find.text('Waiting for approval'), findsWidgets);
+    expect(find.text('November 2026'), findsNWidgets(2), reason: 'the green and its row');
+    expect(find.text('October 2026'), findsOneWidget);
+    expect(find.text('Waiting for approval'), findsOneWidget);
+    expect(find.text('4.82m'), findsOneWidget, reason: 'the months side by side');
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Partly paid'), findsOneWidget);
     expect(find.text('Pay day 28 Nov · 12 people'), findsOneWidget);
@@ -237,7 +238,7 @@ void main() {
     await t.tap(find.text('Show more'));
     await settle(t);
     expect(api.calls.where((c) => c.url.path == '/v1/payroll').last.url.queryParameters['cursor'], 'c2');
-    expect(find.text('1 – 15 Aug 2026'), findsOneWidget);
+    expect(find.text('1 – 15 August 2026'), findsOneWidget);
     expect(find.text('Cancelled'), findsOneWidget);
     expect(find.text('Show more'), findsNothing);
     await snap(t, 'payroll-1');
@@ -254,7 +255,9 @@ void main() {
     api.routes['GET /v1/payroll'] = (_) => {'connected': false, 'runs': <Object>[]};
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('Payroll runs in Payrolla'), findsOneWidget);
+    expect(find.text('Pay everyone from here'), findsOneWidget);
+    expect(find.textContaining('with the key from Payrolla’s Connected apps'), findsOneWidget);
+    await looks(t, 'payroll-not-connected');
     expect(find.text('Connect Payrolla'), findsOneWidget);
     expect(find.text('Staff in Payrolla'), findsNothing);
     await snap(t, 'payroll-not-connected');
@@ -343,7 +346,7 @@ void main() {
     await settle(t);
     expect(find.text('Looks like Tunde Bakare (same email)'), findsOneWidget);
     expect(find.text('Not linked to anyone in Payrolla'), findsOneWidget);
-    expect(find.text('In Payrolla: Ada Obi · linked by Ada Obi'), findsOneWidget);
+    expect(find.text('Ada Obi · linked by Ada Obi'), findsOneWidget);
     expect(find.text('2 employees in Payrolla are not linked'), findsOneWidget);
     await looks(t, 'payroll-staff');
     await snap(t, 'payroll-staff');
@@ -428,7 +431,7 @@ void main() {
     expect(find.text('Payroll'), findsOneWidget);
     await t.tap(find.text('Payroll'));
     await settle(t);
-    expect(find.text('Latest run'), findsOneWidget);
+    expect(find.text('See November’s payroll'), findsOneWidget);
     expect(find.bySemanticsLabel('Back to Payments'), findsOneWidget);
 
     await t.pumpWidget(TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: SentPaymentsPage(auth: api.auth(payroll: false), follow: false)));

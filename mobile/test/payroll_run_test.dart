@@ -222,7 +222,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
     }
-    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 1200));
   }
 
   void phone(WidgetTester t, [double tall = 800]) {
@@ -254,6 +254,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
     expect(find.text('Prepare November payroll'), findsOneWidget);
+    expect(find.text('November’s payroll is not prepared yet'), findsOneWidget);
+    await looks(t, 'payroll-prepare');
     await snap(t, 'payroll-this-month');
     await t.tap(find.text('Prepare November payroll'));
     await settle(t);
@@ -270,8 +272,10 @@ void main() {
     await settle(t);
     expect(find.text('November 2026'), findsOneWidget);
     expect(find.textContaining('Short by ₦'), findsOneWidget);
-    expect(find.text('New this month: Ada Obi'), findsOneWidget);
-    expect(find.text('Zainab Bello: pay ₦400,000 to ₦450,000'), findsOneWidget);
+    expect(find.text('New this month'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Zainab Bello: pay changed from ₦400,000 to ₦450,000')), findsOneWidget);
+    expect(find.text('Pay changed from ₦400,000'), findsOneWidget);
+    expect(find.text('Before deductions'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     await looks(t, 'payroll-run-prepare');
     await snap(t, 'payroll-run-prepare');
@@ -282,6 +286,7 @@ void main() {
     expect(find.text('Tax (PAYE)'), findsOneWidget);
     expect(find.text('Pension (employer’s)'), findsOneWidget);
     expect(find.text('Net pay'), findsWidgets, reason: 'the line, and the figure\'s label over it');
+    await looks(t, 'payroll-line');
     await snap(t, 'payroll-line-sheet');
     await t.tap(find.text('Done'));
     await settle(t);
@@ -293,18 +298,23 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-reason')), 'Q4 target');
     await t.pump();
+    await looks(t, 'payroll-adjust');
     await snap(t, 'payroll-adjust-sheet');
     await t.tap(find.text('Add the bonus'));
     await settle(t);
     expect(api.sent('POST', '/v1/payroll/runs/$_run/adjustments').single, containsPair('amount_kobo', 10000000));
-    expect(find.text('₦100,000 bonus, Q4 target'), findsOneWidget);
+    expect(find.text('Bonus · Q4 target'), findsOneWidget);
+    expect(find.text('+₦100,000'), findsOneWidget);
 
     // Ada left out, then put back.
     await t.tap(find.text('Ada Obi').last);
     await settle(t);
     await t.tap(find.text('Leave out this month'));
     await settle(t);
+    expect(find.text('Leave Ada out?'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-leave-reason')), 'unpaid leave');
+    await t.pump();
+    await looks(t, 'payroll-leave-out');
     await t.tap(find.text('Leave out'));
     await settle(t);
     expect(find.text('Left out this month'), findsOneWidget);
@@ -314,27 +324,35 @@ void main() {
     expect(find.text('Left out this month'), findsNothing);
 
     // Approve with the code: a wrong one, then the right one.
+    // The notice that Ada is back in goes first.
+    await t.pump(const Duration(seconds: 4));
+    await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Approve'));
     await settle(t);
     await t.tap(find.text('Send me a code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
+    await looks(t, 'payroll-code');
     await snap(t, 'payroll-code-sheet');
     await t.enterText(find.byType(EditableText).last, '000000');
     await t.pump();
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.text('That code isn’t right. Check it and type it again.'), findsOneWidget);
+    await looks(t, 'payroll-code-wrong');
     await t.enterText(find.byType(EditableText).last, '482910');
     await t.pump();
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.text('Approved. Lock and pay?'), findsOneWidget);
+    await looks(t, 'payroll-run-approved');
 
     // Lock and pay, with its warning.
     await t.tap(find.text('Lock and pay'));
     await settle(t);
-    expect(find.text('Locking pays everyone on 28 Nov. A locked payroll can’t be unlocked.'), findsWidgets);
+    expect(find.text('Locking pays everyone on 28 Nov. A locked payroll can’t be unlocked.'), findsWidgets, reason: 'under the button');
+    expect(find.text('A locked payroll can’t be unlocked.'), findsOneWidget, reason: 'and on its sheet');
+    await looks(t, 'payroll-lock');
     await t.tap(find.text('Send me a code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '482910');

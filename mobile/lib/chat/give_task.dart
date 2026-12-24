@@ -3,21 +3,23 @@
 // thing on the card — what is to be done, already said; who it is for; when;
 // whether a photo is wanted when it is done.
 
-import 'package:flutter/material.dart' show showDatePicker, showTimePicker, TimeOfDay, Material, MaterialType;
+import 'package:flutter/material.dart' show showDatePicker, showTimePicker, TimeOfDay;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
-import '../kit/icon.dart';
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/kit.dart';
-import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
+import '../kit/open_pay.dart' show TkFaceUnder;
+import '../kit/open_stock.dart' show TkTwoFields;
+import '../kit/sheet.dart' show TkKitField, TkPickBox;
 import '../kit/tap_area.dart';
-import '../theme/look.dart' show TkLook, tkFaceFor;
-import '../kit/forms.dart' show TkSwitch;
+import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import '../theme/theme.dart';
 import 'words.dart' show dayKey;
@@ -133,13 +135,14 @@ Future<void> giveThis(BuildContext context, Auth auth, TaskLink link) async {
     return;
   }
   if (!context.mounted) return;
-  final given = await showTkSheet<bool>(context, (_) => GiveTask(auth: auth, people: people, link: link));
+  final given = await showTkOpenSheet<bool>(context, (_) => GiveTask(auth: auth, people: people, link: link));
   if (given == true && context.mounted) showTkToast(context, 'Task given. They hear in their chat.');
 }
 
-/// Tasks.tsx GiveTask, as drawn: a sheet. What is to be done; who it is for
-/// as faces, then anyone in a role as chips; when, as a switch; the day and
-/// time to pick; a photo as a switch. It pops true once the task is given.
+/// Tasks.tsx GiveTask, as drawn, a sheet in the open look: what is to be
+/// done, large; who it is for as faces, then anyone in a role; when; the day
+/// and time to pick; a photo as a switch. It pops true once the task is
+/// given. Opened with [showTkOpenSheet].
 class GiveTask extends StatefulWidget {
   const GiveTask({super.key, required this.auth, required this.people, this.link, this.now, this.title = 'Give this to someone'});
   final Auth auth;
@@ -194,18 +197,17 @@ class _GiveTaskState extends State<GiveTask> {
     final now = (widget.now ?? DateTime.now)();
     final had = DateTime.tryParse(_f.date) ?? now;
     final d = await showDatePicker(context: context, initialDate: had, firstDate: DateTime(now.year - 1), lastDate: DateTime(now.year + 5));
-    if (d != null) setState(() => _f.date = dayKey(d));
+    if (d != null && mounted) setState(() => _f.date = dayKey(d));
   }
 
   Future<void> _pickTime() async {
-    final m = RegExp(r'^(\d\d):(\d\d)$').firstMatch(_f.time);
-    final had = m == null ? const TimeOfDay(hour: 9, minute: 0) : TimeOfDay(hour: int.parse(m[1]!), minute: int.parse(m[2]!));
-    final t = await showTimePicker(context: context, initialTime: had);
-    if (t != null) setState(() => _f.time = '${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}');
+    final t = await pickClock(context, _f.time);
+    if (t != null && mounted) setState(() => _f.time = t);
   }
 
-  /// "Fri 13 Nov" for a picked day.
+  /// "Fri 13 Nov" for a picked day; Today for today.
   String _dayWords(String key) {
+    if (key == dayKey((widget.now ?? DateTime.now)())) return 'Today';
     final d = DateTime.tryParse(key);
     if (d == null) return key;
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -215,151 +217,109 @@ class _GiveTaskState extends State<GiveTask> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final problem = taskProblem(_f);
     final f = _f;
     final choices = whoChoices(widget.people);
     final people = [for (final c in choices) if (c.$1.startsWith('user:')) c];
     final roles = [for (final c in choices) if (c.$1.startsWith('role:')) c];
+    void who(String v) => setState(() => f.who = v);
     return TkFormSheet(
       title: widget.title,
+      fit: true,
+      wrong: _tried && problem != null ? problem : _error,
       action: _busy ? 'Giving…' : 'Give the task',
+      actionIcon: _busy ? null : 'b-send',
       onAction: _busy ? null : _give,
       second: 'Cancel',
+      secondUnder: true,
       onSecond: () => Navigator.of(context).pop(false),
       children: [
+        // The task itself, large: what the sheet is about.
+        tkOnLine(
+          Semantics(
+            label: 'What is to be done',
+            child: TkTextBox(controller: _what, max: 200, title: 23, hint: 'What is to be done'),
+          ),
+        ),
         TkFormGroup(
           children: [
-            TkKitField(label: 'What is to be done', child: TkTextBox(controller: _what, max: 200, size: 15, height: 46)),
             TkKitField(
               label: 'Who it is for',
               field: false,
-              hint: 'For anyone in a role, the first to take it has it.',
+              hint: roles.isEmpty ? null : 'For anyone in a role, the first to take it has it.',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (people.isNotEmpty)
+                    // Past the sheet's margins as they scroll.
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      child: Row(
+                      clipBehavior: Clip.none,
+                      // The first face, not its room, under the label.
+                      child: Transform.translate(offset: const Offset(-8, 0), transformHitTests: true, child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final (v, name) in people) _WhoFace(name: name, on: f.who == v, onTap: () => setState(() => f.who = v)),
+                          for (final (i, (v, name)) in people.indexed)
+                            Padding(
+                              padding: EdgeInsets.only(left: i > 0 ? 6 : 0),
+                              child: SizedBox(width: MediaQuery.textScalerOf(context).scale(68), child: TkFaceUnder(name: name, said: name, on: f.who == v, onTap: () => who(v))),
+                            ),
                         ],
-                      ),
+                      )),
                     ),
                   if (roles.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [for (final (v, words) in roles) TkPillChoice(label: words, on: f.who == v, onTap: () => setState(() => f.who = v))],
-                    ),
+                    if (people.isNotEmpty) const SizedBox(height: 14),
+                    TkChoiceChips<String>(label: 'Or anyone in a role', chips: roles, on: f.who, onPick: who),
                   ],
                 ],
               ),
             ),
-          ],
-        ),
-        TkChips<String>(
-          label: 'When',
-          padding: EdgeInsets.zero,
-          chips: const [('none', 'Any time'), ('by', 'By a time'), ('day', 'Daily'), ('week', 'Weekly')],
-          on: f.when,
-          onPick: (v) => setState(() => f.when = v),
-        ),
-        if (f.when != 'none')
-          TkFormGroup(
-            children: [
-              if (f.when == 'week')
-                TkKitField(
+            TkKitField(
+              label: 'When',
+              field: false,
+              child: TkChoiceChips<String>(
+                label: 'When',
+                chips: const [('none', 'Any time'), ('by', 'By a time'), ('day', 'Daily'), ('week', 'Weekly')],
+                on: f.when,
+                onPick: (v) => setState(() => f.when = v),
+              ),
+            ),
+            if (f.when == 'week')
+              TkKitField(
+                label: 'On',
+                field: false,
+                child: TkChoiceChips<String>(
                   label: 'On',
-                  field: false,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [for (final (v, day) in weekdays) TkPillChoice(label: day.substring(0, 3), semantics: day, on: f.day == v, onTap: () => setState(() => f.day = v))],
-                  ),
+                  chips: [for (final (v, day) in weekdays) (v, day.substring(0, 3))],
+                  said: {for (final (v, day) in weekdays) v: day},
+                  on: f.day,
+                  onPick: (v) => setState(() => f.day = v),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (f.when == 'by') ...[
-                    Expanded(child: TkKitField(label: 'Day', field: false, child: TkPickBox(label: 'Day', shown: _dayWords(f.date), icon: 'b-calendar', onTap: _pickDay))),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: TkKitField(
-                      label: f.when == 'by' ? 'By' : 'Due at',
-                      field: false,
-                      child: TkPickBox(label: f.when == 'by' ? 'By' : 'Due at', shown: f.time.isEmpty ? '--:--' : f.time, icon: 'b-clock', onTap: _pickTime),
-                    ),
-                  ),
-                ],
               ),
-            ],
-          ),
-        TkSection(
-          inset: 56,
-          children: [
-            TkListRow(
-              title: 'A photo when it is done',
-              icon: 'b-camera',
-              square: TkLook.of(context).violet,
-              onTap: () => setState(() => f.photo = !f.photo),
-              trailing: TkSwitch(label: 'A photo when it is done', on: f.photo, onChanged: (v) => setState(() => f.photo = v)),
-            ),
+            if (f.when == 'by')
+              TkTwoFields(
+                TkKitField(label: 'Day', field: false, child: TkPickBox(label: 'Day', shown: _dayWords(f.date), icon: 'b-calendar', onTap: _pickDay)),
+                TkKitField(label: 'Time', field: false, child: _time('By')),
+              )
+            else if (f.when != 'none')
+              TkKitField(label: 'Time', field: false, child: _time('Due at')),
+            TkSwitchRow(label: 'A photo when it is done', on: f.photo, onChanged: (v) => setState(() => f.photo = v)),
           ],
         ),
-        if (_tried && problem != null) Semantics(liveRegion: true, child: Text(problem, style: tkText(size: 14, color: t.danger))),
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }
+
+  Widget _time(String said) => TkPickBox(label: said, shown: _f.time.isEmpty ? 'Choose…' : _f.time, empty: _f.time.isEmpty, icon: 'b-clock', onTap: _pickTime);
 }
 
-/// A person to give it to, as a face with their first name (as drawn).
-class _WhoFace extends StatelessWidget {
-  const _WhoFace({required this.name, required this.on, required this.onTap});
-  final String name;
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final ring = dark ? t.brandDark : t.brand;
-    return Semantics(
-      button: true,
-      selected: on,
-      label: name,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: onTap,
-        child: SizedBox(
-          width: 64,
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? ring : const Color(0x00000000), width: 2)),
-                child: TkFace(tkInitials(name), size: 40, colors: tkFaceFor(name)),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                name.split(' ').first,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tkText(size: 12, weight: on ? 700 : 500, color: on ? t.text : t.muted),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+/// A time of the day chosen on the phone's clock, as "16:00"; null when it
+/// is put away.
+Future<String?> pickClock(BuildContext context, String was) async {
+  final m = RegExp(r'^(\d\d):(\d\d)$').firstMatch(was);
+  final had = m == null ? const TimeOfDay(hour: 9, minute: 0) : TimeOfDay(hour: int.parse(m[1]!), minute: int.parse(m[2]!));
+  final t = await showTimePicker(context: context, initialTime: had);
+  return t == null ? null : '${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}';
 }
 
 /// A choice as a small pill, pine when on (a role, a weekday).
@@ -396,95 +356,6 @@ class TkPillChoice extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// A field that opens a picker: the web's soft field with what is chosen.
-class TkPickBox extends StatelessWidget {
-  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap, this.chevron = false, this.icon});
-  final String label;
-  final String shown;
-  final VoidCallback onTap;
-  final bool chevron;
-
-  /// An icon at its end (a calendar, a clock), as drawn; the box is taller.
-  final String? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      button: true,
-      label: label,
-      value: shown,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: icon == null ? 36 : 48),
-          padding: const EdgeInsets.only(left: 12, right: 11),
-          decoration: tkFieldBox(context, radius: icon == null ? Tk.radiusSm : 14),
-          child: Row(
-            children: [
-              Expanded(child: Text(shown, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: icon == null ? 14 : 15, color: t.text))),
-              if (chevron) TkIcon('chevron-down', size: 12, color: t.muted),
-              if (icon != null) TkIcon(icon!, size: 18, color: TkTheme.of(context).mode == TkMode.dark ? t.brandDark : t.text),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The web's `select`: the choice shown, a chevron; pressed, the choices to
-/// pick one from, as a phone's browser lists them.
-class TkSelect extends StatelessWidget {
-  const TkSelect({super.key, required this.label, required this.value, required this.choices, required this.onChanged});
-  final String label;
-  final String value;
-  final List<(String, String)> choices;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = choices.where((c) => c.$1 == value).map((c) => c.$2).firstOrNull ?? 'Choose…';
-    return TkPickBox(
-      label: label,
-      shown: shown,
-      chevron: true,
-      onTap: () async {
-        final v = await showTkModal<String>(
-          context,
-          title: label,
-          builder: (context) {
-            final t = TkTheme.tokens(context);
-            return Material(
-              type: MaterialType.transparency,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final c in choices)
-                    Semantics(
-                      selected: c.$1 == value,
-                      button: true,
-                      child: TkChoiceRow(
-                        control: TkRadio(checked: c.$1 == value),
-                        label: Text(c.$2, style: tkText(size: 14, color: t.text)),
-                        onTap: () => Navigator.of(context).pop(c.$1),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        );
-        if (v != null) onChanged(v);
-      },
     );
   }
 }

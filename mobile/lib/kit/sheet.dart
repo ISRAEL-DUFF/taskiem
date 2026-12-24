@@ -15,7 +15,8 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'boxes.dart';
-import 'mobile.dart' show tkWordsWide;
+import 'look.dart' show TkFace;
+import 'mobile.dart' show tkInitials, tkWordsWide;
 import 'open.dart';
 import 'tap_area.dart';
 
@@ -976,7 +977,10 @@ class TkSheetFoot extends StatelessWidget {
 /// field's ground with a chevron; a tap opens the choices (a sheet, a
 /// date). Inside a [TkKitField] with `field: false`.
 class TkPickBox extends StatelessWidget {
-  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap, this.empty = false, this.icon = ''});
+  const TkPickBox({super.key, required this.label, required this.shown, required this.onTap, this.empty = false, this.icon = '', this.face = ''});
+
+  /// The open look: someone's name, their face before it.
+  final String face;
 
   /// In place of the arrow in the open look: a day's calendar.
   final String icon;
@@ -1012,6 +1016,7 @@ class TkPickBox extends StatelessWidget {
           decoration: open ? tkFieldLine(context) : tkFieldBox(context),
           child: Row(
             children: [
+              if (open && face.isNotEmpty) ...[ExcludeSemantics(child: TkFace(tkInitials(face), size: 32, name: face)), const SizedBox(width: 12)],
               Expanded(child: Text(shown, style: !open ? tkText(size: 15, color: t.text) : (empty ? tkText(size: 17, lineHeight: 1.5, color: t.muted) : tkText(size: 19, weight: 550, lineHeight: 1.4, color: t.text)))),
               open && icon.isNotEmpty ? TkIcon(icon, size: 21, stroke: 1.7, color: TkLook.of(context).accent) : TkIcon('chevron', size: open ? 20 : 18, color: t.muted),
             ],

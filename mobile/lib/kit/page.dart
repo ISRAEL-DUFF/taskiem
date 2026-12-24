@@ -40,7 +40,11 @@ class TkPageScreen extends StatelessWidget {
     this.hero,
     this.closes = false,
     this.panel,
+    this.lead,
   });
+
+  /// Before the title in the open look: whose page it is (a face of 46).
+  final Widget? lead;
 
   /// Opened over what was there, as a sheet (Hand the shift over): a ×
   /// at the head's end puts it away, no back arrow.
@@ -135,6 +139,7 @@ class TkPageScreen extends StatelessWidget {
                     ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), onBack ?? () => Navigator.of(context).maybePop()),
                     const SizedBox(width: 4),
                   ],
+                  if (lead != null && open) ...[ExcludeSemantics(child: lead!), const SizedBox(width: 13)],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,7 +148,7 @@ class TkPageScreen extends StatelessWidget {
                         Semantics(
                           header: true,
                           child: open
-                              ? _OpenTitle(title, style: tkOpenType(title, size: back ? 24 : 34, color: t.text))
+                              ? _OpenTitle(title, style: tkOpenType(title, size: lead != null ? 21 : (back ? 24 : 34), color: t.text))
                               : Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkDisplay(size: back ? 20 : 22, color: t.text)),
                         ),
                         if (sub != null && sub!.isNotEmpty) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
@@ -183,7 +188,8 @@ class TkPageScreen extends StatelessWidget {
               );
               }),
             )),
-            ?under,
+            // On the green with the head, where the page has one.
+            if (under != null) on(under!),
             Expanded(child: list),
             ?panel,
             // The open look: a line over it, in line with the page's words.

@@ -19,31 +19,34 @@ import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkAppLook, TkSmallButton, TkTextButton;
-import '../kit/icon.dart' show TkIcon;
-import '../kit/list.dart' show TkEmpty;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/kit.dart' show TkSmallButton;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_pay.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart';
-import '../screens/sign_in.dart' show CodeBoxes;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show shortDay;
 import 'live.dart' show ChatLive, LiveEvent, LivePayrollRun;
+import 'payroll_code.dart';
 import 'payroll_page.dart' show payrollLineState, payrollPeriod, payrollRefusal, payrollStatus, peopleCount;
 import 'payroll_settings.dart' show PayrollSettingsPage, payrollKey;
 import 'payslip.dart' show PayslipPage;
 import 'team_pages.dart' show StaffPersonPage;
-import 'words.dart' show naira;
+import 'words.dart' show CardTone, naira;
 
 Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
 
-Future<T?> _sheet<T>(BuildContext context, Widget sheet) => showTkSheet<T>(context, (_) => TkAppLook(child: sheet));
+/// In the open look wherever it opens from: a page of payroll's, or the
+/// payroll's card in the chat.
+Future<T?> _sheet<T>(BuildContext context, Widget sheet) => showTkOpenSheet<T>(context, (_) => sheet);
 
 /// The decision next for one who may decide: approve a payroll waiting
 /// for approval, lock an approved one.
@@ -61,16 +64,6 @@ String payrollActionWords(String action) => switch (action) {
   'retry_failed' => 'Pay the failed ones again',
   _ => 'Approve',
 };
-
-/// "Paid 46 of 48 people, 2 not paid".
-String payrollPaymentCounts(GetPayrollRunResponsePayment p) {
-  final total = p.paid + p.failed + p.returned + p.pending;
-  return [
-    if (p.paid > 0) 'Paid ${p.paid} of $total ${total == 1 ? 'person' : 'people'}',
-    if (p.failed > 0) '${p.failed} not paid',
-    if (p.returned > 0) '${p.returned} returned by the bank',
-  ].join(', ');
-}
 
 /// Said before a lock's code is asked for.
 String payrollLockWarning(String payDay) => 'Locking pays everyone on $payDay. A locked payroll can’t be unlocked.';
@@ -106,13 +99,12 @@ class PayrollCodeSheet extends StatefulWidget {
   State<PayrollCodeSheet> createState() => _PayrollCodeSheetState();
 }
 
-class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
+class _PayrollCodeSheetState extends State<PayrollCodeSheet> with TkSending {
   final _code = TextEditingController();
   StartPayrollRunCodeResponse? _sent;
-  String? _problem;
   bool _needNew = false;
   bool _notLinked = false;
-  bool _busy = false;
+  bool _asking = false;
 
   @override
   void dispose() {
@@ -121,16 +113,16 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
   }
 
   Future<void> _send() async {
-    setState(() => (_busy = true, _problem = null));
+    setState(() => (_asking = true, error = null));
     try {
       final r = await widget.auth.api.startPayrollRunCode(run: widget.run.runId, body: StartPayrollRunCodeRequest(action: widget.action, key: payrollKey()));
       if (!mounted) return;
       _code.clear();
       setState(() => (_sent = r, _needNew = false));
     } on Object catch (e) {
-      if (mounted) setState(() => (_problem = errorWords(e), _notLinked = e is ApiError && e.body['code'] == 'not_linked'));
+      if (mounted) setState(() => (error = errorWords(e), _notLinked = e is ApiError && e.body['code'] == 'not_linked'));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _asking = false);
     }
   }
 
@@ -138,27 +130,22 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
     final sent = _sent;
     final code = _code.text.replaceAll(RegExp(r'\D'), '');
     if (sent == null || code.length != 6) return;
-    setState(() => (_busy = true, _problem = null));
-    try {
-      // Each try at a code is its own submission.
-      final id = sent.challenge.challengeId;
-      final String words;
-      if (widget.action == 'lock') {
-        words = (await widget.auth.api.lockPayrollRun(run: widget.run.runId, body: LockPayrollRunRequest(challengeId: id, code: code, key: payrollKey()))).words;
-      } else if (widget.action == 'pay_now') {
-        words = (await widget.auth.api.payPayrollRunNow(run: widget.run.runId, body: PayPayrollRunNowRequest(challengeId: id, code: code, key: payrollKey()))).words;
-      } else if (widget.action == 'retry_failed') {
-        words = (await widget.auth.api.retryPayrollRunFailed(run: widget.run.runId, body: RetryPayrollRunFailedRequest(challengeId: id, code: code, key: payrollKey()))).words;
-      } else {
-        words = (await widget.auth.api.approvePayrollRun(run: widget.run.runId, body: ApprovePayrollRunRequest(challengeId: id, code: code, key: payrollKey()))).words;
+    final api = widget.auth.api, run = widget.run.runId;
+    // Each try at a code is its own submission.
+    final id = sent.challenge.challengeId;
+    await sending(() async {
+      try {
+        return switch (widget.action) {
+          'lock' => (await api.lockPayrollRun(run: run, body: LockPayrollRunRequest(challengeId: id, code: code, key: payrollKey()))).words,
+          'pay_now' => (await api.payPayrollRunNow(run: run, body: PayPayrollRunNowRequest(challengeId: id, code: code, key: payrollKey()))).words,
+          'retry_failed' => (await api.retryPayrollRunFailed(run: run, body: RetryPayrollRunFailedRequest(challengeId: id, code: code, key: payrollKey()))).words,
+          _ => (await api.approvePayrollRun(run: run, body: ApprovePayrollRunRequest(challengeId: id, code: code, key: payrollKey()))).words,
+        };
+      } on ApiError catch (e) {
+        _needNew = codeIsOver(e);
+        rethrow;
       }
-      if (mounted) Navigator.of(context).pop(words);
-    } on Object catch (e) {
-      final c = e is ApiError ? e.body['code'] : null;
-      if (mounted) setState(() => (_problem = errorWords(e), _needNew = c == 'code_expired' || c == 'code_locked' || c == 'code_used'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    });
   }
 
   @override
@@ -166,26 +153,32 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
     final look = TkLook.of(context);
     final sent = _sent;
     final r = widget.run;
-    final lock = widget.action == 'lock';
+    final action = widget.action;
     final day = shortDay(r.payDate);
+    final wait = busy || _asking;
+    final asks = sent == null || _needNew;
     return TkFormSheet(
-      title: payrollActionWords(widget.action),
+      fit: true,
+      title: payrollActionWords(action),
       crumb: '${payrollPeriod(r.periodStart, r.periodEnd)} payroll',
-      action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Send a new code' : 'Send me a code')) : payrollActionWords(widget.action),
-      onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
-      onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send()) : null,
-      foot: '${peopleCount(r.employeeCount)} · ${naira(r.totalNetKobo)}',
+      action: _asking ? 'Sending…' : (asks ? (_needNew ? 'Send a new code' : 'Send me a code') : payrollActionWords(action)),
+      onAction: wait ? null : () => unawaited(asks ? _send() : _confirm()),
+      second: asks ? 'Cancel' : 'Send a new code',
+      secondUnder: true,
+      onSecond: wait ? null : () => asks ? Navigator.of(context).pop() : unawaited(_send()),
       children: [
-        if (lock)
+        // On which day, but where the note under it says so.
+        TkSheetFigure(naira(r.totalNetKobo), line: 'to ${peopleCount(r.employeeCount)}${action == 'approve' && day.isNotEmpty ? ' on $day' : ''}'),
+        if (action == 'lock')
           TkCallout(
             key: const ValueKey('payroll-lock-warning'),
             leading: TkSquare('b-lock', color: look.orange),
-            title: payrollLockWarning(day.isEmpty ? 'pay day' : day),
+            title: 'Locking pays everyone on ${day.isEmpty ? 'pay day' : day}',
+            sub: 'A locked payroll can’t be unlocked.',
             subLines: 3,
             color: look.orange,
           ),
-        if (widget.action == 'pay_now')
+        if (action == 'pay_now')
           TkCallout(
             key: const ValueKey('payroll-pay-now-warning'),
             leading: TkSquare('b-cash', color: look.orange),
@@ -193,7 +186,7 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
             subLines: 3,
             color: look.orange,
           ),
-        if (widget.action == 'retry_failed')
+        if (action == 'retry_failed')
           TkCallout(
             key: const ValueKey('payroll-retry-note'),
             leading: TkSquare('b-cash', color: look.teal),
@@ -209,24 +202,15 @@ class _PayrollCodeSheetState extends State<PayrollCodeSheet> {
             sub: 'Payrolla sends a code to your own phone, email or authenticator app for this one step.',
             subLines: 4,
             color: look.teal,
-          ),
-        if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Type it here. Taskiem sends it to Payrolla once and keeps it nowhere.', subLines: 4, color: look.teal),
-          TkFormGroup(children: [
-            TkKitField(
-              label: 'The code from Payrolla',
-              hint: sent.safer ? 'A code from an authenticator app is safer: set one up in Payrolla.' : null,
-              field: false,
-              child: CodeBoxes(key: const ValueKey('payroll-run-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
-            ),
-          ]),
-        ],
-        if (_problem != null)
+          )
+        else
+          PayrollCodeStep(boxKey: const ValueKey('payroll-run-code'), sentTo: sent.sentTo, safer: sent.safer, code: _code, wrong: error, onChanged: () => setState(() => error = null)),
+        if (sent == null && error != null)
           TkCallout(
             leading: TkSquare('b-alert', color: look.red),
-            title: _problem!,
-            subLines: 3,
+            title: error!,
             color: look.red,
+            under: true,
             button: _notLinked ? 'Link my Payrolla account' : null,
             onPressed: _notLinked ? () => unawaited(_push(context, PayrollSettingsPage(auth: widget.auth))) : null,
           ),
@@ -245,11 +229,15 @@ class PayrollRejectSheet extends StatefulWidget {
   State<PayrollRejectSheet> createState() => _PayrollRejectSheetState();
 }
 
-class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
+class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending {
   final _note = TextEditingController();
   final _key = payrollKey();
-  String? _problem;
-  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _note.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -257,33 +245,28 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
     super.dispose();
   }
 
-  Future<void> _send() async {
-    final note = _note.text.trim();
-    if (note.isEmpty) return;
-    setState(() => (_busy = true, _problem = null));
-    try {
-      final r = await widget.auth.api.rejectPayrollRun(run: widget.run.runId, body: RejectPayrollRunRequest(note: note, key: _key));
-      if (mounted) Navigator.of(context).pop(r.words);
-    } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+    final note = _note.text.trim();
     return TkFormSheet(
+      fit: true,
       title: 'Send it back',
       crumb: '${payrollPeriod(widget.run.periodStart, widget.run.periodEnd)} payroll',
-      action: _busy ? 'Sending…' : 'Send it back',
-      onAction: _busy ? null : () => unawaited(_send()),
+      wrong: error,
+      action: busy ? 'Sending…' : 'Send it back',
+      onAction: busy || note.isEmpty ? null : () => unawaited(sending(() async => (await widget.auth.api.rejectPayrollRun(run: widget.run.runId, body: RejectPayrollRunRequest(note: note, key: _key))).words)),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(children: [
-          TkKitField(label: 'What needs fixing', hint: 'Whoever prepared it is told, with your note. Nothing is paid.', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300)),
-        ]),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+        tkOnLine(
+          TkKitField(
+            label: 'What needs fixing',
+            count: '${_note.text.length} of 300',
+            hint: 'Whoever prepared it is told, with your note. Nothing is paid.',
+            child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, lines: 2),
+          ),
+        ),
       ],
     );
   }
@@ -300,14 +283,12 @@ class PayrollAdjustSheet extends StatefulWidget {
   State<PayrollAdjustSheet> createState() => _PayrollAdjustSheetState();
 }
 
-class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> {
+class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> with TkSending {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
   final _key = payrollKey();
   late String _who = widget.lines.firstOrNull?.employeeId ?? '';
   String _type = 'bonus';
-  String? _problem;
-  bool _busy = false;
 
   @override
   void dispose() {
@@ -316,10 +297,18 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> {
     super.dispose();
   }
 
-  String get _whoName => widget.lines.where((l) => l.employeeId == _who).firstOrNull?.name ?? 'Choose';
+  String get _whoName => widget.lines.where((l) => l.employeeId == _who).firstOrNull?.name ?? '';
 
   Future<void> _pick() async {
-    final id = await pickOneOf(context, title: 'Who', icon: 'b-people', value: _who, choices: [for (final l in widget.lines) (l.employeeId, l.name, naira(l.netKobo))]);
+    final id = await pickOneOf(
+      context,
+      open: true,
+      faces: true,
+      title: 'Who is it for?',
+      value: _who,
+      searchHint: widget.lines.length > 5 ? 'Find a name' : null,
+      choices: [for (final l in widget.lines) (l.employeeId, l.name, naira(l.netKobo))],
+    );
     if (id != null && mounted) setState(() => _who = id);
   }
 
@@ -327,53 +316,54 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> {
     final kobo = payrollKobo(_amount.text);
     final reason = _reason.text.trim();
     if (kobo == null || reason.isEmpty || _who.isEmpty) {
-      setState(() => _problem = 'Say how much, and why.');
+      setState(() => error = 'Say how much, and why.');
       return;
     }
-    setState(() => (_busy = true, _problem = null));
-    try {
+    await sending(() async {
       await widget.auth.api.adjustPayrollRun(run: widget.run, body: AdjustPayrollRunRequest(employeeId: _who, type: _type, amountKobo: kobo, reason: reason, key: _key));
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      return true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+    final bonus = _type == 'bonus';
     return TkFormSheet(
+      fit: true,
       title: 'A bonus or deduction',
-      action: _busy ? 'Adding…' : (_type == 'bonus' ? 'Add the bonus' : 'Add the deduction'),
-      onAction: _busy ? null : () => unawaited(_save()),
+      wrong: error,
+      action: busy ? 'Adding…' : (bonus ? 'Add the bonus' : 'Add the deduction'),
+      onAction: busy ? null : () => unawaited(_save()),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(children: [
-          TkKitField(label: 'Who', field: false, child: TkPickBox(label: 'Who it is for', shown: _whoName, onTap: () => unawaited(_pick()))),
-          TkKitField(
-            label: 'Which',
-            field: false,
-            child: TkChips<String>(
-              label: 'Which',
-              padding: EdgeInsets.zero,
-              chips: const [('bonus', 'A bonus'), ('deduction', 'A deduction')],
-              on: _type,
-              onPick: (v) => setState(() => _type = v),
-            ),
+        tkOnLine(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkKitField(
+                label: 'Who',
+                field: false,
+                child: TkPickBox(label: 'Who it is for', shown: _whoName.isEmpty ? 'Choose…' : _whoName, empty: _whoName.isEmpty, face: _whoName, onTap: () => unawaited(_pick())),
+              ),
+              const SizedBox(height: 20),
+              TkChoiceChips<String>(label: 'Which', chips: const [('bonus', 'A bonus'), ('deduction', 'A deduction')], on: _type, onPick: (v) => setState(() => _type = v)),
+              const SizedBox(height: 18),
+              TkKitField(
+                label: 'How much?',
+                hint: 'Before tax: tax and pension apply as usual.',
+                child: TkTextBox(key: const ValueKey('payroll-adjust-amount'), controller: _amount, money: true, prefix: '₦', figure: 31),
+              ),
+              const SizedBox(height: 17),
+              TkKitField(
+                label: 'Why',
+                hint: bonus ? null : 'An advance repaid is a deduction.',
+                child: TkTextBox(key: const ValueKey('payroll-adjust-reason'), controller: _reason, max: 200),
+              ),
+            ],
           ),
-          TkKitField(
-            label: 'How much',
-            hint: 'Before tax: tax and pension apply as usual.',
-            child: TkTextBox(key: const ValueKey('payroll-adjust-amount'), controller: _amount, money: true, prefix: '₦', size: 15, height: 46),
-          ),
-          TkKitField(
-            label: 'Why',
-            hint: _type == 'deduction' ? 'An advance repaid is a deduction.' : null,
-            child: TkTextBox(key: const ValueKey('payroll-adjust-reason'), controller: _reason, max: 200, size: 15, height: 46),
-          ),
-        ]),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+        ),
       ],
     );
   }
@@ -381,7 +371,10 @@ class _PayrollAdjustSheetState extends State<PayrollAdjustSheet> {
 
 /// One person's pay, line by line; Leave out this month for those who may.
 class PayrollLineSheet extends StatefulWidget {
-  const PayrollLineSheet({super.key, required this.auth, required this.run, required this.line, required this.mayChange, this.payslip = false});
+  const PayrollLineSheet({super.key, required this.auth, required this.run, required this.line, required this.mayChange, this.payslip = false, this.period = ''});
+
+  /// The payroll's ("November 2026"), said when they are left out of it.
+  final String period;
   final Auth auth;
   final String run;
   final GetPayrollRunResponseLinesItem line;
@@ -395,12 +388,10 @@ class PayrollLineSheet extends StatefulWidget {
   State<PayrollLineSheet> createState() => _PayrollLineSheetState();
 }
 
-class _PayrollLineSheetState extends State<PayrollLineSheet> {
+class _PayrollLineSheetState extends State<PayrollLineSheet> with TkSending {
   final _reason = TextEditingController();
   final _key = payrollKey();
   bool _leaving = false;
-  bool _busy = false;
-  String? _problem;
 
   @override
   void dispose() {
@@ -411,57 +402,67 @@ class _PayrollLineSheetState extends State<PayrollLineSheet> {
   Future<void> _leave() async {
     final reason = _reason.text.trim();
     if (reason.isEmpty) {
-      setState(() => _problem = 'Say why.');
+      setState(() => error = 'Say why.');
       return;
     }
-    setState(() => (_busy = true, _problem = null));
-    try {
+    await sending(() async {
       await widget.auth.api.excludePayrollRun(run: widget.run, body: ExcludePayrollRunRequest(employeeId: widget.line.employeeId, reason: reason, key: _key));
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      return true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final l = widget.line;
-    final items = l.items ?? const <GetPayrollRunResponseLinesItemItemsItem>[];
-    final earn = items.where((i) => i.kind == 'earning');
-    final ded = items.where((i) => i.kind == 'deduction');
-    final emp = items.where((i) => i.kind == 'employer');
-    final rows = <(String, String)>[
-      for (final i in earn) (i.label, naira(i.amountKobo)),
-      ('Gross', naira(l.totalEarningsKobo ?? l.grossKobo ?? 0)),
-      for (final i in ded) (i.label, '−${naira(i.amountKobo)}'),
-      ('Net pay', naira(l.netKobo)),
-    ];
-    return TkFormSheet(
-      title: l.name.isEmpty ? 'Someone' : l.name,
-      crumb: 'This month’s pay',
-      action: _leaving ? (_busy ? 'Leaving out…' : 'Leave out') : 'Done',
-      onAction: _busy ? null : () => _leaving ? unawaited(_leave()) : Navigator.of(context).pop(false),
-      second: widget.mayChange && !_leaving ? 'Leave out this month' : (widget.payslip ? 'Open the payslip' : null),
-      onSecond: widget.mayChange && !_leaving
-          ? () => setState(() => _leaving = true)
-          : widget.payslip
-              ? () => Navigator.of(context).pop('payslip')
-              : null,
-      children: [
-        if (items.isEmpty) TkCallout(leading: TkSquare('b-cash', color: look.teal), title: 'Net pay ${naira(l.netKobo)}', color: look.teal) else TkFormGroup(children: [TkLines(rows)]),
-        if (emp.isNotEmpty) TkFormGroup(title: 'The business also pays', children: [TkLines([for (final i in emp) (i.label, naira(i.amountKobo))])]),
-        if (_leaving)
-          TkFormGroup(children: [
+    final name = l.name.isEmpty ? 'Someone' : l.name;
+    final face = TkFace(tkInitials(name), size: 56, name: name);
+    if (_leaving) {
+      return TkFormSheet(
+        key: const ValueKey('leave-out'),
+        fit: true,
+        lead: face,
+        title: 'Leave ${name.split(' ').first} out?',
+        sub: [if (widget.period.isNotEmpty) widget.period, naira(l.netKobo)].join(' · '),
+        wrong: error,
+        danger: true,
+        action: busy ? 'Leaving out…' : 'Leave out',
+        onAction: busy ? null : () => unawaited(_leave()),
+        second: 'Keep them in',
+        secondUnder: true,
+        onSecond: busy ? null : () => setState(() => (_leaving = false, error = null)),
+        children: [
+          tkOnLine(
             TkKitField(
               label: 'Why leave them out',
               hint: 'They’re not paid in this payroll only. Next month they’re in it again.',
-              child: TkTextBox(key: const ValueKey('payroll-leave-reason'), controller: _reason, max: 200, size: 15, height: 46),
+              child: TkTextBox(key: const ValueKey('payroll-leave-reason'), controller: _reason, max: 200),
             ),
-          ]),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+          ),
+        ],
+      );
+    }
+    final items = l.items ?? const <GetPayrollRunResponseLinesItemItemsItem>[];
+    final emp = items.where((i) => i.kind == 'employer');
+    return TkFormSheet(
+      fit: true,
+      lead: face,
+      title: name,
+      sub: 'This month’s pay',
+      action: 'Done',
+      onAction: () => Navigator.of(context).pop(false),
+      second: widget.mayChange ? 'Leave out this month' : (widget.payslip ? 'Open the payslip' : null),
+      secondUnder: true,
+      secondDanger: widget.mayChange,
+      onSecond: widget.mayChange ? () => setState(() => _leaving = true) : () => Navigator.of(context).pop('payslip'),
+      children: [
+        PayLines(
+          earnings: [for (final i in items) if (i.kind == 'earning') (i.label, i.amountKobo)],
+          grossKobo: l.totalEarningsKobo ?? l.grossKobo ?? 0,
+          deductions: [for (final i in items) if (i.kind == 'deduction') (i.label, i.amountKobo)],
+          netKobo: l.netKobo,
+        ),
+        if (emp.isNotEmpty)
+          TkSection(title: 'The business also pays', children: [TkFactLines([for (final i in emp) (words: i.label, note: '', end: naira(i.amountKobo))])]),
       ],
     );
   }
@@ -469,7 +470,7 @@ class _PayrollLineSheetState extends State<PayrollLineSheet> {
 
 // --- one payroll ---
 
-class PayrollRunPage extends StatefulWidget {
+class PayrollRunPage extends StatelessWidget {
   const PayrollRunPage({super.key, required this.auth, required this.run, this.summary, this.backLabel = 'Back to Payroll'});
   final Auth auth;
   final String run;
@@ -478,17 +479,28 @@ class PayrollRunPage extends StatefulWidget {
   final PayrollRun? summary;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollRunPage> createState() => _PayrollRunPageState();
+  Widget build(BuildContext context) => TkOpen(child: _RunOpen(this));
 }
 
-class _PayrollRunPageState extends State<PayrollRunPage> {
+class _RunOpen extends StatefulWidget {
+  const _RunOpen(this.page);
+  final PayrollRunPage page;
+
+  @override
+  State<_RunOpen> createState() => _PayrollRunPageState();
+}
+
+class _PayrollRunPageState extends State<_RunOpen> {
   GetPayrollRunResponse? _got;
   Object? _error;
   String? _said;
   bool _busy = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => widget.page.auth;
+  String get _run => widget.page.run;
 
   @override
   void initState() {
@@ -498,7 +510,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
 
   Future<void> _load() async {
     try {
-      final r = await _auth.api.getPayrollRun(run: widget.run);
+      final r = await _auth.api.getPayrollRun(run: _run);
       if (mounted) setState(() => (_got = r, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -529,7 +541,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
 
   Future<void> _openLine(GetPayrollRunResponseLinesItem l, bool may) async {
     final slips = _got?.payment?.mayPayslips ?? false;
-    final changed = await _sheet<Object>(context, PayrollLineSheet(auth: _auth, run: widget.run, line: l, mayChange: may, payslip: slips && !may));
+    final changed = await _sheet<Object>(context, PayrollLineSheet(auth: _auth, run: _run, line: l, mayChange: may, payslip: slips && !may, period: _period));
     if (changed == 'payslip' && mounted) {
       await _push(context, PayslipPage(auth: _auth, payslip: l.payslipId, own: false, backLabel: 'Back to the payroll'));
       return;
@@ -541,7 +553,7 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
   }
 
   Future<void> _adjust(List<GetPayrollRunResponseLinesItem> lines) async {
-    final added = await _sheet<bool>(context, PayrollAdjustSheet(auth: _auth, run: widget.run, lines: lines));
+    final added = await _sheet<bool>(context, PayrollAdjustSheet(auth: _auth, run: _run, lines: lines));
     if (added == true && mounted) await _load();
   }
 
@@ -556,12 +568,23 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
       icon: 'b-calendar',
     );
     if (!yes || !mounted) return;
-    await _do(() => _auth.api.cancelPayrollRun(run: widget.run, body: CancelPayrollRunRequest(key: payrollKey())), 'Payroll cancelled');
+    await _do(() => _auth.api.cancelPayrollRun(run: _run, body: CancelPayrollRunRequest(key: payrollKey())), 'Payroll cancelled');
   }
+
+  String get _period {
+    final r = _got?.run.summary ?? widget.page.summary;
+    return r == null ? '' : payrollPeriod(r.periodStart, r.periodEnd);
+  }
+
+  void _compute() => unawaited(_do(() => _auth.api.computePayrollRun(run: _run, body: ComputePayrollRunRequest(key: payrollKey())), 'Worked out again'));
+
+  void _settings() => unawaited(_push(context, PayrollSettingsPage(auth: _auth)).then((_) {
+    if (mounted) unawaited(_load());
+  }));
 
   static const _order = {'failed': 0, 'returned': 1, 'waiting': 2, 'paid': 3};
 
-  Widget _line(BuildContext context, GetPayrollRunResponseLinesItem l, bool open, bool may) {
+  Widget _line(GetPayrollRunResponseLinesItem l, bool open, bool may) {
     final s = payrollLineState(l.state);
     final staff = l.staff is Map ? (l.staff! as Map).cast<String, dynamic>() : null;
     final staffId = staff?['user_id'] is String ? staff!['user_id'] as String : '';
@@ -577,13 +600,11 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
       title: l.name.isEmpty ? 'Someone' : l.name,
       letters: l.name,
       sub: sub,
-      subLines: reason.isNotEmpty ? 3 : 1,
-      titleLines: 1,
+      subLines: 4,
+      titleLines: 2,
       amountKobo: l.netKobo,
       status: open && breakdown ? null : s.words,
-      statusTone: s.tone,
-      waiting: l.state == 'failed' || l.state == 'returned',
-      chevron: breakdown || staffId.isNotEmpty,
+      statusTone: s.tone == CardTone.lime ? CardTone.plain : s.tone,
       semanticsLabel: '${l.name}: ${naira(l.netKobo)}, ${s.words}${reason.isNotEmpty ? '. $reason' : ''}'
           '${breakdown ? '. See the breakdown' : staffId.isNotEmpty ? '. Open their staff page' : ''}',
       onTap: breakdown
@@ -594,212 +615,222 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
     );
   }
 
+  /// The green: how it stands, what it comes to, what it is made of (or who
+  /// has been paid), and the one thing to do next.
+  Widget _green(PayrollRun r) {
+    final got = _got;
+    final st = payrollStatus(r.status);
+    final pay = got?.payment;
+    final paying = pay != null && pay.status != 'NOT_SCHEDULED';
+    final day = shortDay(r.payDate);
+    final may = got?.may;
+    final next = (may?.approve ?? false) ? payrollNextDecision(r.status) : null;
+    final approval = got?.approvalUrl ?? '';
+    final period = payrollPeriod(r.periodStart, r.periodEnd);
+    // The payment's own count once it is on its way, else the lines'.
+    final k = got?.counts;
+    final c = paying && pay.paid + pay.failed + pay.returned > 0
+        ? (paid: pay.paid, waiting: pay.pending, failed: pay.failed, returned: pay.returned)
+        : (k == null ? null : (paid: k.paid, waiting: k.waiting, failed: k.failed, returned: k.returned));
+    final counted = c != null && c.paid + c.failed + c.returned > 0;
+    final off = r.totalGrossKobo - r.totalNetKobo;
+    final draft = r.status == 'DRAFT';
+    // Its two parts only while it is being decided.
+    final parts = r.status == 'COMPUTED' && !counted && r.totalNetKobo > 0 && off > 0;
+    // The payment's own words once it is on its way.
+    final words = paying && pay.words.isNotEmpty ? pay.words : (got?.paysOn ?? st.words);
+    final worry = paying ? pay.tone == 'warn' || pay.tone == 'bad' : st.tone == CardTone.warn || st.tone == CardTone.danger;
+    final wallet = got?.funding;
+    final waitsForMoney = paying && pay.status == 'AWAITING_FUNDS';
+    final recalc = draft && next == null && (may?.prepare ?? false);
+    Widget cta(String label, VoidCallback onTap, {String? semantics, String under = '', String words = '', String? wordsSemantics, VoidCallback? onWords, String? icon}) =>
+        TkPineCta(label: label, semantics: semantics, under: under, words: words, wordsSemantics: wordsSemantics, onWords: onWords, icon: icon, onTap: onTap);
+    return TkMoneyTop(
+      key: paying ? const ValueKey('payroll-payment') : null,
+      semanticsLabel: '${naira(r.totalNetKobo)} net to ${peopleCount(r.employeeCount)}${day.isEmpty ? '' : ', pay day $day'}. $words',
+      label: words,
+      labelInk: worry ? TkPine.late : (draft || r.status == 'CANCELLED' ? null : tkLookOpenPine.limeInk),
+      end: day.isEmpty ? '' : 'Pay day $day',
+      kobo: r.totalNetKobo,
+      sub: got?.notWorkedOut != null && r.totalNetKobo == 0
+          ? 'Payrolla has not worked it out yet'
+          : ['net to ${peopleCount(r.employeeCount)}', if (!parts && r.totalGrossKobo > 0) '${naira(r.totalGrossKobo)} before deductions'].join(' · '),
+      children: [
+        if (parts) ...[
+          TkMoneyShares([
+            (color: tkLookOpenPine.limeInk, words: 'Net pay', kobo: r.totalNetKobo, amount: naira(r.totalNetKobo)),
+            (color: TkPine.late, words: 'Deductions', kobo: off, amount: naira(off)),
+          ]),
+          TkPineWhole('Before deductions', naira(r.totalGrossKobo)),
+        ],
+        if (counted)
+          TkMoneyShares([
+            for (final (color, words, n) in [
+              (tkLookOpenPine.limeInk, 'Paid', c.paid),
+              (tkPineTeal, 'Waiting', c.waiting),
+              (tkLookOpenPine.redInk, 'Not paid', c.failed),
+              (TkPine.late, 'Returned by the bank', c.returned),
+            ])
+              (color: color, words: words, kobo: n, amount: peopleCount(n)),
+          ]),
+        // How far the wallet goes, where the server says what is in it.
+        if (waitsForMoney && wallet != null && wallet.hasWallet && wallet.neededKobo > 0) ...[
+          const SizedBox(height: 20),
+          Builder(builder: (context) => TkProgress((wallet.availableKobo / wallet.neededKobo).clamp(0.0, 1.0), color: TkLook.of(context).on, semanticsLabel: 'In your Payrolla wallet, of what it needs')),
+          Padding(padding: const EdgeInsets.only(top: 9), child: Text('${naira(wallet.availableKobo)} in your Payrolla wallet', style: tkText(size: 14.5, lineHeight: 1.4, color: TkPine.soft))),
+        ],
+        if (next == 'approve')
+          cta('Approve', () => unawaited(_decide(r, 'approve')), semantics: 'Approve $period payroll', words: 'Reject', wordsSemantics: 'Reject: send it back', onWords: () => unawaited(_decide(r, 'reject')))
+        else if (next == 'lock')
+          cta('Lock and pay', () => unawaited(_decide(r, 'lock')), semantics: 'Lock and pay $period payroll', under: payrollLockWarning(day.isEmpty ? 'pay day' : day))
+        else if (paying && pay.mayRetry)
+          cta(
+            'Pay the failed ones again',
+            () => unawaited(_decide(r, 'retry_failed')),
+            words: pay.mayPayNow ? 'Pay now' : '',
+            onWords: pay.mayPayNow ? () => unawaited(_decide(r, 'pay_now')) : null,
+          )
+        else if (paying && pay.mayPayNow)
+          cta('Pay now', () => unawaited(_decide(r, 'pay_now')))
+        else if (!(may?.approve ?? false) && approval.isNotEmpty)
+          cta('Review and approve in Payrolla', () => unawaited(openOrSay(context, () => openOutside(Uri.parse(approval)), 'Payrolla could not be opened.')), icon: 'b-arrow')
+        else if (recalc)
+          cta('Recalculate', _busy ? () {} : _compute),
+      ],
+    );
+  }
+
+  List<Widget> _changes(GetPayrollRunResponseChanges c) => [
+    for (final n in c.new_) TkListRow(title: n, letters: n, sub: 'New this month', titleLines: 2),
+    for (final p in c.payChanged)
+      TkListRow(
+        title: p.name,
+        letters: p.name,
+        sub: 'Pay changed from ${naira(p.fromKobo)}',
+        titleLines: 2,
+        amount: naira(p.toKobo),
+        semanticsLabel: '${p.name}: pay changed from ${naira(p.fromKobo)} to ${naira(p.toKobo)}',
+      ),
+    for (final n in c.left) TkListRow(title: n, letters: n, sub: 'Not paid this month', titleLines: 2),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final got = _got;
-    final r = got?.run.summary ?? widget.summary;
-    final st = payrollStatus(r?.status ?? '');
+    final r = got?.run.summary ?? widget.page.summary;
     final lines = [...?got?.lines]..sort((a, b) => (_order[a.state] ?? 2) - (_order[b.state] ?? 2));
     final notPaid = lines.where((l) => l.state == 'failed' || l.state == 'returned').toList();
     final rest = lines.where((l) => l.state != 'failed' && l.state != 'returned').toList();
-    final c = got?.counts;
-    final counts = c == null
-        ? const <String>[]
-        : [
-            if (c.paid > 0) '${c.paid} paid',
-            if (c.waiting > 0) '${c.waiting} waiting',
-            if (c.failed > 0) '${c.failed} not paid',
-            if (c.returned > 0) '${c.returned} returned',
-          ];
-    final day = r == null ? '' : shortDay(r.payDate);
     final may = got?.may;
     final open = r != null && (r.status == 'DRAFT' || r.status == 'COMPUTED');
     final prep = (may?.prepare ?? false) && open;
     final next = r != null && (may?.approve ?? false) ? payrollNextDecision(r.status) : null;
-    final approval = got?.approvalUrl;
-    final changes = payrollChanges(got?.changes);
+    final changes = got?.changes;
+    final changed = changes == null ? const <Widget>[] : _changes(changes);
     final pay = got?.payment;
     final short = pay == null ? got?.funding : null;
     final adjustments = got?.adjustments ?? const [];
     final out = got?.exclusions ?? const [];
     return TkPageScreen(
       title: r == null ? 'Payroll' : payrollPeriod(r.periodStart, r.periodEnd),
-      titleSize: 22,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'Each person’s pay as Payrolla works it out, and approving it. Each step that pays is confirmed with a code Payrolla sends you.',
       onRefresh: _load,
+      hero: r == null ? (_error == null ? const TkMoneyTop(label: 'Net pay', kobo: null) : null) : _green(r),
       children: [
-        if (_error != null)
-          payrollRefusal(context, _error!, 'The run did not load'),
-        if (r != null)
-          TkTopCard(
-            semanticsLabel: '${naira(r.totalNetKobo)} net to ${peopleCount(r.employeeCount)}${day.isEmpty ? '' : ', pay day $day'}. ${st.words}',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow('Net pay', color: look.limeInk, icon: 'b-cash', trailing: day.isEmpty ? null : 'Pay day $day'),
-                const SizedBox(height: 8),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 30))),
-                const SizedBox(height: 2),
-                Text(
-                  [peopleCount(r.employeeCount), if (r.totalGrossKobo > 0) '${naira(r.totalGrossKobo)} before deductions'].join(' · '),
-                  style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    CardPill(got?.paysOn ?? st.words, st.tone),
-                    if (counts.isNotEmpty) ...[
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(counts.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted))),
-                    ],
-                  ],
-                ),
-              ],
-            ),
+        if (_error != null) payrollRefusal(context, _error!, 'The run did not load'),
+        if (_said != null) TkSaid(key: const ValueKey('payroll-said'), [_said!]),
+        if (pay != null && pay.status == 'AWAITING_FUNDS')
+          TkCallout(
+            key: const ValueKey('payroll-add-money'),
+            leading: TkSquare('b-alert', color: look.orange),
+            title: 'Add money to your Payrolla wallet',
+            sub: 'Payrolla pays as soon as it’s in.',
+            subLines: 3,
+            color: look.orange,
           ),
-        if (_said != null) TkCallout(key: const ValueKey('payroll-said'), leading: TkSquare('b-check', color: look.teal), title: _said!, subLines: 3, color: look.teal),
-        if (r != null && pay != null && pay.status != 'NOT_SCHEDULED') ...[
-          TkSection(title: 'Payment', inset: 56, children: [
-            TkListRow(
-              key: const ValueKey('payroll-payment'),
-              title: pay.words,
-              sub: payrollPaymentCounts(pay),
-              subLines: 2,
-              titleLines: 2,
-              icon: 'b-cash',
-              square: pay.tone == 'warn' || pay.tone == 'bad' ? look.orange : look.lime,
-              chevron: false,
-            ),
-          ]),
-          if (pay.status == 'AWAITING_FUNDS')
-            TkCallout(
-              key: const ValueKey('payroll-add-money'),
-              leading: TkSquare('b-alert', color: look.orange),
-              title: 'Add money to your Payrolla wallet',
-              sub: 'Payrolla pays as soon as it’s in.',
-              subLines: 3,
-              color: look.orange,
-            ),
-          if (pay.cannotPay && (pay.status == 'SCHEDULED' || pay.failed > 0))
-            TkCallout(leading: TkSquare('b-lock', color: look.orange), title: 'In Payrolla you can’t send payments', sub: 'Ask the owner.', color: look.orange),
-          if (pay.mayPayNow || pay.mayRetry)
-            TkButtonRow([
-              if (pay.mayPayNow) TkSmallButton(label: 'Pay now', primary: true, semantics: 'Pay now', onPressed: () => unawaited(_decide(r, 'pay_now'))),
-              if (pay.mayRetry)
-                TkSmallButton(label: 'Pay the failed ones again', primary: true, semantics: 'Pay the failed ones again', onPressed: () => unawaited(_decide(r, 'retry_failed'))),
-            ]),
-        ],
+        if (pay != null && pay.cannotPay && (pay.status == 'SCHEDULED' || pay.failed > 0))
+          TkCallout(leading: TkSquare('b-lock', color: look.orange), title: 'In Payrolla you can’t send payments', sub: 'Ask the owner.', color: look.orange),
         if (got?.notWorkedOut != null)
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
             title: 'Not worked out yet',
             sub: got!.notWorkedOut,
-            subLines: 5,
+            subLines: 6,
             color: look.orange,
-            button: (may?.prepare ?? false) ? 'Recalculate' : null,
-            onPressed: (may?.prepare ?? false) ? () => unawaited(_do(() => _auth.api.computePayrollRun(run: widget.run, body: ComputePayrollRunRequest(key: payrollKey())), 'Worked out again')) : null,
+            under: true,
+            // The green has it while nothing else is to be done there.
+            button: (may?.prepare ?? false) && !(r?.status == 'DRAFT' && next == null) ? 'Recalculate' : null,
+            onPressed: _compute,
           ),
-        // One amber line, its words whole (the review, 22 December 2026).
         if (short != null && short.shortByKobo > 0)
-          Semantics(
+          TkCallout(
             key: const ValueKey('payroll-short'),
-            container: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(padding: const EdgeInsets.only(top: 1), child: TkIcon('b-alert', size: 18, color: look.orangeInk)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    ['Short by ${naira(short.shortByKobo)}', if ((short.words ?? '').isNotEmpty) short.words!].join(' · '),
-                    style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: look.orangeInk),
-                  ),
-                ),
-              ],
-            ),
+            leading: TkSquare('b-alert', color: look.orange),
+            title: 'Short by ${naira(short.shortByKobo)}',
+            sub: short.words,
+            subLines: 6,
+            color: look.orange,
           ),
-        if (r != null && next != null) ...[
-          if (next == 'lock') TkCallout(leading: TkSquare('b-lock', color: look.violet), title: 'Approved: lock and pay next', sub: payrollLockWarning(day.isEmpty ? 'pay day' : day), subLines: 3, color: look.violet),
-          if (!(may?.linked ?? false))
-            TkCallout(
-              leading: TkSquare('b-alert', color: look.orange),
-              title: 'Link your Payrolla account first',
-              sub: 'It takes one code.',
-              color: look.orange,
-              button: 'Link my Payrolla account',
-              onPressed: () => unawaited(_push(context, PayrollSettingsPage(auth: _auth))),
-            ),
-          // The one filled button; Reject in words under it.
-          Semantics(
-            label: '${payrollActionWords(next)} ${payrollPeriod(r.periodStart, r.periodEnd)} payroll',
-            button: true,
-            excludeSemantics: true,
-            onTap: () => unawaited(_decide(r, next)),
-            child: TkCta(label: payrollActionWords(next), waits: false, onTap: () => unawaited(_decide(r, next))),
-          ),
-          if (next == 'approve')
-            Center(child: TkTextButton(label: 'Reject', semantics: 'Reject: send it back', onTap: () => unawaited(_decide(r, 'reject')))),
-        ],
-        if (!(may?.approve ?? false) && approval != null && approval.isNotEmpty)
-          TkCta(
-            label: 'Review and approve in Payrolla',
-            icon: 'b-arrow',
-            iconAfter: true,
-            onTap: () => unawaited(openOrSay(context, () => openOutside(Uri.parse(approval)), 'Payrolla could not be opened.')),
+        if (next != null && !(may?.linked ?? false))
+          TkCallout(
+            leading: TkSquare('b-alert', color: look.orange),
+            title: 'Link your Payrolla account first',
+            sub: 'It takes one code.',
+            color: look.orange,
+            under: true,
+            button: 'Link my Payrolla account',
+            onPressed: _settings,
           ),
         if (may?.reconnect ?? false)
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
             title: 'Reconnect Payrolla to do this here',
             color: look.orange,
+            under: true,
             button: 'Payroll settings',
-            onPressed: () => unawaited(_push(context, PayrollSettingsPage(auth: _auth))),
+            onPressed: _settings,
           ),
-        if (changes.isNotEmpty)
-          TkSection(
-            title: 'Since ${got?.changes?.since ?? 'last month'}',
-            inset: 56,
-            children: [for (final c in changes) TkListRow(title: c, icon: 'b-people', square: look.teal, titleLines: 2, chevron: false)],
-          ),
+        if (changed.isNotEmpty) TkSection(title: 'Since ${changes?.since ?? 'last month'}', children: changed),
         if (got == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the payroll…'),
-        if (got != null && lines.isEmpty) const TkEmpty(icon: 'b-people', title: 'No one in this payroll yet', line: 'Payrolla adds each person’s pay as it works the payroll out.'),
-        if (notPaid.isNotEmpty) TkSection(title: 'Not paid', count: notPaid.length, children: [for (final l in notPaid) _line(context, l, open, prep)]),
-        if (rest.isNotEmpty) TkSection(title: notPaid.isEmpty ? 'Each person' : 'Everyone else', children: [for (final l in rest) _line(context, l, open, prep)]),
+        if (got != null && lines.isEmpty) const TkQuiet('No one in this payroll yet. Payrolla adds each person’s pay as it works the payroll out.'),
+        if (notPaid.isNotEmpty) TkSection(title: 'Not paid', count: notPaid.length, children: [for (final l in notPaid) _line(l, open, prep)]),
+        if (rest.isNotEmpty) TkSection(title: notPaid.isEmpty ? 'Each person' : 'Everyone else', count: notPaid.isEmpty ? rest.length : null, children: [for (final l in rest) _line(l, open, prep)]),
         if (adjustments.isNotEmpty || prep)
           TkSection(
             title: 'Bonuses and deductions',
-            inset: 56,
-            empty: 'None this month.',
+            lead: adjustments.isEmpty ? const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: TkQuiet('None this month.')) : null,
             children: [
               for (final a in adjustments)
-                TkListRow(
-                  title: a.name.isEmpty ? 'Someone' : a.name,
-                  sub: '${naira(a.amountKobo)} ${a.type == 'bonus' ? 'bonus' : 'deduction'}, ${a.reason}',
-                  subLines: 2,
-                  icon: a.type == 'bonus' ? 'b-plus' : 'b-cash',
-                  square: a.type == 'bonus' ? look.teal : look.orange,
-                  chevron: false,
-                  trailing: prep
-                      ? TkSmallButton(
-                          label: 'Remove',
-                          semantics: 'Remove ${a.name}’s ${a.type}',
-                          onPressed: _busy ? null : () => unawaited(_do(() => _auth.api.unadjustPayrollRun(run: widget.run, id: a.id, key: payrollKey()), 'Removed')),
-                        )
-                      : null,
-                ),
+                () {
+                  final bonus = a.type == 'bonus';
+                  final amount = '${bonus ? '+' : '−'}${naira(a.amountKobo)}';
+                  return TkListRow(
+                    title: a.name.isEmpty ? 'Someone' : a.name,
+                    letters: a.name,
+                    sub: '${bonus ? 'Bonus' : 'Deduction'} · ${a.reason}',
+                    subLines: 3,
+                    titleLines: 2,
+                    amount: prep ? null : amount,
+                    amountColor: bonus ? look.accent : null,
+                    trailing: prep
+                        ? TkEndActs(
+                            over: amount,
+                            overInk: bonus ? look.accent : null,
+                            money: true,
+                            act: TkInWords(
+                              label: 'Remove',
+                              danger: true,
+                              semantics: 'Remove ${a.name}’s ${a.type}',
+                              onTap: _busy ? null : () => unawaited(_do(() => _auth.api.unadjustPayrollRun(run: _run, id: a.id, key: payrollKey()), 'Removed')),
+                            ),
+                          )
+                        : null,
+                  );
+                }(),
+              if (prep) TkListRow(title: 'Add a bonus or deduction', icon: 'b-plus', accent: true, titleLines: 2, onTap: () => unawaited(_adjust(lines))),
             ],
-          ),
-        if (prep)
-          TkListRow(
-            title: 'Add a bonus or deduction',
-            icon: 'b-plus',
-            accent: true,
-            chevron: false,
-            semanticsLabel: 'Add a bonus or deduction',
-            onTap: () => unawaited(_adjust(lines)),
           ),
         if (out.isNotEmpty)
           TkSection(
@@ -810,51 +841,65 @@ class _PayrollRunPageState extends State<PayrollRunPage> {
                   title: x.name,
                   letters: x.name,
                   sub: x.reason,
-                  subLines: 2,
-                  chevron: false,
+                  subLines: 3,
+                  titleLines: 2,
                   trailing: prep
-                      ? TkSmallButton(
+                      ? TkInWords(
                           label: 'Put back',
+                          size: 15,
                           semantics: 'Put ${x.name} back',
-                          onPressed: _busy ? null : () => unawaited(_do(() => _auth.api.putBackPayrollRun(run: widget.run, id: x.id, key: payrollKey()), '${x.name} is back in')),
+                          onTap: _busy ? null : () => unawaited(_do(() => _auth.api.putBackPayrollRun(run: _run, id: x.id, key: payrollKey()), '${x.name} is back in')),
                         )
                       : null,
                 ),
             ],
           ),
-        // Its quieter actions in words (the review, 22 December 2026).
         if (prep)
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 24,
-            children: [
-              TkTextButton(
-                label: 'Recalculate',
-                semantics: 'Recalculate',
-                onTap: _busy ? null : () => unawaited(_do(() => _auth.api.computePayrollRun(run: widget.run, body: ComputePayrollRunRequest(key: payrollKey())), 'Worked out again')),
-              ),
-              TkTextButton(label: 'Cancel this payroll', danger: true, semantics: 'Cancel this payroll', onTap: _busy ? null : () => unawaited(_cancel(r))),
-            ],
+          tkOnLine(
+            Wrap(
+              spacing: 28,
+              children: [
+                TkInWords(label: 'Recalculate', size: 15, flush: true, room: const EdgeInsets.symmetric(vertical: 12), onTap: _busy ? null : _compute),
+                TkInWords(label: 'Cancel this payroll', size: 15, danger: true, flush: true, room: const EdgeInsets.symmetric(vertical: 12), onTap: _busy ? null : () => unawaited(_cancel(r))),
+              ],
+            ),
           ),
       ],
     );
   }
 }
 
-/// The Payroll page's This month: its payroll, or Prepare for those who
-/// may. Opens the payroll once prepared.
-class PayrollThisMonth extends StatefulWidget {
-  const PayrollThisMonth({super.key, required this.auth, required this.month, required this.mayPrepare, required this.onChanged});
+/// The months' net pay up to [upTo]'s, the last five there were a payroll
+/// for, the oldest first: a cancelled one counts for nothing.
+List<({String month, int kobo})> payrollMonthPay(List<PayrollRun> runs, PayrollRun upTo) {
+  final by = <String, int>{};
+  for (final r in runs) {
+    if (r.periodStart.length < 7 || r.periodStart.compareTo(upTo.periodStart) > 0) continue;
+    if (r.status == 'CANCELLED' && r.runId != upTo.runId) continue;
+    by.update(r.periodStart.substring(0, 7), (n) => n + r.totalNetKobo, ifAbsent: () => r.totalNetKobo);
+  }
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final months = by.keys.toList()..sort();
+  return [
+    for (final m in months.length > 5 ? months.sublist(months.length - 5) : months)
+      if ((int.tryParse(m.substring(5, 7)) ?? 0) case final n when n >= 1 && n <= 12) (month: names[n - 1], kobo: by[m]!),
+  ];
+}
+
+/// The Payroll page's green while this month's payroll is not prepared, for
+/// those who may: Prepare opens the payroll once made.
+class PayrollPrepare extends StatefulWidget {
+  const PayrollPrepare({super.key, required this.auth, required this.month, required this.company, required this.onChanged});
   final Auth auth;
   final GetPayrollResponseThisMonth month;
-  final bool mayPrepare;
+  final String company;
   final VoidCallback onChanged;
 
   @override
-  State<PayrollThisMonth> createState() => _PayrollThisMonthState();
+  State<PayrollPrepare> createState() => _PayrollPrepareState();
 }
 
-class _PayrollThisMonthState extends State<PayrollThisMonth> {
+class _PayrollPrepareState extends State<PayrollPrepare> {
   final _key = payrollKey();
   bool _busy = false;
 
@@ -863,8 +908,14 @@ class _PayrollThisMonthState extends State<PayrollThisMonth> {
     try {
       final out = await widget.auth.api.preparePayrollRun(body: PreparePayrollRunRequest(period: widget.month.period, key: _key));
       if (!mounted) return;
-      widget.onChanged();
-      await _push(context, PayrollRunPage(auth: widget.auth, run: out.run.runId, summary: out.run));
+      // The page behind draws the payroll in this one's place: what is
+      // needed after is kept first.
+      final auth = widget.auth;
+      final changed = widget.onChanged;
+      final nav = Navigator.of(context);
+      changed();
+      await nav.push(TkRoute<void>(pageBuilder: (_, _, _) => PayrollRunPage(auth: auth, run: out.run.runId, summary: out.run)));
+      changed();
     } on Object catch (e) {
       final existing = e is ApiError && e.body['run_id'] is String ? e.body['run_id'] as String : null;
       if (!mounted) return;
@@ -877,55 +928,14 @@ class _PayrollThisMonthState extends State<PayrollThisMonth> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final m = widget.month;
-    final r = m.run;
-    if (r != null) {
-      final s = payrollStatus(r.status);
-      return TkSection(
-        title: 'This month',
-        inset: 56,
-        children: [
-          TkListRow(
-            title: '${m.label} payroll',
-            sub: '${peopleCount(r.employeeCount)} · ${naira(r.totalNetKobo)}',
-            icon: 'b-calendar',
-            square: look.lime,
-            status: s.words,
-            statusTone: s.tone,
-            onTap: () => unawaited(_push(context, PayrollRunPage(auth: widget.auth, run: r.runId, summary: r))),
-          ),
-        ],
-      );
-    }
-    if (!widget.mayPrepare) return const SizedBox.shrink();
-    return Column(
+    return TkPineSays(
       key: const ValueKey('payroll-this-month'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TkSection(
-          title: 'This month',
-          inset: 56,
-          children: [
-            TkListRow(
-              title: '${m.label} payroll',
-              sub: 'Not prepared yet. Payrolla works out each person’s pay, tax and pension.',
-              subLines: 2,
-              icon: 'b-calendar',
-              square: look.violet,
-              chevron: false,
-            ),
-          ],
-        ),
-        Center(
-          child: TkSmallButton(
-            label: _busy ? 'Preparing…' : 'Prepare ${m.month} payroll',
-            primary: true,
-            semantics: 'Prepare ${m.month} payroll',
-            onPressed: _busy ? null : () => unawaited(_prepare()),
-          ),
-        ),
-      ],
+      label: 'This month',
+      end: widget.company,
+      title: '${m.month}’s payroll is not prepared yet',
+      sub: 'Payrolla works out each person’s pay, tax and pension.',
+      children: [TkPineCta(label: _busy ? 'Preparing…' : 'Prepare ${m.month} payroll', onTap: _busy ? null : () => unawaited(_prepare()))],
     );
   }
 }

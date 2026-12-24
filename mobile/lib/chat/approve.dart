@@ -274,7 +274,12 @@ class TkTextBox extends StatefulWidget {
     this.end,
     this.figure,
     this.bare = false,
+    this.title,
   });
+
+  /// The open look: the words a sheet is about, typed as its title would be
+  /// drawn, this large (a task to give), on as many lines as they need.
+  final double? title;
 
   /// At the box's end, beside what is typed: a short action (Saved, All of
   /// it). In the open look it sits on the field's own line.
@@ -488,6 +493,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final area = widget.lines > 1;
+    final title = TkOpen.on(context) ? widget.title : null;
     final v = _typer;
     final listening = v != null && v.phase != VoiceTypePhase.idle;
     // One box at a time: while another listens or writes, no microphone here.
@@ -515,6 +521,8 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     final figure = open ? widget.figure : null;
     TextStyle words(double size) => !open
         ? tkText(size: size, weight: 600, lineHeight: 1.5, color: t.text)
+        : title != null
+        ? tkOpenType(widget.controller.text, size: size, lineHeight: 1.25, color: t.text)
         : figure != null
         ? tkDisplay(size: size, weight: 700, lineHeight: 1.15, color: t.text)
         : tkText(size: size, weight: widget.money || widget.decimal ? 650 : 550, lineHeight: 1.4, color: t.text);
@@ -526,7 +534,8 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         focusNode: _focus,
         autofocus: widget.autofocus,
         minLines: widget.lines,
-        maxLines: area ? null : 1,
+        maxLines: area || title != null ? null : 1,
+        textInputAction: title != null ? TextInputAction.done : null,
         obscureText: widget.secret && !area && !_shown,
         autocorrect: !(widget.secret || widget.plain),
         enableSuggestions: !(widget.secret || widget.plain),
@@ -554,12 +563,12 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
           // Quieter than what is typed, and no larger than its label asks.
           // A large figure's hint as large, faint: it stands where the
           // figure will.
-          hintStyle: figure != null ? words(size).copyWith(color: t.muted.withValues(alpha: 0.55)) : tkFieldHint(context, words(open ? math.min(size, 17) : size)),
+          hintStyle: figure != null || title != null ? words(size).copyWith(color: t.muted.withValues(alpha: 0.55)) : tkFieldHint(context, words(open ? math.min(size, 17) : size)),
         ),
       )),
     );
     final field = figure == null
-        ? typed(open && !area ? 19 : widget.size)
+        ? typed(open && title != null ? title : (open && !area ? 19 : widget.size))
         : ValueListenableBuilder(
             valueListenable: widget.controller,
             builder: (context, v, _) => LayoutBuilder(

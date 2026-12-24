@@ -54,7 +54,9 @@ recorded sale), and products, stock, bookings and suppliers with all their
 pages and sheets (a tool's form in the chat's tools sheet too: `_openForms`,
 `chat/tool_sheet.dart`), and everything under School (the tab, Debtors, a
 student, money, clearance, the gate, the close, terms and fees, results and
-their set-up, scores read aloud, a reminder said by voice): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+their set-up, scores read aloud, a reminder said by voice), and Payroll, Team
+and Tasks with all their pages and sheets (`PayrollChatCard` and the other
+payroll cards in a chat stay the chat's): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -149,6 +151,11 @@ kit part changed must be looked at in both.
 | In the open look: a school page's one figure; two or three figures on one line; rows down a line; from → to, before → after | `TkPageFigure`; `TkFigureLine`; `TkRailRows`; `TkBecame`, `TkNowAfter` (`kit/open_school.dart`); the shares' colours from `tkSchoolShares(context)` |
 | In the open look: results | `TkSpread` (lowest, average, top), `TkScoreRow` (a bar with the pass mark), `TkMarksBar` (what the marks are made of), `TkOneToFive`, `TkFiveDots`, `TkQuoted` (`kit/open_school.dart`) |
 | In the open look: what is being heard, over a page's end | `TkPageScreen(panel: TkHearing(time:, words:, wave:, quiet:, main:))` with `TkHearingButton`s, over a `TkRegister` (`kit/open_school.dart`); `panel:` is edge to edge, `foot:` keeps the margins and a line |
+| In the open look: a page's green with more than one figure of money (`kit/open_pay.dart`) | `TkPineFigure` (how many of how many, hours: no money) with `TkPineKey` under a bar; `TkPineSays` (words, no figure); `TkPineWhole` (what the shares add up to); `TkPineCta` (the lime button on it); `TkPineBars(over:)`; the shares' colours `tkPayShares`, `tkPineTeal` |
+| In the open look: people on a page; a week; a task; two times to choose | `TkFaceUnder` (a face with its name and a word under it, `dot:` how they stand, `on:` chosen); `TkPageScreen(lead:)` (whose page it is); `TkWeekRounds`; `TkTaskRing`; `TkTimes` with `pickClock` (`chat/give_task.dart`) (`kit/open_pay.dart`) |
+| In the open look: a sheet's figure or whose it is at its top; two answers at a row's end; a mark there; where money went; done | `TkSheetFigure`, `TkSheetName`, `TkFormSheet(lead:)`; `TkEndActs`; `TkEndMark`; `TkPaidInto`; `TkDoneSheet` (`kit/open_pay.dart`) |
+| In the open look: a code asked for before something is done in Payrolla | `PayrollCodeStep` (`chat/payroll_code.dart`), on `CodeBoxes(lined: true)` |
+| In the open look: words a sheet is about, typed as large as its title; a row that is done or off | `TkTextBox(title: 23)`; `TkListRow(quiet: true)`; the time a late thing was due, amber: `subStartColor:` |
 | A section's count that is more than a number ("2 of 4") | `TkSection(countWords:)` |
 | A sheet on the School side | `schoolSheet(context, sheet)` (`school/school_tab.dart`): true when it changed something; words it gives back are said as a toast |
 | A number that may be left with nothing in it | `TkStepper(mayBlank: true, blank:, onCleared:)` |
@@ -158,7 +165,7 @@ kit part changed must be looked at in both.
 | A status mark | `CardPill(words, CardTone.x)` |
 | A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |
 | Pick several (people to pay) | `pickSeveral` (`chat/pay_many.dart`); `off:` those shown that cannot be picked, with why |
-| Pick one of a few | `pickOneOf` (`chat/groups.dart`), a sheet as tall as its rows (`TkSheet(fit: true)` with a `shrinkWrap` list); of many (banks), with `searchHint:` for a search box over them (a full sheet); `icon:` in place of ticks for things to take one of (a saved person), not a setting; `icons:` (by value) for each its own (the kinds of bill); `subLines:` for a choice's line that says what it does, whole (Order notifications, `chat/order_notices.dart`) |
+| Pick one of a few | `pickOneOf` (`chat/groups.dart`), a sheet as tall as its rows (`TkSheet(fit: true)` with a `shrinkWrap` list); of many (banks), with `searchHint:` for a search box over them (a full sheet); `icon:` in place of ticks for things to take one of (a saved person), not a setting; `icons:` (by value) for each its own (the kinds of bill); `faces: true` when the choices are people (`icons:` then an icon on a face's round, for anyone in a role); `subLines:` for a choice's line that says what it does, whole (Order notifications, `chat/order_notices.dart`) |
 | Paying an order, an invoice or a share card from the person's own wallet | `payFromWallet(context, auth, WalletPays.order/invoice/share(...), amountKobo:)` (`chat/pay_from_wallet.dart`): prepares it with its `RequestKey`, then the `PaymentSheet` confirm; the button "Pay from my wallet" only where the server says `pay_from_wallet` (`WalletKnown` keeps a people chat's or group's over live updates), beside the pay link or Mark as paid, never in their place; refusals titled by `youPaysTitle` |
 | A purchase (airtime, data, electricity, TV) | `chat/bills.dart`: `billWhat`/`billWho` for its words, `BillFor` (the name the biller found, large in the accent, with the number masked and a meter's address), `BillToken` (a prepaid token in groups of four with Copy); bought from Airtime, data and bills (`buyBills`, `BuyBillPage`: the Wallet card's Bills, You's wallet's Bills, the Taskiem chat's Pay menu row `billsActionId` and its Attach's Pay a bill; never on Send's page), one page per kind in the banks' order: airtime and data the number first (Saved, My number), its network from the billers' `prefixes` (`billerOfNumber`) shown on `NetworkMark`s with "From the number", quick amounts (`TkChoiceChips`) or data plans by Daily/Weekly/Monthly/Other (`dataPlanGroup`); electricity the company, the type, the meter checked; TV the provider's marks, the smartcard checked, Renew its bouquet first; confirmed in `PaymentSheet` as any payment; a kind with no billers said in words (`billsNotAvailable`), no picker, Continue off |
 | A phone network or TV provider | `NetworkMark(name:, on:, onTap:)` (`kit/network_mark.dart`): a round mark with its name under it, ringed when chosen; a logo from `assets/networks/<key>.png` once the app holds one. **The one place brand colours are allowed** (as charts and status pills): the networks' from the theme's `net*` tokens (shared with the web's `--net-*`), never typed into a screen; TV providers soft, with their names |
@@ -292,7 +299,7 @@ theme has.
 export PATH=/root/sdk/flutter/bin:$PATH   # where Flutter is in a cloud session
 cd mobile
 flutter analyze
-flutter test                              # everything (about 12 minutes)
+flutter test                              # everything (about 12 minutes); never two runs in this folder at once: they damage build/test_cache and the compiler then hangs (move that folder away)
 flutter test test/looks_test.dart         # the screenshot tests
 SNAP_DIR=/some/dir flutter test test/you_settings_test.dart   # pictures from snap() calls
 ```

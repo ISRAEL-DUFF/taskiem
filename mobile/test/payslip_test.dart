@@ -238,7 +238,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
     await settle(t);
     expect(find.text('Paid, 1 not paid'), findsOneWidget);
-    expect(find.text('Paid 1 of 2 people, 1 not paid'), findsOneWidget);
+    expect(find.text('1 person'), findsNWidgets(2), reason: 'one paid, one not');
     expect(find.text('Account closed'), findsOneWidget);
     await looks(t, 'payroll-run-paid-some');
     await snap(t, 'payroll-run-paid-some');
@@ -303,8 +303,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayslipPage(auth: api.auth(), payslip: _slipZ, own: false)));
     await settle(t);
     expect(find.text('Payslip for November 2026'), findsOneWidget);
-    expect(find.text('Tax (PAYE)'), findsOneWidget);
-    expect(find.text('Amara Foods Ltd · RC1234567'), findsOneWidget);
+    expect(find.text('Tax (PAYE)'), findsNWidgets(2), reason: 'the green and the breakdown');
+    expect(find.text('RC1234567'), findsOneWidget);
     expect(find.text('₦382,500'), findsWidgets);
     await looks(t, 'payslip');
     await snap(t, 'payslip');
@@ -314,6 +314,7 @@ void main() {
     await t.tap(find.text('Send a link'));
     await settle(t);
     expect(find.byKey(const ValueKey('payslip-link')), findsOneWidget);
+    await looks(t, 'payslip-link');
   });
 
   testWidgets('My pay lists one’s own payslips, and opens one', (t) async {
@@ -323,6 +324,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPayPage(auth: api.auth(permissions: const []))));
     await settle(t);
     expect(find.text('Payslips'), findsOneWidget);
+    expect(find.text('for November 2026'), findsOneWidget);
     expect(find.text('November 2026'), findsOneWidget);
     expect(find.text('October 2026'), findsOneWidget);
     await looks(t, 'my-pay-payslips');

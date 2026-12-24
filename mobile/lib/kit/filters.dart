@@ -215,7 +215,11 @@ class TkFilterChip extends StatelessWidget {
 /// out, a status), as pills that wrap onto more lines rather than scroll:
 /// the one chosen pine (lime in the dark), the rest soft.
 class TkChoiceChips<T> extends StatelessWidget {
-  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}, this.ons});
+  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}, this.ons, this.said = const {}});
+
+  /// What a screen reader hears a choice as, when more than its words
+  /// (Monday, on Mon).
+  final Map<T, String> said;
 
   /// What a screen reader hears the group as.
   final String label;
@@ -251,7 +255,7 @@ class TkChoiceChips<T> extends StatelessWidget {
                 button: true,
                 selected: _is(v),
                 enabled: !off.containsKey(v),
-                label: words,
+                label: said[v] ?? words,
                 hint: off[v],
                 excludeSemantics: true,
                 onTap: off.containsKey(v) ? null : () => onPick(v),

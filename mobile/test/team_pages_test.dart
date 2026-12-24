@@ -173,7 +173,9 @@ void main() {
     expect(taskSub(t2, true, _now), 'for any cashier · photo when done · from Ada');
     expect(dueWords('2026-11-12T15:00:00Z', _now), 'by 16:00');
     expect(dueWords('2026-11-13T15:00:00Z', _now), 'by tomorrow 16:00');
-    expect(taskBadge(t2)?.text, 'Late');
+    expect(doneWords('2026-11-12T17:10:00Z', _now), 'today 18:10');
+    expect(doneWords('2026-11-11T17:10:00Z', _now), 'yesterday 18:10');
+    expect(doneWords('2026-11-10T17:10:00Z', _now), 'Tue 10 Nov, 18:10');
     expect(repeatWords({'every': 'week', 'day': 'mon', 'at': '09:00'}), 'Every Monday at 09:00');
   });
 
@@ -221,8 +223,7 @@ void main() {
   }
 
   testWidgets('staff: who is in, who is late; someone added with their own role; an invitation sent again', (t) async {
-    final sent = await open(t, (c) => StaffPage(auth: c.auth));
-    await looks(t, 'team');
+    final sent = await open(t, (c) => StaffPage(auth: c.auth, now: () => _now));
     expect(find.textContaining('in since 08:25'), findsOneWidget);
     expect(find.text('Chidi is late'), findsOneWidget);
     expect(find.text('Ada Obi (you)'), findsOneWidget);
@@ -235,9 +236,9 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Their name')), matching: find.byType(EditableText)), 'Kemi');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Their mobile number')), matching: find.byType(EditableText)), '0803 555 1234');
-    await t.tap(find.bySemanticsLabel('What they do: Cashier'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Packer'));
+    expect(find.bySemanticsLabel('Shift manager'), findsOneWidget);
+    // Their own role beside the ready ones.
+    await t.tap(find.bySemanticsLabel('Packer'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Send the invitation'));
     await settle(t);
@@ -270,16 +271,32 @@ void main() {
   });
 
   testWidgets('a person: their hours and pay; this month’s figures; a Saturday taken off', (t) async {
-    final sent = await open(t, (c) => StaffPersonPage(auth: c.auth, user: 'U2'));
+    final sent = await open(t, (c) => StaffPersonPage(auth: c.auth, user: 'U2', now: () => _now));
     expect(find.text('Mon to Tue, 08:00 to 16:00; Sat, 10:00 to 18:00'), findsOneWidget);
-    expect(find.text('₦80,000 a month · for your records'), findsOneWidget);
+    expect(find.text('For your records'), findsOneWidget);
+    expect(find.text('a month'), findsOneWidget);
     expect(find.text('₦12,000'), findsOneWidget);
     expect(find.text('4 sales · 2 orders'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('This month'));
     await settle(t);
-    await t.tap(find.bySemanticsLabel('More about Tunde'));
+    await t.tap(find.bySemanticsLabel('More').first);
     await t.pumpAndSettle();
     await t.tap(find.text('Change their job, hours and pay'));
+    await t.pumpAndSettle();
+    // The date they started taken off, and Monday's end put later on the clock.
+    await t.tap(find.bySemanticsLabel(RegExp('^The day they started')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Take the date off'));
+    await t.pumpAndSettle();
+    expect(find.text('Not set'), findsOneWidget);
+    await t.ensureVisible(find.bySemanticsLabel('Monday to'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Monday to'));
+    await t.pumpAndSettle();
+    expect(find.text('OK'), findsOneWidget);
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Saturday'));
     await t.pumpAndSettle();
     await t.tap(find.text('Saturday'));
     await t.pump();
@@ -288,7 +305,7 @@ void main() {
     await t.pumpAndSettle();
     expect(
       sent.last,
-      'PUT /v1/staff/U2/profile {"title":"Cashier","started_on":"2026-01-05","note":"","pay_kobo":8000000,"pay_per":"month","rota":[{"day":"mon","start":"08:00","end":"16:00"},{"day":"tue","start":"08:00","end":"16:00"}]}',
+      'PUT /v1/staff/U2/profile {"title":"Cashier","note":"","pay_kobo":8000000,"pay_per":"month","rota":[{"day":"mon","start":"08:00","end":"16:00"},{"day":"tue","start":"08:00","end":"16:00"}]}',
     );
     await t.pump(const Duration(seconds: 5));
   });
@@ -353,7 +370,7 @@ void main() {
       'roles': [if (owner) 'owner' else 'shift_manager'],
       'permissions': [...(me['permissions'] as List).where((x) => x != 'money.pay'), if (pay) 'money.pay'],
     });
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: StaffPersonPage(auth: chats.auth, user: 'U2')));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: StaffPersonPage(auth: chats.auth, user: 'U2', now: () => _now)));
     await settle(t);
     return (sent: sent, keys: keys);
   }
@@ -390,6 +407,8 @@ void main() {
     expect(find.text('Moniepoint ••4821 · TUNDE BAKARE'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Pay Tunde')), findsOneWidget);
     // Unlinked, after yes: saved_id null.
+    await t.ensureVisible(find.bySemanticsLabel(RegExp('^Unlink Tunde’s account')));
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel(RegExp('^Unlink Tunde’s account')));
     await t.pumpAndSettle();
     await t.tap(find.text('Unlink').last);
@@ -459,7 +478,7 @@ void main() {
     await settle(t);
     await t.pumpAndSettle();
     expect(sent.last, 'POST /v1/staff/tasks/T1/cant {"why":"No float today"}');
-    await t.tap(find.bySemanticsLabel('Everyone’s'));
+    await t.tap(find.bySemanticsLabel(RegExp('^Everyone’s')).first);
     await settle(t);
     await t.tap(find.bySemanticsLabel('Remind any cashier: Sweep the shop'));
     await settle(t);
@@ -472,6 +491,141 @@ void main() {
     await t.tap(find.bySemanticsLabel('Stop it'));
     await settle(t);
     expect(sent.last, 'DELETE /v1/staff/task-repeats/R1 ');
+  });
+
+  testWidgets('as drawn: the team, an invitation, someone’s week, their change, the tasks and their sheets', (t) async {
+    // A fuller team: five people, one late, one off, one who has gone.
+    Map<String, dynamic> who(String id, String name, String role, {bool you = false}) => {'user_id': id, 'name': name, 'phone': '+23480311100$id', 'roles': [role], 'chat': true, 'you': you};
+    final staff = {
+      ..._staff,
+      'people': [who('U1', 'Ada Obi', 'owner', you: true), who('U2', 'Tunde Bakare', 'cashier'), who('U3', 'Kemi Alabi', 'shift_manager'), who('U4', 'Chidi Eze', 'stock_keeper'), who('U5', 'Bola Ade', 'cashier')],
+    };
+    final clock = {
+      'day': '2026-11-12',
+      'shifts': [
+        {'id': 'S1', 'user_id': 'U1', 'name': 'Ada Obi', 'in_at': '2026-11-12T07:02:00Z'},
+        {'id': 'S2', 'user_id': 'U2', 'name': 'Tunde Bakare', 'in_at': '2026-11-12T07:25:00Z'},
+        {'id': 'S3', 'user_id': 'U4', 'name': 'Chidi Eze', 'in_at': '2026-11-12T06:00:00Z', 'out_at': '2026-11-12T11:30:00Z', 'out_how': 'said'},
+      ],
+      'in': [{'id': 'S1'}, {'id': 'S2'}],
+      'late': [{'user_id': 'U3', 'name': 'Kemi Alabi', 'due': '08:00'}],
+    };
+    final person = {
+      ..._person,
+      'name': 'Tunde Bakare',
+      'pay_account': linkedAccount,
+      'profile': {
+        ...(_person['profile']! as Map).cast<String, dynamic>(),
+        'note': 'Holds the keys to the back store.',
+        'rota': [for (final d in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat']) {'day': d, 'start': '08:00', 'end': '16:00'}],
+      },
+    };
+    final figures = {..._figures, 'minutes': 1390, 'shifts': 3, 'late_days': ['2026-11-10'], 'missed_days': ['2026-11-11'], 'tasks': {'done': 3, 'done_late': 1, 'cant': 0, 'open': 1, 'late': 0}};
+    Map<String, dynamic> task(String id, String what, {String? user, String? person, String? role, String? due, String state = 'open', bool late = false, bool photo = false, String? done, String? url, String? why}) => {
+      'id': id, 'what': what, 'given_by': 'U1', 'giver': 'Ada', 'to_user': ?user, 'person': ?person, 'to_role': ?role, 'due_at': ?due, 'photo': photo, 'state': state, 'late': late, 'created_at': '2026-11-12T08:00:00Z', 'done_at': ?done, 'photo_url': ?url, 'cant_why': ?why,
+    };
+    final mine = [
+      task('T1', 'Count the cash float', user: 'U1', person: 'Ada', due: '2026-11-12T11:00:00Z', late: true),
+      task('T2', 'Sweep the shop', role: 'cashier', photo: true),
+      task('T3', 'Call the diesel supplier', user: 'U1', person: 'Ada', due: '2026-11-12T15:00:00Z'),
+      task('T4', 'Lock the back store', user: 'U1', person: 'Ada', state: 'done', done: '2026-11-11T17:10:00Z', photo: true, url: 'https://example.test/p.jpg'),
+    ];
+    final all = {
+      ..._tasks(),
+      'people': [for (final p in staff['people']! as List) {'id': (p as Map)['user_id'], 'name': p['name'], 'roles': p['roles']}],
+      'repeats': [
+        {'id': 'R1', 'what': 'Open the shutters', 'to_user': 'U2', 'person': 'Tunde Bakare', 'photo': true, 'every': 'day', 'at': '07:30'},
+        {'id': 'R2', 'what': 'Count the freezer', 'to_role': 'stock_keeper', 'photo': false, 'every': 'week', 'day': 'mon', 'at': '09:00'},
+      ],
+    };
+    final more = [...mine, task('T5', 'Take the parcel to the park', user: 'U5', person: 'Bola Ade', state: 'cant', why: 'No fuel')];
+    final f = Fixture('chats');
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+    final chats = ChatsData(
+      f.auth(
+        also: (req) async => req.method != 'GET'
+            ? null
+            : switch (req.url.path) {
+                '/v1/staff' => ok(staff),
+                '/v1/staff/clock' => ok(clock),
+                '/v1/roles' => ok({'roles': [{'name': 'packer'}]}),
+                '/v1/staff/U2' => ok(person),
+                '/v1/staff/U2/figures' => ok({...figures, 'period': req.url.queryParameters['period']}),
+                '/v1/staff/tasks' => ok({...all, 'tasks': req.url.queryParameters.containsKey('all') || req.url.query.contains('all') ? more : mine}),
+                _ => null,
+              },
+      ),
+      now: () => f.at,
+    );
+    chats.auth.me = Me.fromJson({...chats.auth.me!.toJson(), 'roles': ['owner'], 'permissions': [...(chats.auth.me!.toJson()['permissions'] as List), 'money.pay']});
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Future<void> show(Widget w, double tall) async {
+      await t.pumpWidget(const SizedBox());
+      t.view.physicalSize = Size(390, tall);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: w));
+      await settle(t);
+    }
+
+    Future<void> sheet(Finder what, String name) async {
+      await t.tap(what);
+      await settle(t);
+      await t.pumpAndSettle();
+      await looks(t, name);
+    }
+
+    Future<void> away() async {
+      Navigator.of(t.element(find.byType(EditableText).evaluate().isEmpty ? find.byType(Text).last : find.byType(EditableText).last)).pop();
+      await t.pumpAndSettle();
+    }
+
+    await show(StaffPage(auth: chats.auth, now: () => _now), 1240);
+    expect(find.bySemanticsLabel(RegExp('^Today')), findsWidgets);
+    expect(find.text('Kemi Alabi is late'), findsOneWidget);
+    await looks(t, 'team');
+    await sheet(find.text('Bisi'), 'team-invited');
+    expect(find.text('5 days left'), findsOneWidget);
+    await away();
+    await sheet(find.bySemanticsLabel('Add staff'), 'team-add');
+
+    await show(StaffPersonPage(auth: chats.auth, user: 'U2', canRemove: true, now: () => _now), 1500);
+    // Monday came on in time, Tuesday late, Wednesday missed; the server's words.
+    expect(find.bySemanticsLabel(RegExp('Tuesday late')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Wednesday missed')), findsWidgets);
+    await looks(t, 'staff-person');
+    t.view.physicalSize = const Size(390, 1240);
+    await t.pump();
+    await sheet(find.bySemanticsLabel('Change their job, hours and pay'), 'staff-change');
+
+    await show(TasksPage(auth: chats.auth, now: () => _now), 844);
+    await looks(t, 'tasks');
+    await sheet(find.text('Call the diesel supplier'), 'task-one');
+    await t.tap(find.text('Can’t do it'));
+    await settle(t);
+    await t.pumpAndSettle();
+    await looks(t, 'task-cant');
+    await away();
+    await t.tap(find.bySemanticsLabel(RegExp('^Everyone’s')).first);
+    await settle(t);
+    expect(find.text('Take the parcel to the park'), findsOneWidget);
+    expect(find.textContaining('can’t: “No fuel”'), findsOneWidget);
+    await looks(t, 'tasks-everyone');
+    await t.tap(find.text('Repeating').first);
+    await settle(t);
+    await looks(t, 'tasks-repeating');
+    await t.tap(find.bySemanticsLabel('Give a task'));
+    await settle(t);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(EditableText).last, 'Take the parcel to the park');
+    await t.tap(find.bySemanticsLabel('Bola Ade').last);
+    await t.tap(find.bySemanticsLabel('By a time'));
+    await t.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    await looks(t, 'task-give');
+    await away();
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

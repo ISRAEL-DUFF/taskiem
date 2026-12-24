@@ -109,7 +109,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
     }
-    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 1200));
   }
 
   void phone(WidgetTester t, [double tall = 900]) {
@@ -168,6 +168,7 @@ void main() {
     expect(find.text('Zainab Bello'), findsOneWidget);
     expect(find.text('Operations · Guaranty Trust Bank ••6789'), findsOneWidget);
     expect(find.text('₦450,000'), findsOneWidget);
+    expect(find.text('₦450,000 a month, before deductions'), findsOneWidget);
     expect(find.text('Musa Ali'), findsOneWidget);
     await looks(t, 'payroll-team');
     await snap(t, 'payroll-team');
@@ -186,6 +187,7 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('payroll-account')), '3333333333');
     await t.pump();
     await t.ensureVisible(find.text('Check the account'));
+    await t.pump();
     await t.tap(find.text('Check the account'));
     await settle(t);
     expect(find.text('Musa I. Ali'), findsOneWidget);
@@ -199,12 +201,16 @@ void main() {
     expect(body['pay'], containsPair('gross_kobo', 30000000));
     expect(body['bank'], {'bank_code': '057', 'account_number': '3333333333'});
     expect(find.text('Added to payroll'), findsOneWidget);
+    expect(find.text('Musa Ali is paid into'), findsOneWidget);
+    await looks(t, 'payroll-added');
     await t.tap(find.text('Done'));
     await settle(t);
 
     // A new account for Zainab, held for another approver.
     await t.tap(find.text('Zainab Bello'));
     await settle(t);
+    expect(find.text('Guaranty Trust Bank ••6789'), findsOneWidget);
+    await looks(t, 'payroll-person');
     await t.tap(find.text('New salary account'));
     await settle(t);
     await t.ensureVisible(find.text('Choose the bank'));
@@ -215,6 +221,7 @@ void main() {
     await settle(t);
     await t.enterText(find.byKey(const ValueKey('payroll-account')), '2222222222');
     await t.pump();
+    await looks(t, 'payroll-new-account');
     await t.tap(find.text('Ask for the change'));
     await settle(t);
     expect(find.text('Held until another approver approves it. They’re paid into ••6789 until then.'), findsOneWidget);
@@ -254,7 +261,7 @@ void main() {
     expect(find.text('Add someone to payroll'), findsOneWidget);
     expect(t.widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('payroll-first')), matching: find.byType(EditableText))).controller.text, 'Musa');
     expect(t.widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('payroll-last')), matching: find.byType(EditableText))).controller.text, 'Ali');
-    expect(find.text('1 December 2026'), findsOneWidget);
+    expect(find.text('1 Dec 2026'), findsOneWidget);
     expect(find.text('Pension is taken from this pay'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-gross')), '300,000');
     await t.tap(find.text('Split into basic, housing and transport'));
@@ -280,9 +287,11 @@ void main() {
     await t.tap(find.bySemanticsLabel('Pension is taken from this pay'));
     await t.pump();
     await t.ensureVisible(find.text('Check the account'));
+    await t.pump();
     await t.tap(find.text('Check the account'));
     await settle(t);
     expect(find.text('Musa I. Ali'), findsOneWidget);
+    expect(find.text('₦50,000 of the monthly pay is in none of these.'), findsOneWidget);
     await looks(t, 'payroll-add-sheet');
     await t.tap(find.text('Add to payroll').last);
     await settle(t);
@@ -347,10 +356,12 @@ void main() {
     await settle(t);
     await t.tap(find.text('Change details or pay'));
     await settle(t);
-    expect(find.text('Phone: +2348011112201'), findsOneWidget);
+    expect(find.text('Phone: +234 801 111 2201'), findsOneWidget);
     expect(find.text('A phone number is changed in Payrolla. Payrolla keeps no job title.'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-change-gross')), '500000');
     await t.pump();
+    expect(find.text('₦450,000 now'), findsOneWidget);
+    await looks(t, 'payroll-change');
     await snap(t, 'payroll-change-sheet');
     await t.tap(find.text('Save'));
     await settle(t);
@@ -381,16 +392,15 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollChangesPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ada in Taskiem'), findsOneWidget);
-    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by the employee'), findsOneWidget);
+    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'), findsOneWidget);
+    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by the employee'), findsOneWidget);
     expect(find.text('You asked'), findsOneWidget);
     await looks(t, 'payroll-account-changes');
     await snap(t, 'payroll-account-changes');
 
-    await t.tap(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ada in Taskiem'));
+    await t.tap(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'));
     await settle(t);
-    await t.tap(find.text('Approve with a code'));
-    await settle(t);
+    expect(find.text('Approve the account change?'), findsOneWidget);
     await t.tap(find.text('Send me a code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
@@ -399,6 +409,7 @@ void main() {
     await t.tap(find.text('Approve'));
     await settle(t);
     expect(find.text('That code isn’t right. Check it and type it again.'), findsOneWidget);
+    await looks(t, 'payroll-account-approve');
     await snap(t, 'payroll-approve-sheet');
     await t.enterText(find.byType(EditableText).last, '615201');
     await t.pump();
@@ -409,17 +420,19 @@ void main() {
     expect(tries.map((c) => c['key']).toSet().length, 2, reason: 'each try at a code is its own submission');
 
     // The one I asked for: only Reject is offered.
-    await t.tap(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ngozi in Taskiem'));
+    await t.tap(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ngozi in Taskiem'));
     await settle(t);
     expect(find.text('You asked for this, so someone else must approve it.'), findsOneWidget);
-    expect(find.text('Approve with a code'), findsNothing);
+    expect(find.text('Send me a code'), findsNothing);
+    await looks(t, 'payroll-account-reject');
     await t.tapAt(const Offset(10, 10));
     await settle(t);
 
-    await t.tap(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by the employee'));
+    await t.tap(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by the employee'));
     await settle(t);
     await t.tap(find.text('Reject'));
     await settle(t);
+    expect(find.text('Reject the account change'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-reject-note')), 'Call Zainab first');
     await t.pump();
     await t.tap(find.text('Reject').last);
@@ -451,7 +464,7 @@ void main() {
       await pumpEventQueue();
     });
     await settle(t);
-    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ada in Taskiem'), findsOneWidget);
+    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'), findsOneWidget);
     int reads() => api.calls.where((c) => c.method == 'GET' && c.url.path == '/v1/payroll/bank-changes').length;
     final before = reads();
 
@@ -471,8 +484,8 @@ void main() {
     });
     await settle(t);
     expect(reads(), before + 1);
-    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ada in Taskiem'), findsNothing);
-    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by the employee'), findsOneWidget);
+    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'), findsNothing);
+    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by the employee'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -516,12 +529,14 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPayPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('Zainab A. Bello'), findsOneWidget);
-    expect(find.text('+2348011117801 · employer sets it'), findsOneWidget);
+    expect(find.text('••6789'), findsOneWidget);
+    expect(find.text('Zainab A. Bello · Guaranty Trust Bank'), findsOneWidget);
+    expect(find.text('+234 801 111 7801 · your employer sets it'), findsOneWidget);
+    expect(find.text('See the payslip'), findsOneWidget);
     await looks(t, 'payroll-my-pay');
     await snap(t, 'payroll-my-pay');
 
-    await t.tap(find.text('Change my salary account'));
+    await t.tap(find.text('Change'));
     await settle(t);
     await t.ensureVisible(find.text('Choose the bank'));
     await t.pump();
@@ -533,8 +548,10 @@ void main() {
     await t.pump();
     await t.tap(find.text('Continue'));
     await settle(t);
-    expect(find.text('ZAINAB A. BELLO ••2222'), findsOneWidget);
+    expect(find.text('Access Bank ••2222'), findsOneWidget);
     expect(find.text('Payrolla sent a code to your phone ending 7801.'), findsOneWidget);
+    expect(find.text('Is this your account?'), findsOneWidget);
+    await looks(t, 'payroll-my-pay-code');
     await snap(t, 'payroll-my-pay-code');
     // An expired code offers a new one.
     await t.enterText(find.byType(EditableText).last, '000000');

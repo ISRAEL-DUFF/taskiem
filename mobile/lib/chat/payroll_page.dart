@@ -22,20 +22,22 @@ import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_pay.dart';
+import '../kit/open_school.dart' show TkPageFigure;
 import '../kit/page.dart';
 import '../theme/look.dart';
-import '../theme/theme.dart';
-import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show shortDay;
 import 'live.dart' show ChatLive;
-import 'payroll_run.dart' show PayrollRunPage, PayrollThisMonth;
+import 'payroll_run.dart' show PayrollRunPage, PayrollPrepare, payrollMonthPay;
 
 export 'payroll_run.dart' show PayrollRunPage;
 import 'payroll_schedules.dart' show openPayrollSchedules;
 import 'payroll_settings.dart' show PayrollSettingsPage;
 import 'payroll_team.dart' show openMyPay, openPayrollChanges, openPayrollTeam;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show CardTone, naira, nairaShort;
 
 Map<String, dynamic>? _mapOrNull(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
 String _str(Object? v) => v is String ? v : '';
@@ -93,6 +95,13 @@ String payrollPeriod(String start, String end, {bool short = false}) {
   return '${a.day} ${_monthNames[a.month - 1].substring(0, 3)}$y – ${b.day} ${_monthNames[b.month - 1].substring(0, 3)} ${b.year}';
 }
 
+/// "November’s payroll", or "this payroll" for part of a month.
+String payrollOf(PayrollRun r) {
+  final period = payrollPeriod(r.periodStart, r.periodEnd);
+  final month = period.split(' ').first;
+  return _monthNames.contains(month) ? '$month’s payroll' : 'this payroll';
+}
+
 String peopleCount(int n) => n == 1 ? '1 person' : '$n people';
 
 /// A refusal from Payrolla, in a callout's title.
@@ -114,7 +123,7 @@ Widget payrollRefusal(BuildContext context, Object e, String otherwise) {
 
 // --- Payroll: the runs ---
 
-class PayrollPage extends StatefulWidget {
+class PayrollPage extends StatelessWidget {
   const PayrollPage({super.key, required this.auth, this.backLabel = 'Back', this.live});
   final Auth auth;
   final String backLabel;
@@ -122,18 +131,29 @@ class PayrollPage extends StatefulWidget {
   /// The chat's live stream, for Account changes.
   final ChatLive? live;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollPage> createState() => _PayrollPageState();
+  Widget build(BuildContext context) => TkOpen(child: _PayrollOpen(this));
 }
 
-class _PayrollPageState extends State<PayrollPage> {
+class _PayrollOpen extends StatefulWidget {
+  const _PayrollOpen(this.page);
+  final PayrollPage page;
+
+  @override
+  State<_PayrollOpen> createState() => _PayrollPageState();
+}
+
+class _PayrollPageState extends State<_PayrollOpen> {
+  PayrollPage get _page => widget.page;
   GetPayrollResponse? _got;
   List<PayrollRun> _runs = const [];
   String? _next;
   Object? _error;
   bool _more = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => _page.auth;
 
   @override
   void initState() {
@@ -164,174 +184,184 @@ class _PayrollPageState extends State<PayrollPage> {
     }
   }
 
-  Future<void> _open(PayrollRun r) => _push(context, PayrollRunPage(auth: _auth, run: r.runId, summary: r));
+  Future<void> _open(PayrollRun r) async {
+    await _push(context, PayrollRunPage(auth: _auth, run: r.runId, summary: r));
+    // Approved, paid or cancelled there.
+    if (mounted) unawaited(_load());
+  }
+
+  void _settings() => unawaited(_push(context, PayrollSettingsPage(auth: _auth)).then((_) {
+    if (mounted) unawaited(_load());
+  }));
 
   Widget _row(PayrollRun r) {
     final s = payrollStatus(r.status);
-    final period = payrollPeriod(r.periodStart, r.periodEnd, short: true);
+    final period = payrollPeriod(r.periodStart, r.periodEnd);
     final day = shortDay(r.payDate);
     final sub = [if (day.isNotEmpty) 'Pay day $day', peopleCount(r.employeeCount)].join(' · ');
     return TkListRow(
       title: period,
       icon: 'b-calendar',
       sub: sub,
-      subLines: 2,
-      titleLines: 1,
+      titleLines: 2,
       amountKobo: r.totalNetKobo,
       status: s.words,
       statusTone: s.tone,
-      waiting: r.awaitingApproval,
       semanticsLabel: '$period: $sub, ${naira(r.totalNetKobo)}, ${s.words}. Open',
       onTap: () => unawaited(_open(r)),
     );
   }
 
-  Widget _top(BuildContext context, PayrollRun r, String company) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+  /// The green: this month's payroll (else the latest), what it comes to and
+  /// how it stands, the months before it beside it.
+  Widget _green(PayrollRun r, String company) {
     final s = payrollStatus(r.status);
-    final period = payrollPeriod(r.periodStart, r.periodEnd);
     final day = shortDay(r.payDate);
-    return TkTopCard(
-      semanticsLabel: 'Latest run, $period: ${naira(r.totalNetKobo)} net to ${peopleCount(r.employeeCount)}, ${s.words}. Open',
-      onTap: () => unawaited(_open(r)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TkEyebrow('Latest run', color: look.limeInk, icon: 'b-calendar', trailing: company.isEmpty ? null : company),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 30)),
+    final period = payrollPeriod(r.periodStart, r.periodEnd);
+    final said = s.words.toLowerCase();
+    final sub = ['to ${peopleCount(r.employeeCount)}', if (day.isNotEmpty) 'pay day $day', if (s.tone != CardTone.warn && s.tone != CardTone.danger) said].join(' · ');
+    final months = payrollMonthPay([r, ..._runs.where((x) => x.runId != r.runId)], r);
+    return TkMoneyTop(
+      semanticsLabel: '$period payroll: ${naira(r.totalNetKobo)} net to ${peopleCount(r.employeeCount)}, ${s.words}',
+      label: period,
+      end: company,
+      kobo: r.totalNetKobo,
+      sub: sub,
+      subLate: s.tone == CardTone.warn || s.tone == CardTone.danger ? said : '',
+      children: [
+        if (months.length > 1) ...[
+          const SizedBox(height: 22),
+          TkPineBars(
+            height: 72,
+            values: [for (final m in months) m.kobo.toDouble()],
+            labels: [for (final m in months) m.month],
+            over: [for (final m in months) nairaShort(m.kobo).replaceFirst('₦', '')],
           ),
-          const SizedBox(height: 2),
-          Text(
-            ['$period, net', peopleCount(r.employeeCount), if (day.isNotEmpty) 'pay day $day'].join(' · '),
-            style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
-          ),
-          const SizedBox(height: 12),
-          Align(alignment: Alignment.centerLeft, child: CardPill(s.words, s.tone)),
         ],
-      ),
+        TkPineCta(
+          label: 'See ${payrollOf(r)}',
+          semantics: 'See the $period payroll',
+          onTap: () => unawaited(_open(r)),
+        ),
+      ],
     );
+  }
+
+  Widget? _hero(GetPayrollResponse? got) {
+    if (got == null) return _error == null ? const TkMoneyTop(label: 'Payroll', kobo: null) : null;
+    if (!got.connected) {
+      if (got.ended == true) return null;
+      return TkPineSays(
+        title: 'Pay everyone from here',
+        sub: 'Payroll runs in Payrolla. Connect it to see its runs here: in one step, or with the key from Payrolla’s Connected apps.',
+        children: [TkPineCta(label: 'Connect Payrolla', onTap: _settings)],
+      );
+    }
+    final company = got.company?.name ?? '';
+    final month = got.thisMonth;
+    if (month != null && month.run == null && (got.mayPrepare ?? false)) {
+      return PayrollPrepare(auth: _auth, month: month, company: company, onChanged: () => unawaited(_load()));
+    }
+    final r = month?.run ?? _runs.firstOrNull;
+    return r == null ? null : _green(r, company);
   }
 
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final got = _got;
-    final latest = _runs.firstOrNull;
+    final owner = got?.isOwner == true;
     return TkPageScreen(
       title: 'Payroll',
-      titleSize: 30,
-      backLabel: widget.backLabel,
-      description: 'Payroll is Payrolla’s: it works out, approves and pays salaries. Taskiem shows its runs here, and who each of your staff is in Payrolla. '
-          'Nothing here pays anyone.',
+      backLabel: _page.backLabel,
+      description: 'Payroll is Payrolla’s: it works out each person’s pay, tax and pension, and pays them. Taskiem shows its runs here, and who each of your staff is in Payrolla. '
+          'Nothing is paid without a code Payrolla sends to whoever approves it.',
       onRefresh: _load,
+      hero: _hero(got),
       children: [
         if (_error != null) payrollRefusal(context, _error!, 'Payroll did not load'),
         if (got == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the payroll…'),
         if (got != null && !got.connected && got.ended == true)
           TkCallout(
             leading: TkSquare('b-alert', color: look.red),
-            title: got.isOwner == true ? 'Payrolla is no longer connected' : 'Payroll isn’t connected right now',
-            sub: got.isOwner == true ? 'Reconnect Payrolla to see and run your payroll here.' : 'The owner has been told.',
+            title: owner ? 'Payrolla is no longer connected' : 'Payroll isn’t connected right now',
+            sub: owner ? 'Reconnect Payrolla to see and run your payroll here.' : 'The owner has been told.',
             subLines: 4,
             color: look.red,
+            foot: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: TkSmallButton(label: 'Reconnect Payrolla', primary: true, onPressed: _settings),
+              ),
+            ),
           )
         else if (got != null && !got.connected)
-          TkCallout(
-            leading: TkSquare('b-calendar', color: look.violet),
-            title: 'Payroll runs in Payrolla',
-            sub: 'Connect Payrolla to see its runs here: in one step, or with the key from Payrolla’s Connected apps.',
-            subLines: 4,
-            color: look.violet,
+          const TkSection(
+            title: 'What you get',
+            inset: 56,
+            children: [
+              TkListRow(title: 'Net pay, tax and pension', sub: 'Worked out for each person by Payrolla', icon: 'b-cash', titleLines: 2),
+              TkListRow(title: 'Nothing paid without a code', sub: 'Payrolla sends one to whoever approves', icon: 'b-shield', titleLines: 2),
+              TkListRow(title: 'Payslips in their own chat', sub: 'And a link for someone not on Taskiem', icon: 'b-receipt', titleLines: 2),
+            ],
           ),
-        if (got != null && !got.connected)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TkSmallButton(
-              label: got.ended == true ? 'Reconnect Payrolla' : 'Connect Payrolla',
-              primary: true,
-              onPressed: () => unawaited(_push(context, PayrollSettingsPage(auth: _auth))),
-            ),
-          ),
-        if (got != null && got.connected && got.auth == 'key' && got.isOwner == true)
+        if (got != null && got.connected && got.auth == 'key' && owner)
           TkCallout(
             leading: TkSquare('b-alert', color: look.orange),
             title: 'Reconnect Payrolla',
             sub: 'Connect again in one step so you can run payroll here.',
             subLines: 3,
             color: look.orange,
+            under: true,
             button: 'Reconnect Payrolla',
-            onPressed: () => unawaited(_push(context, PayrollSettingsPage(auth: _auth))),
+            onPressed: _settings,
           ),
         if (got != null && got.connected) ...[
           if (got.test == true)
             TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'Payrolla’s test mode', sub: 'These runs are practice: no one is paid.', color: look.orange),
-          if (got.thisMonth != null)
-            PayrollThisMonth(auth: _auth, month: got.thisMonth!, mayPrepare: got.mayPrepare ?? false, onChanged: () => unawaited(_load())),
-          if (latest != null) _top(context, latest, got.company?.name ?? ''),
           if (_runs.isEmpty)
             const TkEmpty(icon: 'b-calendar', title: 'No payroll runs yet', line: 'Runs made in Payrolla show here.')
           else
-            TkSection(title: 'Runs', inset: 56, children: [for (final r in _runs) _row(r)]),
-          if (_next != null)
-            Center(
-              child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', semantics: 'Show more runs', onPressed: _more ? null : () => unawaited(_showMore())),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TkSection(title: 'Runs', inset: 56, children: [for (final r in _runs) _row(r)]),
+                if (_next != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 48),
+                    child: TkWordsLine(TkInWords(label: _more ? 'Loading…' : 'Show more', semantics: 'Show more runs', size: 15, flush: true, onTap: _more ? null : () => unawaited(_showMore()))),
+                  ),
+              ],
             ),
           TkSection(
+            title: 'People',
             inset: 56,
             children: [
-              TkListRow(
-                title: 'Team',
-                sub: 'Everyone, their pay and account',
-                subLines: 1,
-                icon: 'b-people',
-                square: look.lime,
-                onTap: () => unawaited(openPayrollTeam(context, _auth)),
-              ),
-              TkListRow(
-                title: 'Account changes',
-                sub: 'New accounts waiting for approval',
-                subLines: 1,
-                icon: 'b-bank',
-                square: look.orange,
-                onTap: () => unawaited(openPayrollChanges(context, _auth, live: widget.live)),
-              ),
-              TkListRow(
-                title: 'My pay',
-                sub: 'Your own salary account',
-                subLines: 1,
-                icon: 'b-cash',
-                square: look.blue,
-                onTap: () => unawaited(openMyPay(context, _auth, backLabel: 'Back to Payroll')),
-              ),
+              TkListRow(title: 'Team', sub: 'Everyone, their pay and account', icon: 'b-person', trailing: const TkGoes(), onTap: () => unawaited(openPayrollTeam(context, _auth))),
+              TkListRow(title: 'Account changes', sub: 'New accounts waiting for approval', icon: 'b-bank', trailing: const TkGoes(), onTap: () => unawaited(openPayrollChanges(context, _auth, live: _page.live))),
               TkListRow(
                 title: 'Staff in Payrolla',
                 sub: 'Who each of your staff is there',
-                subLines: 1,
-                icon: 'b-people',
-                square: look.teal,
+                icon: 'b-swap',
+                trailing: const TkGoes(),
                 onTap: () => unawaited(_push(context, PayrollStaffPage(auth: _auth, backLabel: 'Back to Payroll'))),
               ),
-              TkListRow(
-                title: 'Tax and pension',
-                sub: 'PAYE, pension, NHF and NHIS to pay',
-                subLines: 1,
-                icon: 'b-receipt',
-                square: look.blue,
-                onTap: () => unawaited(openPayrollSchedules(context, _auth)),
-              ),
-              TkListRow(
-                title: 'Payroll settings',
-                sub: 'Connecting, setup, and who approves',
-                subLines: 1,
-                icon: 'b-tools',
-                square: look.violet,
-                onTap: () => unawaited(_push(context, PayrollSettingsPage(auth: _auth))),
-              ),
+            ],
+          ),
+          TkSection(
+            title: 'Yours',
+            inset: 56,
+            children: [
+              TkListRow(title: 'My pay', sub: 'Your own payslips and salary account', icon: 'b-cash', trailing: const TkGoes(), onTap: () => unawaited(openMyPay(context, _auth, backLabel: 'Back to Payroll'))),
+            ],
+          ),
+          TkSection(
+            title: 'Payrolla',
+            inset: 56,
+            children: [
+              TkListRow(title: 'Tax and pension', sub: 'PAYE, pension, NHF and NHIS to pay', icon: 'b-receipt', trailing: const TkGoes(), onTap: () => unawaited(openPayrollSchedules(context, _auth))),
+              TkListRow(title: 'Payroll settings', sub: 'Connecting, setup, and who approves', icon: 'b-gear', trailing: const TkGoes(), onTap: _settings),
             ],
           ),
         ],
@@ -342,21 +372,30 @@ class _PayrollPageState extends State<PayrollPage> {
 
 // --- staff in Payrolla ---
 
-class PayrollStaffPage extends StatefulWidget {
+class PayrollStaffPage extends StatelessWidget {
   const PayrollStaffPage({super.key, required this.auth, this.backLabel = 'Back'});
   final Auth auth;
   final String backLabel;
 
+  // The open look.
   @override
-  State<PayrollStaffPage> createState() => _PayrollStaffPageState();
+  Widget build(BuildContext context) => TkOpen(child: _StaffOpen(this));
 }
 
-class _PayrollStaffPageState extends State<PayrollStaffPage> {
+class _StaffOpen extends StatefulWidget {
+  const _StaffOpen(this.page);
+  final PayrollStaffPage page;
+
+  @override
+  State<_StaffOpen> createState() => _PayrollStaffPageState();
+}
+
+class _PayrollStaffPageState extends State<_StaffOpen> {
   GetPayrollStaffResponse? _got;
   Object? _error;
   String? _busy;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => widget.page.auth;
 
   bool get _owner => (_auth.me?.roles as List?)?.contains('owner') ?? false;
 
@@ -405,9 +444,10 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
     final id = await pickOneOf(
       context,
       title: 'Who is ${s.name} in Payrolla?',
-      icon: 'b-people',
+      open: true,
+      faces: true,
       value: now.isEmpty ? null : now,
-      searchHint: free.length > 8 ? 'Search Payrolla’s employees' : null,
+      searchHint: free.length > 5 ? 'Find a name' : null,
       choices: [
         for (final e in free) (e.id, e.name, [e.department ?? '', if (e.status == 'TERMINATED') 'Left'].where((w) => w.isNotEmpty).join(' · ')),
       ],
@@ -442,13 +482,11 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
       return TkListRow(
         title: s.name,
         letters: s.name,
-        sub: ['In Payrolla: $emp', if (by.isNotEmpty) 'linked by $by'].join(' · '),
-        subLines: 2,
-        titleLines: 1,
-        chevron: false,
+        sub: [emp, if (by.isNotEmpty) 'linked by $by'].join(' · '),
+        titleLines: 2,
         semanticsLabel: '${s.name}: $emp in Payrolla${owner ? '. Change' : ''}',
         onTap: owner && !busy ? () => unawaited(_choose(s)) : null,
-        trailing: owner ? TkSmallButton(label: 'Unlink', semantics: 'Unlink ${s.name} from Payrolla', onPressed: busy ? null : () => unawaited(_unlink(s, emp))) : null,
+        trailing: owner ? TkInWords(label: 'Unlink', semantics: 'Unlink ${s.name} from Payrolla', size: 15, onTap: busy ? null : () => unawaited(_unlink(s, emp))) : null,
       );
     }
     if (suggested != null) {
@@ -458,15 +496,15 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
         title: s.name,
         letters: s.name,
         sub: 'Looks like $emp ($by)',
-        subLines: 2,
-        titleLines: 1,
-        chevron: false,
+        subLines: 3,
+        titleLines: 2,
         semanticsLabel: '${s.name}: looks like $emp in Payrolla, $by${owner ? '. Choose someone else' : ''}',
         onTap: owner && !busy ? () => unawaited(_choose(s)) : null,
         trailing: owner
             ? TkSmallButton(
                 label: 'Confirm',
                 primary: true,
+                roomy: true,
                 semantics: 'Confirm ${s.name} is $emp',
                 onPressed: busy ? null : () => unawaited(_put(s, _str(suggested['employee_id']), 'Linked: ${s.name} is $emp in Payrolla')),
               )
@@ -477,12 +515,10 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
       title: s.name,
       letters: s.name,
       sub: 'Not linked to anyone in Payrolla',
-      subLines: 2,
-      titleLines: 1,
-      chevron: false,
+      titleLines: 2,
       semanticsLabel: '${s.name}: not linked in Payrolla${owner ? '. Choose' : ''}',
       onTap: owner && !busy ? () => unawaited(_choose(s)) : null,
-      trailing: owner ? TkSmallButton(label: 'Choose', semantics: 'Choose who ${s.name} is in Payrolla', onPressed: busy ? null : () => unawaited(_choose(s))) : null,
+      trailing: owner ? TkInWords(label: 'Choose', semantics: 'Choose who ${s.name} is in Payrolla', size: 15, onTap: busy ? null : () => unawaited(_choose(s))) : null,
     );
   }
 
@@ -497,25 +533,33 @@ class _PayrollStaffPageState extends State<PayrollStaffPage> {
     final free = got?.employees.where((e) => e.linkedTo == null && e.status != 'TERMINATED').length ?? 0;
     return TkPageScreen(
       title: 'Staff in Payrolla',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'Who each of your staff is in Payrolla: Payroll names them, and Payrolla’s messages about their pay reach their own chat. '
           'Taskiem suggests the employee with the same email or phone; an owner confirms each one. Nothing changes in Payrolla.',
       onRefresh: _load,
       children: [
         if (_error != null) payrollRefusal(context, _error!, 'The staff did not load'),
         if (got == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading your staff…'),
+        if (staff.isNotEmpty)
+          TkPageFigure(
+            label: 'Linked',
+            figure: '${linked.length}',
+            after: 'of ${staff.length} staff',
+            line: 'so payslips and pay reach them in Taskiem',
+            semanticsLabel: '${linked.length} of ${staff.length} staff linked',
+          ),
         if (got != null && !_owner)
           TkCallout(leading: TkSquare('b-lock', color: look.violet), title: 'An owner links staff to Payrolla', color: look.violet),
         if (toConfirm.isNotEmpty) TkSection(title: 'To confirm', count: toConfirm.length, children: [for (final s in toConfirm) _row(context, s)]),
-        if (none.isNotEmpty) TkSection(title: 'Not linked', children: [for (final s in none) _row(context, s)]),
-        if (linked.isNotEmpty) TkSection(title: 'Linked', children: [for (final s in linked) _row(context, s)]),
+        if (none.isNotEmpty) TkSection(title: 'Not linked', count: none.length, children: [for (final s in none) _row(context, s)]),
+        if (linked.isNotEmpty) TkSection(title: 'Linked', count: linked.length, children: [for (final s in linked) _row(context, s)]),
         if (got != null && staff.isEmpty) const TkEmpty(icon: 'b-people', title: 'No staff yet', line: 'Add your staff under Team first.'),
         if (got != null && free > 0)
           TkCallout(
-            leading: TkSquare('b-people', color: look.teal),
+            leading: TkSquare('b-person', color: look.teal),
             title: free == 1 ? '1 employee in Payrolla is not linked' : '$free employees in Payrolla are not linked',
             sub: 'Add them to your staff under Team, then link them here.',
+            subLines: 3,
             color: look.teal,
           ),
       ],

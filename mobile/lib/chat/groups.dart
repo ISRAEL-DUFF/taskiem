@@ -18,7 +18,7 @@ import '../app/auth.dart';
 import '../app/config.dart' show taskiemUrl;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/look.dart' show TkFace;
+import '../kit/look.dart' show TkFace, tkFaceGrey;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
@@ -160,8 +160,10 @@ Future<String?> pickOneOf(
   Map<String, String> icons = const {},
   int subLines = 1,
   bool open = false,
+  bool faces = false,
 }) {
-  final sheet = _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons, subLines: subLines);
+  final sheet = _PickOne(title: title, choices: choices, value: value, note: note, searchHint: searchHint, icon: icon, status: status, icons: icons, subLines: subLines, faces: faces);
+  // [faces]: the choices are people, each with their letters.
   // [open]: in the open look, over a page that is (kit/open.dart).
   return showTkSheet<String>(context, (_) => TkAppLook(child: open ? TkOpen(child: sheet) : sheet));
 }
@@ -187,8 +189,9 @@ bool choiceMatches(String words, String typed) {
 /// search box over them (for a long list, such as banks) that keeps the
 /// chosen one.
 class _PickOne extends StatefulWidget {
-  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon, this.status = const {}, this.icons = const {}, this.subLines = 1});
+  const _PickOne({required this.title, required this.choices, this.value, this.note, this.searchHint, this.icon, this.status = const {}, this.icons = const {}, this.subLines = 1, this.faces = false});
   final String title;
+  final bool faces;
 
   /// How many lines a choice's line may take (a line that says what the
   /// choice does, whole).
@@ -242,7 +245,7 @@ class _PickOneState extends State<_PickOne> {
           else
             TkPanel(
               // The open look: the line starts with the words.
-              inset: !TkOpen.on(context) ? 66 : ((widget.icon != null || widget.icons.isNotEmpty) ? 56 : (widget.status.isNotEmpty ? 52 : 12)),
+              inset: !TkOpen.on(context) || widget.faces ? 66 : ((widget.icon != null || widget.icons.isNotEmpty) ? 56 : (widget.status.isNotEmpty ? 52 : 12)),
               children: [
                 for (final (k, words, sub) in shown)
                   Semantics(
@@ -254,14 +257,22 @@ class _PickOneState extends State<_PickOne> {
                       // The one chosen ticked at its end, as App lock's
                       // (the review, 22 December 2026), not square boxes.
                       // Each its own icon, in the open look: a way that opens a page.
-                      trailing: (widget.icons[k] ?? widget.icon) == null && widget.status[k] == null
+                      trailing: widget.faces || ((widget.icons[k] ?? widget.icon) == null && widget.status[k] == null)
                           ? TkTick(k == widget.value)
                           : TkOpen.on(context) && widget.icons.isNotEmpty
                           ? TkIcon('chevron', size: 20, color: TkTheme.tokens(context).muted)
                           : null,
                       // A choice with its fee at the end: the tick before it.
                       // No face or letters where there is no icon, as App lock's.
-                      leading: (widget.icons[k] ?? widget.icon) != null ? null : (widget.status[k] != null ? SizedBox(width: 24, child: TkTick(k == widget.value)) : const SizedBox.shrink()),
+                      letters: widget.faces ? words : null,
+                      leading: widget.faces || (widget.icons[k] ?? widget.icon) != null ? null : (widget.status[k] != null ? SizedBox(width: 24, child: TkTick(k == widget.value)) : const SizedBox.shrink()),
+                      // Among people, anyone in a role: an icon on a face's round.
+                      face: widget.faces && widget.icons[k] != null
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(color: tkFaceGrey(context), shape: BoxShape.circle),
+                              child: Center(child: TkIcon(widget.icons[k]!, size: 22, color: TkLook.of(context).icon)),
+                            )
+                          : null,
                       icon: widget.icons[k] ?? widget.icon,
                       square: (widget.icons[k] ?? widget.icon) == null ? null : TkLook.of(context).teal,
                       status: widget.status[k],

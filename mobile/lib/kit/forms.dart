@@ -240,10 +240,16 @@ class TkSwitchRow extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => TkFormRow(
-    title: label,
-    sub: hint,
-    trailing: TkSwitch(label: label, on: on, onChanged: onChanged),
+  Widget build(BuildContext context) => GestureDetector(
+    // A finger on its words turns it too; a screen reader has the switch.
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTap: onChanged == null ? null : () => onChanged!(!on),
+    child: TkFormRow(
+      title: label,
+      sub: hint,
+      trailing: TkSwitch(label: label, on: on, onChanged: onChanged),
+    ),
   );
 }
 

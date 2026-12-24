@@ -20,16 +20,17 @@ import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../app/passkey.dart' show passkeyProof;
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkSmallButton;
 import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show openOrSay, showTkToast;
+import '../kit/open_money.dart';
+import '../kit/open.dart';
+import '../kit/open_pay.dart';
 import '../kit/page.dart';
+import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
-import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
-import 'cards.dart' show CardPill;
 import 'words.dart' show CardTone, naira;
 
 Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
@@ -49,6 +50,35 @@ String schedulePeople(int n) => n == 1 ? '1 person' : '$n people';
 String scheduleSub(PayrollSchedule s) => [s.when ?? s.stateWords, schedulePeople(s.people)].join(' · ');
 
 CardTone scheduleTone(PayrollSchedule s) => switch (s.state) { 'paid' => CardTone.lime, 'to_pay' => CardTone.warn, _ => CardTone.plain };
+
+/// What is still to pay: its total, by kind in the order given, and when
+/// ("due 10 Dec"; "first due 7 Dec" where they differ).
+({int totalKobo, List<({String title, int kobo})> kinds, String due}) schedulesToPay(List<PayrollSchedule> list) {
+  final open = list.where((s) => s.state == 'to_pay').toList();
+  final kinds = <String, int>{};
+  for (final s in open) {
+    kinds.update(s.title, (n) => n + s.totalKobo, ifAbsent: () => s.totalKobo);
+  }
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // "Due 10 Dec" says no year: the first one after its payroll's month.
+  (int, String)? first;
+  final days = <String>{};
+  for (final s in open) {
+    final m = RegExp(r'^Due (\d+) ([A-Z][a-z]{2})$').firstMatch(s.when ?? '');
+    final month = m == null ? -1 : months.indexOf(m.group(2)!);
+    final p = s.period.split('-').map(int.tryParse).toList();
+    if (m == null || month < 0 || p.length < 2 || p[0] == null || p[1] == null) continue;
+    final from = p[0]! * 12 + p[1]! - 1;
+    final at = (from + (month - from) % 12) * 31 + int.parse(m.group(1)!);
+    days.add('$at');
+    if (first == null || at < first.$1) first = (at, '${m.group(1)} ${m.group(2)}');
+  }
+  return (
+    totalKobo: open.fold(0, (n, s) => n + s.totalKobo),
+    kinds: [for (final e in kinds.entries) (title: e.key, kobo: e.value)],
+    due: first == null ? '' : (days.length > 1 ? 'first due ${first.$2}' : 'due ${first.$2}'),
+  );
+}
 
 /// Schedules by payroll month, in the order given (newest first).
 List<({String words, List<PayrollSchedule> schedules})> schedulesByMonth(List<PayrollSchedule> list) {
@@ -76,16 +106,26 @@ Widget _refused(BuildContext context, Object e, String what) {
 
 /// How the payroll is set up in Payrolla: read-only, with Change in
 /// Payrolla.
-class PayrollSetupPage extends StatefulWidget {
+class PayrollSetupPage extends StatelessWidget {
   const PayrollSetupPage({super.key, required this.auth, this.backLabel = 'Back to Payroll settings'});
   final Auth auth;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollSetupPage> createState() => _PayrollSetupPageState();
+  Widget build(BuildContext context) => TkOpen(child: _SetupOpen(this));
 }
 
-class _PayrollSetupPageState extends State<PayrollSetupPage> {
+class _SetupOpen extends StatefulWidget {
+  const _SetupOpen(this.page);
+  final PayrollSetupPage page;
+
+  @override
+  State<_SetupOpen> createState() => _PayrollSetupPageState();
+}
+
+class _PayrollSetupPageState extends State<_SetupOpen> {
   GetPayrollSettingsResponse? _view;
   Object? _error;
 
@@ -97,7 +137,7 @@ class _PayrollSetupPageState extends State<PayrollSetupPage> {
 
   Future<void> _load() async {
     try {
-      final v = await widget.auth.api.getPayrollSettings();
+      final v = await widget.page.auth.api.getPayrollSettings();
       if (mounted) setState(() => (_view = v, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -109,7 +149,7 @@ class _PayrollSetupPageState extends State<PayrollSetupPage> {
     'tax_state' => 'b-pin',
     'separation_of_duties' => 'b-shield',
     'funding' => 'b-bank',
-    _ => r.warn == true ? 'b-alert' : 'b-receipt',
+    _ => 'b-receipt',
   };
 
   @override
@@ -119,10 +159,16 @@ class _PayrollSetupPageState extends State<PayrollSetupPage> {
     final change = s?.changeUrl;
     return TkPageScreen(
       title: 'How payroll is set up',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'Read from Payrolla when you open this. Change any of it in Payrolla.',
       onRefresh: _load,
+      foot: change == null || change.isEmpty
+          ? null
+          : TkCta(
+              label: 'Change in Payrolla',
+              icon: 'b-arrow',
+              onTap: () => unawaited(openOrSay(context, () => openOutside(Uri.parse(change)), 'Payrolla could not be opened.')),
+            ),
       children: [
         if (_error != null) _refused(context, _error!, 'The setup'),
         if (s == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading…'),
@@ -132,35 +178,30 @@ class _PayrollSetupPageState extends State<PayrollSetupPage> {
             inset: 56,
             children: [
               for (final r in s.rows)
-                TkListRow(
-                  title: r.label,
-                  sub: r.value,
-                  subLines: 3,
-                  icon: _icon(r),
-                  square: r.warn == true ? look.orange : look.teal,
-                  chevron: false,
-                ),
+                if (r.warn != true) TkListRow(title: r.label, sub: r.value, subLines: 4, titleLines: 2, icon: _icon(r)),
             ],
           ),
+          // What Payrolla still needs, after what is set.
+          for (final r in s.rows)
+            if (r.warn == true) TkCallout(leading: TkSquare('b-alert', color: look.orange), title: r.label, sub: r.value, subLines: 5, color: look.orange),
           if (s.notSetUp != null)
             TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'No deductions yet', sub: s.notSetUp!, subLines: 3, color: look.orange),
           if (s.deductions.isNotEmpty)
             TkSection(
               title: 'Deductions in force',
-              inset: 56,
+              inset: 12,
               children: [
                 for (final r in s.deductions)
-                  TkListRow(title: r.label, sub: r.value, subLines: 2, icon: 'b-money', square: r.on == true ? look.lime : look.violet, chevron: false),
+                  TkListRow(
+                    title: r.label,
+                    sub: r.value,
+                    subLines: 3,
+                    titleLines: 2,
+                    leading: const SizedBox.shrink(),
+                    status: r.on == null ? null : (r.on! ? 'On' : 'Off'),
+                    statusAccent: r.on == true ? (fill: look.lime, ink: look.accent) : null,
+                  ),
               ],
-            ),
-          if (change != null && change.isNotEmpty)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TkSmallButton(
-                label: 'Change in Payrolla',
-                primary: true,
-                onPressed: () => unawaited(openOrSay(context, () => openOutside(Uri.parse(change)), 'Payrolla could not be opened.')),
-              ),
             ),
         ],
       ],
@@ -169,16 +210,26 @@ class _PayrollSetupPageState extends State<PayrollSetupPage> {
 }
 
 /// Payroll → Tax and pension: each payroll's schedules, newest first.
-class PayrollSchedulesPage extends StatefulWidget {
+class PayrollSchedulesPage extends StatelessWidget {
   const PayrollSchedulesPage({super.key, required this.auth, this.backLabel = 'Back to Payroll'});
   final Auth auth;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollSchedulesPage> createState() => _PayrollSchedulesPageState();
+  Widget build(BuildContext context) => TkOpen(child: _SchedulesOpen(this));
 }
 
-class _PayrollSchedulesPageState extends State<PayrollSchedulesPage> {
+class _SchedulesOpen extends StatefulWidget {
+  const _SchedulesOpen(this.page);
+  final PayrollSchedulesPage page;
+
+  @override
+  State<_SchedulesOpen> createState() => _PayrollSchedulesPageState();
+}
+
+class _PayrollSchedulesPageState extends State<_SchedulesOpen> {
   List<PayrollSchedule>? _list;
   Object? _error;
 
@@ -190,7 +241,7 @@ class _PayrollSchedulesPageState extends State<PayrollSchedulesPage> {
 
   Future<void> _load() async {
     try {
-      final v = await widget.auth.api.listPayrollSchedules();
+      final v = await widget.page.auth.api.listPayrollSchedules();
       if (mounted) setState(() => (_list = v.schedules, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -199,14 +250,29 @@ class _PayrollSchedulesPageState extends State<PayrollSchedulesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final list = _list;
+    final due = schedulesToPay(list ?? const []);
+    final kinds = due.kinds.where((k) => k.kobo > 0).toList();
     return TkPageScreen(
       title: 'Tax and pension',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'The PAYE, pension, NHF and NHIS to pay for each payroll, worked out by Payrolla once the payroll is locked.',
       onRefresh: _load,
+      hero: list == null
+          ? (_error == null ? const TkMoneyTop(label: 'To pay', kobo: null) : null)
+          : due.totalKobo > 0
+          ? TkMoneyTop(
+              semanticsLabel: 'To pay: ${naira(due.totalKobo)}${due.due.isEmpty ? '' : ', ${due.due}'}',
+              label: 'To pay',
+              end: due.due,
+              kobo: due.totalKobo,
+              children: [
+                TkMoneyShares([for (var i = 0; i < kinds.length; i++) (color: tkPayShares[i % tkPayShares.length], words: kinds[i].title, kobo: kinds[i].kobo, amount: naira(kinds[i].kobo))]),
+              ],
+            )
+          : list.isEmpty
+          ? null
+          : TkPineSays(title: 'Nothing waiting to be paid', sub: list.every((s) => s.state == 'paid') ? 'Everything below is paid.' : 'The rest is being prepared.'),
       children: [
         if (_error != null) _refused(context, _error!, 'Tax and pension'),
         if (list == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading…'),
@@ -222,14 +288,19 @@ class _PayrollSchedulesPageState extends State<PayrollSchedulesPage> {
                   TkListRow(
                     title: s.title,
                     sub: scheduleSub(s),
-                    subLines: 1,
-                    icon: s.kind == 'pension' ? 'b-people' : 'b-receipt',
-                    square: s.kind == 'pension' ? look.violet : s.kind == 'paye' ? look.teal : look.blue,
+                    subLines: 3,
+                    titleLines: 2,
+                    icon: switch (s.kind) {
+                      'pension' => 'b-shield',
+                      'nhf' => 'b-store',
+                      'nhis' => 'b-heart',
+                      _ => 'b-receipt',
+                    },
                     amountKobo: s.totalKobo,
                     status: s.stateWords,
-                    statusTone: scheduleTone(s),
+                    statusTone: s.state == 'to_pay' ? CardTone.warn : CardTone.plain,
                     semanticsLabel: '${s.title}, ${s.periodWords}: ${naira(s.totalKobo)}, ${scheduleSub(s)}',
-                    onTap: () => unawaited(_push(context, PayrollSchedulePage(auth: widget.auth, id: s.id, summary: s))),
+                    onTap: () => unawaited(_push(context, PayrollSchedulePage(auth: widget.page.auth, id: s.id, summary: s))),
                   ),
               ],
             ),
@@ -240,23 +311,36 @@ class _PayrollSchedulesPageState extends State<PayrollSchedulesPage> {
 
 /// One schedule: a line per person; pension PINs and PFAs masked until a
 /// passkey shows them; Download as a spreadsheet.
-class PayrollSchedulePage extends StatefulWidget {
+class PayrollSchedulePage extends StatelessWidget {
   const PayrollSchedulePage({super.key, required this.auth, required this.id, this.summary, this.backLabel = 'Back to Tax and pension'});
   final Auth auth;
   final String id;
   final PayrollSchedule? summary;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollSchedulePage> createState() => _PayrollSchedulePageState();
+  Widget build(BuildContext context) => TkOpen(child: _ScheduleOpen(this));
 }
 
-class _PayrollSchedulePageState extends State<PayrollSchedulePage> {
+class _ScheduleOpen extends StatefulWidget {
+  const _ScheduleOpen(this.page);
+  final PayrollSchedulePage page;
+
+  @override
+  State<_ScheduleOpen> createState() => _PayrollSchedulePageState();
+}
+
+class _PayrollSchedulePageState extends State<_ScheduleOpen> {
   PayrollScheduleDetail? _d;
+
+  /// As first read, its PINs hidden: what Hide the PINs goes back to.
+  PayrollScheduleDetail? _hidden;
   Object? _error;
   bool _busy = false;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => widget.page.auth;
 
   @override
   void initState() {
@@ -266,19 +350,19 @@ class _PayrollSchedulePageState extends State<PayrollSchedulePage> {
 
   Future<void> _load() async {
     try {
-      final d = await _auth.api.getPayrollSchedule(id: widget.id);
-      if (mounted) setState(() => (_d = d, _error = null));
+      final d = await _auth.api.getPayrollSchedule(id: widget.page.id);
+      if (mounted) setState(() => (_d = d, _hidden = d, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
-  Future<PasskeyCredential> _passkey() async => PasskeyCredential.fromJson(await passkeyProof(_auth, 'payroll.reveal', widget.id));
+  Future<PasskeyCredential> _passkey() async => PasskeyCredential.fromJson(await passkeyProof(_auth, 'payroll.reveal', widget.page.id));
 
   Future<void> _reveal() async {
     setState(() => _busy = true);
     try {
-      final full = await _auth.api.revealPayrollSchedule(id: widget.id, body: RevealPayrollScheduleRequest(passkey: await _passkey()));
+      final full = await _auth.api.revealPayrollSchedule(id: widget.page.id, body: RevealPayrollScheduleRequest(passkey: await _passkey()));
       if (mounted) setState(() => _d = full);
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -291,7 +375,7 @@ class _PayrollSchedulePageState extends State<PayrollSchedulePage> {
     final pension = _d?.schedule.kind == 'pension';
     setState(() => _busy = true);
     try {
-      final r = await _auth.api.downloadPayrollSchedule(id: widget.id, body: DownloadPayrollScheduleRequest(passkey: pension ? await _passkey() : null));
+      final r = await _auth.api.downloadPayrollSchedule(id: widget.page.id, body: DownloadPayrollScheduleRequest(passkey: pension ? await _passkey() : null));
       await handOffFile(Uint8List.fromList(utf8.encode(r.csv)), r.filename, 'text/csv', null);
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -302,57 +386,59 @@ class _PayrollSchedulePageState extends State<PayrollSchedulePage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final d = _d;
-    final s = d?.schedule ?? widget.summary;
+    final s = d?.schedule ?? widget.page.summary;
     final pension = s?.kind == 'pension';
+    final shown = d != null && !d.masked;
+    final download = TkCta(label: 'Download', semantics: 'Download as a spreadsheet', onTap: _busy ? null : () => unawaited(_download()));
     return TkPageScreen(
-      title: s == null ? 'Schedule' : '${s.title}, ${s.periodWords}',
-      titleSize: 22,
-      backLabel: widget.backLabel,
+      title: s?.title ?? 'Schedule',
+      backLabel: widget.page.backLabel,
       description: 'Each person’s part. Pension PINs are hidden until you confirm with your passkey; nothing of this is kept on the phone.',
       onRefresh: _load,
-      children: [
-        if (s != null)
-          TkTopCard(
-            semanticsLabel: '${s.title}: ${naira(s.totalKobo)} for ${schedulePeople(s.people)}, ${s.when ?? s.stateWords}',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow(s.title, color: look.limeInk, icon: 'b-receipt', trailing: s.periodWords),
-                const SizedBox(height: 8),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(s.totalKobo), style: tkFigure(context, size: 30))),
-                const SizedBox(height: 2),
-                Text('${schedulePeople(s.people)} · to ${s.to}', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
-                const SizedBox(height: 12),
-                Align(alignment: AlignmentDirectional.centerStart, child: CardPill(s.when ?? s.stateWords, scheduleTone(s))),
-              ],
+      hero: s == null
+          ? (_error == null ? const TkMoneyTop(label: 'To pay', kobo: null) : null)
+          : TkMoneyTop(
+              semanticsLabel: '${s.title}: ${naira(s.totalKobo)} for ${schedulePeople(s.people)}, ${s.when ?? s.stateWords}',
+              label: s.stateWords,
+              labelInk: switch (s.state) {
+                'to_pay' => TkPine.late,
+                'paid' => tkLookOpenPine.limeInk,
+                _ => null,
+              },
+              end: s.when ?? '',
+              kobo: s.totalKobo,
+              sub: [s.periodWords, schedulePeople(s.people), 'to ${s.to}'].join(' · '),
             ),
-          ),
+      foot: d == null
+          ? null
+          : pension && (d.masked || _hidden?.masked == true)
+          ? TkWordsFoot(
+              label: shown ? 'Hide the PINs' : 'Show the PINs',
+              semantics: shown ? 'Hide the pension PINs' : 'Show pension PINs with your passkey',
+              onTap: _busy ? null : (shown ? () => setState(() => _d = _hidden) : () => unawaited(_reveal())),
+              cta: download,
+            )
+          : download,
+      children: [
         if (_error != null) _refused(context, _error!, 'This schedule'),
         if (d == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading…'),
-        if (d != null) ...[
-          TkButtonRow([
-            if (pension && d.masked)
-              TkSmallButton(label: 'Show PINs', icon: 'b-eye', semantics: 'Show pension PINs with your passkey', onPressed: _busy ? null : () => unawaited(_reveal())),
-            TkSmallButton(label: 'Download', icon: 'b-share', semantics: 'Download as a spreadsheet', onPressed: _busy ? null : () => unawaited(_download())),
-          ]),
+        if (d != null)
           TkSection(
             title: 'Each person',
+            count: d.lines.length,
             children: [
               for (final l in d.lines)
                 TkListRow(
                   title: l.name,
                   letters: l.name,
                   sub: pension ? 'PIN ${l.pin ?? 'not on file'} · PFA ${l.pfa ?? 'not on file'}' : '',
-                  subLines: 2,
+                  subLines: 4,
+                  titleLines: 2,
                   amountKobo: l.amountKobo,
-                  chevron: false,
                 ),
             ],
           ),
-        ],
       ],
     );
   }

@@ -12,6 +12,10 @@ void main() {
       for (final m in RegExp(r"[lL]ooks\(t, '([a-z0-9-]+)'\)").allMatches(f.readAsStringSync())) {
         names.add(m.group(1)!);
       }
+      // A test's own `sheet(finder, 'name')` helper, which takes it.
+      for (final m in RegExp(r"await sheet\(.+, '([a-z0-9-]+)'[,)]").allMatches(f.readAsStringSync())) {
+        names.add(m.group(1)!);
+      }
     }
     expect(names, isNotEmpty);
     final kept = Directory('test/looks').listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toSet();
