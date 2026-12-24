@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -512,7 +514,11 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 	var drafted []stock.Purchase
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
-		drafted, _, err = s.Purchases.DraftLowTx(ctx, tx, c.tenant.ID, theirs, c.p.Actor(), "wa-"+uuid.NewString())
+		drafted, _, err = s.Purchases.DraftLowTx(ctx, tx, c.tenant.ID, theirs, c.p.Actor(), c.draftKey())
+		if err == nil && c.byVoice() && slices.ContainsFunc(drafted, func(x stock.Purchase) bool { return x.Status != stock.Drafted }) {
+			// Sent, or let go, since it was said: drafted anew.
+			drafted, _, err = s.Purchases.DraftLowTx(ctx, tx, c.tenant.ID, theirs, c.p.Actor(), "wa-"+uuid.NewString())
+		}
 		return err
 	}); err != nil {
 		return err
@@ -526,6 +532,18 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 // waReceived answers "received 50 cartons of Indomie": against the open
 // order from the item's supplier, else a plain receipt (as add does).
 func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, error) {
+	// "… from Dangote": against their order, whoever the item is usually
+	// bought from.
+	from := ""
+	if m := receivedFrom.FindStringSubmatch(rest); m != nil && c.p.Can(PermTableEdit) {
+		list, err := s.chatSuppliers(ctx, c)
+		if err != nil {
+			return true, err
+		}
+		if x, _, err := stock.FindSupplier(list, m[2]); err == nil {
+			rest, from = m[1], x.Name
+		}
+	}
 	a, ok := stock.ParseAdd("add " + rest)
 	if !ok {
 		return false, nil
@@ -539,7 +557,7 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 	}
 	match := matchStock(items, a.Name)
 	if len(match) == 1 {
-		if done, err := s.receivedItem(ctx, c, a, match[0]); done || err != nil {
+		if done, err := s.receivedItem(ctx, c, a, match[0], cmp.Or(from, match[0].Supplier)); done || err != nil {
 			return true, err
 		}
 	}
@@ -548,14 +566,16 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 	return true, s.waStockAddFrom(ctx, c, a, true)
 }
 
+var receivedFrom = regexp.MustCompile(`(?i)^\s*(.+)\s+from\s+(.+?)\s*[.!]?\s*$`)
+
 // receivedItem receives goods of one item against the open order from its
-// supplier; false when there is none (a plain receipt, as add does).
-func (s *Server) receivedItem(ctx context.Context, c *chat, a stock.Added, it stock.Item) (bool, error) {
-	if it.Supplier != "" {
+// supplier, or the one said; false when there is none (a plain receipt, as add does).
+func (s *Server) receivedItem(ctx context.Context, c *chat, a stock.Added, it stock.Item, supplier string) (bool, error) {
+	if supplier != "" {
 		var x stock.Purchase
 		err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 			var err error
-			x, err = stock.OpenFromTx(ctx, tx, c.tenant.ID, it.Supplier, it.ID)
+			x, err = stock.OpenFromTx(ctx, tx, c.tenant.ID, supplier, it.ID)
 			return err
 		})
 		if err == nil && x.LinkID != nil && x.SellerStatus != nil {

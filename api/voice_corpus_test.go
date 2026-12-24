@@ -182,21 +182,7 @@ func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, 
 	}
 	switch world {
 	case "shop":
-		g := saidRig(t, email)
-		withPurchases(g.w.world)
-		g.owner.must(201, "POST", "/v1/stock/suppliers", map[string]any{"name": "Dangote", "phone": "0803 123 4888"})
-		// Its shop page, with the products stock keeps still on it.
-		page := map[string]any{"slug": strings.Split(strings.ReplaceAll(email, ".", "-"), "@")[0] + "-shop", "draft": map[string]any{"name": "Ada Stores"}}
-		had := g.owner.must(200, "GET", "/v1/storefront", nil)
-		if sf, ok := had["storefront"].(map[string]any); ok {
-			had = sf
-		}
-		if had["catalogue_table"] == nil {
-			t.Fatalf("the shop's products are on no page: %v", had)
-		}
-		page["catalogue_table"], page["catalogue_columns"] = had["catalogue_table"], had["catalogue_columns"]
-		g.owner.must(200, "PUT", "/v1/storefront", page)
-		return rig(g), none
+		return rig(saidShop(t, email)), none
 	case "auto":
 		g := saidRig(t, email)
 		out := g.owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Salary reminders", "definition": json.RawMessage(salaryRemindersFlow)})
@@ -225,6 +211,45 @@ func saidWorld(t *testing.T, world, email string) (func(string) map[string]any, 
 	}
 	t.Fatalf("no world %q", world)
 	return nil, nil
+}
+
+// saidShop is Ada Stores: rice, indomie and garri, its page open to
+// customers, and a delivery from Dangote not paid for yet.
+func saidShop(t *testing.T, email string) *voiceRig {
+	t.Helper()
+	g := saidRig(t, email)
+	withPurchases(g.w.world)
+	sup := g.owner.must(201, "POST", "/v1/stock/suppliers", map[string]any{"name": "Dangote", "phone": "0803 123 4888"})
+	// Its shop page, with the products stock keeps still on it.
+	page := map[string]any{"slug": strings.Split(strings.ReplaceAll(email, ".", "-"), "@")[0] + "-shop", "draft": map[string]any{"name": "Ada Stores"}}
+	had := g.owner.must(200, "GET", "/v1/storefront", nil)
+	if sf, ok := had["storefront"].(map[string]any); ok {
+		had = sf
+	}
+	if had["catalogue_table"] == nil {
+		t.Fatalf("the shop's products are on no page: %v", had)
+	}
+	page["catalogue_table"], page["catalogue_columns"] = had["catalogue_table"], had["catalogue_columns"]
+	g.owner.must(200, "PUT", "/v1/storefront", page)
+	// Open to customers, and a delivery from Dangote not paid for yet
+	// (VT6): there is a page to close and a supplier to pay.
+	g.w.srv.PublicHosts = []string{shopDomain}
+	verifyPhone(t, g.w.world, g.owner, "phone", "business")
+	g.owner.must(200, "POST", "/v1/storefront/publish", nil)
+	supplied(t, g.owner, sup["supplier"].(map[string]any)["id"].(string), "Garri", 10, 4000000)
+	return g
+}
+
+// supplied is goods ordered from a supplier, sent and all received, and
+// not paid for; its reference.
+func supplied(t *testing.T, o *client, supplier, item string, n, cost int) string {
+	t.Helper()
+	id := itemsByName(t, o.must(200, "GET", "/v1/stock", nil))[item]["id"].(string)
+	po := o.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": supplier, "lines": []any{map[string]any{"item_id": id, "quantity": n, "cost_kobo": cost}}},
+		"Idempotency-Key", "po-"+item)["purchase"].(map[string]any)
+	o.must(200, "POST", "/v1/stock/purchases/"+po["id"].(string)+"/send", nil)
+	o.must(200, "POST", "/v1/stock/purchases/"+po["id"].(string)+"/receive", map[string]any{"lines": []any{map[string]any{"item_id": id, "quantity": n}}}, "Idempotency-Key", "got-"+item)
+	return po["reference"].(string)
 }
 
 // saidScore says each area's sentences to a business of its own, in the

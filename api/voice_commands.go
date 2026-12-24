@@ -884,6 +884,10 @@ type voiceSaid struct {
 	Found string `json:"found,omitempty"`
 	// Follow is what it says of an earlier one (voice_follow.go).
 	Follow *voiceFollow `json:"follow,omitempty"`
+	// Asked is the chat's question as it asked it, and Replies the answers
+	// to those before it: given again when the words are (voice_replies.go).
+	Asked   string       `json:"asked,omitempty"`
+	Replies []voiceReply `json:"replies,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -1369,9 +1373,9 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 	var j voiceJob
 	var words, came map[string]any
 	var follows *uuid.UUID
-	err := tx.QueryRow(r.Context(), `SELECT v.id, v.tenant_id, v.user_id, v.state, v.words, v.said_at, coalesce(v.made_kind, ''), v.made_id, v.own_app, v.forwarded, v.said, v.follows
+	err := tx.QueryRow(r.Context(), `SELECT v.id, v.tenant_id, v.user_id, v.state, v.words, v.said_at, coalesce(v.made_kind, ''), v.made_id, v.own_app, v.forwarded, v.said, v.follows, coalesce(v.action, '')
 		FROM voice_commands v WHERE `+where+` AND v.id = $`+strconv.Itoa(len(args))+` FOR UPDATE`, args...).
-		Scan(&j.id, &j.tenant, &j.user, &j.state, &words, &j.saidAt, &j.madeKind, &j.madeID, &j.ownApp, &j.forwarded, &came, &follows)
+		Scan(&j.id, &j.tenant, &j.user, &j.state, &words, &j.saidAt, &j.madeKind, &j.madeID, &j.ownApp, &j.forwarded, &came, &follows, &j.foundDoes)
 	if err != nil {
 		return j, err
 	}
@@ -1395,7 +1399,7 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 		if err != nil {
 			return j, err
 		}
-		j.found = said.Found
+		j.found, j.asked, j.replies = said.Found, said.Asked, said.Replies
 		if follows == nil {
 			return j, nil
 		}
@@ -1572,7 +1576,7 @@ func (s *Server) voiceSortAndReadAs(w http.ResponseWriter, r *http.Request, word
 		j.follow = picked
 	}
 	if words != "" && !answered {
-		j.follow = nil // put right by hand: read from the start
+		j.follow, j.replies = nil, nil // put right by hand: read from the start
 	}
 	j.asRead()
 	if words != "" {
@@ -1920,8 +1924,13 @@ type voiceJob struct {
 	// it stands alone.
 	follow *voiceFollow
 	// found is the command shown to the person, of the one it was found to
-	// be of (voiceSaid.Found): what their Yes does.
-	found string
+	// be of (voiceSaid.Found): what their Yes does. foundDoes is the
+	// action it was shown as.
+	found, foundDoes string
+	// asked and replies are the chat's last question and the answers to
+	// those before it (voice_replies.go).
+	asked   string
+	replies []voiceReply
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -2043,6 +2052,9 @@ type voiceEnd struct {
 	follow *voiceFollow
 	// found: the command of the one it was found to be of.
 	found string
+	// asked, replies: voiceSaid's.
+	asked   string
+	replies []voiceReply
 }
 
 // voiceFinish keeps what a command came to, while this reading still
@@ -2115,7 +2127,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies}); err != nil {
 			return err
 		}
 		// One that waited and this one takes the place of: nothing to do.
@@ -2303,7 +2315,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	heard := j.words
 	j.words = voiceToRead(j.words)
+	asFound := false
 	if reply, _ := ctx.Value(voiceReplyKey{}).(string); j.found != "" && (j.yes || reply != "") {
+		asFound = true
 		// Yes (or a tap on its question) is to the one shown, never to another the words may be of by now.
 		j.words = j.found
 	}
@@ -2330,7 +2344,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	tapFirst := false
 	// Of an order, a rider or a booking by name (voice_named.go, VT5):
 	// about says which it is, beside what is asked.
-	named, isNamed := s.voiceNamed(ctx, j, ch, addr, action)
+	named, isNamed := namedOut{Cmd: j.found, Kind: "waiting", Action: j.foundDoes}, true
+	if !asFound {
+		named, isNamed = s.voiceNamed(ctx, j, ch, addr, action)
+	}
 	if isNamed && named.Cmd == "" {
 		s.voiceFinish(ctx, j, voiceNamedAsks(j, named, end))
 		return
@@ -2436,11 +2453,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		asked = "payroll"
 	}
 	c, err := say(asked)
-	// The person answered a question only they answer ("Do you sell
-	// it?", VC4): what the chat then says is what it came to.
-	personAnswered := false
-	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
-		personAnswered = voiceConfirming(c) && voiceAsksPerson(c)
+	press := func(reply string) {
 		// The tap on the chat's question (VC0): its button pressed again,
 		// or its menu's number typed.
 		if id, ok := strings.CutPrefix(reply, "r:"); ok {
@@ -2457,6 +2470,31 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 			c, err = say(n)
 		}
 	}
+	// The answers to the questions before this one, each to its own.
+	for left := slices.Clone(j.replies); err == nil && c.state != stateIdle; {
+		i := slices.IndexFunc(left, func(x voiceReply) bool { return x.answers(ch) })
+		if i < 0 {
+			break
+		}
+		x := left[i]
+		left = slices.Delete(left, i, i+1)
+		press(x.Reply)
+	}
+	end.replies = j.replies
+	// The person answered a question only they answer ("Do you sell
+	// it?", VC4): what the chat then says is what it came to.
+	personAnswered := false
+	if reply, _ := ctx.Value(voiceReplyKey{}).(string); reply != "" && err == nil && c.state != stateIdle {
+		personAnswered = voiceConfirming(c) && voiceAsksPerson(c)
+		if x := (voiceReply{Asked: j.asked, Reply: reply}); len(j.replies) == 0 || x.answers(ch) {
+			x.Label = ch.label(reply)
+			if j.asked != "" && len(j.replies) < voiceMostReplies {
+				end.replies = append(slices.Clone(j.replies), x)
+			}
+			press(reply)
+		}
+	}
+	end.asked = ch.asking()
 	if ctx.Value(voiceNewKey{}) != nil {
 		// Answered Someone new: the chat's own Someone new, then made with
 		// no phone, as its skip.

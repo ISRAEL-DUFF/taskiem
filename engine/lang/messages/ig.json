@@ -12672,6 +12672,231 @@
       "text": "Akaala na ọda {ref} adịla njikere. Zaghachi *order {ref} delivered* mgbe onye ahịa nwetara ya.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.own.hours_which": {
+      "text": "Kedu ụbọchị na oge ị na-emepe? Kwuo ya otú a: we open 8 to 6 on weekdays.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
+    },
+    "wa.own.till_when": {
+      "text": "Ruo ụbọchị ole? Kwuo ya na ụbọchị ma ọ bụ deeti, dịka: close the shop till Monday.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_price": {
+      "text": "Ana m agbanwe otu ọnụahịa n'otu oge, ka e wee ghara ime mmejọ. Kedu ngwaahịa, na ego ole?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to change every price at once, which is not done"
+    },
+    "wa.own.have_already": {
+      "text": "{name} adịlarị n'ụlọ ahịa gị, na {price}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a product the business already sells; {price} is its price"
+    },
+    "wa.own.change_to": {
+      "text": "Gbanwee ka ọ bụrụ {price}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button after wa.own.have_already: give it this price"
+    },
+    "wa.own.how_much": {
+      "text": "Ego ole ka {name} bụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new product or service whose price was not said"
+    },
+    "wa.own.how_long": {
+      "text": "Ogologo oge ole ka {name} na-ewe? Kwuo ya na nkeji ma ọ bụ awa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose length was not said"
+    },
+    "wa.own.service_both": {
+      "text": "Ego ole ka {name} bụ, oge ole ka ọ na-ewe?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose price and length were not said"
+    },
+    "wa.own.no_price": {
+      "text": "{name} enwebeghị ọnụahịa. Ego ole ka ọ ga-abụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go up or down by an amount, of a product with no price"
+    },
+    "wa.own.price_gone": {
+      "text": "{name} bụ {price} ugbu a, ya mere ọnụahịa agaghị adị. Ego ole ka ọ ga-abụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go down by as much as it is, or more"
+    },
+    "wa.own.which_product": {
+      "text": "Kedu nke ị na-ekwu?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more products have the name said; the choices follow"
+    },
+    "wa.own.no_products": {
+      "text": "Ị nwebeghị ngwaahịa. Tinye otu dịka: add meat pie to my shop at 1,500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the business's products and prices, when there are none"
+    },
+    "wa.own.prices": {
+      "text": "Ngwaahịa gị na ọnụahịa ha:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the business's products, each with its price"
+    },
+    "wa.own.off_page": {
+      "text": "ezoro ezo",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Beside a product customers cannot see now"
+    },
+    "wa.own.and_more": {
+      "text": "Na {count} ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Ends a list cut short; {count} is how many were left out"
+    },
+    "wa.own.supplier_already": {
+      "text": "{name} esolarị na ndị na-ebubatara gị ngwaahịa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier the business already has"
+    },
+    "wa.own.supplier_phone": {
+      "text": "Kedu nọmba ekwentị {name}? Ebe ahụ ka ọda gị ga-aga.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier whose phone number was not said"
+    },
+    "wa.own.not_supplier": {
+      "text": "{name} esoghị na ndị na-ebubatara gị ngwaahịa. Naanị ihe i ji ndị na-ebubatara gị ka m na-edebe.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how much is owed to someone who is no supplier of the business"
+    },
+    "wa.own.which_supplier": {
+      "text": "Kedu onye na-ebubata ngwaahịa ị na-ekwu?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more suppliers have the name said; the choices follow"
+    },
+    "wa.own.no_price_list": {
+      "text": "{name} na gị ejikọghị na Taskiem, ya mere enweghị m ike ịhụ ọnụahịa ha.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the prices of a supplier who is not linked on Taskiem"
+    },
+    "wa.own.paid_how": {
+      "text": "Ị kwụrụ {name} {amount}. Ọ̀ bụ ego aka ka ọ bụ nnyefe banki?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money paid to a supplier, how it was paid not said; the choices follow"
+    },
+    "wa.own.cash": {
+      "text": "Ego aka",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid in cash"
+    },
+    "wa.own.transfer": {
+      "text": "Nnyefe banki",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid by bank transfer"
+    },
+    "wa.own.no_open_order": {
+      "text": "Ị nweghị ọda na-eche ịbịa site n'aka {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier's order goes, when none is waiting to come"
+    },
+    "wa.own.deliver_which": {
+      "text": "Kedu ọda {name} ga-ebuga na {place}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order from a supplier is sent to a saved place, like @warehouse; the orders it may be follow"
+    },
+    "wa.own.owed_line": {
+      "text": "• {name}: {amount} maka ngwaahịa anatara",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier, and what is owed to them for goods received"
+    },
+    "wa.own.owe_total": {
+      "text": "I ji ndị na-ebubatara gị ngwaahịa {amount}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the business owes its suppliers in all; each follows"
+    },
+    "wa.own.owe_none": {
+      "text": "O nweghị ụgwọ ndị na-ebubatara gị ngwaahịa m maara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what is owed to suppliers, when nothing is"
+    },
+    "wa.own.due_week": {
+      "text": "Ihe a ga-akwụ n'izu a: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Bills due by Sunday, and those overdue, in all; each follows"
+    },
+    "wa.own.due_none": {
+      "text": "Enweghị ụgwọ a ga-akwụ n'izu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked which bills are due this week, when none is"
+    },
+    "wa.own.not_due": {
+      "text": "Ụgwọ ndị ọzọ, nke ga-abịa ma ọ bụ nke na-enweghị ụbọchị:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the bills due this week: heading what else is owed, due later or with no date"
+    },
+    "wa.own.owe_one": {
+      "text": "I ji {name} {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What is owed to one supplier; the orders or bills it is for follow"
+    },
+    "wa.own.owe_one_none": {
+      "text": "O nweghị ụgwọ {name} ị ji m maara.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nothing is owed to one supplier"
+    },
+    "wa.own.owed_order": {
+      "text": "• {reference}, {items}: {amount} ka a ga-akwụ",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order received and not fully paid for; {items} is what was ordered"
+    },
+    "wa.own.coming": {
+      "text": "Ihe ka na-abịa:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading a supplier's orders not all received yet"
+    },
+    "wa.own.coming_line": {
+      "text": "• {reference}, {items}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order not all received; {status} is purchase.status_*"
+    },
+    "wa.own.not_linked": {
+      "text": "{name} na gị ejikọghị na Taskiem, ya mere enweghị m ike izigara ha ozi ebe a. Ziga *links* ka ị hụ ndị ejikọrọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to message a supplier who is not linked on Taskiem"
+    },
+    "wa.own.send_it": {
+      "text": "Ziga {name} nke a? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a linked business"
+    },
+    "wa.own.send_which": {
+      "text": "Kedu onye a ga-ezigara nke a? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two linked businesses have the name said; pressing one sends it the message"
+    },
+    "wa.own.send": {
+      "text": "Ziga",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: send the message to the linked business"
+    },
+    "wa.own.how_many": {
+      "text": "{name} ole ka ị chọrọ n'aka {supplier}? Kwuo ya dịka 20 bags.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods to order from a supplier, how many not said"
+    },
+    "wa.own.deliver_unlinked": {
+      "text": "{name} na gị ejikọghị na Taskiem, ya mere gwa ha ebe ha ga-ebuga ya mgbe gị na ha kwurịtara okwu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier should deliver an order, when they are not linked on Taskiem"
+    },
+    "wa.own.turn_off": {
+      "text": "Gbanyụọ peeji {name} gị? Ndị ahịa agaghị ahụ ya ruo mgbe ị gbanyeghachiri ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned off"
+    },
+    "wa.own.turn_on": {
+      "text": "Gbanye peeji {name} gị? Ndị ahịa ga-ahụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned on"
+    },
+    "wa.own.which_bill": {
+      "text": "Kedu ụgwọ {name} ị chọrọ ịkwụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
     }
   }
 }

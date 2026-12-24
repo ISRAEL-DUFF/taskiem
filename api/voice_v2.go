@@ -58,12 +58,18 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	if _, ok := readNamed(j.words); ok {
 		return nil
 	}
+	if n, ok := readShop(j.words); ok && n.Do != linkedTell {
+		return nil
+	}
 	says := func(t string) bool {
 		t = voiceToRead(t)
 		if _, ok := everyday(t, own); ok {
 			return true
 		}
 		if _, ok := readNamed(t); ok {
+			return true
+		}
+		if n, ok := readShop(t); ok && n.Do != linkedTell {
 			return true
 		}
 		if voiceSaysLast(t) {

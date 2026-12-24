@@ -12672,6 +12672,231 @@
       "text": "An nuna odar {ref} ta shirya. Amsa *order {ref} delivered* da zarar abokin ciniki ya karɓa.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.own.hours_which": {
+      "text": "Waɗanne ranaku da lokuta kuke buɗewa? Faɗa kamar haka: we open 8 to 6 on weekdays.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
+    },
+    "wa.own.till_when": {
+      "text": "Har zuwa wace rana? Faɗa da rana ko kwanan wata, kamar haka: close the shop till Monday.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_price": {
+      "text": "Ina canza farashi ɗaya bayan ɗaya, don kada a yi kuskure. Wane kaya, kuma da nawa?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to change every price at once, which is not done"
+    },
+    "wa.own.have_already": {
+      "text": "{name} yana cikin shagonka tuni, a kan {price}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a product the business already sells; {price} is its price"
+    },
+    "wa.own.change_to": {
+      "text": "Canza zuwa {price}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button after wa.own.have_already: give it this price"
+    },
+    "wa.own.how_much": {
+      "text": "Nawa ne {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new product or service whose price was not said"
+    },
+    "wa.own.how_long": {
+      "text": "Tsawon wane lokaci {name} ke ɗauka? Faɗa da mintuna ko awoyi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose length was not said"
+    },
+    "wa.own.service_both": {
+      "text": "Nawa ne {name}, kuma tsawon wane lokaci yake ɗauka?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose price and length were not said"
+    },
+    "wa.own.no_price": {
+      "text": "{name} ba shi da farashi tukuna. Nawa ya kamata ya zama?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go up or down by an amount, of a product with no price"
+    },
+    "wa.own.price_gone": {
+      "text": "{name} yanzu {price} ne, don haka ba farashin da zai rage. Nawa ya kamata ya zama?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go down by as much as it is, or more"
+    },
+    "wa.own.which_product": {
+      "text": "Wanne kake nufi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more products have the name said; the choices follow"
+    },
+    "wa.own.no_products": {
+      "text": "Ba ka da kaya tukuna. Ƙara ɗaya kamar haka: add meat pie to my shop at 1,500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the business's products and prices, when there are none"
+    },
+    "wa.own.prices": {
+      "text": "Kayanka da farashinsu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the business's products, each with its price"
+    },
+    "wa.own.off_page": {
+      "text": "a ɓoye",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Beside a product customers cannot see now"
+    },
+    "wa.own.and_more": {
+      "text": "Da ƙarin {count}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Ends a list cut short; {count} is how many were left out"
+    },
+    "wa.own.supplier_already": {
+      "text": "{name} yana cikin masu kawo maka kaya tuni.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier the business already has"
+    },
+    "wa.own.supplier_phone": {
+      "text": "Menene lambar wayar {name}? Can odarka za su tafi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier whose phone number was not said"
+    },
+    "wa.own.not_supplier": {
+      "text": "{name} ba ya cikin masu kawo maka kaya. Bashin masu kawo maka kaya kawai nake adanawa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how much is owed to someone who is no supplier of the business"
+    },
+    "wa.own.which_supplier": {
+      "text": "Wane mai kawo kaya kake nufi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more suppliers have the name said; the choices follow"
+    },
+    "wa.own.no_price_list": {
+      "text": "{name} ba a haɗa ku a Taskiem ba, don haka ba zan iya ganin farashinsu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the prices of a supplier who is not linked on Taskiem"
+    },
+    "wa.own.paid_how": {
+      "text": "Ka biya {name} {amount}. Kuɗi a hannu ne ko tura banki?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money paid to a supplier, how it was paid not said; the choices follow"
+    },
+    "wa.own.cash": {
+      "text": "Kuɗi a hannu",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid in cash"
+    },
+    "wa.own.transfer": {
+      "text": "Tura banki",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid by bank transfer"
+    },
+    "wa.own.no_open_order": {
+      "text": "Ba ka da odar da ke jiran zuwa daga {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier's order goes, when none is waiting to come"
+    },
+    "wa.own.deliver_which": {
+      "text": "Wace oda {name} zai kai {place}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order from a supplier is sent to a saved place, like @warehouse; the orders it may be follow"
+    },
+    "wa.own.owed_line": {
+      "text": "• {name}: {amount} na kayan da aka karɓa",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier, and what is owed to them for goods received"
+    },
+    "wa.own.owe_total": {
+      "text": "Masu kawo maka kaya suna bin ka {amount}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the business owes its suppliers in all; each follows"
+    },
+    "wa.own.owe_none": {
+      "text": "Babu bashin masu kawo maka kaya da na sani.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what is owed to suppliers, when nothing is"
+    },
+    "wa.own.due_week": {
+      "text": "Abin biya a wannan mako: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Bills due by Sunday, and those overdue, in all; each follows"
+    },
+    "wa.own.due_none": {
+      "text": "Babu lissafin da za a biya a wannan mako.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked which bills are due this week, when none is"
+    },
+    "wa.own.not_due": {
+      "text": "Akwai kuma bashi na nan gaba ko marar kwanan wata:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the bills due this week: heading what else is owed, due later or with no date"
+    },
+    "wa.own.owe_one": {
+      "text": "{name} yana bin ka {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What is owed to one supplier; the orders or bills it is for follow"
+    },
+    "wa.own.owe_one_none": {
+      "text": "Babu bashin {name} a kanka da na sani.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nothing is owed to one supplier"
+    },
+    "wa.own.owed_order": {
+      "text": "• {reference}, {items}: {amount} za a biya",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order received and not fully paid for; {items} is what was ordered"
+    },
+    "wa.own.coming": {
+      "text": "Abin da ke zuwa:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading a supplier's orders not all received yet"
+    },
+    "wa.own.coming_line": {
+      "text": "• {reference}, {items}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order not all received; {status} is purchase.status_*"
+    },
+    "wa.own.not_linked": {
+      "text": "{name} ba a haɗa ku a Taskiem ba, don haka ba zan iya aika musu saƙo a nan ba. Aika *links* don ganin waɗanda aka haɗa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to message a supplier who is not linked on Taskiem"
+    },
+    "wa.own.send_it": {
+      "text": "A aika wannan ga {name}? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a linked business"
+    },
+    "wa.own.send_which": {
+      "text": "A aika wannan ga wanne? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two linked businesses have the name said; pressing one sends it the message"
+    },
+    "wa.own.send": {
+      "text": "Aika",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: send the message to the linked business"
+    },
+    "wa.own.how_many": {
+      "text": "{name} nawa kake so daga {supplier}? Faɗa kamar 20 bags.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods to order from a supplier, how many not said"
+    },
+    "wa.own.deliver_unlinked": {
+      "text": "{name} ba a haɗa ku a Taskiem ba, don haka faɗa musu inda za su kai kayan idan kun yi magana.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier should deliver an order, when they are not linked on Taskiem"
+    },
+    "wa.own.turn_off": {
+      "text": "A kashe shafinka na {name}? Abokan ciniki ba za su gan shi ba sai ka sake kunna shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned off"
+    },
+    "wa.own.turn_on": {
+      "text": "A kunna shafinka na {name}? Abokan ciniki za su gan shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned on"
+    },
+    "wa.own.which_bill": {
+      "text": "Wane lissafin {name} kake so ka biya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
     }
   }
 }

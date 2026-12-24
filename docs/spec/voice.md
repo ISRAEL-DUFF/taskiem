@@ -2518,3 +2518,29 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is
 - **Typed, a step that acts at once is asked first** when said in one's own words ("give Bola's order to Musa"). The exact command (`order TK-A1B2C3 to Musa`) still acts at once. **A forwarded message is never read this way**; that now holds for the everyday sentences of §40 too.
 
 **Not yet:** a booking made for a customer (D6). An order is found among the 200 newest open ones. The words are read in English and Pidgin only (VT12).
+
+## 43. Products, the shop page, suppliers and linked businesses, as built (VT6)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_shop_said.go` reads the sentence and `api/chat_shop_find.go` checks it against the products, the page, the suppliers and the links there are. The sentence goes on as the chat's own command, as in §42, and works typed in the chat too.
+
+- **Every change to the shop asks first**, with what will change: "increase rice by 2,000" shows the old price and the new one. The new price is worked out when it is said and is the one the tap sets.
+- **Products:** add, a price, up or down by an amount or a percent, hide, show, add a service, and "my prices". What was not said (the price, how long a service takes) is asked. A product already there is never added twice: its price is offered to be changed. A price that would come to nothing or less is not taken: voice asks what it should be. When two products fit, voice asks which, each with its old and new price.
+- **The shop page:** see it, its link, its hours, close it, open it, turn another page on or off by its name. "We open 10 to 4 on Tuesdays" changes Tuesday only; the typed command `hours tue 10-4` still sets the whole week, as before.
+- **"Close till Monday"** closes the shop and opens it again by itself on that day, and the page says until when. A day that can't be read is asked for. A salon or other business that takes bookings and is "closed today" takes a day off, as before.
+- **Suppliers:** list, add, order, what came, pay, where an order is to go, and what is owed. "What do I owe" adds up linked suppliers' bills and goods received from other suppliers and not paid for. "This week" counts only bills due by Sunday, and shows the rest under it.
+- **"I paid Dangote 200,000"** is taken off what is owed to Dangote when there is something to pay; otherwise it is money spent, as before. Cash or transfer is a tap when it was not said.
+- **"Dangote delivered 20 bags of rice"** is counted against their order on its way when there is one; otherwise it is goods bought, as before.
+- **"Pay Dangote's bill"** shows the bill, the account and the page to pay it on. No money moves. When there are two bills, voice asks which.
+- **Linked businesses:** a message is shown and waits for Send. An order from one, of one thing or several, is drafted from its price list and waits for the tap. It must be among the suppliers first; if it is not, the chat says so. A supplier who is not linked can't be messaged here, and voice says so.
+- **Typed, a step that acts at once is asked first** when said in one's own words. The exact commands do as they did. **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
+- **The practice shop was changed** so that these sentences have something to be about: its page is now published, and Dangote has one delivered order not yet paid for (₦400,000). The sentences in `said.jsonl` were not changed.
+
+Fixed on the way:
+
+- "Add Tunde as a rider", typed, asked for the phone number and then did not read the answer.
+- **The chat's questions, one after another** (`api/voice_replies.go`). A command is read again from its words at each answer, and only the last answer was kept, so a second question led back to the first. An order of something new from a linked supplier (how it is kept, its label, then the Yes) could not be finished by voice. Every answer is now kept with its question, 20 at most, and given again only to that same question.
+- An order said by voice was drafted again at each reading, which left spare drafts on the Purchases page. It now finds the one it made.
+- **A Yes does the command that was shown, not a second reading of it.** This holds for §42 too. Before, a Yes to goods from Dangote could be read again as plain stock coming in.
+- "Received 20 bags of rice from Dangote" is counted against Dangote's order. Before, only an item that had Dangote saved as its supplier was; otherwise the order stayed open and what is owed was missed.
+
+**Not yet:** where an order is to go works for linked suppliers only. Money owed to someone who is not a supplier is a note, not in the books (plan decision D2). The words are read in English and Pidgin only (VT12).

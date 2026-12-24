@@ -990,6 +990,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	typed := text
 	if n, ok, err := s.namedTyped(ctx, c); err != nil {
 		return err
+	} else if ok && n.Cmd == "" && n.More && n.Values != nil {
+		// Something is missing: the chat's own questions ask for it, what
+		// was given taken, and the answer typed is read as theirs.
+		return s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: n.Action, Values: n.Values})
 	} else if ok && n.Cmd == "" {
 		return s.namedSays(ctx, c, n)
 	} else if ok {
@@ -1436,6 +1440,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if !on.On(areas.Storefront) {
 			// no booking words
 		} else if done, err := s.waBookingCommand(ctx, c, cmd); done || err != nil {
+			return err
+		}
+		// "my prices", "what do i owe Dangote" (chat_shop_find.go).
+		if done, err := s.waShopSaidCommand(ctx, c, text, cmd); done || err != nil {
 			return err
 		}
 		// A message to a linked business (link_chat.go): "ask Dangote …",

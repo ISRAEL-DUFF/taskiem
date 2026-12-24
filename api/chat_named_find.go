@@ -288,6 +288,7 @@ func (s *Server) named(ctx context.Context, c *chat, text string, said bool) (na
 		return namedOut{Cmd: n.Say, Kind: n.Kind, Action: n.Action}, true, nil
 	case namedAdd:
 		out := namedOut{Kind: "waiting", Action: "riders.add"}
+		out.Values = givenValues("name", n.Rider, "areas", n.Areas)
 		if n.Phone == "" {
 			out.Ask, out.More = c.t("wa.named.rider_phone", "name", whatsapp.SafeText(n.Rider)), true
 			return out, true, nil
@@ -645,7 +646,7 @@ func (s *Server) namedTyped(ctx context.Context, c *chat) (namedOut, bool, error
 	if c.said || c.plain || c.in.Forwarded || c.state != stateIdle || c.in.Reply != "" || c.in.Quoted != "" || c.in.Type != "" && c.in.Type != "text" {
 		return namedOut{}, false, nil
 	}
-	return s.named(ctx, c, c.in.Text, false)
+	return s.ownWords(ctx, c, c.in.Text, false)
 }
 
 // namedSays asks which one is meant, or tells what cannot be done: each

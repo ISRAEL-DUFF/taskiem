@@ -29,7 +29,7 @@ func (s *Server) voiceNamed(ctx context.Context, j voiceJob, ch chatChannel, add
 	if !ok {
 		return namedOut{}, false
 	}
-	n, ok, err := s.named(ctx, c, j.words, true)
+	n, ok, err := s.ownWords(ctx, c, j.words, true)
 	if err != nil {
 		s.Logger.Warn("voice: finding what was named", "err", err)
 		return namedOut{}, false
@@ -90,7 +90,10 @@ func voiceNamedAsks(j voiceJob, n namedOut, end voiceEnd) voiceEnd {
 // not found. False: added to the words, as any answer is.
 func voiceNamedAnswer(words, answer string) (string, bool) {
 	n, ok := readNamed(words)
-	if !ok || n.Do == namedAdd && n.Phone == "" {
+	if !ok {
+		return voiceShopAnswer(words, answer)
+	}
+	if n.Do == namedAdd && n.Phone == "" {
 		return "", false
 	}
 	if _, whole := readNamed(answer); whole {
@@ -103,6 +106,41 @@ func voiceNamedAnswer(words, answer string) (string, bool) {
 	if name == "" {
 		name = n.Rider
 	}
+	return voiceOtherName(words, name, answer)
+}
+
+// voiceShopAnswer is the same for a product, a supplier or a linked
+// business (VT6): what was missing is added to the words, another name
+// takes the place of the one there is none of.
+func voiceShopAnswer(words, answer string) (string, bool) {
+	n, ok := readShop(words)
+	if !ok {
+		return "", false
+	}
+	if x, whole := readShop(answer); whole && x.Do != linkedTell {
+		return answer, true
+	}
+	if to, money := saidKobo(strings.TrimSuffix(strings.ToLower(strings.Trim(answer, " .,!?")), " naira")); money && n.Do == saidPrice && n.By && n.Item != "" {
+		return "change the price of " + n.Item + " to " + saidNaira(to), true // "what should it be?"
+	}
+	missing := n.Do == saidAdd && n.Kobo == 0 || n.Do == saidService && (n.Kobo == 0 || n.Minutes == 0) || n.Do == supplierAdd && n.Phone == "" ||
+		n.Do == supplierPaid && n.How == "" || n.Do == supplierOrder && !saidCount.MatchString(n.Lines)
+	if missing {
+		return "", false
+	}
+	if n.Do == saidClose {
+		return "close the shop till " + regexp.MustCompile(`(?i)^(?:till|until)\s+`).ReplaceAllString(strings.Trim(answer, " .,!?"), ""), n.Until != ""
+	}
+	name := n.Item
+	if name == "" {
+		name = n.Who
+	}
+	return voiceOtherName(words, name, answer)
+}
+
+// voiceOtherName is the words with the name answered in the place of the
+// one said.
+func voiceOtherName(words, name, answer string) (string, bool) {
 	if name == "" || len(understanding.SpokenSpans(answer)) > 0 {
 		return "", false
 	}

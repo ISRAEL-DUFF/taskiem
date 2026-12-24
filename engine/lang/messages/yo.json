@@ -12673,6 +12673,231 @@
       "text": "A ti sàmì pé ìbéèrè {ref} ti ṣetán. Fèsì *order {ref} delivered* nígbà tí oníbàárà bá ti gbà á.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.own.hours_which": {
+      "text": "Ọjọ́ àti àkókò wo ni ẹ máa ń ṣí? Sọ ọ́ báyìí: we open 8 to 6 on weekdays.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner said when the shop opens or shuts, and no opening times could be made of it"
+    },
+    "wa.own.till_when": {
+      "text": "Títí di ọjọ́ wo? Sọ ọ́ pẹ̀lú ọjọ́ tàbí déètì, báyìí: close the shop till Monday.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_price": {
+      "text": "Owó ọjà kan ni mo máa ń yí padà lẹ́ẹ̀kan, kí àṣìṣe má bàa wáyé. Ọjà wo, àti pẹ̀lú iye wo?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to change every price at once, which is not done"
+    },
+    "wa.own.have_already": {
+      "text": "{name} ti wà nínú ṣọ́ọ̀bù rẹ tẹ́lẹ̀, ní {price}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a product the business already sells; {price} is its price"
+    },
+    "wa.own.change_to": {
+      "text": "Yí i sí {price}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button after wa.own.have_already: give it this price"
+    },
+    "wa.own.how_much": {
+      "text": "Èló ni {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new product or service whose price was not said"
+    },
+    "wa.own.how_long": {
+      "text": "Báwo ni {name} ṣe máa ń pẹ́ tó? Sọ ọ́ ní ìṣẹ́jú tàbí wákàtí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose length was not said"
+    },
+    "wa.own.service_both": {
+      "text": "Èló ni {name}, báwo ló sì ṣe máa ń pẹ́ tó?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A new service whose price and length were not said"
+    },
+    "wa.own.no_price": {
+      "text": "{name} kò tíì ní iye owó. Èló ni kó jẹ́?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go up or down by an amount, of a product with no price"
+    },
+    "wa.own.price_gone": {
+      "text": "{price} ni {name} báyìí, nítorí náà kò ní sí iye tó kù. Èló ni kó jẹ́?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A price said to go down by as much as it is, or more"
+    },
+    "wa.own.which_product": {
+      "text": "Èwo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more products have the name said; the choices follow"
+    },
+    "wa.own.no_products": {
+      "text": "O kò tíì ní ọjà kankan. Fi ọ̀kan kún un báyìí: add meat pie to my shop at 1,500.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the business's products and prices, when there are none"
+    },
+    "wa.own.prices": {
+      "text": "Àwọn ọjà rẹ àti iye owó wọn:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the business's products, each with its price"
+    },
+    "wa.own.off_page": {
+      "text": "a fi pamọ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Beside a product customers cannot see now"
+    },
+    "wa.own.and_more": {
+      "text": "Àti {count} mìíràn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Ends a list cut short; {count} is how many were left out"
+    },
+    "wa.own.supplier_already": {
+      "text": "{name} ti wà lára àwọn tó ń kó ọjà wá fún ọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier the business already has"
+    },
+    "wa.own.supplier_phone": {
+      "text": "Kí ni nọ́ńbà fóònù {name}? Ibẹ̀ ni àwọn ìbéèrè rẹ yóò lọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a supplier whose phone number was not said"
+    },
+    "wa.own.not_supplier": {
+      "text": "{name} kò sí lára àwọn tó ń kó ọjà wá fún ọ. Gbèsè tí o jẹ wọ́n nìkan ni mo ń tọ́jú.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked how much is owed to someone who is no supplier of the business"
+    },
+    "wa.own.which_supplier": {
+      "text": "Olùpèsè ọjà wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more suppliers have the name said; the choices follow"
+    },
+    "wa.own.no_price_list": {
+      "text": "{name} kò so pọ̀ mọ́ ọ lórí Taskiem, nítorí náà mi ò lè rí iye owó ọjà wọn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked for the prices of a supplier who is not linked on Taskiem"
+    },
+    "wa.own.paid_how": {
+      "text": "O san {amount} fún {name}. Ṣé owó ọwọ́ ni tàbí ìfiránṣẹ́ báǹkì?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Money paid to a supplier, how it was paid not said; the choices follow"
+    },
+    "wa.own.cash": {
+      "text": "Owó ọwọ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid in cash"
+    },
+    "wa.own.transfer": {
+      "text": "Ìfiránṣẹ́ báǹkì",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: paid by bank transfer"
+    },
+    "wa.own.no_open_order": {
+      "text": "O kò ní ìbéèrè kankan lọ́dọ̀ {name} tó ń bọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier's order goes, when none is waiting to come"
+    },
+    "wa.own.deliver_which": {
+      "text": "Ìbéèrè wo ni kí {name} gbé lọ sí {place}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order from a supplier is sent to a saved place, like @warehouse; the orders it may be follow"
+    },
+    "wa.own.owed_line": {
+      "text": "• {name}: {amount} fún ọjà tí a ti gbà",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier, and what is owed to them for goods received"
+    },
+    "wa.own.owe_total": {
+      "text": "O jẹ àwọn tó ń kó ọjà wá fún ọ ní {amount}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What the business owes its suppliers in all; each follows"
+    },
+    "wa.own.owe_none": {
+      "text": "O kò jẹ àwọn tó ń kó ọjà wá fún ọ ní gbèsè kankan tí mo mọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked what is owed to suppliers, when nothing is"
+    },
+    "wa.own.due_week": {
+      "text": "Ohun tí o ní láti san lọ́sẹ̀ yìí: {amount}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Bills due by Sunday, and those overdue, in all; each follows"
+    },
+    "wa.own.due_none": {
+      "text": "Kò sí owó tí o ní láti san lọ́sẹ̀ yìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked which bills are due this week, when none is"
+    },
+    "wa.own.not_due": {
+      "text": "Àwọn gbèsè mìíràn, fún ìgbà mìíràn tàbí tí kò ní ọjọ́:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After the bills due this week: heading what else is owed, due later or with no date"
+    },
+    "wa.own.owe_one": {
+      "text": "O jẹ {name} ní {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What is owed to one supplier; the orders or bills it is for follow"
+    },
+    "wa.own.owe_one_none": {
+      "text": "O kò jẹ {name} ní gbèsè kankan tí mo mọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Nothing is owed to one supplier"
+    },
+    "wa.own.owed_order": {
+      "text": "• {reference}, {items}: {amount} ló kù láti san",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order received and not fully paid for; {items} is what was ordered"
+    },
+    "wa.own.coming": {
+      "text": "Ohun tó ṣì ń bọ̀:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading a supplier's orders not all received yet"
+    },
+    "wa.own.coming_line": {
+      "text": "• {reference}, {items}: {status}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order not all received; {status} is purchase.status_*"
+    },
+    "wa.own.not_linked": {
+      "text": "{name} kò so pọ̀ mọ́ ọ lórí Taskiem, nítorí náà mi ò lè fi ìránṣẹ́ sí wọn níbí. Fi *links* ránṣẹ́ láti rí àwọn tó so pọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to message a supplier who is not linked on Taskiem"
+    },
+    "wa.own.send_it": {
+      "text": "Ṣé kí n fi èyí ránṣẹ́ sí {name}? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a message goes to a linked business"
+    },
+    "wa.own.send_which": {
+      "text": "Èwo ni kí n fi èyí ránṣẹ́ sí? “{text}”",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two linked businesses have the name said; pressing one sends it the message"
+    },
+    "wa.own.send": {
+      "text": "Fi ránṣẹ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A button: send the message to the linked business"
+    },
+    "wa.own.how_many": {
+      "text": "{name} mélòó lo fẹ́ lọ́dọ̀ {supplier}? Sọ ọ́ bíi 20 bags.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Goods to order from a supplier, how many not said"
+    },
+    "wa.own.deliver_unlinked": {
+      "text": "{name} kò so pọ̀ mọ́ ọ lórí Taskiem, nítorí náà sọ ibi tí wọn yóò gbé e lọ fún wọn nígbà tí ẹ bá sọ̀rọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said where a supplier should deliver an order, when they are not linked on Taskiem"
+    },
+    "wa.own.turn_off": {
+      "text": "Ṣé kí n pa ojú-ìwé {name} rẹ? Àwọn oníbàárà kò ní rí i títí ìwọ yóò fi tún tan án.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned off"
+    },
+    "wa.own.turn_on": {
+      "text": "Ṣé kí n tan ojú-ìwé {name} rẹ? Àwọn oníbàárà yóò rí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before one of the shop's pages is turned on"
+    },
+    "wa.own.which_bill": {
+      "text": "Owó {name} wo lo fẹ́ san?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bills of one supplier are open; the choices follow"
     }
   }
 }

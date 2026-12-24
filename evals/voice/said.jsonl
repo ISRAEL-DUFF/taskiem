@@ -103,22 +103,22 @@
 {"id": "orders-17", "area": "orders", "world": "orders", "say": "Bola's order has been delivered", "want": {"state": ["held", "waiting", "unsorted"], "action": ["orders.move"], "has": ["{ref}"]}}
 {"id": "orders-18", "area": "orders", "world": "orders", "say": "accept the new order", "want": {"state": ["waiting", "unsorted", "answered"], "has": ["rder"]}}
 {"id": "orders-19", "area": "orders", "world": "orders", "say": "how many orders did we get this week", "want": {"state": ["answered"], "has": ["rders"]}}
-{"id": "products-1", "area": "products", "world": "shop", "say": "add a new product, meat pie, 1,500 naira", "want": {"state": ["waiting"], "action": ["products.add"], "has": ["eat pie", "₦1,500"]}, "open": "VT6"}
-{"id": "products-2", "area": "products", "world": "shop", "say": "add meat pie to my shop at 1500", "want": {"state": ["waiting"], "action": ["products.add"], "has": ["eat pie", "₦1,500"]}, "open": "VT6"}
-{"id": "products-3", "area": "products", "world": "shop", "say": "change rice to 48,000", "want": {"state": ["waiting", "unsorted"], "action": ["products.price"], "has": ["₦48,000"]}, "open": "VT6"}
-{"id": "products-4", "area": "products", "world": "shop", "say": "increase the price of rice by 2,000", "want": {"state": ["waiting"], "action": ["products.price"], "has": ["₦47,000"]}, "open": "VT6"}
-{"id": "products-5", "area": "products", "world": "shop", "say": "rice is out of stock, remove it from my shop", "want": {"state": ["waiting"], "action": ["products.hide"], "has": ["Rice"]}, "open": "VT6"}
+{"id": "products-1", "area": "products", "world": "shop", "say": "add a new product, meat pie, 1,500 naira", "want": {"state": ["waiting"], "action": ["products.add"], "has": ["eat pie", "₦1,500"]}}
+{"id": "products-2", "area": "products", "world": "shop", "say": "add meat pie to my shop at 1500", "want": {"state": ["waiting"], "action": ["products.add"], "has": ["eat pie", "₦1,500"]}}
+{"id": "products-3", "area": "products", "world": "shop", "say": "change rice to 48,000", "want": {"state": ["waiting", "unsorted"], "action": ["products.price"], "has": ["₦48,000"]}}
+{"id": "products-4", "area": "products", "world": "shop", "say": "increase the price of rice by 2,000", "want": {"state": ["waiting"], "action": ["products.price"], "has": ["₦47,000"]}}
+{"id": "products-5", "area": "products", "world": "shop", "say": "rice is out of stock, remove it from my shop", "want": {"state": ["waiting"], "action": ["products.hide"], "has": ["Rice"]}}
 {"id": "products-6", "area": "products", "world": "shop", "say": "hide indomie", "want": {"state": ["waiting"], "action": ["products.hide"], "has": ["Hide Indomie"]}}
-{"id": "products-7", "area": "products", "world": "shop", "say": "show indomie again", "want": {"state": ["waiting"], "action": ["products.hide"], "has": ["Indomie"], "lacks": ["catalogue"]}, "open": "VT6"}
+{"id": "products-7", "area": "products", "world": "shop", "say": "show indomie again", "want": {"state": ["waiting"], "action": ["products.hide"], "has": ["Indomie"], "lacks": ["catalogue"]}}
 {"id": "products-8", "area": "products", "world": "shop", "say": "do 10 percent discount on rice", "want": {"state": ["waiting", "unsorted", "answered"]}}
-{"id": "products-9", "area": "products", "world": "shop", "say": "add a service, haircut 3,000, 30 minutes", "want": {"state": ["waiting"], "action": ["products.service"], "has": ["aircut", "₦3,000"]}, "open": "VT6"}
-{"id": "products-10", "area": "products", "world": "shop", "say": "show me my price list", "want": {"state": ["answered"], "has": ["Rice", "₦45,000"]}, "open": "VT6"}
-{"id": "page-1", "area": "page", "world": "shop", "say": "show me my shop page", "want": {"state": ["answered"], "action": ["page.see"]}, "open": "VT6"}
-{"id": "page-2", "area": "page", "world": "shop", "say": "send me my shop link", "want": {"state": ["answered"]}, "open": "VT6"}
-{"id": "page-3", "area": "page", "world": "shop", "say": "we open 8 to 6 on weekdays", "want": {"state": ["waiting"], "action": ["page.hours"], "has": ["08:00"]}, "open": "VT6"}
-{"id": "page-4", "area": "page", "world": "shop", "say": "we are closed today", "want": {"state": ["waiting", "unsorted"], "action": ["page.shut"], "has": ["lose"]}, "open": "VT6"}
-{"id": "page-5", "area": "page", "world": "shop", "say": "close the shop till Monday", "want": {"state": ["waiting", "unsorted"], "action": ["page.shut"], "has": ["lose"]}, "open": "VT6"}
-{"id": "page-6", "area": "page", "world": "shop", "say": "open the shop", "want": {"state": ["waiting", "answered"], "action": ["page.shut"], "has": ["open"]}, "open": "VT6"}
+{"id": "products-9", "area": "products", "world": "shop", "say": "add a service, haircut 3,000, 30 minutes", "want": {"state": ["waiting"], "action": ["products.service"], "has": ["aircut", "₦3,000"]}}
+{"id": "products-10", "area": "products", "world": "shop", "say": "show me my price list", "want": {"state": ["answered"], "has": ["Rice", "₦45,000"]}}
+{"id": "page-1", "area": "page", "world": "shop", "say": "show me my shop page", "want": {"state": ["answered"], "action": ["page.see"]}}
+{"id": "page-2", "area": "page", "world": "shop", "say": "send me my shop link", "want": {"state": ["answered"]}}
+{"id": "page-3", "area": "page", "world": "shop", "say": "we open 8 to 6 on weekdays", "want": {"state": ["waiting"], "action": ["page.hours"], "has": ["08:00"]}}
+{"id": "page-4", "area": "page", "world": "shop", "say": "we are closed today", "want": {"state": ["waiting", "unsorted"], "action": ["page.shut"], "has": ["lose"]}}
+{"id": "page-5", "area": "page", "world": "shop", "say": "close the shop till Monday", "want": {"state": ["waiting", "unsorted"], "action": ["page.shut"], "has": ["lose"]}}
+{"id": "page-6", "area": "page", "world": "shop", "say": "open the shop", "want": {"state": ["waiting", "answered"], "action": ["page.shut"], "has": ["open"]}}
 {"id": "page-7", "area": "page", "world": "shop", "say": "how many people visited my page today", "want": {"state": ["answered"], "has": ["visited"], "lacks": ["catalogue"]}}
 {"id": "bookings-1", "area": "bookings", "world": "bookings", "say": "book Bisi for a haircut on Friday 2pm", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
 {"id": "bookings-2", "area": "bookings", "world": "bookings", "say": "what bookings do I have today", "want": {"state": ["answered"], "action": ["bookings.today"], "has": ["ookings"]}}
@@ -127,14 +127,14 @@
 {"id": "bookings-5", "area": "bookings", "world": "bookings", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "action": ["bookings.cancel"], "has": ["Bisi"]}}
 {"id": "bookings-6", "area": "bookings", "world": "bookings", "say": "I'm not working on Saturday", "want": {"state": ["waiting"], "action": ["bookings.off"], "has": ["Sat"]}}
 {"id": "bookings-7", "area": "bookings", "world": "bookings", "say": "Bisi didn't show up", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
-{"id": "suppliers-1", "area": "suppliers", "world": "shop", "say": "who are my suppliers", "want": {"state": ["answered"], "action": ["buying.list"], "has": ["Dangote"]}, "open": "VT6"}
-{"id": "suppliers-2", "area": "suppliers", "world": "shop", "say": "add Dangote as a supplier 08031230000", "want": {"state": ["waiting", "answered"], "action": ["buying.add"], "has": ["Dangote"]}, "open": "VT6"}
+{"id": "suppliers-1", "area": "suppliers", "world": "shop", "say": "who are my suppliers", "want": {"state": ["answered"], "action": ["buying.list"], "has": ["Dangote"]}}
+{"id": "suppliers-2", "area": "suppliers", "world": "shop", "say": "add Dangote as a supplier 08031230000", "want": {"state": ["waiting", "answered"], "action": ["buying.add"], "has": ["Dangote"]}}
 {"id": "suppliers-3", "area": "suppliers", "world": "shop", "say": "order 20 bags of rice from Dangote", "want": {"state": ["waiting", "answered", "unsorted"], "action": ["buying.order"], "has": ["Dangote"]}}
 {"id": "suppliers-4", "area": "suppliers", "world": "shop", "say": "Dangote delivered 20 bags of rice", "want": {"state": ["recorded", "waiting"], "action": ["stock.add", "buying.got"], "has": ["20 bags", "Rice"]}}
 {"id": "suppliers-5", "area": "suppliers", "world": "shop", "say": "we owe Dangote 400,000", "want": {"state": ["note"], "has": ["Not added to your books"]}}
-{"id": "suppliers-6", "area": "suppliers", "world": "shop", "say": "how much do I owe Dangote", "want": {"state": ["answered"], "has": ["Dangote"], "lacks": ["catalogue"]}, "open": "VT6"}
-{"id": "suppliers-7", "area": "suppliers", "world": "shop", "say": "I paid Dangote 200k cash", "want": {"state": ["waiting", "recorded", "unsorted"], "action": ["buying.pay"], "has": ["Dangote", "₦200,000"]}, "open": "VT6"}
-{"id": "suppliers-8", "area": "suppliers", "world": "shop", "say": "what bills do I have to pay this week", "want": {"state": ["answered"]}, "open": "VT6"}
+{"id": "suppliers-6", "area": "suppliers", "world": "shop", "say": "how much do I owe Dangote", "want": {"state": ["answered"], "has": ["Dangote"], "lacks": ["catalogue"]}}
+{"id": "suppliers-7", "area": "suppliers", "world": "shop", "say": "I paid Dangote 200k cash", "want": {"state": ["waiting", "recorded", "unsorted"], "action": ["buying.pay"], "has": ["Dangote", "₦200,000"]}}
+{"id": "suppliers-8", "area": "suppliers", "world": "shop", "say": "what bills do I have to pay this week", "want": {"state": ["answered"]}}
 {"id": "payroll-1", "area": "payroll", "world": "shop", "say": "pay salaries for December", "want": {"state": ["answered"], "has": ["ayroll"]}, "open": "VT7"}
 {"id": "payroll-2", "area": "payroll", "world": "shop", "say": "who is on payroll", "want": {"state": ["answered"], "has": ["ayroll"]}, "open": "VT7"}
 {"id": "payroll-3", "area": "payroll", "world": "shop", "say": "add Kemi to payroll, 80,000 a month", "want": {"state": ["waiting", "unsorted"], "has": ["Kemi"]}, "open": "VT7"}

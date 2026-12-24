@@ -272,7 +272,7 @@ func voiceMuddled(sale *saleChat) bool {
 
 const (
 	voiceNotRecorded = " · Not recorded: it has not happened"
-	voiceNotOwed     = " · Not added to your books: Taskiem keeps who owes you, not yet what you owe"
+	voiceNotOwed     = " · Not added to your books: Taskiem keeps who owes you, and what you owe suppliers only from the goods you received"
 )
 
 // voiceRecords reports whether a reading, whole or lacking a value, is of

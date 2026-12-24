@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT5 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§42](voice.md#42-orders-riders-and-bookings-by-name-as-built-vt5)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT6 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§43](voice.md#43-products-the-shop-page-suppliers-and-linked-businesses-as-built-vt6)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -102,9 +102,9 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | **Riders** | Who is free, add, give, take back, today's deliveries, offer all | ✅ | answer / tap | VT5, built |
 | | A rider's own steps | ✅ | at once | — |
 | **Bookings** | Today's, move, cancel, did not come, a day off | ✅ | answer / tap | VT5, built |
-| **Products** | Add, price, up or down by, hide, show, add a service, price lists | ◐ | tap / answer | VT6 |
-| **Shop page** | See it, its link, hours, close, open, other pages | ❌ | answer / tap | VT6 |
-| **Suppliers** | List, add, order, goods received, pay, deliver to, bills | ❌ | answer / tap / Pay | VT6 |
+| **Products** | Add, price, up or down by, hide, show, add a service, price lists | ✅ | tap / answer | VT6, built |
+| **Shop page** | See it, its link, hours, close, open, other pages | ✅ | answer / tap | VT6, built |
+| **Suppliers** | List, add, order, goods received, pay, deliver to, bills | ✅ | answer / tap | VT6, built |
 | **Staff** | Give a task, my tasks, done, approvals waiting | ◐ | Send / answer | VT7 |
 | | Clock in and out, who is at work, invite someone | ❌ | at once / answer / tap | VT7 |
 | **Lists** | See, find, add, make | ❌ | answer / tap | VT7 |
@@ -113,7 +113,7 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | | Build, pause | ❌ (build needs AI) | continue in chat / tap | VT7 |
 | **Schools** | Who owes, a balance, today's fees, a payment | ✅ | answer / at once | — |
 | | Remind parents, students in a class, clearance | ❌ | Send / answer | VT8 |
-| **Linked businesses** | Message one, order from one | ❌ | Send / tap | VT6 |
+| **Linked businesses** | Message one, order from one | ✅ | Send / tap | VT6, built |
 | **Account** | Switch business, language, plan, minutes left, help, a person | ❌ | tap / answer | VT7 |
 | **Any page** | "Open payroll", "take me to settings" | ❌ | opens it | VT7 |
 | **Personal space (You)** | Pay a person or account; save, ask, remind | not tested | Pay / answer | VT7 |
@@ -173,9 +173,11 @@ One finder for all three: by customer, by what was ordered, by "the last", "the 
 
 As built: [voice.md §42](voice.md#42-orders-riders-and-bookings-by-name-as-built-vt5). **Score on 24 December 2026: 182 of 250** in `said.jsonl` (158 before): orders 19 of 19, bookings 7 of 7. Still **27 of the 50 unseen**. The test businesses for the shop and for bookings now have the orders service, as every real one does; without it none of their order or booking sentences could be read. No sentence is still marked for VT5.
 
-### VT6: products, shop page and suppliers
+### VT6: products, shop page and suppliers: built
 
 Every action in §4 for the three, and messages and orders to linked businesses. "Increase rice by 2,000", "close till Monday", "Dangote delivered 20 bags". All changes to the shop ask first.
+
+As built: [voice.md §43](voice.md#43-products-the-shop-page-suppliers-and-linked-businesses-as-built-vt6). **Score on 24 December 2026: 201 of 250** in `said.jsonl` (182 before): all 19 sentences marked for this step. Still **27 of the 50 unseen**: this step was for the shop and its suppliers, not for new ways to say the everyday things. The practice shop was given a published page and an unpaid delivery from Dangote so that the sentences have something to be about.
 
 ### VT7: staff, payroll, lists, saved things, account, any page
 

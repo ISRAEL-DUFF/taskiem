@@ -14543,6 +14543,231 @@
       "text": "Order {ref} is marked ready. Reply *order {ref} delivered* once the customer has it.",
       "reviewed": true,
       "context": "Done: an order was marked ready with no message to the customer"
+    },
+    "wa.own.hours_which": {
+      "text": "Which days and times do you open? Say it like: we open 8 to 6 on weekdays.",
+      "reviewed": true,
+      "context": "The owner said when the shop opens or shuts, and no opening times could be made of it"
+    },
+    "wa.own.till_when": {
+      "text": "Till which day? Say it with a day or a date, like: close the shop till Monday.",
+      "reviewed": true,
+      "context": "Closing the shop until a day that could not be read"
+    },
+    "wa.own.one_price": {
+      "text": "I change one price at a time, so none is changed by mistake. Which product, and by how much?",
+      "reviewed": true,
+      "context": "Asked to change every price at once, which is not done"
+    },
+    "wa.own.have_already": {
+      "text": "{name} is already in your shop, at {price}.",
+      "reviewed": true,
+      "context": "Adding a product the business already sells; {price} is its price"
+    },
+    "wa.own.change_to": {
+      "text": "Change to {price}",
+      "reviewed": true,
+      "context": "A button after wa.own.have_already: give it this price"
+    },
+    "wa.own.how_much": {
+      "text": "How much is {name}?",
+      "reviewed": true,
+      "context": "A new product or service whose price was not said"
+    },
+    "wa.own.how_long": {
+      "text": "How long does {name} take? Say it in minutes or hours.",
+      "reviewed": true,
+      "context": "A new service whose length was not said"
+    },
+    "wa.own.service_both": {
+      "text": "How much is {name}, and how long does it take?",
+      "reviewed": true,
+      "context": "A new service whose price and length were not said"
+    },
+    "wa.own.no_price": {
+      "text": "{name} has no price yet. What should it be?",
+      "reviewed": true,
+      "context": "A price said to go up or down by an amount, of a product with no price"
+    },
+    "wa.own.price_gone": {
+      "text": "{name} is {price} now, so that would leave no price. What should it be?",
+      "reviewed": true,
+      "context": "A price said to go down by as much as it is, or more"
+    },
+    "wa.own.which_product": {
+      "text": "Which one do you mean?",
+      "reviewed": true,
+      "context": "Two or more products have the name said; the choices follow"
+    },
+    "wa.own.no_products": {
+      "text": "You have no products yet. Add one like: add meat pie to my shop at 1,500.",
+      "reviewed": true,
+      "context": "Asked for the business's products and prices, when there are none"
+    },
+    "wa.own.prices": {
+      "text": "Your products and prices:",
+      "reviewed": true,
+      "context": "Heading the business's products, each with its price"
+    },
+    "wa.own.off_page": {
+      "text": "hidden",
+      "reviewed": true,
+      "context": "Beside a product customers cannot see now"
+    },
+    "wa.own.and_more": {
+      "text": "And {count} more.",
+      "reviewed": true,
+      "context": "Ends a list cut short; {count} is how many were left out"
+    },
+    "wa.own.supplier_already": {
+      "text": "{name} is already one of your suppliers.",
+      "reviewed": true,
+      "context": "Adding a supplier the business already has"
+    },
+    "wa.own.supplier_phone": {
+      "text": "What is {name}'s phone number? Your orders go to it.",
+      "reviewed": true,
+      "context": "Adding a supplier whose phone number was not said"
+    },
+    "wa.own.not_supplier": {
+      "text": "{name} is not one of your suppliers. I only keep what you owe your suppliers.",
+      "reviewed": true,
+      "context": "Asked how much is owed to someone who is no supplier of the business"
+    },
+    "wa.own.which_supplier": {
+      "text": "Which supplier do you mean?",
+      "reviewed": true,
+      "context": "Two or more suppliers have the name said; the choices follow"
+    },
+    "wa.own.no_price_list": {
+      "text": "{name} is not linked with you on Taskiem, so I can't see their prices.",
+      "reviewed": true,
+      "context": "Asked for the prices of a supplier who is not linked on Taskiem"
+    },
+    "wa.own.paid_how": {
+      "text": "You paid {name} {amount}. Was it cash or a transfer?",
+      "reviewed": true,
+      "context": "Money paid to a supplier, how it was paid not said; the choices follow"
+    },
+    "wa.own.cash": {
+      "text": "Cash",
+      "reviewed": true,
+      "context": "A button: paid in cash"
+    },
+    "wa.own.transfer": {
+      "text": "Transfer",
+      "reviewed": true,
+      "context": "A button: paid by bank transfer"
+    },
+    "wa.own.no_open_order": {
+      "text": "You have no order with {name} waiting to come.",
+      "reviewed": true,
+      "context": "Said where a supplier's order goes, when none is waiting to come"
+    },
+    "wa.own.deliver_which": {
+      "text": "Which order should {name} deliver to {place}?",
+      "reviewed": true,
+      "context": "Asked before an order from a supplier is sent to a saved place, like @warehouse; the orders it may be follow"
+    },
+    "wa.own.owed_line": {
+      "text": "• {name}: {amount} for goods received",
+      "reviewed": true,
+      "context": "A supplier, and what is owed to them for goods received"
+    },
+    "wa.own.owe_total": {
+      "text": "You owe your suppliers {amount}:",
+      "reviewed": true,
+      "context": "What the business owes its suppliers in all; each follows"
+    },
+    "wa.own.owe_none": {
+      "text": "You owe your suppliers nothing that I know of.",
+      "reviewed": true,
+      "context": "Asked what is owed to suppliers, when nothing is"
+    },
+    "wa.own.due_week": {
+      "text": "Due this week: {amount}",
+      "reviewed": true,
+      "context": "Bills due by Sunday, and those overdue, in all; each follows"
+    },
+    "wa.own.due_none": {
+      "text": "No bill is due this week.",
+      "reviewed": true,
+      "context": "Asked which bills are due this week, when none is"
+    },
+    "wa.own.not_due": {
+      "text": "Also owed, later or with no date:",
+      "reviewed": true,
+      "context": "After the bills due this week: heading what else is owed, due later or with no date"
+    },
+    "wa.own.owe_one": {
+      "text": "You owe {name} {amount}.",
+      "reviewed": true,
+      "context": "What is owed to one supplier; the orders or bills it is for follow"
+    },
+    "wa.own.owe_one_none": {
+      "text": "You owe {name} nothing that I know of.",
+      "reviewed": true,
+      "context": "Nothing is owed to one supplier"
+    },
+    "wa.own.owed_order": {
+      "text": "• {reference}, {items}: {amount} to pay",
+      "reviewed": true,
+      "context": "An order received and not fully paid for; {items} is what was ordered"
+    },
+    "wa.own.coming": {
+      "text": "Still to come:",
+      "reviewed": true,
+      "context": "Heading a supplier's orders not all received yet"
+    },
+    "wa.own.coming_line": {
+      "text": "• {reference}, {items}: {status}",
+      "reviewed": true,
+      "context": "An order not all received; {status} is purchase.status_*"
+    },
+    "wa.own.not_linked": {
+      "text": "{name} is not linked with you on Taskiem, so I can't message them here. Send *links* to see who is.",
+      "reviewed": true,
+      "context": "Asked to message a supplier who is not linked on Taskiem"
+    },
+    "wa.own.send_it": {
+      "text": "Send this to {name}? “{text}”",
+      "reviewed": true,
+      "context": "Asked before a message goes to a linked business"
+    },
+    "wa.own.send_which": {
+      "text": "Send this to which one? “{text}”",
+      "reviewed": true,
+      "context": "Two linked businesses have the name said; pressing one sends it the message"
+    },
+    "wa.own.send": {
+      "text": "Send",
+      "reviewed": true,
+      "context": "A button: send the message to the linked business"
+    },
+    "wa.own.how_many": {
+      "text": "How many {name} do you want from {supplier}? Say it like 20 bags.",
+      "reviewed": true,
+      "context": "Goods to order from a supplier, how many not said"
+    },
+    "wa.own.deliver_unlinked": {
+      "text": "{name} is not linked with you on Taskiem, so tell them where to deliver when you speak to them.",
+      "reviewed": true,
+      "context": "Said where a supplier should deliver an order, when they are not linked on Taskiem"
+    },
+    "wa.own.turn_off": {
+      "text": "Turn off your {name} page? Customers won't see it until you turn it on again.",
+      "reviewed": true,
+      "context": "Asked before one of the shop's pages is turned off"
+    },
+    "wa.own.turn_on": {
+      "text": "Turn on your {name} page? Customers will see it.",
+      "reviewed": true,
+      "context": "Asked before one of the shop's pages is turned on"
+    },
+    "wa.own.which_bill": {
+      "text": "Which bill from {name} do you want to pay?",
+      "reviewed": true,
+      "context": "Two or more bills of one supplier are open; the choices follow"
     }
   }
 }

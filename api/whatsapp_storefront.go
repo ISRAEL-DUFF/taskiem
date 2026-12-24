@@ -1368,6 +1368,11 @@ func (s *Server) waShopClose(ctx context.Context, c *chat, rest string) error {
 		reopen = &t
 	case "", "now":
 		msg = ""
+	default:
+		// "till Monday": it opens by itself then, and the page says so.
+		if said, at, ok := closedUntil(rest, time.Now()); ok {
+			msg, reopen = said, &at
+		}
 	}
 	if len([]rune(msg)) > 200 || storefront.CheckClosedMessage(msg) != nil {
 		return c.say(ctx, s, c.t("wa.shop.close_how"))

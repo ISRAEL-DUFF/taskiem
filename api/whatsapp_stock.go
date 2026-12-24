@@ -1606,7 +1606,7 @@ func (s *Server) creditSale(ctx context.Context, tx pgx.Tx, c *chat, sale *saleC
 func (s *Server) stockAddChosen(ctx context.Context, c *chat, sh *chatShop, it stock.Item) error {
 	if sc := sh.StockChat; sc != nil && sc.Received {
 		a := stock.Added{Name: it.Name, Quantity: sc.Quantity, Unit: sc.Unit, CostKobo: sc.CostKobo}
-		if done, err := s.receivedItem(ctx, c, a, it); done || err != nil {
+		if done, err := s.receivedItem(ctx, c, a, it, it.Supplier); done || err != nil {
 			return err
 		}
 	}
