@@ -269,26 +269,28 @@ void main() {
       {'id': 'm1', 'link': 'L1', 'kind': 'card', 'mine': false, 'created_at': '2026-11-12T09:00:00Z', 'card': {'doc': 'bill', 'event': 'sent', 'reference': 'INV-0042', 'id': 'B1', 'amount_kobo': 15600000}},
       {'id': 'm2', 'link': 'L1', 'kind': 'text', 'mine': false, 'sender_name': 'Bayo', 'body': 'The second bag comes on Friday.', 'created_at': '2026-11-12T09:05:00Z'},
     ];
-    Future<void> go(Map<String, dynamic> b, String name, double tall, {List<Map<String, Object?>> thread = const [], DateTime Function() now = _picturedOn}) async {
+    Future<void> go(Map<String, dynamic> b, double tall, {List<Map<String, Object?>> thread = const [], DateTime Function() now = _picturedOn}) async {
       await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false, now: now), bill: b, thread: thread);
       t.view.physicalSize = Size(390, tall);
       await settle(t);
-      await looks(t, name);
     }
 
-    await go(full, 'bill', 1500, thread: thread);
+    await go(full, 1500, thread: thread);
+    await looks(t, 'bill');
     expect(find.text('due tomorrow'), findsOneWidget);
     expect(find.text('Pay by transfer, or 2 other ways.'), findsOneWidget);
     expect(find.text('The second bag comes on Friday.'), findsOneWidget);
     expect(find.bySemanticsLabel('Send the reply about INV-0042'), findsOneWidget);
 
-    await go({...full, 'ways_to_pay': <String>[], 'disputed': true, 'paying_kobo': 2000000, 'sent_kobo': 7000000, 'declared_paid_kobo': 1000000}, 'bill-queried', 1300, now: () => DateTime(2026, 11, 25));
+    await go({...full, 'ways_to_pay': <String>[], 'disputed': true, 'paying_kobo': 2000000, 'sent_kobo': 7000000, 'declared_paid_kobo': 1000000}, 1300, now: () => DateTime(2026, 11, 25));
+    await looks(t, 'bill-queried');
     expect(find.text('was due 20 Nov'), findsOneWidget);
     expect(find.text('₦20,000 is under way'), findsOneWidget);
     expect(find.textContaining('You sent ₦70,000 from Taskiem'), findsOneWidget);
     expect(find.text('You said you paid ₦10,000 outside Taskiem.'), findsOneWidget);
 
-    await go({...full, 'ways_to_pay': <String>[], 'status': 'paid', 'paid_kobo': 15600000, 'due_kobo': 0}, 'bill-paid', 844);
+    await go({...full, 'ways_to_pay': <String>[], 'status': 'paid', 'paid_kobo': 15600000, 'due_kobo': 0}, 844);
+    await looks(t, 'bill-paid');
     expect(find.bySemanticsLabel('Paid in full: ₦156,000. Nothing left to pay'), findsOneWidget);
     expect(find.text('Paid outside Taskiem'), findsNothing);
 
@@ -298,16 +300,16 @@ void main() {
     await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: {...full, 'ways_to_pay': <String>[], 'status': 'void', 'due_kobo': 0});
     expect(find.bySemanticsLabel('Cancelled: ₦156,000. Bayo Rice Mills cancelled this invoice'), findsOneWidget);
 
-    for (final (row, name) in [('Paid outside Taskiem', 'bill-outside'), ('Query this bill', 'bill-query')]) {
+    for (final row in ['Paid outside Taskiem', 'Query this bill']) {
       await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false, now: _picturedOn), bill: full);
       t.view.physicalSize = const Size(390, 1300);
       await settle(t);
       await t.tap(find.text(row));
       t.view.physicalSize = const Size(390, 844);
       await settle(t);
-      await t.enterText(find.byType(EditableText).last, name == 'bill-query' ? 'Only one bag came. The other is still to be delivered.' : '25000');
+      await t.enterText(find.byType(EditableText).last, row == 'Query this bill' ? 'Only one bag came. The other is still to be delivered.' : '25000');
       await settle(t);
-      await looks(t, name);
+      row == 'Query this bill' ? await looks(t, 'bill-query') : await looks(t, 'bill-outside');
     }
   });
 
