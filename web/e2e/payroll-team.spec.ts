@@ -41,7 +41,7 @@ const zainab = () => ({
   staff: null,
 });
 
-const change = (id: string, via: string, asked?: string, mine = false) => ({
+const change = (id: string, via: string, asked?: string, mine = false, only = false) => ({
   id,
   employee_id: ZAINAB,
   employee: "Zainab Bello",
@@ -51,6 +51,7 @@ const change = (id: string, via: string, asked?: string, mine = false) => ({
   via,
   asked_by: asked,
   mine,
+  ...(only ? { only_approver: true } : {}),
   requested_at: "2026-11-24T09:00:00Z",
 });
 
@@ -255,6 +256,15 @@ for (const width of [390, 360]) {
     await noAxe(page, "My pay, a change waiting");
   });
 }
+
+test("The only approver can approve an account change they asked for", async ({ page }) => {
+  await signUp(page);
+  const s = await standIn(page);
+  s.changes = [change("c1", "in_taskiem", "Ngozi", true, true)];
+  await page.goto("/payroll/account-changes");
+  await page.getByTestId("payroll-change-approve").click();
+  await expect(page.getByRole("dialog")).toContainText("You're the only approver, so you can approve it yourself.");
+});
 
 test("Account changes read again when one is decided elsewhere, and its open sheet closes", async ({ page }) => {
   test.setTimeout(90_000);

@@ -376,6 +376,22 @@ void main() {
     expect(find.text('Their new pay starts 1 January 2027.'), findsOneWidget);
   });
 
+  testWidgets('Account changes: the only approver may approve their own, with the same code', (t) async {
+    phone(t);
+    final api = _Api();
+    api.routes['GET /v1/payroll/bank-changes'] = (_) => {'changes': [{..._change('c3', 'in_taskiem', asked: 'Ngozi', mine: true), 'only_approver': true}], 'may': _may};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollChangesPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('You’re the only approver, so you can approve your own.'), findsOneWidget);
+    await t.tap(find.text('Decide'));
+    await settle(t);
+    expect(find.text('Approve the account change?'), findsOneWidget);
+    expect(find.text('Send me a code'), findsOneWidget);
+    await t.tap(find.text('Reject'));
+    await settle(t);
+    expect(find.text('You asked for this, so someone else must approve it.'), findsNothing);
+  });
+
   testWidgets('Account changes: approve with a code (wrong, then right); reject with a note; one asked by me', (t) async {
     phone(t);
     final api = _Api();

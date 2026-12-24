@@ -33,6 +33,7 @@ import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'book_sheet.dart' show lagosDay, lagosTime;
 import 'composer.dart' show Pickers;
 import 'customer.dart' show phoneWords;
+import 'order_decide.dart' show askDelivery;
 import 'order_view.dart' show deliveryLine, sendDeliveryStep;
 import 'pick_problem.dart' show sayPickProblem;
 import 'tools.dart' show availabilityWord;
@@ -445,6 +446,14 @@ class _DeliveryPageState extends State<DeliveryPage> {
     if (mounted) await _load();
   }
 
+  /// Taking a delivery asks first, as an order does: only the business can
+  /// take it back afterwards.
+  Future<void> _accept() async {
+    final o = _o;
+    if (o == null || !await askDelivery(context, o) || !mounted) return;
+    await _step('accept');
+  }
+
   /// Delivered: with the photo first when the business asks for one
   /// (drawing 3); Not yet leaves it at the door.
   Future<void> _delivered() async {
@@ -695,7 +704,11 @@ class _DeliveryPageState extends State<DeliveryPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(next.$1 == 'delivered' ? _delivered() : _step(next.$1))),
+              TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(switch (next.$1) {
+                'delivered' => _delivered(),
+                'accept' => _accept(),
+                _ => _step(next.$1),
+              })),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 24,

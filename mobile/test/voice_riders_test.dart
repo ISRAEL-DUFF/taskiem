@@ -221,6 +221,27 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('an offered delivery: Accept asks first, with where to, the cash and the fee; Not now takes nothing', (t) async {
+    final offered = _order('o9', 'TK-N3W1', 'Mama Put', 'received', delivery: {'pickup': 'Mama Put, 12 Herbert Macaulay Way', 'door_payment': true, 'cash_kobo': 1850000});
+    final (r, _) = await open(t, (a) => DeliveryPage(auth: a, id: 'o9', now: () => _now), rider: _Rider(orders: [offered], commands: const []));
+    await t.tap(find.text('Accept'));
+    await _go(t);
+    expect(find.text('Accept this delivery?'), findsOneWidget);
+    expect(find.text('Mama Put · TK-N3W1'), findsOneWidget);
+    expect(find.text('₦18,500 to collect'), findsWidgets);
+    expect(find.text('Your fee'), findsOneWidget);
+    await looks(t, 'delivery-accept-sure');
+    await t.tap(find.text('Not now'));
+    await _go(t);
+    expect(r.sent, isEmpty);
+    await t.tap(find.text('Accept'));
+    await _go(t);
+    await t.tap(find.text('Accept delivery'));
+    await _go(t);
+    expect(r.sent.single.path, '/v1/trade-orders/o9/accept');
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('one delivery as drawn: steps, pick up, drop with Call, cash, what was said; Wrong one? asks, then tells', (t) async {
     final (r, _) = await open(t, (a) => DeliveryPage(auth: a, id: 'o1', now: () => _now), height: 1000);
     expect(find.text('TK-Q7R8'), findsOneWidget);

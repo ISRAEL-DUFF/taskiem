@@ -54,6 +54,7 @@ Future<bool> askOrders(BuildContext context, List<DecideOrder> orders, {bool dec
 /// who, else where it is delivered.
 Future<bool> askTradeOrder(BuildContext context, Map<String, dynamic> o, {int? kobo, String? mark, String? note}) {
   String str(Object? v) => v is String ? v : '';
+  if (o['delivery'] is Map) return askDelivery(context, o);
   final zone = str(o['zone']);
   final where = str(o['fulfilment']) != 'delivery' ? null : (zone.isEmpty ? 'Delivery' : 'Delivery to $zone');
   return askOrders(
@@ -65,6 +66,76 @@ Future<bool> askTradeOrder(BuildContext context, Map<String, dynamic> o, {int? k
     ],
     note: note,
   );
+}
+
+/// Asks a rider before the delivery [o] (a TradeOrder with its `delivery`)
+/// is taken: whose it is, where to, the cash to collect at the door and
+/// their fee. Who the customer is comes only once it is taken.
+Future<bool> askDelivery(BuildContext context, Map<String, dynamic> o) async {
+  String str(Object? v) => v is String ? v : '';
+  final d = (o['delivery'] as Map?)?.cast<String, dynamic>() ?? const {};
+  final cash = (d['cash_kobo'] as num?)?.toInt() ?? 0;
+  final fee = (o['total_kobo'] as num?)?.toInt() ?? 0;
+  return await showTkSheet<bool>(
+        context,
+        (context) => TkAppLook(
+          child: TkOpen(
+            child: _DeliverySheet(
+              who: str(o['buyer_name']),
+              reference: str(o['order_reference']).isNotEmpty ? str(o['order_reference']) : str(o['reference']),
+              facts: [
+                if (str(d['pickup']).isNotEmpty) ('Pick up', str(d['pickup'])),
+                if (str(d['drop_area']).isNotEmpty) ('Take it to', str(d['drop_area'])),
+                if (d['door_payment'] == true) ('Cash at the door', cash > 0 ? '${naira(cash)} to collect' : 'The customer pays you'),
+                if (d['proof_required'] == true) ('At the door', 'A photo'),
+              ],
+              fee: fee,
+            ),
+          ),
+        ),
+      ) ??
+      false;
+}
+
+class _DeliverySheet extends StatelessWidget {
+  const _DeliverySheet({required this.who, required this.reference, required this.facts, required this.fee});
+  final String who;
+  final String reference;
+  final List<(String, String)> facts;
+  final int fee;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TkSureSheet(
+      title: 'Accept this delivery?',
+      mark: _Faces([who]),
+      about: Padding(
+        padding: const EdgeInsets.only(top: 5),
+        child: Text([who, reference].where((x) => x.isNotEmpty).join(' · '), textAlign: TextAlign.center, style: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
+      ),
+      receipt: [
+        for (final (label, words) in facts)
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: Text(label, style: tkText(size: 16, lineHeight: 1.35, color: t.muted))),
+                  const SizedBox(width: 14),
+                  Expanded(flex: 3, child: Text(words, textAlign: TextAlign.end, style: tkText(size: 16, lineHeight: 1.35, color: t.text))),
+                ],
+              ),
+            ),
+          ),
+      ],
+      sum: fee > 0 ? ('Your fee', naira(fee)) : null,
+      ok: 'Accept delivery',
+      note: 'You can’t undo this.',
+      no: 'Not now',
+    );
+  }
 }
 
 /// The same from a card in a chat, which has no items: the order is read
@@ -81,6 +152,7 @@ Future<bool> askTradeOrderCard(
   bool agreed = false,
   String? mark,
   String? note,
+  bool delivery = false,
   VoidCallback? onRead,
 }) async {
   Map<String, dynamic>? o;
@@ -92,6 +164,7 @@ Future<bool> askTradeOrderCard(
   }
   onRead?.call();
   if (!context.mounted) return false;
+  if (delivery && o == null) return askDelivery(context, {'buyer_name': who, 'order_reference': reference, 'total_kobo': kobo});
   return askTradeOrder(context, o ?? {'buyer_name': who, 'total_kobo': kobo}, kobo: agreed ? kobo : null, mark: mark ?? (o == null ? reference : null), note: note);
 }
 

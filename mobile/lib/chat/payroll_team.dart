@@ -712,9 +712,9 @@ class _PayrollBankSheetState extends State<PayrollBankSheet> with TkSending {
       children: [
         TkCallout(
           leading: TkSquare('b-lock', color: look.orange),
-          title: 'Held for another approver',
-          sub: 'They’re paid into ${b == null ? 'their current account' : masked(_str(b['last4']))} until another approver approves it.',
-          subLines: 3,
+          title: 'Held until it’s approved',
+          sub: 'They’re paid into ${b == null ? 'their current account' : masked(_str(b['last4']))} until another approver approves it, or you do if you’re the only one.',
+          subLines: 4,
           color: look.orange,
         ),
         TkFormGroup(children: [_AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => (_bank = b, error = null)))]),
@@ -1065,7 +1065,7 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending 
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        if (c.mine)
+        if (c.mine && c.onlyApprover != true)
           TkCallout(leading: TkSquare('b-person', color: look.teal), title: 'You asked for this, so someone else must approve it.', sub: 'You can still take it back here.', subLines: 3, color: look.teal),
         tkOnLine(TkKitField(label: 'Why, in a few words', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, lines: 2))),
       ],
@@ -1127,10 +1127,11 @@ class _PayrollChangesPageState extends State<_ChangesOpen> {
     }
   }
 
-  /// Approve it or reject it; one's own request can only be taken back.
+  /// Approve it or reject it; one's own request can only be taken back,
+  /// unless they are the company's only approver.
   Future<void> _act(PayrollBankChange c) async {
     final auth = widget.page.auth;
-    var r = c.mine ? 'reject' : await showTkOpenSheet<String>(context, (_) => PayrollApproveSheet(auth: auth, change: c));
+    var r = c.mine && c.onlyApprover != true ? 'reject' : await showTkOpenSheet<String>(context, (_) => PayrollApproveSheet(auth: auth, change: c));
     if (!mounted) return;
     if (r == 'reject') r = await showTkOpenSheet<String>(context, (_) => PayrollRejectSheet(auth: auth, change: c));
     if (r != null && mounted) {
@@ -1148,7 +1149,7 @@ class _PayrollChangesPageState extends State<_ChangesOpen> {
     return TkPageScreen(
       title: 'Account changes',
       backLabel: widget.page.backLabel,
-      description: 'New salary accounts wait here until an approver other than whoever asked approves them, with a code Payrolla sends.',
+      description: 'New salary accounts wait here until an approver approves them, with a code Payrolla sends. Whoever asked can’t approve their own, unless they’re the only approver.',
       onRefresh: _load,
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Account changes did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
@@ -1159,10 +1160,10 @@ class _PayrollChangesPageState extends State<_ChangesOpen> {
             label: 'New salary accounts',
             figure: '$n',
             after: 'waiting',
-            line: 'Someone other than whoever asked approves each one.',
+            line: l!.changes.any((c) => c.onlyApprover == true) ? 'You’re the only approver, so you can approve your own.' : 'Someone other than whoever asked approves each one.',
             semanticsLabel: '$n new salary ${n == 1 ? 'account' : 'accounts'} waiting',
           ),
-        if (l != null && n == 0) const TkEmpty(icon: 'b-bank', title: 'No account change is waiting', line: 'A new salary account waits here for another approver.'),
+        if (l != null && n == 0) const TkEmpty(icon: 'b-bank', title: 'No account change is waiting', line: 'A new salary account waits here until it’s approved.'),
         if (l != null && n > 0)
           TkSection(
             title: 'Waiting',
@@ -1176,7 +1177,7 @@ class _PayrollChangesPageState extends State<_ChangesOpen> {
                   subLines: 6,
                   titleLines: 2,
                   status: c.mine ? 'You asked' : null,
-                  trailing: approve && !c.mine ? TkInWords(label: 'Decide', semantics: 'Decide ${c.employee ?? 'this'}’s account change', size: 15, onTap: () => unawaited(_act(c))) : null,
+                  trailing: approve && (!c.mine || c.onlyApprover == true) ? TkInWords(label: 'Decide', semantics: 'Decide ${c.employee ?? 'this'}’s account change', size: 15, onTap: () => unawaited(_act(c))) : null,
                   semanticsLabel: '${c.employee}: ${c.accountName}, ${c.bank} ${masked(c.last4)}, ${payrollViaWords(c.via, c.askedBy)}${c.mine ? ', you asked' : ''}',
                   onTap: approve ? () => unawaited(_act(c)) : null,
                 ),

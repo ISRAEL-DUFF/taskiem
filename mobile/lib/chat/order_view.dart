@@ -12,7 +12,7 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/modal.dart' show openOrSay;
 import 'groups.dart' show askSure;
-import 'order_decide.dart' show askTradeOrder;
+import 'order_decide.dart' show askDelivery, askTradeOrder;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import '../kit/look.dart';
@@ -270,6 +270,7 @@ class _DeliveryViewState extends State<DeliveryView> {
         !await askSure(context, title: 'Pass on $_ref?', body: 'It goes to another rider.', ok: 'Can’t take it', cancel: 'Keep it', danger: true, icon: 'b-bike')) {
       return;
     }
+    if (!mounted || (step == 'accept' && !await askDelivery(context, _o))) return;
     if (!mounted) return;
     setState(() => (_busy = true, _error = null));
     try {

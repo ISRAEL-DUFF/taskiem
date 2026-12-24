@@ -511,7 +511,7 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
   if (card.doc == 'delivery' && can('storefront.manage|order.handle')) {
     switch (card.event) {
       case 'offered':
-        return [step('Accept', '/v1/trade-orders/$id/accept', 'Accept'), step('Can’t', '/v1/trade-orders/$id/cant', 'Passed on $ref', primary: false)];
+        return [step('Accept', '/v1/trade-orders/$id/accept', 'Accept', accepts: true), step('Can’t', '/v1/trade-orders/$id/cant', 'Passed on $ref', primary: false)];
       case 'accepted':
         return [step('Picked up', '/v1/trade-orders/$id/picked_up', 'Picked up')];
       case 'picked_up':

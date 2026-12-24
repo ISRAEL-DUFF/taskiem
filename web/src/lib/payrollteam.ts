@@ -27,6 +27,8 @@ export interface BankChange {
   via: ChangeVia;
   asked_by?: string;
   mine: boolean;
+  /** Mine, and I am the company's only approver: I may approve it. */
+  only_approver?: boolean;
   requested_at: string;
 }
 

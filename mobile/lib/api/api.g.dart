@@ -29293,7 +29293,7 @@ class GetPayrollBankChangesResponse {
 }
 
 class PayrollBankChange {
-  const PayrollBankChange({required this.accountName, this.askedBy, required this.bank, this.employee, required this.employeeId, required this.id, required this.last4, required this.mine, required this.requestedAt, required this.via});
+  const PayrollBankChange({required this.accountName, this.askedBy, required this.bank, this.employee, required this.employeeId, required this.id, required this.last4, required this.mine, this.onlyApprover, required this.requestedAt, required this.via});
 
   final String accountName;
   final String? askedBy;
@@ -29303,6 +29303,7 @@ class PayrollBankChange {
   final String id;
   final String last4;
   final bool mine;
+  final bool? onlyApprover;
   final String requestedAt;
   final String via;
 
@@ -29315,6 +29316,7 @@ class PayrollBankChange {
         id: j['id'] as String,
         last4: j['last4'] as String,
         mine: j['mine'] as bool,
+        onlyApprover: j['only_approver'] == null ? null : j['only_approver'] as bool,
         requestedAt: j['requested_at'] as String,
         via: j['via'] as String,
       );
@@ -29328,6 +29330,7 @@ class PayrollBankChange {
         'id': id,
         'last4': last4,
         'mine': mine,
+        'only_approver': ?onlyApprover,
         'requested_at': requestedAt,
         'via': via,
       };

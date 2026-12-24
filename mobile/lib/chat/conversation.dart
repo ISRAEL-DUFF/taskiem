@@ -1007,6 +1007,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       reference: card.reference,
       kobo: card.amountKobo,
       agreed: card.deal != null,
+      delivery: isDelivery(card),
       note: note,
       onRead: onRead,
     ),

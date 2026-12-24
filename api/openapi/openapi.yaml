@@ -33956,7 +33956,7 @@ paths:
       tags:
       - Payments
       summary: 'Change someone''s salary account'
-      description: 'A new salary account (payroll.prepare), checked with the bank and held until an approver other than this person approves it with Payrolla''s code; `words`: "Held until another approver approves it. They''re paid into ••6789 until then." The account number goes to Payrolla once and is not kept. 422 `invalid_bank`.'
+      description: 'A new salary account (payroll.prepare), checked with the bank and held until an approver other than this person approves it with Payrolla''s code; `words`: "Held until another approver approves it. They''re paid into ••6789 until then." (to the company''s only approver, "Held until you approve it in Account changes.") The account number goes to Payrolla once and is not kept. 422 `invalid_bank`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -34406,7 +34406,7 @@ paths:
       tags:
       - Payments
       summary: 'Payroll → Account changes'
-      description: 'P4b-2: the salary account changes waiting for an approver, read from Payrolla: each with the employee, the bank and its name for the new account, its last four digits, how it was asked (`in_taskiem`, `by_employee`, `in_payrolla`), who asked when it was someone in Taskiem, and whether this person asked (`mine`: they can''t approve it).'
+      description: 'P4b-2: the salary account changes waiting for an approver, read from Payrolla: each with the employee, the bank and its name for the new account, its last four digits, how it was asked (`in_taskiem`, `by_employee`, `in_payrolla`), who asked when it was someone in Taskiem, and whether this person asked (`mine`: they can''t approve it, unless `only_approver`: they are the company''s only approver, so they may).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -71081,6 +71081,7 @@ components:
         via: {type: string, enum: [in_taskiem, by_employee, in_payrolla]}
         asked_by: {type: string}
         mine: {type: boolean}
+        only_approver: {type: boolean}
         requested_at: {type: string}
     PayrollTeamMember:
       type: object
