@@ -31,6 +31,7 @@ import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart';
+import 'order_decide.dart' show askTradeOrder;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 import 'order_places.dart' show OrderPlaceRow;
 
@@ -315,6 +316,11 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// Accept, asked first.
+  Future<void> _accept(Map<String, dynamic> o) async {
+    if (await askTradeOrder(context, o) && mounted) await _step('accept', '${_str(o['reference'])} accepted');
+  }
+
   /// A step with its form, in a modal; read again once it is sent.
   Future<void> _form(String title, Widget form, String done) async {
     final sent = await showTkModal<bool>(context, title: title, builder: (_) => form);
@@ -526,7 +532,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     final acts = !manage
         ? const <OrderAct>[]
         : <OrderAct>[
-            if (can.accept) (label: 'Accept', semantics: null, primary: true, onTap: busy ? null : () => _step('accept', '$ref accepted')),
+            if (can.accept) (label: 'Accept', semantics: null, primary: true, onTap: busy ? null : () => unawaited(_accept(o))),
             if (can.agree) (label: 'Agree their count', semantics: null, primary: true, onTap: busy ? null : () => _step('agree', 'Agreed, and they are told')),
             if (can.ready) (label: 'It is ready', semantics: null, primary: true, onTap: busy ? null : () => _step('ready', 'They are told it is ready')),
             if (can.dispatched) (label: 'Sent on its way', semantics: null, primary: !can.ready, onTap: busy ? null : () => _step('dispatched', 'They are told it is on its way')),

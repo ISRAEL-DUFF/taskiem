@@ -1,4 +1,5 @@
-// Accept or Decline, asked first (the Orders tab): the order as a small
+// Accept or Decline, asked first (the Orders tab; accepting a linked
+// business's order wherever it is, askTradeOrder): the order as a small
 // receipt, not a box of words (docs/spec/mobile-app-look.md, "The open
 // look"). Who it is from with their face, what they want line by line, the
 // total as the largest figure, one button the width of the sheet, and Not
@@ -7,6 +8,7 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../app/auth.dart';
 import '../kit/kit.dart' show TkAppLook;
 import '../kit/look.dart' show TkFace;
 import '../kit/mobile.dart' show tkInitials;
@@ -15,31 +17,89 @@ import '../kit/sheet.dart';
 import '../kit/sure.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'tags.dart' show quantity;
 import 'words.dart' show naira;
 
 /// One order asked about: who, what ("2 × Parfait, 1 × Jollof rice"), its
 /// money, and its one mark ("Paid") in its colour's sense.
 typedef DecideOrder = ({String who, String items, int kobo, String? mark, bool paid});
 
+/// A receipt's line: how many ("2", "46 cartons") and what.
+typedef DecideLine = ({String count, String name});
+
 /// How many lines the receipt shows before "and 3 more".
 const _most = 5;
 
 /// "2 × Parfait, 1 × Jollof rice, large" in its lines: cut only before a
 /// count, so a name's own comma stays in it.
-List<({String count, String name})> decideLines(String items) => [
+List<DecideLine> decideLines(String items) => [
   for (final x in items.split(RegExp(r', (?=\d[\d,.]* × )')))
     if (x.trim().isNotEmpty)
       if (RegExp(r'^(\d[\d,.]*) × (.+)$').firstMatch(x.trim()) case final m?) (count: m[1]!, name: m[2]!) else (count: '', name: x.trim()),
 ];
 
 /// Asks before [orders] are accepted (or declined); true when agreed.
-Future<bool> askOrders(BuildContext context, List<DecideOrder> orders, {bool decline = false}) async =>
-    await showTkSheet<bool>(context, (_) => TkAppLook(child: TkOpen(child: _DecideSheet(orders: orders, decline: decline)))) ?? false;
+/// [lines]: one order's own, in place of its words; [note]: said before
+/// "You can’t undo this."
+Future<bool> askOrders(BuildContext context, List<DecideOrder> orders, {bool decline = false, List<DecideLine>? lines, String? note}) async =>
+    await showTkSheet<bool>(
+      context,
+      (_) => TkAppLook(child: TkOpen(child: _DecideSheet(orders: orders, decline: decline, lines: lines, note: note))),
+    ) ??
+    false;
+
+/// Asks before a linked business's order [o] (the server's TradeOrder) is
+/// accepted. [kobo]: the price agreed, on an offer; [mark]: a fact beside
+/// who, else where it is delivered.
+Future<bool> askTradeOrder(BuildContext context, Map<String, dynamic> o, {int? kobo, String? mark, String? note}) {
+  String str(Object? v) => v is String ? v : '';
+  final zone = str(o['zone']);
+  final where = str(o['fulfilment']) != 'delivery' ? null : (zone.isEmpty ? 'Delivery' : 'Delivery to $zone');
+  return askOrders(
+    context,
+    [(who: str(o['buyer_name']), items: '', kobo: kobo ?? (o['total_kobo'] as num?)?.toInt() ?? 0, mark: mark ?? where, paid: false)],
+    lines: [
+      for (final l in (o['lines'] as List? ?? const []).whereType<Map<String, dynamic>>())
+        (count: quantity((l['quantity'] as num?) ?? 0, l['unit'] as String?), name: str(l['item'])),
+    ],
+    note: note,
+  );
+}
+
+/// The same from a card in a chat, which has no items: the order is read
+/// first ([onRead] once it is, before the sheet). Not read (offline), it
+/// asks with what the card knows ([kobo], which is also the price asked
+/// about when it is an offer's, [agreed]); the server has the last word.
+Future<bool> askTradeOrderCard(
+  BuildContext context,
+  Auth auth, {
+  required String id,
+  required String who,
+  required String reference,
+  int? kobo,
+  bool agreed = false,
+  String? mark,
+  String? note,
+  VoidCallback? onRead,
+}) async {
+  Map<String, dynamic>? o;
+  try {
+    final r = await auth.transport.send('GET', '/v1/trade-orders/${Uri.encodeComponent(id)}').timeout(const Duration(seconds: 6));
+    if (r is Map && r['order'] is Map) o = (r['order'] as Map).cast<String, dynamic>();
+  } on Object {
+    // Asked with the card's own facts.
+  }
+  onRead?.call();
+  if (!context.mounted) return false;
+  return askTradeOrder(context, o ?? {'buyer_name': who, 'total_kobo': kobo}, kobo: agreed ? kobo : null, mark: mark ?? (o == null ? reference : null), note: note);
+}
 
 class _DecideSheet extends StatelessWidget {
-  const _DecideSheet({required this.orders, required this.decline});
+  const _DecideSheet({required this.orders, required this.decline, this.lines, this.note});
   final List<DecideOrder> orders;
   final bool decline;
+  final List<DecideLine>? lines;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +110,7 @@ class _DecideSheet extends StatelessWidget {
     final verb = decline ? 'Decline' : 'Accept';
     final title = one != null ? '$verb this order?' : '$verb $n orders?';
     final total = naira(orders.fold(0, (s, o) => s + o.kobo));
-    final lines = one == null ? const <({String count, String name})>[] : decideLines(one.items);
+    final lines = one == null ? const <DecideLine>[] : (this.lines ?? decideLines(one.items));
     final money = tkOpenAmount(color: t.text);
 
     Widget row(Widget a, Widget? b) => Padding(
@@ -87,7 +147,13 @@ class _DecideSheet extends StatelessWidget {
             MergeSemantics(
               child: row(
                 Text(x.name, style: name),
-                x.count.isEmpty ? null : Text('× ${x.count}', style: tkOpenAmount(color: t.muted)),
+                x.count.isEmpty
+                    ? null
+                    : ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 150),
+                        // "× 2", or with its unit "46 cartons".
+                        child: Text(x.count.contains(' ') ? x.count : '× ${x.count}', textAlign: TextAlign.end, style: tkOpenAmount(color: t.muted)),
+                      ),
               ),
             )
         else
@@ -97,7 +163,7 @@ class _DecideSheet extends StatelessWidget {
       sum: ('Total', total),
       ok: one != null ? '$verb order' : '$verb $n orders',
       danger: decline,
-      note: decline ? (one != null ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.') : 'You can’t undo this.',
+      note: decline ? (one != null ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.') : [?note, 'You can’t undo this.'].join(' '),
       no: 'Not now',
     );
   }

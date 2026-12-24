@@ -172,7 +172,19 @@ void main() {
     await settle(t);
     expect(sent.single, 'PUT /v1/trade-orders/T1/lines/1/item {"item_id":"beans"}');
     sent.clear();
+    // Asked first, as on the Orders tab: who, the items, the total.
     await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(find.text('2 bags'), findsOneWidget);
+    expect(find.text('× 5'), findsOneWidget);
+    await t.tap(find.text('Not now'));
+    await t.pumpAndSettle();
+    expect(sent, isEmpty);
+    await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
     await settle(t);
     expect(sent.single, 'POST /v1/trade-orders/T1/accept {}');
     expect(find.text('PO-12 accepted'), findsOneWidget);

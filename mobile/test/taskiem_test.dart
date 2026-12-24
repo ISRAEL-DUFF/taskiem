@@ -419,6 +419,60 @@ void main() {
     expect(opened, ['c1']);
   });
 
+  testWidgets('Agree on an offer staff left to the owner accepts the order: asked first', (t) async {
+    final posts = <String>[];
+    await screen(
+      t,
+      also: (req, f) async {
+        final p = req.url.path;
+        if (req.method == 'POST' && p.startsWith('/v1/trade-orders/')) {
+          posts.add(p);
+          return json(<String, Object>{});
+        }
+        if (p == '/v1/trade-orders/o9') {
+          return json({
+            'order': {
+              'id': 'o9',
+              'buyer_name': 'Rivers Foods',
+              'total_kobo': 74000000,
+              'lines': [
+                {'item': 'Indomie', 'unit': 'carton', 'quantity': 46, 'price_kobo': 1608695},
+              ],
+            },
+          });
+        }
+        return p == '/v1/chat-alerts'
+            ? json({
+                'alerts': [
+                  {'key': 'deal:o9', 'kind': 'deal', 'at': '2026-11-11T13:00:00Z', 'title': 'Tunde would agree ₦740,000 with Rivers Foods', 'line': 'O-9 · under your lowest price', 'id': 'o9', 'reference': 'O-9', 'who': 'Tunde', 'amount_kobo': 74000000},
+                ],
+              })
+            : null;
+      },
+    );
+    final agree = find.bySemanticsLabel('Agree ₦740,000: Tunde would agree ₦740,000 with Rivers Foods');
+    await t.ensureVisible(agree);
+    await t.pumpAndSettle();
+    Future<void> press() async {
+      await t.tap(agree);
+      await settle(t);
+      await t.pumpAndSettle();
+    }
+
+    await press();
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(find.textContaining('Rivers Foods · Under your lowest price', findRichText: true), findsOneWidget);
+    expect(find.text('46 cartons'), findsOneWidget);
+    await t.tap(find.text('Not now'));
+    await t.pumpAndSettle();
+    expect(posts, isEmpty);
+    await press();
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(posts, ['/v1/trade-orders/o9/accept']);
+  });
+
   testWidgets('G9: a Taskiem message held: Copy puts its words on the clipboard', (t) async {
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

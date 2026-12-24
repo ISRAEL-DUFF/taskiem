@@ -182,6 +182,13 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.bySemanticsLabel('Accept ₦740,000 O-77QK2D'));
       await settle(t);
+      await t.pumpAndSettle();
+      expect(find.text('Accept this order?'), findsOneWidget);
+      expect(find.text('They keep this price for 14 days. You can’t undo this.'), findsOneWidget);
+      expect(sent, isEmpty);
+      await t.tap(find.text('Accept order'));
+      await t.pumpAndSettle();
+      await settle(t);
       expect(sent.single.$2, '/v1/trade-orders/o77/accept');
       expect(sent.single.$3, {'keep_days': 14});
       expect(find.text('Agreed ₦740,000, kept for them 14 days'), findsOneWidget);
@@ -189,8 +196,15 @@ void main() {
     });
 
     testWidgets('under the lowest price, it waits for the owner', (t) async {
-      await open(t, card: offer, answer: {'waiting': 'owner'});
+      final sent = await open(t, card: offer, answer: {'waiting': 'owner'});
       await t.tap(find.bySemanticsLabel('Accept ₦740,000 O-77QK2D'));
+      await settle(t);
+      await t.pumpAndSettle();
+      expect(find.text('Accept this order?'), findsOneWidget);
+      expect(find.text('You can’t undo this.'), findsOneWidget);
+      expect(sent, isEmpty);
+      await t.tap(find.text('Accept order'));
+      await t.pumpAndSettle();
       await settle(t);
       expect(find.text('Under your lowest price: O-77QK2D waits for the owner\'s OK'), findsOneWidget);
       await t.pump(const Duration(seconds: 5));

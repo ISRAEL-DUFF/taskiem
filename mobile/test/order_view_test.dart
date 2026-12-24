@@ -108,6 +108,10 @@ void main() {
     expect(find.text('Their note: “By Friday”'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Placed, done; Accepted, not yet')), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    expect(r.sent, isEmpty, reason: 'asked first');
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/accept {}');
     expect(r.lines.single, 'You accepted order AD-7Q4K2P from Rivers Foods');
@@ -179,6 +183,10 @@ void main() {
       answer: http.Response(jsonEncode({'waiting': 'owner', 'why': 'Under the lowest price for Rice 50kg: it waits for the owner’s OK.'}), 202, headers: {'content-type': 'application/json'}),
     );
     await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    expect(r.sent, isEmpty, reason: 'asked first');
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/accept {}');
     expect(r.lines, isEmpty, reason: 'no "Accepted" line: nothing was accepted');
@@ -212,6 +220,10 @@ void main() {
   testWidgets('a refused step: the server’s words, the buttons back', (t) async {
     final r = await open(t, order, answer: http.Response(jsonEncode({'error': 'AD-7Q4K2P is cancelled'}), 409, headers: {'content-type': 'application/json'}));
     await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    expect(r.sent, isEmpty, reason: 'asked first');
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
     await settle(t);
     expect(r.lines, isEmpty);
     expect(find.text('AD-7Q4K2P is cancelled'), findsOneWidget);

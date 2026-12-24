@@ -201,7 +201,24 @@ class _DealActionsState extends State<DealActions> {
   Transport get _t => widget.acts.auth.transport;
   String get _ref => widget.card.reference;
 
-  void _accept() => _run(() async {
+  /// The seller's accepts an order: asked first, as anywhere.
+  Future<void> _accept() async {
+    final ask = widget.acts.askAccept;
+    if (_seller && ask != null) {
+      setState(() => _busy = true);
+      final yes = await ask(
+        widget.card,
+        note: _keep > 0 ? 'They keep this price for $_keep days.' : null,
+        onRead: () {
+          if (mounted) setState(() => _busy = false);
+        },
+      );
+      if (!yes || !mounted) return;
+    }
+    await _agree();
+  }
+
+  Future<void> _agree() => _run(() async {
     if (_seller) {
       final out = await _t.send('POST', '/v1/trade-orders/$_id/accept', body: _keep > 0 ? {'keep_days': _keep} : const {});
       if (out is Map && out['waiting'] == 'owner') return 'Under your lowest price: $_ref waits for the owner\'s OK';

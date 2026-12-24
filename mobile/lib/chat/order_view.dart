@@ -12,6 +12,7 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/modal.dart' show openOrSay;
 import 'groups.dart' show askSure;
+import 'order_decide.dart' show askTradeOrder;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import '../kit/look.dart';
@@ -139,7 +140,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
 
   Future<void> _act(String step) async {
     if (step == 'decline' && !await askSure(context, title: 'Decline $_ref?', ok: 'Decline order', cancel: 'Keep it', danger: true, icon: 'b-bag')) return;
-    if (!mounted) return;
+    if (!mounted || (step == 'accept' && !await askTradeOrder(context, _o)) || !mounted) return;
     setState(() => (_busy = true, _error = null));
     try {
       final out = await widget.auth.transport.send('POST', '/v1/trade-orders/${Uri.encodeComponent(_str(_o['id']))}/$step', body: const {});

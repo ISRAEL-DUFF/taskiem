@@ -369,7 +369,7 @@ class CardButton extends StatelessWidget {
 /// What a card's buttons do: a step taken from the card, as the web's
 /// CardActions takes it, and the document opened.
 class CardActs {
-  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.said, this.bills, this.onTransfer, this.onWallet, this.now});
+  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.askAccept, this.said, this.bills, this.onTransfer, this.onWallet, this.now});
 
   /// The chat's clock ("Today" on a confirm sheet); the phone's when none.
   final DateTime Function()? now;
@@ -403,6 +403,10 @@ class CardActs {
   /// Asks first (the web's confirmation): true to go on.
   final Future<bool> Function(String title, String ok)? ask;
 
+  /// Asks before an order is accepted from its card, as a receipt
+  /// (askTradeOrderCard): [onRead] once the order is read, before it asks.
+  final Future<bool> Function(LinkDocCard card, {String? note, VoidCallback? onRead})? askAccept;
+
   /// Says a step is done (the web's toast).
   final void Function(String words)? said;
 
@@ -414,8 +418,14 @@ class CardActs {
     busy = true;
     error = null;
     try {
-      await auth.transport.send('POST', path, body: body ?? const {});
-      if (done != null) said?.call(done);
+      final out = await auth.transport.send('POST', path, body: body ?? const {});
+      // 202: under the lowest price it waits for the owner, not accepted.
+      final waits = out is Map && out['waiting'] == 'owner';
+      if (waits) {
+        said?.call('Under your lowest price: it waits for the owner’s OK');
+      } else if (done != null) {
+        said?.call(done);
+      }
       // Done: what is newer is asked for, and its own failure is the
       // conversation's to say, not the step's.
       try {
@@ -440,12 +450,22 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
   final id = Uri.encodeComponent(card.id ?? card.reference);
   final ref = card.reference;
   // Each says what it did, as the web's do; Decline asks first.
-  Widget step(String label, String path, String done, {bool primary = true, Map<String, dynamic>? body, String? askFirst}) => CardButton(
+  Widget step(String label, String path, String done, {bool primary = true, Map<String, dynamic>? body, String? askFirst, bool accepts = false}) => CardButton(
     label: label,
     primary: primary,
     busy: acts.busy,
     semantics: '$label $ref',
     onTap: () async {
+      if (accepts && acts.askAccept != null) {
+        acts.busy = true;
+        changed();
+        void read() {
+          acts.busy = false;
+          changed();
+        }
+
+        if (!await acts.askAccept!(card, onRead: read)) return;
+      }
       if (askFirst != null && !(await acts.ask?.call(askFirst, label) ?? true)) return;
       final f = acts.post(path, body, done);
       changed();
@@ -476,7 +496,7 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
     case 'order:ordered':
       if (can('storefront.manage|order.handle')) {
         return [
-          step('Accept', '/v1/trade-orders/$id/accept', '$ref accepted'),
+          step('Accept', '/v1/trade-orders/$id/accept', '$ref accepted', accepts: true),
           step('Decline', '/v1/trade-orders/$id/decline', '$ref declined', primary: false, askFirst: 'Decline $ref?'),
         ];
       }

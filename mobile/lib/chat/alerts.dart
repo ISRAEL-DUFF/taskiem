@@ -25,6 +25,7 @@ import 'cards.dart' show CardPill;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
+import 'order_decide.dart' show askTradeOrderCard;
 import 'money_in_card.dart' show MatchAnswer, MayBeFor, nearestOptions;
 import 'left_page.dart' show openLeft;
 import 'pages_page.dart' show openPage;
@@ -768,6 +769,28 @@ class _AlertCardState extends State<_AlertCard> {
 
   Future<void> _post(String path, [Object? body]) => widget.auth.transport.send('POST', path, body: body ?? const {});
 
+  /// Agree to an offer staff left to the owner: it accepts the order, so it
+  /// asks first, as anywhere.
+  Future<void> _agree() async {
+    final a = widget.a;
+    setState(() => _busy = true);
+    final yes = await askTradeOrderCard(
+      context,
+      widget.auth,
+      id: a.id ?? '',
+      // "Tunde would agree ₦740,000 with Rivers Foods".
+      who: RegExp(r' with (.+)$').firstMatch(a.title)?[1] ?? a.reference ?? '',
+      reference: a.reference ?? '',
+      kobo: a.amountKobo,
+      agreed: true,
+      mark: 'Under your lowest price',
+      onRead: () {
+        if (mounted) setState(() => _busy = false);
+      },
+    );
+    if (yes && mounted) await _run(() => _post('/v1/trade-orders/${Uri.encodeComponent(a.id ?? '')}/accept'));
+  }
+
   /// The card's next step, by its kind and what the person may do.
   ({String words, String? short, VoidCallback go})? _step() {
     final a = widget.a;
@@ -796,7 +819,7 @@ class _AlertCardState extends State<_AlertCard> {
         return (words: 'Review order', short: null, go: () => open?.call('orders', a));
       case 'deal':
         if (!can('storefront.manage')) return null;
-        return (words: 'Agree${a.amountKobo != null ? ' ${naira(a.amountKobo!)}' : ''}', short: null, go: () => _run(() => _post('/v1/trade-orders/$id/accept')));
+        return (words: 'Agree${a.amountKobo != null ? ' ${naira(a.amountKobo!)}' : ''}', short: null, go: () => unawaited(_agree()));
       case 'rider':
         return (words: 'Assign rider', short: null, go: () => open?.call('rider', a));
       case 'confirm':

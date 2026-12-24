@@ -35,6 +35,7 @@ import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'book_sheet.dart' show bookLine, linkServices, showBookSheet;
 import 'money_sheets.dart' show InvoiceAdd;
 import 'business_shop.dart';
+import 'order_decide.dart' show askTradeOrderCard;
 import 'order_sheet.dart';
 import 'shop.dart' show openShopOf;
 import 'bills_page.dart' show openBill;
@@ -998,6 +999,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
     onTransfer: widget.onOpenDoc == null ? (card) => unawaited(_askTransfer(card.id ?? card.reference)) : null,
     onWallet: widget.onOpenDoc == null ? (card) => unawaited(_payWallet(card.id ?? card.reference)) : null,
     ask: (title, ok) => askSure(context, title: title, ok: ok, danger: true, icon: 'b-alert'),
+    askAccept: (card, {note, onRead}) => askTradeOrderCard(
+      context,
+      widget.data.chats.auth,
+      id: card.id ?? card.reference,
+      who: widget.data.conv.name,
+      reference: card.reference,
+      kobo: card.amountKobo,
+      agreed: card.deal != null,
+      note: note,
+      onRead: onRead,
+    ),
     said: (words) {
       if (mounted) showTkToast(context, words);
     },
@@ -2164,7 +2176,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
             pill: pill,
             transfer: doc ?? (card != null && newest.contains(m.id) ? _transfer(card) : null),
             acts: _acts,
-            changed: () => setState(() {}),
+            changed: () {
+              if (mounted) setState(() {});
+            },
             files: d.chats.files,
             onRetry: m.out == null ? null : () => m.out!.editOf != null ? d.sendAsNew(m.out!) : d.retry(m.out!),
             onDiscard: m.out == null ? null : () => d.discard(m.out!),

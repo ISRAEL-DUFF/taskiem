@@ -813,7 +813,7 @@ demo world's data (recorded answers, the clock stopped: `mobile/README.md`).
 - **A deal's offers and counters** (`lib/chat/deal.dart`), as the web's
   ChatDeal on the newest card of an order: the back and forth so far
   (the last four steps, ours in pine, the newest bold) and when the offer
-  lapses. The seller, on the buyer's offer or counter: Accept (for those
+  lapses. The seller, on the buyer's offer or counter: Accept (asked first; for those
   who set prices, keeping the price for this buyer this order or 7, 14
   or 30 days; under the lowest price it waits for the owner and says so),
   Counter with a total and a word, Decline (asked first). The buyer, on
