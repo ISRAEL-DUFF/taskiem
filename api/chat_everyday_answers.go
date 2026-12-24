@@ -138,7 +138,8 @@ func (s *Server) whoOwesNow(ctx context.Context, c *chat, limit int) ([]owingNow
 // everydayTyped is a message typed in people's own words, as the command
 // it is; false when it is none, and is read as it was typed.
 func (s *Server) everydayTyped(ctx context.Context, c *chat, loose bool) (string, bool) {
-	if c.said || c.plain || c.p == nil || c.tenant.ID == uuid.Nil || c.state != stateIdle || c.in.Reply != "" || c.in.Quoted != "" || c.in.Type != "" && c.in.Type != "text" ||
+	// Never someone else's words sent on ("I sold 2 bags for 90k").
+	if c.said || c.plain || c.in.Forwarded || c.p == nil || c.tenant.ID == uuid.Nil || c.state != stateIdle || c.in.Reply != "" || c.in.Quoted != "" || c.in.Type != "" && c.in.Type != "text" ||
 		strings.Contains(strings.TrimSpace(c.in.Text), "\n") {
 		return "", false
 	}

@@ -21,6 +21,8 @@ import (
 func saidRig(t *testing.T, email string) *voiceRig {
 	t.Helper()
 	g := newVoiceRig(t, "Ada Stores", email)
+	// Orders and bookings are read by every server there is.
+	g.w.srv.Orders = &storefront.Orders{Pool: g.w.env.DB.App, Vault: g.w.env.Vault}
 	o := g.owner
 	o.must(200, "POST", "/v1/stock/setup", nil)
 	for n, it := range []struct {

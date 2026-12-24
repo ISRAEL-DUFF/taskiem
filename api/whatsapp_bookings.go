@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -32,8 +33,10 @@ var (
 	bookingRef    = `([a-z]{2}-[a-z0-9]{6})`
 	bookingCancel = regexp.MustCompile(`^(?:booking ` + bookingRef + ` cancel|cancel booking ` + bookingRef + `)$`)
 	bookingMove   = regexp.MustCompile(`^(?:move|move booking) ` + bookingRef + ` to (.+)$`)
-	bookingOff    = regexp.MustCompile(`^(?:off|day off|take off) (.+)$`)
-	orderRefund   = regexp.MustCompile(`^refund ` + bookingRef + `$`)
+	// bookingsDay are one day's bookings: "bookings tomorrow".
+	bookingsDay = regexp.MustCompile(`^bookings (?:on |for )?(\S+(?: \S+)?)$`)
+	bookingOff  = regexp.MustCompile(`^(?:off|day off|take off) (.+)$`)
+	orderRefund = regexp.MustCompile(`^refund ` + bookingRef + `$`)
 	// orderRefunded marks an order refunded by hand (N3).
 	orderRefunded = regexp.MustCompile(`^refunded ` + bookingRef + `$`)
 )
@@ -46,9 +49,16 @@ func (s *Server) waBookingCommand(ctx context.Context, c *chat, cmd string) (boo
 	var b *chatBooking
 	switch {
 	case cmd == "bookings" || cmd == "my bookings" || cmd == "appointments":
-		return true, s.waBookings(ctx, c, false)
+		return true, s.waBookings(ctx, c, nil)
 	case cmd == "today" || cmd == "bookings today" || cmd == "today's bookings":
-		return true, s.waBookings(ctx, c, true)
+		now := time.Now().In(storefront.Lagos)
+		return true, s.waBookings(ctx, c, &now)
+	case bookingsDay.MatchString(cmd) && !strings.HasSuffix(cmd, "today"):
+		day, ok := parseWhen(bookingsDay.FindStringSubmatch(cmd)[1], time.Now(), false)
+		if !ok {
+			return false, nil
+		}
+		return true, s.waBookings(ctx, c, &day)
 	case bookingCancel.MatchString(cmd):
 		m := bookingCancel.FindStringSubmatch(cmd)
 		b = &chatBooking{Action: "cancel", Reference: strings.ToUpper(m[1] + m[2])}
@@ -78,16 +88,21 @@ func (s *Server) waBookingCommand(ctx context.Context, c *chat, cmd string) (boo
 	return true, s.waBookingAsk(ctx, c, b)
 }
 
-// waBookings lists today's bookings, or the next seven days'.
-func (s *Server) waBookings(ctx context.Context, c *chat, today bool) error {
+// waBookings lists a day's bookings, or the next seven days'.
+func (s *Server) waBookings(ctx context.Context, c *chat, on *time.Time) error {
 	if !c.p.Can(PermStorefrontManage) {
 		return c.say(ctx, s, c.t("wa.booking.denied"))
 	}
 	now := time.Now().In(storefront.Lagos)
 	from := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, storefront.Lagos)
 	to, head, none := from.AddDate(0, 0, 7), c.t("wa.booking.list_week"), c.t("wa.booking.none_week")
-	if today {
+	switch {
+	case on != nil && riders.SameDay(*on, now):
 		to, head, none = from.AddDate(0, 0, 1), c.t("wa.booking.list_today"), c.t("wa.booking.none_today")
+	case on != nil:
+		day := on.In(storefront.Lagos)
+		from = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, storefront.Lagos)
+		to, head, none = from.AddDate(0, 0, 1), c.t("wa.booking.list_day", "day", day.Format("Mon 2 Jan")), c.t("wa.booking.none_day", "day", day.Format("Mon 2 Jan"))
 	}
 	var list []storefront.Order
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
@@ -104,7 +119,7 @@ func (s *Server) waBookings(ctx context.Context, c *chat, today bool) error {
 	day := ""
 	for _, b := range list {
 		at := b.StartsAt.In(storefront.Lagos)
-		if d := at.Format("Mon 2 Jan"); !today && d != day {
+		if d := at.Format("Mon 2 Jan"); on == nil && d != day {
 			lines, day = append(lines, "", "*"+d+"*"), d
 		}
 		cust := b.Customer

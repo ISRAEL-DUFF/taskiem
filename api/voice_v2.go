@@ -55,9 +55,15 @@ func (s *Server) voiceSplit(ctx context.Context, j voiceJob) []string {
 	if _, ok := everyday(j.words, own); ok {
 		return nil // one thing, however many sentences it is in
 	}
+	if _, ok := readNamed(j.words); ok {
+		return nil
+	}
 	says := func(t string) bool {
 		t = voiceToRead(t)
 		if _, ok := everyday(t, own); ok {
+			return true
+		}
+		if _, ok := readNamed(t); ok {
 			return true
 		}
 		if voiceSaysLast(t) {

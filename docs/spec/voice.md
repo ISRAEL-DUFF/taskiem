@@ -2500,3 +2500,21 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). The word
 - A count of one thing said by voice can now be undone. Before, it kept no link to what it changed.
 
 **Not yet:** a price changed, a product added and a count of several things have no undo by voice: it says so. The words are read in English and Pidgin only (VT12).
+
+## 42. Orders, riders and bookings by name, as built (VT5)
+
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_named.go` reads the sentence, `api/chat_named_find.go` finds which one is meant, and the sentence goes on as the chat's own command with its number. The steps that had no words in chat before are in `api/chat_order_steps.go`. It works typed in the chat too.
+
+- **How one is found.** By the customer's name, by what was ordered ("the fried yam order"), by "the last" or "the new one", by its number. An order that the step fits comes before one it does not: "accept the new order" is one still waiting to be accepted.
+- **Never guessed.** When two fit, voice asks which, five at most, each with whose it is and what was ordered. A customer's name is masked ("C•••"), as in every list of orders in chat, but for the words of it the person said. A name that is only like a customer's ("Chidu" for Chidi) is asked about, though there is only one. When none fits, voice says so and offers the open ones; a name said in answer takes the place of the one not found.
+- **Yes is to the one shown.** What was found is kept with the command (`voiceSaid.found`). If another order comes in, or this one moves on, before the tap, the tap is still for the one on the card, and voice says why when it can no longer be done.
+- **Orders:** the open ones, how many in a day, week or month, one order, ready, delivered, paid (cash or transfer is a tap when it was not said), refund, accept, decline, cancel. Cancelling an order that is not accepted yet declines it.
+- **Riders:** who is free, where one is and what is with them, add one (the phone number is asked for when not said), give an order, take it back, "Musa has collected the order", today's deliveries, offer every order.
+- **Told by the business for its rider.** Picked up and delivered are the rider's own steps, taken for them: the customer is told the same, and it is audited as `dispatch.told_by_business`. An order the rider has not collected, or one paid on delivery and not marked paid, is not marked delivered: voice says why.
+- **Bookings:** a day's or the week's, move (the day or the time not said stays as it was), cancel, a day off, and a customer who did not come, up to three days after.
+- **A booking made for a customer** is not something Taskiem does (plan decision D6). Voice says so and gives the page's link.
+- **Nothing is done and no customer is told before the tap.** "Ready" on an order for delivery sends its customer nothing, and the question now says so; before, it said a text would go.
+- **Rights** are those of the command. A person who works at some places finds only their orders by name, and is not told that others exist.
+- **Typed, a step that acts at once is asked first** when said in one's own words ("give Bola's order to Musa"). The exact command (`order TK-A1B2C3 to Musa`) still acts at once. **A forwarded message is never read this way**; that now holds for the everyday sentences of §40 too.
+
+**Not yet:** a booking made for a customer (D6). An order is found among the 200 newest open ones. The words are read in English and Pidgin only (VT12).

@@ -12422,6 +12422,256 @@
       "text": "Azụmahịa a ejirila nkeji olu ya nke ọnwa a mechaa. Biko dee ozi gị.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "wa.booking.list_day": {
+      "text": "Ndebanye oge nke {day}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading one day's bookings, when that day is not today; {day} like Sat 26 Dec"
+    },
+    "wa.booking.none_day": {
+      "text": "Enweghị ndebanye oge na {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A day asked about has no bookings"
+    },
+    "wa.named.rider_phone": {
+      "text": "Kedu nọmba ekwentị {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a rider by name, whose phone number was not said"
+    },
+    "wa.named.no_booking_for": {
+      "text": "Taskiem enweghị ike idebanye oge maka {name} ugbu a: ndị ahịa na-edebanye onwe ha.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner asked Taskiem to book a customer in, which it cannot do yet"
+    },
+    "wa.named.book_on_page": {
+      "text": "Zigara ha peeji gị: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After wa.named.no_booking_for: the business's own page, where a customer books"
+    },
+    "wa.named.which_rider": {
+      "text": "Kedu onye nnyefe ị na-ekwu?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
+    },
+    "wa.named.which_order": {
+      "text": "Kedu ọda ị na-ekwu?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders fit what was said; the choices follow"
+    },
+    "wa.named.which_booking": {
+      "text": "Kedu ndebanye oge ị na-ekwu?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bookings fit what was said; the choices follow"
+    },
+    "wa.named.like": {
+      "text": "Ahụghị m {name}. Ọ̀ bụ nke a?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No one has the name said, only a name like it; it is asked about, never taken as that one"
+    },
+    "wa.named.rider_none": {
+      "text": "{name} enweghị ọda gị a ga-agbanwe ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a rider's order, when they have none"
+    },
+    "wa.named.no_order": {
+      "text": "Ahụghị m ọda mepere emepe dị otú ahụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of an order when none open fits, no name said"
+    },
+    "wa.named.no_order_of": {
+      "text": "Ahụghị m ọda mepere emepe nke {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's order when they have none open"
+    },
+    "wa.named.no_booking": {
+      "text": "Ahụghị m ndebanye oge na-abịa dị otú ahụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a booking when none to come fits, no name said"
+    },
+    "wa.named.no_booking_of": {
+      "text": "Ahụghị m ndebanye oge na-abịa nke {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's booking when they have none to come"
+    },
+    "wa.named.no_past_booking": {
+      "text": "Ahụghị m ndebanye oge dị otú ahụ n'ụbọchị {days} gara aga.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, with no booking just past"
+    },
+    "wa.named.no_past_booking_of": {
+      "text": "Ahụghị m ndebanye oge nke {name} n'ụbọchị {days} gara aga.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, who had no booking just past"
+    },
+    "wa.named.one_of_these": {
+      "text": "Ọ̀ bụ otu n'ime ndị a?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After not finding the one said: others it may be follow, as choices"
+    },
+    "wa.named.with_rider": {
+      "text": "Onye nnyefe: {name}, {state}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A line of an order's details: its rider, and {state} is wa.dispatch.state.*"
+    },
+    "wa.named.cannot_accept": {
+      "text": "Ọda {ref} bụ {status}: enweghị ihe a ga-anabata.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Accepting an order not waiting to be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_decline": {
+      "text": "Ọda {ref} bụ {status}: enweghị ike ịjụ ya ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Declining an order not waiting to be accepted; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_cancel": {
+      "text": "Ọda {ref} bụ {status}: enweghị ike ịkagbu ya ebe a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_noshow": {
+      "text": "Ndebanye oge {ref} bụ {status}: enweghị ike ịka ya dịka onye na-abịaghị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.no_rider": {
+      "text": "Enwebeghị onye nnyefe ji ọda {ref}. Buru ụzọ nye otu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order said to be picked up, which no rider has"
+    },
+    "wa.named.rider_state": {
+      "text": "Ọda {ref} dị n'aka {name}: {state}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Where an order is with its rider, when what was said does not fit; {state} is wa.dispatch.state.*"
+    },
+    "wa.named.not_yet": {
+      "text": "Ndebanye oge {ref} bụ maka {when}: oge erubeghị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, before their time"
+    },
+    "wa.named.unpaid": {
+      "text": "A na-akwụ ụgwọ ọda {ref} mgbe e wegara ya, a kabeghịkwa na akwụọla. Buru ụzọ ziga *order {ref} paid cash*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid on delivery said to be delivered, its money not recorded"
+    },
+    "wa.named.confirm_accept": {
+      "text": "Nabata ọda {ref}: {what}, {total}? A ga-agwa onye ahịa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is accepted; {what} is what was ordered"
+    },
+    "wa.named.confirm_decline": {
+      "text": "Jụ ọda {ref}: {what}, {total}? A ga-agwa onye ahịa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is declined; {what} is what was ordered"
+    },
+    "wa.named.confirm_cancel": {
+      "text": "Kagbuo ọda {ref}: {what}, {total}? A ga-agwa onye ahịa, a ga-akwụghachikwa ha ego ọ bụla ha kwụrụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order already taken is cancelled; {what} is what was ordered"
+    },
+    "wa.named.confirm_got": {
+      "text": "Kaa na {name} eburula ọda {ref}? A ga-agwa onye ahịa na ọ nọ n'ụzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked picked up by its rider, told by the business"
+    },
+    "wa.named.confirm_noshow": {
+      "text": "Kaa na onye debanyere {ref} abịaghị: {service}, {when}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a booking's customer is marked as not come"
+    },
+    "wa.named.done_accept": {
+      "text": "Anabatala ọda {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was accepted"
+    },
+    "wa.named.done_decline": {
+      "text": "Ajụla ọda {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was declined"
+    },
+    "wa.named.done_cancel": {
+      "text": "Akagbuola ọda {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was cancelled"
+    },
+    "wa.named.done_got": {
+      "text": "Ọda {ref} nọ n'ụzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked picked up by its rider"
+    },
+    "wa.named.done_noshow": {
+      "text": "Akaala na onye debanyere {ref} abịaghị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: a booking's customer was marked as not come"
+    },
+    "wa.named.not_done": {
+      "text": "Agbanweghị ọda {ref}. {why}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A step on an order that could not be taken; {why} is a sentence saying why"
+    },
+    "wa.named.orders": {
+      "text": "{when}: ọda {count}, {open} ka mepere emepe, {total} n'ozuzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders came in over a time; {when} is wa.money.when.*, like This week; the newest follow, a line each"
+    },
+    "wa.named.orders_one": {
+      "text": "{when}: ọda 1, {open} ka mepere emepe, {total}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when only one came in"
+    },
+    "wa.named.orders_none": {
+      "text": "{when}: enweghị ọda.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when none came in"
+    },
+    "wa.named.orders_open": {
+      "text": "Ọda {count} mepere emepe, {total} n'ozuzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders are open now; the newest follow, a line each"
+    },
+    "wa.named.orders_one_open": {
+      "text": "Ọda 1 mepere emepe, {total}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders_open when one is; it follows"
+    },
+    "wa.named.riders_free": {
+      "text": "Ndị nọ n'efu ugbu a:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the riders free to deliver now"
+    },
+    "wa.named.riders_none_free": {
+      "text": "Enweghị onye nnyefe nọ n'efu ugbu a:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No rider is free; all follow, with what each is on"
+    },
+    "wa.named.rider_nothing": {
+      "text": "Enweghị ọda gị dị n'aka ha ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a rider's own line, when nothing is with them"
+    },
+    "wa.named.which_order_for": {
+      "text": "Kedu ọda a ga-enye {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders may be the one to give a rider, {name}; the choices follow"
+    },
+    "wa.named.none_fit": {
+      "text": "Enweghị ike ịgbanwe nke ọ bụla otú ahụ ugbu a. Ziga *orders* ka ị hụ ebe nke ọ bụla dị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was asked cannot be done to any of the orders or bookings it may be, as they stand now"
+    },
+    "wa.named.none_new": {
+      "text": "Enweghị ọda na-eche ka ị nabata.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to accept or decline the new order, when none waits to be accepted"
+    },
+    "wa.shop.confirm_ready_quiet": {
+      "text": "Kaa na ọda {ref} adịla njikere? Ozi agaghị agakwuru onye ahịa ugbu a.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked ready, when no message goes: one for delivery (its customer hears when it is on its way) or one followed in the app"
+    },
+    "wa.shop.ready_quiet": {
+      "text": "Akaala na ọda {ref} adịla njikere. Zaghachi *order {ref} delivered* mgbe onye ahịa nwetara ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
     }
   }
 }

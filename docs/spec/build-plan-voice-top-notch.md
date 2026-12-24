@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT4 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§41](voice.md#41-no-it-was-3-as-built-vt4)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT5 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§42](voice.md#42-orders-riders-and-bookings-by-name-as-built-vt5)); the rest is planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -97,11 +97,11 @@ Does it: ✅ said as people say it · ◐ only some ways or an exact wording · 
 | | Airtime, data, light, TV, "my" number or meter | ✅ | Pay | VT3, built |
 | | Payments made, saved payees | ❌ | answer | VT7 |
 | **Payroll** | Who is on it, add someone, bonus, deduction, pay | ❌ | tap, then its approvals | VT7 |
-| **Orders** | Open orders, one order, ready, delivered, paid, refund | ◐ (code only) | answer / Send | VT5 |
-| | Accept, decline | ❌ | tap | VT5 |
-| **Riders** | Who is free, add, give, take back, today's deliveries, offer all | ◐ (code only) | answer / Send | VT5 |
+| **Orders** | Open orders, one order, ready, delivered, paid, refund | ✅ | answer / Send | VT5, built |
+| | Accept, decline, cancel | ✅ | tap | VT5, built |
+| **Riders** | Who is free, add, give, take back, today's deliveries, offer all | ✅ | answer / tap | VT5, built |
 | | A rider's own steps | ✅ | at once | — |
-| **Bookings** | Today's, move, cancel, a day off | ❌ | answer / Send / tap | VT5 |
+| **Bookings** | Today's, move, cancel, did not come, a day off | ✅ | answer / tap | VT5, built |
 | **Products** | Add, price, up or down by, hide, show, add a service, price lists | ◐ | tap / answer | VT6 |
 | **Shop page** | See it, its link, hours, close, open, other pages | ❌ | answer / tap | VT6 |
 | **Suppliers** | List, add, order, goods received, pay, deliver to, bills | ❌ | answer / tap / Pay | VT6 |
@@ -167,9 +167,11 @@ A message already sent, a payment made and stock counted since are never undone 
 
 As built: [voice.md §41](voice.md#41-no-it-was-3-as-built-vt4). **Score on 24 December 2026: 158 of 250** in `said.jsonl` (152 before) and still **27 of the 50 unseen**: this step adds what can be said after a record, not new ways to say one. No sentence is still marked for VT4.
 
-### VT5: orders, riders and bookings by name
+### VT5: orders, riders and bookings by name: built
 
 One finder for all three: by customer, by what was ordered, by "the last", "the new one", "today's". Then every order, rider and booking action in §4. Two that fit are asked. The customer is told only on Send.
+
+As built: [voice.md §42](voice.md#42-orders-riders-and-bookings-by-name-as-built-vt5). **Score on 24 December 2026: 182 of 250** in `said.jsonl` (158 before): orders 19 of 19, bookings 7 of 7. Still **27 of the 50 unseen**. The test businesses for the shop and for bookings now have the orders service, as every real one does; without it none of their order or booking sentences could be read. No sentence is still marked for VT5.
 
 ### VT6: products, shop page and suppliers
 

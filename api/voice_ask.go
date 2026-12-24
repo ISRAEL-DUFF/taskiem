@@ -483,6 +483,11 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	if ask == "confirm" && (strings.EqualFold(answer, "yes") || value == "" && voiceYesWords.MatchString(answer)) {
 		return j.words, true, nil
 	}
+	if (ask == "words" || ask == "pick") && value == "" {
+		if said, ok := voiceNamedAnswer(j.words, answer); ok {
+			return said, false, nil // whose order, rider or booking (VT5)
+		}
+	}
 	if ask == "pick" {
 		// A tap is the words said with the choice (a bill's company or
 		// plan); words given are added to what was said.

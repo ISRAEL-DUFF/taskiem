@@ -14293,6 +14293,256 @@
       "text": "This business has used its voice minutes for the month. Please type your message.",
       "reviewed": true,
       "context": "A voice note to Taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "wa.booking.list_day": {
+      "text": "Bookings on {day}:",
+      "reviewed": true,
+      "context": "Heading one day's bookings, when that day is not today; {day} like Sat 26 Dec"
+    },
+    "wa.booking.none_day": {
+      "text": "No bookings on {day}.",
+      "reviewed": true,
+      "context": "A day asked about has no bookings"
+    },
+    "wa.named.rider_phone": {
+      "text": "What is {name}'s phone number?",
+      "reviewed": true,
+      "context": "Adding a rider by name, whose phone number was not said"
+    },
+    "wa.named.no_booking_for": {
+      "text": "Taskiem can't book {name} in for you yet: customers book for themselves.",
+      "reviewed": true,
+      "context": "The owner asked Taskiem to book a customer in, which it cannot do yet"
+    },
+    "wa.named.book_on_page": {
+      "text": "Send them your page: {link}",
+      "reviewed": true,
+      "context": "After wa.named.no_booking_for: the business's own page, where a customer books"
+    },
+    "wa.named.which_rider": {
+      "text": "Which rider do you mean?",
+      "reviewed": true,
+      "context": "Two riders have the name said; the choices follow"
+    },
+    "wa.named.which_order": {
+      "text": "Which order do you mean?",
+      "reviewed": true,
+      "context": "Two or more orders fit what was said; the choices follow"
+    },
+    "wa.named.which_booking": {
+      "text": "Which booking do you mean?",
+      "reviewed": true,
+      "context": "Two or more bookings fit what was said; the choices follow"
+    },
+    "wa.named.like": {
+      "text": "I can't find {name}. Is it this one?",
+      "reviewed": true,
+      "context": "No one has the name said, only a name like it; it is asked about, never taken as that one"
+    },
+    "wa.named.rider_none": {
+      "text": "{name} has no order of yours to change now.",
+      "reviewed": true,
+      "context": "Said of a rider's order, when they have none"
+    },
+    "wa.named.no_order": {
+      "text": "I can't find an open order like that.",
+      "reviewed": true,
+      "context": "Said of an order when none open fits, no name said"
+    },
+    "wa.named.no_order_of": {
+      "text": "I can't find an open order for {name}.",
+      "reviewed": true,
+      "context": "Said of someone's order when they have none open"
+    },
+    "wa.named.no_booking": {
+      "text": "I can't find a coming booking like that.",
+      "reviewed": true,
+      "context": "Said of a booking when none to come fits, no name said"
+    },
+    "wa.named.no_booking_of": {
+      "text": "I can't find a coming booking for {name}.",
+      "reviewed": true,
+      "context": "Said of someone's booking when they have none to come"
+    },
+    "wa.named.no_past_booking": {
+      "text": "I can't find a booking from the last {days} days like that.",
+      "reviewed": true,
+      "context": "A customer said not to have come, with no booking just past"
+    },
+    "wa.named.no_past_booking_of": {
+      "text": "I can't find a booking for {name} in the last {days} days.",
+      "reviewed": true,
+      "context": "A customer said not to have come, who had no booking just past"
+    },
+    "wa.named.one_of_these": {
+      "text": "Is it one of these?",
+      "reviewed": true,
+      "context": "After not finding the one said: others it may be follow, as choices"
+    },
+    "wa.named.with_rider": {
+      "text": "Rider: {name}, {state}",
+      "reviewed": true,
+      "context": "A line of an order's details: its rider, and {state} is wa.dispatch.state.*"
+    },
+    "wa.named.cannot_accept": {
+      "text": "Order {ref} is {status}: there is nothing to accept.",
+      "reviewed": true,
+      "context": "Accepting an order not waiting to be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_decline": {
+      "text": "Order {ref} is {status}: it can't be declined now.",
+      "reviewed": true,
+      "context": "Declining an order not waiting to be accepted; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_cancel": {
+      "text": "Order {ref} is {status}: it can't be cancelled here.",
+      "reviewed": true,
+      "context": "Cancelling an order that can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_noshow": {
+      "text": "Booking {ref} is {status}: it can't be marked as a no-show.",
+      "reviewed": true,
+      "context": "Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.no_rider": {
+      "text": "No rider has order {ref} yet. Give it to one first.",
+      "reviewed": true,
+      "context": "An order said to be picked up, which no rider has"
+    },
+    "wa.named.rider_state": {
+      "text": "Order {ref} is with {name}: {state}.",
+      "reviewed": true,
+      "context": "Where an order is with its rider, when what was said does not fit; {state} is wa.dispatch.state.*"
+    },
+    "wa.named.not_yet": {
+      "text": "Booking {ref} is for {when}: it is not time yet.",
+      "reviewed": true,
+      "context": "A customer said not to have come, before their time"
+    },
+    "wa.named.unpaid": {
+      "text": "Order {ref} is paid for on delivery, and is not marked paid yet. Send *order {ref} paid cash* first.",
+      "reviewed": true,
+      "context": "An order paid on delivery said to be delivered, its money not recorded"
+    },
+    "wa.named.confirm_accept": {
+      "text": "Accept order {ref}: {what}, {total}? The customer will be told.",
+      "reviewed": true,
+      "context": "Asked before an order is accepted; {what} is what was ordered"
+    },
+    "wa.named.confirm_decline": {
+      "text": "Decline order {ref}: {what}, {total}? The customer will be told.",
+      "reviewed": true,
+      "context": "Asked before an order is declined; {what} is what was ordered"
+    },
+    "wa.named.confirm_cancel": {
+      "text": "Cancel order {ref}: {what}, {total}? The customer will be told, and any money paid is due back to them.",
+      "reviewed": true,
+      "context": "Asked before an order already taken is cancelled; {what} is what was ordered"
+    },
+    "wa.named.confirm_got": {
+      "text": "Mark order {ref} as picked up by {name}? The customer will be told it is on the way.",
+      "reviewed": true,
+      "context": "Asked before an order is marked picked up by its rider, told by the business"
+    },
+    "wa.named.confirm_noshow": {
+      "text": "Mark booking {ref} as a no-show: {service}, {when}?",
+      "reviewed": true,
+      "context": "Asked before a booking's customer is marked as not come"
+    },
+    "wa.named.done_accept": {
+      "text": "Order {ref} is accepted.",
+      "reviewed": true,
+      "context": "Done: an order was accepted"
+    },
+    "wa.named.done_decline": {
+      "text": "Order {ref} is declined.",
+      "reviewed": true,
+      "context": "Done: an order was declined"
+    },
+    "wa.named.done_cancel": {
+      "text": "Order {ref} is cancelled.",
+      "reviewed": true,
+      "context": "Done: an order was cancelled"
+    },
+    "wa.named.done_got": {
+      "text": "Order {ref} is on its way.",
+      "reviewed": true,
+      "context": "Done: an order was marked picked up by its rider"
+    },
+    "wa.named.done_noshow": {
+      "text": "Booking {ref} is marked as a no-show.",
+      "reviewed": true,
+      "context": "Done: a booking's customer was marked as not come"
+    },
+    "wa.named.not_done": {
+      "text": "Order {ref} was not changed. {why}",
+      "reviewed": true,
+      "context": "A step on an order that could not be taken; {why} is a sentence saying why"
+    },
+    "wa.named.orders": {
+      "text": "{when}: {count} orders, {open} still open, {total} in all.",
+      "reviewed": true,
+      "context": "How many orders came in over a time; {when} is wa.money.when.*, like This week; the newest follow, a line each"
+    },
+    "wa.named.orders_one": {
+      "text": "{when}: 1 order, {open} still open, {total}.",
+      "reviewed": true,
+      "context": "wa.named.orders when only one came in"
+    },
+    "wa.named.orders_none": {
+      "text": "{when}: no orders.",
+      "reviewed": true,
+      "context": "wa.named.orders when none came in"
+    },
+    "wa.named.orders_open": {
+      "text": "{count} open orders, {total} in all:",
+      "reviewed": true,
+      "context": "How many orders are open now; the newest follow, a line each"
+    },
+    "wa.named.orders_one_open": {
+      "text": "1 open order, {total}:",
+      "reviewed": true,
+      "context": "wa.named.orders_open when one is; it follows"
+    },
+    "wa.named.riders_free": {
+      "text": "Free now:",
+      "reviewed": true,
+      "context": "Heading the riders free to deliver now"
+    },
+    "wa.named.riders_none_free": {
+      "text": "No rider is free now:",
+      "reviewed": true,
+      "context": "No rider is free; all follow, with what each is on"
+    },
+    "wa.named.rider_nothing": {
+      "text": "No order of yours is with them now.",
+      "reviewed": true,
+      "context": "After a rider's own line, when nothing is with them"
+    },
+    "wa.named.which_order_for": {
+      "text": "Which order goes to {name}?",
+      "reviewed": true,
+      "context": "Two or more orders may be the one to give a rider, {name}; the choices follow"
+    },
+    "wa.named.none_fit": {
+      "text": "None of them can be changed that way now. Send *orders* to see where each is.",
+      "reviewed": true,
+      "context": "What was asked cannot be done to any of the orders or bookings it may be, as they stand now"
+    },
+    "wa.named.none_new": {
+      "text": "No order is waiting for you to accept.",
+      "reviewed": true,
+      "context": "Asked to accept or decline the new order, when none waits to be accepted"
+    },
+    "wa.shop.confirm_ready_quiet": {
+      "text": "Mark order {ref} as ready? No message goes to the customer now.",
+      "reviewed": true,
+      "context": "Asked before an order is marked ready, when no message goes: one for delivery (its customer hears when it is on its way) or one followed in the app"
+    },
+    "wa.shop.ready_quiet": {
+      "text": "Order {ref} is marked ready. Reply *order {ref} delivered* once the customer has it.",
+      "reviewed": true,
+      "context": "Done: an order was marked ready with no message to the customer"
     }
   }
 }

@@ -12423,6 +12423,256 @@
       "text": "Iṣẹ́ yìí ti lo ìṣẹ́jú ohùn rẹ̀ fún oṣù yìí tán. Jọ̀wọ́ tẹ ọ̀rọ̀ rẹ.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "wa.booking.list_day": {
+      "text": "Àwọn ìfiṣúra {day}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading one day's bookings, when that day is not today; {day} like Sat 26 Dec"
+    },
+    "wa.booking.none_day": {
+      "text": "Kò sí ìfiṣúra ní {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A day asked about has no bookings"
+    },
+    "wa.named.rider_phone": {
+      "text": "Kí ni nọ́ńbà fóònù {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a rider by name, whose phone number was not said"
+    },
+    "wa.named.no_booking_for": {
+      "text": "Taskiem kò tíì lè fi {name} sínú ìfiṣúra fún ọ: àwọn oníbàárà ló ń ṣe é fúnra wọn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner asked Taskiem to book a customer in, which it cannot do yet"
+    },
+    "wa.named.book_on_page": {
+      "text": "Fi ojú-ìwé rẹ ránṣẹ́ sí wọn: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After wa.named.no_booking_for: the business's own page, where a customer books"
+    },
+    "wa.named.which_rider": {
+      "text": "Awakọ̀ wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
+    },
+    "wa.named.which_order": {
+      "text": "Ìbéèrè wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders fit what was said; the choices follow"
+    },
+    "wa.named.which_booking": {
+      "text": "Ìfiṣúra wo lo ń sọ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bookings fit what was said; the choices follow"
+    },
+    "wa.named.like": {
+      "text": "Mi ò rí {name}. Ṣé èyí ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No one has the name said, only a name like it; it is asked about, never taken as that one"
+    },
+    "wa.named.rider_none": {
+      "text": "{name} kò ní ìbéèrè rẹ kankan tí a lè yí padà báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a rider's order, when they have none"
+    },
+    "wa.named.no_order": {
+      "text": "Mi ò rí ìbéèrè tó ṣì wà bí irú ẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of an order when none open fits, no name said"
+    },
+    "wa.named.no_order_of": {
+      "text": "Mi ò rí ìbéèrè {name} tó ṣì wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's order when they have none open"
+    },
+    "wa.named.no_booking": {
+      "text": "Mi ò rí ìfiṣúra tó ń bọ̀ bí irú ẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a booking when none to come fits, no name said"
+    },
+    "wa.named.no_booking_of": {
+      "text": "Mi ò rí ìfiṣúra {name} tó ń bọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's booking when they have none to come"
+    },
+    "wa.named.no_past_booking": {
+      "text": "Mi ò rí ìfiṣúra bí irú ẹ̀ ní ọjọ́ {days} tó kọjá.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, with no booking just past"
+    },
+    "wa.named.no_past_booking_of": {
+      "text": "Mi ò rí ìfiṣúra {name} ní ọjọ́ {days} tó kọjá.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, who had no booking just past"
+    },
+    "wa.named.one_of_these": {
+      "text": "Ṣé ọ̀kan nínú wọ̀nyí ni?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After not finding the one said: others it may be follow, as choices"
+    },
+    "wa.named.with_rider": {
+      "text": "Awakọ̀: {name}, {state}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A line of an order's details: its rider, and {state} is wa.dispatch.state.*"
+    },
+    "wa.named.cannot_accept": {
+      "text": "Ìbéèrè {ref} jẹ́ {status}: kò sí ohun tí a ó gbà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Accepting an order not waiting to be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_decline": {
+      "text": "Ìbéèrè {ref} jẹ́ {status}: a kò lè kọ̀ ọ́ báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Declining an order not waiting to be accepted; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_cancel": {
+      "text": "Ìbéèrè {ref} jẹ́ {status}: a kò lè fagi lé e níbí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_noshow": {
+      "text": "Ìfiṣúra {ref} jẹ́ {status}: a kò lè sàmì sí i pé wọn kò wá.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.no_rider": {
+      "text": "Kò sí awakọ̀ tó ní ìbéèrè {ref} síbẹ̀. Kọ́kọ́ fún ọ̀kan.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order said to be picked up, which no rider has"
+    },
+    "wa.named.rider_state": {
+      "text": "Ìbéèrè {ref} wà lọ́wọ́ {name}: {state}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Where an order is with its rider, when what was said does not fit; {state} is wa.dispatch.state.*"
+    },
+    "wa.named.not_yet": {
+      "text": "Ìfiṣúra {ref} jẹ́ ti {when}: àkókò kò tíì tó.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, before their time"
+    },
+    "wa.named.unpaid": {
+      "text": "Orí ìfijíṣẹ́ ni a ti ń san owó ìbéèrè {ref}, a kò sì tíì sàmì pé a ti san án. Kọ́kọ́ fi *order {ref} paid cash* ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid on delivery said to be delivered, its money not recorded"
+    },
+    "wa.named.confirm_accept": {
+      "text": "Ṣé kí a gba ìbéèrè {ref}: {what}, {total}? A ó sọ fún oníbàárà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is accepted; {what} is what was ordered"
+    },
+    "wa.named.confirm_decline": {
+      "text": "Ṣé kí a kọ ìbéèrè {ref}: {what}, {total}? A ó sọ fún oníbàárà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is declined; {what} is what was ordered"
+    },
+    "wa.named.confirm_cancel": {
+      "text": "Ṣé kí a fagi lé ìbéèrè {ref}: {what}, {total}? A ó sọ fún oníbàárà, owó tí wọ́n bá ti san yóò sì padà sí wọn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order already taken is cancelled; {what} is what was ordered"
+    },
+    "wa.named.confirm_got": {
+      "text": "Ṣé kí a sàmì pé {name} ti gbé ìbéèrè {ref}? A ó sọ fún oníbàárà pé ó ti wà lọ́nà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked picked up by its rider, told by the business"
+    },
+    "wa.named.confirm_noshow": {
+      "text": "Ṣé kí a sàmì pé wọn kò wá fún ìfiṣúra {ref}: {service}, {when}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a booking's customer is marked as not come"
+    },
+    "wa.named.done_accept": {
+      "text": "A ti gba ìbéèrè {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was accepted"
+    },
+    "wa.named.done_decline": {
+      "text": "A ti kọ ìbéèrè {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was declined"
+    },
+    "wa.named.done_cancel": {
+      "text": "A ti fagi lé ìbéèrè {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was cancelled"
+    },
+    "wa.named.done_got": {
+      "text": "Ìbéèrè {ref} ti wà lọ́nà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked picked up by its rider"
+    },
+    "wa.named.done_noshow": {
+      "text": "A ti sàmì pé wọn kò wá fún ìfiṣúra {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: a booking's customer was marked as not come"
+    },
+    "wa.named.not_done": {
+      "text": "A kò yí ìbéèrè {ref} padà. {why}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A step on an order that could not be taken; {why} is a sentence saying why"
+    },
+    "wa.named.orders": {
+      "text": "{when}: ìbéèrè {count}, {open} ṣì wà, {total} lápapọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders came in over a time; {when} is wa.money.when.*, like This week; the newest follow, a line each"
+    },
+    "wa.named.orders_one": {
+      "text": "{when}: ìbéèrè 1, {open} ṣì wà, {total}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when only one came in"
+    },
+    "wa.named.orders_none": {
+      "text": "{when}: kò sí ìbéèrè.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when none came in"
+    },
+    "wa.named.orders_open": {
+      "text": "Ìbéèrè {count} ló ṣì wà, {total} lápapọ̀:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders are open now; the newest follow, a line each"
+    },
+    "wa.named.orders_one_open": {
+      "text": "Ìbéèrè 1 ló ṣì wà, {total}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders_open when one is; it follows"
+    },
+    "wa.named.riders_free": {
+      "text": "Àwọn tó wà lómìnira báyìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the riders free to deliver now"
+    },
+    "wa.named.riders_none_free": {
+      "text": "Kò sí awakọ̀ tó wà lómìnira báyìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No rider is free; all follow, with what each is on"
+    },
+    "wa.named.rider_nothing": {
+      "text": "Kò sí ìbéèrè rẹ kankan lọ́wọ́ wọn báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a rider's own line, when nothing is with them"
+    },
+    "wa.named.which_order_for": {
+      "text": "Ìbéèrè wo ni kí a fún {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders may be the one to give a rider, {name}; the choices follow"
+    },
+    "wa.named.none_fit": {
+      "text": "A kò lè yí ìkankan padà bẹ́ẹ̀ báyìí. Fi *orders* ránṣẹ́ láti rí ibi tí ọ̀kọ̀ọ̀kan wà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was asked cannot be done to any of the orders or bookings it may be, as they stand now"
+    },
+    "wa.named.none_new": {
+      "text": "Kò sí ìbéèrè tó ń dúró kí o gbà á.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to accept or decline the new order, when none waits to be accepted"
+    },
+    "wa.shop.confirm_ready_quiet": {
+      "text": "Ṣé kí a sàmì pé ìbéèrè {ref} ti ṣetán? A kò ní fi ìránṣẹ́ kankan sí oníbàárà báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked ready, when no message goes: one for delivery (its customer hears when it is on its way) or one followed in the app"
+    },
+    "wa.shop.ready_quiet": {
+      "text": "A ti sàmì pé ìbéèrè {ref} ti ṣetán. Fèsì *order {ref} delivered* nígbà tí oníbàárà bá ti gbà á.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
     }
   }
 }

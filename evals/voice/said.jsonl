@@ -84,25 +84,25 @@
 {"id": "auto-8", "area": "auto", "world": "auto", "say": "remind me every morning to check stock", "want": {"state": ["waiting", "recorded", "unsorted"], "has": ["stock"]}, "open": "VT7"}
 {"id": "auto-9", "area": "auto", "world": "auto", "say": "stop the salary reminders", "want": {"state": ["waiting", "unsorted"], "has": ["Salary reminders"]}, "open": "VT7"}
 {"id": "auto-10", "area": "auto", "world": "auto", "say": "send me a sales report every evening", "want": {"state": ["answered", "waiting", "unsorted"], "action": ["auto.build"]}, "open": "VT7"}
-{"id": "orders-1", "area": "orders", "world": "orders", "say": "what orders do I have", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["Open orders"]}, "open": "VT5"}
-{"id": "orders-2", "area": "orders", "world": "orders", "say": "any new orders", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}, "open": "VT5"}
-{"id": "orders-3", "area": "orders", "world": "orders", "say": "show me Bola's order", "want": {"state": ["answered", "unsorted"], "has": ["{ref}"]}, "open": "VT5"}
+{"id": "orders-1", "area": "orders", "world": "orders", "say": "what orders do I have", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["Open orders"]}}
+{"id": "orders-2", "area": "orders", "world": "orders", "say": "any new orders", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}}
+{"id": "orders-3", "area": "orders", "world": "orders", "say": "show me Bola's order", "want": {"state": ["answered", "unsorted"], "has": ["{ref}"]}}
 {"id": "orders-4", "area": "orders", "world": "orders", "say": "mark {ref} ready", "want": {"state": ["held"], "action": ["orders.move"], "has": ["{ref}"]}}
-{"id": "orders-5", "area": "orders", "world": "orders", "say": "Bola's order is ready", "want": {"state": ["held", "unsorted"], "action": ["orders.move"], "has": ["{ref}"]}, "open": "VT5"}
+{"id": "orders-5", "area": "orders", "world": "orders", "say": "Bola's order is ready", "want": {"state": ["held", "unsorted"], "action": ["orders.move"], "has": ["{ref}"]}}
 {"id": "orders-6", "area": "orders", "world": "orders", "say": "give {ref} to Musa", "want": {"state": ["held", "waiting"], "action": ["riders.give"], "has": ["{ref}", "Musa"]}}
-{"id": "orders-7", "area": "orders", "world": "orders", "say": "give Bola's order to Musa", "want": {"state": ["held", "waiting", "unsorted"], "action": ["riders.give"], "has": ["{ref}", "Musa"]}, "open": "VT5"}
-{"id": "orders-8", "area": "orders", "world": "orders", "say": "who is free to deliver", "want": {"state": ["answered"], "action": ["riders.list"], "has": ["Musa"]}, "open": "VT5"}
-{"id": "orders-9", "area": "orders", "world": "orders", "say": "where is Musa", "want": {"state": ["answered"], "has": ["Musa"]}, "open": "VT5"}
-{"id": "orders-10", "area": "orders", "world": "orders", "say": "Musa has collected the order", "want": {"state": ["waiting", "unsorted"], "has": ["Musa"]}, "open": "VT5"}
-{"id": "orders-11", "area": "orders", "world": "orders", "say": "Bola has paid for the order", "want": {"state": ["waiting", "unsorted"], "action": ["orders.paid"], "has": ["{ref}"]}, "open": "VT5"}
+{"id": "orders-7", "area": "orders", "world": "orders", "say": "give Bola's order to Musa", "want": {"state": ["held", "waiting", "unsorted"], "action": ["riders.give"], "has": ["{ref}", "Musa"]}}
+{"id": "orders-8", "area": "orders", "world": "orders", "say": "who is free to deliver", "want": {"state": ["answered"], "action": ["riders.list"], "has": ["Musa"]}}
+{"id": "orders-9", "area": "orders", "world": "orders", "say": "where is Musa", "want": {"state": ["answered"], "has": ["Musa"]}}
+{"id": "orders-10", "area": "orders", "world": "orders", "say": "Musa has collected the order", "want": {"state": ["waiting", "unsorted"], "has": ["Musa"]}}
+{"id": "orders-11", "area": "orders", "world": "orders", "say": "Bola has paid for the order", "want": {"state": ["waiting", "unsorted"], "action": ["orders.paid"], "has": ["{ref}"]}}
 {"id": "orders-12", "area": "orders", "world": "orders", "say": "refund {ref2}", "want": {"state": ["answered"], "action": ["orders.refund"], "has": ["no payment to refund"]}}
-{"id": "orders-13", "area": "orders", "world": "orders", "say": "cancel Bola's order", "want": {"state": ["waiting", "unsorted"], "has": ["{ref}"]}, "open": "VT5"}
+{"id": "orders-13", "area": "orders", "world": "orders", "say": "cancel Bola's order", "want": {"state": ["waiting", "unsorted"], "has": ["{ref}"]}}
 {"id": "orders-14", "area": "orders", "world": "orders", "say": "today's deliveries", "want": {"state": ["answered"], "has": ["eliver"]}}
-{"id": "orders-15", "area": "orders", "world": "orders", "say": "add Sule as a rider 08031110099", "want": {"state": ["waiting"], "action": ["riders.add"], "has": ["Sule"]}, "open": "VT5"}
-{"id": "orders-16", "area": "orders", "world": "orders", "say": "take the order back from Musa", "want": {"state": ["waiting", "unsorted"], "action": ["riders.back"], "has": ["Musa"]}, "open": "VT5"}
-{"id": "orders-17", "area": "orders", "world": "orders", "say": "Bola's order has been delivered", "want": {"state": ["held", "waiting", "unsorted"], "action": ["orders.move"], "has": ["{ref}"]}, "open": "VT5"}
+{"id": "orders-15", "area": "orders", "world": "orders", "say": "add Sule as a rider 08031110099", "want": {"state": ["waiting"], "action": ["riders.add"], "has": ["Sule"]}}
+{"id": "orders-16", "area": "orders", "world": "orders", "say": "take the order back from Musa", "want": {"state": ["waiting", "unsorted"], "action": ["riders.back"], "has": ["Musa"]}}
+{"id": "orders-17", "area": "orders", "world": "orders", "say": "Bola's order has been delivered", "want": {"state": ["held", "waiting", "unsorted"], "action": ["orders.move"], "has": ["{ref}"]}}
 {"id": "orders-18", "area": "orders", "world": "orders", "say": "accept the new order", "want": {"state": ["waiting", "unsorted", "answered"], "has": ["rder"]}}
-{"id": "orders-19", "area": "orders", "world": "orders", "say": "how many orders did we get this week", "want": {"state": ["answered"], "has": ["rders"]}, "open": "VT5"}
+{"id": "orders-19", "area": "orders", "world": "orders", "say": "how many orders did we get this week", "want": {"state": ["answered"], "has": ["rders"]}}
 {"id": "products-1", "area": "products", "world": "shop", "say": "add a new product, meat pie, 1,500 naira", "want": {"state": ["waiting"], "action": ["products.add"], "has": ["eat pie", "₦1,500"]}, "open": "VT6"}
 {"id": "products-2", "area": "products", "world": "shop", "say": "add meat pie to my shop at 1500", "want": {"state": ["waiting"], "action": ["products.add"], "has": ["eat pie", "₦1,500"]}, "open": "VT6"}
 {"id": "products-3", "area": "products", "world": "shop", "say": "change rice to 48,000", "want": {"state": ["waiting", "unsorted"], "action": ["products.price"], "has": ["₦48,000"]}, "open": "VT6"}
@@ -120,13 +120,13 @@
 {"id": "page-5", "area": "page", "world": "shop", "say": "close the shop till Monday", "want": {"state": ["waiting", "unsorted"], "action": ["page.shut"], "has": ["lose"]}, "open": "VT6"}
 {"id": "page-6", "area": "page", "world": "shop", "say": "open the shop", "want": {"state": ["waiting", "answered"], "action": ["page.shut"], "has": ["open"]}, "open": "VT6"}
 {"id": "page-7", "area": "page", "world": "shop", "say": "how many people visited my page today", "want": {"state": ["answered"], "has": ["visited"], "lacks": ["catalogue"]}}
-{"id": "bookings-1", "area": "bookings", "world": "bookings", "say": "book Bisi for a haircut on Friday 2pm", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
-{"id": "bookings-2", "area": "bookings", "world": "bookings", "say": "what bookings do I have today", "want": {"state": ["answered"], "action": ["bookings.today"], "has": ["ookings"]}, "open": "VT5"}
-{"id": "bookings-3", "area": "bookings", "world": "bookings", "say": "who is coming tomorrow", "want": {"state": ["answered"], "has": ["ookings"]}, "open": "VT5"}
-{"id": "bookings-4", "area": "bookings", "world": "bookings", "say": "move Bisi's booking to 3pm", "want": {"state": ["waiting", "unsorted"], "action": ["bookings.move"], "has": ["Bisi"]}, "open": "VT5"}
-{"id": "bookings-5", "area": "bookings", "world": "bookings", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "action": ["bookings.cancel"], "has": ["Bisi"]}, "open": "VT5"}
-{"id": "bookings-6", "area": "bookings", "world": "bookings", "say": "I'm not working on Saturday", "want": {"state": ["waiting"], "action": ["bookings.off"], "has": ["Sat"]}, "open": "VT5"}
-{"id": "bookings-7", "area": "bookings", "world": "bookings", "say": "Bisi didn't show up", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
+{"id": "bookings-1", "area": "bookings", "world": "bookings", "say": "book Bisi for a haircut on Friday 2pm", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
+{"id": "bookings-2", "area": "bookings", "world": "bookings", "say": "what bookings do I have today", "want": {"state": ["answered"], "action": ["bookings.today"], "has": ["ookings"]}}
+{"id": "bookings-3", "area": "bookings", "world": "bookings", "say": "who is coming tomorrow", "want": {"state": ["answered"], "has": ["ookings"]}}
+{"id": "bookings-4", "area": "bookings", "world": "bookings", "say": "move Bisi's booking to 3pm", "want": {"state": ["waiting", "unsorted"], "action": ["bookings.move"], "has": ["Bisi"]}}
+{"id": "bookings-5", "area": "bookings", "world": "bookings", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "action": ["bookings.cancel"], "has": ["Bisi"]}}
+{"id": "bookings-6", "area": "bookings", "world": "bookings", "say": "I'm not working on Saturday", "want": {"state": ["waiting"], "action": ["bookings.off"], "has": ["Sat"]}}
+{"id": "bookings-7", "area": "bookings", "world": "bookings", "say": "Bisi didn't show up", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
 {"id": "suppliers-1", "area": "suppliers", "world": "shop", "say": "who are my suppliers", "want": {"state": ["answered"], "action": ["buying.list"], "has": ["Dangote"]}, "open": "VT6"}
 {"id": "suppliers-2", "area": "suppliers", "world": "shop", "say": "add Dangote as a supplier 08031230000", "want": {"state": ["waiting", "answered"], "action": ["buying.add"], "has": ["Dangote"]}, "open": "VT6"}
 {"id": "suppliers-3", "area": "suppliers", "world": "shop", "say": "order 20 bags of rice from Dangote", "want": {"state": ["waiting", "answered", "unsorted"], "action": ["buying.order"], "has": ["Dangote"]}}
@@ -199,9 +199,9 @@
 {"id": "everyday-1", "area": "everyday", "world": "shop", "say": "remind me to call Bisi tomorrow at 10", "want": {"state": ["waiting", "recorded"], "has": ["Bisi"]}, "open": "VT7"}
 {"id": "everyday-2", "area": "everyday", "world": "shop", "say": "note that Bisi wants 5 cakes on Saturday", "want": {"state": ["note"], "has": ["Saturday"]}}
 {"id": "everyday-3", "area": "everyday", "world": "shop", "say": "Bisi wants to order 3 cakes for Saturday", "want": {"state": ["note"], "has": ["Saturday"]}}
-{"id": "everyday-4", "area": "everyday", "world": "shop", "say": "what orders do I have today", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}, "open": "VT5"}
-{"id": "everyday-5", "area": "everyday", "world": "shop", "say": "book Bisi for hair on Friday 2pm", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
-{"id": "everyday-6", "area": "everyday", "world": "shop", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}, "open": "VT5"}
+{"id": "everyday-4", "area": "everyday", "world": "shop", "say": "what orders do I have today", "want": {"state": ["answered"], "action": ["orders.open"], "has": ["rders"]}}
+{"id": "everyday-5", "area": "everyday", "world": "shop", "say": "book Bisi for hair on Friday 2pm", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
+{"id": "everyday-6", "area": "everyday", "world": "shop", "say": "cancel Bisi's booking", "want": {"state": ["waiting", "unsorted"], "has": ["Bisi"]}}
 {"id": "everyday-7", "area": "everyday", "world": "shop", "say": "what did I sell today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}}
 {"id": "everyday-8", "area": "everyday", "world": "shop", "say": "what sold the most this week", "want": {"state": ["answered"]}}
 {"id": "everyday-9", "area": "everyday", "world": "shop", "say": "undo that", "want": {"state": ["answered"], "has": ["tap Undo"]}}

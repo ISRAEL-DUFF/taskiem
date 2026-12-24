@@ -12422,6 +12422,256 @@
       "text": "Wannan kasuwanci ya gama mintunan murya na wannan wata. Da fatan za ka rubuta saƙonka.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "wa.booking.list_day": {
+      "text": "Ajiyar lokaci na {day}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading one day's bookings, when that day is not today; {day} like Sat 26 Dec"
+    },
+    "wa.booking.none_day": {
+      "text": "Babu ajiyar lokaci a {day}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A day asked about has no bookings"
+    },
+    "wa.named.rider_phone": {
+      "text": "Menene lambar wayar {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Adding a rider by name, whose phone number was not said"
+    },
+    "wa.named.no_booking_for": {
+      "text": "Taskiem ba zai iya yi wa {name} ajiyar lokaci a madadinka ba tukuna: abokan ciniki ne ke yi da kansu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The owner asked Taskiem to book a customer in, which it cannot do yet"
+    },
+    "wa.named.book_on_page": {
+      "text": "Aika musu shafinka: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After wa.named.no_booking_for: the business's own page, where a customer books"
+    },
+    "wa.named.which_rider": {
+      "text": "Wane mai kai kaya kake nufi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two riders have the name said; the choices follow"
+    },
+    "wa.named.which_order": {
+      "text": "Wace oda kake nufi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders fit what was said; the choices follow"
+    },
+    "wa.named.which_booking": {
+      "text": "Wace ajiyar lokaci kake nufi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more bookings fit what was said; the choices follow"
+    },
+    "wa.named.like": {
+      "text": "Ban sami {name} ba. Wannan ne?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No one has the name said, only a name like it; it is asked about, never taken as that one"
+    },
+    "wa.named.rider_none": {
+      "text": "{name} ba ya da odar ka da za a canza yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a rider's order, when they have none"
+    },
+    "wa.named.no_order": {
+      "text": "Ban sami buɗaɗɗiyar oda irin wannan ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of an order when none open fits, no name said"
+    },
+    "wa.named.no_order_of": {
+      "text": "Ban sami buɗaɗɗiyar oda ta {name} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's order when they have none open"
+    },
+    "wa.named.no_booking": {
+      "text": "Ban sami ajiyar lokaci mai zuwa irin wannan ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of a booking when none to come fits, no name said"
+    },
+    "wa.named.no_booking_of": {
+      "text": "Ban sami ajiyar lokaci mai zuwa ta {name} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Said of someone's booking when they have none to come"
+    },
+    "wa.named.no_past_booking": {
+      "text": "Ban sami ajiyar lokaci irin wannan a kwanaki {days} da suka wuce ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, with no booking just past"
+    },
+    "wa.named.no_past_booking_of": {
+      "text": "Ban sami ajiyar lokaci ta {name} a kwanaki {days} da suka wuce ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, who had no booking just past"
+    },
+    "wa.named.one_of_these": {
+      "text": "Ɗaya daga cikin waɗannan ne?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After not finding the one said: others it may be follow, as choices"
+    },
+    "wa.named.with_rider": {
+      "text": "Mai kai kaya: {name}, {state}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A line of an order's details: its rider, and {state} is wa.dispatch.state.*"
+    },
+    "wa.named.cannot_accept": {
+      "text": "Odar {ref} {status} ce: babu abin karɓa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Accepting an order not waiting to be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_decline": {
+      "text": "Odar {ref} {status} ce: ba za a iya ƙi yanzu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Declining an order not waiting to be accepted; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_cancel": {
+      "text": "Odar {ref} {status} ce: ba za a iya soke ta a nan ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Cancelling an order that can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.cannot_noshow": {
+      "text": "Ajiyar lokaci {ref} {status} ce: ba za a iya cewa ba su zo ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Marking a booking's customer as not come, when it can't be; {status} is wa.shop.status.*"
+    },
+    "wa.named.no_rider": {
+      "text": "Babu mai kai kaya da odar {ref} tukuna. Ka ba wani tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order said to be picked up, which no rider has"
+    },
+    "wa.named.rider_state": {
+      "text": "Odar {ref} tana wurin {name}: {state}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Where an order is with its rider, when what was said does not fit; {state} is wa.dispatch.state.*"
+    },
+    "wa.named.not_yet": {
+      "text": "Ajiyar lokaci {ref} ta {when} ce: lokaci bai yi ba tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A customer said not to have come, before their time"
+    },
+    "wa.named.unpaid": {
+      "text": "Ana biyan odar {ref} idan an kai, kuma ba a nuna an biya ba tukuna. Fara aika *order {ref} paid cash*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: An order paid on delivery said to be delivered, its money not recorded"
+    },
+    "wa.named.confirm_accept": {
+      "text": "A karɓi odar {ref}: {what}, {total}? Za a sanar da abokin ciniki.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is accepted; {what} is what was ordered"
+    },
+    "wa.named.confirm_decline": {
+      "text": "A ƙi odar {ref}: {what}, {total}? Za a sanar da abokin ciniki.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is declined; {what} is what was ordered"
+    },
+    "wa.named.confirm_cancel": {
+      "text": "A soke odar {ref}: {what}, {total}? Za a sanar da abokin ciniki, kuma duk kuɗin da aka biya za a mayar musu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order already taken is cancelled; {what} is what was ordered"
+    },
+    "wa.named.confirm_got": {
+      "text": "A nuna cewa {name} ya ɗauki odar {ref}? Za a sanar da abokin ciniki cewa tana kan hanya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked picked up by its rider, told by the business"
+    },
+    "wa.named.confirm_noshow": {
+      "text": "A nuna cewa ba a zo ajiyar lokaci {ref} ba: {service}, {when}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before a booking's customer is marked as not come"
+    },
+    "wa.named.done_accept": {
+      "text": "An karɓi odar {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was accepted"
+    },
+    "wa.named.done_decline": {
+      "text": "An ƙi odar {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was declined"
+    },
+    "wa.named.done_cancel": {
+      "text": "An soke odar {ref}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was cancelled"
+    },
+    "wa.named.done_got": {
+      "text": "Odar {ref} tana kan hanya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked picked up by its rider"
+    },
+    "wa.named.done_noshow": {
+      "text": "An nuna cewa ba a zo ajiyar lokaci {ref} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: a booking's customer was marked as not come"
+    },
+    "wa.named.not_done": {
+      "text": "Ba a canza odar {ref} ba. {why}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A step on an order that could not be taken; {why} is a sentence saying why"
+    },
+    "wa.named.orders": {
+      "text": "{when}: odoji {count}, {open} har yanzu a buɗe, {total} gaba ɗaya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders came in over a time; {when} is wa.money.when.*, like This week; the newest follow, a line each"
+    },
+    "wa.named.orders_one": {
+      "text": "{when}: oda 1, {open} har yanzu a buɗe, {total}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when only one came in"
+    },
+    "wa.named.orders_none": {
+      "text": "{when}: babu oda.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders when none came in"
+    },
+    "wa.named.orders_open": {
+      "text": "Odoji {count} a buɗe, {total} gaba ɗaya:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: How many orders are open now; the newest follow, a line each"
+    },
+    "wa.named.orders_one_open": {
+      "text": "Oda 1 a buɗe, {total}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: wa.named.orders_open when one is; it follows"
+    },
+    "wa.named.riders_free": {
+      "text": "Marasa aiki yanzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Heading the riders free to deliver now"
+    },
+    "wa.named.riders_none_free": {
+      "text": "Babu mai kai kaya da ya huta yanzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: No rider is free; all follow, with what each is on"
+    },
+    "wa.named.rider_nothing": {
+      "text": "Babu odar ka a wurinsu yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a rider's own line, when nothing is with them"
+    },
+    "wa.named.which_order_for": {
+      "text": "Wace oda za a ba {name}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Two or more orders may be the one to give a rider, {name}; the choices follow"
+    },
+    "wa.named.none_fit": {
+      "text": "Ba za a iya canza ko ɗaya haka yanzu ba. Aika *orders* don ganin inda kowacce take.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: What was asked cannot be done to any of the orders or bookings it may be, as they stand now"
+    },
+    "wa.named.none_new": {
+      "text": "Babu odar da ke jiran ka karɓa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked to accept or decline the new order, when none waits to be accepted"
+    },
+    "wa.shop.confirm_ready_quiet": {
+      "text": "A nuna odar {ref} ta shirya? Ba za a aika wa abokin ciniki saƙo yanzu ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Asked before an order is marked ready, when no message goes: one for delivery (its customer hears when it is on its way) or one followed in the app"
+    },
+    "wa.shop.ready_quiet": {
+      "text": "An nuna odar {ref} ta shirya. Amsa *order {ref} delivered* da zarar abokin ciniki ya karɓa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
     }
   }
 }

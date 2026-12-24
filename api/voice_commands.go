@@ -878,6 +878,10 @@ type voiceSaid struct {
 	// As are the words it was read as, when they are not those said: what a
 	// correction is put in (VT4).
 	As string `json:"as,omitempty"`
+	// Found is the command of the order, rider or booking it was found to
+	// be of (voice_named.go): what Yes and Send do, whatever has come or
+	// gone since.
+	Found string `json:"found,omitempty"`
 	// Follow is what it says of an earlier one (voice_follow.go).
 	Follow *voiceFollow `json:"follow,omitempty"`
 }
@@ -1386,10 +1390,14 @@ func (s *Server) voiceSortable(r *http.Request, tx pgx.Tx, id uuid.UUID, states 
 		}
 		j.words, _ = w.(string)
 	}
-	if follows != nil && came != nil {
+	if came != nil {
 		said, err := s.openSaid(r.Context(), tx, j.tenant, came)
 		if err != nil {
 			return j, err
+		}
+		j.found = said.Found
+		if follows == nil {
+			return j, nil
 		}
 		if j.follow = said.Follow; j.follow != nil {
 			j.follow.target = *follows
@@ -1911,6 +1919,9 @@ type voiceJob struct {
 	// follow is what it says of an earlier one (voice_follow.go); nil when
 	// it stands alone.
 	follow *voiceFollow
+	// found is the command shown to the person, of the one it was found to
+	// be of (voiceSaid.Found): what their Yes does.
+	found string
 }
 
 // voiceDrain reads a person's commands in the order said, one at a time,
@@ -2030,6 +2041,8 @@ type voiceEnd struct {
 	// (voice_follow.go).
 	as     string
 	follow *voiceFollow
+	// found: the command of the one it was found to be of.
+	found string
 }
 
 // voiceFinish keeps what a command came to, while this reading still
@@ -2102,7 +2115,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Follow: e.follow}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow}); err != nil {
 			return err
 		}
 		// One that waited and this one takes the place of: nothing to do.
@@ -2290,6 +2303,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	heard := j.words
 	j.words = voiceToRead(j.words)
+	if reply, _ := ctx.Value(voiceReplyKey{}).(string); j.found != "" && (j.yes || reply != "") {
+		// Yes (or a tap on its question) is to the one shown, never to another the words may be of by now.
+		j.words = j.found
+	}
 	ch := &voiceChannel{webChannel: webChannel{s: s, tenant: j.tenant}}
 	addr := voiceAddr(j.id)
 	var madeKind string
@@ -2311,8 +2328,22 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// Said in people's own words ("I buy fuel 5k"), read as the chat's own
 	// (voice_everyday.go, VT3).
 	tapFirst := false
-	own, isOwn := s.voiceEveryday(ctx, j, ch, addr, heard, kind, action, rd)
-	if isOwn {
+	// Of an order, a rider or a booking by name (voice_named.go, VT5):
+	// about says which it is, beside what is asked.
+	named, isNamed := s.voiceNamed(ctx, j, ch, addr, action)
+	if isNamed && named.Cmd == "" {
+		s.voiceFinish(ctx, j, voiceNamedAsks(j, named, end))
+		return
+	}
+	var own voiceOwn
+	isOwn := false
+	if !isNamed {
+		own, isOwn = s.voiceEveryday(ctx, j, ch, addr, heard, kind, action, rd)
+	}
+	if isNamed {
+		end.found = named.Cmd
+		j.words, kind, action, amount, rd = named.Cmd, named.Kind, named.Action, 0, voiceReading{}
+	} else if isOwn {
 		j.words, kind, action, amount, rd = own.words, own.kind, own.action, own.amount, own.rd
 		dayPhrase, on, tapFirst = own.dayPhrase, own.on, own.tap
 	} else if rest, phrase, day := voiceDay(j.words, j.saidAt); phrase != "" && !voiceNoteLead.MatchString(j.words) && !voiceIsQuestion(j.words) {
@@ -2452,7 +2483,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	if c.tapFirst != "" {
 		// It would act there and then: asked first (VT2), nothing done.
 		end.state, end.line, end.reason = "waiting", c.tapFirst, "Waiting for your tap"
-		end.q = voiceQuestion{ask: "confirm", text: c.tapFirst, choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
+		if named.About != "" {
+			end.line = named.About + ". " + end.line
+		}
+		end.q = voiceQuestion{ask: "confirm", text: end.line, choices: []VoiceChoice{{Label: "Yes", Value: "yes"}}}
 		if j.follow != nil {
 			j.follow.Now = true
 			voiceShowChange(j, &end)
@@ -2676,6 +2710,10 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		end.reminder = ch.reminder
 	}
 	ch.mu.Unlock()
+	if named.About != "" && (end.state == "held" || end.state == "waiting") {
+		// Whose order it is, before what is to be done to it.
+		end.line = named.About + ". " + end.line
+	}
 	end.q = s.voiceAskFor(ctx, j, end, rd)
 	if chatSaid && end.q.ask == "words" && end.q.text == voiceUnsure {
 		end.q.text = voiceFirstLine(end.reason)
@@ -2722,6 +2760,24 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// taps, each the words said that way (VC1).
 	if q := ch.takeAsked(); q != nil && end.state != "ready_to_pay" && end.madeID == nil {
 		end.state, end.line, end.reason, end.q = "unsorted", "", q.text, *q
+	}
+	// How an order was paid, asked with the chat's buttons (VT5): each is a
+	// command with the order's number, so a tap is of that order.
+	if end.state == "answered" && !j.yes && kind != "read" && (isNamed || action == "orders.paid") {
+		if taps := ch.takeTaps(); taps != nil {
+			q := voiceQuestion{ask: "pick", text: end.line}
+			for _, x := range taps.choices {
+				if id, ok := strings.CutPrefix(x.Value, "r:"); ok {
+					q.choices = append(q.choices, VoiceChoice{Label: x.Label, Value: id})
+				}
+			}
+			if len(q.choices) > 0 {
+				if named.About != "" {
+					q.text = named.About + ". " + q.text
+				}
+				end.state, end.line, end.reason, end.q = "unsorted", "", end.line, q
+			}
+		}
 	}
 	// No payments account yet (VC2): where to set one up, never a dead end.
 	if strings.Contains(end.line, "Connect a payments account first") && !strings.Contains(end.line, "Settings › Payments") {

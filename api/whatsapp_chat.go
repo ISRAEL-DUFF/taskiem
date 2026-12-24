@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
@@ -987,7 +988,20 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// is (chat_everyday.go). When no command of theirs is one, the model is
 	// given what they typed, not that.
 	typed := text
-	if say, ok := s.everydayTyped(ctx, c, false); ok {
+	if n, ok, err := s.namedTyped(ctx, c); err != nil {
+		return err
+	} else if ok && n.Cmd == "" {
+		return s.namedSays(ctx, c, n)
+	} else if ok {
+		// An order, a rider or a booking by name (chat_named.go): its own
+		// command, under which one it is.
+		c.note = n.About
+		if n.Values != nil {
+			// Its command acts there and then: asked first.
+			return s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: n.Action, Values: n.Values})
+		}
+		c.in.Text, text = n.Cmd, n.Cmd
+	} else if say, ok := s.everydayTyped(ctx, c, false); ok {
 		c.in.Text, text = say, say
 	} else if evMakeBill.MatchString(strings.TrimSpace(text)) {
 		// "create an invoice for 60k": who it is for is asked, not taken for
