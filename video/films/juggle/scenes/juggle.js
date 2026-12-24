@@ -70,7 +70,8 @@
       play(b, tall
         ? [{ opacity: 0, transform: "scale(1.7) rotate(-9deg)" }, { opacity: 1, transform: "scale(.96) rotate(2deg)", offset: 0.3 }, { opacity: 1, transform: "scale(1) rotate(-2deg)", offset: 0.6 }, { opacity: 1, transform: "rotate(0deg)" }]
         : [{ opacity: 1, transform: "translateY(-900px) rotate(14deg)" }, { opacity: 1, transform: "translateY(18px) rotate(-7deg)", offset: 0.26 }, { opacity: 1, transform: "translateY(0) rotate(4.5deg)", offset: 0.5 }, { opacity: 1, transform: "translateY(0) rotate(-2.4deg)", offset: 0.74 }, { opacity: 1, transform: "none" }],
-        g.at - 120, 1300, "ease-in-out");
+        // It swings in before its moment, to land on the stamp's sound.
+        g.at - 440, 1300, "ease-in-out");
       if (g.keep) return;
       requestAnimationFrame(() => 0);
       const a = b.getBoundingClientRect(), r = slot.getBoundingClientRect();
