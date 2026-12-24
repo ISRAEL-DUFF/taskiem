@@ -1,6 +1,6 @@
 # Reconciliation: the design and the plan
 
-Date: 24 December 2026 · Status: **proposed**, nothing here is built yet. The open choices are in [§8](#8-decisions-to-make).
+Date: 24 December 2026 · Status: **approved**; R0 is built, R1 is next. The choices made are in [§8](#8-decisions-made).
 
 What exists today is in [the money log](../money-log.md), [matching](../matching.md), [leaks](../leaks.md) and [POS terminals](../strategy/pos-terminals.md). This plan is about what is missing.
 
@@ -142,6 +142,8 @@ Each phase is useful by itself and ends with a test an owner would recognise.
 
 ### R0. Make today's figures right
 
+**Built, 24 December 2026** ([POS terminals in the money log](../money-log.md#pos-terminals-sales-withdrawals-and-payouts), [the reason](../matching.md#money-that-is-not-for-an-invoice)). Two limits: Moniepoint's event does not carry the charge a shop took for a withdrawal, so it is recorded by hand as cash in; and OPay's type for a withdrawal is not in its documentation, so it waits for a real account (F).
+
 - "POS settlement" becomes a reason of its own meaning *a payout of sales already counted*, and never income. Money already explained that way is listed for the owner to confirm, not changed behind them.
 - Terminal, how the customer paid, and what will reach the bank are kept as fields of their own; the Money page totals by terminal, with the owner's name for each ("Counter 1").
 - Cash withdrawals at a terminal are a kind of their own: cash out of the till, with only the charge as income.
@@ -212,9 +214,11 @@ R0 is first because wrong income is worse than missing features. R3 comes before
 - **Never sure when wrong.** A wrong automatic pairing is worse than a question, so pairings Taskiem makes by itself are measured apart from its suggestions, and the target for wrong ones is none.
 - **In the pilot:** naira explained without a person (target 95%), faults found that the owner agrees with, money recovered, and minutes to close a day.
 
-## 8. Decisions to make
+## 8. Decisions made
 
-| # | Question | Recommended |
+The founder approved every recommendation on 24 December 2026.
+
+| # | Question | Decided |
 | --- | --- | --- |
 | 1 | May Taskiem pair a payout with its bank line by itself? | Yes, only when certain (§3.6), always undoable, with a switch |
 | 2 | When is a payout late? | One working day after the provider's usual day; the owner can change it |

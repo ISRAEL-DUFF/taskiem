@@ -52,6 +52,12 @@ A payout that pays one of Taskiem's own payments to a person (Pay in Tools and t
 
 A purchase of airtime, data, electricity or TV ([bills](spec/bills-airtime.md)) is a payment too: its payout is the bill payment (`pay_bill`'s `payout_id`, the `bill_payment.*` events recorded as `payout.settled`, `.failed` and `.reversed` on its channel), its category *airtime* (airtime and data), *utilities* (electricity) or *subscriptions* (TV), and its fee a line of its own, *bank charges*, as for a payment to a person.
 
+## POS terminals: sales, withdrawals and payouts
+
+- **A withdrawal is not a sale.** A customer who withdraws cash at a terminal pays by card and takes the same money from the till. It is recorded as `pos_withdrawal` (event `pos.withdrawal`), shown apart as **Cash given out at your POS**, and is in no figure of money in. The charge the shop took for it is not in the service's event, so it is recorded by hand as cash in. Moniepoint tells withdrawals apart; OPay's documentation names no type for them, so on OPay they are still recorded as sales.
+- **A payout of sales is not new money.** When a POS or payment company sends the day's sales to the bank, the sales were counted as customers paid. The statement's line is explained as **A payout of our sales** ([matching](matching.md#money-that-is-not-for-an-invoice)) and shown apart as **Payouts of your sales**. A terminal or service that is not connected has no sales in the log: its payout is then the only record of them and stays money in.
+- **Terminals by name.** The Overview's **By terminal** totals each terminal's sales, withdrawals and fees in the period. Someone with `invoice.manage` gives a terminal a name, such as *Counter 1* (`PUT /v1/money/terminals`, audited).
+
 ## Where to see it
 
 The log is copied to a data table named `money_log`, a [kept table](data-tables.md#kept-tables): it can be read, searched and exported like any table, and read by workflows and templates, but no person or workflow can add, change or delete its rows through Taskiem. Copying happens within a minute of the entry being recorded; a business without data tables yet keeps its entries until it has them.
@@ -61,12 +67,14 @@ The log is copied to a data table named `money_log`, a [kept table](data-tables.
 | `entry_id` | The entry's id |
 | `occurred_at`, `recorded_at` | When it happened at the service (when the service says), and when Taskiem recorded it |
 | `direction` | `in` or `out` |
-| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `statement`, `cash`, `expense` (and, later, `correction`) |
+| `kind` | `payment`, `account_credit`, `payout`, `refund`, `pos_sale`, `pos_withdrawal` (cash given out at a terminal: not a sale), `statement`, `cash`, `expense` (and, later, `correction`) |
 | `amount_kobo`, `fee_kobo`, `currency` | Amounts in kobo; for money a service reports in another currency (`USD`), in that currency's smallest unit, under its `currency`. Only naira is counted: such money is never matched to an invoice or order, is in no total, and waits in **To match** under its currency for a person to see |
 | `status` | `settled`, `pending`, `failed` or `reversed` |
 | `channel` | The connection, such as `paystack/main` |
 | `reference` | The payment service's reference |
 | `payer` | The payer's name and account, where the service gives them (personal data); `[erased]` once the payer is erased, the one change Taskiem makes to a row |
+| `terminal`, `method` | For a POS terminal: which one (its serial), and how the customer paid (card, transfer…), where the service says |
+| `settled_kobo` | What the service says will reach the bank for it, after its fee; empty when it does not say |
 | `source` | `event` (the service told Taskiem), `lookup` (Taskiem asked), `step` (a workflow's payout the service answered as settled at once), `upload` (a statement) or `entered` (typed in) |
 | `note`, `corrects` | A short explanation, and the entry a later status refers to |
 

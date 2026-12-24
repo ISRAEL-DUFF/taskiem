@@ -28376,7 +28376,7 @@ class ListMoneyEntriesResponseEntriesItem {
 /// movement's latest status); money in another currency is counted in
 /// other_currencies and in no sum.
 class MoneyTotals {
-  const MoneyTotals({required this.count, required this.feesKobo, required this.inPendingKobo, required this.inSettledKobo, required this.otherCurrencies, required this.outPendingKobo, required this.outSettledKobo});
+  const MoneyTotals({required this.count, required this.feesKobo, required this.inPendingKobo, required this.inSettledKobo, required this.otherCurrencies, required this.outPendingKobo, required this.outSettledKobo, this.payoutsKobo, this.withdrawnKobo});
 
   final int count;
   /// The fees of settled movements.
@@ -28387,6 +28387,12 @@ class MoneyTotals {
   final int otherCurrencies;
   final int outPendingKobo;
   final int outSettledKobo;
+  /// What payment companies sent to the business's own accounts of sales
+  /// already counted; it moved, and is in no sum of money in
+  final int? payoutsKobo;
+  /// Cash customers withdrew at the business's POS terminals, handed out from
+  /// the till; in no sum of money in
+  final int? withdrawnKobo;
 
   factory MoneyTotals.fromJson(Map<String, dynamic> j) => MoneyTotals(
         count: (j['count'] as num).toInt(),
@@ -28396,6 +28402,8 @@ class MoneyTotals {
         otherCurrencies: (j['other_currencies'] as num).toInt(),
         outPendingKobo: (j['out_pending_kobo'] as num).toInt(),
         outSettledKobo: (j['out_settled_kobo'] as num).toInt(),
+        payoutsKobo: j['payouts_kobo'] == null ? null : (j['payouts_kobo'] as num).toInt(),
+        withdrawnKobo: j['withdrawn_kobo'] == null ? null : (j['withdrawn_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -28406,6 +28414,8 @@ class MoneyTotals {
         'other_currencies': otherCurrencies,
         'out_pending_kobo': outPendingKobo,
         'out_settled_kobo': outSettledKobo,
+        'payouts_kobo': ?payoutsKobo,
+        'withdrawn_kobo': ?withdrawnKobo,
       };
 }
 

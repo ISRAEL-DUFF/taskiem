@@ -102,6 +102,7 @@ const txReasons = [
   ('owner_money', 'Owner’s money'),
   ('loan', 'A loan'),
   ('own_transfer', 'From our own account'),
+  ('settlement', 'A payout of our sales'),
   ('sale', 'A sale with no invoice'),
   ('not_ours', 'Not ours: to send back'),
   ('other', 'Other'),
@@ -208,6 +209,7 @@ const _kindWords = {
   'payout': 'Paid out',
   'refund': 'Refund',
   'pos_sale': 'Card sale',
+  'pos_withdrawal': 'Cash withdrawn at a terminal',
   'fee': 'Fee',
   'statement': 'From a statement',
   'cash': 'Cash',
@@ -366,6 +368,8 @@ int txNet(List<Movement> rows) => rows.fold(0, (n, m) {
 String txAsideLine(MoneyTotals t) => [
   if (t.inPendingKobo > 0 || t.outPendingKobo > 0)
     '${[if (t.inPendingKobo > 0) '${naira(t.inPendingKobo)} in', if (t.outPendingKobo > 0) '${naira(t.outPendingKobo)} out'].join(' and ')} still pending',
+  if ((t.payoutsKobo ?? 0) > 0) 'Not in these sums: ${naira(t.payoutsKobo!)} of payouts of your sales',
+  if ((t.withdrawnKobo ?? 0) > 0) 'Not in these sums: ${naira(t.withdrawnKobo!)} given out at your POS',
   if (t.otherCurrencies == 1) '1 in another currency is not in these sums',
   if (t.otherCurrencies > 1) '${t.otherCurrencies} in other currencies are not in these sums',
 ].join('. ');

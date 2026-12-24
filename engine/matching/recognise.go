@@ -31,6 +31,9 @@ import (
 //   - a statement line of the same amount within three days of exactly one
 //     payout to such an account is From our own account, paired with the
 //     payout so the journal cancels the two (§4.2, §3.3);
+//   - a statement line that names a payment company whose sales are in the
+//     log, and says it is a payout, is a payout of those sales
+//     (settlement.go; docs/spec/reconciliation-plan.md);
 //   - money from a payer an owner said to "always treat this way" follows
 //     that rule (§4.3), by the paying account, else by name; a rule by name
 //     only suggests when the payer's name is an open customer's.
@@ -308,6 +311,19 @@ func (m *Matcher) recognition(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 			suggest(recognised(ReasonOwnTransfer, "", "", fmt.Sprintf("The same amount as %d payouts to our own accounts", len(payouts))))
 		}
 	}
+	// A payout of our own sales, landing in the bank.
+	if c.kind == "statement" {
+		r, err := recognisedSettlement(ctx, tx, tenant, c.entry, c.amount, c.at)
+		if err != nil {
+			return nil, err
+		}
+		if r != nil && r.Certain {
+			return r, nil
+		}
+		if r != nil {
+			suggest(r)
+		}
+	}
 	// §4.3: a payer's rule, by account, else by name.
 	for _, by := range []struct{ col, key string }{{"by_account", c.accountKey}, {"by_name", c.nameKey}} {
 		if by.key == "" {
@@ -322,6 +338,18 @@ func (m *Matcher) recognition(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		}
 		if err != nil {
 			return nil, err
+		}
+		if reason == ReasonSettlement {
+			// Never more than the sales the log has.
+			var channel string
+			if err := tx.QueryRow(ctx, `SELECT channel FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, c.entry).Scan(&channel); err != nil {
+				return nil, err
+			}
+			if _, room, err := settlementRoom(ctx, tx, tenant, channel, c.at); err != nil {
+				return nil, err
+			} else if c.amount > room {
+				continue
+			}
 		}
 		r := recognised(reason, words, note, "You said to always treat money from this payer as "+said(reason, words))
 		r.RuleID = &id

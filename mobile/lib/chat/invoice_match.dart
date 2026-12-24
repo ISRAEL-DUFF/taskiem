@@ -22,7 +22,8 @@ import 'approve.dart' show TkTextBox;
 import 'invoices_page.dart' show openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
 import 'money_in_card.dart' show MatchAnswer, matchBody, moneyMatchPath;
-import 'money_in.dart' show Recognised, RecognisedRow, acceptRecognised, recognisedFrom, ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
+import 'settlements.dart' show CountedTwiceCard;
+import 'money_in.dart' show Recognised, RecognisedRow, acceptRecognised, recognisedFrom, ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, offeredReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
 import '../app/you_money.dart' show RequestKey;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'transactions_page.dart' show txStamp;
@@ -58,6 +59,7 @@ String kindWords(String kind) => switch (kind) {
   'payment' => 'Payment',
   'account_credit' => 'Transfer into an account',
   'pos_sale' => 'POS sale',
+  'pos_withdrawal' => 'Cash withdrawn at a terminal',
   'statement' => 'Line of a bank statement',
   'cash' => 'Cash',
   _ => kind.replaceAll('_', ' '),
@@ -442,6 +444,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
   List<Waiting>? _waiting;
   List<Waiting> _unmatched = const [];
   List<Map<String, dynamic>> _toSendBack = const [];
+  Map<String, dynamic>? _twice;
   List<Map<String, dynamic>> _orders = const [];
   List<Map<String, dynamic>> _claims = const [];
   List<Map<String, dynamic>> _invoices = const [];
@@ -480,6 +483,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
             setState(() {
               _unmatched = unmatchedPayments(_maps(r['payments']));
               _toSendBack = _maps(r['to_send_back']);
+              _twice = (r['counted_twice'] as Map?)?.cast<String, dynamic>();
               _orders = _maps(r['orders']);
               _claims = _maps(r['claims']);
               _leftError = null;
@@ -533,9 +537,10 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
       onRefresh: _load,
       children: [
         if (_said.isNotEmpty) _notice(t, _said),
+        if (_twice != null) CountedTwiceCard(auth: widget.auth, twice: _twice!, manage: _manage, onDone: _done),
         if (_error != null) TkErrorBox(_error!),
         if (waiting == null && _error == null) const TkLoading(rows: 3, label: 'Loading payments to match…'),
-        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims.isEmpty)
+        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims.isEmpty && _twice == null)
           const TkEmpty(
             icon: 'invoices',
             title: 'Nothing to match',
@@ -1239,7 +1244,7 @@ class _RestPartState extends State<_RestPart> {
         ),
         if (widget.on) ...[
           const SizedBox(height: 8),
-          ExplainFields(draft: widget.draft, withAmount: false, reasons: _reasons?.reasons ?? moneyReasons, words: _reasons?.words ?? const []),
+          ExplainFields(draft: widget.draft, withAmount: false, reasons: _reasons?.reasons ?? offeredReasons, words: _reasons?.words ?? const []),
           const SizedBox(height: 8),
         ],
       ],

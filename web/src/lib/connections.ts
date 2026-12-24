@@ -156,6 +156,7 @@ const EVENT_WORDS: Record<string, string> = {
   "payout.reversed": "transfers reversed",
   "virtual_account.credited": "money into account numbers",
   "pos.sale": "POS sales",
+  "pos.withdrawal": "Cash withdrawals at a terminal",
   "refund.pending": "refunds started",
   "refund.processed": "refunds paid out",
   "refund.failed": "refunds that failed",

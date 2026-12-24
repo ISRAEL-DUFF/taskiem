@@ -156,7 +156,7 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				             -- So is a transfer into a one-time number that takes several.
 				             WHEN e.kind = 'payment' AND e.credit_id IS NOT NULL THEN e.reference || ' (' || e.credit_id || ')' ELSE e.reference END AS movement
 				      FROM money_entries e WHERE e.tenant_id = $1 AND e.status = 'settled' AND e.amount_kobo > 0
-				        AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'payout')) e
+				        AND e.kind IN ('payment', 'account_credit', 'pos_sale', 'pos_withdrawal', 'payout')) e
 				GROUP BY e.channel, e.direction, e.movement, e.amount_kobo HAVING count(*) > 1`},
 			// An invoice counts no more than its total now, so the first
 			// lists invoices over-counted before that (put right by undoing
@@ -269,7 +269,7 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = l.entry_id)
 			FROM money_leaks l LEFT JOIN LATERAL (
 				SELECT r.by, 'Said it was ' || CASE r.reason WHEN 'owner_money' THEN 'the owner''s money' WHEN 'loan' THEN 'a loan'
-					WHEN 'own_transfer' THEN 'from our own account' WHEN 'sale' THEN 'a sale with no invoice'
+					WHEN 'own_transfer' THEN 'from our own account' WHEN 'settlement' THEN 'a payout of sales already counted' WHEN 'sale' THEN 'a sale with no invoice'
 					WHEN 'not_ours' THEN 'not ours, to send back' ELSE '“' || r.words || '”' END AS note
 				FROM money_entry_reasons r WHERE l.kind = 'unmatched' AND r.entry_id = l.entry_id AND r.undoes IS NULL
 				  AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = r.id)

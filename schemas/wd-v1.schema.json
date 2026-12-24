@@ -2044,6 +2044,7 @@
                         "refund.failed",
                         "virtual_account.credited",
                         "pos.sale",
+                        "pos.withdrawal",
                         "books.invoice.created",
                         "books.invoice.paid",
                         "books.payment.recorded"

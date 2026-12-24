@@ -28,6 +28,8 @@ func (s *Server) moneyExplainRoutes(r chi.Router) {
 	r.With(manage, s.need(PermTableEdit), s.tenantWide).Post("/money/entries/{id}/sale", s.saleFromMoney)
 	// Recognised on their own (money_recognise.go, phase 4).
 	s.moneyRecogniseRoutes(r)
+	// Payouts of sales counted twice, and terminals (money_settlements.go).
+	s.moneySettlementRoutes(r)
 }
 
 // explainRefused answers an explanation refused with its code (409), or
@@ -59,20 +61,25 @@ func explainAlways(w http.ResponseWriter, r *http.Request, always bool) bool {
 	return true
 }
 
-// listMoneyReasons serves GET /v1/money/reasons: the five reasons and
-// Other, each with its words and journal account, and the business's own
+// listMoneyReasons serves GET /v1/money/reasons: the reasons and Other,
+// each with its words and journal account (a payout of our sales only
+// where the log has sales it could be of), and the business's own
 // words for Other, most used first.
 func (s *Server) listMoneyReasons(w http.ResponseWriter, r *http.Request) {
 	var words []matching.Words
+	var reasons []matching.Reason
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
+		if reasons, err = matching.ReasonsFor(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+			return err
+		}
 		words, err = matching.QuickWords(r.Context(), tx, principalFrom(r.Context()).TenantID, 20)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reasons": matching.Reasons, "words": words})
+	writeJSON(w, http.StatusOK, map[string]any{"reasons": reasons, "words": words})
 }
 
 // explainMoney serves POST /v1/money/entries/{id}/explain: what is left of

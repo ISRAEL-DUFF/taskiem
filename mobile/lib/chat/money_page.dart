@@ -40,12 +40,13 @@ import 'attachments.dart' show handOffFile;
 import 'bills_page.dart' show BillsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'labels_page.dart' show LabelsPage;
+import 'settlements.dart' show MoneyMoved, TerminalsSection;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_in_settings.dart' show MoneyInSettingsPage;
 import 'money_week_card.dart' show AccountantRow;
-import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, moneyReasons;
+import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, offeredReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
 import 'stock_page.dart' show feeInput;
@@ -294,6 +295,9 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
   String? _error;
   List<Map<String, dynamic>> _waiting = const [];
 
+  /// Payouts of sales that may be counted twice, asked on To match.
+  Map<String, dynamic>? _twice;
+
   int _asked = 0;
 
   /// The period's last few transactions (Recent), as a bank app's home.
@@ -369,7 +373,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
     final t = widget.auth.transport;
     try {
       final r = (await t.send('GET', unmatchedPath) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => _waiting = _maps(r['payments']));
+      if (mounted) setState(() => (_waiting = _maps(r['payments']), _twice = (r['counted_twice'] as Map?)?.cast<String, dynamic>()));
     } on Object {
       // Nothing waiting, as far as is known.
     }
@@ -546,6 +550,16 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               semanticsLabel: _waiting.isEmpty ? 'Match payments, none waiting' : 'Match payments, ${_waiting.length} waiting',
               onTap: () => _push(context, InvoiceMatchPage(auth: widget.auth)),
             ),
+            if (_twice != null)
+              TkListRow(
+                title: 'Counted twice?',
+                sub: 'Payouts of your sales',
+                icon: 'b-bank',
+                square: look.teal,
+                amountKobo: _int(_twice!['amount_kobo']),
+                summary: true,
+                onTap: () => _push(context, InvoiceMatchPage(auth: widget.auth)),
+              ),
           ],
         ),
         if (s != null && _int(s['in_settled_kobo']) > 0 && channels.any((c) => _int(c['in_settled_kobo']) > 0))
@@ -590,6 +604,17 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               openTransactions(context, widget.auth, period: x.period, custom: x.custom, direction: 'in', matched: to.matched, reason: to.reason, sales: to.sales, q: to.q, now: widget.now);
             },
           ),
+        // What moved and did not come in, and each terminal's own total
+        // (docs/spec/reconciliation-plan.md, R0).
+        if (s != null && (_int(s['payouts_kobo']) > 0 || _int(s['withdrawn_kobo']) > 0))
+          MoneyMoved(
+            summary: s,
+            onPayouts: () {
+              final x = txPeriodFrom(_choice, p);
+              openTransactions(context, widget.auth, period: x.period, custom: x.custom, direction: 'in', matched: '', reason: 'settlement', now: widget.now);
+            },
+          ),
+        if (s != null && _maps(s['terminals']).isNotEmpty) TerminalsSection(auth: widget.auth, terminals: _maps(s['terminals']), onNamed: _load),
         // Recent, as a bank app's home: the period's last few, All
         // transactions for the rest (the same period).
         if (s != null && (_recent ?? const []).isNotEmpty)
@@ -1418,7 +1443,7 @@ class _CloseLeakState extends State<_CloseLeak> {
               ),
           ],
         ),
-        if (_asksWhat) ExplainFields(draft: _what, withAmount: false, withNote: false, unknown: true, reasons: _reasons?.reasons ?? moneyReasons, words: _reasons?.words ?? const []),
+        if (_asksWhat) ExplainFields(draft: _what, withAmount: false, withNote: false, unknown: true, reasons: _reasons?.reasons ?? offeredReasons, words: _reasons?.words ?? const []),
         // In a group, so the boxes show on the sheet's ground.
         TkFormGroup(
           children: [

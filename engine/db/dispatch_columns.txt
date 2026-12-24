@@ -2122,3 +2122,6 @@ form_visits.action_id
 form_visits.day
 form_visits.source
 form_visits.visits
+money_entries.method
+money_entries.settled_kobo
+money_entries.terminal

@@ -774,6 +774,7 @@ const KIND_WORDS: Record<string, string> = {
   payment: "Payment",
   account_credit: "Transfer into an account",
   pos_sale: "POS sale",
+  pos_withdrawal: "Cash withdrawn at a terminal",
   statement: "Line of a bank statement",
   cash: "Cash",
 };

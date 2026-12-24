@@ -41,6 +41,9 @@ export interface MovementTotals {
   out_pending_kobo: number;
   fees_kobo: number;
   other_currencies: number;
+  /** Payouts of sales already counted, and cash withdrawn at terminals: in the list, in none of the sums. */
+  payouts_kobo?: number;
+  withdrawn_kobo?: number;
 }
 
 export interface MovementPage {
@@ -251,6 +254,7 @@ const KIND_WORDS: Record<string, string> = {
   payout: "Paid out",
   refund: "Refund",
   pos_sale: "Card sale",
+  pos_withdrawal: "Cash withdrawn at a terminal",
   fee: "Fee",
   statement: "From a statement",
   cash: "Cash",
@@ -339,6 +343,12 @@ export function totalsHero(t: MovementTotals, f: TxFilter): { label: string; amo
 export function pendingLine(t: MovementTotals): string {
   const p = [t.in_pending_kobo ? `${naira(t.in_pending_kobo)} in` : "", t.out_pending_kobo ? `${naira(t.out_pending_kobo)} out` : ""].filter(Boolean);
   return p.length ? `${p.join(" and ")} still pending` : "";
+}
+
+/** Money in the list that did not come in, or "". */
+export function movedLine(t: MovementTotals): string {
+  const p = [t.payouts_kobo ? `${naira(t.payouts_kobo)} of payouts of your sales` : "", t.withdrawn_kobo ? `${naira(t.withdrawn_kobo)} of cash withdrawn at your terminals` : ""].filter(Boolean);
+  return p.length ? `Not in these sums: ${p.join(" and ")}.` : "";
 }
 
 /** Money in another currency, counted apart, or "". */

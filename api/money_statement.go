@@ -125,7 +125,7 @@ func statementWhat(m moneyreport.Movement) string {
 	}
 	if what == "" {
 		what = map[string]string{"payment": "Payment", "account_credit": "Transfer to an account", "payout": "Paid out", "refund": "Refund",
-			"pos_sale": "Card sale", "fee": "Fee", "statement": "From a statement", "cash": "Cash", "expense": "Expense", "correction": "Correction"}[m.Kind]
+			"pos_sale": "Card sale", "pos_withdrawal": "Cash withdrawn at a terminal", "fee": "Fee", "statement": "From a statement", "cash": "Cash", "expense": "Expense", "correction": "Correction"}[m.Kind]
 	}
 	if what == "" {
 		what = strings.ReplaceAll(m.Kind, "_", " ")
@@ -227,12 +227,23 @@ func renderMoneyStatement(business string, account []string, from, to time.Time,
 	if t.InPending > 0 || t.OutPending > 0 {
 		aside = append(aside, fmt.Sprintf("Pending, not in these sums: %s in, %s out.", statementNaira(t.InPending), statementNaira(t.OutPending)))
 	}
+	if t.PayoutsKobo > 0 {
+		aside = append(aside, "Payouts of sales already counted, not in these sums: "+statementNaira(t.PayoutsKobo)+".")
+	}
+	if t.WithdrawnKobo > 0 {
+		aside = append(aside, "Cash customers withdrew at a terminal, not in these sums: "+statementNaira(t.WithdrawnKobo)+".")
+	}
 	if t.Other > 0 {
 		aside = append(aside, fmt.Sprintf("%d in another currency, not in these sums.", t.Other))
 	}
 	aside = append(aside, fmt.Sprintf("%d transactions. Successful money only is counted.", t.Count))
 	d.Gray(0.35)
-	d.Text(left, y, 9, strings.Join(aside, " "), false)
+	for i, l := range d.Wrap(strings.Join(aside, " "), 9, false, right-left) {
+		if i > 0 {
+			y += 12
+		}
+		d.Text(left, y, 9, l, false)
+	}
 	d.Gray(0)
 	y += 26
 	y = head(y)

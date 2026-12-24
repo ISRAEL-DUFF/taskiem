@@ -386,6 +386,17 @@ func (s *Server) waMoneyStart(ctx context.Context, c *chat, m chatMoney, command
 			}
 		}
 	}
+	if m.Kind == "cash" && m.Direction == "in" && m.Reason != "" {
+		// Shown as it will be recorded: "for POS settlement" is a payout
+		// of the sales in the log.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+			x, err := matching.Meant(ctx, tx, c.tenant.ID, "cash", time.Now(), m.AmountKobo, matching.Explain{Reason: m.Reason, Words: m.Words, Note: m.Note})
+			m.Reason, m.Words, m.Note = x.Reason, x.Words, x.Note
+			return err
+		}); err != nil {
+			return true, err
+		}
+	}
 	data := chatData{Money: &m, Nonce: uuid.NewString()}
 	if err := s.saveSession(ctx, c, stateConfirming, data, waPendingTTL); err != nil {
 		return true, err
@@ -527,6 +538,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 		if err != nil {
 			return err
 		}
+		m.Reason, m.Words = x.Reason, x.Words // what the log took it as
 		return auditChatExplained(ctx, tx, c.p, c.ch.Name(), x)
 	})
 	if err == nil && c.made != nil {

@@ -52,7 +52,7 @@ Moniepoint posts one event per terminal transaction to the subscription's URL. R
 
 [`pos-sales-record`](../templates.md) keeps every event in the `pos_sales` table; `pos-daily-summary`, `pos-sale-alert` and `pos-cashup` are the evening summary, the big-sale and declined-payment alert, and the end-of-day cash-up over that table. All four make the tables they need when they are used.
 
-**Money log.** Card purchases, withdrawals and transfers to the terminal are also the normalised event `pos.sale` (reference `transactionReference`, `amount_kobo`, `status` approved, pending, declined or reversed, terminal, time, card or transfer, the payer's name from `metaData`), so they reach Taskiem's money log as well as `pos_sales`, and a `capability_event` trigger can start on them; bill payments, airtime, pay codes and collections are services sold from the account and are not sales.
+**Money log.** A cash withdrawal is the normalised event `pos.withdrawal`, never a sale ([POS terminals](../money-log.md#pos-terminals-sales-withdrawals-and-payouts)). Card purchases and transfers to the terminal are the normalised event `pos.sale` (reference `transactionReference`, `amount_kobo`, `status` approved, pending, declined or reversed, terminal, time, card or transfer, the payer's name from `metaData`), so they reach Taskiem's money log as well as `pos_sales`, and a `capability_event` trigger can start on them; bill payments, airtime, pay codes and collections are services sold from the account and are not sales.
 
 ## To confirm with Moniepoint before go-live
 

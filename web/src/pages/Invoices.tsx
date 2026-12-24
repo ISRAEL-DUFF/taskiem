@@ -172,9 +172,10 @@ import {
   restRequest,
   refusedPlainly,
   type RestForm,
+  type CountedTwice,
   type ToSendBack,
 } from "../lib/moneyIn";
-import { ExplainSheet, ReasonPicker, ToSendBackList, useReasons } from "./MoneyIn";
+import { CountedTwiceCard, ExplainSheet, ReasonPicker, ToSendBackList, useReasons } from "./MoneyIn";
 import { recognisedHead, recognisedLine, recognisedRequest } from "../lib/moneyRecognise";
 import type { MoneyExplanation } from "../lib/moneyIn";
 
@@ -245,6 +246,7 @@ export function InvoiceMatch() {
         orders?: MoneyOpenOrder[] | null;
         claims?: Claim[] | null;
         to_send_back?: ToSendBack[] | null;
+        counted_twice?: CountedTwice;
       }>(UNMATCHED_PATH),
     [],
   );
@@ -281,6 +283,11 @@ export function InvoiceMatch() {
       <div role="status" data-testid="match-status">
         {said && <div className="notice">{said}</div>}
       </div>
+      <CountedTwiceCard
+        twice={left.data?.counted_twice}
+        manage={manage}
+        onDone={done}
+      />
       <ErrorBox error={list.error} />
       {waiting === undefined && !list.error && (
         <Skeleton rows={3} label="Loading payments to match…" />
@@ -289,6 +296,7 @@ export function InvoiceMatch() {
         waiting.length === 0 &&
         unmatched.length === 0 &&
         sendBack.length === 0 &&
+        !left.data?.counted_twice &&
         (left.data?.claims ?? []).length === 0 && (
           <EmptyState icon="invoices">
             Nothing to match. Payments into the accounts Taskiem gave are
