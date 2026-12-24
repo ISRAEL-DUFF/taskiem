@@ -916,6 +916,21 @@ class TkSteps extends StatelessWidget {
   const TkSteps({super.key, required this.steps});
   final List<({String label, String when, bool done})> steps;
 
+  /// Whether every word fits its part of the bar whole ("Delivered" on a
+  /// narrow phone with larger text does not).
+  bool _wordsFit(BuildContext context) {
+    final part = (MediaQuery.sizeOf(context).width - 40 - 5 * (steps.length - 1)) / steps.length;
+    final p = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context));
+    final fits = steps.every((s) {
+      p
+        ..text = TextSpan(text: s.label, style: tkText(size: 13, weight: 700))
+        ..layout();
+      return p.minIntrinsicWidth <= part;
+    });
+    p.dispose();
+    return fits;
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -928,7 +943,7 @@ class TkSteps extends StatelessWidget {
     final label = steps.map((s) => '${s.label}${s.done ? (s.when.isEmpty ? ', done' : ', ${s.when}') : ', not yet'}').join('; ');
     // The open look: a bar in as many parts, filled as far as it has gone,
     // each part's word under it, the one it is at bold.
-    if (TkOpen.on(context) && !_large(context)) {
+    if (TkOpen.on(context) && !_large(context) && _wordsFit(context)) {
       final at = steps.lastIndexWhere((s) => s.done);
       return Semantics(
         container: true,
@@ -956,7 +971,7 @@ class TkSteps extends StatelessWidget {
       );
     }
     // With large text, the steps down the card: across, their words break.
-    if (_large(context)) {
+    if (_large(context) || TkOpen.on(context)) {
       return Semantics(
         container: true,
         label: label,

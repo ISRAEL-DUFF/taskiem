@@ -11,7 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../app/auth.dart';
 import '../kit/kit.dart' show TkAppLook;
 import '../kit/look.dart' show TkFace;
-import '../kit/mobile.dart' show tkInitials;
+import '../kit/mobile.dart' show tkAmountFits, tkInitials;
 import '../kit/open.dart';
 import '../kit/sheet.dart';
 import '../kit/sure.dart';
@@ -21,8 +21,9 @@ import 'tags.dart' show quantity;
 import 'words.dart' show naira;
 
 /// One order asked about: who, what ("2 × Parfait, 1 × Jollof rice"), its
-/// money, and its one mark ("Paid") in its colour's sense.
-typedef DecideOrder = ({String who, String items, int kobo, String? mark, bool paid});
+/// money, its one mark ("Paid") in its colour's sense, and its number,
+/// which Decline says.
+typedef DecideOrder = ({String who, String items, int kobo, String? mark, bool paid, String reference});
 
 /// A receipt's line: how many ("2", "46 cartons") and what.
 typedef DecideLine = ({String count, String name});
@@ -57,7 +58,7 @@ Future<bool> askTradeOrder(BuildContext context, Map<String, dynamic> o, {int? k
   final where = str(o['fulfilment']) != 'delivery' ? null : (zone.isEmpty ? 'Delivery' : 'Delivery to $zone');
   return askOrders(
     context,
-    [(who: str(o['buyer_name']), items: '', kobo: kobo ?? (o['total_kobo'] as num?)?.toInt() ?? 0, mark: mark ?? where, paid: false)],
+    [(who: str(o['buyer_name']), items: '', kobo: kobo ?? (o['total_kobo'] as num?)?.toInt() ?? 0, mark: mark ?? where, paid: false, reference: str(o['reference']))],
     lines: [
       for (final l in (o['lines'] as List? ?? const []).whereType<Map<String, dynamic>>())
         (count: quantity((l['quantity'] as num?) ?? 0, l['unit'] as String?), name: str(l['item'])),
@@ -135,6 +136,7 @@ class _DecideSheet extends StatelessWidget {
                       const TextSpan(text: ' · '),
                       TextSpan(text: one.mark, style: TextStyle(fontWeight: FontWeight.w600, color: one.paid ? look.accent : t.text)),
                     ],
+                    if (decline && one.reference.isNotEmpty) TextSpan(text: '\nOrder ${one.reference}'),
                   ],
                 ),
                 textAlign: TextAlign.center,
@@ -157,7 +159,23 @@ class _DecideSheet extends StatelessWidget {
               ),
             )
         else
-          for (final o in orders.take(_most)) MergeSemantics(child: row(Text(o.who, style: name), Text(naira(o.kobo), style: money))),
+          for (final o in orders.take(_most))
+            MergeSemantics(
+              // Beside a long amount a name would run down a letter at a
+              // time: the amount goes under it.
+              child: tkAmountFits(context, naira(o.kobo), money)
+                  ? row(Text(o.who, style: name), Text(naira(o.kobo), style: money))
+                  : row(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(o.who, style: name),
+                          FittedBox(fit: BoxFit.scaleDown, child: Text(naira(o.kobo), maxLines: 1, softWrap: false, style: money)),
+                        ],
+                      ),
+                      null,
+                    ),
+            ),
         if (more > 0) row(Text('and $more more', style: name.copyWith(color: t.muted)), null),
       ],
       sum: ('Total', total),

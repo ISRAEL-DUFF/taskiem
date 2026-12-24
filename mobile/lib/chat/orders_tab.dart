@@ -608,7 +608,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
     for (final r in rows)
       () {
         final mark = queueMark(r);
-        return (who: _who(r), items: _str(r['items']), kobo: _int(r['total_kobo']), mark: mark?.words, paid: mark?.words == 'Paid');
+        return (who: _who(r), items: _str(r['items']), kobo: _int(r['total_kobo']), mark: mark?.words, paid: mark?.words == 'Paid', reference: _str(r['reference']));
       }(),
   ];
 

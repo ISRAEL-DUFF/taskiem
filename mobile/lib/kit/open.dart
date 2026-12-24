@@ -16,6 +16,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart' show TkPress;
+import 'mobile.dart' show tkAmountFits;
 import 'tap_area.dart';
 
 /// The open look, for [child] and all under it.
@@ -34,12 +35,22 @@ class TkOpen extends StatelessWidget {
       child: TkTheme.recolour(
         context,
         (t) => t.copyWith(text: dark ? const Color(0xFFEEF5EF) : const Color(0xFF0D1E17), muted: dark ? const Color(0xFF96A69D) : const Color(0xFF5C6B63), panel: look.ground),
-        child,
+        _OpenPage(child: child),
         look: look,
       ),
     );
   }
 }
+
+/// The page itself, for its green: where the light is measured from
+/// ([_RenderPine]), so a page sliding in is lit as one that has come.
+class _OpenPage extends SingleChildRenderObjectWidget {
+  const _OpenPage({required super.child});
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderOpenPage();
+}
+
+class _RenderOpenPage extends RenderProxyBox {}
 
 class _OpenOn extends InheritedWidget {
   const _OpenOn({required super.child});
@@ -50,7 +61,7 @@ class _OpenOn extends InheritedWidget {
 /// The page's green, edge to edge: what is on it in white, lime for what
 /// acts. The head and what scrolls under it are each on one, and the light
 /// at its top right runs through both as if it were one sheet: it is
-/// painted from the screen's corner, not the part's.
+/// painted from the page's corner, not the part's.
 class TkPine extends StatelessWidget {
   const TkPine({super.key, required this.child, this.rounded = false});
   final Widget child;
@@ -116,10 +127,16 @@ class _RenderPine extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // Where this part is on the screen: the light is the screen's. Its
-    // paint is asked for again as the page scrolls (the scroll view paints
-    // what it holds afresh).
-    final at = localToGlobal(Offset.zero);
+    // Where this part is on its page: the light is the page's. Never where
+    // it is on the screen: a page first painted while it slides in is not
+    // painted again when it stops, and its head would keep a light from
+    // halfway across. As the page scrolls, the scroll view paints what it
+    // holds afresh.
+    RenderObject? page = parent;
+    while (page != null && page is! _RenderOpenPage) {
+      page = page.parent;
+    }
+    final at = localToGlobal(Offset.zero, ancestor: page);
     final screen = Rect.fromLTWH(offset.dx - at.dx, offset.dy - at.dy, _width, _width * 1.35);
     final r = offset & size;
     context.canvas.drawRRect(
@@ -146,7 +163,7 @@ TextStyle tkOpenAmount({required Color color, double size = 16, double weight = 
 /// went on), the largest first: one family of green.
 List<Color> tkOpenShares(BuildContext context) => TkTheme.of(context).mode == TkMode.dark
     ? const [Color(0xFFC8F169), Color(0xFF3F9E77), Color(0xFF5F7A6C), Color(0xFF34473D)]
-    : const [Color(0xFF1C8659), Color(0xFF8CCB4A), Color(0xFFBFD6C8), Color(0xFFDDE6DF)];
+    : const [Color(0xFF1C8659), Color(0xFF8CCB4A), Color(0xFFBFD6C8), Color(0xFF8E9F95)];
 
 /// The ground's own line across the page, from words to words.
 class TkOpenLine extends StatelessWidget {
@@ -286,6 +303,10 @@ class TkRail extends StatelessWidget {
     final look = TkLook.of(context);
     // The ring is centred on the title's first line.
     final first = MediaQuery.textScalerOf(context).scale(16.5) * 1.3;
+    final money = tkOpenAmount(color: t.text);
+    // Beside a long figure there is no room for the words: it goes under.
+    final below = steps.any((s) => !tkAmountFits(context, s.amount, money));
+    Widget figure(String x) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(x, maxLines: 1, softWrap: false, style: money));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -315,10 +336,11 @@ class TkRail extends StatelessWidget {
                           children: [
                             Text(s.title, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text)),
                             if (s.line.isNotEmpty) Text(s.line, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+                            if (below && s.amount.isNotEmpty) figure(s.amount),
                           ],
                         ),
                       ),
-                      if (s.amount.isNotEmpty) ...[const SizedBox(width: 10), Text(s.amount, style: tkOpenAmount(color: t.text))],
+                      if (!below && s.amount.isNotEmpty) ...[const SizedBox(width: 10), Text(s.amount, style: money)],
                     ],
                   ),
                 ),

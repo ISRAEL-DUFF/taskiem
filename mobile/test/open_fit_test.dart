@@ -1,0 +1,171 @@
+// The open look where it once went wrong (the review, 24 December 2026): the
+// green one sheet of light however its page came, and names, steps and
+// figures whole on a narrow phone with larger text.
+
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/chat/chats.dart' show ChatsHead;
+import 'package:taskiem/chat/order_decide.dart';
+import 'package:taskiem/kit/look.dart';
+import 'package:taskiem/kit/mobile.dart';
+import 'package:taskiem/kit/open.dart';
+import 'package:taskiem/kit/page.dart';
+import 'package:taskiem/main.dart';
+import 'package:taskiem/theme/look.dart';
+
+import 'support.dart';
+
+Future<List<int>> _pixels(WidgetTester t, List<Offset> at) async {
+  late List<int> out;
+  await t.runAsync(() async {
+    final view = t.binding.renderViews.first;
+    // ignore: invalid_use_of_protected_member
+    final image = await (view.debugLayer! as OffsetLayer).toImage(view.paintBounds);
+    final d = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    out = [for (final o in at) d.getUint32((o.dy.toInt() * image.width + o.dx.toInt()) * 4)];
+  });
+  return out;
+}
+
+void _phone(WidgetTester t, double w, [double h = 1100]) {
+  t.view.physicalSize = Size(w, h);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+}
+
+/// [child] on the open look's ground, its text [scale] times as large.
+Widget _on(Widget child, double scale) => TaskiemApp(
+  key: UniqueKey(),
+  home: Builder(
+    builder: (x) => MediaQuery(
+      data: MediaQuery.of(x).copyWith(textScaler: TextScaler.linear(scale)),
+      child: TkOpen(
+        child: Builder(builder: (x) => ColoredBox(color: TkLook.of(x).ground, child: Align(alignment: Alignment.topLeft, child: child))),
+      ),
+    ),
+  ),
+);
+
+RenderParagraph _words(WidgetTester t, String words) =>
+    t.renderObject<RenderParagraph>(find.descendant(of: find.text(words), matching: find.byType(RichText)));
+
+/// Whether no word of a [Text] is broken over two lines.
+bool _whole(WidgetTester t, String words) {
+  final p = _words(t, words);
+  return p.getMinIntrinsicWidth(double.infinity) <= p.size.width + 0.5;
+}
+
+void main() {
+  setUpAll(loadFonts);
+
+  testWidgets('the green is lit the same on a page that slid in, then scrolled', (t) async {
+    _phone(t, 390, 760);
+    Widget page() => TkOpen(child: TkPageScreen(title: 'Money', onRefresh: () async {}, hero: const SizedBox(height: 260), children: const [SizedBox(height: 1500)]));
+    const at = [Offset(380, 4), Offset(300, 50), Offset(380, 50), Offset(380, 75), Offset(380, 150), Offset(20, 150)];
+    await t.pumpWidget(TaskiemApp(key: UniqueKey(), home: page()));
+    await t.pumpAndSettle();
+    final home = await _pixels(t, at);
+
+    late BuildContext under;
+    await t.pumpWidget(TaskiemApp(key: UniqueKey(), home: Builder(builder: (x) {
+      under = x;
+      return const SizedBox.expand();
+    })));
+    await t.pumpAndSettle();
+    tkPush<void>(under, page());
+    await t.pumpAndSettle();
+    expect(await _pixels(t, at), home);
+    await t.drag(find.byType(SingleChildScrollView).first, const Offset(0, -30));
+    await t.pumpAndSettle();
+    expect(await _pixels(t, at), home);
+  });
+
+  testWidgets('a name in a money row is whole beside its amount and date', (t) async {
+    for (final w in [340.0, 390.0]) {
+      _phone(t, w);
+      for (final k in [1.0, 1.3, 1.5]) {
+        for (final name in ['OGUNLEYE OLUWADAMILOLA ABIGAIL', 'Oluwadamilola Adeyemi', 'Chukwuemeka Okonkwo']) {
+          for (final when in ['Yesterday 14:32', '23 Dec 2025, 14:32']) {
+            await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkMoneyRow(title: name, sub: '$when · Transfer · TRF-1234', when: when, amount: '+₦500', into: true)), k));
+            await t.pumpAndSettle();
+            final about = '$name, $when, $w wide, text $k';
+            expect(_words(t, name).didExceedMaxLines, isFalse, reason: about);
+            expect(_whole(t, name), isTrue, reason: about);
+            expect(find.textContaining(when), findsOneWidget, reason: about);
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('an order’s steps never break a word', (t) async {
+    _phone(t, 340);
+    for (final k in [1.0, 1.15, 1.3, 1.5, 2.0]) {
+      await t.pumpWidget(_on(
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20),
+          child: TkSteps(steps: [
+            (label: 'Ordered', when: '12:55', done: true),
+            (label: 'Accepted', when: '12:58', done: true),
+            (label: 'With rider', when: '', done: false),
+            (label: 'Delivered', when: '', done: false),
+          ]),
+        ),
+        k,
+      ));
+      await t.pumpAndSettle();
+      for (final w in ['Ordered', 'Accepted', 'With rider', 'Delivered']) {
+        expect(_whole(t, w), isTrue, reason: '$w, text $k');
+      }
+    }
+  });
+
+  testWidgets('several orders and what happened: long amounts under the words', (t) async {
+    _phone(t, 340);
+    const long = '₦1,234,567,890.50';
+    await t.pumpWidget(_on(const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkRail(steps: [(title: 'Successful', line: '08:05', amount: long)])), 2));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(_whole(t, 'Successful'), isTrue);
+
+    late BuildContext at;
+    await t.pumpWidget(_on(Builder(builder: (x) {
+      at = x;
+      return const SizedBox.expand();
+    }), 1));
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final answer = askOrders(at, [
+      for (final who in ['Chukwuemeka', 'Ngozi']) (who: who, items: '', kobo: 123456789050, mark: null, paid: false, reference: 'OR-1'),
+    ]);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(_whole(t, 'Chukwuemeka'), isTrue);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(await answer, isFalse);
+  });
+
+  testWidgets('Decline says which order', (t) async {
+    _phone(t, 390);
+    late BuildContext at;
+    await t.pumpWidget(_on(Builder(builder: (x) {
+      at = x;
+      return const SizedBox.expand();
+    }), 1));
+    askOrders(at, [(who: 'Ngozi', items: '2 × Parfait', kobo: 650000, mark: 'Paid', paid: true, reference: 'OR-5K2Q')], decline: true).ignore();
+    await t.pumpAndSettle();
+    expect(find.textContaining('OR-5K2Q', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the title Chats is one word at any text size', (t) async {
+    _phone(t, 340);
+    await t.pumpWidget(_on(ChatsHead(name: 'Mama Ngozi Kitchen', onSearch: () {}, onMenu: (_) {}, onPrimary: () {}), 2));
+    await t.pumpAndSettle();
+    expect(_whole(t, 'Chats'), isTrue);
+    expect(t.takeException(), isNull);
+  });
+}

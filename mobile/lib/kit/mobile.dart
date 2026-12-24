@@ -1263,9 +1263,17 @@ class TkMoneyRow extends StatelessWidget {
     final open = TkOpen.on(context);
     final ink = into && green ? look.accent : t.text;
     final amountStyle = tkText(size: 16, weight: 600, color: ink).copyWith(fontFeatures: tkTabular);
-    final below = !tkAmountFits(context, amount, amountStyle, share: 0.45);
-    // Beside a long amount there is no room under it: the line keeps its when.
-    final at = open && !below ? when : null;
+    final small = tkText(size: 14, lineHeight: 1.35, color: t.muted);
+    final titleStyle = tkText(size: open ? 16.5 : 16, weight: 500, lineHeight: 1.3, color: t.text);
+    // In the open look, what is at the end leaves the name's longest word
+    // whole: the page's sides (40), the icon (44) and the gap (10) taken off.
+    final word = open ? _wide(context, title, titleStyle, word: true) : 0.0;
+    bool besides(double end) => !open || word <= MediaQuery.sizeOf(context).width - 94 - end;
+    final amountWide = _wide(context, amount, amountStyle);
+    final below = !tkAmountFits(context, amount, amountStyle, share: 0.45) || !besides(amountWide);
+    // Beside a long amount there is no room under it, and a long when would
+    // take the name's: the line keeps it.
+    final at = open && !below && when != null && tkAmountFits(context, when!, small) && besides(math.max(amountWide, _wide(context, when!, small))) ? when : null;
     final line = at != null && sub.startsWith('$at · ') ? sub.substring(at.length + 3) : sub;
     final state = status == null
         ? null
@@ -1300,8 +1308,8 @@ class TkMoneyRow extends StatelessWidget {
                     children: [
                       // Whole, in as many lines as they need, never cut with
                       // "…" (the review, 22 December 2026).
-                      Text(title, maxLines: 2, style: tkText(size: open ? 16.5 : 16, weight: 500, lineHeight: 1.3, color: t.text)),
-                      Text(line, maxLines: 3, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
+                      Text(title, maxLines: 4, style: titleStyle),
+                      Text(line, maxLines: 4, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
                       if (below) ...[
                         const SizedBox(height: 3),
                         Row(children: [Flexible(child: figure), if (state != null) ...[const SizedBox(width: 10), state]]),
@@ -1313,7 +1321,7 @@ class TkMoneyRow extends StatelessWidget {
                   const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [Text(amount, maxLines: 1, softWrap: false, style: amountStyle), if (at != null) Text(at, maxLines: 1, softWrap: false, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)), if (state != null) ...[const SizedBox(height: 3), state]],
+                    children: [Text(amount, maxLines: 1, softWrap: false, style: amountStyle), if (at != null) Text(at, maxLines: 1, softWrap: false, style: small), if (state != null) ...[const SizedBox(height: 3), state]],
                   ),
                 ],
               ],
@@ -1323,6 +1331,15 @@ class TkMoneyRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How wide [words] are on one line, at the text size in force; with
+/// [word], their longest word.
+double _wide(BuildContext context, String words, TextStyle style, {bool word = false}) {
+  final tp = TextPainter(text: TextSpan(text: words, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
+  final w = word ? tp.minIntrinsicWidth : tp.width;
+  tp.dispose();
+  return w;
 }
 
 /// Whether a figure fits beside a row's words: at most [share] of the row

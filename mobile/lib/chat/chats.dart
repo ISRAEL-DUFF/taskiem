@@ -988,7 +988,15 @@ class ChatsHead extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(header: true, child: Text('Chats', style: open ? tkOpenType('Chats', size: 34, lineHeight: 1.15, color: t.text) : tkDisplay(size: 22, color: t.text))),
+                Semantics(
+                  header: true,
+                  // One word: too wide beside the buttons (large text), it shrinks.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('Chats', maxLines: 1, softWrap: false, style: open ? tkOpenType('Chats', size: 34, lineHeight: 1.15, color: t.text) : tkDisplay(size: 22, color: t.text)),
+                  ),
+                ),
                 if (name != null) Text(name!, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 15 : 13, lineHeight: 1.35, color: t.muted)),
               ],
             ),
