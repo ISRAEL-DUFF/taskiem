@@ -246,10 +246,7 @@ class TkStepDoc extends StatelessWidget {
               ),
             ),
           if (open != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 9),
-              child: Align(alignment: Alignment.centerLeft, child: TkInWords(label: open!, size: 15, flush: true, semantics: semantics, onTap: onOpen)),
-            ),
+            Align(alignment: Alignment.centerLeft, child: TkInWords(label: open!, size: 15, flush: true, room: const EdgeInsets.fromLTRB(0, 9, 14, 10), semantics: semantics, onTap: onOpen)),
         ],
       ),
     );

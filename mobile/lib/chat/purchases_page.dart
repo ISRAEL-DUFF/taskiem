@@ -1534,7 +1534,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
   Future<void> _menu(Map<String, dynamic> s) async {
     final name = _str(s['name']);
     final link = _str(s['link_id']);
-    final pick = await showTkOpenSheet<String>(context, (_) => _SupplierSheet(supplier: s, owed: _owed(s), known: _str(s['link_id']).isEmpty || _billsKnown == true));
+    final pick = await showTkOpenSheet<String>(context, (_) => _SupplierSheet(supplier: s, owed: _owed(s), known: _str(s['link_id']).isEmpty || _billsKnown == true, reading: _billsKnown == null));
     if (!mounted || pick == null) return;
     switch (pick) {
       case 'change':
@@ -1634,10 +1634,13 @@ String _openOrders(Map<String, dynamic> s) => switch (_int(s['open'])) {
 /// One supplier: who they are and how orders reach them, what you owe them,
 /// and what can be done. Pops with what was picked.
 class _SupplierSheet extends StatelessWidget {
-  const _SupplierSheet({required this.supplier, required this.owed, required this.known});
+  const _SupplierSheet({required this.supplier, required this.owed, required this.known, required this.reading});
 
   /// What is owed could be read (a linked supplier's bills).
   final bool known;
+
+  /// Still being read, not failed.
+  final bool reading;
   final Map<String, dynamic> supplier;
   final int owed;
 
@@ -1698,7 +1701,7 @@ class _SupplierSheet extends StatelessWidget {
             MergeSemantics(
               child: Column(
                 children: [
-                  Text(owed > 0 ? 'You owe' : (known ? 'You owe them nothing' : 'What you owe them could not be read'), textAlign: TextAlign.center, style: quiet),
+                  Text(owed > 0 ? 'You owe' : (known ? 'You owe them nothing' : (reading ? 'What you owe them is still loading' : 'What you owe them could not be read')), textAlign: TextAlign.center, style: quiet),
                   if (owed > 0) FittedBox(fit: BoxFit.scaleDown, child: Text(naira(owed), maxLines: 1, style: tkOpenFigure(size: 38, color: t.text))),
                 ],
               ),
@@ -1834,7 +1837,7 @@ class _DeliverSheetState extends State<_DeliverSheet> with TkSending {
     title: 'Where linked suppliers deliver',
     fit: true,
     action: busy ? 'Saving…' : 'Save where they deliver',
-    onAction: busy || (_address.text == widget.address && _phone.text == widget.phone)
+    onAction: busy || _picking || (_address.text == widget.address && _phone.text == widget.phone)
         ? null
         : () => sending(() async {
             final body = {'address': _address.text.trim(), 'phone': _phone.text.trim()};
@@ -1927,7 +1930,7 @@ class _SupplierFormState extends State<_SupplierForm> with TkSending {
       title: adding ? 'Add a supplier' : 'Change ${s['name']}',
       fit: true,
       action: busy ? (adding ? 'Adding…' : 'Saving…') : (adding ? 'Add the supplier' : 'Save'),
-      onAction: busy || problem != null ? null : _save,
+      onAction: busy || _picking || problem != null ? null : _save,
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),

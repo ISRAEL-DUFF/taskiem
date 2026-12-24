@@ -438,7 +438,7 @@ void main() {
     final boxes = find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '3');
     expect(find.text('Not one of your items yet: 5000112637922'), findsOneWidget);
-    await t.tap(find.text('Which item?'));
+    await t.tap(find.textContaining('Not one of your items yet: '));
     await t.pumpAndSettle();
     await t.tap(find.text('Rice').last);
     await settle(t);
@@ -493,7 +493,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('Done · 1 scanned'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Which item?'));
+    await t.tap(find.textContaining('Not one of your items yet: '));
     await t.pumpAndSettle();
     await t.tap(find.text('Rice').last);
     await settle(t);

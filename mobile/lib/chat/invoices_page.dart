@@ -278,7 +278,8 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
   /// figures on the green are as they were.
   Future<void> _load({bool figures = true}) async {
     final asked = ++_asked;
-    if (_status.isNotEmpty && figures) {
+    // None read yet (a filter picked before the first answer): read them.
+    if (_status.isNotEmpty && (figures || _all == null)) {
       try {
         final r = (await _page.auth.transport.send('GET', '/v1/invoices') as Map).cast<String, dynamic>();
         if (mounted && asked == _asked) setState(() => _all = _maps(r['invoices']));
@@ -677,6 +678,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
   Widget _itsPage(String link) => TkInWords(
     label: 'Open its page',
     size: 15,
+    room: const EdgeInsets.only(top: 14, bottom: 10),
     onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(link)), 'Its page could not be opened.'),
   );
 
@@ -702,7 +704,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
           TkProgress(h.paid, color: tkLookOpenPine.limeInk, semanticsLabel: '${(h.paid * 100).round()}% paid'),
         ],
         if (send != null) ...[const SizedBox(height: 22), TkCta(label: send, waits: false, onTap: _busy ? null : () => _send(x))],
-        if (link.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Center(child: _itsPage(link))),
+        if (link.isNotEmpty) Center(child: _itsPage(link)),
       ],
     );
   }
@@ -725,7 +727,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
         amount: naira(h.kobo),
         children: [
           Text('${h.sub}${name.isEmpty ? '' : ' · $name'}', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
-          if (link.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: _itsPage(link)),
+          if (link.isNotEmpty) _itsPage(link),
         ],
       ),
     );
@@ -762,7 +764,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
               merge: false,
               foot: !may
                   ? null
-                  : Padding(padding: const EdgeInsets.fromLTRB(6, 10, 0, 14), child: Wrap(
+                  : Padding(padding: open ? const EdgeInsets.fromLTRB(6, 10, 0, 14) : const EdgeInsets.fromLTRB(6, 0, 0, 2), child: Wrap(
                       spacing: 14,
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -776,6 +778,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
                         ) else TkInWords(
                           label: 'It came after all: confirm',
                           size: 15,
+                          room: const EdgeInsets.symmetric(vertical: 12),
                           flush: true,
                           semantics: 'Confirm ${naira(kobo)} received from $from',
                           onTap: () async => after(await openConfirmClaim(context, _auth, invoice: id, claim: claim, from: from)),
@@ -784,6 +787,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
                           TkInWords(
                             size: 15,
                             label: 'I didn’t get it',
+                            room: const EdgeInsets.symmetric(vertical: 10),
                             semantics: 'I didn’t get ${naira(kobo)} from $from',
                             onTap: () async => after(await openDeclineClaim(context, _auth, invoice: id, claim: claim, from: from, amountKobo: kobo, reference: number)),
                           ),
@@ -897,7 +901,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
         ),
       if (_claims.any((c) => c['status'] != 'confirmed')) _theySay(x),
       // A query first, its reason right under it in what was said.
-      if (x['disputed'] == true) ...[_SettleQuery(auth: _auth, number: number, onDone: _load), ?thread],
+      if (x['disputed'] == true) ...[_SettleQuery(key: ValueKey('settle $number'), auth: _auth, number: number, onDone: _load), ?thread],
       _customer(t, x, may),
       if (x['disputed'] != true) ?thread,
       // As drawn: "Ankara fabric × 2 … ₦36,000", the total large.
@@ -997,7 +1001,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
               foot: rc == null && (!canUndo || undone)
                   ? null
                   : Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 8, 0, 14),
+                      padding: const EdgeInsets.fromLTRB(6, 0, 0, 2),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1007,19 +1011,17 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text('Receipt ${rc['number']}${rc['voided'] == true ? ' (voided)' : ''}', style: quiet),
-                                TkInWords(label: 'PDF', semantics: 'Open PDF of receipt ${rc['number']}', onTap: () => _receiptPdf(rc)),
+                                TkInWords(label: 'PDF', room: const EdgeInsets.fromLTRB(6, 12, 14, 12), semantics: 'Open PDF of receipt ${rc['number']}', onTap: () => _receiptPdf(rc)),
                               ],
                             ),
                           if (canUndo && !undone)
-                            Padding(
-                              padding: EdgeInsets.only(top: rc == null ? 0 : 9),
-                              child: TkInWords(
-                                label: 'Undo',
-                                size: 15,
-                                flush: true,
-                                semantics: 'Undo the payment of ${naira(_int(p['amount_kobo']))}',
-                                onTap: _busy ? null : () => _undo(x, p, how),
-                              ),
+                            TkInWords(
+                              label: 'Undo',
+                              size: 15,
+                              flush: true,
+                              room: EdgeInsets.fromLTRB(0, rc == null ? 9 : 4, 14, 12),
+                              semantics: 'Undo the payment of ${naira(_int(p['amount_kobo']))}',
+                              onTap: _busy ? null : () => _undo(x, p, how),
                             ),
                         ],
                       ),
@@ -1055,8 +1057,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
         ),
         if (done.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: TkQuiet('None yet. Once sent, an invoice is amended, not edited.')),
         if (_amended != null) Padding(padding: const EdgeInsets.only(top: 14), child: TkSaid([_amended!])),
-        const SizedBox(height: 14),
-        TkInWords(label: 'Amend this invoice', semantics: 'Amend the invoice', size: 15, onTap: _busy ? null : () => _amend(x)),
+        TkInWords(label: 'Amend this invoice', room: const EdgeInsets.only(top: 14, bottom: 10), semantics: 'Amend the invoice', size: 15, onTap: _busy ? null : () => _amend(x)),
       ],
     );
   }
@@ -1274,7 +1275,7 @@ class _AmendSheetState extends State<_AmendSheet> with TkSending {
 /// SettleQuery: a linked buyer queried this invoice; money that does not
 /// name it is not counted until the query is settled.
 class _SettleQuery extends StatefulWidget {
-  const _SettleQuery({required this.auth, required this.number, required this.onDone});
+  const _SettleQuery({super.key, required this.auth, required this.number, required this.onDone});
   final Auth auth;
   final String number;
   final Future<void> Function() onDone;
@@ -1874,7 +1875,7 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
                 tkOnLine(
                   TkKitField(
                     label: 'Name',
-                    child: TkTextBox(controller: _name, max: 120, end: TkInWords(label: 'Pick from your contacts', icon: 'b-people', onTap: _fromContacts)),
+                    child: TkTextBox(controller: _name, max: 120, end: TkInWords(label: 'Pick from your contacts', icon: 'b-people', room: const EdgeInsets.fromLTRB(10, 10, 0, 10), onTap: _fromContacts)),
                   ),
                 ),
                 const SizedBox(height: 17),
@@ -1905,9 +1906,7 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
               ] else ...[
                 for (var i = 0; i < _items.length; i++) _item(t, i),
                 if (_items.length < 50) ...[
-                  const SizedBox(height: 16),
-                  Align(alignment: Alignment.centerLeft, child: TkInWords(label: 'Add an item', icon: 'b-plus', worded: true, size: 15, onTap: () => setState(() => _items.add(_Item(_changed))))),
-                  const SizedBox(height: 4),
+                  Align(alignment: Alignment.centerLeft, child: TkInWords(label: 'Add an item', icon: 'b-plus', worded: true, size: 15, room: const EdgeInsets.only(top: 16, bottom: 10), onTap: () => setState(() => _items.add(_Item(_changed))))),
                 ],
               ],
               const SizedBox(height: 12),
@@ -1950,13 +1949,12 @@ class _InvoiceEditorPageState extends State<_InvoiceEditorPageOpen> {
                   TkKitField(label: 'Note for the customer', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Optional')),
                 ],
               ),
-              const SizedBox(height: 20),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TkInWords(label: _more ? 'Fewer payment options' : 'More payment options', size: 15, onTap: () => setState(() => _more = !_more)),
+                child: TkInWords(label: _more ? 'Fewer payment options' : 'More payment options', size: 15, room: const EdgeInsets.only(top: 20, bottom: 10), onTap: () => setState(() => _more = !_more)),
               ),
               if (_more) ...[
-                const SizedBox(height: 18),
+                const SizedBox(height: 8),
                 tkOnLine(
                   TkKitField(
                     label: 'Payments connection',

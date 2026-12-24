@@ -405,10 +405,10 @@ class _FoldState extends State<_Fold> {
         alignment: Alignment.centerLeft,
         child: Semantics(
           expanded: _open,
-          child: TkInWords(label: widget.title, size: 15, onTap: () => setState(() => _open = !_open)),
+          child: TkInWords(label: widget.title, size: 15, room: const EdgeInsets.symmetric(vertical: 14), onTap: () => setState(() => _open = !_open)),
         ),
       ),
-      if (_open) ...[const SizedBox(height: 14), ...widget.children],
+      if (_open) ...widget.children,
     ],
   );
 }
@@ -718,12 +718,12 @@ class _WaitingCardState extends State<_WaitingCard> {
       if (widget.manage)
         Wrap(
           spacing: 22,
-          runSpacing: 10,
           children: [
             if (split != null)
               TkInWords(
                 label: 'Split it',
                 size: 15,
+                room: const EdgeInsets.symmetric(vertical: 12),
                 flush: true,
                 semantics: 'Split across the customer’s invoices',
                 onTap: () => _sheet(
@@ -734,12 +734,13 @@ class _WaitingCardState extends State<_WaitingCard> {
             TkInWords(
               label: widget.orders.isNotEmpty ? 'Another invoice or order' : 'Another invoice',
               size: 15,
+              room: const EdgeInsets.symmetric(vertical: 12),
               flush: true,
               semantics: words.summary.replaceAll('…', ''),
               onTap: () => _sheet(words.summary.replaceAll('…', ''), (done) => _OtherMatch(auth: widget.auth, payment: _p, open: widget.open, orders: widget.orders, onDone: done)),
             ),
             // Not for an invoice… (§8.1): what the money was, in its sheet.
-            TkInWords(label: 'Not for an invoice', size: 15, flush: true, semantics: 'Not for an invoice: ${amountWords(_p.left ?? _p.amount)}', onTap: _busy ? null : _explain),
+            TkInWords(label: 'Not for an invoice', size: 15, room: const EdgeInsets.symmetric(vertical: 12), flush: true, semantics: 'Not for an invoice: ${amountWords(_p.left ?? _p.amount)}', onTap: _busy ? null : _explain),
           ],
         ),
     ];
@@ -824,13 +825,12 @@ class _SendBackCardState extends State<_SendBackCard> {
         ),
         if (widget.manage)
           Padding(
-            padding: const EdgeInsets.fromLTRB(48, 0, 4, 18),
+            padding: const EdgeInsets.fromLTRB(48, 0, 4, 6),
             child: Wrap(
               spacing: 22,
-              runSpacing: 10,
               children: [
-                TkInWords(label: 'Sent back', size: 15, flush: true, semantics: 'Sent back: $amount', onTap: _busy ? null : _sentBack),
-                TkInWords(label: 'Undo', size: 15, flush: true, semantics: 'Undo: not ours, $amount', onTap: _busy ? null : _undo),
+                TkInWords(label: 'Sent back', size: 15, room: const EdgeInsets.symmetric(vertical: 12), flush: true, semantics: 'Sent back: $amount', onTap: _busy ? null : _sentBack),
+                TkInWords(label: 'Undo', size: 15, room: const EdgeInsets.symmetric(vertical: 12), flush: true, semantics: 'Undo: not ours, $amount', onTap: _busy ? null : _undo),
               ],
             ),
           ),
@@ -980,16 +980,14 @@ class _HandSplitState extends State<_HandSplit> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    selected: r.picked,
-                    child: TkListRow(
-                      leading: const SizedBox(width: 0),
-                      title: r.label,
-                      titleLines: 3,
-                      chevron: false,
-                      trailing: TkRoundTick(r.picked),
-                      onTap: () => setState(() => r.picked = !r.picked),
-                    ),
+                  TkListRow(
+                    leading: const SizedBox(width: 0),
+                    title: r.label,
+                    titleLines: 3,
+                    chevron: false,
+                    semanticsLabel: '${r.label}${r.picked ? ', chosen' : ''}',
+                    trailing: TkRoundTick(r.picked),
+                    onTap: () => setState(() => r.picked = !r.picked),
                   ),
                   if (r.picked)
                     Padding(
@@ -1158,9 +1156,14 @@ class _SplitFormState extends State<_SplitForm> {
 }
 
 /// A choice in a split, ticked or not.
-Widget _tick(String words, bool on, VoidCallback onTap) => Semantics(
-  selected: on,
-  child: TkListRow(leading: const SizedBox(width: 0), title: words, titleLines: 6, chevron: false, trailing: TkRoundTick(on), onTap: onTap),
+Widget _tick(String words, bool on, VoidCallback onTap) => TkListRow(
+  leading: const SizedBox(width: 0),
+  title: words,
+  titleLines: 6,
+  chevron: false,
+  semanticsLabel: '$words${on ? ', chosen' : ''}',
+  trailing: TkRoundTick(on),
+  onTap: onTap,
 );
 
 /// A split's last row (§6.1): the rest is not for an invoice, and what it
@@ -1307,29 +1310,27 @@ class _CustomerMatchingState extends State<CustomerMatching> {
               for (final p in payers) ...[
                 Text(payerWords(p), style: quiet),
                 if (manage)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 12),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TkInWords(
-                        label: 'Forget this payer',
-                        size: 15,
-                        flush: true,
-                        semantics: 'Forget this payer: ${p['payer']}',
-                        onTap: _busy
-                            ? null
-                            : () async {
-                                setState(() => (_busy = true, _forgetError = null));
-                                try {
-                                  await widget.auth.transport.send('DELETE', '/v1/money/payers/${Uri.encodeComponent(_str(p['id']))}');
-                                  if (mounted) showTkToast(this.context, 'Payer forgotten');
-                                  await _load();
-                                } on Object catch (e) {
-                                  if (mounted) setState(() => _forgetError = errorWords(e));
-                                }
-                                if (mounted) setState(() => _busy = false);
-                              },
-                      ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TkInWords(
+                      label: 'Forget this payer',
+                      size: 15,
+                      room: const EdgeInsets.only(top: 10, bottom: 14),
+                      flush: true,
+                      semantics: 'Forget this payer: ${p['payer']}',
+                      onTap: _busy
+                          ? null
+                          : () async {
+                              setState(() => (_busy = true, _forgetError = null));
+                              try {
+                                await widget.auth.transport.send('DELETE', '/v1/money/payers/${Uri.encodeComponent(_str(p['id']))}');
+                                if (mounted) showTkToast(this.context, 'Payer forgotten');
+                                await _load();
+                              } on Object catch (e) {
+                                if (mounted) setState(() => _forgetError = errorWords(e));
+                              }
+                              if (mounted) setState(() => _busy = false);
+                            },
                     ),
                   ),
               ],
@@ -1406,12 +1407,9 @@ class _GiveAccountState extends State<_GiveAccount> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     if (!_open) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TkInWords(label: 'Give this customer an account number', size: 15, onTap: _start),
-        ),
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TkInWords(label: 'Give this customer an account number', size: 15, room: const EdgeInsets.symmetric(vertical: 12), onTap: _start),
       );
     }
     final list = _issuers;

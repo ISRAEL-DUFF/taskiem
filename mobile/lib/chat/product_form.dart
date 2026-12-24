@@ -1304,6 +1304,8 @@ class _ProductAddState extends State<ProductAdd> {
       };
       final out = await _t.send('POST', '/v1/stock/items', body: body, headers: {'Idempotency-Key': _key.of(body)}) as Map<String, dynamic>;
       id = (out['item'] as Map)['id'] as String;
+      // It is there even if the form is shut while its photos go.
+      widget.onAdded?.call();
     }
     final todo = _added != null ? [for (final f in _failed) f.pick] : (_photosOK ? _picks : const <PhotoPick>[]);
     if (todo.isNotEmpty) {
@@ -1324,7 +1326,6 @@ class _ProductAddState extends State<ProductAdd> {
         // The page reads them later.
       }
       if (bad.isNotEmpty) {
-        widget.onAdded?.call();
         if (mounted) {
           setState(() {
             _added = id;

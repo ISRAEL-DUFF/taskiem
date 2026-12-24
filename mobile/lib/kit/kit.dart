@@ -27,11 +27,14 @@ class TkAppLook extends InheritedWidget {
 }
 
 class TkPress extends StatefulWidget {
-  const TkPress({super.key, required this.child, this.onTap, this.scale = Tk.pressScale});
+  const TkPress({super.key, required this.child, this.onTap, this.scale = Tk.pressScale, this.said = true});
 
   final Widget child;
   final VoidCallback? onTap;
   final double scale;
+
+  /// Heard by a screen reader; false where a part inside it says the same.
+  final bool said;
 
   @override
   State<TkPress> createState() => _TkPressState();
@@ -50,6 +53,7 @@ class _TkPressState extends State<TkPress> {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: !widget.said,
       onTapDown: (_) => _set(true),
       onTapUp: (_) => _set(false),
       onTapCancel: () => _set(false),

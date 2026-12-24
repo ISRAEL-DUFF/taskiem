@@ -19,7 +19,6 @@ import '../kit/look.dart' show TkBill;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkListRow, TkSection, tkPush;
 import '../kit/motion.dart';
 import '../kit/open.dart';
-import '../kit/notice.dart' show showTkToast;
 import '../kit/open_money.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
@@ -160,10 +159,10 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
   bool _recording = false;
 
   /// How it was paid, on a sheet over this one. Put away while the sale is
-  /// being recorded, the sale is still said, or why it was not.
+  /// being recorded, the sale is still said, or why it was not
+  /// ([showTkOpenSheet]).
   Future<void> _next() async {
     final sale = saleOf(_items ?? const [], _qty);
-    var away = false;
     final sold = await showTkOpenSheet<bool>(
       context,
       (_) => _PaidSheet(
@@ -172,20 +171,13 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
           if (mounted) setState(() => _recording = true);
           try {
             await _record(how);
-          } on Object catch (e) {
-            if (mounted) {
-              setState(() => _recording = false);
-              if (away) showTkToast(context, errorWords(e), error: true);
-            }
-            rethrow;
+          } finally {
+            if (mounted) setState(() => _recording = false);
           }
-          if (mounted) setState(() => _recording = false);
           _page.onSold?.call();
-          if (away) _sold(sale.total);
         },
       ),
     );
-    away = true;
     if (sold == true) _sold(sale.total);
   }
 
@@ -194,6 +186,12 @@ class _SellSheetState extends State<_SellSheetOpen> with CloseSoon {
     if (!mounted || _done != null) return;
     if (_page.inChat) {
       // Its card in the chat says it: the sheet goes at once.
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) {
+        // A size sheet opened over it meanwhile stays.
+        if (route.isActive) Navigator.of(context).removeRoute(route);
+        return;
+      }
       unawaited(Navigator.of(context).maybePop());
       return;
     }

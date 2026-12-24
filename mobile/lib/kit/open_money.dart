@@ -13,6 +13,7 @@ import 'icon.dart' show TkIcon;
 import 'kit.dart' show TkAppLook, TkPress, TkTextButton;
 import 'look.dart' show TkSplitBar;
 import 'mobile.dart' show TkCountUp;
+import 'notice.dart' show showTkToast;
 import 'open.dart';
 import 'sheet.dart' show showTkSheet;
 import 'tap_area.dart' show TapArea;
@@ -213,7 +214,35 @@ class _RenderWide extends RenderShiftedBox {
 }
 
 /// A sheet in the open look: what [showTkSheet] opens is not under the page's.
-Future<T?> showTkOpenSheet<T>(BuildContext context, WidgetBuilder builder) => showTkSheet<T>(context, (_) => TkAppLook(child: TkOpen(child: Builder(builder: builder))));
+/// Put away while it was sending ([TkSending]), it still answers with what
+/// came of it once that is known, so the page under it says so and reads
+/// again; what went wrong is a toast, the sheet being gone.
+Future<T?> showTkOpenSheet<T>(BuildContext context, WidgetBuilder builder) async {
+  final away = _Away();
+  final out = await showTkSheet<T>(context, (_) => TkAppLook(child: TkOpen(child: _AwayOf(away: away, child: Builder(builder: builder)))));
+  final going = away.going;
+  if (out != null || going == null) return out;
+  try {
+    final late = await going;
+    return late is T ? late : null;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, errorWords(e), error: true);
+    return null;
+  }
+}
+
+/// What a sheet is sending, for when it is put away before it is done.
+class _Away {
+  Future<Object?>? going;
+}
+
+class _AwayOf extends InheritedWidget {
+  const _AwayOf({required this.away, required super.child});
+  final _Away away;
+
+  @override
+  bool updateShouldNotify(_AwayOf old) => old.away != away;
+}
 
 /// A sheet's button and its error: pressed once, busy till done, then shut.
 mixin TkSending<T extends StatefulWidget> on State<T> {
@@ -226,12 +255,26 @@ mixin TkSending<T extends StatefulWidget> on State<T> {
     // A second press before the button shows it is busy sends nothing.
     if (busy) return;
     setState(() => (busy = true, error = null));
+    final away = context.getInheritedWidgetOfExactType<_AwayOf>()?.away;
+    final route = ModalRoute.of(context);
     try {
-      final out = await f();
+      final going = f();
+      away?.going = going;
+      final out = await going;
+      if (!mounted) return;
+      if (route == null || route.isCurrent) {
+        Navigator.of(context).pop(out);
+      } else if (route.isActive) {
+        // Something opened over it meanwhile: this sheet goes, that stays.
+        Navigator.of(context).removeRoute(route, out);
+      }
       // Put away while it was sent: nothing under it is shut in its place.
-      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) Navigator.of(context).pop(out);
     } on Object catch (e) {
-      if (mounted) setState(() => (error = errorWords(e), busy = false));
+      // Said in the sheet while it is there; else by who opened it.
+      if (mounted && (route?.isActive ?? true)) {
+        away?.going = null;
+        setState(() => (error = errorWords(e), busy = false));
+      }
     }
   }
 }

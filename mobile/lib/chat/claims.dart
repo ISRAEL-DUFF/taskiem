@@ -302,7 +302,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
                           child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(kobo), maxLines: 1, style: tkOpenFigure(size: 38, color: t.text))),
                         ),
                         const SizedBox(width: 10),
-                        Padding(padding: const EdgeInsets.only(bottom: 6), child: change('what was received', () => setState(() => _changing = true))),
+                        Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: change('what was received', () => setState(() => _changing = true))),
                       ],
                     ),
                   ],
@@ -349,10 +349,9 @@ class _WaitingNote extends StatelessWidget {
     final title = '${naira((waiting['amount_kobo'] as num).toInt())} came$into${when.isEmpty ? '' : ' $when'}';
     final named = waiting['name_matches'] == true ? 'From $from, waiting in To match.' : 'Waiting in To match.';
     // The one chosen filled, the other in words.
-    Widget way(bool v, String words) => Semantics(
-      selected: use == v,
-      child: use == v ? TkSmallButton(label: words, primary: true, roomy: true, onPressed: () => onPick(v)) : TkInWords(label: words, size: 15, semantics: words, onTap: () => onPick(v)),
-    );
+    Widget way(bool v, String words) => use == v
+        ? TkSmallButton(label: words, primary: true, roomy: true, semantics: '$words, chosen', onPressed: () => onPick(v))
+        : TkInWords(label: words, size: 15, semantics: words, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => onPick(v));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

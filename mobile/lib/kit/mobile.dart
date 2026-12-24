@@ -1130,7 +1130,9 @@ class TkListRow extends StatelessWidget {
       final words = math.max(
         math.max(
           tkWordsWide(context, title, tkText(size: 16.5, weight: 500), word: true),
-          sub.isEmpty ? 0.0 : tkWordsWide(context, sub, tkText(size: 14), word: true),
+          // A count's words change as it is typed: its box keeps its place
+          // (and so its keyboard) by a word that does not.
+          sub.isEmpty ? 0.0 : tkWordsWide(context, trailing is TkCountBox ? 'containers' : sub, tkText(size: 14), word: true),
         ),
         84.0,
       );
@@ -1282,7 +1284,9 @@ class TkListRow extends StatelessWidget {
         button: onTap != null,
         label: semanticsLabel,
         child: TkPress(
-          onTap: onTap,
+          onTap: onTap ?? alsoTaps,
+          // Its worded action is the one said.
+          said: onTap != null || alsoTaps == null,
           scale: 0.985,
           child: Padding(
             padding: EdgeInsets.fromLTRB(4, open ? 15 : 11, 4, foot == null ? (open ? 15 : 11) : 0),
@@ -1336,7 +1340,7 @@ class TkListRow extends StatelessWidget {
         ),
       ),
     );
-    if (foot == null) return alsoTaps == null ? row : GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true, onTap: alsoTaps, child: row);
+    if (foot == null) return row;
     // Under the words (past the 40 px tile and its gap), as drawn.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

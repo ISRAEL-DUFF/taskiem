@@ -21,7 +21,7 @@ import '../kit/open.dart';
 import '../kit/open_money.dart';
 import '../kit/page.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
+import '../kit/sheet.dart' show TkCta, TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -755,23 +755,23 @@ class _BillPageState extends State<_BillPage> with Polling {
     );
   }
 
-  Future<void> _declare(Map<String, dynamic> b) => showTkSheet<void>(
+  Future<void> _declare(Map<String, dynamic> b) => showTkOpenSheet<void>(
     context,
-    (_) => TkAppLook(child: TkOpen(child: _Declare(
+    (_) => _Declare(
       supplier: _str(b['supplier_name']),
       onSave: (kobo, how) => _sent(
         _auth.transport.send('POST', billPath(_str(b['id']), '/declare'), body: {'amount_kobo': kobo, 'how': how}),
         'Recorded, and the supplier is told',
       ),
-    ))),
+    ),
   );
 
-  Future<void> _query(Map<String, dynamic> b) => showTkSheet<void>(
+  Future<void> _query(Map<String, dynamic> b) => showTkOpenSheet<void>(
     context,
-    (_) => TkAppLook(child: TkOpen(child: _Query(
+    (_) => _Query(
       supplier: _str(b['supplier_name']),
       onSend: (reason) => _sent(_auth.transport.send('POST', billPath(_str(b['id']), '/query'), body: {'reason': reason}), 'Query sent'),
-    ))),
+    ),
   );
 
   /// A modal's request: said and read again once done; its failure is the

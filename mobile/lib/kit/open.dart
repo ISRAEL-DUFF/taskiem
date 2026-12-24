@@ -206,13 +206,17 @@ class TkOpenLine extends StatelessWidget {
 /// A short action in a line's own words (Show, beside what is hidden): the
 /// accent, a finger's room round it, no taller than the line.
 class TkInWords extends StatelessWidget {
-  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false, this.caret = false, this.iconSize});
+  const TkInWords({super.key, required this.label, this.semantics, this.onTap, this.size = 14, this.icon, this.worded = false, this.flush = false, this.danger = false, this.caret = false, this.iconSize, this.room = EdgeInsets.zero});
 
   /// The icon's own size (a call at a booking's end); 19 alone, 20 beside words.
   final double? iconSize;
 
-  /// A small caret after the words: they open a choice (Every reason).
+  /// Space round the words that is a finger's too, taken out of the gaps
+  /// beside them: a parent only as tall as the words (a [Wrap], an [Align])
+  /// keeps a press beside them from reaching them.
+  final EdgeInsets room;
 
+  /// A small caret after the words: they open a choice (Every reason).
   final bool caret;
 
   /// In red: it ends or removes something.
@@ -245,7 +249,7 @@ class TkInWords extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Padding(
-            padding: EdgeInsets.only(left: flush ? 0 : 4),
+            padding: EdgeInsets.only(left: flush ? 0 : 4) + room,
             child: icon != null && !worded
                 ? TkIcon(icon!, size: iconSize ?? 19, stroke: 1.9, color: ink)
                 : Row(
@@ -451,7 +455,11 @@ class TkKeyLines extends StatelessWidget {
                   const SizedBox(width: 9),
                   Expanded(child: Text(l.words, style: tkText(size: 14, lineHeight: 1.35, color: t.muted))),
                   const SizedBox(width: 10),
-                  Text(l.amount, style: tkOpenAmount(size: 14, weight: 650, color: t.text)),
+                  // Whole beside its words, billions at the largest text too.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.55),
+                    child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(l.amount, maxLines: 1, style: tkOpenAmount(size: 14, weight: 650, color: t.text))),
+                  ),
                 ],
               ),
             ),

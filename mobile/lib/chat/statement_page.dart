@@ -191,7 +191,11 @@ class _StatementPageState extends State<_StatementPageOpen> with Polling {
             ? null
             : Padding(
                 padding: const EdgeInsets.only(left: 10, right: 4),
-                child: Text(naira(f.owed), style: tkOpenFigure(size: 22, color: t.text)),
+                child: ConstrainedBox(
+                  // Whole, and the heading keeps its room (billions, large text).
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                  child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(naira(f.owed), maxLines: 1, style: tkOpenFigure(size: 22, color: t.text))),
+                ),
               ),
         lead: top
             ? null

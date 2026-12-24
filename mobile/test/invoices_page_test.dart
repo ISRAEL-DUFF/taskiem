@@ -377,6 +377,22 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('a query being answered: Send again leaves what was typed as it is', (t) async {
+    await open(
+      t,
+      (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false),
+      invoice: _invoice(disputed: true),
+    );
+    final box = find.byType(EditableText).first;
+    await t.enterText(box, 'We agreed on the phone');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Send again'));
+    await settle(t);
+    expect(find.text('Sent by SMS.'), findsOneWidget);
+    expect(find.text('We agreed on the phone'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a new invoice: what it needs, then saved and sent', (t) async {
     final sent = await open(t, (c) => InvoiceEditorPage(auth: c.auth));
     await t.tap(find.bySemanticsLabel('Save and send'));

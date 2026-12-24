@@ -561,7 +561,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
             trailing: p.parts.length + p.open.length > 1
                 ? Padding(
                     padding: const EdgeInsets.only(right: 4),
-                    child: TkInWords(label: 'Choose', semantics: 'Choose which it pays first', size: 15, onTap: () => unawaited(_choose())),
+                    child: TkInWords(label: 'Choose', semantics: 'Choose which it pays first', size: 15, room: const EdgeInsets.fromLTRB(16, 8, 0, 8), onTap: () => unawaited(_choose())),
                   )
                 : null,
             children: [
@@ -1376,15 +1376,13 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
                 },
               ),
             ),
-            const SizedBox(height: 14),
             Wrap(
               alignment: WrapAlignment.spaceEvenly,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 18,
-              runSpacing: 14,
               children: [
-                TkInWords(label: _busy ? 'Sending…' : 'Send a reminder', size: 15, onTap: _busy || d.owedKobo <= 0 ? null : () => unawaited(_remind())),
-                if (owner) TkInWords(label: 'Merge with another customer', size: 15, onTap: () => unawaited(_merge())),
+                TkInWords(label: _busy ? 'Sending…' : 'Send a reminder', size: 15, room: const EdgeInsets.symmetric(vertical: 14), onTap: _busy || d.owedKobo <= 0 ? null : () => unawaited(_remind())),
+                if (owner) TkInWords(label: 'Merge with another customer', size: 15, room: const EdgeInsets.symmetric(vertical: 14), onTap: () => unawaited(_merge())),
               ],
             ),
           ],

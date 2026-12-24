@@ -490,7 +490,7 @@ class _SalesListPageState extends State<_SalesListPageOpen> {
             TkEmpty(icon: 'b-bag', title: _empty(_filter, _q.text))
           else ...[
             for (final m in months.entries) TkSection(title: m.key, inset: 56, children: [for (final s in m.value) _row(s, buyer: buyer)]),
-            if (_more) Center(child: TkInWords(label: _paging ? 'Reading…' : 'Show more', size: 16, onTap: _paging ? null : _showMore)),
+            if (_more) Center(child: TkInWords(label: _paging ? 'Reading…' : 'Show more', size: 16, room: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), onTap: _paging ? null : _showMore)),
           ],
         ],
       ],

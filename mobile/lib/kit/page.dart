@@ -98,7 +98,9 @@ class TkPageScreen extends StatelessWidget {
     final parts = [
       for (var i = 0; i < children.length; i++) ...[
         if (i > 0) const SizedBox(height: 18),
-        TkEnter(index: i, child: children[i]),
+        // A part with a key keeps what was typed in it as notices over it
+        // come and go.
+        TkEnter(key: children[i].key == null ? null : ValueKey(('part', children[i].key)), index: i, child: children[i]),
       ],
     ];
     Widget list = open
