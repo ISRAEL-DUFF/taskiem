@@ -133,6 +133,9 @@ type Explain struct {
 	// there (a payout of the money log): the journal pairs the two so they
 	// cancel (docs/spec 3.3, 4.2).
 	Payout *uuid.UUID `json:"payout,omitempty"`
+
+	// fits says the log is known to have the sales a payout is of.
+	fits bool
 }
 
 // Explanation is what was said of money in, and whether it was undone or
@@ -353,8 +356,10 @@ func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Ex
 		case currency != moneylog.Naira:
 			return Explanation{}, refuse("no_sales", "Taskiem counts sales in naira only, so this cannot be a payout of them. Say what it was in your own words")
 		}
-		if err := settlementFits(ctx, tx, tenant, channel, when, x.AmountKobo); err != nil {
-			return Explanation{}, err
+		if !x.fits {
+			if err := settlementFits(ctx, tx, tenant, channel, when, x.AmountKobo); err != nil {
+				return Explanation{}, err
+			}
 		}
 	}
 	if x.Payout != nil {

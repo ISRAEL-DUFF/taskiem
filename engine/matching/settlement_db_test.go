@@ -174,3 +174,44 @@ func TestCountedTwiceReviewed(t *testing.T) {
 		}
 	}
 }
+
+// Of many payouts marked as other income, each is a payout only of the
+// sales before it, on another channel, that no other took.
+func TestCountedTwiceOfMany(t *testing.T) {
+	w := newWorld(t)
+	at := func(days int) *time.Time { a := time.Now().Add(-time.Duration(days) * 24 * time.Hour); return &a }
+	record := func(e moneylog.Entry) uuid.UUID {
+		id, _, err := w.log.Record(ctx, w.env.Tenant, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	kobo := func(n int64) *int64 { return &n }
+	var lines []uuid.UUID
+	for i, l := range []struct {
+		days int
+		kobo int64
+	}{{30, 100}, {20, 300}, {10, 700}, {1, 500}} { // sold by then: 0, 400, 400, 1000
+		lines = append(lines, record(moneylog.Entry{Direction: "in", Kind: "statement", Status: "settled", Channel: "statement/GTBank", Reference: string(rune('a' + i)), AmountKobo: kobo(l.kobo), OccurredAt: at(l.days), Source: "upload"}))
+	}
+	w.tick()
+	for _, l := range lines {
+		if _, err := w.explain(l, matching.Explain{Reason: matching.ReasonOther, Words: "POS settlement"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for ref, s := range map[string]struct {
+		days int
+		kobo int64
+	}{"S1": {25, 400}, "S2": {5, 600}} {
+		record(moneylog.Entry{Direction: "in", Kind: "pos_sale", Status: "settled", Channel: "moniepoint_pos/shop", Reference: ref, AmountKobo: kobo(s.kobo), OccurredAt: at(s.days), Source: "event", Event: "pos.sale.settled"})
+	}
+	w.in(func(tx pgx.Tx) error {
+		got, err := matching.CountedTwiceTx(ctx, tx, w.env.Tenant)
+		if err == nil && (got == nil || got.Count != 2 || got.AmountKobo != 800) {
+			t.Errorf("%+v", got)
+		}
+		return err
+	})
+}

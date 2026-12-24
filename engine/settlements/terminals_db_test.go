@@ -180,10 +180,13 @@ type salesRail struct {
 	fail  map[string]error
 	most  int // sales one read holds; 0 for any number
 	asked []map[string]any
+	// is answers get_sale, by reference, where the company has it.
+	is     map[string]any
+	looked []string
 }
 
 func (f *salesRail) rail() invoicing.Rail {
-	return invoicing.Rail{Connector: "opay_business", Connection: "main", Name: "OPay Business (terminals)", Caps: map[string]connector.CapabilityMap{"list_sales": {}}}
+	return invoicing.Rail{Connector: "opay_business", Connection: "main", Name: "OPay Business (terminals)", Caps: map[string]connector.CapabilityMap{"list_sales": {}, "get_sale": {}}}
 }
 func (f *salesRail) Capable(context.Context, uuid.UUID, string) ([]invoicing.Rail, error) {
 	return []invoicing.Rail{f.rail()}, nil
@@ -194,7 +197,15 @@ func (f *salesRail) ResolveChannel(_ context.Context, _ uuid.UUID, ch, capabilit
 	}
 	return f.rail(), nil
 }
-func (f *salesRail) Call(_ context.Context, _ uuid.UUID, _ invoicing.Rail, _ string, in map[string]any, _ effects.KeyInput) (map[string]any, error) {
+func (f *salesRail) Call(_ context.Context, _ uuid.UUID, _ invoicing.Rail, capability string, in map[string]any, _ effects.KeyInput) (map[string]any, error) {
+	if capability == "get_sale" {
+		ref, _ := in["reference"].(string)
+		f.looked = append(f.looked, ref)
+		if f.is[ref] == nil {
+			return nil, fmt.Errorf("no such order: %w", effects.ErrFatal)
+		}
+		return map[string]any{"sale": f.is[ref]}, nil
+	}
 	f.asked = append(f.asked, in)
 	serial, _ := in["terminal"].(string)
 	if err := f.fail[serial]; err != nil {
@@ -302,9 +313,6 @@ func TestSalesAreReadBack(t *testing.T) {
 	}
 	w.now = w.now.Add(4 * time.Hour)
 	before := count(entries)
-	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE money_settlement_reads SET last_ok_at = last_ok_at - interval '3 days' WHERE tenant_id = $1`, w.env.Tenant); err != nil {
-		t.Fatal(err)
-	}
 	if err := r.Look(ctx, w.env.Tenant, opay); err != nil {
 		t.Errorf("a busy terminal: %v", err)
 	}
@@ -315,13 +323,13 @@ func TestSalesAreReadBack(t *testing.T) {
 	f.sales["T1"] = append(f.sales["T1"], sold("AFTER", 1000, w.now.Add(-time.Minute)))
 	w.now = w.now.Add(3 * dayLong)
 	f.sales["T1"] = append(f.sales["T1"], sold("LATER", 1000, w.now.Add(-time.Minute)))
-	if err := r.Look(ctx, w.env.Tenant, opay); err == nil || !strings.Contains(err.Error(), "than one read holds") {
+	if err := r.Look(ctx, w.env.Tenant, opay); err != nil {
 		t.Errorf("a day too full: %v", err)
 	}
 	if n := count(entries); n < before+7 {
 		t.Errorf("a day too full held up the days after it")
 	}
-	if n := count(`SELECT failures FROM money_settlement_reads WHERE tenant_id = $1`); n != 1 {
+	if n := count(`SELECT failures FROM money_terminal_reads WHERE tenant_id = $1 AND terminal = 'T1' AND last_error LIKE '%more sales%' AND last_ok_at IS NOT NULL`); n != 1 {
 		t.Errorf("%d failures of a day too full", n)
 	}
 	f.most = 0
@@ -332,7 +340,127 @@ func TestSalesAreReadBack(t *testing.T) {
 	if err := r.Look(ctx, w.env.Tenant, opay); err == nil || !strings.Contains(err.Error(), "T1") || strings.Contains(err.Error(), "OLD") {
 		t.Errorf("failed look: %v", err)
 	}
-	if n := count(`SELECT failures FROM money_settlement_reads WHERE tenant_id = $1`); n != 2 {
+	if n := count(`SELECT failures FROM money_settlement_reads WHERE tenant_id = $1`); n != 1 {
 		t.Errorf("%d failures", n)
+	}
+}
+
+// opayReader reads a business's OPay terminals, connected 20 days ago.
+func (w *world) opayReader(f *salesRail) *settlements.Reader {
+	w.t.Helper()
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type, status, mode, created_at)
+		VALUES (gen_random_uuid(), $1, 'prod', 'opay_business', 'main', 'api_key', 'active', 'live', now() - interval '20 days')`, w.env.Tenant); err != nil {
+		w.t.Fatal(err)
+	}
+	return &settlements.Reader{Pool: w.env.DB.App, Rails: f, Connectors: func() []string { return []string{"opay_business"} }, Now: func() time.Time { return w.now },
+		Log: &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}}
+}
+
+// One terminal that cannot be read is named, and does not make the others
+// look unread or be read from further back.
+func TestOneTerminalThatCannotBeRead(t *testing.T) {
+	w := newWorld(t)
+	f := &salesRail{fail: map[string]error{"GONE": errors.New("no account bound")}}
+	r := w.opayReader(f)
+	at := w.now.Add(-dayLong)
+	w.pos(opay, "pos.sale", "A", "approved", 1000, at, nil)
+	w.pos(opay, "pos.sale", "B", "approved", 1000, at, map[string]any{"terminal": "GONE"})
+	for range 3 {
+		f.asked = nil
+		if err := r.Look(ctx, w.env.Tenant, opay); err != nil {
+			t.Fatal(err)
+		}
+		w.now = w.now.Add(4 * time.Hour)
+	}
+	since := map[any]string{}
+	for _, a := range f.asked {
+		since[a["terminal"]] = a["since"].(string)
+	}
+	if len(f.asked) != 2 || since["T1"] < w.now.Add(-6*dayLong).UTC().Format(time.RFC3339) {
+		t.Errorf("asked %v", f.asked)
+	}
+	w.in(func(tx pgx.Tx) error {
+		src, err := settlements.TerminalSources(ctx, tx, w.env.Tenant)
+		if len(src) != 1 || src[0].Failing || len(src[0].Terminals) != 1 || src[0].Terminals[0] != "Terminal GONE" {
+			t.Errorf("sources %+v", src)
+		}
+		return err
+	})
+}
+
+// OPay's list has only sales that stand. One the log has as paid that is no
+// longer in it is asked about by itself; taken back, it is recorded so, and
+// one OPay cannot say anything of is left as it is.
+func TestASaleTakenBackWithoutANotice(t *testing.T) {
+	w := newWorld(t)
+	f := &salesRail{sales: map[string][]any{}, is: map[string]any{}}
+	r := w.opayReader(f)
+	at := w.now.Add(-23 * time.Hour)
+	for _, ref := range []string{"BACK", "STANDS", "UNKNOWN", "OPEN"} {
+		w.pos(opay, "pos.sale", ref, "approved", 4000000, at, charged(1000, 3999000))
+	}
+	w.pos(opay, "pos.sale", "YOUNG", "approved", 1000, w.now, nil)
+	sale := func(ref, status string) map[string]any {
+		return map[string]any{"reference": ref, "amount_kobo": int64(4000000), "status": status, "occurred_at": at.UTC().Format(time.RFC3339), "terminal": "T1"}
+	}
+	f.sales["T1"] = []any{sale("STANDS", "approved")}
+	f.is["BACK"], f.is["OPEN"] = sale("BACK", "reversed"), sale("OPEN", "pending")
+	for range 3 {
+		if err := r.Look(ctx, w.env.Tenant, opay); err != nil {
+			t.Fatal(err)
+		}
+		w.now = w.now.Add(4 * time.Hour)
+	}
+	if len(f.looked) != 3 { // once each at a day old
+		t.Errorf("asked about %v", f.looked)
+	}
+	refs := map[string]bool{}
+	for _, s := range w.sales(opay, at.In(time.FixedZone("WAT", 3600)).Format(time.DateOnly)) {
+		refs[s.Reference] = true
+	}
+	if refs["BACK"] || !refs["STANDS"] || !refs["UNKNOWN"] || !refs["OPEN"] {
+		t.Errorf("the day's sales %v", refs)
+	}
+	var n int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND title = 'OPay took back 1 sale'`, w.env.Tenant).Scan(&n); err != nil || n == 0 {
+		t.Errorf("told %d times, %v", n, err)
+	}
+}
+
+// A sale first heard as not finished is what its later notice says, and a
+// terminal known only from the note of an entry of before is asked for its
+// sales.
+func TestTheLaterNoticeIsTaken(t *testing.T) {
+	w := newWorld(t)
+	at := w.now.Add(-48 * time.Hour)
+	w.pos(opay, "pos.sale", "A", "pending", 30000, at, map[string]any{"terminal": "", "method": "transfer", "settled_kobo": int64(0)})
+	w.pos(opay, "pos.sale", "A", "approved", 30000, at, map[string]any{"terminal": "POS-1", "fee_kobo": int64(100), "settled_kobo": int64(29850)})
+	got := w.sales(opay, at.In(time.FixedZone("WAT", 3600)).Format(time.DateOnly))
+	if len(got) != 1 || got[0].Terminal == nil || *got[0].Terminal != "POS-1" || got[0].Method == nil || *got[0].Method != "card" || got[0].ReachedKobo == nil || *got[0].ReachedKobo != 29850 {
+		t.Errorf("%+v", got)
+	}
+	w.pos(opay, "pos.sale", "B", "pending", 30000, at, map[string]any{"settled_kobo": int64(0)})
+	w.pos(opay, "pos.sale", "B", "approved", 30000, at, nil)
+	for _, s := range w.sales(opay, at.In(time.FixedZone("WAT", 3600)).Format(time.DateOnly)) {
+		if s.Reference == "B" && s.ReachedKobo != nil {
+			t.Errorf("the first notice's nothing reached: %d", *s.ReachedKobo)
+		}
+	}
+
+	f := &salesRail{}
+	r := w.opayReader(f)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO money_entries (id, tenant_id, direction, kind, status, channel, reference, amount_kobo, currency, occurred_at, source, event, note, entry_key)
+		VALUES (gen_random_uuid(), $1, 'in', 'pos_sale', 'settled', 'opay_business/main', 'BEFORE', 1000, 'NGN', now() - interval '9 days', 'event', 'pos.sale.settled', 'Terminal 2033ABCD', 'before')`, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Look(ctx, w.env.Tenant, opay); err != nil {
+		t.Fatal(err)
+	}
+	asked := map[any]bool{}
+	for _, a := range f.asked {
+		asked[a["terminal"]] = true
+	}
+	if !asked["2033ABCD"] || !asked["POS-1"] {
+		t.Errorf("asked %v", asked)
 	}
 }

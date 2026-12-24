@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { canBeMissing, heldLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutsPath, toAsk, unheardLine, type Payout } from "./payouts";
+import { canBeMissing, heldLine, listedLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutsPath, toAsk, unheardLine, unlistedLine, type Payout, type PayoutSource } from "./payouts";
 
 const paid: Payout = {
   id: "s1", channel: "paystack/main", name: "Paystack", payout_id: "3090024", status: "paid", net_kobo: 9_820_000, gross_kobo: 10_000_000, fee_kobo: 150_000,
-  taken_kobo: 30_000, currency: "NGN", destination: "bank", settled_at: "2026-12-22T00:00:00Z", late: false, payments: 4, unheard: 0,
+  taken_kobo: 30_000, currency: "NGN", destination: "bank", settled_at: "2026-12-22T00:00:00Z", late: false, payments: 4, unheard: 0, listed: "whole", sent_again: false,
 };
 
 describe("payouts", () => {
@@ -36,6 +36,24 @@ describe("payouts", () => {
     expect(canBeMissing({ ...paid, net_kobo: 0 })).toBe(false);
     expect(toAsk(paid)).toBe(false);
     expect(toAsk({ ...paid, status: "pending", late: true })).toBe(true);
+  });
+
+  it("has nothing to ask about a failed one that was sent again", () => {
+    const failed: Payout = { ...paid, status: "failed" };
+    expect(toAsk(failed)).toBe(true);
+    const again = { ...failed, sent_again: true };
+    expect([payoutState(again).label, payoutState(again).tone, toAsk(again)]).toEqual(["Sent again", "muted", false]);
+    expect(payoutHead(again)).toBe("Paystack says this payout failed on 22 Dec 2026. It has sent the money again in a later payout.");
+  });
+
+  it("says when its sales are not all here", () => {
+    expect(listedLine(paid)).toBe("");
+    expect(listedLine({ ...paid, listed: "partly" })).toMatch(/some are not listed here/);
+    expect(listedLine({ ...paid, listed: "no" })).toBe("Paystack has not given the sales in this payout. Taskiem keeps asking.");
+    const source: PayoutSource = { channel: "paystack/main", name: "Paystack", last_ok_at: null, failing: false, unlisted: 0, terminals: [] };
+    expect(unlistedLine(source)).toBe("");
+    expect(unlistedLine({ ...source, unlisted: 1 })).toMatch(/every sale in one of Paystack's payouts\. A sale that may be in it /);
+    expect(unlistedLine({ ...source, unlisted: 2 })).toMatch(/every sale in 2 of Paystack's payouts\. A sale that may be in them /);
   });
 
   it("words its lines", () => {

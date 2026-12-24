@@ -61,6 +61,14 @@ void main() {
     expect(payoutToAsk(_paid), isFalse);
     expect(payoutToAsk(_payout('1', status: 'failed')), isTrue);
     expect(heldLine({'payments': 1, 'since': '2026-12-23T23:30:00Z'}), '1 payment since 24 Dec', reason: 'the day in Lagos');
+    final again = {..._payout('1', status: 'failed'), 'sent_again': true};
+    expect(payoutState(again), (label: 'Sent again', tone: PayoutTone.plain));
+    expect(payoutHead(again), 'Paystack says this payout failed on 22 Dec 2026. It has sent the money again in a later payout.');
+    expect(payoutToAsk(again), isFalse);
+    expect(listedLine(_paid), '');
+    expect(listedLine({..._paid, 'listed': 'no'}), 'Paystack has not given the sales in this payout. Taskiem keeps asking.');
+    expect(unlistedLine({'name': 'Paystack', 'unlisted': 0}), '');
+    expect(unlistedLine({'name': 'Paystack', 'unlisted': 2}), contains('every sale in 2 of Paystack’s payouts'));
     expect(unheardLine({'unheard': 2}), '2 payments in it are not in your records.');
     expect(payoutAmount(150050, 'GHS'), 'GHS 1,500.50');
     expect(payoutDay('x'), '');
@@ -188,6 +196,52 @@ void main() {
     expect(sent.last, '{"missing":false}');
     expect(find.text('Copy message'), findsNothing);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('one list that cannot be read leaves the other shown', (t) async {
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    for (final fails in ['/v1/money/terminal-days', payoutsPath]) {
+      final auth = Fixture('chats').auth(
+        also: (req) async {
+          final p = req.url.path;
+          if (p == fails) return http.Response(jsonEncode({'error': 'The server is busy. Try again.'}), 503, headers: {'content-type': 'application/json'});
+          if (p == payoutsPath) {
+            return ok({
+              'settlements': [_payout('31', status: 'failed', net: 4400000)..['sent_again'] = true, _payout('24')],
+              'more': false,
+              'held': <Object>[],
+              'sources': [
+                {'channel': 'paystack/main', 'name': 'Paystack', 'last_ok_at': '2026-12-24T05:00:00Z', 'failing': false, 'unlisted': 1, 'terminals': <String>[]},
+              ],
+            });
+          }
+          if (p == '/v1/money/terminal-days') {
+            return ok({
+              'days': [
+                {'day': '2026-12-23', 'channel': 'opay_business/main', 'name': 'OPay', 'sales': 14, 'sales_kobo': 18650000, 'withdrawals': 0, 'withdrawn_kobo': 0, 'fee_kobo': 93250, 'taken_kobo': 0, 'reached_kobo': 18556750, 'untold': 0, 'pending': 0, 'missing': 0},
+              ],
+              'next': '',
+              'sources': [
+                {'channel': 'opay_business/main', 'name': 'OPay', 'last_ok_at': '2026-12-24T05:00:00Z', 'failing': false, 'unlisted': 0, 'terminals': ['Counter 2', 'Terminal 2033ABCD']},
+              ],
+            });
+          }
+          return null;
+        },
+      );
+      t.view.physicalSize = const Size(390, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(TaskiemApp(key: UniqueKey(), mode: TkMode.light, home: PayoutsPage(auth: auth, now: () => _now)));
+      await settle(t);
+      final days = fails == payoutsPath;
+      expect(find.text('₦98,200'), days ? findsNothing : findsOneWidget);
+      expect(find.text('₦185,567.50'), days ? findsOneWidget : findsNothing);
+      expect(find.byKey(const ValueKey('payouts-error')), findsOneWidget);
+      expect(find.text('Loading the payouts…'), findsNothing);
+      expect(find.text('Some sales may be missing'), days ? findsOneWidget : findsNothing);
+      await looks(t, days ? 'payouts-days-only' : 'payouts-only');
+    }
   });
 
   testWidgets('nothing connected: what to do', (t) async {

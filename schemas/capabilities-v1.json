@@ -488,6 +488,42 @@
         }
       }
     },
+    "get_sale": {
+      "title": "Look up a POS terminal's sale",
+      "description": "One sale on a terminal as it stands now, by the reference pos.sale carries, with the fields of pos.sale. For a rail whose list_sales has only the sales that stand: one that is no longer in it is asked about here, so a sale taken back without an event is found.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference"],
+        "properties": {
+          "reference": { "type": "string", "description": "The sale's reference, as pos.sale carries it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sale"],
+        "properties": {
+          "sale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reference", "amount_kobo", "status"],
+          "properties": {
+            "reference": { "type": "string" },
+            "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+            "fee_kobo": { "type": "integer" },
+            "settled_kobo": { "type": "integer", "description": "What reached the business's account" },
+            "status": { "enum": ["approved", "pending", "declined", "reversed"] },
+            "terminal": { "type": "string" },
+            "occurred_at": { "type": "string", "description": "RFC 3339" },
+            "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"] },
+            "payer_name": { "type": "string", "x-pii": "name" }
+          }
+        }
+        }
+      }
+    },
     "refund": {
       "title": "Refund a payment",
       "classes": ["idempotent_write", "reconcilable_write"],

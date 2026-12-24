@@ -12,7 +12,7 @@ import { dateLabel, naira } from "../lib/invoices";
 import { moneyAccess } from "../lib/money";
 import {
   TERMINAL_DAYS_PATH, TERMINAL_SALES_PATH, saleCanBeMissing, saleHead, saleLine, saleMethod, saleState, saleTerminal, saleTime, saleTitle, saleToAsk, terminalDayHead, terminalDayLine, terminalDayLink,
-  terminalDayPath, terminalDayState, terminalDaysPath, terminalPendingLine, terminalTitle, type TerminalDay, type TerminalDayOne, type TerminalDays, type TerminalSale,
+  terminalDayPath, terminalDayState, terminalDaysPath, terminalPendingLine, terminalTitle, unreadTerminalsLine, type TerminalDay, type TerminalDayOne, type TerminalDays, type TerminalSale,
 } from "../lib/terminals";
 import { payoutDay } from "../lib/payouts";
 import { toast } from "../toast";
@@ -34,6 +34,11 @@ export function TerminalDaysSection({ first }: { first: TerminalDays }) {
       {first.sources.filter((s) => s.failing).map((s) => (
         <p key={s.channel} className="warning" role="note" data-testid="terminals-failing">
           {s.name} has not answered lately, so a sale it did not tell Taskiem of may be missing here. <Link to="/connections">Check the connection</Link>
+        </p>
+      ))}
+      {first.sources.filter(unreadTerminalsLine).map((s) => (
+        <p key={s.channel} className="warning" role="note" data-testid="terminals-unread">
+          {unreadTerminalsLine(s)}
         </p>
       ))}
       <Items label="Days of sales on your terminals">

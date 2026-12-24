@@ -39,6 +39,9 @@ const (
 	// perLook bounds the payouts whose payments one look reads; the rest
 	// are read by the next.
 	perLook = 40
+	// unansweredMost is how many payouts in a row may get no answer before
+	// the company is taken not to be answering at all.
+	unansweredMost = 3
 	// LeftOutAfter is how much older than a payment already paid out a
 	// sale must be, itself in no payout, to have been left out: cards of
 	// other countries are paid a few days after the rest.
@@ -50,6 +53,7 @@ const (
 	capList     = "list_settlements"
 	capPayments = "settlement_payments"
 	capSales    = "list_sales"
+	capSale     = "get_sale"
 )
 
 // Reader reads payouts back from the rails that list them.
@@ -151,7 +155,7 @@ func (r *Reader) Look(ctx context.Context, tenant uuid.UUID, channel string) err
 		// A rail that lists none but says each as it pays it (Heard):
 		// only the payments in those heard are read.
 		if rail, err = r.Rails.ResolveChannel(ctx, tenant, channel, capPayments); err == nil {
-			if err := r.payments(ctx, tenant, channel, rail, now); err != nil {
+			if err := r.payments(ctx, tenant, channel, rail, now, false); err != nil {
 				return r.failed(ctx, tenant, channel, err)
 			}
 			return r.read(ctx, tenant, channel, rail, now, nil)
@@ -199,7 +203,7 @@ func (r *Reader) Look(ctx context.Context, tenant uuid.UUID, channel string) err
 		return r.failed(ctx, tenant, channel, fmt.Errorf("%s listed more payouts than one read holds", rail.Name))
 	}
 	if rail.Maps(capPayments) {
-		if err := r.payments(ctx, tenant, channel, rail, now); err != nil {
+		if err := r.payments(ctx, tenant, channel, rail, now, true); err != nil {
 			return r.failed(ctx, tenant, channel, err)
 		}
 	}
@@ -234,7 +238,10 @@ func (r *Reader) read(ctx context.Context, tenant uuid.UUID, channel string, rai
 }
 
 // keep writes a payout as the rail lists it now. One that changed has its
-// payments read again.
+// payments read again. One the rail no longer says it paid is not one the
+// owner is still said to be missing: the rail says so itself. One that
+// failed has those after it read again: its payments may be in them, where
+// a payment already in a payout was passed over.
 func keep(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel string, s map[string]any, now time.Time) error {
 	id, _ := s["settlement_id"].(string)
 	net, ok := whole(s["net_kobo"])
@@ -253,17 +260,35 @@ func keep(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel string, s ma
 	if destination != "balance" {
 		destination = "bank"
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO money_settlements AS x (id, tenant_id, channel, settlement_id, status, net_kobo, gross_kobo, fee_kobo, currency, settled_at, read_at, destination)
+	var was string
+	if err := tx.QueryRow(ctx, `SELECT status FROM money_settlements WHERE tenant_id = $1 AND channel = $2 AND settlement_id = $3`, tenant, channel, id).Scan(&was); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	const same = `x.status = $5 AND x.net_kobo = $6 AND x.gross_kobo IS NOT DISTINCT FROM $7`
+	if _, err := tx.Exec(ctx, `INSERT INTO money_settlements AS x (id, tenant_id, channel, settlement_id, status, net_kobo, gross_kobo, fee_kobo, currency, settled_at, read_at, destination)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamptz, $11), $11, $12)
 		ON CONFLICT (tenant_id, channel, settlement_id) DO UPDATE SET status = $5, net_kobo = $6, gross_kobo = $7, fee_kobo = $8, currency = $9,
 			settled_at = COALESCE($10::timestamptz, x.settled_at), read_at = $11, destination = $12,
-			payments_read_at = CASE WHEN x.status = $5 AND x.net_kobo = $6 AND x.gross_kobo IS NOT DISTINCT FROM $7 THEN x.payments_read_at END`,
-		uuid.New(), tenant, channel, id, status, net, positive(s["gross_kobo"]), positive(s["fee_kobo"]), currency, at(s["settled_at"]), now, destination)
+			missing_at = CASE WHEN $5 NOT IN ('failed', 'pending') THEN x.missing_at END, missing_by = CASE WHEN $5 NOT IN ('failed', 'pending') THEN x.missing_by END,
+			payments_read_at = CASE WHEN `+same+` THEN x.payments_read_at END, payments_failures = CASE WHEN `+same+` THEN x.payments_failures ELSE 0 END,
+			payments_error = CASE WHEN `+same+` THEN x.payments_error END`,
+		uuid.New(), tenant, channel, id, status, net, positive(s["gross_kobo"]), positive(s["fee_kobo"]), currency, at(s["settled_at"]), now, destination); err != nil {
+		return err
+	}
+	if status != "failed" || was == "" || was == "failed" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE money_settlements s SET payments_read_at = NULL, payments_failures = 0, payments_error = NULL FROM money_settlements f
+		WHERE f.tenant_id = $1 AND f.channel = $2 AND f.settlement_id = $3 AND s.tenant_id = $1 AND s.channel = $2 AND s.id <> f.id AND s.settled_at >= f.settled_at`, tenant, channel, id)
 	return err
 }
 
-// payments reads what each payout not read yet is made of.
-func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, now time.Time) error {
+// payments reads what each payout not read yet is made of. One that cannot
+// be read keeps why, and does not hold up the others: it is asked about
+// after them. It is the company that failed, not a payout, only when it
+// answers for none; listed says it has just listed its payouts, so it is
+// answering.
+func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, now time.Time, listed bool) error {
 	type todo struct {
 		ID  uuid.UUID
 		Ref string
@@ -271,7 +296,7 @@ func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string,
 	var list []todo
 	if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id, settlement_id FROM money_settlements WHERE tenant_id = $1 AND channel = $2 AND payments_read_at IS NULL
-			ORDER BY settled_at DESC, id LIMIT $3`, tenant, channel, perLook)
+			ORDER BY payments_failures, settled_at DESC, id LIMIT $3`, tenant, channel, perLook)
 		if err != nil {
 			return err
 		}
@@ -280,21 +305,36 @@ func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string,
 	}); err != nil {
 		return err
 	}
+	answered, unanswered := false, 0
+	var failed error
 	for _, s := range list {
 		out, err := r.Rails.Call(ctx, tenant, rail, capPayments, map[string]any{"settlement_id": s.Ref},
 			effects.KeyInput{TenantID: tenant.String(), Seed: "settlements", StepID: channel + "/" + s.Ref})
-		if err != nil {
-			return err
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
+		if err != nil {
+			if err := r.unread(ctx, tenant, s.ID, err); err != nil {
+				return err
+			}
+			r.log().Info("settlements: a payout's payments cannot be read", "tenant", tenant, "channel", channel, "payout", s.Ref, "err", err)
+			failed = errors.Join(failed, fmt.Errorf("payout %s: %w", s.Ref, err))
+			if unanswered++; effects.Classify(err) != effects.KindFatal && unanswered >= unansweredMost {
+				break
+			}
+			continue
+		}
+		answered, unanswered = true, 0
 		truncated, _ := out["truncated"].(bool)
 		if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			b := &pgx.Batch{}
+			b, in := &pgx.Batch{}, map[string]bool{}
 			for _, p := range items(out["payments"]) {
 				ref, _ := p["reference"].(string)
 				amount := positive(p["amount_kobo"])
 				if ref == "" || len(ref) > 300 || amount == nil {
 					continue
 				}
+				in[ref] = true
 				// A payment is in one payout: a later one takes it only
 				// from one that failed, or its own row again.
 				b.Queue(`INSERT INTO money_settlement_payments AS x (tenant_id, channel, reference, settlement, amount_kobo, fee_kobo, occurred_at)
@@ -303,13 +343,25 @@ func (r *Reader) payments(ctx context.Context, tenant uuid.UUID, channel string,
 					WHERE x.settlement = $4 OR EXISTS (SELECT 1 FROM money_settlements s WHERE s.id = x.settlement AND s.status = 'failed')`,
 					tenant, channel, ref, s.ID, *amount, positive(p["fee_kobo"]), at(p["occurred_at"]))
 			}
-			b.Queue(`UPDATE money_settlements SET payments_read_at = $3, payments_truncated = $4 WHERE tenant_id = $1 AND id = $2`, tenant, s.ID, now, truncated)
+			b.Queue(`UPDATE money_settlements SET payments_read_at = $3, payments_truncated = $4, payments_listed = $5, payments_failures = 0, payments_error = NULL
+				WHERE tenant_id = $1 AND id = $2`, tenant, s.ID, now, truncated, len(in))
 			return tx.SendBatch(ctx, b).Close()
 		}); err != nil {
 			return err
 		}
 	}
+	if !listed && !answered && unanswered >= unansweredMost {
+		return failed
+	}
 	return nil
+}
+
+// unread keeps that a payout's payments could not be read.
+func (r *Reader) unread(ctx context.Context, tenant, id uuid.UUID, cause error) error {
+	return db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE money_settlements SET payments_failures = payments_failures + 1, payments_error = $3 WHERE tenant_id = $1 AND id = $2`, tenant, id, cut(cause.Error(), 500))
+		return err
+	})
 }
 
 func (r *Reader) failed(ctx context.Context, tenant uuid.UUID, channel string, cause error) error {

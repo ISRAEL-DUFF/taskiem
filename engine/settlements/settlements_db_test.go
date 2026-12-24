@@ -3,6 +3,7 @@ package settlements_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ type fakeRail struct {
 	cut      bool // the payouts are more than one read holds
 	cutOne   string
 	err      error
+	errOne   map[string]error // payouts whose payments cannot be read
 	calls    []map[string]any
 	hears    bool // lists no payouts, only the payments in one
 }
@@ -57,6 +59,9 @@ func (f *fakeRail) Call(_ context.Context, _ uuid.UUID, _ invoicing.Rail, capabi
 		return map[string]any{"settlements": f.list, "truncated": f.cut}, nil
 	}
 	id, _ := in["settlement_id"].(string)
+	if err := f.errOne[id]; err != nil {
+		return nil, err
+	}
 	return map[string]any{"payments": f.payments[id], "truncated": f.cutOne == id}, nil
 }
 
@@ -445,5 +450,218 @@ func TestTargets(t *testing.T) {
 	}
 	if len(w.rail.calls) != 1 {
 		t.Errorf("%d reads: %v", len(w.rail.calls), w.rail.calls)
+	}
+}
+
+// One payout whose payments cannot be read says so, and holds up neither
+// those before it nor what is known of the sales it cannot have.
+func TestOnePayoutThatCannotBeRead(t *testing.T) {
+	w := newWorld(t)
+	w.sale("OLD", 1000000, 20*dayLong)
+	w.sale("LEFT", 500000, 19*dayLong)
+	w.sale("B", 2000000, 9*dayLong)
+	w.sale("MAYBE", 300000, 2*dayLong) // it may be in the one not read
+	w.rail.list = []any{
+		payout("1", "paid", 1000000, 0, 1000000, time.Now().Add(-18*dayLong)),
+		payout("2", "paid", 2000000, 0, 2000000, time.Now().Add(-8*dayLong)),
+		payout("BAD", "paid", 900000, 0, 900000, time.Now().Add(-dayLong)),
+	}
+	w.rail.payments["1"] = []any{pay("OLD", 1000000, 20*dayLong)}
+	w.rail.payments["2"] = []any{pay("B", 2000000, 9*dayLong)}
+	w.rail.errOne = map[string]error{"BAD": fmt.Errorf("404: %w", effects.ErrFatal)}
+	for i := range 3 {
+		if err := w.look(); err != nil {
+			t.Fatal(err)
+		}
+		of := map[string]settlements.Settlement{}
+		for _, s := range w.list() {
+			of[s.PayID] = s
+		}
+		if of["1"].Payments != 1 || of["2"].Payments != 1 || of["1"].Listed != "whole" {
+			t.Fatalf("the others: %+v", of)
+		}
+		if want := map[bool]string{true: "no", false: "whole"}[i == 2]; of["BAD"].Listed != want {
+			t.Errorf("look %d: listed %q, want %q", i, of["BAD"].Listed, want)
+		}
+	}
+	if h, o := w.held(), w.open(); len(h) != 1 || h[0].Kobo != 500000 || o["not_paid_out"] != 500000 {
+		t.Errorf("held %+v, leaks %v", h, o)
+	}
+	w.in(func(tx pgx.Tx) error {
+		src, err := settlements.Sources(ctx, tx, w.env.Tenant)
+		if len(src) != 1 || src[0].LastOKAt == nil || src[0].Failing || src[0].Unlisted != 1 {
+			t.Errorf("sources %+v", src)
+		}
+		return err
+	})
+	w.rail.errOne = nil
+	w.rail.payments["BAD"] = []any{pay("OTHER", 900000, 2*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if h := w.held(); len(h) != 1 || h[0].Kobo != 800000 {
+		t.Errorf("held once it is read: %+v", h)
+	}
+}
+
+// A company that answers for no payout, where it cannot be asked for a list
+// of them, is failing.
+func TestNoPayoutCanBeRead(t *testing.T) {
+	w := newWorld(t)
+	w.rail.hears, w.rail.err = true, fmt.Errorf("system busy: %w", effects.ErrRetryable)
+	for i := range 5 {
+		w.in(func(tx pgx.Tx) error {
+			return settlements.Heard(ctx, tx, w.env.Tenant, channel, "Monnify", map[string]any{"settlement_id": fmt.Sprint("S", i), "net_kobo": int64(1000)}, time.Now())
+		})
+	}
+	if err := w.look(); err == nil || len(w.rail.calls) != 3 {
+		t.Errorf("%v after %d calls", err, len(w.rail.calls))
+	}
+}
+
+// One payout with more payments than a read holds silences only the sales
+// it could have.
+func TestACutOffPayoutSilencesOnlyItsOwnSales(t *testing.T) {
+	w := newWorld(t)
+	w.sale("A", 1000000, 28*dayLong)
+	w.sale("INCUT", 400000, 24*dayLong)
+	w.sale("LEFT", 500000, 15*dayLong)
+	w.sale("B", 2000000, 3*dayLong)
+	w.rail.list = []any{
+		payout("1", "paid", 1000000, 0, 1000000, time.Now().Add(-27*dayLong)),
+		payout("CUT", "paid", 9000000, 0, 9000000, time.Now().Add(-22*dayLong)),
+		payout("2", "paid", 2000000, 0, 2000000, time.Now().Add(-2*dayLong)),
+	}
+	w.rail.payments["1"] = []any{pay("A", 1000000, 28*dayLong)}
+	w.rail.payments["CUT"] = []any{pay("Z", 2000000, 23*dayLong)}
+	w.rail.payments["2"] = []any{pay("B", 2000000, 3*dayLong)}
+	w.rail.cutOne = "CUT"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if h, o := w.held(), w.open(); len(h) != 1 || h[0].Kobo != 500000 || o["not_paid_out"] != 500000 {
+		t.Errorf("held %+v, leaks %v", h, o)
+	}
+	for _, s := range w.list() {
+		if want := map[bool]string{true: "partly", false: "whole"}[s.PayID == "CUT"]; s.Listed != want {
+			t.Errorf("%s: listed %q", s.PayID, s.Listed)
+		}
+	}
+}
+
+// A payout leak stays open while Taskiem cannot see that its cause is gone,
+// closes when it is, and opens again when it comes back.
+func TestPayoutLeaksStayUntilSeenToBeOver(t *testing.T) {
+	w := newWorld(t)
+	w.sale("A", 1000000, 12*dayLong)
+	w.sale("LEFT", 500000, 11*dayLong)
+	w.sale("B", 2000000, 3*dayLong)
+	late := payout("3", "pending", 700000, 0, 700000, time.Now().Add(-12*dayLong))
+	w.rail.list = []any{
+		payout("1", "paid", 1000000, 0, 1000000, time.Now().Add(-11*dayLong)),
+		payout("2", "paid", 2000000, 0, 2000000, time.Now().Add(-2*dayLong)), late,
+	}
+	w.rail.payments["1"] = []any{pay("A", 1000000, 12*dayLong)}
+	w.rail.payments["2"] = []any{pay("B", 2000000, 3*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	both := func(when string) {
+		t.Helper()
+		if o := w.open(); o["not_paid_out"] != 500000 || o["payout_late"] != 700000 {
+			t.Errorf("%s: %v", when, o)
+		}
+	}
+	both("at first")
+	exec := func(q string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, q, w.env.Tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A new payout is listed and its payments are not read yet; and the
+	// company is not heard of for five days.
+	exec(`UPDATE money_settlements SET payments_read_at = NULL WHERE tenant_id = $1 AND settlement_id = '1'`)
+	both("a payout not read")
+	exec(`UPDATE money_settlements SET read_at = read_at - interval '5 days' WHERE tenant_id = $1`)
+	exec(`UPDATE money_settlement_reads SET last_ok_at = last_ok_at - interval '5 days' WHERE tenant_id = $1`)
+	both("the company not heard of")
+
+	late["status"] = "paid"
+	w.rail.payments["3"] = []any{pay("LEFT", 500000, 11*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 0 {
+		t.Errorf("paid: %v", o)
+	}
+	// The company takes it back: the same payout is late again, and the
+	// sale in it is in none that did not fail.
+	late["status"] = "pending"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); o["payout_late"] != 700000 {
+		t.Errorf("late again: %v", o)
+	}
+	var n int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM money_leak_events WHERE tenant_id = $1 AND action = 'reopened' AND by = 'system:leaks'`, w.env.Tenant).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d reopened, %v", n, err)
+	}
+	// One a person closed stays closed.
+	exec(`UPDATE money_leaks SET status = 'written_off', closed_at = now(), closed_by = 'user:ada' WHERE tenant_id = $1 AND kind = 'payout_late'`)
+	if o := w.open(); o["payout_late"] != 0 {
+		t.Errorf("opened over a person: %v", o)
+	}
+}
+
+// A failed payout is a leak until the company sends its payments again,
+// also when the new one was read before the old one failed; and one said
+// to be missing that then fails is one leak.
+func TestAFailedPayoutSentAgain(t *testing.T) {
+	w := newWorld(t)
+	one := payout("1", "paid", 200000, 0, 200000, time.Now().Add(-3*dayLong))
+	w.rail.list = []any{one}
+	w.rail.payments["1"] = []any{pay("A", 200000, 4*dayLong)}
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	w.in(func(tx pgx.Tx) error {
+		return settlements.SayMissing(ctx, tx, w.env.Tenant, w.list()[0].ID, true, "user:ada", time.Now())
+	})
+	if o := w.open(); len(o) != 1 || o["payout_missing"] != 200000 {
+		t.Fatalf("missing: %v", o)
+	}
+	two := payout("2", "paid", 200000, 0, 200000, time.Now().Add(-dayLong))
+	w.rail.list = append(w.rail.list, two)
+	w.rail.payments["2"] = w.rail.payments["1"]
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	delete(w.rail.payments, "2")
+	one["status"] = "failed"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 1 || o["payout_late"] != 200000 {
+		t.Errorf("failed and not sent again: %v", o)
+	}
+	if s := w.list()[1]; s.PayID != "1" || s.MissingAt != nil || s.SentAgain {
+		t.Errorf("failed: %+v", s)
+	}
+	one["status"] = "paid"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	w.rail.payments["2"] = w.rail.payments["1"]
+	one["status"] = "failed"
+	if err := w.look(); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.open(); len(o) != 0 {
+		t.Errorf("sent again: %v", o)
+	}
+	if s := w.list()[1]; s.PayID != "1" || !s.SentAgain {
+		t.Errorf("sent again: %+v", s)
 	}
 }

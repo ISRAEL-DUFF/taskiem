@@ -5,7 +5,7 @@
 // only; the pages are pages/MoneyTerminals.tsx, and the app says the same
 // (mobile/lib/chat/terminals_page.dart).
 import { dateLabel, naira } from "./invoices";
-import { payoutDay } from "./payouts";
+import { payoutDay, type PayoutSource } from "./payouts";
 
 export const TERMINAL_DAYS_PATH = "/v1/money/terminal-days";
 export const TERMINAL_SALES_PATH = "/v1/money/terminal-sales";
@@ -50,7 +50,7 @@ export interface TerminalSale {
 export interface TerminalDays {
   days: TerminalDay[];
   next: string;
-  sources: { channel: string; name: string; last_ok_at: string | null; failing: boolean }[];
+  sources: PayoutSource[];
 }
 
 export interface TerminalDayOne {
@@ -63,13 +63,18 @@ export const terminalDayPath = (day: string, channel: string) => `${TERMINAL_DAY
 /** Its page. */
 export const terminalDayLink = (d: { day: string; channel: string }) => `/money/payouts/terminals/${encodeURIComponent(d.day)}?${new URLSearchParams({ channel: d.channel })}`;
 
+const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** "OPay", or "OPay and Moniepoint". */
 export function terminalNames(days: { name: string }[]): string {
-  const names = [...new Set(days.map((d) => d.name))].sort();
-  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return list([...new Set(days.map((d) => d.name))].sort());
 }
+
+/** The terminals a company did not give all the sales of, when there are
+ * any. */
+export const unreadTerminalsLine = (s: PayoutSource) => (s.terminals.length === 0 || s.failing ? "" : `${s.name} did not give Taskiem all the sales of ${list(s.terminals)} lately, so one it did not tell us of may be missing here.`);
 
 /** The section's title: "Into your OPay account". */
 export const terminalTitle = (days: { name: string }[]) => `Into your ${terminalNames(days)} account${new Set(days.map((d) => d.name)).size > 1 ? "s" : ""}`;

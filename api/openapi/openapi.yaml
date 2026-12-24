@@ -2801,7 +2801,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [channel, name, last_ok_at, failing]
+                      required: [channel, name, last_ok_at, failing, unlisted, terminals]
                       properties:
                         channel:
                           type: string
@@ -2815,6 +2815,14 @@ paths:
                         failing:
                           type: boolean
                           description: The last three reads or more failed
+                        unlisted:
+                          type: integer
+                          description: Its payouts of the last 60 days whose payments are not all known; a sale that may be in one is not said to be held
+                        terminals:
+                          type: array
+                          items:
+                            type: string
+                          description: The terminals in use whose sales could not all be read, three times or more, as the business calls them
         default:
           $ref: '#/components/responses/Error'
   /v1/money/settlements/{id}:
@@ -2949,7 +2957,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [channel, name, last_ok_at, failing]
+                      required: [channel, name, last_ok_at, failing, unlisted, terminals]
                       properties:
                         channel:
                           type: string
@@ -2963,6 +2971,14 @@ paths:
                         failing:
                           type: boolean
                           description: The last three reads or more failed
+                        unlisted:
+                          type: integer
+                          description: Its payouts of the last 60 days whose payments are not all known; a sale that may be in one is not said to be held
+                        terminals:
+                          type: array
+                          items:
+                            type: string
+                          description: The terminals in use whose sales could not all be read, three times or more, as the business calls them
         default:
           $ref: '#/components/responses/Error'
   /v1/money/terminal-days/{day}:
@@ -79389,7 +79405,7 @@ components:
     MoneySettlement:
       type: object
       description: What a payment company paid, or is about to pay, to the business's bank at once
-      required: [id, channel, name, payout_id, status, net_kobo, taken_kobo, currency, destination, settled_at, late, payments, unheard]
+      required: [id, channel, name, payout_id, status, net_kobo, taken_kobo, currency, destination, settled_at, late, payments, unheard, listed, sent_again]
       properties:
         id:
           type: string
@@ -79441,6 +79457,13 @@ components:
         unheard:
           type: integer
           description: Payments in it that the money log does not have
+        listed:
+          type: string
+          enum: [whole, partly, 'no']
+          description: "Whether its payments are all here: partly, it has more than one read holds; no, the company was asked for them three times or more and did not give them"
+        sent_again:
+          type: boolean
+          description: It failed, and its payments are in a later payout
     MoneyLeak:
       type: object
       required: [id, kind, amount_kobo, detail, status, opened_at]

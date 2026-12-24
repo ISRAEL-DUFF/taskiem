@@ -43,21 +43,86 @@ var salesKinds = []string{"payment", "account_credit", "pos_sale", "pos_withdraw
 // the day only); and room, what of that no payout until then was said to
 // be. Statement lines and cash are never such sales.
 func settlementRoom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel string, at time.Time) (heard, room int64, err error) {
-	var paid int64
-	err = tx.QueryRow(ctx, `SELECT
-		(SELECT COALESCE(sum(COALESCE(m.amount_kobo, f.amount_kobo)), 0)::bigint FROM (
-			SELECT DISTINCT ON (COALESCE(e.corrects, e.id)) COALESCE(e.corrects, e.id) AS movement, e.status, e.amount_kobo
-			  FROM money_entries e WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.currency = 'NGN' AND e.kind = ANY ($2)
-			   AND e.source <> 'upload' AND e.channel <> $3
+	rooms, err := settlementRooms(ctx, tx, tenant, []landed{{channel, at}})
+	if err != nil {
+		return 0, 0, err
+	}
+	return rooms[0].heard, rooms[0].room, nil
+}
+
+// landed is where and when a payout came in.
+type landed struct {
+	channel string
+	at      time.Time
+}
+
+type salesRoom struct{ heard, room int64 }
+
+// settlementRooms is settlementRoom for each of many, reading the log
+// once: the sales by channel, and the payouts said, are added up between
+// one time asked about and the next.
+func settlementRooms(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, list []landed) ([]salesRoom, error) {
+	until := make([]time.Time, len(list))
+	for i, l := range list {
+		until[i] = l.at.Add(24 * time.Hour)
+	}
+	slices.SortFunc(until, time.Time.Compare)
+	until = slices.CompactFunc(until, time.Time.Equal)
+	// What came in at or after until[n-1] and before until[n] is in slot n.
+	rows, err := tx.Query(ctx, `SELECT m.channel, width_bucket(COALESCE(f.occurred_at, f.recorded_at), $3::timestamptz[]), sum(COALESCE(m.amount_kobo, f.amount_kobo))::bigint FROM (
+			SELECT DISTINCT ON (COALESCE(e.corrects, e.id)) COALESCE(e.corrects, e.id) AS movement, e.channel, e.status, e.amount_kobo
+			  FROM money_entries e WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.currency = 'NGN' AND e.kind = ANY ($2) AND e.source <> 'upload'
 			 ORDER BY COALESCE(e.corrects, e.id), e.recorded_at DESC, e.id DESC) m
 		  JOIN money_entries f ON f.id = m.movement
-		  WHERE m.status = 'settled' AND COALESCE(f.occurred_at, f.recorded_at) < $4::timestamptz + interval '1 day'),
-		(SELECT COALESCE(sum(y.amount_kobo), 0)::bigint FROM money_entry_reasons y JOIN money_entries e ON e.id = y.entry_id
-		  WHERE y.tenant_id = $1 AND y.reason = 'settlement' AND y.undoes IS NULL
-		    AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)
-		    AND COALESCE(e.occurred_at, e.recorded_at) < $4::timestamptz + interval '1 day')`,
-		tenant, salesKinds, channel, at).Scan(&heard, &paid)
-	return heard, max(heard-paid, 0), err
+		 WHERE m.status = 'settled' AND COALESCE(f.occurred_at, f.recorded_at) < $4 AND COALESCE(m.amount_kobo, f.amount_kobo) IS NOT NULL GROUP BY 1, 2
+		UNION ALL
+		SELECT NULL, width_bucket(COALESCE(e.occurred_at, e.recorded_at), $3::timestamptz[]), sum(y.amount_kobo)::bigint FROM money_entry_reasons y JOIN money_entries e ON e.id = y.entry_id
+		 WHERE y.tenant_id = $1 AND y.reason = 'settlement' AND y.undoes IS NULL AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)
+		   AND COALESCE(e.occurred_at, e.recorded_at) < $4 GROUP BY 2`, tenant, salesKinds, until, until[len(until)-1])
+	if err != nil {
+		return nil, err
+	}
+	type sum struct {
+		Channel *string // nil for payouts said
+		Slot    int
+		Kobo    int64
+	}
+	sums, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sum])
+	if err != nil {
+		return nil, err
+	}
+	all, paid, by := make([]int64, len(until)), make([]int64, len(until)), map[string][]int64{}
+	for _, s := range sums {
+		if s.Channel == nil {
+			paid[s.Slot] += s.Kobo
+			continue
+		}
+		all[s.Slot] += s.Kobo
+		if by[*s.Channel] == nil {
+			by[*s.Channel] = make([]int64, len(until))
+		}
+		by[*s.Channel][s.Slot] += s.Kobo
+	}
+	run := func(v []int64) {
+		for i := 1; i < len(v); i++ {
+			v[i] += v[i-1]
+		}
+	}
+	run(all)
+	run(paid)
+	for _, v := range by {
+		run(v)
+	}
+	out := make([]salesRoom, len(list))
+	for i, l := range list {
+		n, _ := slices.BinarySearchFunc(until, l.at.Add(24*time.Hour), time.Time.Compare)
+		heard := all[n]
+		if own := by[l.channel]; own != nil {
+			heard -= own[n]
+		}
+		out[i] = salesRoom{heard, max(heard-paid[n], 0)}
+	}
+	return out, nil
 }
 
 // lockSettlements lets one payout at a time be said for a business, so
@@ -284,17 +349,22 @@ func countedTwice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]twice, er
 	if err != nil {
 		return nil, err
 	}
+	list = slices.DeleteFunc(list, func(x twice) bool { return !SaysSettlement(x.words) })
+	if len(list) == 0 {
+		return nil, nil
+	}
+	in := make([]landed, len(list))
+	for i, x := range list {
+		in[i] = landed{x.channel, x.at}
+	}
+	rooms, err := settlementRooms(ctx, tx, tenant, in)
+	if err != nil {
+		return nil, err
+	}
 	var out []twice
 	var taken int64
-	for _, x := range list {
-		if !SaysSettlement(x.words) {
-			continue
-		}
-		_, room, err := settlementRoom(ctx, tx, tenant, x.channel, x.at)
-		if err != nil {
-			return nil, err
-		}
-		if x.amount > room-taken {
+	for i, x := range list {
+		if x.amount > rooms[i].room-taken {
 			continue
 		}
 		taken += x.amount
@@ -343,7 +413,7 @@ func ReviewCountedTwiceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, payo
 			if x.note != "" && len([]rune(note+": "+x.note)) <= MaxNote {
 				note += ": " + x.note
 			}
-			if _, err := ExplainTx(ctx, tx, tenant, x.entry, Explain{Reason: ReasonSettlement, Note: note, AmountKobo: x.amount}, by, now); err != nil {
+			if _, err := ExplainTx(ctx, tx, tenant, x.entry, Explain{Reason: ReasonSettlement, Note: note, AmountKobo: x.amount, fits: true}, by, now); err != nil {
 				return out, err
 			}
 			out.Count++

@@ -2425,6 +2425,7 @@
             "list_settlements",
             "settlement_payments",
             "list_sales",
+            "get_sale",
             "refund",
             "list_billers",
             "list_bill_products",

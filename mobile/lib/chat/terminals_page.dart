@@ -38,6 +38,15 @@ String terminalTitle(List<Map<String, dynamic>> days) {
   return 'Into your ${names.take(names.length - 1).join(', ')} and ${names.last} accounts';
 }
 
+/// The terminals a company did not give all the sales of, when there are
+/// any and it answers for others.
+String unreadTerminalsLine(Map<String, dynamic> s) {
+  final names = [for (final n in (s['terminals'] as List?) ?? const []) _str(n)];
+  if (names.isEmpty || s['failing'] == true) return '';
+  final all = names.length == 1 ? names.first : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+  return '${_str(s['name'])} did not give Taskiem all the sales of $all lately, so one it did not tell us of may be missing here.';
+}
+
 int _done(Map<String, dynamic> d) => _int(d['sales']) + _int(d['withdrawals']);
 
 /// "23 Dec 2026 · 14 sales · 2 cash withdrawals".

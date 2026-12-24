@@ -4333,6 +4333,25 @@ export type CapabilityGetPayoutOutput = {
   settled_at?: string;
   status: "settled" | "pending" | "failed" | "reversed";
 };
+/** Look up a POS terminal's sale: input */
+export interface CapabilityGetSaleInput {
+  /** The sale's reference, as pos.sale carries it */
+  reference: Val<string>;
+}
+/** Look up a POS terminal's sale: output */
+export type CapabilityGetSaleOutput = {
+  sale: {
+    amount_kobo: number;
+    fee_kobo?: number;
+    method?: "card" | "transfer" | "wallet" | "ussd" | "qr" | "other";
+    occurred_at?: string;
+    payer_name?: string;
+    reference: string;
+    settled_kobo?: number;
+    status: "approved" | "pending" | "declined" | "reversed";
+    terminal?: string;
+  };
+};
 /** List the banks: input */
 export interface CapabilityListBanksInput {
   [key: string]: Value;
@@ -4692,6 +4711,8 @@ export const rail = {
   get_payment: (input: CapabilityGetPaymentInput, extra?: CapabilityExtra): StepSpec => capability("get_payment", input, extra),
   /** Look a payout up */
   get_payout: (input: CapabilityGetPayoutInput, extra?: CapabilityExtra): StepSpec => capability("get_payout", input, extra),
+  /** Look up a POS terminal's sale */
+  get_sale: (input: CapabilityGetSaleInput, extra?: CapabilityExtra): StepSpec => capability("get_sale", input, extra),
   /** List the banks */
   list_banks: (input: CapabilityListBanksInput, extra?: CapabilityExtra): StepSpec => capability("list_banks", input, extra),
   /** List a biller's products */
@@ -4748,6 +4769,7 @@ export const CAPABILITY_HELPERS: Record<string, string> = {
   get_bill_payment: "rail.get_bill_payment",
   get_payment: "rail.get_payment",
   get_payout: "rail.get_payout",
+  get_sale: "rail.get_sale",
   list_banks: "rail.list_banks",
   list_bill_products: "rail.list_bill_products",
   list_billers: "rail.list_billers",
@@ -4785,6 +4807,7 @@ export const CAPABILITY_RAILS: Record<string, readonly string[]> = {
   get_bill_payment: ["iswallet@1"],
   get_payment: ["flutterwave@1", "moniepoint@1", "opay@1", "paystack@1"],
   get_payout: ["anchor@1", "flutterwave@1", "iswallet@1", "moniepoint@1", "paystack@1"],
+  get_sale: ["opay_business@1"],
   list_banks: ["anchor@1", "flutterwave@1", "moniepoint@1", "paystack@1"],
   list_bill_products: ["iswallet@1"],
   list_billers: ["iswallet@1"],

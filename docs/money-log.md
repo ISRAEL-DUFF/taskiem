@@ -68,6 +68,8 @@ Payment companies hold what customers paid and send it to the business's bank in
 - **Where it went.** Flutterwave can pay into the business's balance with it; the page then says "your Flutterwave balance", not the bank.
 - **I didn't get this.** Someone with `invoice.manage` says a payout did not arrive. It is a [leak](leaks.md) until they say it has, and the page gives the words to send the company. Both are audited.
 - **Still held.** Payments in no payout yet, before charges, for the companies that list their payouts.
+- **A payout whose sales cannot all be read** (the company does not give them, or there are more than one read holds) holds up no other: the page says so, and only a sale that could be in it, by its date, is left out of what is still held.
+- **Failed, then sent again.** A failed payout is something to ask about until all its payments are in a later one; it then reads **Sent again**.
 
 API: `GET /v1/money/settlements` (`before` for older), `GET /v1/money/settlements/{id}`, `POST /v1/money/settlements/{id}/missing` with `{"missing": true}`. People with `invoice.read` can see them. Public holidays announced late are set by the operator ([`TASKIEM_PUBLIC_HOLIDAYS`](operations.md)).
 
@@ -77,7 +79,8 @@ OPay and Moniepoint pay each terminal sale into the business's own account with 
 
 - **A day** is what customers paid, cash given out, the charges, and what reached the account. Sales not finished are counted apart. Moniepoint does not tell its charges, so its days say **Before charges**.
 - **I didn't get this** is said of one sale, by someone with `invoice.manage`. It is a [leak](leaks.md) until they take it back or the company reverses the sale.
-- **Sales no notice brought.** OPay is asked every 3 hours for each terminal's sales (the `list_sales` capability): 28 days back at first, never before it was connected, then the last two days again. One found is recorded once (`source` is `lookup`), and the owners are told, once a day. Only a terminal the log has already heard of can be asked about. Moniepoint has no such list.
+- **Sales no notice brought.** OPay is asked every 3 hours for each terminal's sales (the `list_sales` capability): 28 days back at first, never before it was connected, then the last five days again. One found is recorded once (`source` is `lookup`), and the owners are told, once a day. Each terminal is read by itself: one that cannot be read is named on the page and does not hold up the others. Only a terminal the log has already heard of can be asked about. Moniepoint has no such list.
+- **Sales taken back without a notice.** OPay's list has only sales that stand. One the log has as paid that is no longer in it is asked about by itself (the `get_sale` capability), a day and four days after it was made; if OPay no longer says it was paid, it is recorded as reversed and the owners are told.
 
 API: `GET /v1/money/terminal-days` (`before` for older), `GET /v1/money/terminal-days/{day}?channel=`, `GET /v1/money/terminal-sales/{entry}`, `POST /v1/money/terminal-sales/{entry}/missing` with `{"missing": true}`.
 

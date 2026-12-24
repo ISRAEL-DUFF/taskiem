@@ -11,8 +11,8 @@ const SHOTS = process.env.PAYOUTS_SHOTS ?? "";
 const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-const base = { channel: "paystack/main", name: "Paystack", currency: "NGN", destination: "bank", taken_kobo: 0, late: false, payments: 0, unheard: 0 };
-const PAID = { ...base, id: "11111111-1111-4111-8111-111111111111", payout_id: "3090024", status: "paid", net_kobo: 9_820_000, gross_kobo: 10_000_000, fee_kobo: 150_000, taken_kobo: 30_000, settled_at: ago(2), payments: 2, unheard: 1 };
+const base = { channel: "paystack/main", name: "Paystack", currency: "NGN", destination: "bank", taken_kobo: 0, late: false, payments: 0, unheard: 0, listed: "whole", sent_again: false };
+const PAID = { ...base, id: "11111111-1111-4111-8111-111111111111", payout_id: "3090024", status: "paid", net_kobo: 9_820_000, gross_kobo: 10_000_000, fee_kobo: 150_000, taken_kobo: 30_000, settled_at: ago(2), payments: 2, unheard: 1, listed: "partly" };
 const LATE = { ...base, id: "22222222-2222-4222-8222-222222222222", payout_id: "3090011", status: "pending", net_kobo: 1_250_000, settled_at: ago(6), late: true, payments: 3 };
 const BALANCE = { ...base, channel: "flutterwave/main", name: "Flutterwave", id: "55555555-5555-4555-8555-555555555555", payout_id: "41748", status: "paid", net_kobo: 11_989_200, destination: "balance", settled_at: ago(3), payments: 8 };
 const DUE = { ...base, id: "33333333-3333-4333-8333-333333333333", payout_id: "3090031", status: "pending", net_kobo: 4_400_000, settled_at: ago(0), payments: 5 };
@@ -47,7 +47,7 @@ test("payouts are listed, one is opened, said not to have arrived, and taken bac
     r.fulfill(json({
       settlements: [DUE, one(), BALANCE, LATE], more: false,
       held: [{ channel: "paystack/main", name: "Paystack", kobo: 3_150_000, payments: 6, since: ago(1) }],
-      sources: [{ channel: "paystack/main", name: "Paystack", last_ok_at: ago(0), failing: false }],
+      sources: [{ channel: "paystack/main", name: "Paystack", last_ok_at: ago(0), failing: false, unlisted: 1, terminals: [] }],
     })));
   await page.route(`**/v1/money/settlements/${PAID.id}`, (r) =>
     r.fulfill(json({
@@ -72,6 +72,7 @@ test("payouts are listed, one is opened, said not to have arrived, and taken bac
   await expect(page.getByTestId("payout-row")).toHaveCount(4);
   await expect(page.getByTestId("payout-row").nth(2)).toContainText("to your Flutterwave balance");
   await expect(page.getByTestId("payout-row").nth(3)).toContainText("Late");
+  await expect(page.getByTestId("payouts-unlisted")).toContainText("one of Paystack's payouts");
   await look(page, "payouts");
 
   await page.getByTestId("payout-row").nth(1).getByRole("link").click();
@@ -79,6 +80,7 @@ test("payouts are listed, one is opened, said not to have arrived, and taken bac
   await expect(page.getByTestId("payout-sum")).toContainText("− ₦1,500");
   await expect(page.getByTestId("payout-sale")).toHaveCount(2);
   await expect(page.getByTestId("payout-ask")).toHaveCount(0);
+  await expect(page.getByText("some are not listed here")).toBeVisible();
   await look(page, "payout");
 
   await page.getByTestId("payout-missing").click();
@@ -118,7 +120,7 @@ test("terminals show each day into the account, and a sale said not to have reac
     r.fulfill(json(
       r.request().url().includes("before=")
         ? { days: [{ ...OPAY, day: "2026-12-14" }], next: "", sources: [] }
-        : { days: [today(), { ...MONIE, day: "2026-12-21" }, { ...OPAY, day: "2026-12-20" }], next: "2026-12-20", sources: [{ channel: "opay_business/main", name: "OPay", last_ok_at: ago(0), failing: false }] },
+        : { days: [today(), { ...MONIE, day: "2026-12-21" }, { ...OPAY, day: "2026-12-20" }], next: "2026-12-20", sources: [{ channel: "opay_business/main", name: "OPay", last_ok_at: ago(0), failing: false, unlisted: 0, terminals: ["Counter 2"] }] },
     )));
   await page.route("**/v1/money/terminal-days/2026-12-21*", (r) =>
     r.fulfill(json(
@@ -141,6 +143,7 @@ test("terminals show each day into the account, and a sale said not to have reac
   await expect(page.getByTestId("terminal-day").first()).toContainText("₦185,567.50");
   await expect(page.getByTestId("terminal-day").nth(1)).toContainText("Before charges");
   await expect(page.getByText("Connect Paystack")).toHaveCount(0);
+  await expect(page.getByTestId("terminals-unread")).toContainText("the sales of Counter 2 lately");
   await look(page, "terminals");
   await page.getByRole("button", { name: "Show older days" }).click();
   await expect(page.getByTestId("terminal-day")).toHaveCount(4);

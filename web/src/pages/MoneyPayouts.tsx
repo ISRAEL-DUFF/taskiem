@@ -10,7 +10,7 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
 import { moneyAccess } from "../lib/money";
-import { PAYOUTS_PATH, canBeMissing, heldLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutTo, payoutsPath, toAsk, unheardLine, type Payout, type PayoutList, type PayoutOne } from "../lib/payouts";
+import { PAYOUTS_PATH, canBeMissing, heldLine, listedLine, payoutAmount, payoutDay, payoutHead, payoutLine, payoutState, payoutTo, payoutsPath, toAsk, unheardLine, unlistedLine, type Payout, type PayoutList, type PayoutOne } from "../lib/payouts";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { TERMINAL_DAYS_PATH, type TerminalDays } from "../lib/terminals";
@@ -49,6 +49,11 @@ export function MoneyPayouts() {
           </Items>
         </section>
       )}
+      {d?.sources.filter(unlistedLine).map((s) => (
+        <p key={s.channel} className="hint" data-testid="payouts-unlisted">
+          {unlistedLine(s)}
+        </p>
+      ))}
       {d && list.length > 0 && (
         <section aria-labelledby="payouts-h">
           <h2 id="payouts-h">Payouts</h2>
@@ -203,8 +208,9 @@ export function MoneyPayout() {
           <section aria-labelledby="payments-h">
             <h2 id="payments-h">Sales in it</h2>
             {unheardLine(p) && <p className="hint">{unheardLine(p)}</p>}
+            {r.data.payments.length > 0 && listedLine(p) && <p className="hint">{listedLine(p)}</p>}
             {r.data.payments.length === 0 ? (
-              <p className="hint">{p.name} has not listed the sales in this payout.</p>
+              <p className="hint">{listedLine(p) || `${p.name} has not listed the sales in this payout.`}</p>
             ) : (
               <Items label="Sales in this payout">
                 {r.data.payments.map((x) =>

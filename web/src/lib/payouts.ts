@@ -26,6 +26,11 @@ export interface Payout {
   missing_by?: string;
   payments: number;
   unheard: number;
+  /** Whether its payments are all here: partly, more than one read holds;
+   * no, the company does not give them. */
+  listed: "whole" | "partly" | "no";
+  /** It failed, and its payments are in a later payout. */
+  sent_again: boolean;
 }
 
 export interface PayoutHeld {
@@ -41,6 +46,10 @@ export interface PayoutSource {
   name: string;
   last_ok_at: string | null;
   failing: boolean;
+  /** Payouts of late whose payments are not all known. */
+  unlisted: number;
+  /** Terminals whose sales could not all be read lately. */
+  terminals: string[];
 }
 
 export interface PayoutPayment {
@@ -75,7 +84,7 @@ export const payoutAmount = (kobo: number, currency: string) => (currency === "N
 /** How a payout stands, in a word or two. */
 export function payoutState(p: Payout): { label: string; tone: "ok" | "warn" | "danger" | "muted" } {
   if (p.missing_at) return { label: "You didn't get it", tone: "danger" };
-  if (p.status === "failed") return { label: "Failed", tone: "danger" };
+  if (p.status === "failed") return p.sent_again ? { label: "Sent again", tone: "muted" } : { label: "Failed", tone: "danger" };
   if (p.status === "paid") return { label: "Paid", tone: "ok" };
   if (p.late) return { label: "Late", tone: "warn" };
   if (p.status === "pending") return { label: "On its way", tone: "muted" };
@@ -96,7 +105,7 @@ export function payoutHead(p: Payout): string {
   const day = payoutDay(p.settled_at);
   if (p.missing_at) return `${p.name} says it paid this on ${day}. You said it did not arrive.`;
   if (p.status === "paid") return `${p.name} paid this to ${payoutTo(p)} on ${day}.`;
-  if (p.status === "failed") return `${p.name} says this payout failed on ${day}.`;
+  if (p.status === "failed") return `${p.name} says this payout failed on ${day}.${p.sent_again ? " It has sent the money again in a later payout." : ""}`;
   if (p.late) return `Due on ${day}, and ${p.name} does not say it has paid it.`;
   if (p.status === "pending") return `${p.name} is to pay this to ${payoutTo(p)} on ${day}.`;
   return `${p.name} lists this for ${day}, without saying if it is paid.`;
@@ -107,10 +116,22 @@ export function payoutHead(p: Payout): string {
 export const canBeMissing = (p: Payout) => p.status === "paid" && p.destination === "bank" && !p.missing_at && p.net_kobo > 0;
 
 /** Something to take to the company. */
-export const toAsk = (p: Payout) => !!p.missing_at || p.status === "failed" || p.late;
+export const toAsk = (p: Payout) => !!p.missing_at || (p.status === "failed" && !p.sent_again) || p.late;
 
 /** What a company still holds: "4 payments since 22 Dec 2026". */
 export const heldLine = (h: PayoutHeld) => `${payments(h.payments)} since ${payoutDay(h.since)}`;
 
 /** The payments the log never heard of, when there are any. */
 export const unheardLine = (p: Payout) => (p.unheard === 0 ? "" : p.unheard === 1 ? "1 payment in it is not in your records." : `${p.unheard} payments in it are not in your records.`);
+
+/** Why the sales in a payout are not all here, when they are not. */
+export function listedLine(p: Payout): string {
+  if (p.listed === "partly") return `This payout has more sales than Taskiem can read at once, so some are not listed here.`;
+  return p.listed === "no" ? `${p.name} has not given the sales in this payout. Taskiem keeps asking.` : "";
+}
+
+/** What payouts not listed whole mean for what is still held. */
+export function unlistedLine(s: PayoutSource): string {
+  if (s.unlisted === 0) return "";
+  return `Taskiem does not have every sale in ${s.unlisted === 1 ? "one" : s.unlisted} of ${s.name}'s payouts. A sale that may be in ${s.unlisted === 1 ? "it" : "them"} is not counted as not paid out.`;
+}

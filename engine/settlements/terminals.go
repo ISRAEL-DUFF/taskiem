@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -85,23 +86,30 @@ type Sale struct {
 // terminalSales are the sales and withdrawals on such terminals ($1 the
 // tenant) that only, a condition on the entry f, asks for, each once: a
 // company reports one as pending and then as settled, each an entry of its
-// own. One reversed or declined is not here; one reversed in part is what
-// is left.
+// own, and what the later one says is taken first. One reversed or declined
+// is not here; one reversed in part is what is left.
 func terminalSales(only string) string {
 	return `SELECT m.id, m.channel, m.kind, m.status, m.reference, m.terminal, m.method, m.amount_kobo - b.back AS amount_kobo, m.fee_kobo,
 		CASE WHEN COALESCE(m.settled_kobo, m.fee_kobo) IS NOT NULL THEN GREATEST(COALESCE(m.settled_kobo, m.amount_kobo - m.fee_kobo) - b.back, 0) END AS reached_kobo, m.at, x.missing_at, x.missing_by
 	FROM (
 		SELECT DISTINCT ON (f.channel, f.kind, f.reference) f.id, f.channel, f.kind, e.status, f.reference, COALESCE(e.amount_kobo, f.amount_kobo) AS amount_kobo,
-			COALESCE(f.terminal, substring(f.note FROM '^Terminal (.+)$')) AS terminal, f.method, COALESCE(e.fee_kobo, f.fee_kobo) AS fee_kobo, f.settled_kobo,
+			COALESCE(` + terminalOf("e") + `, ` + terminalOf("f") + `) AS terminal, COALESCE(NULLIF(e.method, 'other'), NULLIF(f.method, 'other'), e.method, f.method) AS method,
+			COALESCE(e.fee_kobo, f.fee_kobo) AS fee_kobo, COALESCE(e.settled_kobo, CASE WHEN f.status <> 'pending' THEN f.settled_kobo END) AS settled_kobo,
 			` + entryAt + ` AS at
 		  FROM money_entries f JOIN LATERAL (
-			SELECT c.status, c.amount_kobo, c.fee_kobo FROM money_entries c WHERE c.tenant_id = f.tenant_id AND (c.id = f.id OR c.corrects = f.id)
+			SELECT c.status, c.amount_kobo, c.fee_kobo, c.settled_kobo, c.terminal, c.note, c.method FROM money_entries c WHERE c.tenant_id = f.tenant_id AND (c.id = f.id OR c.corrects = f.id)
 			 ORDER BY c.recorded_at DESC, c.id DESC LIMIT 1) e ON true
 		 WHERE ` + onTerminal + ` AND ` + only + `
 		 ORDER BY f.channel, f.kind, f.reference, CASE e.status WHEN 'reversed' THEN 0 WHEN 'settled' THEN 1 WHEN 'failed' THEN 2 ELSE 3 END, f.recorded_at
 	) m CROSS JOIN LATERAL (SELECT taskiem_money_entry_reversed(m.id) AS back) b
 	LEFT JOIN money_sale_missing x ON x.tenant_id = $1 AND x.entry_id = m.id
 	WHERE m.status IN ('settled', 'pending') AND m.amount_kobo - b.back > 0`
+}
+
+// terminalOf is an entry's terminal: one written before it was kept by
+// itself has it in its note.
+func terminalOf(e string) string {
+	return `COALESCE(` + e + `.terminal, substring(` + e + `.note FROM '^Terminal (.+)$'))`
 }
 
 const (
@@ -286,13 +294,19 @@ func whenNamed() string {
 }
 
 // TerminalSources are the terminal companies whose sales are asked for
-// again, with when each last answered.
+// again, with when each last answered and the terminals in use it did not
+// answer for whole, three times running.
 func TerminalSources(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Source, error) {
 	called, err := channelNames(ctx, tx, tenant)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT channel, '', last_ok_at, failures >= 3 FROM money_settlement_reads WHERE tenant_id = $1 AND split_part(channel, '/', 1) = ANY ($2) ORDER BY channel`,
+	rows, err := tx.Query(ctx, `SELECT r.channel, '', r.last_ok_at, r.failures >= 3, 0, COALESCE((
+			SELECT array_agg(COALESCE(t.name, 'Terminal ' || x.terminal) ORDER BY COALESCE(t.name, x.terminal)) FROM money_terminal_reads x
+			  LEFT JOIN money_terminals t ON t.tenant_id = x.tenant_id AND t.channel = x.channel AND t.terminal = x.terminal
+			 WHERE x.tenant_id = r.tenant_id AND x.channel = r.channel AND x.failures >= 3 AND EXISTS (SELECT 1 FROM money_entries f WHERE `+onTerminal+`
+			   AND f.channel = x.channel AND `+terminalOf("f")+` = x.terminal AND `+entryAt+` > now() - interval '`+hours(inUse)+`')), '{}')
+		FROM money_settlement_reads r WHERE r.tenant_id = $1 AND split_part(r.channel, '/', 1) = ANY ($2) ORDER BY r.channel`,
 		tenant, directIDs())
 	if err != nil {
 		return nil, err
@@ -313,19 +327,27 @@ const (
 	salesBack = 28 * 24 * time.Hour
 	// salesWindow is the most asked for at once: OPay answers seven days.
 	salesWindow = 6 * 24 * time.Hour
-	// salesAgain is how much of what was read is asked for again.
-	salesAgain = 48 * time.Hour
+	// salesAgain is how much of what was read is asked for again: the days
+	// in which a sale is looked at once more (askAgain).
+	salesAgain = 5 * 24 * time.Hour
 	// inUse is how lately a terminal took a sale for one that cannot be
 	// read to be a failure: one handed back is not.
 	inUse = 14 * 24 * time.Hour
 	// perChannel bounds the terminals read, the latest used first.
 	perChannel = 100
+	// askMost bounds the sales of one terminal asked about by themselves.
+	askMost = 200
 )
+
+// lookedAt are the ages at which a sale is looked at again, for the
+// company to have taken it back without a notice reaching us.
+var lookedAt = [2]time.Duration{24 * time.Hour, 4 * 24 * time.Hour}
 
 // readSales asks a company for its terminals' sales and records those the
 // money log does not have, as the company's notice would have been: heard
 // later too, it is one sale. Only terminals the log has heard of can be
-// asked about.
+// asked about. Each is read, and fails, by itself: the company is failing
+// only when none in use can be read.
 func (r *Reader) readSales(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, now time.Time) error {
 	if r.Log == nil {
 		return nil
@@ -333,24 +355,24 @@ func (r *Reader) readSales(ctx context.Context, tenant uuid.UUID, channel string
 	type terminal struct {
 		Serial string
 		Last   time.Time
+		OK     *time.Time // until when its sales are read
 	}
 	var list []terminal
-	var ok *time.Time
-	since := now.Add(-salesBack)
+	first := now.Add(-salesBack)
 	id, conn, _ := strings.Cut(channel, "/")
 	if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT last_ok_at FROM money_settlement_reads WHERE tenant_id = $1 AND channel = $2`, tenant, channel).Scan(&ok); err != nil {
-			return err
-		}
 		var made *time.Time
 		if err := tx.QueryRow(ctx, `SELECT min(created_at) FROM connections WHERE tenant_id = $1 AND environment = 'prod' AND connector = $2 AND name = $3`, tenant, id, conn).Scan(&made); err != nil {
 			return err
 		}
-		if made != nil && made.After(since) {
-			since = *made
+		if made != nil && made.After(first) {
+			first = *made
 		}
-		rows, err := tx.Query(ctx, `SELECT terminal, max(COALESCE(occurred_at, recorded_at)) FROM money_entries WHERE tenant_id = $1 AND channel = $2
-			AND kind IN ('pos_sale', 'pos_withdrawal') AND terminal IS NOT NULL GROUP BY terminal ORDER BY 2 DESC LIMIT $3`, tenant, channel, perChannel)
+		rows, err := tx.Query(ctx, `SELECT m.terminal, m.last, x.last_ok_at FROM (
+				SELECT `+terminalOf("f")+` AS terminal, max(`+entryAt+`) AS last FROM money_entries f WHERE f.tenant_id = $1 AND f.channel = $2
+				   AND f.kind IN ('pos_sale', 'pos_withdrawal') GROUP BY 1) m
+			LEFT JOIN money_terminal_reads x ON x.tenant_id = $1 AND x.channel = $2 AND x.terminal = m.terminal
+			WHERE length(m.terminal) BETWEEN 1 AND 100 ORDER BY m.last DESC, m.terminal LIMIT $3`, tenant, channel, perChannel)
 		if err != nil {
 			return err
 		}
@@ -359,40 +381,86 @@ func (r *Reader) readSales(ctx context.Context, tenant uuid.UUID, channel string
 	}); err != nil {
 		return err
 	}
-	if ok != nil && ok.Add(-salesAgain).After(since) {
-		since = ok.Add(-salesAgain)
-	}
-	missed := 0
+	var missed, takenBack, used, bad int
 	var failed error
 	for _, t := range list {
-		n, err := r.readTerminal(ctx, tenant, channel, rail, t.Serial, since, now)
-		missed += n
-		if err == nil {
-			continue
+		since := first
+		if t.OK != nil && t.OK.Add(-salesAgain).After(since) {
+			since = t.OK.Add(-salesAgain)
+		}
+		got, err := r.readTerminal(ctx, tenant, channel, rail, t.Serial, since, now)
+		if err == nil && t.OK != nil {
+			var n int
+			n, err = r.askAgain(ctx, tenant, channel, rail, t.Serial, got.listed, *t.OK, now)
+			takenBack += n
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if now.Sub(t.Last) < inUse {
+		if t.OK != nil { // the first look also finds what came before the notices were set up
+			missed += got.missed
+		}
+		if err := r.readOne(ctx, tenant, channel, t.Serial, now, err, got.full); err != nil {
+			return err
+		}
+		lately := now.Sub(t.Last) < inUse
+		if lately {
+			used++
+		}
+		if err == nil && got.full == nil {
+			continue
+		}
+		r.log().Info("settlements: a terminal's sales cannot all be read", "tenant", tenant, "channel", channel, "terminal", t.Serial, "in_use", lately, "err", errors.Join(err, got.full))
+		if err != nil && lately {
+			bad++
 			failed = errors.Join(failed, fmt.Errorf("terminal %s: %w", t.Serial, err))
-		} else {
-			r.log().Info("settlements: a terminal not used lately cannot be read", "tenant", tenant, "channel", channel, "terminal", t.Serial, "err", err)
 		}
 	}
-	// The first look also finds what came before the notices were set up.
-	if missed > 0 && ok != nil {
-		if err := r.tellMissed(ctx, tenant, channel, missed, now); err != nil {
+	if missed+takenBack > 0 {
+		if err := r.tellMissed(ctx, tenant, channel, missed, takenBack, now); err != nil {
 			return errors.Join(failed, err)
 		}
+	}
+	if bad == 0 || bad < used {
+		return nil
 	}
 	return failed
 }
 
-// readTerminal records one terminal's sales; missed are those its notices
-// should have brought. A stretch with more sales than one read holds is
-// asked for again a day (in Lagos) at a time.
-func (r *Reader) readTerminal(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, serial string, since, now time.Time) (missed int, err error) {
-	var full error
+// readOne keeps how a terminal's read went: failed, it is read again from
+// where it was; full, some of a day could not be had, and asking again
+// brings no more.
+func (r *Reader) readOne(ctx context.Context, tenant uuid.UUID, channel, serial string, now time.Time, failed, full error) error {
+	ok := &now
+	if failed != nil {
+		ok = nil
+	}
+	var why *string
+	if err := errors.Join(failed, full); err != nil {
+		s := cut(err.Error(), 500)
+		why = &s
+	}
+	return db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO money_terminal_reads AS x (tenant_id, channel, terminal, last_ok_at, failures, last_error) VALUES ($1, $2, $3, $4, CASE WHEN $5::text IS NULL THEN 0 ELSE 1 END, $5)
+			ON CONFLICT (tenant_id, channel, terminal) DO UPDATE SET last_ok_at = COALESCE($4, x.last_ok_at), failures = CASE WHEN $5::text IS NULL THEN 0 ELSE x.failures + 1 END, last_error = $5`,
+			tenant, channel, serial, ok, why)
+		return err
+	})
+}
+
+// terminalRead is what a read of one terminal found: the sales no notice
+// brought, the references of all it listed, and the days it had too many
+// sales on for one read, when there were any.
+type terminalRead struct {
+	missed int
+	listed map[string]bool
+	full   error
+}
+
+// readTerminal records one terminal's sales. A stretch with more sales
+// than one read holds is asked for again a day (in Lagos) at a time.
+func (r *Reader) readTerminal(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, serial string, since, now time.Time) (got terminalRead, err error) {
+	got.listed = map[string]bool{}
 	daily := false
 	for from := since; from.Before(now); {
 		to := from.Add(salesWindow)
@@ -403,25 +471,98 @@ func (r *Reader) readTerminal(ctx context.Context, tenant uuid.UUID, channel str
 		if to.After(now) {
 			to = now
 		}
-		n, truncated, err := r.readWindow(ctx, tenant, channel, rail, serial, since, from, to, now)
-		missed += n
+		n, truncated, err := r.readWindow(ctx, tenant, channel, rail, serial, since, from, to, now, got.listed)
+		got.missed += n
 		if err != nil {
-			return missed, errors.Join(full, err)
+			return got, err
 		}
 		if truncated && !daily {
 			daily = true
 			continue
 		}
 		if truncated {
-			full = errors.Join(full, fmt.Errorf("%s had more sales on %s than one read holds", rail.Name, from.In(lagos).Format(time.DateOnly)))
+			got.full = errors.Join(got.full, fmt.Errorf("%s had more sales on %s than one read holds", rail.Name, from.In(lagos).Format(time.DateOnly)))
 		}
 		from = to.Add(time.Second)
 	}
-	return missed, full
+	return got, nil
+}
+
+// askAgain finds the sales a company took back without a notice reaching
+// us. Its list has only sales that stand, so one the log has as paid that
+// the list does not is asked about by itself, a day and four days after it
+// was made (lookedAt), where the company answers for one (get_sale). One it
+// no longer says was paid is recorded as taken back, as its notice would
+// have been; an answer that does not say so changes nothing.
+func (r *Reader) askAgain(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, serial string, listed map[string]bool, last, now time.Time) (takenBack int, err error) {
+	if !rail.Maps(capSale) {
+		return 0, nil
+	}
+	type sale struct {
+		Kind, Reference string
+		Kobo            int64
+		At              time.Time
+	}
+	var list []sale
+	if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT s.kind, s.reference, s.amount_kobo, s.at FROM (`+terminalSales(`f.channel = $2 AND `+entryAt+` > $4::timestamptz - interval '7 days'`)+`) s
+			WHERE s.status = 'settled' AND s.terminal = $3 AND (s.at > $4 AND s.at <= $5 OR s.at > $6 AND s.at <= $7) AND s.reference <> ALL ($8)
+			ORDER BY s.at LIMIT $9`, tenant, channel, serial, last.Add(-lookedAt[1]), now.Add(-lookedAt[1]), last.Add(-lookedAt[0]), now.Add(-lookedAt[0]),
+			slices.AppendSeq([]string{}, maps.Keys(listed)), askMost)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[sale])
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	unanswered := 0
+	for _, s := range list {
+		out, err := r.Rails.Call(ctx, tenant, rail, capSale, map[string]any{"reference": s.Reference},
+			effects.KeyInput{TenantID: tenant.String(), Seed: "settlements", StepID: channel + "/" + s.Reference})
+		if ctx.Err() != nil {
+			return takenBack, ctx.Err()
+		}
+		if err != nil {
+			// One sale it cannot say anything of does not hold up the rest.
+			r.log().Info("settlements: a sale cannot be asked about", "tenant", tenant, "channel", channel, "reference", s.Reference, "err", err)
+			if unanswered++; effects.Classify(err) != effects.KindFatal && unanswered >= unansweredMost {
+				return takenBack, err
+			}
+			continue
+		}
+		unanswered = 0
+		one, _ := out["sale"].(map[string]any)
+		status, _ := one["status"].(string)
+		if ref, _ := one["reference"].(string); ref != s.Reference || status != "reversed" && status != "declined" {
+			continue
+		}
+		event := "pos.sale"
+		if s.Kind == "pos_withdrawal" {
+			event = "pos.withdrawal"
+		}
+		e, ok := moneylog.FromEvent(channel, event, map[string]any{"reference": s.Reference, "amount_kobo": s.Kobo, "status": "reversed", "terminal": serial,
+			"occurred_at": s.At.UTC().Format(time.RFC3339)})
+		if !ok {
+			continue
+		}
+		e.Source = "lookup"
+		if err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			_, fresh, err := r.Log.RecordTx(ctx, tx, tenant, e)
+			if err == nil && fresh {
+				takenBack++
+			}
+			return err
+		}); err != nil {
+			return takenBack, err
+		}
+	}
+	return takenBack, nil
 }
 
 // readWindow asks for a terminal's sales from from to to, and records them.
-func (r *Reader) readWindow(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, serial string, since, from, to, now time.Time) (missed int, truncated bool, err error) {
+func (r *Reader) readWindow(ctx context.Context, tenant uuid.UUID, channel string, rail invoicing.Rail, serial string, since, from, to, now time.Time, listed map[string]bool) (missed int, truncated bool, err error) {
 	out, err := r.Rails.Call(ctx, tenant, rail, capSales, map[string]any{"terminal": serial, "since": from.UTC().Format(time.RFC3339), "until": to.UTC().Format(time.RFC3339)},
 		effects.KeyInput{TenantID: tenant.String(), Seed: "settlements", StepID: channel + "/" + serial})
 	if err != nil {
@@ -434,8 +575,9 @@ func (r *Reader) readWindow(ctx context.Context, tenant uuid.UUID, channel strin
 				s["terminal"] = serial
 			}
 			e, ok := moneylog.FromEvent(channel, "pos.sale", s)
-			if !ok || e.OccurredAt != nil && e.OccurredAt.Before(since) {
-				continue // its day is asked for whole
+			listed[e.Reference] = true
+			if !ok || e.Status == "pending" || e.OccurredAt != nil && e.OccurredAt.Before(since) {
+				continue // not finished, or its day is asked for whole
 			}
 			e.Source = "lookup"
 			_, fresh, err := r.Log.RecordTx(ctx, tx, tenant, e)
@@ -452,23 +594,34 @@ func (r *Reader) readWindow(ctx context.Context, tenant uuid.UUID, channel strin
 	return missed, truncated, err
 }
 
-// tellMissed tells the owners, once a day, of sales no notice brought.
-func (r *Reader) tellMissed(ctx context.Context, tenant uuid.UUID, channel string, n int, now time.Time) error {
+// tellMissed tells the owners, once a day, of what no notice brought: n
+// sales, and sales the company took back.
+func (r *Reader) tellMissed(ctx context.Context, tenant uuid.UUID, channel string, n, takenBack int, now time.Time) error {
 	id, _, _ := strings.Cut(channel, "/")
 	name := Direct[id]
 	if name == "" {
 		name = id
 	}
-	sales, them := fmt.Sprintf("%d sales", n), "them"
-	if n == 1 {
-		sales, them = "1 sale", "it"
+	sales := func(n int) string {
+		if n == 1 {
+			return "1 sale"
+		}
+		return fmt.Sprintf("%d sales", n)
+	}
+	title, what := name+" did not tell Taskiem of some sales", fmt.Sprintf("Taskiem asked %s for your terminals' sales and found %s it was never told about, now in your records.", name, sales(n))
+	if takenBack > 0 {
+		back := fmt.Sprintf("%s says %s no longer went through, though it was never told so, and your records now say it too.", name, sales(takenBack))
+		if n == 0 {
+			title, what = name+" took back "+sales(takenBack), back
+		} else {
+			what += " " + back
+		}
 	}
 	return db.InTenantTx(ctx, r.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		_, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: lookback.AlertWebhookMissed, Dedup: channel + ":" + now.In(lagos).Format(time.DateOnly),
-			Title: name + " did not tell Taskiem of some sales",
-			Body: fmt.Sprintf("Taskiem asked %s for your terminals' sales and found %s it was never told about. It has added %s to your records. "+
-				"If this keeps happening, check the address for sales in %s's settings (Connections, then the connection's page).", name, sales, them, name),
-			Link: "/money/payouts", Detail: map[string]any{"channel": channel, "missed": n}})
+			Title: title,
+			Body:  what + fmt.Sprintf(" If this keeps happening, check the address for sales in %s's settings (Connections, then the connection's page).", name),
+			Link:  "/money/payouts", Detail: map[string]any{"channel": channel, "missed": n, "taken_back": takenBack}})
 		return err
 	})
 }
