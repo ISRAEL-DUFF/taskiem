@@ -415,7 +415,9 @@ class TkScreen extends StatelessWidget {
                             header: true,
                             child: Text(
                               title,
-                              maxLines: 1,
+                              // The open look: a page's title on two lines
+                              // before it is cut ("Booking TK-A1B2C3", large).
+                              maxLines: open && back ? 2 : 1,
                               overflow: TextOverflow.ellipsis,
                               // Calm (docs/spec/mobile-app-look.md, "Type"):
                               // a tab's title 22, a page's 20, as WhatsApp's.
@@ -1219,7 +1221,10 @@ class TkListRow extends StatelessWidget {
                           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
                           child: Text(
                             status!,
-                            maxLines: 1,
+                            // The open look: whole, on a second line when it
+                            // is long ("Waiting for them to accept").
+                            maxLines: open ? 3 : 1,
+                            textAlign: TextAlign.end,
                             overflow: TextOverflow.ellipsis,
                             style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk),
                           ),

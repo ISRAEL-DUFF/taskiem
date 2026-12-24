@@ -37,7 +37,12 @@ Future<Set<String>?> pickFilters(
   String section = 'Categories',
   String action = 'Show businesses',
   TkFilterLook? look,
-}) => showTkSheet<Set<String>>(context, (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look));
+  bool open = false,
+}) {
+  final sheet = _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look);
+  // [open]: in the open look, over a page that is (kit/open.dart).
+  return showTkSheet<Set<String>>(context, (_) => open ? TkOpen(child: sheet) : sheet);
+}
 
 class _FiltersSheet extends StatefulWidget {
   const _FiltersSheet({required this.choices, required this.chosen, required this.title, required this.section, required this.action, this.look});
@@ -74,6 +79,8 @@ class _FiltersSheetState extends State<_FiltersSheet> {
       children: [
         TkSection(
           title: widget.section,
+          // The open look: the lines from the words.
+          inset: TkOpen.on(context) ? 50 : 66,
           children: [
             for (final c in widget.choices)
               Semantics(

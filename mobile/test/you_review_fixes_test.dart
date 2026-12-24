@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/api/api.g.dart' show DiscoverSettings;
@@ -333,6 +334,29 @@ void main() {
       await press(t, find.text('Pay ₦4,500'));
       expect(find.text('This order is closed.'), findsOneWidget);
       expect(payProblem(Exception()), 'Something went wrong. Try again.');
+      await drain(t);
+    });
+
+    testWidgets('money that went back is not said as paid; a state is said whole in the list', (t) async {
+      phone(t);
+      final api = you();
+      var state = 'received';
+      api.routes['GET /v1/me/orders'] = (_) => {'orders': [order(state: state)], 'next': null, 'waiting_count': 0};
+      api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => {...order(state: state), 'lines': <Object>[], 'paid_kobo': 450000};
+      await openYou(t, api);
+      await press(t, find.text('Orders').first);
+      final said = t.renderObject<RenderParagraph>(find.descendant(of: find.text('Waiting for them to accept'), matching: find.byType(RichText)));
+      expect(said.didExceedMaxLines, isFalse);
+      expect(said.size.height, greaterThan(30), reason: 'on a second line, not cut');
+      await press(t, find.text('Mama’s Kitchen'));
+      expect(find.text('Paid'), findsOneWidget);
+      await drain(t);
+      state = 'refunded';
+      await openYou(t, api);
+      await press(t, find.text('Orders').first);
+      await press(t, find.text('Mama’s Kitchen'));
+      expect(find.text('Paid'), findsNothing);
+      expect(find.text('Refunded'), findsWidgets);
       await drain(t);
     });
 

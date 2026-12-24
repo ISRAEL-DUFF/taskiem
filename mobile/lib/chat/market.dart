@@ -349,7 +349,7 @@ Widget marketTiles(BuildContext context, {required List<String> first, required 
         semantics: 'More categories',
         onTap: () async {
           final rest = [for (final k in marketCategoryNames.keys) if (!first.contains(k)) k];
-          final k = await pickOneOf(context, title: 'Categories', choices: [for (final k in rest) (k, marketCategoryNames[k]!, '')], icon: 'b-store', icons: {for (final k in rest) k: findCategoryIcon(k)});
+          final k = await pickOneOf(context, title: 'Categories', choices: [for (final k in rest) (k, marketCategoryNames[k]!, '')], icon: 'b-store', icons: {for (final k in rest) k: findCategoryIcon(k)}, open: TkOpen.on(context));
           if (k != null) onPick(k);
         },
       ),
@@ -508,6 +508,7 @@ class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
       title: 'Sort',
       value: _ask.sort.isEmpty ? 'nearest' : _ask.sort,
       choices: const [('nearest', 'Nearest', ''), ('price_up', 'Price low to high', ''), ('price_down', 'Price high to low', '')],
+      open: !_page.reader.forBusiness,
     );
     if (v == null || !mounted) return;
     // Nearest: where the person is, asked of the phone now (once); a

@@ -352,6 +352,7 @@ class _DiscoverTabState extends State<_DiscoverTabOpen> {
       choices: [for (final c in _categories) (key: c.key, name: c.name, count: null)],
       chosen: _cats,
       look: categoryLook,
+      open: true,
     );
     if (picked != null && mounted) _choose(picked);
   }
@@ -658,7 +659,7 @@ class _DiscoverProfileScreenState extends State<_DiscoverProfileScreenOpen> {
       onMap: p == null || (p.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page on the web, under Where they are.
       onVisit: shop.isNotEmpty ? () => _visit(shop) : null,
-      onReport: p == null ? null : () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: _page.auth, business: p.business, name: p.name)),
+      onReport: p == null ? null : () => showTkSheet<void>(context, (_) => TkOpen(child: DiscoverReportSheet(auth: _page.auth, business: p.business, name: p.name))),
     );
   }
 }

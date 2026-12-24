@@ -322,7 +322,7 @@ class _WalletCardState extends State<WalletCard> {
   }
 
   Future<void> _open() async {
-    final opened = await showTkSheet<bool>(context, (_) => OpenWalletSheet(auth: widget.auth));
+    final opened = await showTkSheet<bool>(context, (_) => TkOpen(child: OpenWalletSheet(auth: widget.auth)));
     if (opened == true && mounted) {
       showTkToast(context, 'Your Taskiem wallet is open');
       widget.onChanged?.call();

@@ -15,6 +15,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'look.dart' show tkTabular;
+import 'mobile.dart' show tkWordsWide;
 import 'open.dart' show TkOpen, tkOpenAmount, tkOpenEdge;
 import 'shop_art.dart' show ShopArtTile, shopArt, shopTint;
 import 'stars.dart';
@@ -228,11 +229,12 @@ class _MarketCard extends StatelessWidget {
     final open = TkOpen.on(context);
     final under = service ? x.free : x.line;
     final small = open ? 13.5 : 12.5;
-    // At large text, how far on a line of its own, whole.
-    final farUnder = open && MediaQuery.textScalerOf(context).scale(10) > 12;
     final body = LayoutBuilder(
       builder: (context, box) {
         final cardWidth = box.maxWidth.isFinite ? box.maxWidth : 150.0;
+        // How far, on a line of its own at large text and where it needs more
+        // than half the card ("Comes to you"): whole, never cut.
+        final farUnder = open && x.where.isNotEmpty && (MediaQuery.textScalerOf(context).scale(10) > 12 || tkWordsWide(context, ' · ${x.where}', tkText(size: small)) > cardWidth * 0.55);
         return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -280,7 +282,7 @@ class _MarketCard extends StatelessWidget {
               ),
           ],
         ),
-        if (x.where.isNotEmpty && farUnder) Text(x.where, style: tkText(size: small, color: t.muted)),
+        if (farUnder) Text(x.where, style: tkText(size: small, color: t.muted)),
       ],
     );
       },

@@ -551,7 +551,11 @@ class _YourOrderPageState extends State<_YourOrderPageOpen> with WidgetsBindingO
     // To pay, in part or whole; what is paid, in part or whole.
     final said = [
       if (due) (o.dueKobo == o.totalKobo ? 'To pay' : '${naira(o.dueKobo)} to pay', look.orangeInk),
-      if (paid > 0) (paid == o.totalKobo ? 'Paid' : '${naira(paid)} paid', paid >= o.totalKobo ? look.accent : t.muted),
+      // Money that went back is not said as paid.
+      if (o.state == 'refunded')
+        ('Refunded', t.muted)
+      else if (paid > 0)
+        (paid == o.totalKobo ? 'Paid' : '${naira(paid)} paid', paid >= o.totalKobo && o.state != 'refund_due' ? look.accent : t.muted),
     ];
     final total = naira(o.totalKobo);
     final sum = tkOpenAmount(size: 26, weight: 700, color: t.text);

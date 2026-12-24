@@ -117,8 +117,8 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('^Small chops platter. ₦3,500. Kola’s Bakery')), findsOneWidget, reason: 'and none said');
     expect(find.text('G'), findsWidgets, reason: 'no photo and no drawing: the first letter on a tint');
     expect(find.text('J'), findsNothing, reason: 'food it knows is drawn');
-    expect(find.text('Comes to you', findRichText: true), findsNothing);
-    expect(find.text(' · Comes to you'), findsOneWidget, reason: 'a service that comes to you says so in place of how far');
+    expect(find.text('Comes to you'), findsOneWidget, reason: 'a service that comes to you says so in place of how far, on a line of its own: whole');
+    expect(find.text(' · Comes to you'), findsNothing);
 
     // See all: the category's page, asking for its products.
     await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));

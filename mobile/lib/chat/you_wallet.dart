@@ -248,7 +248,7 @@ class _YouWalletPageState extends State<_YouWalletPageOpen> {
   }
 
   Future<void> _open(YouWalletView w) async {
-    final opened = await showTkSheet<bool>(context, (_) => OpenWalletSheet(auth: _money, why: w.raw.why));
+    final opened = await showTkSheet<bool>(context, (_) => TkOpen(child: OpenWalletSheet(auth: _money, why: w.raw.why)));
     if (opened == true && mounted) {
       showTkToast(context, 'Your Taskiem wallet is open');
       await _load();

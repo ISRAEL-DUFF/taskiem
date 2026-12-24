@@ -75,8 +75,14 @@ void main() {
   test('the open look’s type only on the screens moved to it', () {
     // docs/spec/mobile-app-look.md, "The open look": a page is moved over
     // whole (a TkOpen above it), never given a large title on its own.
-    const open = {'lib/chat/today_tab.dart', 'lib/chat/wallet_page.dart', 'lib/chat/orders_tab.dart', 'lib/chat/shop.dart', 'lib/chat/chats.dart', 'lib/chat/storefront_orders_page.dart', 'lib/chat/transactions_page.dart', 'lib/chat/money_page.dart', 'lib/chat/pay_sheet.dart', 'lib/chat/bills.dart', 'lib/chat/bills_page.dart', 'lib/chat/withdraw.dart', 'lib/chat/pin_pad.dart'};
-    expect(found(RegExp(r'\btkOpenType\('), (_) => true).where((x) => !open.contains(x.split(':').first)), isEmpty);
+    const open = {'lib/chat/today_tab.dart', 'lib/chat/wallet_page.dart', 'lib/chat/orders_tab.dart', 'lib/chat/shop.dart', 'lib/chat/chats.dart', 'lib/chat/storefront_orders_page.dart', 'lib/chat/transactions_page.dart', 'lib/chat/money_page.dart', 'lib/chat/pay_sheet.dart', 'lib/chat/bills.dart', 'lib/chat/bills_page.dart', 'lib/chat/withdraw.dart', 'lib/chat/pin_pad.dart', 'lib/chat/you_wallet.dart', 'lib/chat/your_orders.dart', 'lib/chat/market.dart'};
+    // Parts pages of both looks draw with (Discover and Find a business; You's
+    // Settings): they ask which look they are in.
+    const both = {'lib/chat/biz_page.dart', 'lib/chat/find_look.dart', 'lib/screens/you_account.dart'};
+    expect(found(RegExp(r'\btkOpenType\('), (_) => true).where((x) => !open.contains(x.split(':').first) && !both.contains(x.split(':').first)), isEmpty);
+    for (final f in both) {
+      expect(pages[f], contains('TkOpen.on(context)'), reason: f);
+    }
     for (final f in open) {
       expect(pages[f], contains('TkOpen('), reason: f);
       expect(RegExp(r'\b(?:TkCard|TkPineCard|TkHighlight)\(').allMatches(pages[f]!).length, lessThanOrEqualTo(1), reason: '$f: no cards');
