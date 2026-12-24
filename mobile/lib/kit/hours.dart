@@ -15,6 +15,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'look.dart' show tkFaceGrey, tkTabular;
+import 'open.dart' show TkOpen;
 import 'tap_area.dart';
 
 /// The days of a business's week, Monday first, as its hours give them.
@@ -164,6 +165,7 @@ class _TkHoursRowState extends State<TkHoursRow> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
+    final open = TkOpen.on(context);
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final week = tkHoursWeek(widget.hours);
     final today = tkHoursToday((widget.now ?? tkHoursNow)());
@@ -183,18 +185,18 @@ class _TkHoursRowState extends State<TkHoursRow> {
           onTap: toggle,
           scale: 0.985,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: open ? 15 : 11),
             child: Row(
               children: [
                 // The clock on a grey round, as the rows under it.
-                Container(
+                if (open) SizedBox(width: 28, height: 28, child: Center(child: TkIcon('b-clock', size: 26, stroke: 1.7, duo: true, color: look.icon))) else Container(
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(color: tkFaceGrey(context), shape: BoxShape.circle),
                   alignment: Alignment.center,
                   child: TkIcon('b-clock', size: 20, stroke: 1.9, color: look.icon),
                 ),
-                const SizedBox(width: 14),
+                SizedBox(width: open ? 16 : 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +211,7 @@ class _TkHoursRowState extends State<TkHoursRow> {
                         style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: tkTabular),
                       ),
                       if (summary.isNotEmpty)
-                        Text(summary, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted).copyWith(fontFeatures: tkTabular)),
+                        Text(summary, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted).copyWith(fontFeatures: tkTabular)),
                     ],
                   ),
                 ),
@@ -232,7 +234,7 @@ class _TkHoursRowState extends State<TkHoursRow> {
         if (_open)
           Padding(
             // Under the row's words: past its 40 px round and the gap.
-            padding: const EdgeInsets.fromLTRB(48, 0, 4, 10),
+            padding: EdgeInsets.fromLTRB(open ? 38 : 48, 0, open ? 0 : 4, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -241,8 +243,8 @@ class _TkHoursRowState extends State<TkHoursRow> {
                     label: '${i == today ? 'Today, ${_fullDays[i]}' : _fullDays[i]}: ${d.words}',
                     excludeSemantics: true,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: i == today ? BoxDecoration(color: look.accent.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(10)) : null,
+                      padding: EdgeInsets.fromLTRB(10, open ? 7.5 : 5, open ? 4 : 10, open ? 7.5 : 5),
+                      decoration: i == today && !open ? BoxDecoration(color: look.accent.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(10)) : null,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -256,7 +258,7 @@ class _TkHoursRowState extends State<TkHoursRow> {
                                 size: 14.5,
                                 weight: i == today ? 600 : 400,
                                 lineHeight: 1.35,
-                                color: i == today ? t.text : (d.closed ? t.muted.withValues(alpha: 0.62) : t.text),
+                                color: i == today ? t.text : (open ? t.muted : d.closed ? t.muted.withValues(alpha: 0.62) : t.text),
                               ).copyWith(fontFeatures: tkTabular),
                             ),
                           ),

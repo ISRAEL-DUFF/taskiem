@@ -885,6 +885,8 @@ class TkListRow extends StatelessWidget {
     this.subLead,
     this.subStart,
     this.under,
+    this.underGap = 4,
+    this.mark,
     this.foot,
     this.amountStruck = false,
     this.accent = false,
@@ -905,6 +907,13 @@ class TkListRow extends StatelessWidget {
   /// More under the line, whole (a rating's words and its items' stars),
   /// part of the row's one label.
   final Widget? under;
+
+  /// A small icon right after the title, in the accent (a checked
+  /// business's shield).
+  final String? mark;
+
+  /// The room over [under].
+  final double underGap;
 
   /// An action of its own under the words (a rating's Report), heard and
   /// pressed on its own, outside the row's label.
@@ -1074,6 +1083,13 @@ class TkListRow extends StatelessWidget {
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
     };
+    final name = Text(
+      title,
+      // A setting's words wrap beside its switch, as drawn.
+      maxLines: wraps ? math.max(4, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
+      overflow: TextOverflow.ellipsis,
+      style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
+    );
     final Widget Function(Widget) wrap = merge ? (c) => MergeSemantics(child: c) : (c) => Semantics(container: true, explicitChildNodes: true, child: c);
     final row = wrap(
       Semantics(
@@ -1121,12 +1137,12 @@ class TkListRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        // A setting's words wrap beside its switch, as drawn.
-                        maxLines: wraps ? math.max(4, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
-                        overflow: TextOverflow.ellipsis,
-                        style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
+                      if (mark == null) name else Row(
+                        children: [
+                          Flexible(child: name),
+                          const SizedBox(width: 5),
+                          ExcludeSemantics(child: TkIcon(mark!, size: 15, stroke: 2, color: look.accent)),
+                        ],
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.
@@ -1144,7 +1160,7 @@ class TkListRow extends StatelessWidget {
                           overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
                           style: tkText(size: open ? 14 : 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
                         ),
-                      if (under != null) Padding(padding: const EdgeInsets.only(top: 4), child: under!),
+                      if (under != null) Padding(padding: EdgeInsets.only(top: underGap), child: under!),
                       // Under the words, whole on one line: wider than the row
                       // (billions at the largest text), it shrinks, never cut.
                       if (below)
@@ -1544,8 +1560,11 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false, this.fit = false, this.sub});
+  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false, this.fit = false, this.sub, this.secondUnder = false});
   final String title;
+
+  /// The quieter button under the main one, in words, not beside it.
+  final bool secondUnder;
 
   /// One quiet line under the title.
   final String? sub;
@@ -1595,7 +1614,17 @@ class TkFormSheet extends StatelessWidget {
       bareFooter: true,
       footer: _withFoot(
         context,
-        Row(
+        secondUnder && second != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TkCta(label: action, icon: actionIcon, danger: danger, onTap: onAction),
+                  const SizedBox(height: 6),
+                  TkGhostButton(label: second!, danger: secondDanger, onTap: onSecond),
+                ],
+              )
+            : Row(
         children: [
           // A long action ("Save JSS 1A's fees") takes more of the row, so it
           // stays on one line, as drawn.

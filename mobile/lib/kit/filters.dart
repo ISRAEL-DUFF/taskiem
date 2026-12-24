@@ -258,7 +258,7 @@ class TkChoiceChips<T> extends StatelessWidget {
                     decoration: open
                         ? BoxDecoration(color: _is(v) ? t.primary : null, border: Border.all(color: _is(v) ? t.primary : tkOpenEdge(context), width: 1.4, strokeAlign: BorderSide.strokeAlignInside), borderRadius: BorderRadius.circular(999))
                         : BoxDecoration(color: _is(v) ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(words, style: tkText(size: open ? 15 : 13.5, weight: open ? (_is(v) ? 650 : 550) : 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text))),
+                    child: Text(words, style: tkText(size: open ? 15 : 13.5, weight: open ? (_is(v) ? 650 : 550) : 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text)).copyWith(decoration: open && off.containsKey(v) ? TextDecoration.lineThrough : null)),
                   ),
                 ),
               ),

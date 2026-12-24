@@ -15,6 +15,8 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'look.dart' show tkTabular;
+import 'open.dart' show TkOpen, tkOpenAmount, tkOpenEdge;
+import 'shop_art.dart' show ShopArtTile, shopArt, shopTint;
 import 'stars.dart';
 import 'tap_area.dart';
 
@@ -110,8 +112,22 @@ class TkItemPhoto extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final letter = name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
+    final open = TkOpen.on(context);
+    // The open look: food it knows is drawn; anything else its letter on a
+    // tint of its own, as the shop draws them.
+    final art = open ? shopArt(name) : null;
+    final dark = TkTheme.of(context).mode == TkMode.dark;
     final none = LayoutBuilder(
-      builder: (context, box) => ColoredBox(
+      builder: (context, box) => open
+          ? ColoredBox(
+              color: art == null ? shopTint(context, name) : (dark ? art.dark : art.light),
+              child: Center(
+                child: art != null
+                    ? ShopArtTile(art, side: box.biggest.shortestSide)
+                    : Text(letter, textScaler: TextScaler.noScaling, style: tkText(size: letterSize ?? box.biggest.shortestSide * 0.4, weight: 600, color: t.text.withValues(alpha: 0.5))),
+              ),
+            )
+          : ColoredBox(
         color: look.soft,
         child: Center(
           child: Text(
@@ -206,7 +222,14 @@ class _MarketCard extends StatelessWidget {
     final look = TkLook.of(context);
     final x = tile;
     final length = service ? tkLengthWords(x.minutes) : '';
+    // The open look (docs/spec/mobile-app-look.md, "The open look"): the
+    // picture large and round-cornered with nothing over it; Few left and a
+    // service's length among the words.
+    final open = TkOpen.on(context);
     final under = service ? x.free : x.line;
+    final small = open ? 13.5 : 12.5;
+    // At large text, how far on a line of its own, whole.
+    final farUnder = open && MediaQuery.textScalerOf(context).scale(10) > 12;
     final body = LayoutBuilder(
       builder: (context, box) {
         final cardWidth = box.maxWidth.isFinite ? box.maxWidth : 150.0;
@@ -214,20 +237,29 @@ class _MarketCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        TkItemPhoto(name: x.name, image: x.image, left: x.fewLeft ? 'Few left' : null, right: length.isEmpty ? null : length),
-        const SizedBox(height: 8),
-        Text(x.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, weight: 500, lineHeight: 1.25, color: t.text)),
+        TkItemPhoto(name: x.name, image: x.image, radius: open ? 22 : 14, left: x.fewLeft && !open ? 'Few left' : null, right: length.isEmpty || open ? null : length),
+        SizedBox(height: open ? 11 : 8),
+        Text(x.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: open ? 16 : 14.5, weight: open ? 550 : 500, lineHeight: 1.25, color: t.text)),
         if (under.isNotEmpty)
           Text(
             under,
             maxLines: 1,
             softWrap: false,
-            overflow: TextOverflow.fade,
-            style: service ? tkText(size: 12.5, weight: 600, color: look.accent) : tkText(size: 12.5, color: t.muted),
+            overflow: open ? TextOverflow.ellipsis : TextOverflow.fade,
+            style: service ? tkText(size: small, weight: 600, lineHeight: open ? 1.45 : 1.55, color: look.accent) : tkText(size: small, lineHeight: open ? 1.45 : 1.55, color: t.muted),
           ),
+        if (open && x.fewLeft) Text('Few left', style: tkText(size: small, weight: 600, lineHeight: 1.45, color: look.orangeInk)),
         const SizedBox(height: 3),
         // The price whole: it wraps before it is ever cut.
-        if (x.price != null)
+        if (open)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (x.price != null) Text(x.price!, style: tkOpenAmount(size: 17, weight: 700, color: t.text)) else Text('Price on request', style: tkText(size: 14.5, weight: 500, color: t.muted)),
+              if (length.isNotEmpty) Text(' · $length', style: tkText(size: small, lineHeight: 1.45, color: t.muted)),
+            ],
+          )
+        else if (x.price != null)
           Text(x.price!, style: tkText(size: 15.5, weight: 700, color: t.text).copyWith(fontFeatures: tkTabular))
         else
           Text('Price on request', style: tkText(size: 13.5, weight: 500, color: t.muted)),
@@ -238,16 +270,17 @@ class _MarketCard extends StatelessWidget {
         const SizedBox(height: 2),
         Row(
           children: [
-            Flexible(child: Text(x.business, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 12.5, color: t.muted))),
+            Flexible(child: Text(x.business, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: small, color: t.muted))),
             if (x.checked) Padding(padding: const EdgeInsets.only(left: 3), child: TkIcon('b-shield', size: 12, stroke: 2, color: look.accent)),
-            if (x.where.isNotEmpty)
+            if (x.where.isNotEmpty && !farUnder)
               // How far keeps its room; a long business name gives way first.
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: cardWidth * 0.55),
-                child: Text(' · ${x.where}', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, color: t.muted)),
+                child: Text(' · ${x.where}', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: tkText(size: small, color: t.muted)),
               ),
           ],
         ),
+        if (x.where.isNotEmpty && farUnder) Text(x.where, style: tkText(size: small, color: t.muted)),
       ],
     );
       },
@@ -280,13 +313,13 @@ class TkMarketRail extends StatelessWidget {
     explicitChildNodes: true,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: TkOpen.on(context) ? const EdgeInsets.fromLTRB(20, 2, 20, 10) : const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final (i, x) in tiles.indexed) ...[
-            if (i > 0) const SizedBox(width: 12),
-            service ? TkServiceCard(key: ValueKey('tile ${x.id}'), tile: x, width: 150) : TkProductCard(key: ValueKey('tile ${x.id}'), tile: x, width: 150),
+            if (i > 0) SizedBox(width: TkOpen.on(context) ? 14 : 12),
+            service ? TkServiceCard(key: ValueKey('tile ${x.id}'), tile: x, width: TkOpen.on(context) ? 156 : 150) : TkProductCard(key: ValueKey('tile ${x.id}'), tile: x, width: TkOpen.on(context) ? 156 : 150),
           ],
         ],
       ),
@@ -308,10 +341,12 @@ class TkProductGrid extends StatelessWidget {
     label: label,
     explicitChildNodes: true,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: TkOpen.on(context) ? const EdgeInsets.fromLTRB(20, 4, 20, 8) : const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: LayoutBuilder(
         builder: (context, box) {
-          final w = (box.maxWidth - 12) / 2;
+          final open = TkOpen.on(context);
+          final gap = open ? 14.0 : 12.0;
+          final w = (box.maxWidth - gap) / 2;
           Widget card(TkMarketTile x) => SizedBox(
             width: w,
             child: service ? TkServiceCard(key: ValueKey('tile ${x.id}'), tile: x) : TkProductCard(key: ValueKey('tile ${x.id}'), tile: x),
@@ -320,10 +355,10 @@ class TkProductGrid extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < tiles.length; i += 2) ...[
-                if (i > 0) const SizedBox(height: 18),
+                if (i > 0) SizedBox(height: open ? 28 : 18),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [card(tiles[i]), const SizedBox(width: 12), if (i + 1 < tiles.length) card(tiles[i + 1]) else SizedBox(width: w)],
+                  children: [card(tiles[i]), SizedBox(width: gap), if (i + 1 < tiles.length) card(tiles[i + 1]) else SizedBox(width: w)],
                 ),
               ],
             ],
@@ -434,17 +469,18 @@ class TkDayStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
+    final open = TkOpen.on(context);
     return Semantics(
       container: true,
       label: label,
       explicitChildNodes: true,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+        padding: open ? const EdgeInsets.fromLTRB(20, 2, 20, 12) : const EdgeInsets.fromLTRB(16, 2, 16, 10),
         child: Row(
           children: [
             for (final (i, d) in days.indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
+              if (i > 0) SizedBox(width: open ? 10 : 8),
               Semantics(
                 button: true,
                 selected: d.key == on,
@@ -457,9 +493,16 @@ class TkDayStrip extends StatelessWidget {
                   onTap: d.free ? () => onPick(d.key) : null,
                   scale: 0.95,
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 56, minHeight: 60),
+                    constraints: BoxConstraints(minWidth: open ? 60 : 56, minHeight: open ? 68 : 60),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(color: d.key == on ? t.primary : look.soft, borderRadius: BorderRadius.circular(14)),
+                    // The open look: a line round each, the one chosen filled.
+                    decoration: open
+                        ? BoxDecoration(
+                            color: d.key == on ? t.primary : null,
+                            border: Border.all(color: d.key == on ? t.primary : tkOpenEdge(context).withValues(alpha: d.free ? 1 : 0.5), width: 1.4, strokeAlign: BorderSide.strokeAlignInside),
+                            borderRadius: BorderRadius.circular(17),
+                          )
+                        : BoxDecoration(color: d.key == on ? t.primary : look.soft, borderRadius: BorderRadius.circular(14)),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

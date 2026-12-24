@@ -165,7 +165,7 @@ void main() {
     await press(t, find.text('Orders').first);
     expect(find.textContaining('We found an order made with your number'), findsOneWidget);
     expect(find.text('Tunde Kicks'), findsNothing, reason: 'nothing of a waiting order shows');
-    expect(find.text('₦4,500 due'), findsOneWidget);
+    expect(find.text('₦4,500 to pay'), findsOneWidget);
     await press(t, find.text('It’s mine'));
     expect(api.sent('POST', '/v1/me/storefront-orders/confirm'), hasLength(1));
     expect(find.text('Tunde Kicks'), findsOneWidget);
@@ -178,7 +178,7 @@ void main() {
 
     // One order: its lines, the rider's progress, the address; Pay and Chat.
     await press(t, find.text('Mama’s Kitchen'));
-    expect(find.text('2 × Jollof rice'), findsOneWidget);
+    expect(find.text('Jollof rice × 2'), findsOneWidget);
     expect(find.text('On its way to you'), findsOneWidget);
     expect(find.text('12 Herbert Macaulay Way, Yaba'), findsOneWidget);
     expect(find.text('By the filling station'), findsOneWidget);

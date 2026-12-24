@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'look.dart' show tkTabular;
+import 'open.dart' show TkOpen;
 import 'kit.dart' show TkPress;
 
 /// "4.7": an average as the stars' line says it.
@@ -63,7 +64,28 @@ class TkRatingLine extends StatelessWidget {
     return Semantics(
       label: '${tkStarsWords(avg)} stars from $count ${count == 1 ? 'rating' : 'ratings'}',
       excludeSemantics: true,
-      child: Row(
+      child: TkOpen.on(context)
+          // The open look: one star, the figure bold.
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TkIcon('b-star', size: star + 2, fill: true, color: t.star),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      text: tkStarsWords(avg),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: t.text),
+                      children: [
+                        TextSpan(text: words == null ? ' ($count)' : ' · $count ${count == 1 ? 'rating' : 'ratings'}', style: TextStyle(fontWeight: FontWeight.w400, color: t.muted)),
+                      ],
+                    ),
+                    style: tkText(size: size + 1, lineHeight: 1.45, color: t.muted).copyWith(fontFeatures: tkTabular),
+                  ),
+                ),
+              ],
+            )
+          : Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           TkStars(value: avg, size: star),

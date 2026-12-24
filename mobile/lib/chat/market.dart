@@ -28,7 +28,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/you_money.dart' show RequestKey;
-import '../kit/forms.dart' show TkMoneyField, nairaKobo;
+import '../kit/forms.dart' show TkMoneyField, TkSwitch, nairaKobo;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
@@ -37,6 +37,8 @@ import '../kit/stars.dart';
 import '../kit/market.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
+import '../kit/shop_art.dart' show shopArt;
 import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -364,7 +366,7 @@ List<Widget> marketRow(BuildContext context, MarketReader reader, {required Stri
 // --- a category or a search ---
 
 /// A category's (or a search's) products, services and businesses.
-class MarketCategoryScreen extends StatefulWidget {
+class MarketCategoryScreen extends StatelessWidget {
   const MarketCategoryScreen({super.key, required this.reader, this.category, this.q = '', this.area = '', this.kind = 'product', this.onArea, this.title});
   final MarketReader reader;
 
@@ -381,16 +383,27 @@ class MarketCategoryScreen extends StatefulWidget {
   /// anywhere), or null when put away.
   final Future<String?> Function(BuildContext context, String now)? onArea;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look") for a
+  // person; Find a business keeps the calm one.
   @override
-  State<MarketCategoryScreen> createState() => _MarketCategoryScreenState();
+  Widget build(BuildContext context) => reader.forBusiness ? _MarketCategoryScreenOpen(this) : TkOpen(child: _MarketCategoryScreenOpen(this));
 }
 
-class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
-  late final _q = TextEditingController(text: widget.q);
-  late MarketAsk _ask = MarketAsk(kind: widget.kind, q: widget.q, category: widget.category, area: widget.area);
+class _MarketCategoryScreenOpen extends StatefulWidget {
+  const _MarketCategoryScreenOpen(this.page);
+  final MarketCategoryScreen page;
+
+  @override
+  State<_MarketCategoryScreenOpen> createState() => _MarketCategoryScreenState();
+}
+
+class _MarketCategoryScreenState extends State<_MarketCategoryScreenOpen> {
+  MarketCategoryScreen get _page => widget.page;
+  late final _q = TextEditingController(text: _page.q);
+  late MarketAsk _ask = MarketAsk(kind: _page.kind, q: _page.q, category: _page.category, area: _page.area);
 
   /// product, service or businesses.
-  late String _tab = widget.kind;
+  late String _tab = _page.kind;
   List<DiscoverMarketEntry>? _items;
   bool _more = false;
   bool _loadingMore = false;
@@ -427,8 +440,8 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
   }
 
   String get _title {
-    if (widget.title != null) return widget.title!;
-    final c = widget.category;
+    if (_page.title != null) return _page.title!;
+    final c = _page.category;
     if (c != null) return marketCategoryWords[c] ?? marketCategoryNames[c] ?? c;
     return 'Search results';
   }
@@ -438,7 +451,7 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
     setState(() => (_error = null, _loadingMore = false));
     if (_tab == 'businesses') return _loadBusinesses(n);
     try {
-      final r = await widget.reader.items(_ask.copy(kind: _tab), 0);
+      final r = await _page.reader.items(_ask.copy(kind: _tab), 0);
       if (!mounted || n != _asked) return;
       setState(() => (_items = r.items, _more = r.more));
     } on Object catch (e) {
@@ -447,7 +460,7 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
   }
 
   Future<void> _loadBusinesses(int n) async {
-    final r = widget.reader;
+    final r = _page.reader;
     if (r is! PersonMarket) return;
     try {
       final out = await r.api.discoverSearch(
@@ -469,7 +482,7 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
     final n = _asked;
     setState(() => _loadingMore = true);
     try {
-      final r = await widget.reader.items(_ask.copy(kind: _tab), have.length);
+      final r = await _page.reader.items(_ask.copy(kind: _tab), have.length);
       if (!mounted || n != _asked) return;
       final seen = {for (final x in have) '${x.business.id}/${x.item.id}'};
       setState(() {
@@ -499,17 +512,17 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
     if (v == null || !mounted) return;
     // Nearest: where the person is, asked of the phone now (once); a
     // business's own place is the server's.
-    if (v == 'nearest' && widget.reader is PersonMarket) await MarketPlace.find();
+    if (v == 'nearest' && _page.reader is PersonMarket) await MarketPlace.find();
     if (mounted) _change(_ask.copy(sort: v));
   }
 
   Future<void> _filters() async {
-    final a = await showTkSheet<MarketAsk>(context, (_) => MarketFiltersSheet(ask: _ask));
+    final a = await showTkSheet<MarketAsk>(context, (_) => _page.reader.forBusiness ? MarketFiltersSheet(ask: _ask) : TkOpen(child: MarketFiltersSheet(ask: _ask)));
     if (a != null && mounted) _change(a);
   }
 
   Future<void> _pickArea() async {
-    final f = widget.onArea;
+    final f = _page.onArea;
     if (f == null) return;
     final area = await f(context, _ask.area);
     if (area != null && mounted) _change(_ask.copy(area: area, deliversTo: area.isEmpty ? false : _ask.deliversTo));
@@ -520,6 +533,48 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
     'price_down' => 'Price high to low',
     _ => 'Nearest',
   };
+
+  /// The open look: Sort and Filters in words, Open now a switch.
+  Widget _sorts(BuildContext context) {
+    final n = _ask.filters;
+    void flip() => _change(_ask.copy(openNow: !_ask.openNow));
+    return Semantics(
+      container: true,
+      label: 'Sort and filters',
+      explicitChildNodes: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 14,
+          children: [
+            Wrap(
+              spacing: 16,
+              runSpacing: 14,
+              children: [
+                TkInWords(label: _sortWords, semantics: 'Sort: $_sortWords. Change it', icon: 'b-sort', worded: true, flush: true, size: 15, onTap: _sort),
+                TkInWords(label: n == 0 ? 'Filters' : 'Filters $n', semantics: n == 0 ? 'Filters' : 'Filters, $n on', icon: 'b-filter', worded: true, flush: true, size: 15, onTap: _filters),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  excludeFromSemantics: true,
+                  onTap: flip,
+                  child: ExcludeSemantics(child: Text('Open now', style: tkText(size: 15, weight: 500, color: TkTheme.tokens(context).text))),
+                ),
+                const SizedBox(width: 10),
+                TkSwitch(label: 'Open now', on: _ask.openNow, onChanged: (_) => flip()),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// Nothing found: honest words, and a way to look wider.
   Widget _empty() {
@@ -539,16 +594,22 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    final person = widget.reader is PersonMarket;
-    final hint = widget.category == null ? 'Search products and services' : 'Search ${(marketCategoryWords[widget.category] ?? '').toLowerCase()}';
+    final person = _page.reader is PersonMarket;
+    final open = TkOpen.on(context);
+    final hint = _page.category == null ? 'Search products and services' : 'Search ${(marketCategoryWords[_page.category] ?? '').toLowerCase()}';
     final body = <Widget>[
-      TkSegments<String>(
+      if (open)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: TkChips<String>(chips: [('product', 'Products'), ('service', 'Services'), if (person) ('businesses', 'Businesses')], on: _tab, onPick: _pickTab),
+        )
+      else TkSegments<String>(
         label: 'Show',
         segments: [('product', 'Products'), ('service', 'Services'), if (person) ('businesses', 'Businesses')],
         on: _tab,
         onPick: _pickTab,
       ),
-      if (_tab != 'businesses')
+      if (open && _tab != 'businesses') _sorts(context) else if (_tab != 'businesses')
         TkChipRow(
           label: 'Sort and filters',
           items: [
@@ -561,7 +622,7 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
     ];
     if (_tab == 'businesses') {
       final r = _businesses;
-      final reader = widget.reader;
+      final reader = _page.reader;
       if (r == null) {
         body.add(const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')));
       } else if (r.isEmpty) {
@@ -579,14 +640,18 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
         TkProductGrid(
           label: _tab == 'service' ? 'Services' : 'Products',
           service: _tab == 'service',
-          tiles: [for (final e in items) marketTile(e, onTap: () => openMarketItem(context, widget.reader, e))],
+          tiles: [for (final e in items) marketTile(e, onTap: () => openMarketItem(context, _page.reader, e))],
         ),
       );
       if (_more) {
         body.add(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Center(child: TkSmallButton(label: _loadingMore ? 'Loading…' : 'Show more', onPressed: _loadingMore ? null : _next)),
+            child: Center(
+              child: open
+                  ? TkTextButton(label: _loadingMore ? 'Loading…' : 'Show more', onTap: _loadingMore ? null : _next)
+                  : TkSmallButton(label: _loadingMore ? 'Loading…' : 'Show more', onPressed: _loadingMore ? null : _next),
+            ),
           ),
         );
       } else {
@@ -602,9 +667,9 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
         controller: _q,
         label: 'Search',
         hint: hint,
-        area: widget.onArea == null ? null : _ask.area,
+        area: _page.onArea == null ? null : _ask.area,
         areaLabel: _ask.area.isEmpty ? 'Looking anywhere. Choose an area' : 'Looking in ${_ask.area}. Change where to look',
-        onArea: widget.onArea == null ? null : _pickArea,
+        onArea: _page.onArea == null ? null : _pickArea,
       ),
       children: body,
     );
@@ -647,33 +712,46 @@ class _MarketFiltersSheetState extends State<MarketFiltersSheet> {
   @override
   Widget build(BuildContext context) {
     final area = widget.ask.area;
+    final open = TkOpen.on(context);
+    Widget tick(bool on) => open ? TkRoundTick(on) : TkTick(on);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final low = TkMoneyField(label: open ? 'Lowest price' : 'Lowest', controller: _min, hint: 'Any');
+    final high = TkMoneyField(label: open ? 'Highest price' : 'Highest', controller: _max, hint: 'Any');
     return TkFormSheet(
+      fit: open,
       title: 'Filters',
       action: 'Show results',
       onAction: _done,
       second: 'Clear',
+      secondUnder: open,
       onSecond: () => Navigator.of(context).pop(widget.ask.copy(openNow: false, deliversTo: false, minKobo: () => null, maxKobo: () => null)),
       children: [
         TkSection(
+          inset: open ? 56 : 66,
           children: [
             Semantics(
               checked: _open,
-              child: TkListRow(title: 'Open now', icon: 'b-clock', chevron: false, trailing: TkTick(_open), onTap: () => setState(() => _open = !_open)),
+              child: TkListRow(title: 'Open now', icon: 'b-clock', chevron: false, trailing: tick(_open), onTap: () => setState(() => _open = !_open)),
             ),
             if (area.isNotEmpty)
               Semantics(
                 checked: _delivers,
-                child: TkListRow(title: 'Delivers to $area', icon: 'b-truck', titleLines: 2, chevron: false, trailing: TkTick(_delivers), onTap: () => setState(() => _delivers = !_delivers)),
+                child: TkListRow(title: 'Delivers to $area', icon: 'b-truck', titleLines: 2, chevron: false, trailing: tick(_delivers), onTap: () => setState(() => _delivers = !_delivers)),
               ),
           ],
         ),
-        TkFormGroup(
-          title: 'Price',
-          children: [
-            TkMoneyField(label: 'Lowest', controller: _min, hint: 'Any'),
-            TkMoneyField(label: 'Highest', controller: _max, hint: 'Any'),
-          ],
-        ),
+        if (open)
+          // Side by side; one under another at large text.
+          TkFormGroup(
+            children: large
+                ? [low, high]
+                : [
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: low), const SizedBox(width: 22), Expanded(child: high)]),
+                    const SizedBox(),
+                  ],
+          )
+        else
+          TkFormGroup(title: 'Price', children: [low, high]),
         if (_error != null) Semantics(liveRegion: true, child: TkErrorBox(_error!)),
       ],
     );
@@ -683,7 +761,7 @@ class _MarketFiltersSheetState extends State<MarketFiltersSheet> {
 // --- a product's or a service's page ---
 
 /// A product's or a service's page.
-class MarketItemScreen extends StatefulWidget {
+class MarketItemScreen extends StatelessWidget {
   const MarketItemScreen({super.key, required this.reader, required this.business, required this.item, required this.kind, this.tile});
   final MarketReader reader;
   final String business;
@@ -694,11 +772,22 @@ class MarketItemScreen extends StatefulWidget {
   /// how far (the page takes no place).
   final DiscoverMarketEntry? tile;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look") for a
+  // person; Find a business keeps the calm one.
   @override
-  State<MarketItemScreen> createState() => _MarketItemScreenState();
+  Widget build(BuildContext context) => reader.forBusiness ? _MarketItemScreenOpen(this) : TkOpen(child: _MarketItemScreenOpen(this));
 }
 
-class _MarketItemScreenState extends State<MarketItemScreen> {
+class _MarketItemScreenOpen extends StatefulWidget {
+  const _MarketItemScreenOpen(this.page);
+  final MarketItemScreen page;
+
+  @override
+  State<_MarketItemScreenOpen> createState() => _MarketItemScreenState();
+}
+
+class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
+  MarketItemScreen get _page => widget.page;
   DiscoverItemPage? _p;
   String? _error;
   bool _busy = false;
@@ -723,11 +812,11 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
     unawaited(_load());
   }
 
-  bool get _service => widget.kind == 'service';
+  bool get _service => _page.kind == 'service';
 
   Future<void> _load() async {
     try {
-      final p = await widget.reader.page(widget.business, widget.item, widget.kind);
+      final p = await _page.reader.page(_page.business, _page.item, _page.kind);
       if (!mounted) return;
       setState(() {
         _p = p;
@@ -746,7 +835,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
   Future<void> _loadTimes(String? day, {DateTime? first}) async {
     setState(() => (_timesLoading = true, _times = null));
     try {
-      final r = await widget.reader.times(widget.business, widget.item, day);
+      final r = await _page.reader.times(_page.business, _page.item, day);
       if (!mounted) return;
       setState(() {
         _freeDays = r.days;
@@ -863,7 +952,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
 
   /// The business's page.
   Future<void> _business(DiscoverItemPage p) async {
-    final r = widget.reader;
+    final r = _page.reader;
     if (r is PersonMarket) {
       await tkPush<void>(context, DiscoverProfileScreen(auth: r.auth, business: p.business.id, name: p.business.name, onOpenChat: r.onOpenChat));
     } else if (r is BusinessMarket) {
@@ -883,18 +972,32 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
     final look = TkLook.of(context);
     final p = _p;
     final pad = MediaQuery.paddingOf(context);
-    final name = p?.item.name ?? widget.tile?.item.name ?? '';
+    final name = p?.item.name ?? _page.tile?.item.name ?? '';
     final children = <Widget>[
       // The head's round buttons over the photos, scrolling with them.
       Stack(
         children: [
-          _Hero(name: name, photos: p?.item.photos ?? const [], tilePhoto: widget.tile?.item.photo),
+          _Hero(name: name, photos: p?.item.photos ?? const [], tilePhoto: _page.tile?.item.photo),
+          // The open look: the page laps up over its picture.
+          if (TkOpen.on(context))
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: _lap,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: look.ground,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(_lap)),
+                ),
+              ),
+            ),
           Positioned(
             left: 8,
             top: pad.top + 8,
             child: _RoundHead(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
           ),
-          if (p != null && !_service && widget.reader is PersonMarket)
+          if (p != null && !_service && _page.reader is PersonMarket)
             Positioned(
               right: 8,
               top: pad.top + 8,
@@ -903,7 +1006,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
                 label: 'Share ${p.item.name}',
                 onTap: () => shareWithPeople(
                   context,
-                  (widget.reader as PersonMarket).auth,
+                  (_page.reader as PersonMarket).auth,
                   SendPeopleMessageRequestCard(type: 'product', businessId: p.business.id, itemId: p.item.id),
                   what: p.item.name,
                 ),
@@ -928,7 +1031,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
             if (foot != null)
               Container(
                 decoration: BoxDecoration(color: look.ground, border: Border(top: BorderSide(color: look.line))),
-                padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + pad.bottom),
+                padding: TkOpen.on(context) ? EdgeInsets.fromLTRB(20, 12, 20, 12 + pad.bottom) : EdgeInsets.fromLTRB(16, 10, 16, 10 + pad.bottom),
                 child: foot,
               ),
             if (foot == null) SizedBox(height: pad.bottom),
@@ -944,6 +1047,39 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
     final look = TkLook.of(context);
     final price = _price;
     final left = _chosenSize?.fewLeft ?? p.item.fewLeft;
+    if (TkOpen.on(context)) {
+      final quiet = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(header: true, child: Text(p.item.name, style: tkOpenType(p.item.name, size: 27, color: t.text))),
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 14,
+                runSpacing: 4,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: price == null
+                        ? Text('Price on request', style: tkText(size: 18, weight: 500, color: t.muted))
+                        : FittedBox(fit: BoxFit.scaleDown, child: Text(naira(price), maxLines: 1, style: tkOpenAmount(size: 28, weight: 700, color: t.text))),
+                  ),
+                  if (_rated(p.item.ratingAvg, p.item.ratingCount))
+                    TkRatingLine(avg: p.item.ratingAvg!, count: p.item.ratingCount!, words: '${tkStarsWords(p.item.ratingAvg!)} · ${p.item.ratingCount} ratings', size: 14, star: 14),
+                ],
+              ),
+              if (under.isNotEmpty) Text(under, style: quiet),
+              if (left != null) Text(left == 1 ? 'Only 1 left' : 'Only $left left', style: quiet.copyWith(fontWeight: FontWeight.w600, color: look.orangeInk)),
+            ],
+          ),
+        ),
+      ];
+    }
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -971,17 +1107,31 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
     ];
   }
 
-  Widget _label(BuildContext context, String words) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-    child: Semantics(header: true, child: Text(words, style: tkText(size: 13.5, weight: 500, color: TkTheme.tokens(context).muted))),
-  );
+  /// The page's sides: 20 in the open look.
+  double get _side => TkOpen.on(context) ? 20 : 16;
+
+  /// A part's name: a heading in the open look, or ([small]) a quiet label
+  /// over what is chosen under it (Size).
+  Widget _label(BuildContext context, String words, {bool small = false}) {
+    final t = TkTheme.tokens(context);
+    if (TkOpen.on(context)) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(20, small ? 20 : 34, 20, small ? 9 : 12),
+        child: Semantics(header: true, child: Text(words, style: small ? tkText(size: 14.5, color: t.muted) : tkOpenType(words, size: 22, lineHeight: 1.25, color: t.text))),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+      child: Semantics(header: true, child: Text(words, style: tkText(size: 13.5, weight: 500, color: t.muted))),
+    );
+  }
 
   Widget _description(BuildContext context, DiscoverItemPage p) {
     final d = (p.item.description ?? '').trim();
     if (d.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-      child: Text(d, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+      padding: EdgeInsets.fromLTRB(_side, TkOpen.on(context) ? 20 : 14, _side, 0),
+      child: Text(d, style: tkText(size: TkOpen.on(context) ? 16 : 15, lineHeight: TkOpen.on(context) ? 1.5 : 1.45, color: TkTheme.tokens(context).text)),
     );
   }
 
@@ -996,13 +1146,13 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
     return [
       _label(context, 'Ratings'),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: _side),
         child: Semantics(
           label: '${tkStarsWords(i.ratingAvg!)} stars. ${i.ratingCount} ratings from people who $who it',
           excludeSemantics: true,
           child: Row(
             children: [
-              Text(tkStarsWords(i.ratingAvg!), style: tkFigure(context).copyWith(fontFeatures: tkTabular)),
+              Text(tkStarsWords(i.ratingAvg!), style: TkOpen.on(context) ? tkOpenFigure(size: 34, color: t.text) : tkFigure(context).copyWith(fontFeatures: tkTabular)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1010,7 +1160,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
                   children: [
                     TkStars(value: i.ratingAvg!, size: 16),
                     const SizedBox(height: 2),
-                    Text('${i.ratingCount} ratings from people who $who it', style: tkText(size: 13, color: t.muted)),
+                    Text('${i.ratingCount} ratings from people who $who it', style: tkText(size: TkOpen.on(context) ? 14 : 13, color: t.muted)),
                   ],
                 ),
               ),
@@ -1020,7 +1170,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
       ),
       for (final r in i.reviews ?? const <DiscoverItemPageItemReviewsItem>[])
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: EdgeInsets.fromLTRB(_side, TkOpen.on(context) ? 16 : 12, _side, 0),
           child: MergeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1045,7 +1195,8 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
   /// Sold by: the business as one row, a tap opens its page.
   Widget _soldBy(BuildContext context, DiscoverItemPage p) {
     final b = p.business;
-    final km = kmShort(widget.tile?.business.km);
+    final km = kmShort(_page.tile?.business.km);
+    final open = TkOpen.on(context);
     final stars = _rated(b.ratingAvg, b.ratingCount);
     final sub = [if (stars) tkStarsWords(b.ratingAvg!), b.openNow ? 'Open now' : 'Closed now', km.isNotEmpty ? km : b.area].where((x) => x.isNotEmpty).join(' · ');
     final said = [if (stars) '${tkStarsWords(b.ratingAvg!)} stars from ${b.ratingCount} ratings', b.openNow ? 'Open now' : 'Closed now', km.isNotEmpty ? km : b.area]
@@ -1059,7 +1210,9 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
           titleLines: 2,
           sub: sub,
           subLead: stars ? TkIcon('b-star', size: 13, fill: true, color: TkTheme.tokens(context).star) : null,
-          leading: BusinessFace(name: b.name, urls: b.photo, size: 40, letterSize: 15),
+          leading: BusinessFace(name: b.name, urls: b.photo, size: open ? 46 : 40, letterSize: 15),
+          mark: open && b.checked ? 'b-shield' : null,
+          trailing: open ? TkIcon('chevron', size: 18, color: TkTheme.tokens(context).muted) : null,
           semanticsLabel: '${b.name}${b.checked ? ', checked' : ''}. $said. Open their page',
           onTap: () => _business(p),
         ),
@@ -1073,22 +1226,22 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
   List<Widget> _more(BuildContext context, DiscoverItemPage p) {
     if (p.more.isEmpty) return const [];
     final services = p.more.every((e) => e.item.kind == 'service');
-    return marketRow(context, widget.reader, title: 'More from ${p.business.name}', items: p.more, service: services);
+    return marketRow(context, _page.reader, title: 'More from ${p.business.name}', items: p.more, service: services);
   }
 
   List<Widget> _productBody(BuildContext context, DiscoverItemPage p) {
     final sizes = p.item.sizes ?? const <DiscoverItemPageItemSizesItem>[];
     final choiceName = [for (final c in p.item.choices ?? const <VariantChoice>[]) c.name].join(' and ');
     final d = p.delivery;
-    final forBusiness = widget.reader.forBusiness;
+    final forBusiness = _page.reader.forBusiness;
     return [
       ..._top(context, p),
       if (forBusiness && cardOffer(_connect ?? p.connect ?? 'none') != 'message')
-        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('Shop prices. Trade prices once linked', style: tkHint(TkTheme.tokens(context)))),
+        Padding(padding: EdgeInsets.fromLTRB(_side, 4, _side, 0), child: Text('Shop prices. Trade prices once linked', style: tkHint(TkTheme.tokens(context)))),
       if (sizes.isNotEmpty) ...[
-        _label(context, choiceName.isEmpty ? 'Size' : choiceName),
+        _label(context, choiceName.isEmpty ? 'Size' : choiceName, small: true),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: _side),
           child: TkChoiceChips<String>(
             label: choiceName.isEmpty ? 'Size' : choiceName,
             chips: [for (final s in sizes) (s.id, [variantWords(s.variant), if (s.priceKobo != null) naira(s.priceKobo!)].join(' · '))],
@@ -1100,11 +1253,13 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
       ],
       _description(context, p),
       ..._ratings(context, p),
-      const SizedBox(height: 8),
+      SizedBox(height: TkOpen.on(context) ? 16 : 8),
       _soldBy(context, p),
+      if (TkOpen.on(context)) const SizedBox(height: 14),
       if (d != null && (d.pickup || d.zones.isNotEmpty))
         _pad(TkSection(
           title: 'Delivery',
+          inset: TkOpen.on(context) ? 56 : 66,
           children: [
             for (final z in d.zones) TkListRow(title: z.name, titleLines: 2, icon: 'b-truck', chevron: false, amountKobo: z.feeKobo),
             if (d.pickup)
@@ -1152,7 +1307,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
         _label(context, 'Pick a time'),
         if (days.isNotEmpty) TkDayStrip(label: 'Days', days: days, on: _day, onPick: (k) => unawaited(_loadTimes(k))),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: _side),
           child: _timesLoading
               ? Semantics(liveRegion: true, child: Text('Finding free times…', style: tkHint(t)))
               : times == null || times.isEmpty
@@ -1166,7 +1321,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
         ),
       ],
       ..._ratings(context, p),
-      const SizedBox(height: 8),
+      SizedBox(height: TkOpen.on(context) ? 16 : 8),
       _pad(TkSection(
         title: 'Where',
         children: [
@@ -1176,6 +1331,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
             TkListRow(title: 'At ${p.business.name}', titleLines: 2, sub: p.business.area, icon: 'b-pin', chevron: false),
         ],
       )),
+      if (TkOpen.on(context)) const SizedBox(height: 14),
       _soldBy(context, p),
       ..._more(context, p),
     ];
@@ -1184,7 +1340,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
   /// The page's foot: the round Chat and the one filled button.
   Widget _foot(BuildContext context, DiscoverItemPage p) {
     final t = TkTheme.tokens(context);
-    final r = widget.reader;
+    final r = _page.reader;
     final closed = !p.item.open;
     Widget? round;
     Widget cta;
@@ -1263,6 +1419,9 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
   }
 }
 
+/// How far the page laps up over its picture (the open look).
+const _lap = 30.0;
+
 /// The photos at the top, swiped, with dots; none, the soft tile with the
 /// name's first letter.
 class _Hero extends StatefulWidget {
@@ -1289,11 +1448,14 @@ class _HeroState extends State<_Hero> {
     final fromTile = photoUrl(widget.tilePhoto, width: 800);
     if (urls.isEmpty && fromTile != null) urls.add(fromTile);
     final w = MediaQuery.sizeOf(context).width;
-    final h = (w * 0.8).clamp(220.0, 420.0);
+    final lap = TkOpen.on(context) ? _lap : 0.0;
+    // A letter alone needs less room than a photo or a drawing.
+    final tall = urls.isNotEmpty || shopArt(widget.name) != null;
+    final h = (w * (lap > 0 && tall ? 0.93 : 0.8)).clamp(220.0, 420.0).floorToDouble();
     if (urls.length <= 1) {
       return SizedBox(
         height: h,
-        child: TkItemPhoto(name: widget.name, image: urls.isEmpty ? null : NetworkImage(urls.first), radius: 0, letterSize: 64, square: false),
+        child: TkItemPhoto(name: widget.name, image: urls.isEmpty ? null : NetworkImage(urls.first), radius: 0, letterSize: lap > 0 ? 120 : 64, square: false),
       );
     }
     return SizedBox(
@@ -1304,13 +1466,13 @@ class _HeroState extends State<_Hero> {
             label: 'Photo ${_at + 1} of ${urls.length}',
             child: PageView(
               onPageChanged: (i) => setState(() => _at = i),
-              children: [for (final u in urls) TkItemPhoto(name: widget.name, image: NetworkImage(u), radius: 0, letterSize: 64, square: false)],
+              children: [for (final u in urls) TkItemPhoto(name: widget.name, image: NetworkImage(u), radius: 0, letterSize: lap > 0 ? 120 : 64, square: false)],
             ),
           ),
           Positioned(
             left: 0,
             right: 0,
-            bottom: 12,
+            bottom: 12 + lap,
             child: ExcludeSemantics(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1388,7 +1550,20 @@ class _RoundFoot extends StatelessWidget {
         child: TkPress(
           onTap: onTap,
           scale: 0.95,
-          child: Container(
+          child: TkOpen.on(context)
+              // The open look: the icon and its word, on the page itself.
+              ? SizedBox(
+                  width: 58,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TkIcon(icon, size: 25, stroke: 1.7, duo: true, color: look.accent),
+                      const SizedBox(height: 4),
+                      Text('Chat', maxLines: 1, softWrap: false, overflow: TextOverflow.visible, style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: look.accent)),
+                    ],
+                  ),
+                )
+              : Container(
             width: 52,
             height: 52,
             decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),

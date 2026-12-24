@@ -23,7 +23,6 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkRow;
 import '../kit/modal.dart';
 import '../kit/icon.dart';
 import '../kit/open.dart';
-import '../kit/shop_art.dart' show TkItemArt;
 import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, TkSavedTick, TkSheet, showTkSheet;
@@ -43,6 +42,7 @@ import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
 import 'groups.dart' show askSure;
 import 'sales.dart' show SalesWith, invoicedWords, openSales;
+import 'order_lines.dart' show OrderLines;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 import 'order_places.dart' show OrderPlaceRow;
 
@@ -856,7 +856,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       // more places.
       if (orderTakeShows(o) && _str(o['kind']) != 'booking' && handles)
         OrderPlaceRow(auth: _auth, reference: _page.reference, placeId: _str(o['place_id']).isNotEmpty ? _str(o['place_id']) : _page.placeId, onMoved: () => unawaited(_load())),
-      if (basket.isNotEmpty && !booking) _items(t, o, basket),
+      if (basket.isNotEmpty && !booking) _items(o, basket),
       ?_money(t),
       if (them.isNotEmpty) TkSection(title: name.isEmpty || isMasked(name) ? 'The customer' : name, inset: 56, children: them),
       TkSection(title: booking ? 'About this booking' : 'About this order', inset: 56, children: details),
@@ -866,82 +866,24 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
 
   /// What they ordered, a line each: its drawing, what and how many, its
   /// money; the delivery; the total large.
-  Widget _items(TkTokens t, Map<String, dynamic> o, List<Map<String, dynamic>> basket) {
-    final style = tkText(size: 16.5, weight: 450, lineHeight: 1.3, color: t.text);
-    final money = tkOpenAmount(color: t.text);
-    // Beside the picture (60) and a long amount a name would break: every
-    // amount goes under its name then, so they read alike.
-    final room = MediaQuery.sizeOf(context).width - 40 - 60 - 12;
-    bool breaks(String name, String amount) =>
-        amount.isNotEmpty && (!tkAmountFits(context, amount, money) || tkWordsWide(context, name, style, word: true) + tkWordsWide(context, amount, money) > room);
-    final below = basket.any((l) => l['line_kobo'] != null && breaks(_str(l['name']), naira(_int(l['line_kobo'])))) || (_str(o['zone']).isNotEmpty && breaks('Delivery to ${_str(o['zone'])}', naira(_int(o['delivery_kobo']))));
-    Widget line(Widget pic, String name, int n, String sub, String amount) => MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
-        child: Row(
-          children: [
-            SizedBox(width: 46, child: pic),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text.rich(
-                    TextSpan(text: name, children: [if (n != 1) TextSpan(text: ' × $n', style: TextStyle(color: t.muted))]),
-                    style: style,
-                  ),
-                  if (sub.isNotEmpty) Text(sub, style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
-                  if (below && amount.isNotEmpty) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: money)),
-                ],
-              ),
-            ),
-            if (!below && amount.isNotEmpty) ...[const SizedBox(width: 12), Text(amount, style: money)],
-          ],
-        ),
-      ),
-    );
+  Widget _items(Map<String, dynamic> o, List<Map<String, dynamic>> basket) {
     final zone = _str(o['zone']);
-    return TkSection(
+    return OrderLines(
       title: 'What they ordered',
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final l in basket)
-              line(
-                TkItemArt(_str(l['name'])),
-                _str(l['name']),
-                (l['quantity'] as num?)?.toInt() ?? 1,
-                // A package of a form that sells (forms that sell §5.2):
-                // its price is the package's, not each one's.
-                [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
-                l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
-              ),
-            if (zone.isNotEmpty)
-              line(ExcludeSemantics(child: Center(child: TkIcon('b-bike', size: 26, stroke: 1.7, duo: true, color: TkLook.of(context).icon))), 'Delivery to $zone', 1, '', naira(_int(o['delivery_kobo']))),
-            const SizedBox(height: 9),
-            const TkOpenLine(),
-            const SizedBox(height: 13),
-            MergeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Text('Total', style: tkText(size: 16, color: t.muted)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(naira(_int(o['total_kobo'])), maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: t.text))),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+      lines: [
+        for (final l in basket)
+          (
+            name: _str(l['name']),
+            n: switch ((l['quantity'] as num?)?.toInt() ?? 1) { 1 => null, final n => n },
+            // A package of a form that sells (forms that sell §5.2): its
+            // price is the package's, not each one's.
+            sub: [lineExtras(l), packageLine(l)].where((x) => x.isNotEmpty).join(' · '),
+            amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
+            icon: null,
+          ),
+        if (zone.isNotEmpty) (name: 'Delivery to $zone', n: null, sub: '', amount: naira(_int(o['delivery_kobo'])), icon: 'b-bike'),
       ],
+      total: naira(_int(o['total_kobo'])),
     );
   }
 

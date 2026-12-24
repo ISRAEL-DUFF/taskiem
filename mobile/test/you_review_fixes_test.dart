@@ -316,7 +316,8 @@ void main() {
       await settle(t);
       expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), hasLength(2));
       expect(find.text('Pay ₦4,500'), findsNothing);
-      expect(find.text('₦4,500 paid · Made ${listTime(DateTime.parse('2026-11-15T10:00:00Z'), at)}'), findsOneWidget);
+      expect(find.text('Paid'), findsNWidgets(2), reason: 'where it stands, and under its total');
+      expect(find.text(madeWords(DateTime.parse('2026-11-15T10:00:00Z'), at)), findsOneWidget);
       await drain(t);
     });
 
@@ -350,8 +351,9 @@ void main() {
       await openYou(t, api);
       await press(t, find.text('Orders').first);
       final when = listTime(DateTime.parse('2026-11-15T10:00:00Z'), at);
-      expect(find.text('Made before this number was yours · $when'), findsOneWidget);
-      expect(find.text('Hire · 2 × Canopy, 3 days · $when'), findsOneWidget);
+      expect(find.text('Made before this number was yours'), findsOneWidget);
+      expect(find.text('Hire · 2 × Canopy, 3 days'), findsOneWidget);
+      expect(find.text(when), findsNWidgets(2));
       await press(t, find.text('Ada Foods'));
       expect(find.text('Order OLD-1'), findsOneWidget);
       expect(find.textContaining('so only this much of it shows'), findsOneWidget);

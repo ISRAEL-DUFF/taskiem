@@ -30,6 +30,7 @@ import '../kit/kit.dart';
 import '../kit/list.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/open.dart';
 import '../kit/round_actions.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
@@ -143,14 +144,14 @@ FindBiz discoverBiz(BuildContext context, Auth auth, OpenMyChat onOpenChat, Disc
     trusted: r.checked ?? false,
     // Chat in green words: the page's rows have no filled buttons.
     action: r.canChat
-        ? TkTextButton(label: 'Chat', semantics: 'Chat with ${r.name}', onTap: () => chatWithBusiness(context, auth, onOpenChat, business: r.business, from: 'discover'))
+        ? TkInWords(label: 'Chat', semantics: 'Chat with ${r.name}', size: 15, onTap: () => chatWithBusiness(context, auth, onOpenChat, business: r.business, from: 'discover'))
         : null,
     onTap: () => tkPush<void>(context, DiscoverProfileScreen(auth: auth, business: r.business, name: r.name, onOpenChat: onOpenChat)),
   );
 }
 
 /// The Discover tab on You.
-class DiscoverTab extends StatefulWidget {
+class DiscoverTab extends StatelessWidget {
   const DiscoverTab({super.key, required this.auth, required this.onOpenChat, this.back = false});
   final Auth auth;
   final OpenMyChat onOpenChat;
@@ -158,11 +159,21 @@ class DiscoverTab extends StatefulWidget {
   /// Pushed over a business's home (a link to /you/discover), not a tab.
   final bool back;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<DiscoverTab> createState() => _DiscoverTabState();
+  Widget build(BuildContext context) => TkOpen(child: _DiscoverTabOpen(this));
 }
 
-class _DiscoverTabState extends State<DiscoverTab> {
+class _DiscoverTabOpen extends StatefulWidget {
+  const _DiscoverTabOpen(this.page);
+  final DiscoverTab page;
+
+  @override
+  State<_DiscoverTabOpen> createState() => _DiscoverTabState();
+}
+
+class _DiscoverTabState extends State<_DiscoverTabOpen> {
+  DiscoverTab get _page => widget.page;
   final _q = TextEditingController();
   final _area = TextEditingController();
   List<DiscoverCategoriesResponseCategoriesItem> _categories = const [];
@@ -192,7 +203,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
   String? _homeArea;
   List<DiscoverMarketEntry>? _found;
   String _foundFor = '';
-  late final _market = PersonMarket(widget.auth, widget.onOpenChat);
+  late final _market = PersonMarket(_page.auth, _page.onOpenChat);
 
   @override
   void initState() {
@@ -213,7 +224,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
 
   Future<void> _loadCategories() async {
     try {
-      final r = await widget.auth.api.discoverCategories();
+      final r = await _page.auth.api.discoverCategories();
       if (mounted) setState(() => _categories = r.categories);
     } on Object {
       // No chips; the search still finds by words and area.
@@ -286,7 +297,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     // A page of the search before is let go with it.
     setState(() => (_error = null, _loadingMore = false));
     try {
-      final r = await widget.auth.api.discoverSearch(body: ask);
+      final r = await _page.auth.api.discoverSearch(body: ask);
       if (!mounted || n != _asked) return;
       setState(() => (_results = r.results, _more = r.more, _got = r.results.length, _shown = ask));
     } on Object catch (e) {
@@ -302,7 +313,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     final n = _asked;
     setState(() => _loadingMore = true);
     try {
-      final r = await widget.auth.api.discoverSearch(
+      final r = await _page.auth.api.discoverSearch(
         body: DiscoverSearchRequest(q: ask.q, area: ask.area, categories: ask.categories, offset: _got),
       );
       if (!mounted || n != _asked) return;
@@ -360,8 +371,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
   /// The area: its box in a sheet, searched as it is typed.
   Future<void> _pickArea() => showTkSheet<void>(
     context,
-    (sheet) => TkAppLook(
+    (sheet) => TkOpen(
       child: TkFormSheet(
+        fit: true,
         title: 'Area',
         action: 'Show businesses',
         onAction: () => Navigator.of(sheet).maybePop(),
@@ -381,7 +393,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     _choose(_cats.contains(key) ? ({..._cats}..remove(key)) : {..._cats, key});
   }
 
-  FindBiz _biz(DiscoverResult r) => discoverBiz(context, widget.auth, widget.onOpenChat, r);
+  FindBiz _biz(DiscoverResult r) => discoverBiz(context, _page.auth, _page.onOpenChat, r);
 
   /// A category's page (none: a search), in the area looked in.
   void _openCategory(String? key, {String kind = 'product', String q = '', String? title}) => unawaited(
@@ -417,7 +429,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       onClear: asked ? _clear : null,
     );
     final state = <Widget>[
-      if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Semantics(liveRegion: true, child: TkErrorBox(_error!))),
+      if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Semantics(liveRegion: true, child: TkErrorBox(_error!))),
       if (results == null && _error == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')),
       if (results != null && results.isEmpty && _error == null) FindEmpty(title: _nothing().$1, words: _nothing().$2),
     ];
@@ -436,6 +448,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       final cats = h.rows;
       final open = [for (final r in h.openNear) _biz(r)];
       children = [
+        const SizedBox(height: 6),
         marketTiles(context, first: personTiles, onPick: (k) => _openCategory(k)),
         if (cats.isNotEmpty)
           ...marketRow(
@@ -478,7 +491,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     }
     return FindPage(
       title: 'Discover',
-      back: widget.back,
+      back: _page.back,
       backLabel: 'Back',
       onRefresh: () async {
         unawaited(_loadHome(area));
@@ -503,8 +516,9 @@ Future<String?> discoverAreaPicker(BuildContext context, String now) async {
   try {
     return await showTkSheet<String>(
       context,
-      (sheet) => TkAppLook(
+      (sheet) => TkOpen(
         child: TkFormSheet(
+          fit: true,
           title: 'Area',
           action: 'Show results',
           onAction: () => Navigator.of(sheet).pop(box.text.trim()),
@@ -520,7 +534,7 @@ Future<String?> discoverAreaPicker(BuildContext context, String now) async {
 }
 
 /// A business's profile in Discover.
-class DiscoverProfileScreen extends StatefulWidget {
+class DiscoverProfileScreen extends StatelessWidget {
   const DiscoverProfileScreen({super.key, required this.auth, required this.business, this.name, required this.onOpenChat});
   final Auth auth;
   final String business;
@@ -529,11 +543,21 @@ class DiscoverProfileScreen extends StatefulWidget {
   final String? name;
   final OpenMyChat onOpenChat;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<DiscoverProfileScreen> createState() => _DiscoverProfileScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _DiscoverProfileScreenOpen(this));
 }
 
-class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
+class _DiscoverProfileScreenOpen extends StatefulWidget {
+  const _DiscoverProfileScreenOpen(this.page);
+  final DiscoverProfileScreen page;
+
+  @override
+  State<_DiscoverProfileScreenOpen> createState() => _DiscoverProfileScreenState();
+}
+
+class _DiscoverProfileScreenState extends State<_DiscoverProfileScreenOpen> {
+  DiscoverProfileScreen get _page => widget.page;
   DiscoverProfile? _p;
   String? _error;
   bool _gone = false;
@@ -547,7 +571,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
 
   Future<void> _load() async {
     try {
-      final p = await widget.auth.api.discoverProfile(business: widget.business);
+      final p = await _page.auth.api.discoverProfile(business: _page.business);
       if (mounted) setState(() => (_p = p, _error = null, _gone = false));
     } on Object catch (e) {
       // Gone from Discover: said on its own card, nothing of it kept.
@@ -561,7 +585,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
     final p = _p;
     if (p == null || _busy) return;
     setState(() => _busy = true);
-    await chatWithBusiness(context, widget.auth, widget.onOpenChat, business: p.business, chat: p.chat, from: 'discover', tool: tool);
+    await chatWithBusiness(context, _page.auth, _page.onOpenChat, business: p.business, chat: p.chat, from: 'discover', tool: tool);
     if (!mounted) return;
     setState(() => _busy = false);
     // The chat it has now, for the next press.
@@ -582,20 +606,15 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
     final canChat = p != null && (p.canChat || (p.chat ?? '').isNotEmpty);
     final shop = p?.shop ?? '';
     return BizPageView(
-      title: widget.name ?? 'Discover',
+      title: _page.name ?? 'Discover',
       backLabel: 'Back to Discover',
       onRefresh: _load,
       status: [
         if (_gone)
-          TkPanel(
-            children: [
-              TkEmpty(
-                icon: 'search',
-                title: 'Not in Discover',
-                line: _error,
-                action: TkSmallButton(label: 'Back to Discover', onPressed: () => Navigator.of(context).maybePop()),
-              ),
-            ],
+          TkEmpty(
+            title: 'Not in Discover',
+            line: _error,
+            action: TkSmallButton(label: 'Back to Discover', onPressed: () => Navigator.of(context).maybePop()),
           )
         else if (_error != null)
           TkErrorBox(_error!),
@@ -619,8 +638,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
               liveRegion: true,
               child: Text(
                 '${p.name} is not taking chats in Taskiem right now.${shop.isNotEmpty ? ' You can still visit their page.' : ''}',
-                textAlign: TextAlign.center,
-                style: tkText(size: 14, color: t.muted),
+                style: tkText(size: 15, lineHeight: 1.45, color: t.muted),
               ),
             ),
       actions: p == null
@@ -634,13 +652,13 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
                 label: 'Share',
                 icon: 'b-share',
                 semantics: 'Share ${p.name} with someone',
-                onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'business', businessId: widget.business), what: p.name),
+                onTap: () => shareWithPeople(context, _page.auth, SendPeopleMessageRequestCard(type: 'business', businessId: _page.business), what: p.name),
               ),
             ],
       onMap: p == null || (p.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page on the web, under Where they are.
       onVisit: shop.isNotEmpty ? () => _visit(shop) : null,
-      onReport: p == null ? null : () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: widget.auth, business: p.business, name: p.name)),
+      onReport: p == null ? null : () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: _page.auth, business: p.business, name: p.name)),
     );
   }
 }
@@ -649,6 +667,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
 BizPage discoverPage(DiscoverProfile p) => BizPage(
   name: p.name,
   face: BusinessFace(name: p.name, urls: p.photo?.urls, size: 76, letterSize: 26),
+  trusted: p.checked ?? false,
   what: [p.categoryName, p.area ?? ''].where((x) => x.isNotEmpty).join(' · '),
   tagline: p.tagline ?? '',
   line: p.line,

@@ -46,7 +46,8 @@ render and compare.
 Orders, a shop, the business's Chats, one order, Transactions, one
 transaction, Money, Add money, Send, buying airtime and bills, Bills to pay,
 a bill, the ways to pay and the transfer sheet, Withdraw, the PIN's sheet and
-the bottom bar are in it: no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
+the bottom bar are in it, and the You side's own pages (Chats, Wallet, Daily
+limit, Orders, Discover and all it opens, Settings): no cards at all, large Geologica titles and figures (`tkOpenType`), the green edge to
 edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
@@ -128,6 +129,8 @@ kit part changed must be looked at in both.
 | In the open look: a bar of shares whose rows are its key; steps down a line; a short word that acts at a line's end (Show, Copy); a dashed line; a thing sold beside its name | `TkSection(lead: TkSplitBar(legend: false))` with `TkKeyDot` in each row's `leading:`, or `TkKeyLines`; `TkRail`; `TkInWords`; `TkOpenLine(dashed: true)` (`kit/open.dart`); `TkItemArt` (`kit/shop_art.dart`) |
 | In the open look: an amount to type; the bank's name for a number; money confirmed or sent; bars on the green | `TkTextBox(money: true, prefix: '₦', figure: 31)` (44 and `bare: true` on the green), `end:` a word that acts on it; `TkKitField(under: TkCheckedName(...))`; `TkReceiptTop` with `TkMark` or a face, `TkReceiptWho`, `TkReceiptLines`, `TkReceiptWords`; `TkPineBars` (`kit/open.dart`) |
 | In the open look: an account number or a bank with Copy at its end; how something stands, in words with a dot; a document's lines and total | `TkCopyLine(figure:)` (`kit/open.dart`); `CardStands` (`chat/cards.dart`); `TkBill` (`kit/look.dart`) |
+| In the open look: a row in a chat list that is no chat (an invitation, requests); an order's lines and total; a note with a button under it; a small mark after a row's name; the quieter button under the main one | `ChatIconRow` (`chat/chats.dart`); `OrderLines` (`chat/order_lines.dart`); `TkCallout(under:)`; `TkListRow(mark: 'b-shield')`; `TkFormSheet(secondUnder: true)` |
+| How many are unread | `UnreadCount` (`chat/chats.dart`): WhatsApp's green circle, white number, on both sides. Do not change its green |
 | Search | `TkSearchBox` |
 | A status mark | `CardPill(words, CardTone.x)` |
 | A sheet with a form | `TkFormSheet(title:, action:, onAction:, children:)`; `foot:` a line over the buttons (how many, the total) |

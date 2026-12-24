@@ -355,6 +355,20 @@ class TkEmpty extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
+    // The open look: its words alone, in the middle of their room.
+    if (TkOpen.on(context)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 52, 24, 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 24, color: t.text)),
+            if (line != null) ...[const SizedBox(height: 7), Text(line!, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted))],
+            if (action != null) ...[const SizedBox(height: 16), action!],
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       child: Column(

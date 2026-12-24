@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'icon.dart';
+import 'open.dart' show TkOpen;
 import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -491,6 +492,26 @@ class TkErrorBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    // The open look: on the page itself, no box.
+    if (TkOpen.on(context)) {
+      final ink = TkLook.of(context).redInk;
+      return TkIn.notice(
+        child: Semantics(
+          liveRegion: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(child: SizedBox(width: 28, child: Center(child: TkIcon('b-alert', size: 24, stroke: 1.8, color: ink)))),
+                const SizedBox(width: 16),
+                Expanded(child: Text(message, style: tkText(size: 15.5, weight: 500, lineHeight: 1.42, color: ink))),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     // styles.css `.error { animation: rise-in 0.24s }`.
     return TkIn.notice(
       child: Padding(

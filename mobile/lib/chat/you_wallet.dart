@@ -50,7 +50,7 @@ import 'pay_sheet.dart' show openPay;
 import 'pin_pad.dart';
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
-import 'wallet_page.dart' show openWalletSend, accountWords, copyAccount, walletHidden;
+import 'wallet_page.dart' show openWalletSend, accountWords, copyAccount, showAddMoneyTo, walletHidden;
 import 'withdraw.dart' show WithdrawPage, YouWithdrawChanged, YouWithdrawTo;
 import 'words.dart' show naira;
 
@@ -181,7 +181,7 @@ Future<T?> youProved<T>(BuildContext context, Auth auth, String operation, Strin
 
 // --- the tab ---
 
-class YouWalletPage extends StatefulWidget {
+class YouWalletPage extends StatelessWidget {
   const YouWalletPage({super.key, required this.auth, this.now, this.tab = true, this.backLabel = 'Back', this.shown});
 
   /// The person (their money is `auth.you`).
@@ -194,29 +194,39 @@ class YouWalletPage extends StatefulWidget {
   /// would otherwise show what it read first): read again.
   final Listenable? shown;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<YouWalletPage> createState() => _YouWalletPageState();
+  Widget build(BuildContext context) => TkOpen(child: _YouWalletPageOpen(this));
 }
 
-class _YouWalletPageState extends State<YouWalletPage> {
+class _YouWalletPageOpen extends StatefulWidget {
+  const _YouWalletPageOpen(this.page);
+  final YouWalletPage page;
+
+  @override
+  State<_YouWalletPageOpen> createState() => _YouWalletPageState();
+}
+
+class _YouWalletPageState extends State<_YouWalletPageOpen> {
+  YouWalletPage get _page => widget.page;
   YouWalletView? _w;
   List<Movement>? _recent;
   String? _error;
   bool _busy = false;
 
-  Auth get _money => widget.auth.you;
-  DateTime get _now => (widget.now ?? DateTime.now)();
+  Auth get _money => _page.auth.you;
+  DateTime get _now => (_page.now ?? DateTime.now)();
 
   @override
   void initState() {
     super.initState();
-    widget.shown?.addListener(_shownAgain);
+    _page.shown?.addListener(_shownAgain);
     _load();
   }
 
   @override
   void dispose() {
-    widget.shown?.removeListener(_shownAgain);
+    _page.shown?.removeListener(_shownAgain);
     super.dispose();
   }
 
@@ -266,36 +276,11 @@ class _YouWalletPageState extends State<YouWalletPage> {
       showTkToast(context, w.accountProblem ?? 'Your account number is on its way. Try again in a minute.');
       return Future.value();
     }
-    return showTkSheet<void>(context, (sheet) {
-      final look = TkLook.of(sheet);
-      return TkFormSheet(
-        title: 'Add money',
-        crumb: 'To your Taskiem wallet',
-        second: 'Copy',
-        onSecond: () => copyAccount(sheet, a),
-        action: 'Share details',
-        actionIcon: 'b-share',
-        onAction: () => shareWords(accountWords(a)),
-        children: [
-          TkFormGroup(
-            title: 'Transfer to it from any bank',
-            children: [
-              TkLines([('Bank', a.bank), ('Account number', tkSpacedNumber(a.number)), if (a.name.isNotEmpty) ('Name', a.name)]),
-            ],
-          ),
-          TkCallout(
-            leading: TkSquare('b-clock', color: look.teal),
-            title: 'It arrives in a minute or two',
-            sub: 'It shows in Transactions, and you are told when it comes in.',
-            color: look.teal,
-          ),
-        ],
-      );
-    });
+    return showAddMoneyTo(context, a, then: 'It shows in Transactions, and you are told when it comes in.');
   }
 
   Future<void> _withdraw(YouWalletView w) async {
-    if (await openYouWithdraw(context, widget.auth, w, now: widget.now)) await _load();
+    if (await openYouWithdraw(context, _page.auth, w, now: _page.now)) await _load();
   }
 
   Future<void> _bills() async {
@@ -303,12 +288,12 @@ class _YouWalletPageState extends State<YouWalletPage> {
   }
 
   Future<void> _bankAccount() async {
-    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => PayoutAccountPage(auth: widget.auth, backLabel: 'Back to Wallet')));
+    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => PayoutAccountPage(auth: _page.auth, backLabel: 'Back to Wallet')));
     await _load();
   }
 
   Future<void> _limit() async {
-    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => YouPayLimitPage(auth: widget.auth)));
+    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => YouPayLimitPage(auth: _page.auth)));
     await _load();
   }
 
@@ -318,12 +303,16 @@ class _YouWalletPageState extends State<YouWalletPage> {
     final w = _w;
     return TkPageScreen(
       title: 'Wallet',
-      back: !widget.tab,
-      backLabel: widget.backLabel,
+      back: !_page.tab,
+      backLabel: _page.backLabel,
       description: 'Your own Taskiem wallet: what it holds, its own account number to add money to, and what moved in and out of it. Send pays anyone’s bank account or Taskiem wallet; Withdraw sends your money to your own bank account. Only you see it: no business does.',
       onRefresh: _load,
+      // On the page's green, edge to edge: the balance, or before a wallet
+      // what one is and Open my wallet.
+      hero: w == null
+          ? (_error != null ? null : const TkBalanceCard(label: 'Taskiem wallet', caption: 'Available balance', amount: '₦ …', line: 'Reading your balance…'))
+          : (w.open ? _balance(w) : _offer(w)),
       children: [
-        if (w == null && _error == null) const TkBalanceCard(label: 'Taskiem wallet', caption: 'Available balance', amount: '₦ …', line: 'Reading your balance…'),
         if (_error != null && w == null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3, button: 'Try again', onPressed: _load),
         if (w != null && !w.open) ..._before(w),
         if (w != null && w.open) ..._after(w),
@@ -331,26 +320,38 @@ class _YouWalletPageState extends State<YouWalletPage> {
     );
   }
 
-  /// No wallet yet: what it is for, and Open my wallet.
-  List<Widget> _before(YouWalletView w) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    return [
-      TkTopCard(
+  /// No wallet yet: what one is, and Open my wallet.
+  Widget _offer(YouWalletView w) => Builder(
+    builder: (context) {
+      final t = TkTheme.tokens(context);
+      const title = 'A wallet of your own';
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkEyebrow('Wallet', color: look.limeInk, icon: 'b-bank'),
-            const SizedBox(height: 8),
-            Text('A wallet of your own', style: tkDisplay(size: 22, letterSpacing: -0.5, color: t.text)),
-            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(width: 240 * MediaQuery.textScalerOf(context).scale(10) / 10, child: Semantics(header: true, child: Text(title, style: tkOpenType(title, size: 30, lineHeight: 1.12, color: t.text)))),
+              ),
+            ),
+            const SizedBox(height: 12),
             Text(
               w.available ? 'Your own account number to receive money, and money sent from it to anyone, from this phone.' : 'Taskiem cannot open wallets here yet.',
-              style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
+              style: tkText(size: 15.5, lineHeight: 1.45, color: t.muted),
             ),
+            if (w.available) ...[const SizedBox(height: 24), TkCta(label: 'Open my wallet', onTap: () => _open(w))],
           ],
         ),
-      ),
+      );
+    },
+  );
+
+  /// What a wallet gives, and what opening it asks.
+  List<Widget> _before(YouWalletView w) {
+    return [
       if (w.available) ...[
         TkSection(
           title: 'What you get',
@@ -367,25 +368,20 @@ class _YouWalletPageState extends State<YouWalletPage> {
           inset: 56,
           children: [
             TkListRow(title: 'Your email', sub: w.why('email'), icon: 'b-mail', chevron: false, subLines: 3),
-            TkListRow(title: 'Your BVN', sub: w.why('bvn'), icon: 'b-lock', chevron: false, subLines: 3),
+            TkListRow(title: 'Your BVN', sub: w.why('bvn'), icon: 'b-key', chevron: false, subLines: 3),
           ],
         ),
-        TkCta(label: 'Open my wallet', onTap: () => _open(w)),
       ],
     ];
   }
 
-  List<Widget> _after(YouWalletView w) {
-    final look = TkLook.of(context);
+  /// What it holds, its account number, and what can be done with it.
+  Widget _balance(YouWalletView w) {
     final a = w.account;
-    final recent = _recent;
-    final to = w.to;
     final held = w.status != 'active';
     // Without its account number (to finish), nothing can leave it yet.
     final off = held || w.finish || a == null;
-    final limit = w.payLimit;
-    return [
-      ValueListenableBuilder<bool>(
+    return ValueListenableBuilder<bool>(
         valueListenable: walletHidden,
         builder: (context, hidden, _) {
           final b = w.balance;
@@ -419,7 +415,17 @@ class _YouWalletPageState extends State<YouWalletPage> {
             ],
           );
         },
-      ),
+      );
+  }
+
+  List<Widget> _after(YouWalletView w) {
+    final look = TkLook.of(context);
+    final a = w.account;
+    final recent = _recent;
+    final to = w.to;
+    final held = w.status != 'active';
+    final limit = w.payLimit;
+    return [
       if (w.finish || a == null)
         TkCallout(
           leading: TkSquare('b-clock', color: look.teal),
@@ -444,10 +450,10 @@ class _YouWalletPageState extends State<YouWalletPage> {
         TkSection(
           title: 'Recent transactions',
           inset: 56,
-          onSeeAll: () => openTransactions(context, _money, backLabel: 'Back to Wallet', now: widget.now),
+          onSeeAll: () => openTransactions(context, _money, backLabel: 'Back to Wallet', now: _page.now),
           seeAllLabel: 'See all transactions',
           empty: 'No money has moved yet. It shows here as it comes in and goes out.',
-          children: [for (final m in recent.take(8)) txRow(context, m, now: _now, onTap: () => openTransaction(context, _money, m, now: widget.now))],
+          children: [for (final m in recent.take(8)) txRow(context, m, now: _now, onTap: () => openTransaction(context, _money, m, now: _page.now))],
         ),
       TkSection(
         title: 'Your wallet',
@@ -463,7 +469,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
           TkListRow(
             title: 'Daily limit',
             sub: limit == null ? 'None of your own' : '${naira(limit)} a day, set by you',
-            icon: 'b-lock',
+            icon: 'b-gauge',
             square: look.blue,
             onTap: _limit,
           ),
@@ -851,21 +857,31 @@ class _YouWithdrawConfirmPageState extends State<_YouWithdrawConfirmPage> {
 /// Daily limit (personal-money.md §6): the most a day out of the wallet,
 /// set by the person; what left it today. Lowering it needs nothing;
 /// raising or taking it away needs the PIN or a passkey.
-class YouPayLimitPage extends StatefulWidget {
+class YouPayLimitPage extends StatelessWidget {
   const YouPayLimitPage({super.key, required this.auth});
   final Auth auth;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<YouPayLimitPage> createState() => _YouPayLimitPageState();
+  Widget build(BuildContext context) => TkOpen(child: _YouPayLimitPageOpen(this));
 }
 
-class _YouPayLimitPageState extends State<YouPayLimitPage> {
+class _YouPayLimitPageOpen extends StatefulWidget {
+  const _YouPayLimitPageOpen(this.page);
+  final YouPayLimitPage page;
+
+  @override
+  State<_YouPayLimitPageOpen> createState() => _YouPayLimitPageState();
+}
+
+class _YouPayLimitPageState extends State<_YouPayLimitPageOpen> {
+  YouPayLimitPage get _page => widget.page;
   final _amount = TextEditingController();
   YouPayLimit? _l;
   String? _error;
   bool _busy = false;
 
-  Auth get _money => widget.auth.you;
+  Auth get _money => _page.auth.you;
 
   int? get _limit => (_l?.dailyLimitKobo as num?)?.toInt();
 
@@ -897,7 +913,7 @@ class _YouPayLimitPageState extends State<YouPayLimitPage> {
     try {
       final got = await youProved<Object?>(
         context,
-        widget.auth,
+        _page.auth,
         'you.pay_limit',
         kobo == null ? 'Take your daily limit away' : 'Set your daily limit to ${naira(kobo)}',
         (pin, passkey) => _money.transport.send('PUT', '/v1/me/pay-limit', body: {'daily_limit_kobo': kobo, 'pin': ?pin, 'passkey': ?passkey}),
@@ -916,6 +932,51 @@ class _YouPayLimitPageState extends State<YouPayLimitPage> {
     }
   }
 
+  /// The limit, the figure the page is about, and how much of it has gone.
+  Widget _today(int? limit, int spent) {
+    final t = TkTheme.tokens(context);
+    final quiet = tkText(size: 15, lineHeight: 1.4, color: t.muted);
+    final gone = naira(spent);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Your daily limit', style: quiet),
+                const SizedBox(height: 2),
+                if (limit == null)
+                  Text('None', style: tkOpenType('None', size: 34, color: t.text))
+                else
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(limit), maxLines: 1, style: tkOpenFigure(size: 40, color: t.text))),
+                const SizedBox(height: 2),
+                Text(limit == null ? 'Only your wallet’s own limits' : 'Set by you', style: quiet),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          if (limit != null && limit > 0) ...[
+            TkProgress(spent / limit, color: spent >= limit ? TkLook.of(context).orange : TkLook.of(context).on, semanticsLabel: '$gone of ${naira(limit)} has left your wallet today'),
+            const SizedBox(height: 10),
+          ],
+          MergeSemantics(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              children: [
+                Text('Left your wallet today', style: quiet),
+                Text(gone, style: tkOpenAmount(color: t.text)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -932,13 +993,7 @@ class _YouPayLimitPageState extends State<YouPayLimitPage> {
       children: [
         if (l == null && _error == null) const TkLoading(label: 'Loading your limit…'),
         if (l != null)
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(title: 'Your daily limit', sub: limit == null ? 'None: only your wallet’s own limits' : 'Set by you', icon: 'b-lock', chevron: false, amountKobo: limit),
-              TkListRow(title: 'Left your wallet today', icon: 'b-out', chevron: false, amountKobo: l.spentTodayKobo),
-            ],
-          ),
+          _today(limit, l.spentTodayKobo),
         TkFormGroup(
           children: [
             TkKitField(
@@ -950,7 +1005,7 @@ class _YouPayLimitPageState extends State<YouPayLimitPage> {
         ),
         if (limit != null) Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'Take the limit away', danger: true, onTap: _busy ? null : () => _save(null))),
         if (_error != null) Semantics(liveRegion: true, child: TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3)),
-        Text('Your wallet’s own limits hold as well.', style: tkText(size: 13.5, color: t.muted)),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Your wallet’s own limits hold as well.', style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
       ],
     );
   }

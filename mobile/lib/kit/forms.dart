@@ -408,20 +408,22 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final style = tkText(size: 20, weight: 700, color: t.text);
+    // The open look: a line under it for a box, what it is empty of in it.
+    final open = TkOpen.on(context);
+    final style = tkText(size: 20, weight: open ? 600 : 700, color: t.text);
     return TkKitField(
       label: widget.label,
-      hint: widget.hint,
+      hint: open ? null : widget.hint,
       error: widget.error,
       child: TapField(
         child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: tkFieldBox(context),
+          constraints: BoxConstraints(minHeight: open ? 48 : 54),
+          padding: EdgeInsets.symmetric(horizontal: open ? 0 : 16),
+          decoration: open ? BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))) : tkFieldBox(context),
           child: Row(
             children: [
-              ExcludeSemantics(child: Text('₦', style: style)),
-              const SizedBox(width: 6),
+              ExcludeSemantics(child: Text('₦', style: open ? style.copyWith(color: TkLook.of(context).accent) : style)),
+              SizedBox(width: open ? 10 : 6),
               Expanded(
                 child: Semantics(
                   label: '${widget.label} in naira',
@@ -434,7 +436,7 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
                       cursorColor: t.text,
                       showCursor: !TkField.debugHideCaret,
                       style: style,
-                      decoration: const InputDecoration.collapsed(hintText: null),
+                      decoration: InputDecoration.collapsed(hintText: open ? widget.hint : null, hintStyle: tkText(size: 18, color: t.muted)),
                     ),
                   ),
                 ),

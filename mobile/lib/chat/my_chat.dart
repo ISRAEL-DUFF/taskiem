@@ -30,6 +30,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
 import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
+import '../kit/open.dart' show TkOpen;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
@@ -381,9 +382,9 @@ class MyChatRows extends StatelessWidget {
         title: c.name,
         letter: c.name,
         avatar: c.kind == 'person' && transport != null
-            ? PersonFace(name: c.name, transport: transport!, photo: c.person?.photo, size: 48, online: online)
+            ? PersonFace(name: c.name, transport: transport!, photo: c.person?.photo, size: _faceSize(context), online: online)
             // A business's logo, as Orders and the chat's head show it.
-            : (c.kind == 'business' && c.photo != null ? BusinessFace(name: c.name, urls: c.photo!.urls, size: 48) : null),
+            : (c.kind == 'business' && c.photo != null ? BusinessFace(name: c.name, urls: c.photo!.urls, size: _faceSize(context)) : null),
         shield: trust.isNotEmpty,
         time: chatTime(c.lastAt, now),
         preview: line,
@@ -394,6 +395,9 @@ class MyChatRows extends StatelessWidget {
     );
   }
 }
+
+/// A face as large as the list's others: larger in the open look.
+double _faceSize(BuildContext context) => TkOpen.on(context) ? 54 : 48;
 
 extension on MyChatRows {
   /// A group's row: its photo, who wrote last and what (or who is typing),
@@ -425,7 +429,7 @@ extension on MyChatRows {
         key: ValueKey('row my ${c.id}'),
         title: c.name,
         letter: c.name,
-        avatar: transport == null ? null : PersonFace(name: c.name, transport: transport!, photo: g?.photo, size: 48),
+        avatar: transport == null ? null : PersonFace(name: c.name, transport: transport!, photo: g?.photo, size: _faceSize(context)),
         time: chatTime(c.lastAt, now),
         preview: line,
         unread: c.unread,

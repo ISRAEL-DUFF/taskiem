@@ -24,13 +24,13 @@ import 'package:flutter/widgets.dart';
 import '../kit/filters.dart' show TkPills;
 import '../kit/hours.dart';
 import '../kit/icon.dart';
-import '../kit/look.dart' show TkTopCard, tkTabular;
+import '../kit/look.dart' show TkTopCard, tkFaceTint, tkTabular;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
 import '../kit/page.dart';
 import '../kit/round_actions.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'chats.dart' show unreadGreen;
 
 /// One of a business's photos: its picture (null while it comes), and what
 /// a screen reader hears.
@@ -134,7 +134,8 @@ class BizPageView extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = page;
     return TkPageScreen(
-      title: p?.name ?? title,
+      // The open look: the name is the page's own, large under the head.
+      title: p != null && TkOpen.on(context) ? '' : p?.name ?? title,
       backLabel: backLabel,
       onRefresh: onRefresh,
       children: [
@@ -144,13 +145,89 @@ class BizPageView extends StatelessWidget {
     );
   }
 
+  /// The open look (docs/spec/mobile-app-look.md, "The open look"): the
+  /// name large beside its face, the button, then what else in one row over
+  /// a line.
+  Widget _top(BuildContext context, BizPage p) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final (mark, rest) = tkHoursState(p.line, p.openNow);
+    final quiet = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+    // Beside the face (76 and its gap) and the page's sides: a name whose
+    // longest word is wider still is written smaller, not broken.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 15;
+    final room = MediaQuery.sizeOf(context).width - 40 - (large ? 0 : 92) - (p.trusted ? 24 : 0);
+    var size = 30.0;
+    while (size > 14 && tkWordsWide(context, p.name, tkOpenType(p.name, size: size), word: true) > room) {
+      size -= 1;
+    }
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          label: p.trusted ? '${p.name}, trusted on Taskiem' : null,
+          child: Text.rich(
+            TextSpan(
+              text: p.name,
+              children: [
+                if (p.trusted)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(padding: const EdgeInsets.only(left: 7), child: ExcludeSemantics(child: TkIcon('b-shield', size: 19, stroke: 2, color: look.accent))),
+                  ),
+              ],
+            ),
+            style: tkOpenType(p.name, size: size, lineHeight: 1.12, color: t.text),
+          ),
+        ),
+        const SizedBox(height: 5),
+        if (p.what.isNotEmpty) Text(p.what, style: quiet),
+        // Open or closed now, and when that changes.
+        if (p.line.isNotEmpty)
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: mark, style: p.openNow ? TextStyle(fontWeight: FontWeight.w600, color: look.accent) : null),
+                if (rest.isNotEmpty) TextSpan(text: ' · $rest'),
+              ],
+            ),
+            style: quiet.copyWith(fontFeatures: tkTabular),
+          ),
+      ],
+    );
+    final face = SizedBox(width: 76, height: 76, child: p.face);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (large) ...[Align(alignment: Alignment.centerLeft, child: face), const SizedBox(height: 14), words] else Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Expanded(child: words), const SizedBox(width: 16), face],
+              ),
+              if (p.tagline.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Text(p.tagline, style: tkText(size: 16, lineHeight: 1.45, color: t.text))),
+              if (button != null) ...[const SizedBox(height: 18), button!],
+              if (under != null) Padding(padding: const EdgeInsets.only(top: 14), child: under!),
+            ],
+          ),
+        ),
+        if (actions.isNotEmpty) ...[const SizedBox(height: 14), TkRoundActions(items: actions), const SizedBox(height: 14), const TkOpenLine()],
+      ],
+    );
+  }
+
   List<Widget> _parts(BuildContext context, BizPage p) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final (mark, rest) = tkHoursState(p.line, p.openNow);
     final hasHours = TkHoursRow.shows(p.hours, p.line);
+    final open = TkOpen.on(context);
     return [
-      TkTopCard(
+      if (open) _top(context, p) else TkTopCard(
         padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,7 +246,7 @@ class BizPageView extends StatelessWidget {
                         alignment: PlaceholderAlignment.middle,
                         child: Padding(
                           padding: const EdgeInsets.only(left: 6),
-                          child: ExcludeSemantics(child: TkIcon('b-shield', size: 18, stroke: 2, color: unreadGreen(context))),
+                          child: ExcludeSemantics(child: TkIcon('b-shield', size: 18, stroke: 2, color: TkLook.of(context).accent)),
                         ),
                       ),
                   ],
@@ -208,6 +285,7 @@ class BizPageView extends StatelessWidget {
       if (p.forBusinesses)
         TkSection(
           title: 'For businesses',
+          inset: open ? 56 : 66,
           children: [
             if (p.sells.isNotEmpty)
               Column(
@@ -228,13 +306,14 @@ class BizPageView extends StatelessWidget {
       if (p.address.isNotEmpty || (p.mapLink.isNotEmpty && onMap != null) || (p.visit.isNotEmpty && onVisit != null))
         TkSection(
           title: 'Where they are',
+          inset: open ? 56 : 66,
           children: [
             if (p.address.isNotEmpty) TkListRow(title: p.address, titleLines: 3, icon: 'b-pin', semanticsLabel: 'Address: ${p.address}'),
-            if (p.mapLink.isNotEmpty && onMap != null) TkListRow(title: 'Open in your map', titleLines: 2, icon: 'b-route', square: look.blue, onTap: onMap),
-            if (p.visit.isNotEmpty && onVisit != null) TkListRow(title: 'Visit their page', titleLines: 2, icon: 'b-store', square: look.teal, onTap: onVisit),
+            if (p.mapLink.isNotEmpty && onMap != null) TkListRow(title: 'Open in your map', titleLines: 2, icon: 'b-route', square: look.blue, chevron: open, onTap: onMap),
+            if (p.visit.isNotEmpty && onVisit != null) TkListRow(title: 'Visit their page', titleLines: 2, icon: 'b-store', square: look.teal, chevron: open, onTap: onVisit),
           ],
         ),
-      if (onReport != null) TkSection(children: [TkListRow(title: 'Report ${p.name}', titleLines: 2, icon: 'b-alert', square: look.red, onTap: onReport)]),
+      if (onReport != null) TkSection(children: [TkListRow(title: 'Report ${p.name}', titleLines: 2, icon: 'b-alert', square: look.red, danger: open, onTap: onReport)]),
     ];
   }
 }
@@ -247,24 +326,36 @@ class _Photos extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final open = TkOpen.on(context);
+    final wide = open ? 250.0 : 200.0, tall = open ? 176.0 : 150.0;
     return SizedBox(
-      height: 150,
+      height: tall,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
         itemCount: photos.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        padding: EdgeInsets.symmetric(horizontal: open ? 4 : 0),
+        separatorBuilder: (_, _) => SizedBox(width: open ? 14 : 8),
         itemBuilder: (context, i) {
           final p = photos[i];
-          final soft = Container(width: 200, height: 150, color: t.tkSoft);
+          // While it comes: the open look's a tint of its own, with a picture's
+          // icon.
+          final (tint, ink) = tkFaceTint(context, p.label);
+          final soft = Container(
+            width: wide,
+            height: tall,
+            color: open ? tint : t.tkSoft,
+            alignment: Alignment.center,
+            child: open ? TkIcon('b-image', size: 32, stroke: 1.6, color: ink.withValues(alpha: 0.5)) : null,
+          );
           return Semantics(
             image: true,
             label: p.label,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(open ? 22 : 14),
               child: p.image == null
                   ? soft
-                  : Image(image: p.image!, width: 200, height: 150, fit: BoxFit.cover, excludeFromSemantics: true, gaplessPlayback: true, errorBuilder: (_, _, _) => soft),
+                  : Image(image: p.image!, width: wide, height: tall, fit: BoxFit.cover, excludeFromSemantics: true, gaplessPlayback: true, errorBuilder: (_, _, _) => soft),
             ),
           );
         },

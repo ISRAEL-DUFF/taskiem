@@ -38,6 +38,13 @@ ShopArt? shopArt(String name) {
   return null;
 }
 
+/// The quiet ground of a thing with no drawing, from its own name.
+Color shopTint(BuildContext context, String name) {
+  final look = TkLook.of(context);
+  final tints = [look.lime, look.teal, look.orange, look.blue, look.violet];
+  return tints[name.codeUnits.fold(0, (a, b) => a + b) % tints.length].withValues(alpha: 0.2);
+}
+
 class ShopArtTile extends StatelessWidget {
   const ShopArtTile(this.art, {super.key, required this.side});
   final ShopArt art;
@@ -62,10 +69,7 @@ class TkItemArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final art = shopArt(name);
-    final tints = [look.lime, look.teal, look.orange, look.blue, look.violet];
-    final tint = tints[name.codeUnits.fold(0, (a, b) => a + b) % tints.length];
     return ExcludeSemantics(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(13),
@@ -74,7 +78,7 @@ class TkItemArt extends StatelessWidget {
             : Container(
                 width: side,
                 height: side,
-                color: tint.withValues(alpha: 0.2),
+                color: shopTint(context, name),
                 alignment: Alignment.center,
                 child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), textScaler: TextScaler.noScaling, style: tkText(size: side * 0.4, weight: 600, color: TkTheme.tokens(context).text.withValues(alpha: 0.62))),
               ),

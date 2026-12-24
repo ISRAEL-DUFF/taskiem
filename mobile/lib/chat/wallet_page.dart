@@ -162,12 +162,18 @@ Future<void> showAddMoney(BuildContext context, WalletRead w) {
     showTkToast(context, (w.receive?.accountProblem ?? '').isNotEmpty ? w.receive!.accountProblem! : 'Your account number is on its way. Try again in a minute.');
     return Future.value();
   }
-  return showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _AddMoney(a))));
+  return showAddMoneyTo(context, a, then: 'It shows in Transactions. Customers can pay into it too.');
 }
 
+/// The sheet of an account number to transfer to, a business's or a
+/// person's own; [then] is what happens once the money comes.
+Future<void> showAddMoneyTo(BuildContext context, TkAccount account, {required String then}) =>
+    showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _AddMoney(account, then))));
+
 class _AddMoney extends StatelessWidget {
-  const _AddMoney(this.account);
+  const _AddMoney(this.account, this.then);
   final TkAccount account;
+  final String then;
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +219,7 @@ class _AddMoney extends StatelessWidget {
           child: TkCallout(
             leading: TkSquare('b-clock', color: look.teal),
             title: 'It arrives in a minute or two',
-            sub: 'It shows in Transactions. Customers can pay into it too.',
+            sub: then,
             color: look.teal,
           ),
         ),

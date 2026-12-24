@@ -23,6 +23,7 @@ import '../kit/forms.dart' show TkSwitchRow;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart';
+import '../kit/open.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../chat/groups.dart' show askSure;
@@ -142,16 +143,17 @@ class _MyPhotoCardState extends State<MyPhotoCard> {
         if (has) TkLink(label: 'Remove', bold: true, onTap: _busy ? null : _remove),
       ],
     );
+    final open = TkOpen.on(context);
     return Row(
       children: [
-        MyFace(auth: widget.auth, size: 64),
+        MyFace(auth: widget.auth, size: open ? 72 : 64),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (widget.name != null) ...[
-                Text(widget.name!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 20, weight: 500, lineHeight: 1.25, color: t.text)),
+                Text(widget.name!, maxLines: 2, overflow: TextOverflow.ellipsis, style: open ? tkOpenType(widget.name!, size: 25, color: t.text) : tkText(size: 20, weight: 500, lineHeight: 1.25, color: t.text)),
                 for (final l in widget.lines) Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, color: t.muted)),
                 links,
               ] else ...[

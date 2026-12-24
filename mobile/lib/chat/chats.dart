@@ -1200,7 +1200,7 @@ class ChatRow extends StatelessWidget {
                                 style: tkText(size: 17, weight: open && (unread > 0 || need > 0) ? 600 : 500, color: t.text),
                               ),
                             ),
-                            if (shield) ...[const SizedBox(width: 5), ExcludeSemantics(child: TkIcon('b-shield', size: 15, stroke: 2, color: unreadGreen(context)))],
+                            if (shield) ...[const SizedBox(width: 5), ExcludeSemantics(child: TkIcon('b-shield', size: 15, stroke: 2, color: look.accent))],
                           ],
                         ),
                       ),
@@ -1633,13 +1633,30 @@ class _AskedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final who = links.length == 1 ? links.first.name : '${links.first.name} and ${links.length - 1} more';
+    return ChatIconRow(icon: 'b-hand', title: 'Asks to link', sub: who, semantics: 'Asks to link: $who', count: links.length, onTap: onTap);
+  }
+}
+
+/// A row among the chats that is a place to go, not a chat (Asks to link,
+/// Message requests, Start something): its line icon where a face would be,
+/// its words, how many wait.
+class ChatIconRow extends StatelessWidget {
+  const ChatIconRow({super.key, required this.icon, required this.title, required this.sub, required this.onTap, this.semantics, this.count = 0});
+  final String icon, title, sub;
+  final String? semantics;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final who = links.length == 1 ? links.first.name : '${links.first.name} and ${links.length - 1} more';
+    final wraps = MediaQuery.textScalerOf(context).scale(10) > 12;
     return TapArea(
       child: Semantics(
         button: true,
-        label: 'Asks to link: $who',
+        label: semantics ?? '$title, $sub${count > 0 ? ', $count' : ''}',
         excludeSemantics: true,
         onTap: onTap,
         child: GestureDetector(
@@ -1649,20 +1666,19 @@ class _AskedRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(0, 14, 4, 14),
             child: Row(
               children: [
-                SizedBox(width: 54, height: 48, child: Center(child: TkIcon('b-hand', size: 28, stroke: 1.7, duo: true, color: look.icon))),
+                SizedBox(width: 54, height: 48, child: Center(child: TkIcon(icon, size: 28, stroke: 1.7, duo: true, color: look.icon))),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Asks to link', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 600, color: t.text)),
+                      Text(title, maxLines: wraps ? 4 : 2, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: count > 0 ? 600 : 500, color: t.text)),
                       const SizedBox(height: 2),
-                      Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, color: t.muted)),
+                      Text(sub, maxLines: wraps ? 4 : 2, overflow: TextOverflow.ellipsis, style: tkText(size: 15, color: t.muted)),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                UnreadCount(links.length),
+                if (count > 0) ...[const SizedBox(width: 8), UnreadCount(count)],
               ],
             ),
           ),
@@ -2149,8 +2165,9 @@ class _Waiting extends StatelessWidget {
   }
 }
 
-/// How many unread: a pine pill with lime figures (lime and pine in the
-/// dark); grey when the chat is muted, orange for what needs you.
+/// How many unread, as WhatsApp's: a green round with white figures (lime
+/// with dark ones in the dark); grey when the chat is muted. The same green
+/// in the open look as in the calm one (the founder, 24 December 2026).
 class UnreadCount extends StatelessWidget {
   const UnreadCount(this.count, {super.key, this.muted = false, this.alert = false});
   final int count;
@@ -2160,14 +2177,13 @@ class UnreadCount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     // Calm, as WhatsApp's: one green for what is unread and what needs
     // you ([alert] no longer orange); grey when muted.
     final (bg, ink) = muted && !alert
         ? (t.tkSoft, t.muted)
         : dark
-        ? (look.lime, const Color(0xFF0D3B2E))
+        ? (unreadGreen(context), const Color(0xFF0D3B2E))
         : (unreadGreen(context), const Color(0xFFFFFFFF));
     return Container(
       constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
@@ -2180,8 +2196,9 @@ class UnreadCount extends StatelessWidget {
 }
 
 /// The green of an unread count and its time (calm): WhatsApp's, a shade
-/// darker so white words keep 4.5:1; lime in the dark.
-Color unreadGreen(BuildContext context) => TkLook.of(context).accent;
+/// darker so white words keep 4.5:1; lime in the dark. The calm look's own
+/// on every page, the open look's darker green never.
+Color unreadGreen(BuildContext context) => TkTheme.of(context).mode == TkMode.dark ? tkLookDark.lime : tkLookLight.accent;
 
 /// CustomerChat.tsx CustomerRows: the Customers section, how many wait.
 class _Customers extends StatelessWidget {

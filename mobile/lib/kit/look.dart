@@ -783,7 +783,11 @@ class TkMiniBars extends StatelessWidget {
 /// next (payments to match, the order that has waited longest, the next
 /// bill), a leading tile, two lines, and its button.
 class TkCallout extends StatelessWidget {
-  const TkCallout({super.key, required this.leading, required this.title, this.sub, required this.color, this.button, this.semantics, this.onPressed, this.subLines = 2, this.foot});
+  const TkCallout({super.key, required this.leading, required this.title, this.sub, required this.color, this.button, this.semantics, this.onPressed, this.subLines = 2, this.foot, this.under = false});
+
+  /// The open look: [button] under the words, not beside them (a note whose
+  /// words want the whole line).
+  final bool under;
 
   /// A line under the words, inside the note, lined up with them (a
   /// payment's account taken, with Change).
@@ -807,6 +811,7 @@ class TkCallout extends StatelessWidget {
     final open = TkOpen.on(context);
     // Calm: a note's action in green words; the page keeps its one filled button.
     final press = button != null && onPressed != null ? TkTextButton(label: button!, semantics: semantics, onTap: onPressed) : null;
+    final beneath = open && under;
     final words = Row(
       crossAxisAlignment: open ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
@@ -823,7 +828,7 @@ class TkCallout extends StatelessWidget {
             ],
           ),
         ),
-        if (press != null && !large) ...[const SizedBox(width: 8), press],
+        if (press != null && !large && !beneath) ...[const SizedBox(width: 8), press],
       ],
     );
     return Container(
@@ -835,13 +840,15 @@ class TkCallout extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       // With large text, the button under the words.
-      child: press != null && large || foot != null
+      child: press != null && (large || beneath) || foot != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 words,
                 if (foot != null) Padding(padding: const EdgeInsets.only(left: 44), child: foot),
-                if (press != null && large) ...[const SizedBox(height: 8), press],
+                if (press != null && beneath)
+                  Padding(padding: const EdgeInsets.only(left: 44, top: 9), child: Align(alignment: Alignment.centerLeft, child: TkInWords(label: button!, semantics: semantics, size: 15, flush: true, onTap: onPressed)))
+                else if (press != null && large) ...[const SizedBox(height: 8), press],
               ],
             )
           : words,

@@ -23,8 +23,15 @@ TV, Bills to pay, Withdraw (its confirming, the withdrawal account,
 automatic transfers) and the PIN's sheet** (on You too: they are the same
 pages, and so its own withdrawal's Confirm); then **one bill, the ways to pay
 it, the transfer sheet** (a customer's too, paying an invoice), **Paid outside
-Taskiem and Query this bill**; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
-moved over.
+Taskiem and Query this bill**; then **the You side** (24 December 2026):
+its Chats, Wallet (before it is opened too) and Daily limit, Orders and one
+order, Discover with a category, its Filters and its area, a product, a
+service, a business's page, and Settings; and for the bottom bar under every tab. Every other page keeps the calm look below until it is
+moved over: the pages behind You's Settings (privacy, the PIN, blocked
+people, saved addresses…), Archived, New chat, message requests, and the
+business's own **Find a business**, which shares Discover's parts
+(`lib/chat/find_look.dart`, `lib/kit/market.dart`, `lib/chat/biz_page.dart`)
+and must look as it did when they change.
 
 **How it is built.** `TkOpen` (`mobile/lib/kit/open.dart`) above a screen
 puts it in force; the kit's own parts (`TkScreen`, `TkPageScreen`,
@@ -64,6 +71,17 @@ pushed from an open screen is not under its `TkOpen`.
 | Messages about it (`DocThread`) | A face, who and when, and the words under them, on the page; an invoice sent there with its kind, state and amount, no card; the reply on a line with Send at its end |
 | Withdraw | How much? on the green at 44, what the wallet holds under it with **All of it**; then To your bank with Change, and who approves it |
 | The PIN's sheet | Titled by what it pays ("Pay ₦45,000 to Chidi Okeke"); four dots, Enter your PIN, and digits of 29 with no boxes |
+| How many are unread | WhatsApp's: a green circle with a white number (`UnreadCount`, `unreadGreen`), the accent of the calm look on both sides, and on the bottom bar's Chats. In the dark, lime with dark figures. The founder keeps it so (24 December 2026): never the pine |
+| You's Chats | Invitations and message requests as rows with their icon in the faces' column (`ChatIconRow`); Your businesses and Start something under the chats |
+| You's Wallet | As the business's: the balance on the green; before it is opened, the green says what it is for, over what opening asks. **Daily limit**: what is left today at 40 with a bar of the day |
+| You's Orders | **Now** and **Before**: each business's face, what was ordered, when, the total and the state at the end; what is still to pay under it in amber. One order: who it is from, where it stands, What you ordered (`OrderLines`, the business's order page's too), then the rest as rows |
+| Discover | The search with the area past a thin line in it; eight categories as bare icons; rows of things and of businesses under Geologica headings. Asking for something: the categories as words over a line (more than one can be on), **Clear** and **Filters** under them |
+| A thing for sale (`TkProductCard`, `TkServiceCard`) | Its photo, drawing or letter square, round at 22, with nothing over it; the name, its line, **Few left** in amber or when it is next free in green, the price at 17 (a service's length after it), one star with the score bold and how many, then who sells it and how far, which is never cut: at large text it has a line of its own |
+| A business in Discover | A card is its cover (118 high, round at 22) with the face over its edge and the words on the page; in a list, a row with a face of 54. **Chat** in words |
+| A category | Products, Services, Businesses as words over a line; the sort and **Filters** in green words, **Open now** a switch. The Filters sheet: round ticks, the lowest and highest price side by side, Show results with Clear under it (`TkFormSheet(secondUnder: true)`) |
+| A product or a service | The photo or drawing edge to edge, the page lapping up over it, round at 30; the name at 27, the price at 28 with the rating at its end; a size sold out struck through; Chat as an icon with its word beside the one filled button |
+| A business's page | Its name at 30 (smaller when a word of it would break) with the shield, beside its face of 76; the button; Their shop, Book, Share as bare icons over a line (`TkRoundActions`); photos at 250 by 176; the hours' week with today bold, no band; Report last, in red |
+| You's Settings | The photo at 72 with the name; the sections' rows with bare icons |
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
