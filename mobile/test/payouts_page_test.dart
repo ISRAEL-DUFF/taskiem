@@ -240,7 +240,11 @@ void main() {
       expect(find.byKey(const ValueKey('payouts-error')), findsOneWidget);
       expect(find.text('Loading the payouts…'), findsNothing);
       expect(find.text('Some sales may be missing'), days ? findsOneWidget : findsNothing);
-      await looks(t, days ? 'payouts-days-only' : 'payouts-only');
+      if (days) {
+        await looks(t, 'payouts-days-only');
+      } else {
+        await looks(t, 'payouts-only');
+      }
     }
   });
 
