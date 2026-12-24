@@ -1,3 +1,4 @@
+import { atClock, duePast } from "../lib/due";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
@@ -1351,7 +1352,8 @@ export function BillView({
         weekday: "long",
         day: "numeric",
         month: "short",
-      })
+        timeZone: "UTC",
+      }) + atClock(bill.due_time)
     : "";
   const run = async (path: string, body: unknown, words: string) => {
     setBusy(true);
@@ -1400,7 +1402,7 @@ export function BillView({
         <div className="tk-bill-hero" data-testid="bill-hero">
           <span className="tk-kicker">
             {hero.label}
-            {due && bill.due_kobo > 0 ? ` · due ${due}` : ""}
+            {due && bill.due_kobo > 0 ? ` · ${duePast(bill.due_on, bill.due_time) ? "was due" : "due"} ${due}` : ""}
           </span>
           <b>{formatPrice(hero.kobo)}</b>
           <span className="tk-row-sub">{hero.sub}</span>

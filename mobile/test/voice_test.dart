@@ -1345,7 +1345,7 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('Settings › Voice › Hearing › Languages: each on or off with its state, the one I answer in, voice notes (voice.md §15, V3)', (t) async {
+  testWidgets('Settings › Voice › Hearing › Languages: each on or off with its state, and the one I answer in (voice.md §15, V3; voice notes follow the Voice switch)', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
     await t.pumpWidget(

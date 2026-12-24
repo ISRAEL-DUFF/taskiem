@@ -129,6 +129,7 @@ class _Server {
     'ready': [
       _row('RD-1', 'Ready one', stage: 'ready', next: 'on_the_way', nextName: 'On the way', fulfilment: 'delivery'),
       _row('RD-2', 'Ready two', stage: 'ready', next: 'done', nextName: 'Done'),
+      _row('RD-3', 'Ready three', stage: 'ready', next: 'deliver_self', nextName: 'I’ll deliver it', fulfilment: 'delivery'),
     ],
     'on_the_way': [_row('OW-1', 'Out one', stage: 'on_the_way', next: 'done', nextName: 'Done', fulfilment: 'delivery')],
     'done': [],
@@ -488,14 +489,25 @@ void main() {
     await tap(t, find.text('I’m on it'));
     expect(s.batches.last, containsPair('action', 'take'));
     expect(s.batches.last['references'], ['PR-4']);
-    // Ready: a swipe left offers Delivered.
+    // Ready, for delivery: On the way, not yet Delivered.
     await tap(t, find.bySemanticsLabel('Ready 2'));
     await t.drag(find.text('Ready one'), const Offset(-200, 0));
     await settle(t);
-    expect(find.text('Delivered'), findsOneWidget);
+    expect(find.text('Delivered'), findsNothing);
     expect(find.text('Move to On the way'), findsOneWidget);
-    // Delivered is not undone: its toast offers no Undo.
-    await tap(t, find.text('Delivered'));
+    await tap(t, find.text('Move to On the way'));
+    // One the business may take out itself.
+    await t.drag(find.text('Ready three'), const Offset(-200, 0));
+    await settle(t);
+    expect(find.text('Delivered'), findsNothing);
+    await tap(t, find.text('I’ll deliver it myself'));
+    expect(s.batches.last, containsPair('action', 'deliver_self'));
+    expect(find.text('You have RD-3. The customer is told it’s on the way'), findsOneWidget);
+    // To be collected: a swipe left offers Collected.
+    await t.drag(find.text('Ready two'), const Offset(-200, 0));
+    await settle(t);
+    // Not undone: its toast offers no Undo.
+    await tap(t, find.text('Collected'));
     expect(s.batches.last, containsPair('action', 'done'));
     expect(find.text('Undo'), findsNothing);
   });
@@ -518,14 +530,19 @@ void main() {
     expect(find.text('Moved 1 to Ready'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Ready 2'));
     await tap(t, find.bySemanticsLabel('Select orders'));
-    await tap(t, find.bySemanticsLabel('Select all 2 shown'));
+    await tap(t, find.bySemanticsLabel('Select all 3 shown'));
     await tap(t, find.bySemanticsLabel('Mark 1 On the way'));
     expect(s.batches.last['references'], ['RD-1'], reason: 'only the delivery');
     await tap(t, find.bySemanticsLabel('Select orders'));
-    await tap(t, find.bySemanticsLabel('Select all 2 shown'));
-    await tap(t, find.bySemanticsLabel('Mark 2 delivered'));
+    await tap(t, find.bySemanticsLabel('Select all 3 shown'));
+    await tap(t, find.bySemanticsLabel('I’ll deliver 1 myself'));
+    expect(s.batches.last['references'], ['RD-3']);
+    await tap(t, find.bySemanticsLabel('Select orders'));
+    await tap(t, find.bySemanticsLabel('Select all 3 shown'));
+    await tap(t, find.bySemanticsLabel('Mark 1 delivered'));
     expect(s.batches.last, containsPair('action', 'done'));
-    expect(find.text('Delivered 2'), findsOneWidget);
+    expect(s.batches.last['references'], ['RD-2'], reason: 'only the one that can be');
+    expect(find.text('Delivered 1'), findsOneWidget);
   });
 
   testWidgets('an order’s own screen: I’m on it (someone else first), then Let go', (t) async {

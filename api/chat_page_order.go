@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -68,6 +69,16 @@ type pageOrderCard struct {
 	Assign bool `json:"assign,omitempty"`
 	// Rider is the delivery offered or held, with its rating.
 	Rider *pageOrderRider `json:"rider,omitempty"`
+	// Stage is where the order is in the business's day (orderqueue).
+	Stage string `json:"stage,omitempty"`
+	// Next is the one thing it needs now (order_finish.go): give_rider,
+	// deliver_self, ready, collected or delivered; "" when it waits for
+	// someone else. Also is what else can be done: deliver_self,
+	// give_rider, give_other, add_rider, delivered_for_rider or pay_fee.
+	Next string   `json:"next,omitempty"`
+	Also []string `json:"also,omitempty"`
+	// Self: the business is delivering it itself, no rider has it.
+	Self bool `json:"self,omitempty"`
 }
 
 // pageOrderRider is the delivery on a page order card.
@@ -77,6 +88,16 @@ type pageOrderRider struct {
 	Status string `json:"status"`
 	// Rating is the customer's of this delivery, 1 to 5.
 	Rating *int `json:"rating,omitempty"`
+	// Phone calls them, while they have it.
+	Phone string `json:"phone,omitempty"`
+	// ExpiresAt is when an offer not answered passes on.
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	PickedUpAt  *time.Time `json:"picked_up_at,omitempty"`
+	DeliveredAt *time.Time `json:"delivered_at,omitempty"`
+	// FeeKobo is their pay for it, to those who run the storefront;
+	// FeePaid how it stands: "", pending, bank or cash.
+	FeeKobo int64  `json:"fee_kobo,omitempty"`
+	FeePaid string `json:"fee_paid,omitempty"`
 }
 
 // orderHandlers are the business's active members who work the orders
@@ -115,8 +136,10 @@ func holdersOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, perms ...string
 //
 // A busy day of orders (phase 4): no order has a card of its own in the
 // Taskiem chat any more: the chat's pinned bar and the day's card say how
-// many there are, and the Orders tab works them. Cards already written
-// still show; PageOrderCards (tests of the cards) writes them again.
+// many there are, and the Orders tab works them. An order gets its card
+// when it comes to be finished (accepted, its money settled: finishCard in
+// order_finish.go), in place of an approval; PageOrderCards (tests of the
+// cards) writes them from the start.
 func (s *Server) pageOrderStarted(ctx context.Context, tenant uuid.UUID, ord storefront.Order) {
 	if !s.PageOrderCards || !pageOrderKinds[ord.Kind] || s.Store == nil {
 		return
@@ -147,22 +170,27 @@ func (s *Server) pageOrderStarted(ctx context.Context, tenant uuid.UUID, ord sto
 		s.Logger.Warn("chat: the page order cards", "tenant", tenant, "reference", ord.Reference, "err", err)
 		return
 	}
-	b, _ := json.Marshal(pageOrderCard{Reference: ord.Reference})
 	for _, u := range fresh {
-		id := s.keepHistory(ctx, tenant, u, "web", false, "page_order", string(b), nil)
-		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			if id == uuid.Nil {
-				// Not kept: no card that could never be acted on.
-				_, err := tx.Exec(ctx, `DELETE FROM page_order_cards WHERE tenant_id = $1 AND order_id = $2 AND user_id = $3`, tenant, ord.ID, u)
-				return err
-			}
-			_, err := tx.Exec(ctx, `UPDATE page_order_cards SET message_id = $4 WHERE tenant_id = $1 AND order_id = $2 AND user_id = $3`, tenant, ord.ID, u, id)
-			return err
-		})
-		if err != nil {
+		if err := s.keepOrderCard(ctx, tenant, ord, u); err != nil {
 			s.Logger.Warn("chat: a page order card", "tenant", tenant, "reference", ord.Reference, "err", err)
 		}
 	}
+}
+
+// keepOrderCard writes an order's card in a person's Taskiem chat, its
+// page_order_cards row made already.
+func (s *Server) keepOrderCard(ctx context.Context, tenant uuid.UUID, ord storefront.Order, u uuid.UUID) error {
+	b, _ := json.Marshal(pageOrderCard{Reference: ord.Reference})
+	id := s.keepHistory(ctx, tenant, u, "web", false, "page_order", string(b), nil)
+	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if id == uuid.Nil {
+			// Not kept: no card that could never be acted on.
+			_, err := tx.Exec(ctx, `DELETE FROM page_order_cards WHERE tenant_id = $1 AND order_id = $2 AND user_id = $3`, tenant, ord.ID, u)
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE page_order_cards SET message_id = $4 WHERE tenant_id = $1 AND order_id = $2 AND user_id = $3`, tenant, ord.ID, u, id)
+		return err
+	})
 }
 
 // pageOrderItems is a basket in the card's words: "2 Jollof rice, 1 Chicken".
@@ -203,7 +231,7 @@ func pageOrderCustomer(c storefront.Customer, reveal bool) string {
 func cardOfOrder(o storefront.Order, reveal bool) pageOrderCard {
 	return pageOrderCard{Reference: o.Reference, Status: o.Status, Customer: pageOrderCustomer(o.Customer, reveal), Items: pageOrderItems(o.Basket),
 		Fulfilment: o.Fulfilment, Zone: o.Zone, TotalKobo: o.TotalKobo, DeliveryKobo: o.DeliveryKobo, Payment: o.Payment, PaidBy: o.PaidBy,
-		Paid: o.PaidAt != nil}
+		Paid: o.PaidAt != nil, Stage: o.Stage}
 }
 
 // orderDecideApprovals are the open "Needs your OK" approvals (the order
@@ -288,12 +316,15 @@ func (s *Server) attachPageOrderState(ctx context.Context, tx pgx.Tx, p *Princip
 		return err
 	}
 	ready := s.Dispatch.Ready()
-	var riders bool
-	if ready {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM riders WHERE tenant_id = $1 AND retired_at IS NULL AND active)`, p.TenantID).Scan(&riders); err != nil {
-			return err
-		}
+	riders, err := s.activeRidersTx(ctx, tx, p.TenantID)
+	if err != nil {
+		return err
 	}
+	set, err := orderqueue.SettingsTx(ctx, tx, p.TenantID)
+	if err != nil {
+		return err
+	}
+	manages := p.Can(PermStorefrontManage)
 	for i, o := range orders {
 		c := cardOfOrder(o, reveal)
 		if o.RunID != nil && o.Status == "received" {
@@ -301,18 +332,31 @@ func (s *Server) attachPageOrderState(ctx context.Context, tx pgx.Tx, p *Princip
 				c.Approval = &a
 			}
 		}
+		var held *dispatch.Delivery
 		if ready {
 			d, err := s.Dispatch.HeldTx(ctx, tx, p.TenantID, o.ID)
 			switch {
 			case errors.Is(err, dispatch.ErrNoDelivery):
-				// None out: it can be given to a rider when it is ready to go.
-				c.Assign = riders && o.Fulfilment == "delivery" && dispatch.ReadyReason(o) == ""
 			case err != nil:
 				return err
 			default:
-				c.Rider = &pageOrderRider{Name: d.Rider, Status: d.Status, Rating: d.Rating}
+				held = &d
+				c.Rider = &pageOrderRider{Name: d.Rider, Status: d.Status, Rating: d.Rating, PickedUpAt: d.PickedUpAt, DeliveredAt: d.DeliveredAt}
+				switch d.Status {
+				case "offered":
+					c.Rider.ExpiresAt = &d.ExpiresAt
+				case "accepted", "picked_up", "arrived":
+					c.Rider.Phone = d.RiderPhone
+				}
+				if manages {
+					c.Rider.FeeKobo, c.Rider.FeePaid = d.FeeKobo, d.FeePaid
+				}
 			}
 		}
+		w := wantsOf(o, held, riders, manages, set)
+		c.Next, c.Also, c.Self = w.next, w.also, w.self
+		// None out: it can be given to a rider when it is ready to go.
+		c.Assign = c.Next == nextGiveRider
 		b, _ := json.Marshal(c)
 		msgs[i].Text = string(b)
 	}
@@ -378,14 +422,24 @@ type pageOrderChanged struct {
 // changed after since (its status, a delivery's taps or rating), oldest
 // first, for the chat's live stream.
 func pageOrdersChangedSince(ctx context.Context, tx pgx.Tx, p *Principal, since time.Time) ([]pageOrderChanged, error) {
-	rows, err := tx.Query(ctx, `SELECT c.message_id, GREATEST(o.updated_at, COALESCE(d.at, o.updated_at)) AS at
-		FROM page_order_cards c JOIN storefront_orders o ON o.tenant_id = c.tenant_id AND o.id = c.order_id
+	// The cards written, and the requests to finish an order that read as
+	// its card (finishRequestCards), where the order has none.
+	rows, err := tx.Query(ctx, `WITH c AS (
+		  SELECT tenant_id, order_id, message_id FROM page_order_cards
+		   WHERE tenant_id = $1 AND user_id = $2 AND message_id IS NOT NULL AND created_at > now() - interval '30 days'
+		  UNION ALL
+		  SELECT * FROM (SELECT DISTINCT ON (h.approval_run) h.tenant_id, x.id, h.id FROM chat_history h
+		     JOIN storefront_orders x ON x.tenant_id = h.tenant_id AND x.run_id = h.approval_run
+		    WHERE h.tenant_id = $1 AND h.user_id = $2 AND h.expires_at > now() AND h.approval_step IN ('done', 'done_paid') AND h.created_at > now() - interval '30 days'
+		      AND NOT EXISTS (SELECT 1 FROM page_order_cards k WHERE k.tenant_id = $1 AND k.order_id = x.id AND k.user_id = $2)
+		    ORDER BY h.approval_run, h.created_at, h.id) old)
+		SELECT c.message_id, GREATEST(o.updated_at, COALESCE(d.at, o.updated_at)) AS at
+		FROM c JOIN storefront_orders o ON o.tenant_id = c.tenant_id AND o.id = c.order_id
 		LEFT JOIN LATERAL (SELECT max(GREATEST(x.offered_at, COALESCE(x.answered_at, x.offered_at), COALESCE(x.accepted_at, x.offered_at),
 		    COALESCE(x.picked_up_at, x.offered_at), COALESCE(x.arrived_at, x.offered_at), COALESCE(x.delivered_at, x.offered_at),
 		    COALESCE(x.released_at, x.offered_at), COALESCE(x.rated_at, x.offered_at))) AS at
 		  FROM deliveries x WHERE x.tenant_id = c.tenant_id AND x.order_id = c.order_id) d ON true
-		WHERE c.tenant_id = $1 AND c.user_id = $2 AND c.message_id IS NOT NULL AND c.created_at > now() - interval '30 days'
-		  AND GREATEST(o.updated_at, COALESCE(d.at, o.updated_at)) > $3
+		WHERE GREATEST(o.updated_at, COALESCE(d.at, o.updated_at)) > $3
 		ORDER BY at LIMIT 50`, p.TenantID, p.UserID, since)
 	if err != nil {
 		return nil, err
@@ -399,7 +453,7 @@ func pageOrdersChangedSince(ctx context.Context, tx pgx.Tx, p *Principal, since 
 // taskiemMessagesByID are the person's own Taskiem messages by id, as GET
 // /v1/taskiem-chat gives them.
 func (s *Server) taskiemMessagesByID(ctx context.Context, tx pgx.Tx, p *Principal, ids []uuid.UUID) ([]TaskiemMessage, error) {
-	rows, err := tx.Query(ctx, `SELECT id, channel, inbound, kind, body, created_at FROM chat_history
+	rows, err := tx.Query(ctx, `SELECT id, channel, inbound, kind, body, created_at, approval_run, approval_step FROM chat_history
 		WHERE tenant_id = $1 AND user_id = $2 AND id = ANY ($3) AND expires_at > now() ORDER BY created_at, id`, p.TenantID, p.UserID, ids)
 	if err != nil {
 		return nil, err
@@ -410,7 +464,7 @@ func (s *Server) taskiemMessagesByID(ctx context.Context, tx pgx.Tx, p *Principa
 	}
 	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.m.CreatedAt)
+		return x, r.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.m.CreatedAt, &x.m.approvalRun, &x.m.approvalStep)
 	})
 	if err != nil {
 		return nil, err
@@ -427,6 +481,9 @@ func (s *Server) taskiemMessagesByID(ctx context.Context, tx pgx.Tx, p *Principa
 			x.m.Text, _ = v.(string)
 		}
 		out = append(out, x.m)
+	}
+	if err := s.finishRequestCards(ctx, tx, p, out); err != nil { // order_finish.go
+		return nil, err
 	}
 	return out, s.attachPageOrderState(ctx, tx, p, out)
 }

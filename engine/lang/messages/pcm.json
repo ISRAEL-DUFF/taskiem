@@ -1090,6 +1090,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "When dem go pay?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "For wetin? Send skip if nothing.",
       "reviewed": false,
@@ -1273,6 +1278,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "How much e be?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "When dem go pay?",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -3521,6 +3531,10 @@
       "text": "@{name} na {kind}: invoice dey go to person or business. Write: invoice @someone 25k for …",
       "reviewed": false
     },
+    "wa.deliver.rider": {
+      "text": "The rider go call {phone}.",
+      "reviewed": false
+    },
     "wa.deliver.to": {
       "text": "We go deliver am to @{name}: {address}.",
       "reviewed": false
@@ -3539,6 +3553,14 @@
     },
     "wa.deliver.no_phone": {
       "text": "@{name} no get phone for the rider. Add one for am for the Saved page, then try again.",
+      "reviewed": false
+    },
+    "wa.deliver.which_supplier": {
+      "text": "Who e go come from? Who dey sell {items}:\n{list}\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.deliver.no_supplier": {
+      "text": "{items} no dey any of your linked suppliers' price lists. Talk who e go come from: *deliver {items} from @supplier to @{name}*",
       "reviewed": false
     },
     "wa.deliver.not": {
@@ -6568,11 +6590,30 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "How long you dey give customers to pay wetin dem owe? Reminder go only after this time.\n{list}\n\nSend number. You fit change am later with *credit terms 14 days*.",
+      "text": "How long you dey give customers to pay wetin dem owe? Reminder go only after this time.\n{list}\n\nSend the number, or your own time, like *5 days* or *1 day by 5pm*. You fit change am later with *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "No fixed time (no reminder)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "1 day",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.debt.same_day": {
+      "text": "the same day",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, by {time},",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.debt.terms_again": {
+      "text": "I no get how long. E fit be *same day*, or 1 reach 365 days: send time like *5 days*, *2 weeks* or *1 day by 5pm*, or number from the list.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6592,6 +6633,16 @@
     "wa.debt.due_on": {
       "text": "E due {date}.",
       "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "today",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.debt.tomorrow": {
+      "text": "tomorrow",
+      "reviewed": false,
+      "same": true
     },
     "wa.debt.confirm_owes": {
       "text": "Make I write say {name} dey owe {amount}? {due}\n{name} go owe {total} for everything. Nothing go reach dem.\n\nReply *yes* or *cancel*.",
@@ -6684,11 +6735,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Credit terms na 1 reach 365 days, or *credit terms none*.",
+      "text": "Credit terms na *same day* or 1 reach 365 days, with time if you want (*credit terms 1 day by 5pm*), or *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Customers now get {terms} to pay wetin dem owe. New debt go follow am.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Customers now get {terms} to pay wetin dem owe, reach end of the day. New debt go follow am.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
@@ -8529,6 +8584,10 @@
       "text": "*{name}* never share price list with you. Ask dem, or send *order from {name}*.",
       "reviewed": false
     },
+    "wa.prices.which": {
+      "text": "*{name}* get pass one wey fit: {list}. Send am again with the full name.",
+      "reviewed": false
+    },
     "wa.prices.no_item": {
       "text": "*{item}* no dey *{name}* price list. Send *prices from {name}* to see am.",
       "reviewed": false
@@ -9437,8 +9496,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Which bank the account dey? Send am again with the bank, like: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Which bank {number} dey?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Tap one, or type your own answer.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "That one na {count} digits. Account number suppose get 10. Wetin be the number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} no be {bank} number. One digit fit wrong. Wetin be the number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} no get account {number}. Wetin be the number?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "I no fit prepare am: {reason}",
@@ -9447,6 +9527,11 @@
     "wa.pay.prepared": {
       "text": "E don ready to pay {amount} to {to}, {bank} {account}, for {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "E don ready to pay {amount} to {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Na the first payment to this account be this.",
@@ -9632,7 +9717,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Pay {name} ({bank} {account}) how much, and for wetin?",
+      "text": "How much you wan pay {name} ({bank} {account})?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11325,7 +11410,7 @@
       "reviewed": false
     },
     "wa.smart.grouped": {
-      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem; \"send 20k to @{name}\" go pay im main account.",
+      "text": "Dem don join together under @{name}: {parts}. Type @{name} to see dem. If two of one kind dey, Taskiem go ask which one.",
       "reviewed": false
     },
     "wa.smart.group_how": {
@@ -11382,6 +11467,10 @@
     },
     "wa.smart.which_person": {
       "text": "Which one of @{name} details?\n{list}\n\nReply with the number.",
+      "reviewed": false
+    },
+    "wa.smart.which_email": {
+      "text": "Which email for @{name}?\n{list}\n\nReply with the number or im name.",
       "reviewed": false
     },
     "wa.smart.which_part": {
@@ -11484,11 +11573,17 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Talk am again with the one wey you choose.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.which_number": {
+      "text": "Wetin be the {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "How much {what}? Talk am again with the amount.",
+      "text": "How much {what} you want?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11948,7 +12043,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Na {name} account be dis ({bank} {account}). To pay, send how much and wetin e be for, like 5k for stock. To keep am for Saved, send save {save}.",
+      "text": "Na {name} account be dis ({bank} {account}). To pay, send how much, like 5k. To keep am for Saved, send save {save}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -12469,6 +12564,82 @@
       "text": "This business don use im voice minutes for this month finish. Abeg type your message.",
       "reviewed": false,
       "context": "Draft, not reviewed: a voice note to taskiem over the business's monthly voice minutes (its plan)"
+    },
+    "button.deliver_self": {
+      "text": "I go deliver am",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "E don ready",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "Dem don collect am",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Di rider",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Order {ref} need rider: {items}, {total}.\n\nGive am to one: *order {ref} to Musa*. Or carry am go yourself: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Order {ref} na for delivery: {items}, {total}.\n\nWhen you carry am go, reply *order {ref} on the way*. If you wan use rider, add one first: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "We don ask {rider} to carry order {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "Dem go come collect order {ref}: {items}, {total}.\n\nWhen e don ready, reply *order {ref} ready*: we go tell di customer.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Order {ref} dey wait make dem collect am: {items}, {total}.\n\nOnce dem don get am, reply *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Dem don pay.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Dem never pay.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Order {ref} never comot yet. Give am to rider: *order {ref} to Musa*. Or carry am go yourself: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "We don ask {rider} to carry order {ref}, e never accept. To collect am back: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} never pick up order {ref} yet. To collect am back: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Order {ref} dey with {rider}. To carry am go yourself, collect am back first: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "Dem go come collect order {ref}. Talk *order {ref} ready* when e don ready.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Order {ref} dey {status}, e no fit comot now.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Na you dey carry order {ref} go? We go tell di customer say e dey come.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Order {ref} dey road, e dey with you. Reply *order {ref} delivered* once dem don get am.",
+      "reviewed": false
     }
   }
 }

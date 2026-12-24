@@ -9,6 +9,7 @@ export interface StatementDoc {
   paid_kobo: number;
   due_kobo: number;
   due_on?: string;
+  due_time?: string;
   overdue: boolean;
   disputed: boolean;
   issued_at: string;

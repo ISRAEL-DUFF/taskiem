@@ -448,7 +448,7 @@ func TestPayOnePersonFinished(t *testing.T) {
 	fwd := whatsapptest.Text("Chidi Okeke\n" + chidi + "\nGTBank")
 	fwd["context"] = map[string]any{"forwarded": true}
 	out := waMsg(fwd, "wamid.fwd1")
-	if len(out) == 0 || !strings.Contains(out[len(out)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(out[len(out)-1].Text, "••"+chidi[6:]+") how much, and for what?") {
+	if len(out) == 0 || !strings.Contains(out[len(out)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(out[len(out)-1].Text, "••"+chidi[6:]+") how much?") {
 		t.Fatalf("a forwarded message: %+v", out)
 	}
 	out = w.whatsapp(t, ada, "45k for a delivery")
@@ -475,7 +475,7 @@ func TestPayOnePersonFinished(t *testing.T) {
 	_ = w.whatsapp(t, ada, "cancel")
 	reply["context"] = map[string]any{"id": "wamid.nothing"}
 	if out := waMsg(reply, "wamid.reply2"); len(out) == 0 || len(plain) == 0 || out[len(out)-1].Text != plain[len(plain)-1].Text ||
-		strings.Contains(out[len(out)-1].Text, "how much, and for what") {
+		strings.Contains(out[len(out)-1].Text, "how much") {
 		t.Fatalf("a reply quoting nothing kept: %+v, as pay: %+v", out, plain)
 	}
 	// On Telegram, a reply of "pay" carries the words it quotes.
@@ -483,7 +483,7 @@ func TestPayOnePersonFinished(t *testing.T) {
 		return []byte(fmt.Sprintf(`{"update_id":%d,"message":{"message_id":%d,"from":{"id":%d,"first_name":"Ada"},"chat":{"id":%d,"type":"private"},
 			"text":"pay","reply_to_message":{"message_id":3,"chat":{"id":%d,"type":"private"},"text":"Chidi Okeke %s GTBank"}}}`, id, id, adaTG, adaTG, adaTG, chidi))
 	})
-	if len(tg) == 0 || !strings.Contains(tg[len(tg)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(tg[len(tg)-1].Text, "how much, and for what?") {
+	if len(tg) == 0 || !strings.Contains(tg[len(tg)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(tg[len(tg)-1].Text, "how much?") {
 		t.Fatalf("a reply of pay on Telegram: %+v", tg)
 	}
 }

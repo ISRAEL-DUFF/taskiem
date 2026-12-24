@@ -15,6 +15,7 @@ import {
   itemsSummary,
   lineExtras,
   orderStatus,
+  isShopOrder,
   orderTotal,
   orderWhat,
   ordersPath,
@@ -23,6 +24,7 @@ import {
   paymentSummary,
   refundLine,
   relativeAge,
+  ridersCarry,
   setupRequest,
   telLink,
   timeLeft,
@@ -406,6 +408,17 @@ describe("an order as the list reads it", () => {
     expect(paymentSummary({ kind: "enquiry", payment: "after_accept" })).toBe(
       "No online payment",
     );
+  });
+
+  it("treats an order made in the app or in a chat as any order", () => {
+    for (const kind of ["app", "chat"] as const) {
+      expect(orderTotal({ kind, total_kobo: 300000 })).toBe("₦3,000");
+      expect(paymentSummary({ kind, payment: "after_accept", paid_at: "2026-12-24T07:30:00Z" })).toBe("Pays after you accept · paid");
+      expect(ridersCarry(kind)).toBe(true);
+    }
+    expect(ridersCarry("trade")).toBe(true);
+    expect(isShopOrder("trade")).toBe(false);
+    expect(ridersCarry("booking")).toBe(false);
   });
 
   it("shows a booking's service and time instead of a basket", () => {

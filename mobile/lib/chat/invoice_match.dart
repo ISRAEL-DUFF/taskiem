@@ -18,6 +18,7 @@ import '../kit/page.dart';
 import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'approve.dart' show TkTextBox;
 import 'invoices_page.dart' show openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
@@ -1324,7 +1325,7 @@ class _CustomerMatchingState extends State<CustomerMatching> {
                 name: o['kind'] == 'credit' ? '${o['number']} · notebook debt' : _str(o['number']),
                 icon: 'invoices',
                 tone: o['status'] == 'overdue' ? CardTone.danger : null,
-                sub: '${naira(_int(o['due_kobo']))} · ${_str(o['due_on']).isNotEmpty ? 'due ${dateLabel(_str(o['due_on']))}' : 'no due date'}',
+                sub: '${naira(_int(o['due_kobo']))} · ${_str(o['due_on']).isNotEmpty ? 'due ${dateLabel(_str(o['due_on']))}${atClock(o['due_time'])}' : 'no due date'}',
                 pill: TkPill(invoiceStatus(_str(o['status'])).label, tone: invoiceStatus(_str(o['status'])).tone),
                 onTap: () => openInvoice(context, widget.auth, _str(o['number'])),
               ),

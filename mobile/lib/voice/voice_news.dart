@@ -17,6 +17,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceCommandPage, voiceUndoBody, voiceUndoWords;
 import 'voice_mic.dart' show VoiceCounter;
+import 'voice_pay.dart' show openVoicePay;
 import 'voice_queue.dart';
 import 'voice_riders.dart' show voiceDeliveryOf, voiceSayWrong;
 
@@ -26,7 +27,7 @@ import 'voice_riders.dart' show voiceDeliveryOf, voiceSayWrong;
 Future<void> voiceNewsAction(BuildContext context, VoiceQueue queue, VoiceNews n, {void Function(String path)? onOpenPath}) async {
   final c = n.command;
   final made = c.j['made_id'];
-  if (n.action == 'Pay' && made is String && onOpenPath != null) return onOpenPath('/payments/$made');
+  if (n.action == 'Pay' && made is String) return openVoicePay(context, queue.auth, c, onOpenPath: onOpenPath);
   // A rider's step (V6, §33): Wrong one? tells the business, asked first;
   // a "delivered" waiting for its photo opens the delivery to take it.
   if (n.action == 'Wrong one?') {
@@ -58,12 +59,16 @@ Future<void> voiceNewsAction(BuildContext context, VoiceQueue queue, VoiceNews n
 }
 
 class VoiceNewsLines extends StatefulWidget {
-  const VoiceNewsLines({super.key, required this.queue, required this.onAction, this.onOpen, this.stay = const Duration(seconds: 5)});
+  const VoiceNewsLines({super.key, required this.queue, required this.onAction, this.onOpen, this.taken, this.stay = const Duration(seconds: 5)});
   final VoiceQueue queue;
 
   /// "Waiting to send" or "being read" pressed: the Voice list (on its
   /// Waiting to send tab when some wait on the phone).
   final void Function(bool waiting)? onOpen;
+
+  /// Shown another way as it comes (a payment just said opens its sheet,
+  /// §38): true, and no line is drawn.
+  final bool Function(VoiceNews news)? taken;
 
   /// Undo, Sort, Pay or See, pressed on a line.
   final void Function(VoiceNews news) onAction;
@@ -82,7 +87,7 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
   void initState() {
     super.initState();
     _sub = widget.queue.news.stream.listen((n) {
-      if (!mounted) return;
+      if (!mounted || (widget.taken?.call(n) ?? false)) return;
       setState(() {
         _shown.add(n);
         if (_shown.length > 3) _shown.removeAt(0);

@@ -4,6 +4,7 @@
 // the person who sent it, and "Delete the recording" deletes it sooner.
 
 import { voiceQuote } from "./customervoice";
+import { apiHref } from "./youMoney";
 
 /** The recording as the server keeps it now. */
 export interface TaskiemVoice {
@@ -17,9 +18,11 @@ export interface TaskiemHeard {
   note?: string;
 }
 
-/** The note's recording: where it plays from, and where it is deleted. */
+/** The note's recording: where it plays from, and where it is deleted.
+ * On You, the person's own address (an <audio> asks it as it is, never
+ * through api.ts, so it is mapped here). */
 export const taskiemVoiceURL = (id: string) =>
-  `/v1/taskiem-chat/${encodeURIComponent(id)}/recording`;
+  apiHref(`/v1/taskiem-chat/${encodeURIComponent(id)}/recording`);
 
 /** As a voice command says it once the recording went (Voice.tsx). */
 export const NO_LONGER_KEPT = "The recording is no longer kept.";

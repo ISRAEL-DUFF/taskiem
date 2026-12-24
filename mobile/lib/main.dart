@@ -27,6 +27,7 @@ import 'api/api.g.dart';
 import 'chat/bills_page.dart' show openBill;
 import 'voice/voice_list.dart';
 import 'voice/voice_mic.dart' show VoiceMicButton;
+import 'voice/voice_pay.dart' show openVoicePay, voicePayNow;
 import 'voice/voice_news.dart';
 import 'voice/voice_player.dart' show voiceSweepTemp;
 import 'voice/voice_queue.dart';
@@ -881,7 +882,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // The microphone in the middle of the bar (D19), and what each
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
-      above: VoiceNewsLines(queue: _voice, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
+      above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and
@@ -923,6 +924,15 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     _ => _rider ? 'deliveries' : 'orders',
   };
 
+  /// A payment just said opens its sheet by itself (§38), else its quiet
+  /// line.
+  bool _voicePays(VoiceNews n) {
+    final context = _tabs.currentContext;
+    if (context == null || !voicePayNow(context, _voice, n.command, _voiceWhere())) return false;
+    unawaited(openVoicePay(context, widget.auth, n.command, onOpenPath: (p) => unawaited(_openPath(p))).whenComplete(_voice.refresh));
+    return true;
+  }
+
   /// A quiet line's action (§5 step 4): Undo undoes, asked first; Pay
   /// opens the payment; Check, Answer and See open that command.
   void _voiceNews(VoiceNews n) {
@@ -933,11 +943,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   /// The voice list; a payment ready opens straight to Pay.
   void _voiceList(VoiceTab tab, [VoiceNews? news]) {
-    final made = news?.command.j['made_id'];
-    if (news?.action == 'Pay' && made is String) {
-      unawaited(_openPath('/payments/$made'));
-      return;
-    }
+    if (news?.action == 'Pay') return _voiceNews(news!);
     final context = _tabs.currentContext;
     if (context == null) return;
     tkPush<void>(context, VoiceListPage(queue: _voice, tab: tab, onOpenPath: (p) => unawaited(_openPath(p))));

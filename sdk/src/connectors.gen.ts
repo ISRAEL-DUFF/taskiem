@@ -721,6 +721,8 @@ export interface InvoicesCreateInput {
   description?: Val<string>;
   /** YYYY-MM-DD */
   due_on?: Val<string>;
+  /** The time of that day it is due by, HH:MM in Lagos; the end of the day when left out */
+  due_time?: Val<string>;
   fee_paid_by?: Val<"business" | "customer">;
   lines?: Value;
   note?: Val<string>;

@@ -201,11 +201,11 @@ func TestVoiceOnWhatsApp(t *testing.T) {
 		t.Fatalf("someone else's button: %+v", out)
 	}
 
-	// Voice off in Settings › Voice: the voice note is read as typed, as
-	// before (a beta).
+	// Voice off in Settings › Voice, the one switch for voice notes too:
+	// asked to type, nothing kept or read.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
 	n = commands()
-	if out := w.send(t, num, whatsapptest.Audio(media(8, "status"), "audio/ogg; codecs=opus", true)); len(out) != 1 || !strings.Contains(out[0].Text, "I heard") || commands() != n {
+	if out := w.send(t, num, whatsapptest.Audio(media(8, "status"), "audio/ogg; codecs=opus", true)); len(out) != 1 || !strings.Contains(out[0].Text, "Voice notes are not available here yet") || commands() != n {
 		t.Fatalf("voice off: %+v", out)
 	}
 }

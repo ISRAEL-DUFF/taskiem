@@ -95,12 +95,12 @@ func TestChatPaysPastedAccount(t *testing.T) {
 	// "Send 22k to" the account: a Ready to pay card, the bank before the
 	// number or after it.
 	for m, want := range map[string]string{
-		pastedSend:      "for other.",
-		pastedSendFor:   "for Taskiem survey.",
-		pastedBankAfter: "for Taskiem survey.",
+		pastedSend:      ".",
+		pastedSendFor:   ", for Taskiem survey.",
+		pastedBankAfter: ", for Taskiem survey.",
 	} {
 		said, kinds := chatSay(t, owner, path, m)
-		if !strings.Contains(said, "Ready to pay ₦22,000 to BAYO RICE MILLS, Moniepoint Microfinance Bank ••0507, "+want) || !strings.Contains(fmt.Sprint(kinds), "pay_ready") {
+		if !strings.Contains(said, "Ready to pay ₦22,000 to BAYO RICE MILLS, Moniepoint Microfinance Bank ••0507"+want) || !strings.Contains(fmt.Sprint(kinds), "pay_ready") {
 			t.Fatalf("%q: %q %v", m, said, kinds)
 		}
 	}
@@ -148,7 +148,7 @@ func TestYouChatPaysPastedAccount(t *testing.T) {
 	w.pin(t, toluID)
 	w.sv.Names["9128940507"] = "ALIAT MOTUNRAYO FOLAMI"
 	const path = "/v1/me/taskiem-chat"
-	const offer = "That is ALIAT MOTUNRAYO FOLAMI's account (Moniepoint Microfinance Bank ••0507). To pay, send how much and what for"
+	const offer = "That is ALIAT MOTUNRAYO FOLAMI's account (Moniepoint Microfinance Bank ••0507). To pay, send how much, like 5k."
 	for _, m := range []string{pastedNameLast, pastedBankFirst} {
 		if said, _ := chatSay(t, tolu, path, m); !strings.Contains(said, offer) || !strings.Contains(said, "send save aliat") {
 			t.Fatalf("%q: %q", m, said)
@@ -159,12 +159,12 @@ func TestYouChatPaysPastedAccount(t *testing.T) {
 		t.Fatalf("the answer: %q %v", said, kinds)
 	}
 	for m, want := range map[string]string{
-		pastedSend:      "for other.",
-		pastedSendFor:   "for Taskiem survey.",
-		pastedBankAfter: "for Taskiem survey.",
+		pastedSend:      ".",
+		pastedSendFor:   ", for Taskiem survey.",
+		pastedBankAfter: ", for Taskiem survey.",
 	} {
 		said, kinds := chatSay(t, tolu, path, m)
-		if !strings.Contains(said, "Ready to pay ₦22,000 to ALIAT MOTUNRAYO FOLAMI, Moniepoint Microfinance Bank ••0507, "+want) || !strings.Contains(fmt.Sprint(kinds), "pay_ready") {
+		if !strings.Contains(said, "Ready to pay ₦22,000 to ALIAT MOTUNRAYO FOLAMI, Moniepoint Microfinance Bank ••0507"+want) || !strings.Contains(fmt.Sprint(kinds), "pay_ready") {
 			t.Fatalf("%q: %q %v", m, said, kinds)
 		}
 	}

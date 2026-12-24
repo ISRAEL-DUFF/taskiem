@@ -229,7 +229,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
   }
 
   Widget _row(Payment p) {
-    final s = paymentStatus(p.status);
+    final s = paymentState(p);
     final when = shortDay(p.createdAt.toUtc().add(const Duration(hours: 1)).toIso8601String());
     return TkListRow(
       title: paymentName(p),

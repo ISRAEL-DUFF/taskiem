@@ -1,0 +1,87 @@
+{
+  "number": 1,
+  "slug": "open-your-shop",
+  "title": "Open your shop",
+  "headline": "Open your *shop*",
+  "sub": "Sign up, tell Taskiem about your business, and be found.",
+  "mood": "sparse",
+  "films": [
+    "gadgets-open-your-shop",
+    "gadgets-be-found"
+  ],
+  "bridge": {
+    "en": "The shop is open but the shelves are empty. What goes on them?",
+    "pcm": "Shop don open but shelf dey empty. Wetin go dey inside?"
+  },
+  "next": {
+    "number": 2,
+    "title": "Put your goods in",
+    "headline": "Put your *goods* in"
+  },
+  "flow": [
+    {
+      "id": "E1-C1",
+      "who": "Ikenna Nwachukwu",
+      "purpose": "cold open: a busy counter",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Talks to a customer across the glass counter while two phones buzz in his hand; he glances at them, grins and shakes his head",
+      "setting": "Techline Gadgets in Computer Village, Ikeja: a narrow shop with a glass display counter, shelves of plain unbranded phone boxes, a wall of chargers and cables on hooks, warm bulbs, a roll-up shutter",
+      "camera": "slow push-in, medium shot, warm light"
+    },
+    {
+      "id": "E1-C2",
+      "who": "Ikenna Nwachukwu",
+      "purpose": "bridge: the empty shelf",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Looks at an empty shelf, then at a stack of unopened plain boxes on the counter, and nods with his hands on his hips",
+      "setting": "Techline Gadgets in Computer Village, Ikeja: a narrow shop with a glass display counter, shelves of plain unbranded phone boxes, a wall of chargers and cables on hooks, warm bulbs, a roll-up shutter",
+      "camera": "medium shot, a gentle pan to the boxes"
+    }
+  ],
+  "narration": {
+    "gadgets-open-your-shop": {
+      "en": [
+        "Meet Ikenna, of Techline Gadgets.",
+        "He types his phone number and taps Continue.",
+        "Taskiem sends a code to his WhatsApp, and he types it.",
+        "He types his name and ticks that he is 18 or over.",
+        "He agrees to the terms, then taps Create.",
+        "Now the business. He taps Start something.",
+        "He picks A business, then types its name.",
+        "He chooses I sell things, then Start the business."
+      ],
+      "pcm": [
+        "Meet Ikenna, of Techline Gadgets.",
+        "He type im phone number and tap Continue.",
+        "Taskiem send code to im WhatsApp, and he type am.",
+        "He type im name and tick say he don reach 18.",
+        "He agree to the terms, then tap Create.",
+        "Now the business. He tap Start something.",
+        "He pick A business, then type the name.",
+        "He choose I sell things, then Start the business."
+      ]
+    },
+    "gadgets-be-found": {
+      "en": [
+        "Resellers should find Techline. He taps the menu.",
+        "He opens Your business in Explore and turns on Be found.",
+        "He types his area: Computer Village, Ikeja.",
+        "Under What you sell, he picks Phones and gadgets, then Save.",
+        "His card shows what buyers will see.",
+        "Kehinde, a reseller, taps the plus.",
+        "Techline shows up in Find a business, with Connect."
+      ],
+      "pcm": [
+        "Make resellers fit find Techline. He tap the menu.",
+        "He open Your business in Explore and turn on Be found.",
+        "He type im area: Computer Village, Ikeja.",
+        "Under What you sell, he pick Phones and gadgets, then Save.",
+        "Im card show wetin buyers go see.",
+        "Kehinde, reseller, tap the plus.",
+        "Techline show for Find a business, with Connect."
+      ]
+    }
+  }
+}

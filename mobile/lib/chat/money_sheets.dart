@@ -18,6 +18,7 @@ import '../kit/mobile.dart' show TkFormGroup;
 import '../kit/modal.dart' show openOrSay, showComingSoon, showTkModalChoices;
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'approve.dart' show TkTextBox;
 import 'product_form.dart' show SaveKey, formKey;
 import 'words.dart' show CardTone, naira;
@@ -407,7 +408,7 @@ class _InvoiceViewState extends State<InvoiceView> {
           child: TkFormBody(
             children: [
               BillHero(
-                kicker: '${owed ? 'To pay' : 'Total'}${_str(x['due_on']).isNotEmpty && owed ? ' · due ${dateLabel(_str(x['due_on']))}' : ''}',
+                kicker: '${owed ? 'To pay' : 'Total'}${_str(x['due_on']).isNotEmpty && owed ? ' · due ${dateLabel(_str(x['due_on']))}${atClock(x['due_time'])}' : ''}',
                 amount: naira(owed ? _int(x['due_kobo']) : _int(x['total_kobo'])),
                 // As drawn: who, and what is paid, under the amount.
                 sub: [
@@ -625,7 +626,7 @@ class _BillViewState extends State<BillView> {
     final st = billStatus(billState(b));
     final due = _int(b['due_kobo']);
     final dueOn = DateTime.tryParse(_str(b['due_on']));
-    final dueWords = dueOn == null ? '' : '${_weekdays[dueOn.weekday - 1]} ${dueOn.day} ${_months[dueOn.month - 1]}';
+    final dueWords = dueOn == null ? '' : '${_weekdays[dueOn.weekday - 1]} ${dueOn.day} ${_months[dueOn.month - 1]}${atClock(b['due_time'])}';
     final fromTaskiem = widget.canEdit && canPay(b) && _str(_settings?['workflow_id']).isNotEmpty;
     final kobo = nairaKobo(_amount.text);
     final link = _str(b['pay_link']);

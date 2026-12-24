@@ -5,7 +5,7 @@ import { get } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { naira } from "../lib/invoices";
-import { OWING_CHANGED, owedFilter, owedSub, type Debtor, type DebtorsList, type OwedChip } from "../lib/owing";
+import { OWING_CHANGED, isLate, owedFilter, owedSub, type Debtor, type DebtorsList, type OwedChip } from "../lib/owing";
 import { EmptyState, ErrorBox, PageHeader, Skeleton } from "../ui";
 import { CustomerOwingSheet, DebtorRow, SomeonePaidSheet, remindAllDebtors } from "./ChatOwing";
 import { useConfirm } from "./ConfirmSheet";
@@ -36,7 +36,7 @@ export function WhoOwesPage() {
     return () => window.removeEventListener(OWING_CHANGED, load);
   }, []);
   const debtors = list?.debtors ?? [];
-  const late = debtors.filter((d) => d.days_late > 0).length;
+  const late = debtors.filter(isLate).length;
   const soon = debtors.filter((d) => d.due_soon).length;
   const found = owedFilter(debtors, search, chip);
   const shown = found.slice(0, rows);
