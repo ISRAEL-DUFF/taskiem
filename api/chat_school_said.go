@@ -16,7 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
-// The rest of what is said in a school (docs/spec/voice.md §45, VT8),
+// The rest of what is said in a school (docs/spec/voice.md §47, VT8),
 // read beside the shapes of chat_school_words.go:
 //
 //   - reminders to every parent who owes, or a class's: "remind parents

@@ -1,7 +1,7 @@
 package api
 
 // Products, the shop page, suppliers and linked businesses in people's
-// own words (docs/spec/voice.md §43, VT6): "increase rice by 2,000",
+// own words (docs/spec/voice.md §45, VT6): "increase rice by 2,000",
 // "close till Monday", "how much do I owe Dangote". Typed and said are
 // read by the same rules.
 //

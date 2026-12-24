@@ -261,8 +261,9 @@ func TestVoiceSaidCreditWho(t *testing.T) {
 		}
 		return v
 	}
-	// Not in the book: a name typed, then someone new.
-	v := asked("Sold one bag of rice on credit to BC", "Who is BC?", "Someone new|Continue in chat")
+	// Not in the book, but it sounds like Bisi (VT10): offered, and here
+	// typed; then someone new.
+	v := asked("Sold one bag of rice on credit to BC", "Who is BC?", "Bisi|Someone new|Continue in chat")
 	g.owner.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"words": "Bisi"})
 	if v = g.owner.voiceEnded(t, uuid.MustParse(v["id"].(string))); v["state"] != "recorded" || !strings.Contains(fmt.Sprint(v["line"]), "Bisi owes it") || sales() != 1 {
 		t.Fatalf("typed Bisi: %v %v", v["state"], v["line"])

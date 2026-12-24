@@ -12,7 +12,7 @@ import (
 
 // What is said in a school in no shape of its own ("Chika Okafor, she has
 // two children here and not one kobo, send her a reminder"), read by its
-// parts (docs/spec/voice.md §45): the students, parents and classes the
+// parts (docs/spec/voice.md §47): the students, parents and classes the
 // school knows, found wherever they are in the sentence, and what is asked
 // of them. Only for words said, and only after every shape: it guesses, so
 // a payment read this way waits for a tap, a reminder for Send as ever, and

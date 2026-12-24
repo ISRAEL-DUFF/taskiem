@@ -1,7 +1,7 @@
 package api
 
 // The chat's questions, one after another, answered by voice
-// (docs/spec/voice.md §43): "order 2 bags of flour from Honeywell" asks how
+// (docs/spec/voice.md §45): "order 2 bags of flour from Honeywell" asks how
 // the flour is kept, then its label, then whether to send it. A command is
 // read again from its words at each answer, so the answers before it are
 // kept, each with the question it was to, and given again only to that

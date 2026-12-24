@@ -12,6 +12,7 @@ import {
   isFolded,
   lateWords,
   owedSub,
+  isLate,
   owesLine,
   owesTone,
   owingChanged,
@@ -325,7 +326,7 @@ export function SomeonePaidSheet({
                 <li key={x.invoice_id} className="tk-owing-row">
                   <span className="tk-owing-words">
                     <span className="tk-owing-name">{x.description ? `${x.number} · ${x.description}` : x.number}</span>
-                    <span className={`tk-owing-line ${x.days_late > 0 ? "late" : ""}`}>{partLine(x)}</span>
+                    <span className={`tk-owing-line ${isLate(x) ? "late" : ""}`}>{partLine(x)}</span>
                   </span>
                   <span className="tk-owing-kobo">
                     {naira(x.due_kobo)}
@@ -421,7 +422,7 @@ export function DebtorsChatCard({ card, may, id }: { card: DebtorsCard; may: boo
   const debtors = list?.debtors ?? [];
   const total = list?.total_kobo ?? card.total_kobo;
   const count = list ? debtors.length : card.count;
-  const late = debtors.filter((d) => d.days_late > 0).length;
+  const late = debtors.filter((d) => isLate(d)).length;
   const merge = list?.can_merge ? list.merges[0] : undefined;
   const shown = debtors.slice(0, CARD_ROWS);
   const setFold = (v: boolean) => {
@@ -571,7 +572,7 @@ export function CustomerOwingSheet({
                 <li key={x.invoice_id} className="tk-owing-row">
                   <span className="tk-owing-words">
                     <span className="tk-owing-name">{x.description || x.number}</span>
-                    <span className={`tk-owing-line ${x.days_late > 0 ? "late" : ""}`}>{[x.number, partLine(x)].filter(Boolean).join(" · ")}</span>
+                    <span className={`tk-owing-line ${isLate(x) ? "late" : ""}`}>{[x.number, partLine(x)].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="tk-owing-kobo">{naira(x.due_kobo)}</span>
                 </li>

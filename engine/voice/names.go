@@ -7,7 +7,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Names as they sound (VT10, docs/spec/voice.md §47). A speech service
+// Names as they sound (VT10, docs/spec/voice.md §49). A speech service
 // writes a name it does not know the way it would spell what it heard:
 // Bisi comes back "BC", "Bissi" or "Busy", Chinedu "Shinedu", Bola
 // "Bowler". Compared letter by letter those are other names; compared by

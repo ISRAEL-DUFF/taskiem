@@ -10,7 +10,7 @@ name: ai-eval
 # hand on its branch, shows no regression against the last accepted report
 # (attach that report as evals/builder/real-baseline.json to compare with it).
 #
-# The voice suite (docs/spec/voice.md §46) says every sentence of evals/voice
+# The voice suite (docs/spec/voice.md §48) says every sentence of evals/voice
 # to a business with no model and with each model named. It runs by hand only.
 
 on:

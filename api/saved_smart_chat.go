@@ -521,6 +521,16 @@ func (s *Server) askSmartPart(ctx context.Context, c *chat, f savedFound, which 
 	if what == "" {
 		what = "wa.smart.which_part"
 	}
+	if len(lines) <= 10 {
+		// Said by voice: a tap each, its number as typed.
+		head, _, _ := strings.Cut(c.t(what, "name", which.name, "list", ""), "\n")
+		q := voiceQuestion{ask: "chat", text: strings.TrimSpace(head)}
+		for i, l := range lines {
+			n := strconv.Itoa(i + 1)
+			q.choices = append(q.choices, VoiceChoice{Label: strings.TrimPrefix(l, n+". "), Value: "t:" + n})
+		}
+		voiceAsk(c, q)
+	}
 	return c.say(ctx, s, c.t(what, "name", which.name, "list", strings.Join(lines, "\n")))
 }
 

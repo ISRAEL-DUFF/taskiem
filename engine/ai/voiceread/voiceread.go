@@ -1,5 +1,5 @@
 // Package voiceread reads a sentence a person said to their business that
-// none of Taskiem's own readers could (docs/spec/voice.md §46, VT9). The
+// none of Taskiem's own readers could (docs/spec/voice.md §48, VT9). The
 // model is given what this person can have done, each with an id and the
 // values it takes, and answers with one id and the values copied from the
 // words, or none. It writes no command and no reply: the API checks every

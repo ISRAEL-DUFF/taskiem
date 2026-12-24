@@ -1,6 +1,6 @@
 # Recordings to test the hearing
 
-How to collect the recordings that choose the speech service (VT10, [voice.md](../../docs/spec/voice.md) §47). About 200 are enough to choose. They are people's voices: **they never go in this repository**, in a chat, or in an email.
+How to collect the recordings that choose the speech service (VT10, [voice.md](../../docs/spec/voice.md) §49). About 200 are enough to choose. They are people's voices: **they never go in this repository**, in a chat, or in an email.
 
 ## Who, and where
 

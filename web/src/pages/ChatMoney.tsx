@@ -3,6 +3,7 @@
 // new one made; the money log's entries, matched to an invoice, and cash
 // or an expense added. Each change is told as a diary line by the server.
 
+import { atClock } from "../lib/due";
 import { useMemo, useRef, useState } from "react";
 import { get, post, postOnce } from "../api";
 import { KitField, Pill, useSheetStep } from "../kit";
@@ -115,7 +116,7 @@ export function InvoiceView({
         <div className="tk-bill-hero" data-testid="invoice-hero">
           <span className="tk-kicker">
             {owing(x) ? "To pay" : "Total"}
-            {x.due_on && owing(x) ? ` · due ${dateLabel(x.due_on)}` : ""}
+            {x.due_on && owing(x) ? ` · due ${dateLabel(x.due_on)}${atClock(x.due_time)}` : ""}
           </span>
           <b>{naira(owing(x) ? x.due_kobo : x.total_kobo)}</b>
           <span className="tk-row-sub">{x.customer.name}</span>

@@ -1,4 +1,4 @@
--- Voice VT10 (docs/spec/voice.md §47): a name heard that sounds like more
+-- Voice VT10 (docs/spec/voice.md §49): a name heard that sounds like more
 -- than one of the business's own is asked about (name), a tap for each.
 
 -- +goose Up

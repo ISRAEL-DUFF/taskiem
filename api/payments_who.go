@@ -136,7 +136,7 @@ func (s *Server) waPayWhoReply(ctx context.Context, c *chat, text, cmd string) e
 		return c.say(ctx, s, c.t("wa.pay.who_dropped"))
 	case strings.HasPrefix(strings.TrimSpace(text), "@"):
 		to = strings.Fields(strings.TrimSpace(text))[0]
-	case payDigits.MatchString(text):
+	case len(digitsOf(payRun.FindString(text))) >= 7:
 		to = strings.TrimSpace(text)
 	default:
 		return c.say(ctx, s, c.t("wa.pay.who", "name", whatsapp.SafeText(pw.Name)))

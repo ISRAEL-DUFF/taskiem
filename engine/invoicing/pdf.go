@@ -67,9 +67,7 @@ func draw(d *pdf.Doc, business string, x Invoice, now time.Time, bank *BankAccou
 	}
 	d.TextRight(right, 70, 9, "Dated "+when.In(lagos).Format("2 Jan 2006"), false)
 	if x.DueOn != "" {
-		if due, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-			d.TextRight(right, 84, 9, "Due "+due.Format("2 Jan 2006"), false)
-		}
+		d.TextRight(right, 84, 9, "Due "+DueWords(x.DueOn, x.DueTime, "2 Jan 2006"), false)
 	}
 	if word := pdfState(x); word != "" {
 		d.Gray(0.35)

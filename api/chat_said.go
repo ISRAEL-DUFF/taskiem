@@ -1,6 +1,6 @@
 package api
 
-// What the chat does with words said, not typed (docs/spec/voice.md §39,
+// What the chat does with words said, not typed (docs/spec/voice.md §41,
 // VT2). A command typed was seen before it was sent; one said may have
 // been heard wrong. So a command that acts with no question of its own
 // ("order TK-A1B2C3 to Musa" offers it to him there and then) waits for a

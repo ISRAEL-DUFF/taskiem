@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -30,7 +31,8 @@ import (
 // path a customer's money takes (matching.Matcher.CountCustomer), the rest
 // kept as her credit; "who owes me?" lists who owes what; "balance Ada"
 // is her statement; "credit terms 14 days" sets how long customers have
-// to pay. Each change is read back and written after yes, under a key from
+// to pay ("credit terms 1 day by 5pm" with a time of the day; "Ada owes
+// 5,000 by 5pm today" says it for one debt). Each change is read back and written after yes, under a key from
 // the conversation, so a yes delivered twice writes once.
 //
 // The credit terms are the owner's: the first debt recorded by a person
@@ -68,9 +70,11 @@ type chatDebt struct {
 	Channel  string   `json:"channel,omitempty"`
 	Rail     bool     `json:"rail,omitempty"`
 	Accounts []string `json:"accounts,omitempty"`
-	// Days are the credit terms chosen (0: no fixed time) for terms.
-	Days  int    `json:"days,omitempty"`
-	Nonce string `json:"nonce,omitempty"`
+	// DueOn and DueTime are when it is due, when the words said ("by 5pm
+	// today"); else the credit terms say.
+	DueOn   string `json:"due_on,omitempty"`
+	DueTime string `json:"due_time,omitempty"`
+	Nonce   string `json:"nonce,omitempty"`
 	// Link is the linked business the customer is (or whose private record
 	// it is), and Invoiceable whether it buys from this one, so may be sent
 	// an invoice instead of a private debt.
@@ -88,9 +92,12 @@ var (
 	custPaidRe = regexp.MustCompile(`(?i)^(.{1,60}?)\s+(?:paid|has paid|don pay)\s+(\S+)(?:\s+(cash|transfer|bank))?$`)
 	whoOwesRe  = regexp.MustCompile(`(?i)^(?:who\s+(?:owes|owe|dey owe|don owe)\s+me|(?:my\s+)?debtors|people\s+who\s+owe\s+me|customers\s+who\s+owe(?:\s+me)?)$`)
 	balanceRe  = regexp.MustCompile(`(?i)^(?:balance|statement)\s+(?:for\s+|of\s+)?(.{1,60})$`)
-	termsRe    = regexp.MustCompile(`(?i)^credit\s+terms?\s+(?:(\d{1,3})\s*days?|(none|no fixed time|off))$`)
-	sendBalRe  = regexp.MustCompile(`(?i)^send\s+(?:(.{1,60}?)\s+(?:her|his|their)\s+balance|(.{1,60}?)'s\s+balance|(?:the\s+)?balance\s+to\s+(.{1,60}))$`)
-	custNumRe  = regexp.MustCompile(`(?i)^(.{1,60}?)(?:'s)?\s+(?:number|phone(?:\s+number)?)\s+(?:is\s+)?(\+?[\d][\d\s-]{6,20})$`)
+	termsRe    = regexp.MustCompile(`(?i)^credit\s+terms?\s+((?:(?:\d{1,4}|an?|one)\s*(?:days?|weeks?|months?)?|(?:the\s+)?same\s+day|today)` + byClock + `|none|no fixed time|off)$`)
+	// timeRe is a length of time as said, and a time of its last day: "1
+	// day", "5", "2 weeks", "a month", "1 day by 5pm", "same day 17:30".
+	timeRe    = regexp.MustCompile(`(?i)^(?:(\d{1,4}|an?|one)\s*(days?|weeks?|months?)?|(?:the\s+)?same\s+day|today)` + byClock + `$`)
+	sendBalRe = regexp.MustCompile(`(?i)^send\s+(?:(.{1,60}?)\s+(?:her|his|their)\s+balance|(.{1,60}?)'s\s+balance|(?:the\s+)?balance\s+to\s+(.{1,60}))$`)
+	custNumRe = regexp.MustCompile(`(?i)^(.{1,60}?)(?:'s)?\s+(?:number|phone(?:\s+number)?)\s+(?:is\s+)?(\+?[\d][\d\s-]{6,20})$`)
 	// notACustomer are words a sentence about the business itself starts
 	// with: "I paid 5,000" is not a customer called I.
 	notACustomer = map[string]bool{"i": true, "we": true, "me": true, "you": true, "he": true, "she": true, "they": true, "who": true}
@@ -238,6 +245,160 @@ func (s *Server) waDebtLanguage(ctx context.Context, c *chat, text string) (bool
 // creditChoices are the credit terms offered, in days (0: no fixed time).
 var creditChoices = []int{7, 14, 30, 0}
 
+// byClock is a time of day after a length of time: "by 5pm", ", 17:30".
+const byClock = `(?:\s*,?\s+(?:(?:by|at|before)\s+)?(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m|p\.m)\.?|\d{1,2}:\d{2}|noon|midday))?`
+
+var clockSaidRe = regexp.MustCompile(`(?i)^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m|p\.m)?\.?$`)
+
+// readClock is a time of day as said ("5pm", "5.30 pm", "17:30", "noon")
+// as HH:MM.
+func readClock(said string) (string, bool) {
+	said = strings.ToLower(strings.TrimSpace(said))
+	if said == "noon" || said == "midday" {
+		return "12:00", true
+	}
+	m := clockSaidRe.FindStringSubmatch(said)
+	if m == nil || m[2] == "" && m[3] == "" {
+		return "", false
+	}
+	h, _ := strconv.Atoi(m[1])
+	mins, _ := strconv.Atoi(m[2])
+	if m[3] != "" {
+		if h < 1 || h > 12 {
+			return "", false
+		}
+		h %= 12
+		if m[3][0] == 'p' {
+			h += 12
+		}
+	}
+	return fmt.Sprintf("%02d:%02d", h, mins), h < 24 && mins < 60
+}
+
+// creditTerms are how long customers have to pay: days (0 the same day),
+// and a time of the last one ("" for its end); or no fixed time.
+type creditTerms struct {
+	Days int
+	None bool
+	At   string
+}
+
+// readTerms reads credit terms as said, with or without "credit terms"
+// before them: a number is days, a month 30 of them, "none" no fixed
+// time; a time of day may follow ("1 day by 5pm"), after a bare number
+// only the model reads it. ok is false for anything else, and for more
+// than 365 days.
+func readTerms(text string) (creditTerms, bool) {
+	t := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(text), "?!."))
+	if m := termsRe.FindStringSubmatch(t); m != nil {
+		t = m[1]
+	}
+	switch strings.ToLower(t) {
+	case "none", "no fixed time", "off":
+		return creditTerms{None: true}, true
+	}
+	m := timeRe.FindStringSubmatch(t)
+	if m == nil {
+		return creditTerms{}, false
+	}
+	var out creditTerms
+	if m[3] != "" {
+		var ok bool
+		if out.At, ok = readClock(m[3]); !ok || m[1] != "" && m[2] == "" {
+			return creditTerms{}, false
+		}
+	}
+	if m[1] == "" {
+		return out, true // the same day
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		if m[2] == "" {
+			return creditTerms{}, false // "a", "one": of what is not said
+		}
+		n = 1
+	}
+	switch unit := strings.ToLower(m[2]); {
+	case strings.HasPrefix(unit, "week"):
+		n *= 7
+	case strings.HasPrefix(unit, "month"):
+		n *= 30
+	}
+	out.Days = n
+	return out, (n >= 1 || m[2] != "") && n <= 365
+}
+
+// termsAnswers are the credit terms question's answers, as the model is
+// told them (chat_understand.go modelAnswer): what readTerms reads.
+var termsAnswers = []string{"credit terms 14 days (any number of days, 1 to 365)", "credit terms 1 day by 5pm (days, and a time of the last one)",
+	"credit terms same day by 5pm (due the day it is recorded; the time may be left out)", "credit terms none (no fixed time)"}
+
+// dueWordsRe is what comes before when a debt is due, in what follows its
+// amount: "by 5pm today", "for rice, due Friday", "to pay in 3 days".
+var dueWordsRe = regexp.MustCompile(`(?i)(?:^|[\s,])(?:(?:to\s+pay|to\s+be\s+paid|payable|due)(?:\s+(?:by|on|before|at))?|by|before|till|until|latest)\s+`)
+
+// dueSaid takes when a debt is due off the end of what was said after its
+// amount: rest is what it is for, on its day and at its time ("" for the
+// day's end). ok is false when the words end with no day or time: "for
+// rice by the bag" is all what it is for.
+func dueSaid(said string, now time.Time) (rest, on, at string, ok bool) {
+	said = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(said), "?!.,"))
+	for _, loc := range dueWordsRe.FindAllStringIndex(said, -1) {
+		tail := strings.TrimSpace(said[loc[1]:])
+		var dates []understanding.Entity
+		for _, e := range understanding.Read(tail, understanding.Options{Now: now}).Entities {
+			if e.Kind == understanding.KindDate {
+				dates = append(dates, e)
+			}
+		}
+		if len(dates) != 1 || strings.TrimSpace(tail[:dates[0].Span.Start]) != "" || strings.TrimSpace(tail[dates[0].Span.End:]) != "" {
+			continue
+		}
+		rest = strings.TrimRight(strings.TrimSpace(said[:loc[0]]), ", ")
+		if t, err := time.Parse(time.RFC3339, dates[0].Value); err == nil {
+			t = t.In(lagosTZ)
+			if t.Hour() == 0 && t.Minute() == 0 {
+				// Midnight ends a day: "by midnight today" is today's end, and
+				// so is midnight alone, read as the one to come.
+				if len(strings.Fields(tail)) == 1 {
+					t = t.AddDate(0, 0, -1)
+				}
+				return rest, t.Format(time.DateOnly), "", true
+			}
+			return rest, t.Format(time.DateOnly), t.Format("15:04"), true
+		}
+		return rest, dates[0].Value, "", true
+	}
+	return said, "", "", false
+}
+
+// dueAnswers are the shapes the model gives a day in, for when a debt is
+// due in words dueSaid does not read ("by weekend", "by Monday morning").
+var dueAnswers = []string{"by 2026-12-25 (a day, YYYY-MM-DD)", "by 2026-12-25 17:00 (a day and a time of it, when they said one)"}
+
+var dueAnswerRe = regexp.MustCompile(`^by (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?$`)
+
+// debtDue is dueSaid, and the model's reading of an end like "by weekend"
+// that it does not read; what it is for and no day for the rest.
+func (s *Server) debtDue(ctx context.Context, c *chat, said string) (rest, on, at string) {
+	now := time.Now().In(lagosTZ)
+	rest, on, at, ok := dueSaid(said, now)
+	locs := dueWordsRe.FindAllStringIndex(rest, -1)
+	if ok || len(locs) == 0 {
+		return rest, on, at
+	}
+	last := locs[len(locs)-1]
+	m := dueAnswerRe.FindStringSubmatch(s.modelAnswer(ctx, c, strings.TrimSpace(rest[last[0]:]),
+		"By when must this debt be paid? Today is "+now.Format("Monday 2006-01-02, 15:04")+" in Lagos.", dueAnswers))
+	if m == nil {
+		return rest, "", ""
+	}
+	if _, err := time.Parse(time.DateOnly, m[1]); err != nil || m[1] < now.Format(time.DateOnly) || m[2] != "" && !invoicing.ValidDueTime(m[2]) {
+		return rest, "", ""
+	}
+	return strings.TrimRight(strings.TrimSpace(rest[:last[0]]), ", "), m[1], m[2]
+}
+
 // waDebtCommand reads the debtor book's words in English; false for text
 // that is none of them.
 func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (bool, error) {
@@ -255,12 +416,11 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 	case whoOwesRe.MatchString(t):
 		return true, s.waWhoOwes(ctx, c)
 	case termsRe.MatchString(t):
-		m := termsRe.FindStringSubmatch(t)
-		days := 0
-		if m[1] != "" {
-			days, _ = strconv.Atoi(m[1])
+		terms, ok := readTerms(t)
+		if !ok {
+			return true, c.say(ctx, s, c.t("wa.debt.terms_bad"))
 		}
-		return true, s.waCreditTerms(ctx, c, days)
+		return true, s.waCreditTerms(ctx, c, terms)
 	case balanceRe.MatchString(t):
 		return true, s.waStatement(ctx, c, balanceRe.FindStringSubmatch(t)[1])
 	case sendBalRe.MatchString(t):
@@ -452,7 +612,8 @@ func (s *Server) waOwes(ctx context.Context, c *chat, name string, kobo int64, d
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
-	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo, Description: strings.TrimSpace(desc)}
+	d := &chatDebt{Op: "owes", Name: strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(name), "@")), " "), AmountKobo: kobo}
+	d.Description, d.DueOn, d.DueTime = s.debtDue(ctx, c, desc)
 	found, best, err := s.waFindWho(ctx, c, d.Name)
 	if err != nil {
 		return err
@@ -490,7 +651,8 @@ func (s *Server) waDebtPick(ctx context.Context, c *chat, d *chatDebt, found []i
 }
 
 // waOwesTerms asks the owner's credit terms once, before the first debt,
-// of a person who may set them; else goes on to the read-back.
+// of a person who may set them; else goes on to the read-back. A debt
+// whose own words said when it is due does not wait for them.
 func (s *Server) waOwesTerms(ctx context.Context, c *chat, d *chatDebt) error {
 	var st invoicing.Settings
 	if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
@@ -500,7 +662,7 @@ func (s *Server) waOwesTerms(ctx context.Context, c *chat, d *chatDebt) error {
 	}); err != nil {
 		return err
 	}
-	if st.CreditTermsAt == nil && c.p.Can(PermInvoiceManage) {
+	if d.DueOn == "" && st.CreditTermsAt == nil && c.p.Can(PermInvoiceManage) {
 		d.Phase = "terms"
 		if err := s.saveDebt(ctx, c, d); err != nil {
 			return err
@@ -514,16 +676,27 @@ func (s *Server) waOwesTerms(ctx context.Context, c *chat, d *chatDebt) error {
 func termsList(c *chat) string {
 	lines := make([]string, len(creditChoices))
 	for i, days := range creditChoices {
-		lines[i] = strconv.Itoa(i+1) + ". " + termsWords(c, days)
+		lines[i] = strconv.Itoa(i+1) + ". " + termsWords(c, creditTerms{Days: days, None: days == 0})
 	}
 	return strings.Join(lines, "\n")
 }
 
-func termsWords(c *chat, days int) string {
-	if days == 0 {
+func termsWords(c *chat, terms creditTerms) string {
+	words := ""
+	switch {
+	case terms.None:
 		return c.t("wa.debt.no_fixed_time")
+	case terms.Days == 0:
+		words = c.t("wa.debt.same_day")
+	case terms.Days == 1:
+		words = c.t("wa.debt.one_day")
+	default:
+		words = c.t("wa.debt.days", "days", strconv.Itoa(terms.Days))
 	}
-	return c.t("wa.debt.days", "days", strconv.Itoa(days))
+	if terms.At != "" {
+		return c.t("wa.debt.terms_by", "terms", words, "time", invoicing.ClockWords(terms.At))
+	}
+	return words
 }
 
 // waOwesConfirm reads the debt back: the customer, the amount, when it is
@@ -564,10 +737,15 @@ func (s *Server) waOwesConfirm(ctx context.Context, c *chat, d *chatDebt, st inv
 		return err
 	}
 	due := c.t("wa.debt.no_due")
-	if st.CreditTermsAt == nil {
+	on, at := d.DueOn, d.DueTime
+	if on == "" {
+		on, at = invoicing.CreditDue(st, time.Now())
+	}
+	switch {
+	case on != "":
+		due = c.t("wa.debt.due_on", "date", dueDate(c, on, at))
+	case st.CreditTermsAt == nil:
 		due = c.t("wa.debt.no_terms_yet")
-	} else if on := invoicing.CreditDue(st, time.Now()); on != "" {
-		due = c.t("wa.debt.due_on", "date", humanDate(on))
 	}
 	total := invoicing.Naira(before + d.AmountKobo - min(credit, d.AmountKobo))
 	switch {
@@ -589,6 +767,28 @@ func humanDate(on string) string {
 		return on
 	}
 	return t.Format("2 Jan 2006")
+}
+
+// dueDate is when a debt is due as a message shows it: with a time of day,
+// near days by name ("today, 5:00 pm", "Fri 25 Dec, 5:00 pm"); with none,
+// the date (13 Nov 2026).
+func dueDate(c *chat, on, at string) string {
+	d, err := time.Parse(time.DateOnly, on)
+	clock := invoicing.ClockWords(at)
+	if err != nil || clock == "" {
+		return humanDate(on)
+	}
+	now := time.Now().In(lagosTZ)
+	day := d.Format("Mon 2 Jan")
+	switch {
+	case on == now.Format(time.DateOnly):
+		day = c.t("wa.debt.today")
+	case on == now.AddDate(0, 0, 1).Format(time.DateOnly):
+		day = c.t("wa.debt.tomorrow")
+	case d.Year() != now.Year():
+		day = d.Format("Mon 2 Jan 2006")
+	}
+	return day + ", " + clock
 }
 
 // waOwesNow records the debt agreed: a new customer first when there is
@@ -638,7 +838,7 @@ func (s *Server) waOwesNow(ctx context.Context, c *chat, d *chatDebt) error {
 		} else if cust, err = s.Invoices.BookCustomerByKey(ctx, tx, c.tenant.ID, d.Key); err != nil {
 			return err
 		}
-		if x, err = s.Invoices.RecordCredit(ctx, tx, c.tenant.ID, key, cust, invoicing.CreditDraft{AmountKobo: d.AmountKobo, Description: d.Description}, c.p.Actor()); err != nil {
+		if x, err = s.Invoices.RecordCredit(ctx, tx, c.tenant.ID, key, cust, invoicing.CreditDraft{AmountKobo: d.AmountKobo, Description: d.Description, DueOn: d.DueOn, DueTime: d.DueTime}, c.p.Actor()); err != nil {
 			return err
 		}
 		total, _, err = owedBy(ctx, tx, c.tenant.ID, x.CustomerID())
@@ -951,11 +1151,20 @@ func (s *Server) waDebtReply(ctx context.Context, c *chat, text, cmd string) err
 		}
 		return s.waOwesTerms(ctx, c, d)
 	case "terms":
-		n, ok := num()
-		if !ok || n < 1 || n > len(creditChoices) {
-			return c.say(ctx, s, c.t("wa.debt.ask_terms", "list", termsList(c)))
+		// One of the list by its number, or any time of their own; the
+		// answer says back what was set.
+		if n, ok := num(); ok && n >= 1 && n <= len(creditChoices) {
+			return s.waSetTerms(ctx, c, d, creditTerms{Days: creditChoices[n-1], None: creditChoices[n-1] == 0})
 		}
-		return s.waSetTerms(ctx, c, d, creditChoices[n-1])
+		terms, ok := readTerms(text)
+		if !ok && !timeRe.MatchString(strings.TrimSpace(text)) {
+			// In other words ("give them till weekend"): the model's reading.
+			terms, ok = readTerms(s.modelAnswer(ctx, c, text, c.t("wa.debt.ask_terms", "list", termsList(c)), termsAnswers))
+		}
+		if !ok {
+			return c.say(ctx, s, c.t("wa.debt.terms_again", "list", termsList(c)))
+		}
+		return s.waSetTerms(ctx, c, d, terms)
 	case "apply":
 		switch cmd {
 		case "yes", "y", "ok", "okay":
@@ -1047,37 +1256,43 @@ func boolInt(b bool) int {
 
 // --- credit terms ---
 
-// waCreditTerms answers "credit terms 14 days" (0: no fixed time).
-func (s *Server) waCreditTerms(ctx context.Context, c *chat, days int) error {
+// waCreditTerms answers "credit terms 14 days", "credit terms 1 day by 5pm".
+func (s *Server) waCreditTerms(ctx context.Context, c *chat, terms creditTerms) error {
 	if !c.p.Can(PermInvoiceManage) {
 		return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 	}
-	if days < 0 || days > 365 {
-		return c.say(ctx, s, c.t("wa.debt.terms_bad"))
-	}
-	return s.waSetTerms(ctx, c, &chatDebt{Op: "terms"}, days)
+	return s.waSetTerms(ctx, c, &chatDebt{Op: "terms"}, terms)
 }
 
 // waSetTerms keeps the terms and offers them to the open lines already
 // recorded, if there are any.
-func (s *Server) waSetTerms(ctx context.Context, c *chat, d *chatDebt, days int) error {
+func (s *Server) waSetTerms(ctx context.Context, c *chat, d *chatDebt, terms creditTerms) error {
 	var open int
+	// untimed: the terms had a time of day and have none now, said.
+	untimed := false
 	if err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-		var p *int
-		if days > 0 {
-			p = &days
-		}
-		if err := invoicing.SetCreditTerms(ctx, tx, c.tenant.ID, p, c.p.Actor()); err != nil {
+		was, err := invoicing.GetSettings(ctx, tx, c.tenant.ID)
+		if err != nil {
 			return err
 		}
-		var err error
+		untimed = was.CreditTime != "" && terms.At == "" && !terms.None
+		var p *int
+		if !terms.None {
+			p = &terms.Days
+		}
+		if err := invoicing.SetCreditTerms(ctx, tx, c.tenant.ID, p, terms.At, c.p.Actor()); err != nil {
+			return err
+		}
 		open, err = invoicing.OpenCreditLines(ctx, tx, c.tenant.ID)
 		return err
 	}); err != nil {
 		return err
 	}
-	msg := c.t("wa.debt.terms_set", "terms", termsWords(c, days))
-	if days == 0 {
+	msg := c.t("wa.debt.terms_set", "terms", termsWords(c, terms))
+	if untimed {
+		msg = c.t("wa.debt.terms_set_end", "terms", termsWords(c, terms))
+	}
+	if terms.None {
 		msg += " " + c.t("wa.debt.terms_none_note")
 	}
 	if open > 0 {
@@ -1109,6 +1324,7 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 		due      int64
 		lines    int
 		oldest   string
+		at       string
 		invoice  uuid.UUID
 	}
 	var list []owing
@@ -1120,7 +1336,9 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 			WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')`, c.tenant.ID).Scan(&total, &count); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT customer_id, sum(total_kobo - paid_kobo), count(*), COALESCE(to_char(min(due_on), 'YYYY-MM-DD'), ''),
+		rows, err := tx.Query(ctx, `SELECT customer_id, sum(total_kobo - paid_kobo), count(*),
+			COALESCE(to_char((array_agg(due_on ORDER BY due_on NULLS LAST, due_time NULLS LAST))[1], 'YYYY-MM-DD'), ''),
+			COALESCE(to_char((array_agg(due_time ORDER BY due_on NULLS LAST, due_time NULLS LAST))[1], 'HH24:MI'), ''),
 			(array_agg(id ORDER BY created_at DESC))[1]
 			FROM customer_invoices WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')
 			GROUP BY customer_id ORDER BY 2 DESC, 1 LIMIT 10`, c.tenant.ID)
@@ -1129,7 +1347,7 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 		}
 		list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (owing, error) {
 			var o owing
-			return o, r.Scan(&o.customer, &o.due, &o.lines, &o.oldest, &o.invoice)
+			return o, r.Scan(&o.customer, &o.due, &o.lines, &o.oldest, &o.at, &o.invoice)
 		})
 		if err != nil {
 			return err
@@ -1162,7 +1380,7 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 	for i, o := range list {
 		line := c.t("wa.debt.who_line", "n", strconv.Itoa(i+1), "name", whatsapp.SafeText(names[i]), "amount", invoicing.Naira(o.due), "lines", strconv.Itoa(o.lines))
 		if o.oldest != "" {
-			line += " " + c.t("wa.debt.who_due", "date", humanDate(o.oldest))
+			line += " " + c.t("wa.debt.who_due", "date", dueDate(c, o.oldest, o.at))
 		}
 		lines = append(lines, line)
 	}
@@ -1238,7 +1456,7 @@ func (s *Server) waStatement(ctx context.Context, c *chat, name string) error {
 		owed += x.DueKobo
 		line := "• " + x.Number + ": " + invoicing.Naira(x.DueKobo)
 		if x.DueOn != "" {
-			line += " " + c.t("wa.debt.who_due", "date", humanDate(x.DueOn))
+			line += " " + c.t("wa.debt.who_due", "date", dueDate(c, x.DueOn, x.DueTime))
 		}
 		lines = append(lines, line)
 	}

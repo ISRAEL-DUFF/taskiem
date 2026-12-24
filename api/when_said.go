@@ -1,7 +1,7 @@
 package api
 
 // The day and the time in a sentence, taken out of it (docs/spec/voice.md
-// §44, VT7): "tomorrow at 10", "on 30 December", "in two hours", "every
+// §46, VT7): "tomorrow at 10", "on 30 December", "in two hours", "every
 // morning", "every Friday at 4". What is left is what is to be done, for a
 // task to someone or a reminder to oneself.
 

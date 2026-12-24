@@ -249,6 +249,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
       hint: voiceMenuHint,
       anchor: (context, open) => _face(context, _hold, open: open),
       onClosed: () {
+        q.micInUse--;
         if (mounted && identical(_menu, menu)) setState(() => _menu = null);
       },
       items: [
@@ -259,6 +260,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
         TkArcItem(label: 'Settings', icon: 'b-gear', onTap: () => unawaited(tkPush<void>(context, VoiceSettingsPage(auth: q.auth)))),
       ],
     );
+    q.micInUse++;
     setState(() => _menu = menu);
   }
 
@@ -651,6 +653,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.queue?.micInUse++;
     widget.hold?.held.addListener(_heldChanged);
     widget.hold?.cancel.addListener(_cancelled);
     unawaited(_begin());
@@ -767,6 +770,7 @@ class _ListeningState extends State<_Listening> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.queue?.micInUse--;
     widget.hold?.held.removeListener(_heldChanged);
     widget.hold?.cancel.removeListener(_cancelled);
     _tick?.cancel();

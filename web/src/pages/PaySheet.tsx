@@ -342,7 +342,9 @@ export function usePayConfirm(
       <PayRefusal error={error} />
     </>
   );
-  return { busy, again: !!again, confirm, view, error };
+  /** A PIN or a code is typed here now, with its own button. */
+  const asking = !!ask && (ask.methods.includes("pin") || ask.methods.includes("totp"));
+  return { busy, again: !!again, asking, confirm, view, error };
 }
 
 /** A refusal of confirming: on You, titled by its code (over a limit, the

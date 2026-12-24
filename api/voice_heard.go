@@ -19,7 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
-// What was heard, before it is trusted (VT10, docs/spec/voice.md §47): a
+// What was heard, before it is trusted (VT10, docs/spec/voice.md §49): a
 // name the speech service wrote as it sounds ("BC paid me 2,000") is taken
 // for the business's own that sounds the same (Bisi), and shown before
 // anything is recorded; and an amount or a name the service was not sure

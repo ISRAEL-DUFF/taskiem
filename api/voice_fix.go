@@ -1,6 +1,6 @@
 package api
 
-// What is said about the last thing said (docs/spec/voice.md §41, VT4):
+// What is said about the last thing said (docs/spec/voice.md §43, VT4):
 // the sentences that undo it, put it right, say it again for something
 // else, or ask what it was, and how a correction is put into the words of
 // the record. Nothing here reads or writes anything: voice_follow.go does.

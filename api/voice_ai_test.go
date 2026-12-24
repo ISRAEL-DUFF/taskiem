@@ -19,7 +19,7 @@ import (
 )
 
 // What voice cannot read, read by the model (voice_ai.go; docs/spec/voice.md
-// §46, VT9).
+// §48, VT9).
 
 // voiceModel stands in for the model: what it answers for each sentence,
 // and the sentences it was asked about.

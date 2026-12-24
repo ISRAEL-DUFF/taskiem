@@ -34,6 +34,7 @@ import '../theme/theme.dart';
 import 'voice_list.dart' show voiceDayWords, voiceNoteOnWords, voiceStateWords;
 import 'voice_mic.dart';
 import 'voice_notes.dart';
+import 'voice_pay.dart';
 import 'voice_player.dart';
 import 'voice_queue.dart';
 import 'voice_riders.dart';
@@ -48,7 +49,7 @@ String voiceTitle(VoiceCommand c) {
     'note' => 'Note',
     'held' when c.action == 'auto.run' => 'Run to check',
     'held' => 'Message to check',
-    'ready_to_pay' => 'Ready to pay',
+    'ready_to_pay' => voicePayRanOut(c) ? 'This payment ran out' : 'Ready to pay',
     'waiting' => 'Waiting for your tap',
     'needs_photo' => 'Delivered needs a photo',
     'answered' when c.answer != null => 'You asked',
@@ -283,6 +284,12 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     } else {
       await _reload();
     }
+  }
+
+  /// Pay: its sheet (§38), then what became of it.
+  Future<void> _pay() async {
+    await openVoicePay(context, widget.auth, _c, onOpenPath: widget.onOpenPath, recorder: widget.recorder);
+    if (mounted) await _reload();
   }
 
   /// Answer by voice: its own recording, sent as the answer, never as a
@@ -692,7 +699,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         : switch (c.state) {
             'held' => (c.heldWords.$1, () => unawaited(_post('send'))),
             'needs_photo' when deliveryId.isNotEmpty => ('Take the photo', () => unawaited(_openDelivery(deliveryId, photo: true))),
-            'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
+            'ready_to_pay' when madeId != null => (voicePayWords(c), () => unawaited(_pay())),
             _ when c.continued == 'web' && widget.onOpenPath != null => ('Open the chat', () => widget.onOpenPath!(voiceTaskiemChatPath)),
             _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
             _ => null,
@@ -713,6 +720,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       _ when !sorts => '${c.byName.isEmpty ? 'Someone else' : c.byName} said it: only they, or who manages the business, can change or undo it.',
       'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
+      'ready_to_pay' when voicePayRanOut(c) => 'A payment you say waits 1 hour. Nothing was sent.',
       'ready_to_pay' => 'Paying asks for your PIN.',
       'needs_photo' => '${delivery?.business.isNotEmpty == true ? delivery!.business : 'The business'} asks for a photo: nothing is done until it is taken.',
       'recorded' when madeKind == 'delivery_step' =>

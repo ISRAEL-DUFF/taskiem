@@ -1,7 +1,7 @@
 package api
 
 // What voice's own readers cannot read, read by the model (docs/spec/voice.md
-// §46, VT9). It comes last, after every rule: before words are kept as a
+// §48, VT9). It comes last, after every rule: before words are kept as a
 // note, or asked about as not understood. The model is told what voice
 // can do (voiceActs) and picks one, with its values copied from the words.
 // It decides nothing else:

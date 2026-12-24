@@ -1,7 +1,7 @@
 package api
 
 // Steps of an order or a booking that had no words of their own in chat
-// (docs/spec/voice.md §42, VT5): taken, turned down, called off, picked up
+// (docs/spec/voice.md §44, VT5): taken, turned down, called off, picked up
 // by its rider, a customer who did not come; the orders of a day or a
 // week; who is free, and where a rider is. Each step is shown and waits
 // for Yes, and is then done by the code that does it for the app, with its

@@ -2,7 +2,7 @@ package api
 
 // What people say aloud of the staff, the payroll, lists, saved things,
 // automations and the account, when it is in none of the sentences of
-// chat_office_said.go (docs/spec/voice.md §44, VT7): with words before and
+// chat_office_said.go (docs/spec/voice.md §46, VT7): with words before and
 // after it ("Oga, … abeg"), the time first ("every Monday by eight, Tunde
 // should …"), a reason after it ("…, we don pay everybody") and in Pidgin.
 //

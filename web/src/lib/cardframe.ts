@@ -3,7 +3,8 @@
 
 import { isDelivery, transferExpired, type DocCard } from "./linkchat";
 
-export type Tone = "lime" | "warn" | "danger" | "plain";
+/** blue: it is moving, with nothing for you to do. */
+export type Tone = "lime" | "warn" | "danger" | "plain" | "blue";
 
 export interface CardStatus {
   /** The pill: "Accepted", "Queried". */

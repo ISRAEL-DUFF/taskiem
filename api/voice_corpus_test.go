@@ -19,7 +19,7 @@ import (
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
 
-// The voice sentences (evals/voice/README.md; docs/spec/voice.md §39,
+// The voice sentences (evals/voice/README.md; docs/spec/voice.md §41,
 // VT2): what owners say, and what should come of it, each said to a
 // business that has what it speaks of. A sentence marked open is one
 // voice gets wrong today, with the step that is to fix it: it is run and

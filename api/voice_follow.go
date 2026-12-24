@@ -1,6 +1,6 @@
 package api
 
-// What is said about the last thing said (docs/spec/voice.md §41, VT4).
+// What is said about the last thing said (docs/spec/voice.md §43, VT4).
 // For ten minutes Taskiem remembers what a person recorded by voice in a
 // business: theirs only, there only. "Undo that" undoes it; "no, it was
 // 3" changes it; "same for Indomie, 2 cartons" records it again for

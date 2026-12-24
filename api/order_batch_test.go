@@ -106,6 +106,16 @@ func TestOrderBatchOverWorkflows(t *testing.T) {
 		t.Errorf("the ready tab: %v", q["orders"])
 	}
 
+	// Not delivered before somebody took them out; Ada does.
+	res = ada.must(200, "POST", "/v1/orders/batch", map[string]any{"action": "done", "references": []string{refs[0]}, "key": "done-batch-0"})
+	if toJSON(res["not_moved"]) != `[{"reference":"`+refs[0]+`","why":"Give it to a rider first, or say you will deliver it yourself."}]` {
+		t.Fatalf("done, nobody out: %v", res)
+	}
+	res = ada.must(200, "POST", "/v1/orders/batch", map[string]any{"action": "deliver_self", "references": []string{refs[0], refs[2]}, "key": "self-batch-1"})
+	if len(res["moved"].([]any)) != 2 {
+		t.Fatalf("deliver them ourselves: %v", res)
+	}
+
 	// Delivered: the workflow's own step answered.
 	res = ada.must(200, "POST", "/v1/orders/batch", map[string]any{"action": "done", "references": refs, "key": "done-batch-1"})
 	if len(res["moved"].([]any)) != 2 || res["not_moved"].([]any)[0].(map[string]any)["why"] != "Cas is on it." {

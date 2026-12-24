@@ -1,6 +1,6 @@
 package api
 
-// Orders, riders and bookings spoken of by name (docs/spec/voice.md §42,
+// Orders, riders and bookings spoken of by name (docs/spec/voice.md §44,
 // VT5): "Bola's order is ready", "take the order back from Musa", "move
 // Bisi's booking to 3pm". Typed and said are read by the same rules.
 //

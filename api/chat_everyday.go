@@ -1,7 +1,7 @@
 package api
 
 // What owners say every day, in English and Pidgin, read as the chat's own
-// commands (docs/spec/voice.md §40, VT3): "I buy fuel 5k" is "spent 5,000
+// commands (docs/spec/voice.md §42, VT3): "I buy fuel 5k" is "spent 5,000
 // on fuel", "indomie don finish" is "count Indomie 0". Typed and said are
 // read by the same rules.
 //

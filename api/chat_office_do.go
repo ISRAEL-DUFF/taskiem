@@ -1,7 +1,7 @@
 package api
 
 // The commands VT7's sentences come to that the chat had none for
-// (docs/spec/voice.md §44): a reminder to oneself, a task done by its
+// (docs/spec/voice.md §46): a reminder to oneself, a task done by its
 // words, an automation stopped, words to one customer, an entry begun in a
 // list, and what is on payroll, paid out or left of the voice minutes.
 

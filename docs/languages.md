@@ -59,7 +59,7 @@ The default language must be English or a language that is on. Turning a languag
 
 ## Voice notes
 
-A beta. A voice note (or audio message) from a person whose number is linked, in a tenant that turned voice notes on, on a deployment with a transcription provider, is (a voice note recorded in the web app's Taskiem conversation comes with its message instead of being downloaded, and is otherwise the same):
+A beta. A voice note (or audio message) from a person whose number is linked, in a tenant with voice on (Settings › Voice, the one switch for voice: on unless the business turns it off), on a deployment with a transcription provider, is (a voice note recorded in the web app's or the phone's Taskiem conversation, a business's or the person's own on You, comes with its message instead of being downloaded, and is otherwise the same; on WhatsApp and Telegram a linked person's voice note is kept as a voice command instead):
 
 1. looked up and downloaded from Meta (only from Meta's media host, refused above the size cap without downloading when Meta reports the size, checked against Meta's digest);
 2. checked: an audio type, within the size cap, and for Ogg (WhatsApp's voice notes) within the duration cap, read from the stream itself (the largest granule position of any page);
@@ -80,7 +80,7 @@ The audio is held in memory only and wiped after the call. The transcript is per
 | `TASKIEM_TRANSCRIBE_MAX_BYTES` | Largest file taken, default 1 MiB, at most 16 MiB |
 | `TASKIEM_TRANSCRIBE_RETENTION` | How long sealed transcripts are kept, default `168h`, between `1h` and `2160h` |
 
-Then turn voice notes on for each tenant with `PUT /v1/languages` and `"voice_notes": true` (409 when no provider is configured).
+Voice notes follow each business's Settings › Voice (`PUT /v1/voice/settings`, `on`), on by default; there is no switch of their own (the old `voice_notes` of `PUT /v1/languages` is taken and ignored, since 23 December 2026). A person's own Taskiem chat on You takes voice notes too (`POST /v1/me/taskiem-chat/files`).
 
 The provider is reached through the egress guard, to the configured host only. Before production, the operator needs a provider account and a data-processing agreement that covers voice recordings of Nigerian data subjects, with no training on the audio and a stated retention ([needs people](needs-people.md#phase-3), L5). OpenAI's guide lists mp3, mp4, mpeg, mpga, m4a, wav and webm, not Ogg; whether its endpoint takes WhatsApp's Ogg/Opus voice notes is untested (L5). A self-hosted server that takes Ogg avoids both the question and the third party.
 

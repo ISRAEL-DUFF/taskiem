@@ -10,7 +10,7 @@ import (
 )
 
 // Said in people's own words, typed or by voice, the day's money, sales
-// and debts are kept and asked for (docs/spec/voice.md §40, VT3).
+// and debts are kept and asked for (docs/spec/voice.md §42, VT3).
 func TestEverydayWordsTyped(t *testing.T) {
 	g := saidRig(t, "ada@everyday1.test")
 	o := g.owner

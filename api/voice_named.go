@@ -1,6 +1,6 @@
 package api
 
-// Orders, riders and bookings by name, said (docs/spec/voice.md §42, VT5):
+// Orders, riders and bookings by name, said (docs/spec/voice.md §44, VT5):
 // the finder (chat_named_find.go) says which one is meant, and the words
 // go on as the chat's own command for it. More than one, or none: asked,
 // with those it may be as taps. Nothing is done and no customer is told

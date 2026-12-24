@@ -1,7 +1,7 @@
 package api
 
 // What a sentence of a product, the shop page, a supplier or a linked
-// business comes to (docs/spec/voice.md §43, VT6): the words
+// business comes to (docs/spec/voice.md §45, VT6): the words
 // (chat_shop_said.go) checked against the products, the page, the
 // suppliers and the links there are, and made the chat's own command,
 // which shows the change and asks. Two that fit are asked, never guessed;

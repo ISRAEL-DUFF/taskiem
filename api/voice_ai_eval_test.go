@@ -16,7 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/ai"
 )
 
-// The measuring of the AI reader (docs/spec/voice.md §46, VT9): every
+// The measuring of the AI reader (docs/spec/voice.md §48, VT9): every
 // voice sentence said twice, with no model and with one, and what the
 // model changed. It costs money, so it runs only when asked for:
 //

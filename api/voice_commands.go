@@ -45,6 +45,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
@@ -156,6 +157,11 @@ type voiceChannel struct {
 	// a question's taps (VC0 vc-ask-one): each pressed again on the
 	// reading again.
 	taps *voiceQuestion
+	// model is the model's reading of the words, once (askModel).
+	model *modelRead
+	// meant: it read something to do, which the chat does
+	// (voiceMeansCommand).
+	meant bool
 }
 
 // voiceAsk keeps a question the chat asked of a voice reading, with its
@@ -418,7 +424,13 @@ type VoiceCommand struct {
 	Delivery    *VoiceDelivery `json:"delivery,omitempty"`
 	DeliveryRef string         `json:"delivery_ref,omitempty"`
 	Wrong       bool           `json:"wrong"`
-	answerRaw   map[string]any `json:"-"`
+	// AmountKobo: a payment said, how much it is.
+	AmountKobo int64 `json:"amount_kobo,omitempty"`
+	// PayAsk: what a payment said still needs (pay_ask.go).
+	PayAsk *VoicePayAsk `json:"pay_ask,omitempty"`
+	// Payment: how the payment it made stands now (voice_pay.go).
+	Payment   *voicePayment  `json:"payment,omitempty"`
+	answerRaw map[string]any `json:"-"`
 	// saidRaw, allRaw: what it came to and the recording's words, sealed;
 	// opened by openVoice.
 	saidRaw map[string]any `json:"-"`
@@ -824,6 +836,10 @@ func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *
 		v.Line, v.Reason, v.Question, v.Choices = said.Line, said.Reason, said.Question, said.Choices
 		v.Continued = said.Continued
 		v.Reminder = said.Reminder
+		v.AmountKobo = said.AmountKobo
+		if v.State == "unsorted" {
+			v.PayAsk = said.PayAsk.shown()
+		}
 		v.Delivery = said.Delivery
 		v.Wrong = voiceWrongOpen(*v)
 		if v.State == "needs_photo" && v.Delivery != nil {
@@ -891,6 +907,10 @@ type voiceSaid struct {
 	// AI is Taskiem's command of what the model read (voice_ai.go): what
 	// Yes does, and an answer completes.
 	AI string `json:"ai,omitempty"`
+	// AmountKobo: a payment asked about, how much it is.
+	AmountKobo int64 `json:"amount_kobo,omitempty"`
+	// PayAsk: what a payment waits for (pay_ask.go).
+	PayAsk *payAsk `json:"pay_ask,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -929,7 +949,7 @@ func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
 	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil || said.Continued != "" ||
-		said.As != "" || said.Follow != nil || said.AI != "" {
+		said.As != "" || said.Follow != nil || said.AI != "" || said.PayAsk != nil {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -1136,7 +1156,7 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 		where += voiceSortableBy(p, &args)
 		rows, err := tx.Query(r.Context(), `SELECT CASE WHEN v.state = 'held' AND v.action = 'auto.run' THEN 'to_run'
 				WHEN v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') THEN v.state ELSE 'twice' END, count(*)
-			FROM voice_commands v WHERE `+where+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
+			FROM voice_commands v WHERE `+where+voicePayStillWaits+` AND (v.state = ANY ('{held,ready_to_pay,unsorted,waiting}') OR v.twice AND NOT v.twice_seen) GROUP BY 1`, args...)
 		if err != nil {
 			return err
 		}
@@ -1175,7 +1195,7 @@ func (s *Server) voiceList(w http.ResponseWriter, r *http.Request) {
 			where += ` AND v.id = ANY (` + n() + `)`
 		case q.Get("tab") == "to_sort":
 			args = append(args, voiceToSort)
-			where += ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
+			where += voicePayStillWaits + ` AND (v.state = ANY (` + n() + `) OR v.twice AND NOT v.twice_seen)`
 		case q.Get("tab") == "notes":
 			where += ` AND v.state = 'note'`
 		}
@@ -1889,6 +1909,9 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Voice notes in its chats follow this switch (tenantChannel): read
+	// again at once.
+	s.chanSettings.Delete(p.TenantID)
 	if customerKeep != in.Customers.KeepDays {
 		// The people's own copies say the business's new time.
 		s.keptUntilMoved(context.WithoutCancel(r.Context()), p.TenantID)
@@ -2051,9 +2074,11 @@ func (s *Server) voiceClaim(ctx context.Context, tenant, user uuid.UUID) (voiceJ
 // voiceEnd is what a command came to.
 type voiceEnd struct {
 	state, line, reason, action, madeKind string
-	madeID                                *uuid.UUID
-	words                                 string
-	lang                                  lang.Tag
+	// payKobo: money out, the amount read (0: none, or not money out).
+	payKobo int64
+	madeID  *uuid.UUID
+	words   string
+	lang    lang.Tag
 	// A note's links and day (§25.2); note, that it is one.
 	links   []VoiceLink
 	aboutOn *time.Time
@@ -2155,7 +2180,12 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai}); err != nil {
+		if e.state == "ready_to_pay" && e.madeKind == "payment" && e.madeID != nil {
+			if err := voicePaymentWaitsTx(ctx, tx, *e.madeID); err != nil {
+				return err
+			}
+		}
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery, As: e.as, Found: e.found, Follow: e.follow, Asked: e.asked, Replies: e.replies, AI: e.ai, AmountKobo: e.payKobo, PayAsk: e.q.pay}); err != nil {
 			return err
 		}
 		// One that waited and this one takes the place of: nothing to do.
@@ -2379,7 +2409,20 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// What the words say, as the engine reads them, before anything is
 	// done: it decides whether a Yes may be said for the person.
-	kind, action, amount, rd := s.voiceKind(ctx, j, ch, addr)
+	var kind, action string
+	var amount int64
+	var rd voiceReading
+	g, payGoes := ctx.Value(payGoKey{}).(*payGo)
+	if payGoes {
+		// A payment whose question was answered (pay_ask.go): prepared
+		// from its parts, the words not read again.
+		kind, action, amount = "pay", "pay.account", g.ask.AmountKobo
+		if g.ask.Category != "" {
+			action = "bills.buy"
+		}
+	} else {
+		kind, action, amount, rd = s.voiceKind(ctx, j, ch, addr)
+	}
 	// A record said to be of another day ("yesterday I sold…"): read
 	// without its day, and kept under it.
 	dayPhrase := ""
@@ -2389,7 +2432,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// Of an order, a rider or a booking by name (voice_named.go, VT5):
 	// about says which it is, beside what is asked.
 	named, isNamed := namedOut{Cmd: j.found, Kind: "waiting", Action: j.foundDoes}, true
-	if !asFound {
+	if payGoes {
+		named, isNamed = namedOut{}, false
+	} else if !asFound {
 		named, isNamed = s.voiceNamed(ctx, j, ch, addr, action)
 	} else if j.state == "held" {
 		named.Kind = "held" // a run or a message: sent by the tap, not recorded
@@ -2400,7 +2445,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	var own voiceOwn
 	isOwn := false
-	if !isNamed {
+	if !isNamed && !payGoes {
 		own, isOwn = s.voiceEveryday(ctx, j, ch, addr, heard, kind, action, rd)
 	}
 	if isNamed {
@@ -2409,6 +2454,8 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	} else if isOwn {
 		j.words, kind, action, amount, rd = own.words, own.kind, own.action, own.amount, own.rd
 		dayPhrase, on, tapFirst = own.dayPhrase, own.on, own.tap
+	} else if payGoes {
+		// As it is.
 	} else if rest, phrase, day := voiceDay(j.words, j.saidAt); phrase != "" && !voiceNoteLead.MatchString(j.words) && !voiceIsQuestion(j.words) {
 		dj := j
 		dj.words = rest
@@ -2418,6 +2465,9 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		}
 	}
 	end.action = action
+	if kind == "pay" {
+		end.payKobo = amount
+	}
 	// What has not happened is never recorded: a plan, a condition, a near
 	// miss, a no (VT1). Kept as a note, which says why.
 	if voiceRecords(kind, action, rd) && !voiceIsQuestion(j.words) {
@@ -2452,7 +2502,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	// What the business owes is not in its books of who owes it: never
 	// put down as the other's debt (VT1).
-	if iOwe(j.words) && !voiceIsQuestion(j.words) {
+	if !payGoes && iOwe(j.words) && !voiceIsQuestion(j.words) {
 		end.action = ""
 		end = s.voiceKeep(ctx, j, end, true)
 		end.line += voiceNotOwed
@@ -2465,9 +2515,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 		s.voiceFinish(ctx, j, end)
 		return
 	}
+	if kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceNoteLead.MatchString(j.words) {
+		ch.meant = s.voiceMeansCommand(ctx, j, ch, addr)
+	}
 	// Said to be kept ("note…"), or no action read and nothing asked: a
 	// note, or talk not meant for Taskiem (§25.2); never not understood.
-	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceAsksDoing(j.words) && !voiceChatWord(j.words) {
+	if said := voiceNoteLead.MatchString(j.words); said || kind == "" && !voiceIsQuestion(j.words) && !voiceHalfRecord(j.words) && !voiceAsksDoing(j.words) && !voiceChatWord(j.words) && !ch.meant {
 		if said {
 			end.action = ""
 		} else if s.voiceByAI(ctx, j, ch, addr, heard) {
@@ -2506,6 +2559,7 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	}
 	c, err := say(asked)
 	press := func(reply string) {
+		ch.takeAsked() // answered now: only what is asked after it is a question
 		// The tap on the chat's question (VC0): its button pressed again,
 		// or its menu's number typed.
 		if id, ok := strings.CutPrefix(reply, "r:"); ok {
@@ -2797,7 +2851,19 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	default:
 		end.state, end.line = "answered", last()
 	}
-	if (notRead || c.guessed && c.state == stateIdle) && madeID == nil && s.voiceByAI(ctx, j, ch, addr, heard) {
+	if kind != "pay" && kind != "read" && (end.state == "answered" || end.state == "recorded") && madeID == nil && c.p != nil {
+		// Money out only the model read ("recharge this number … with 500
+		// naira"): the chat prepared it all the same, so it waits for its
+		// proof as any payment said does (voice.md §38).
+		if x, ok := s.voicePrepared(ctx, j.tenant, c.p.Actor(), said); ok {
+			end.state, end.line, end.madeKind, end.madeID, end.payKobo = "ready_to_pay", last(), "payment", &x.ID, x.AmountKobo
+			end.action = "pay.person"
+			if x.Kind == "bill" {
+				end.action = "bills.buy"
+			}
+		}
+	}
+	if (notRead || c.guessed && c.state == stateIdle) && madeID == nil && end.madeID == nil && ch.model == nil && s.voiceByAI(ctx, j, ch, addr, heard) {
 		return
 	}
 	if j.ai != "" && end.state == "answered" {
@@ -2872,6 +2938,12 @@ func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	// taps, each the words said that way (VC1).
 	if q := ch.takeAsked(); q != nil && end.state != "ready_to_pay" && end.madeID == nil {
 		end.state, end.line, end.reason, end.q = "unsorted", "", q.text, *q
+		if q.pay != nil {
+			end.action, end.payKobo = "pay.account", q.pay.AmountKobo
+			if q.pay.Category != "" {
+				end.action = "bills.buy"
+			}
+		}
 	}
 	// How an order was paid, asked with the chat's buttons (VT5): each is a
 	// command with the order's number, so a tap is of that order.
@@ -2934,6 +3006,35 @@ func voiceAs(words, day string) string {
 		words += " " + day
 	}
 	return words
+}
+
+// voiceMeansCommand has the chat's model read words with a number to pay or
+// buy for that no command of Taskiem's was read in ("abeg run 500 MTN card
+// for 0803…"): true when it reads something to do, which the chat then does
+// as if typed, waiting for the person's tap or proof. Talk, and anything it
+// cannot place, stays a note; words with no such number are for the reader
+// of voice's own (voice_ai.go), so the model is asked once.
+func (s *Server) voiceMeansCommand(ctx context.Context, j voiceJob, ch *voiceChannel, addr string) bool {
+	if j.forwarded || j.ai != "" || j.aiTried || accountRun(j.words) == "" {
+		return false
+	}
+	c, ok := s.voiceChatOf(ctx, j, ch, addr, j.words)
+	if !ok || s.ownForm(ctx, c, j.words) {
+		return false
+	}
+	if can, err := s.modelCanRead(ctx, c); !can || err != nil {
+		return false
+	}
+	c.engine, c.engineText = s.engineReadChat(ctx, c, j.words), j.words
+	got, err := s.askModel(ctx, c, j.words)
+	if got == nil || err != nil || got.outcome != "valid" {
+		return false
+	}
+	switch got.res.Kind {
+	case understand.Action, understand.Command, understand.Tool, understand.Ask:
+		return true
+	}
+	return false
 }
 
 // voiceChatOf is the chat of who said a command, in its business, as the
@@ -3034,7 +3135,7 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 	if p, ok := readPayWords(j.words); ok {
 		if eng := engineRead(j.words, s.chatActionsFor(ctx, c), understanding.Options{Known: s.chatKnown(ctx, c, knownKindsFor(engineSaid(understanding.Read(j.words, understanding.Options{}), s.chatActionsFor(ctx, c))))}); eng.Action == "" {
 			action := "pay.person"
-			if p.AccountNumber != "" {
+			if p.AccountNumber != "" || p.Digits != "" {
 				action = "pay.account"
 			}
 			return "pay", action, p.AmountKobo, voiceReading{}

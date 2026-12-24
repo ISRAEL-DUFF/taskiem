@@ -1053,6 +1053,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
+    "menu.money.invoice.ask.by": {
+      "text": "Olee mgbe a ga-akwụ ya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
     "menu.money.invoice.ask.for": {
       "text": "Maka gịnị? Zipu skip ma ọ bụrụ na ọ dịghị.",
       "reviewed": false,
@@ -1225,6 +1230,11 @@
     },
     "menu.owe.add.ask.amount": {
       "text": "Ego ole?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.owe.add.ask.by": {
+      "text": "Olee mgbe a ga-akwụ ya?",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
     },
@@ -6430,11 +6440,27 @@
       "reviewed": false
     },
     "wa.debt.ask_terms": {
-      "text": "Ogologo oge ole ka ị na-enye ndị ahịa ka ha kwụọ ihe ha ji? Ncheta ga-aga naanị mgbe nke a gachara.\n{list}\n\nZiga nọmba. Ị nwere ike ịgbanwe ya ma emechaa site na *credit terms 14 days*.",
+      "text": "Ogologo oge ole ka ị na-enye ndị ahịa ka ha kwụọ ihe ha ji? Ncheta ga-aga naanị mgbe nke a gachara.\n{list}\n\nZiga nọmba ya, ma ọ bụ oge nke gị, dịka *5 days* ma ọ bụ *1 day by 5pm*. Ị nwere ike ịgbanwe ya ma emechaa site na *credit terms 14 days*.",
       "reviewed": false
     },
     "wa.debt.no_fixed_time": {
       "text": "Enweghị oge a kara aka (enweghị ncheta)",
+      "reviewed": false
+    },
+    "wa.debt.one_day": {
+      "text": "Ụbọchị 1",
+      "reviewed": false
+    },
+    "wa.debt.same_day": {
+      "text": "otu ụbọchị ahụ",
+      "reviewed": false
+    },
+    "wa.debt.terms_by": {
+      "text": "{terms}, tupu {time},",
+      "reviewed": false
+    },
+    "wa.debt.terms_again": {
+      "text": "Aghọtaghị m ogologo oge ahụ. O nwere ike ịbụ *same day* (otu ụbọchị ahụ), ma ọ bụ ụbọchị 1 ruo 365: ziga oge dịka *5 days*, *2 weeks* ma ọ bụ *1 day by 5pm*, ma ọ bụ nọmba sitere na ndepụta ahụ.\n{list}",
       "reviewed": false
     },
     "wa.debt.days": {
@@ -6451,6 +6477,14 @@
     },
     "wa.debt.due_on": {
       "text": "Ụbọchị ịkwụ ụgwọ: {date}.",
+      "reviewed": false
+    },
+    "wa.debt.today": {
+      "text": "taa",
+      "reviewed": false
+    },
+    "wa.debt.tomorrow": {
+      "text": "echi",
       "reviewed": false
     },
     "wa.debt.confirm_owes": {
@@ -6542,11 +6576,15 @@
       "reviewed": false
     },
     "wa.debt.terms_bad": {
-      "text": "Usoro kredit bụ ụbọchị 1 ruo 365, ma ọ bụ *credit terms none*.",
+      "text": "Usoro kredit bụ *same day* (otu ụbọchị ahụ) ma ọ bụ ụbọchị 1 ruo 365, ya na oge ma ị chọọ (*credit terms 1 day by 5pm*), ma ọ bụ *credit terms none*.",
       "reviewed": false
     },
     "wa.debt.terms_set": {
       "text": "Ndị ahịa nwere {terms} ugbu a ịkwụ ihe ha ji. Ụgwọ ọhụrụ ga-agbaso nke a.",
+      "reviewed": false
+    },
+    "wa.debt.terms_set_end": {
+      "text": "Ndị ahịa nwere {terms} ugbu a ịkwụ ihe ha ji, ruo na njedebe ụbọchị ahụ. Ụgwọ ọhụrụ ga-agbaso nke a.",
       "reviewed": false
     },
     "wa.debt.terms_none_note": {
@@ -9390,8 +9428,29 @@
       "context": "Draft, not reviewed: Paying a name no saved account has: let go"
     },
     "wa.pay.which_bank": {
-      "text": "Kedu ụlọ akụ akaụntụ ahụ dị? Zipu ya ọzọ ya na ụlọ akụ ahụ, dịka: send 45k to 0123456789 gtbank for stock bought.",
-      "reviewed": false
+      "text": "Kedu ụlọ akụ {number} dị?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: paying an account number: the bank was not named; answered with a bank"
+    },
+    "wa.pay.or_type": {
+      "text": "Pịa otu, ma ọ bụ dee nke gị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: after a question with buttons (an amount, a bank)"
+    },
+    "wa.pay.digits": {
+      "text": "Nke ahụ bụ ọnụọgụ {count}. Nọmba akaụntụ na-enwe 10. Gịnị bụ nọmba ahụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: an account number with a digit missing or too many"
+    },
+    "wa.pay.not_that_bank": {
+      "text": "{number} abụghị nọmba {bank}. Otu ọnụọgụ nwere ike ịdị njọ. Gịnị bụ nọmba ahụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the account number's check digit does not fit the bank"
+    },
+    "wa.pay.no_account": {
+      "text": "{bank} enweghị akaụntụ {number}. Gịnị bụ nọmba ahụ?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: the bank says it has no such account"
     },
     "wa.pay.not": {
       "text": "Edoziteghị ya: {reason}",
@@ -9400,6 +9459,11 @@
     "wa.pay.prepared": {
       "text": "Ọ dị njikere ịkwụ {amount} nye {to}, {bank} {account}, maka {for}.",
       "reviewed": false
+    },
+    "wa.pay.prepared_plain": {
+      "text": "Ọ dị njikere ịkwụ {amount} nye {to}, {bank} {account}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a payment prepared, with nothing said about what it is for"
     },
     "wa.pay.first": {
       "text": "Nke a bụ ịkwụ ụgwọ mbụ n'akaụntụ a.",
@@ -9581,7 +9645,7 @@
       "context": "Draft, not reviewed: A payment prepared from the chat: the balance once it and its fee are paid"
     },
     "wa.pay.fwd.ask": {
-      "text": "Kwụọ {name} ({bank} {account}) ole, maka gịnị?",
+      "text": "Kwụọ {name} ({bank} {account}) ole?",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to a forwarded message (or a reply of pay) with account details: the bank's name for the account, the bank and the last four digits; asks the amount and what for"
     },
@@ -11477,11 +11541,17 @@
       "reviewed": false
     },
     "wa.bill.which": {
-      "text": "{question} {choices}. Kwughachi ya na nhọrọ gị.",
-      "reviewed": false
+      "text": "{question} {choices}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.bill.which_number": {
+      "text": "Kedu {what}?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a purchase's number is missing or not a whole one: phone number, meter number"
     },
     "wa.bill.how_much": {
-      "text": "Ego ole bụ {what}? Kwughachi ya na ego ahụ.",
+      "text": "Ego ole bụ {what}?",
       "reviewed": false
     },
     "wa.bill.result.paid": {
@@ -11937,7 +12007,7 @@
       "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
     },
     "wa.pay.pasted.ask": {
-      "text": "Nke a bụ akaụntụ {name} ({bank} {account}). Ka ịkwụ ụgwọ, zitere ole na maka gịnị, dịka 5k for stock. Ka idebe ya na Saved, zitere save {save}.",
+      "text": "Nke a bụ akaụntụ {name} ({bank} {account}). Ka ịkwụ ụgwọ, zitere ole, dịka 5k. Ka idebe ya na Saved, zitere save {save}.",
       "reviewed": false,
       "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
     },
@@ -13407,6 +13477,82 @@
       "text": "{who} ji {amount}: nwa akwụkwọ 1, {overdue} gafere oge.",
       "reviewed": false,
       "context": "Draft, not reviewed: School words in the chat (api/chat_school_said.go): who owes, when it is one student; {overdue} is 0 or 1"
+    },
+    "button.deliver_self": {
+      "text": "M ga-ebu ya",
+      "reviewed": false
+    },
+    "button.order_ready": {
+      "text": "Ọ dịla njikere",
+      "reviewed": false
+    },
+    "button.collected": {
+      "text": "E werela ya",
+      "reviewed": false
+    },
+    "wa.finish.the_rider": {
+      "text": "Onye na-ebu ibu",
+      "reviewed": false
+    },
+    "wa.finish.needs_rider": {
+      "text": "Ọda {ref} chọrọ onye na-ebu ibu: {items}, {total}.\n\nNye otu onye: *order {ref} to Musa*. Ma ọ bụ buru ya n'onwe gị: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.no_riders": {
+      "text": "Ọda {ref} bụ maka nnyefe: {items}, {total}.\n\nMgbe i buru ya pụọ, zaa *order {ref} on the way*. Iji jiri onye na-ebu ibu, buru ụzọ tinye otu: *add rider Musa 08031234567*",
+      "reviewed": false
+    },
+    "wa.finish.with_rider": {
+      "text": "Arịọla {rider} ka o buru ọda {ref}: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.finish.pickup": {
+      "text": "A ga-abịa were ọda {ref}: {items}, {total}.\n\nMgbe ọ dị njikere, zaa *order {ref} ready*: a ga-agwa onye ahịa.",
+      "reviewed": false
+    },
+    "wa.finish.collect": {
+      "text": "Ọda {ref} na-eche ka e were ya: {items}, {total}.\n\nOzugbo ha nwetara ya, zaa *order {ref} collected*",
+      "reviewed": false
+    },
+    "wa.finish.paid": {
+      "text": "Akwụọla ụgwọ ya.",
+      "reviewed": false
+    },
+    "wa.finish.not_paid": {
+      "text": "Akwụbeghị ụgwọ ya.",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_taking": {
+      "text": "Ọda {ref} apụbeghị. Nye ya onye na-ebu ibu: *order {ref} to Musa*. Ma ọ bụ buru ya n'onwe gị: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_rider_asked": {
+      "text": "Arịọla {rider} ka o buru ọda {ref}, o nabatabeghị. Iji weghachi ya: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_not_picked_up": {
+      "text": "{rider} eburubeghị ọda {ref}. Iji weghachi ya: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.rider_has": {
+      "text": "Ọda {ref} dị n'aka {rider}. Iji buru ya n'onwe gị, buru ụzọ weghachi ya: *release {ref}*",
+      "reviewed": false
+    },
+    "wa.finish.is_pickup": {
+      "text": "A ga-abịa were ọda {ref}. Kwuo *order {ref} ready* mgbe ọ dị njikere.",
+      "reviewed": false
+    },
+    "wa.finish.cannot_go": {
+      "text": "Ọda {ref} nọ na {status}, o nweghị ike ịpụ ugbu a.",
+      "reviewed": false
+    },
+    "wa.shop.confirm_on_way": {
+      "text": "Ị na-ebuga ọda {ref} n'onwe gị? A ga-agwa onye ahịa na ọ nọ n'ụzọ.",
+      "reviewed": false
+    },
+    "wa.shop.on_way_sent": {
+      "text": "Ọda {ref} nọ n'ụzọ, ọ dị n'aka gị. Zaa *order {ref} delivered* ozugbo ha nwetara ya.",
+      "reviewed": false
     }
   }
 }

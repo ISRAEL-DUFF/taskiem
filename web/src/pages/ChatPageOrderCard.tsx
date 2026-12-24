@@ -1,34 +1,41 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { get } from "../api";
+import { Link } from "react-router-dom";
+import { get, post } from "../api";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import type { ChatAlert } from "../lib/alerts";
 import { naira } from "../lib/invoices";
+import { batchKey, type BatchResult } from "../lib/orderQueue";
 import {
-  DELIVERY_STEPS,
-  pageOrderPaid,
+  alsoWords,
+  NEXT_WORDS,
   pageOrderState,
   pageOrderSteps,
   pageOrderWhat,
   parsePageOrder,
   ratingLine,
-  RIDER_WORDS,
-  riderStep,
+  riderFirst,
+  riderLine,
+  stepOf,
   type PageOrderCard,
 } from "../lib/pageorder";
+import { toast } from "../toast";
 import { ApproveSheet, RiderSheet } from "./ChatAlerts";
 
-// The page order card of the Taskiem chat (api/chat_page_order.go): an
-// order from the business's page, followed from New to Delivered as the
-// chat reads it (and live, on the chat's stream). While new, Decline and
-// Accept decide its "Needs your OK" (the approval sheet of the alert
-// cards); once accepted, Assign rider gives it to a rider (the alert's
-// rider sheet); then the rider's taps, Offered to Delivered, and the
-// customer's rating. Drawn as the alert cards are (ChatAlerts.tsx).
+// The order card of the Taskiem chat (api/chat_page_order.go,
+// api/order_finish.go): one card an order, changing in place, asking only
+// what comes next. For delivery: Give to a rider, or I'll deliver it
+// myself; while a rider was asked or has it, who and how far, with nothing
+// to press; Delivered only once it is out. For pickup: It's ready, then
+// They've collected it. With no riders, the business delivers it itself, or
+// adds one. While new, Decline and Accept decide its "Needs your OK".
 
 type Sheet = { kind: "approve"; decision: "approved" | "rejected"; from: DOMRect } | { kind: "rider"; from: DOMRect };
+
+/** Its cancel is on the card only when nothing else is asked of it. */
+const CANCELS = new Set(["accepted", "awaiting_payment", "paid", "price_changed"]);
 
 /** Steps as a bar and their words, as a document card's (Conversation.tsx CardFrame). */
 function Steps({ steps, step, label }: { steps: string[]; step: number; label: string }) {
@@ -55,12 +62,22 @@ export function ChatPageOrderCard({ id, text }: { id: string; text: string }) {
   const { can } = useAuth();
   const [now, setNow] = useState<PageOrderCard | null>(() => parsePageOrder(text));
   const [sheet, setSheet] = useState<Sheet>();
+  const [busy, setBusy] = useState(false);
+  const [, setTick] = useState(0);
   const ref = useRef<HTMLElement>(null);
+  const more = useRef<HTMLDetailsElement>(null);
   // The chat read again (or the stream): the order as it stands.
   useEffect(() => {
     const c = parsePageOrder(text);
     if (c) setNow(c);
   }, [text]);
+  // While a rider was asked: the minutes they have left.
+  const asked = now?.rider?.status === "offered";
+  useEffect(() => {
+    if (!asked) return;
+    const t = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, [asked]);
   if (!now) return null;
   const c = now;
   const from = () => ref.current?.getBoundingClientRect() ?? new DOMRect();
@@ -90,36 +107,114 @@ export function ChatPageOrderCard({ id, text }: { id: string; text: string }) {
     kind: c.approval ? "approval" : "rider",
     at: c.approval?.requested_at ?? new Date().toISOString(),
     title: `Order ${c.reference} · ${naira(c.total_kobo)}`,
-    line: [pageOrderWhat(c), pageOrderPaid(c)].filter(Boolean).join(" · "),
+    line: pageOrderWhat(c),
     reference: c.reference,
     approval: c.approval,
   };
+  const orderPath = `/v1/storefront/orders/${encodeURIComponent(c.reference)}`;
+  const run = async (f: () => Promise<string | undefined>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const said = await f();
+      if (said) toast(said);
+      await again();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "It was not changed. Try again.", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** One of the card's actions: what it needs next, or the other way. */
+  const act = (what: string) => {
+    if (what === "give_rider" || what === "give_other") return setSheet({ kind: "rider", from: from() });
+    if (what === "pay_fee")
+      return void run(async () => {
+        await post(`${orderPath}/confirm`, {});
+        return `${c.rider ? riderFirst(c.rider) : "The rider"}'s fee is on its way`;
+      });
+    const step = stepOf(what, c.reference);
+    if (!step) return;
+    void run(async () => {
+      const r = await post<BatchResult>("/v1/orders/batch", { action: step.action, references: [c.reference], key: batchKey() });
+      const no = r.not_moved[0];
+      if (no) throw new Error(no.why);
+      return step.said;
+    });
+  };
+  const mayCancel = may && !c.rider && !c.self && CANCELS.has(c.status ?? "");
+  const cancel = () => {
+    if (!confirm(`Cancel order ${c.reference}? The customer is told. If they paid, the money is due back to them, refunded from the order.`)) return;
+    void run(async () => {
+      await post(`${orderPath}/cancel`, {});
+      return `Order ${c.reference} cancelled. The customer is told`;
+    });
+  };
+  const next = may ? NEXT_WORDS[c.next ?? ""] : "";
+  const also = may ? (c.also ?? []).map((what) => ({ what, words: alsoWords(what, c.rider) })).filter((x) => x.words) : [];
   return (
     <article ref={ref} className="tk-alert tk-page-order" aria-label={`${kicker}, ${st.word}`} data-testid="page-order-card" data-status={c.status}>
       <span className="tk-leak-head">
         <span className="tk-kicker">{kicker}</span>
-        <span className={`tk-pill ${st.tone}`} data-testid="page-order-pill">
-          {st.word}
+        <span className="tk-page-order-end">
+          <span className={`tk-pill ${st.tone}`} data-testid="page-order-pill">
+            {st.word}
+          </span>
+          <details className="tk-page-order-more" ref={more}>
+            <summary aria-label={`More: ${kicker}`}>
+              <Icon name="more" />
+            </summary>
+            <span className="tk-page-order-menu">
+              <Link to={`/storefront/orders/${encodeURIComponent(c.reference)}`}>Open the order</Link>
+              {may && c.rider && c.also?.includes("delivered_for_rider") && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    more.current?.removeAttribute("open");
+                    if (c.rider && confirm(`Mark ${c.reference} delivered for ${riderFirst(c.rider)}? Only when it reached the customer. They are told, and the order is done.`)) act("delivered_for_rider");
+                  }}
+                >
+                  Mark delivered for {riderFirst(c.rider)}
+                </button>
+              )}
+              {mayCancel && (
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    more.current?.removeAttribute("open");
+                    cancel();
+                  }}
+                >
+                  Cancel order
+                </button>
+              )}
+            </span>
+          </details>
         </span>
       </span>
-      <span className="tk-alert-top">
-        <span className="tk-alert-tile lime" aria-hidden="true">
-          <Icon name="orders" />
-        </span>
-        <span className="tk-alert-words">
-          <span className="tk-alert-title tk-page-order-total">{naira(c.total_kobo)}</span>
-          {pageOrderWhat(c) && <span className="tk-alert-line">{pageOrderWhat(c)}</span>}
-          <span className="tk-alert-line">{pageOrderPaid(c)}</span>
-        </span>
+      <span className="tk-page-order-what">
+        <span className="tk-alert-title tk-page-order-total">{naira(c.total_kobo)}</span>
+        <span className="tk-alert-line">{pageOrderWhat(c)}</span>
       </span>
       {st.step !== undefined && <Steps steps={steps} step={st.step} label="" />}
       {c.rider && (
         <span className="tk-page-order-rider" data-testid="page-order-rider">
           <span className="tk-page-order-rider-head">
-            <span>{c.rider.name}</span>
-            <b data-testid="page-order-rider-state">{RIDER_WORDS[c.rider.status]}</b>
+            <span>
+              <b>{c.rider.name}</b>
+              <span className="tk-alert-line" data-testid="page-order-rider-state">
+                {riderLine(c.rider)}
+              </span>
+            </span>
+            {c.rider.phone && !c.rider.phone.includes("•") && c.rider.status !== "delivered" && (
+              <a className="tk-page-order-call" href={`tel:${c.rider.phone}`}>
+                Call<span className="sr-only"> {c.rider.name}</span>
+              </a>
+            )}
           </span>
-          <Steps steps={DELIVERY_STEPS} step={riderStep(c.rider)} label={`${c.rider.name}: `} />
           {rating && (
             <span className="tk-page-order-rated" data-testid="page-order-rating">
               <Icon name="star" />
@@ -138,10 +233,35 @@ export function ChatPageOrderCard({ id, text }: { id: string; text: string }) {
           </button>
         </span>
       )}
-      {may && c.assign && !c.rider && (
+      {next && (
         <span className="tk-alert-acts">
-          <button type="button" className="tk-alert-go" onClick={() => setSheet({ kind: "rider", from: from() })}>
-            Assign rider{named}
+          <button type="button" className="tk-alert-go" disabled={busy} onClick={() => act(c.next ?? "")}>
+            <span>
+              {next}
+              {named}
+            </span>
+          </button>
+        </span>
+      )}
+      {also.map((x) =>
+        x.what === "add_rider" ? (
+          <Link key={x.what} className="tk-page-order-also" to="/storefront/riders">
+            {x.words}
+          </Link>
+        ) : (
+          <button key={x.what} type="button" className="tk-page-order-also" disabled={busy} onClick={() => act(x.what)}>
+            <span>
+              {x.words}
+              {named}
+            </span>
+          </button>
+        ),
+      )}
+      {/* Waiting for a payment that may never come: never stuck. */}
+      {mayCancel && !next && (
+        <span className="tk-alert-acts">
+          <button type="button" className="tk-alert-soft" disabled={busy} onClick={cancel}>
+            <span>Cancel order{named}</span>
           </button>
         </span>
       )}
@@ -164,6 +284,7 @@ export function ChatPageOrderCard({ id, text }: { id: string; text: string }) {
           <RiderSheet
             a={asAlert}
             zone={c.fulfilment === "delivery" ? c.zone : undefined}
+            release={c.rider?.status === "accepted" ? riderFirst(c.rider) : undefined}
             from={sheet.from}
             onClose={() => setSheet(undefined)}
             onDone={() => {

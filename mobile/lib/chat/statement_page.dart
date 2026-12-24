@@ -17,6 +17,7 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'due_when.dart' show atClock;
 import 'bills_page.dart' show openBill;
 import 'invoices_page.dart' show openInvoice;
 import 'money_sheets.dart' show dateLabel;
@@ -177,7 +178,7 @@ class _StatementPageState extends State<StatementPage> with Polling {
               square: d['overdue'] == true ? look.orange : (d['disputed'] == true ? look.red : look.blue),
               // Premium: when it is due under the amount, Overdue as its
               // state, one short line.
-              amountSub: _str(d['due_on']).isNotEmpty ? 'Due ${dateLabel(_str(d['due_on']))}' : 'No due date',
+              amountSub: _str(d['due_on']).isNotEmpty ? 'Due ${dateLabel(_str(d['due_on']))}${atClock(d['due_time'])}' : 'No due date',
               status: d['overdue'] == true ? 'Overdue' : null,
               statusTone: CardTone.warn,
               sub: [

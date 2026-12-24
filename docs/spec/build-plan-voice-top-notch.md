@@ -1,6 +1,6 @@
 # Build plan: voice that owners can rely on (temporary)
 
-Status: **VT1 to VT10 are built** (24 December 2026, [voice §38](voice.md#38-what-was-said-before-it-is-recorded-as-built-vt1) to [§47](voice.md#47-hearing-as-built-vt10)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 and VT12 are planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
+Status: **VT1 to VT10 are built** (24 December 2026, [voice §40](voice.md#40-what-was-said-before-it-is-recorded-as-built-vt1) to [§49](voice.md#49-hearing-as-built-vt10)). VT9 is still to be measured with a real model, and VT10's speech service to be chosen on recordings of real people; VT11 and VT12 are planned. When every phase is done, what was built is folded into [voice](voice.md)'s "as built" and this file is deleted.
 
 The founder asked for voice to be a real selling point, and for a proper plan over every part of Taskiem a voice can act on. This plan comes from a test of current main (`d9a2d07e`), not from the spec.
 
@@ -140,7 +140,7 @@ With four fixes from the hearing test (VT10): full stops, small numbers in words
 
 ### VT2: nothing lost, and a test that stays: built
 
-As built: [voice.md §39](voice.md). **Score on 24 December 2026: 104 of 250** in `evals/voice/said.jsonl` (79 of §1's 225, all 25 of VT1's and the menus'), and **10 of the 50 unseen**. Every sentence not yet right is marked with the phase that is to fix it. §1's 62 were marked by hand and more kindly, so the two are not to be compared; from here on this score is the one to watch. The unseen score is much the lower: most of what people say in their own way is still not read, which is VT3's work. None of the 300 put a wrong record in the books.
+As built: [voice.md §41](voice.md). **Score on 24 December 2026: 104 of 250** in `evals/voice/said.jsonl` (79 of §1's 225, all 25 of VT1's and the menus'), and **10 of the 50 unseen**. Every sentence not yet right is marked with the phase that is to fix it. §1's 62 were marked by hand and more kindly, so the two are not to be compared; from here on this score is the one to watch. The unseen score is much the lower: most of what people say in their own way is still not read, which is VT3's work. None of the 300 put a wrong record in the books.
 
 | Task | Fix | Test |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ As built: [voice.md §39](voice.md). **Score on 24 December 2026: 104 of 250** i
 
 Sales, stock, money, debts, invoices and bills as people say them, English and Pidgin: "I bought fuel 5k", "transport 2,000", "I paid the electrician 15k", "indomie don finish", "how much Bisi dey owe me", "remind everybody owing me", "recharge my phone", "pay my light bill". The questions: what sold, what came in, what went out, who paid, what is unpaid.
 
-As built: [voice.md §40](voice.md#40-the-everyday-sentences-as-built-vt3). **Score on 24 December 2026: 151 of 250** in `said.jsonl` (104 before) and **27 of the 50 unseen** (10 before). 146 more everyday sentences were written for this step, in `everyday.jsonl`: 144 are right (18 before). They were used while building, so that figure is flattering; the unseen one is the honest measure, and it says about half of what people say in their own way is still not read. None of the 446 put a wrong record in the books. No sentence is still marked for VT3.
+As built: [voice.md §42](voice.md#42-the-everyday-sentences-as-built-vt3). **Score on 24 December 2026: 151 of 250** in `said.jsonl` (104 before) and **27 of the 50 unseen** (10 before). 146 more everyday sentences were written for this step, in `everyday.jsonl`: 144 are right (18 before). They were used while building, so that figure is flattering; the unseen one is the honest measure, and it says about half of what people say in their own way is still not read. None of the 446 put a wrong record in the books. No sentence is still marked for VT3.
 
 ### VT4: "no, it was 3": built
 
@@ -165,41 +165,41 @@ As built: [voice.md §40](voice.md#40-the-everyday-sentences-as-built-vt3). **Sc
 
 A message already sent, a payment made and stock counted since are never undone this way: said why, with the page.
 
-As built: [voice.md §41](voice.md#41-no-it-was-3-as-built-vt4). **Score on 24 December 2026: 158 of 250** in `said.jsonl` (152 before) and still **27 of the 50 unseen**: this step adds what can be said after a record, not new ways to say one. No sentence is still marked for VT4.
+As built: [voice.md §43](voice.md#43-no-it-was-3-as-built-vt4). **Score on 24 December 2026: 158 of 250** in `said.jsonl` (152 before) and still **27 of the 50 unseen**: this step adds what can be said after a record, not new ways to say one. No sentence is still marked for VT4.
 
 ### VT5: orders, riders and bookings by name: built
 
 One finder for all three: by customer, by what was ordered, by "the last", "the new one", "today's". Then every order, rider and booking action in §4. Two that fit are asked. The customer is told only on Send.
 
-As built: [voice.md §42](voice.md#42-orders-riders-and-bookings-by-name-as-built-vt5). **Score on 24 December 2026: 182 of 250** in `said.jsonl` (158 before): orders 19 of 19, bookings 7 of 7. Still **27 of the 50 unseen**. The test businesses for the shop and for bookings now have the orders service, as every real one does; without it none of their order or booking sentences could be read. No sentence is still marked for VT5.
+As built: [voice.md §44](voice.md#44-orders-riders-and-bookings-by-name-as-built-vt5). **Score on 24 December 2026: 182 of 250** in `said.jsonl` (158 before): orders 19 of 19, bookings 7 of 7. Still **27 of the 50 unseen**. The test businesses for the shop and for bookings now have the orders service, as every real one does; without it none of their order or booking sentences could be read. No sentence is still marked for VT5.
 
 ### VT6: products, shop page and suppliers: built
 
 Every action in §4 for the three, and messages and orders to linked businesses. "Increase rice by 2,000", "close till Monday", "Dangote delivered 20 bags". All changes to the shop ask first.
 
-As built: [voice.md §43](voice.md#43-products-the-shop-page-suppliers-and-linked-businesses-as-built-vt6). **Score on 24 December 2026: 201 of 250** in `said.jsonl` (182 before): all 19 sentences marked for this step. Still **27 of the 50 unseen**: this step was for the shop and its suppliers, not for new ways to say the everyday things. The practice shop was given a published page and an unpaid delivery from Dangote so that the sentences have something to be about.
+As built: [voice.md §45](voice.md#45-products-the-shop-page-suppliers-and-linked-businesses-as-built-vt6). **Score on 24 December 2026: 201 of 250** in `said.jsonl` (182 before): all 19 sentences marked for this step. Still **27 of the 50 unseen**: this step was for the shop and its suppliers, not for new ways to say the everyday things. The practice shop was given a published page and an unpaid delivery from Dangote so that the sentences have something to be about.
 
 ### VT7: staff, payroll, lists, saved things, account, any page: built
 
 Each action in §4. "What can you do?" answers with five things *this* person can say in *this* business. "Open payroll" opens it. What §4 says is never by voice opens its page.
 
-As built: [voice.md §44](voice.md#44-staff-payroll-lists-saved-things-the-account-and-any-page-as-built-vt7). **Score on 24 December 2026: 243 of 250** in `said.jsonl` (201 before). Seven of its expected answers were changed first, as they asked for what the practice shop cannot give: payroll is not connected there, nothing is saved, and one "undo that" now rightly drops the reminder before it. No sentence is still marked for VT7; the 7 left are the school's (VT8). On sentences nobody had built for, **about half** are read (39 of 70, then 35 of 70); those are now `office.jsonl`, and what is not read is marked for VT9. Still **27 of the 50 unseen** in `holdout.jsonl`: this step was not for sales and stock.
+As built: [voice.md §46](voice.md#46-staff-payroll-lists-saved-things-the-account-and-any-page-as-built-vt7). **Score on 24 December 2026: 243 of 250** in `said.jsonl` (201 before). Seven of its expected answers were changed first, as they asked for what the practice shop cannot give: payroll is not connected there, nothing is saved, and one "undo that" now rightly drops the reminder before it. No sentence is still marked for VT7; the 7 left are the school's (VT8). On sentences nobody had built for, **about half** are read (39 of 70, then 35 of 70); those are now `office.jsonl`, and what is not read is marked for VT9. Still **27 of the 50 unseen** in `holdout.jsonl`: this step was not for sales and stock.
 
 ### VT8: schools: built
 
 Reminders to parents (held), students in a class, clearance, two students of one name, a payment naming the class.
 
-As built: [voice.md §45](voice.md#45-schools-as-built-vt8). **Score on 24 December 2026: 250 of 250** in `said.jsonl` (243 before), so no sentence there is marked open any more. Those were written with the plan, so it says only that what was planned is built. On school sentences nobody had built for, read once before any change: 20 of 60, then 38, 47 and 43 of 60 as it was widened, and **67 of 80** on the last set. All 320 are now `school.jsonl`. Two things asked for in schools are not built because Taskiem has nothing to do them with: a daily register, and a notice to a whole class's parents (question 3 for the founder in [schools-in-the-chat.md](schools-in-the-chat.md)).
+As built: [voice.md §47](voice.md#47-schools-as-built-vt8). **Score on 24 December 2026: 250 of 250** in `said.jsonl` (243 before), so no sentence there is marked open any more. Those were written with the plan, so it says only that what was planned is built. On school sentences nobody had built for, read once before any change: 20 of 60, then 38, 47 and 43 of 60 as it was widened, and **67 of 80** on the last set. All 320 are now `school.jsonl`. Two things asked for in schools are not built because Taskiem has nothing to do them with: a daily register, and a notice to a whole class's parents (question 3 for the founder in [schools-in-the-chat.md](schools-in-the-chat.md)).
 
 ### VT9: AI for the rest: built, not measured
 
 After VT3 to VT8, what is still not read goes to the AI reader: it picks an action from the list and copies values from the words. It may not invent a name or an amount, and what it reads always asks before recording. Measured on the test: how many more are right, how many wrong, the cost of each command, the time added. Then D3 is decided on figures.
 
-As built: [voice.md §46](voice.md#46-the-ai-reader-as-built-vt9). The measuring run is ready and waits for the AI key (N6). Of the 1,021 sentences, about 100 reach the reader; the rules read the rest.
+As built: [voice.md §48](voice.md#48-the-ai-reader-as-built-vt9). The measuring run is ready and waits for the AI key (N6). Of the 1,021 sentences, about 100 reach the reader; the rules read the rest.
 
 ### VT10: hearing: built, no service chosen yet
 
-As built: [voice.md §47](voice.md). **The names and the unsure words are done; the services are ready to compare.** What is left needs people: the recordings (§6.1, [how](../../evals/voice/recording.md)) and a key for each service. **OpenAI turns the model used by default off on 26 February 2027**, so the choice has a date.
+As built: [voice.md §49](voice.md). **The names and the unsure words are done; the services are ready to compare.** What is left needs people: the recordings (§6.1, [how](../../evals/voice/recording.md)) and a key for each service. **OpenAI turns the model used by default off on 26 February 2027**, so the choice has a date.
 
 | Task | What |
 | --- | --- |
@@ -271,7 +271,7 @@ VT1 to VT8's words in Yoruba, Hausa and Igbo, checked by native speakers, then c
 | --- | --- | --- |
 | D1 | "I will sell…", "I need to spend…": what becomes of it? | A note with its day. Never a record. |
 | D2 | "We owe Bisi 40,000": Taskiem keeps bills from linked businesses, but I found no place for this. | In VT1, a note that says it was not added to the books. Then build "Who I owe" as its own feature. |
-| D3 | AI reading for voice on every plan, Shop and Shop Plus too? | Decide when the voice measuring run has been made (voice §46). Neither has any AI allowance today. |
+| D3 | AI reading for voice on every plan, Shop and Shop Plus too? | Decide when the voice measuring run has been made (voice §48). Neither has any AI allowance today. |
 | D4 | "Undo that" and "no, it was 3": at once, or a tap first? | At once within ten minutes, saying what changed, with a way back. A tap for a big amount. |
 | D5 | §4's list of what is never done by voice? | As listed; voice opens the page. |
 | D6 | Which missing features to build, and in what order? | Who I owe, customer returns, a booking made by the owner. One message to all customers later, with its own limits. |

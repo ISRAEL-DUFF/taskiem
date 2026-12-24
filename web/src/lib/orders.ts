@@ -138,7 +138,7 @@ export interface Order {
   taken?: { user_id: string; name: string; mine: boolean; since: string };
   /** The front the submission came from (fronts F3). */
   front_id?: string;
-  kind: FormKind | "trade" | "app";
+  kind: FormKind | "trade" | "app" | "chat";
   /** Made by a person in the Taskiem app (an app order, a booking made
    * there, or an order confirmed in their app conversation): "Write to
    * them in the app" answers for it. */
@@ -585,13 +585,14 @@ export function ordersPath(filter: string, front = ""): string {
   return qs ? `/v1/storefront/orders?${qs}` : "/v1/storefront/orders";
 }
 
-export const KIND_LABEL: Record<FormKind | "trade" | "app", string> = {
+export const KIND_LABEL: Record<Order["kind"], string> = {
   order: "Order",
   enquiry: "Question",
   callback: "Call-back",
   booking: "Booking",
   trade: "From a linked business",
   app: "Order in the app",
+  chat: "Order from a chat",
   hire: "Hire",
   space: "Space booking",
   tickets: "Tickets",
@@ -649,11 +650,19 @@ export function orderWhat(
   return itemsSummary(o.basket);
 }
 
+/** An order for things, wherever the customer made it: the business's page
+ * ("order"), a person's own Taskiem ("app") or a message ("chat"). A linked
+ * business's ("trade") is asked for by name. */
+export const isShopOrder = (kind: Order["kind"]) => kind === "order" || kind === "app" || kind === "chat";
+
+/** Whether an order of this kind can go out with a rider (dispatch.ReadyReason's kinds). */
+export const ridersCarry = (kind: Order["kind"]) => isShopOrder(kind) || kind === "trade";
+
 /** An order's total as the list shows it: a booking without a price is paid on the day. */
 export function orderTotal(o: Pick<Order, "kind" | "total_kobo">): string {
   if (o.kind === "booking")
     return o.total_kobo > 0 ? formatPrice(o.total_kobo) : "Price on the day";
-  return o.kind === "order" || o.kind === "app" ? formatPrice(o.total_kobo) : "—";
+  return isShopOrder(o.kind) ? formatPrice(o.total_kobo) : "—";
 }
 
 /** The line a price_changed order carries: the new total, and what is no longer offered. */
@@ -679,8 +688,8 @@ export function paymentSummary(
       : "";
     return `${when}${deposit} · ${o.paid_at ? "paid" : "not paid"}`;
   }
-  if ((o.kind === "order" || o.kind === "app") && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : "not paid"}`;
-  if (o.kind !== "order" || o.payment === "none") return "No online payment";
+  if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : "not paid"}`;
+  if (!isShopOrder(o.kind) || o.payment === "none") return "No online payment";
   const when =
     o.payment === "at_order" ? "Pays when ordering" : "Pays after you accept";
   return `${when} · ${o.paid_at ? "paid" : "not paid"}`;

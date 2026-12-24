@@ -3,7 +3,7 @@ package api
 // What was read of one's staff, payroll, lists, saved things, automations,
 // account or a page (chat_office_said.go), made the chat's own command for
 // the one meant; or a question, when it is not sure which; or what is said
-// back, with the page it is done on (docs/spec/voice.md §44, VT7).
+// back, with the page it is done on (docs/spec/voice.md §46, VT7).
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func anyPerm(ps ...string) func(*Server, *chat, areas.State) bool {
 	return func(_ *Server, c *chat, _ areas.State) bool { return slices.ContainsFunc(ps, c.p.Can) }
 }
 
-func chatOwner(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) }
+func pageOwner(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) }
 
 // officePages are the pages opened by name, with the rights their place in
 // the menu asks for (web/src/App.tsx).
@@ -75,7 +75,7 @@ var officePages = []chatPage{
 	{"connections", "/connections", "Connections", []string{"connections", "integrations", "apps"}, perm(PermConnectionManage)},
 	{"saved", "/settings/saved", "Saved", []string{"saved", "saved things", "saved accounts", "payees", "beneficiaries", "reminders"}, anyone},
 	{"billing", "/settings/billing", "Billing", []string{"billing", "subscription", "plan", "plans"}, perm(access.BillingManage)},
-	{"areas", "/settings/areas", "What your business uses", []string{"what my business uses", "what we use", "areas", "features"}, chatOwner},
+	{"areas", "/settings/areas", "What your business uses", []string{"what my business uses", "what we use", "areas", "features"}, pageOwner},
 	{"banks", "/settings/payments", "Payments settings", []string{"payment settings", "payments settings", "bank account", "bank accounts", "bank details"},
 		func(_ *Server, c *chat, _ areas.State) bool { return c.p.Can(PermInvoiceRead) || isOwner(c.p) }},
 	{"notifications", "/settings/notifications", "Notifications", []string{"notifications", "notification settings", "alerts"}, anyone},

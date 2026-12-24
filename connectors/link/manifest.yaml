@@ -31,6 +31,7 @@ actions:
         paid_kobo:   { type: integer }
         due_kobo:    { type: integer }
         due_on:      { type: string }
+        due_time:    { type: string, description: "HH:MM in Lagos; empty for the end of the day" }
         payable:     { type: boolean, description: Taskiem can pay it now (an account to pay into, no payment under way, not queried) }
   list_bills:
     title: List bills from linked suppliers still to pay
@@ -58,6 +59,7 @@ actions:
               paid_kobo:   { type: integer }
               due_kobo:    { type: integer }
               due_on:      { type: string }
+              due_time:    { type: string }
               payable:     { type: boolean }
         count:     { type: integer }
         due_kobo:  { type: integer, description: What the bills listed add up to }

@@ -143,8 +143,11 @@ Voice is there as a **beta** ([decision 0029](../decisions/0029-languages-and-vo
   WebM; one it cannot measure is refused). The language the person uses
   in their Taskiem chat is sent to the speech service as a hint (the
   server looks it up; the phone and the web send none).
-- **Off unless switched on twice**: the deployment needs a provider, and the
-  business turns voice notes on (Settings › Languages, `voice_notes`).
+- **One switch**: the deployment needs a provider, and the business has
+  voice on (Settings › Voice, on unless turned off). The separate *Voice
+  notes on WhatsApp* setting (`voice_notes`) is gone (the founder, 23
+  December 2026): voice notes in the Taskiem chat, on You, WhatsApp and
+  Telegram, and customers' and riders' voice notes, follow Settings › Voice.
 - **To Taskiem on WhatsApp** (`api/whatsapp_voice.go`): a voice note is
   put in words and read **exactly as if it had been typed**; the reply says
   it is a beta and what was heard. Only new requests are taken by voice: an
@@ -1408,8 +1411,8 @@ buddy's words: what it hears better, and more of what is said is done.
   *Beta: more waits for you to check* until then), English and the
   operator's always on, the others switched on or off; *I answer in*, the
   business's language (each person can still choose their own in their
-  chat); and *Voice notes on WhatsApp*, offered where a speech service
-  is set up. It is `GET`/`PUT /v1/languages`.
+  chat). It is `GET`/`PUT /v1/languages`. (Its *Voice notes on WhatsApp*
+  switch is gone: voice notes follow Settings › Voice.)
 - **Not done yet:** Yoruba, Hausa and Igbo numbers wait for native
   speakers (§15).
 
@@ -2436,7 +2439,125 @@ The review of the whole voice system (20 December 2026) and its plan are in [the
 - A record undone where it is kept no longer blocks reading its command again.
 - Signing out on the web while recording keeps nothing.
 
-## 38. What was said, before it is recorded, as built (VT1)
+## 38. Paying by voice (24 December 2026)
+
+"Send 2k to @mum" said to the microphone never pays. It prepares the
+payment, and the person confirms it with their PIN, fingerprint or passkey,
+as any payment. The voice is never the proof.
+
+**One sheet.** What was said opens as one sheet over the page the person is
+on: how much, the bank's name for the account, the warnings any payment has
+(first payment, a changed account, paid already today), "Heard: “send 2k to
+@mum”" with **Change**, and the PIN. The fingerprint is not asked for by
+itself: they tap for it. Change opens the usual form filled in, and the
+payment said waits until the new one is sent; a bill's Change opens that
+bill's page.
+
+**When it opens by itself.** Only when all of these hold; otherwise a quiet
+line, "Ready to pay ₦2,000 to Mum", with Pay:
+- it is the last thing they said, no more than 30 seconds ago;
+- they are still where they said it, the app or tab in front;
+- nothing else is open, nothing is being typed, and they are not talking
+  again;
+- the recording held that one thing, and they may pay (`money.pay`).
+
+**Which account.** With two or more accounts saved for the person and none
+hinted, the accounts are asked first ("Which account for @mum?"), a tap
+each, or said on the phone; then the sheet.
+
+**Much more than usual.** An amount 5 times or more what the business
+usually sends (the middle of its payments of the last 90 days; with fewer
+than 5 of them, over its big figure) is said in amber on the sheet: "Much
+more than you usually send. Check the amount."
+
+**It waits 1 hour** (`payments.expires_at`). Closed, nothing is sent and it
+waits in To sort. After the hour every way to confirm it is refused (409
+`ran_out`) and it leaves To sort. Its page and sheet say "This payment ran
+out" with **Prepare it again** (`POST /v1/payments/{id}/again`): a new
+payment with an hour of its own, the account checked again.
+
+**Who.** Staff who may not pay never see the sheet. On You there is no
+microphone for voice commands: a voice note to the Taskiem chat gives the
+chat's Ready to pay card, confirmed there.
+
+**Where.** Server `api/voice_pay.go`; phone `voice/voice_pay.dart`
+(`openVoicePay`, `voicePayNow`); web `pages/VoicePay.tsx`, opened from
+`voice.tsx`. Tests: `api/voice_pay_sheet_test.go`,
+`mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.
+
+## 39. Only what is missing (24 December 2026)
+
+"Send 3k to this account number 0123456784", "recharge this MTN phone number
+0803 123 4567": what was said is kept, and only the one thing missing or in
+doubt is asked. Nothing is ever paid by an answer: the sheet of §38, with
+the PIN, is always last.
+
+**The questions**, each its own sheet on the phone, in the payment's own
+dialog on the web, and a message with buttons in the Taskiem chat; answered
+by a tap, typed or said:
+- **How much airtime?** ₦100, ₦200, ₦500, ₦1,000, ₦2,000, Another amount, Say
+  the amount (electricity from ₦1,000). For an account, the amount typed or
+  said.
+- **Which bank?** The banks the number's check digit fits, those paid most
+  first, four at most; Another bank; Say the bank.
+- **A digit is missing.** "I heard 9 digits. Account numbers have 10.": the
+  number to put right, or say again.
+- **Check the number.** When the bank says it has no such account, or could
+  not be asked and the check digit does not fit the bank. The check digit
+  alone never refuses a number the bank accepts: it misses some wrong
+  numbers, and some banks (OPay) have no code to check with.
+
+- **Check the phone number.** Airtime and data go to a whole phone number
+  only (11 digits, 0803 123 4567); a meter or smartcard the company does not
+  have is asked for again. What was said after the number ("… for
+  08031234567 500") is the amount.
+
+Two things missing are asked one after the other. An answer that is not one
+("the usual one" for a bank) is asked again, with why; so is one that could
+not be prepared (more than there is, less than is sold, not whole naira:
+`problem`). Another command in the chat lets the question go. An answer goes
+in the place of what was missing and the payment is prepared from its parts:
+nothing is read again from words put together, and what was heard stays as
+it was heard. A button tapped under an earlier question answers nothing.
+The questions are the same on You.
+
+**Which bank, exactly.** A bank by its whole name in the payments account's
+own list comes before the closest one Taskiem knows ("Sterling Mobile" is not
+Sterling Bank). A bank's name in passing ("I don't have access to it"), or
+two of them, is no answer. A number saved at two banks is asked about.
+
+**What is it for?** is no longer asked, by voice or in the chat. The payment
+forms still show it, and it may be left empty.
+
+**The number in full.** For a number said (an account, or a purchase's phone,
+meter or smartcard; not a saved thing's, a rider's or staff's) the payment's `voice.account` has the whole number: large, in
+groups, under the bank's name for it, "Check the name and number." Everyone
+else, and every list, sees its last four digits as before.
+
+**Save this account?** Once it is paid, the account is offered a name to call
+it up by ("Next time, say “send 3k to Bayo”."), saved in a tap
+(`voice.save_as`): only to who may manage saved things, and not when it is
+saved already. A number already saved is paid as that saved account.
+
+**The model reads before a note is kept.** Words with a number to pay or buy
+for (an account, a phone, a meter) that no command was read in are read first
+by the chat's model, where the plan and the business have it, the numbers
+masked as in the chat: something to do is done as if typed in the chat, with
+its tap or PIN; talk, a doubt, or no answer stays a note. Words with no such
+number go to voice's own reader ([§48](#48-the-ai-reader-as-built-vt9)), so
+the model is asked once. Words that start as a note ("note that …") and
+forwarded ones are never sent to it for this.
+
+**Who.** Only an owner pays an account number; staff pay saved accounts.
+
+**Where.** `pay_ask` on the voice command, `account` and `save_as` on the
+payment's `voice` (`api/openapi/openapi.yaml`). Server `api/pay_ask.go` (one
+structure for the chat and voice), `voiceMeansCommand` in
+`api/voice_commands.go`; phone `voice/voice_pay_ask.dart`; web
+`pages/VoicePayAsk.tsx`. Tests: `api/pay_ask_test.go`,
+`mobile/test/voice_pay_test.dart`, `web/e2e/voice-pay.spec.ts`.
+
+## 40. What was said, before it is recorded, as built (VT1)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hearing test (§5 VT10 there). A wrong record is worse than a question. The rules are in `api/voice_said.go`.
 
@@ -2453,22 +2574,22 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md) and a hea
 
 **Not yet:** in Yoruba, Hausa and Igbo voice records nothing at once, true or not; the words are kept as a note (VT12). Money the business owes cannot be kept (D2).
 
-## 39. Nothing lost, as built (VT2)
+## 41. Nothing lost, as built (VT2)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md).
 
 - **The chat's commands are tried before words become a note** (`api/voice_typed.go`). "Close shop", "my tasks", "approvals", "stock", "hours mon-sat 8-6" do said what they do typed, read by the menus' own patterns, so a command the menus gain is read too. So are a topic alone ("suppliers"), "who is in", "sales today" and "my plan". "Sign in" is not taken by voice: its link is a key.
 - **A command that acts typed with no question waits for a tap when said** (`api/chat_said.go`): offering an order to a rider, taking it back, confirming a rider's fee, adding a rider, sending an order to a supplier or a message to a linked business, a price to a customer, follow-ups and fronts on or off, checking in, clocking in or out, publishing an automation, signing out everywhere. It holds whichever way the command is reached, the model's reading too. Before this, "order TK-A1B2C3 to Musa" said was offered at once. After the tap the line is what the chat says it did, or why it did not. **A new command that acts with no question must be added there.**
-- **What is asked for is never kept as if it were done.** Words that start with something to do ("renew my DStv", "undo that") are never a note or *Kept, nothing to do*. When nothing reads them, voice says it cannot do that yet or heard it wrong, and asks. "Undo that" was answered with where Undo is; it now undoes (§41).
+- **What is asked for is never kept as if it were done.** Words that start with something to do ("renew my DStv", "undo that") are never a note or *Kept, nothing to do*. When nothing reads them, voice says it cannot do that yet or heard it wrong, and asks. "Undo that" was answered with where Undo is; it now undoes (§43).
 - **What cannot be told yet is said, with the nearest thing that can** (`wa.cannot.*`), typed too: profit, VAT and tax; who visited the page.
 - **"How much…" looks for a product only when it may be one.** "How much money came in" is no longer "Nothing in your catalogue is called money came in".
 - **Approvals asked for by voice** go to the person's Taskiem chat, where they can be pressed. Before, this failed when something was waiting.
 - **"Received 50,000 from Bisi"** is money in a shop that keeps suppliers too (VT1 had missed that one).
 - **The sentences are a test that stays**: [evals/voice](../../evals/voice/README.md).
 
-**Not yet:** a record said in words not read was still kept as a note: see §40.
+**Not yet:** a record said in words not read was still kept as a note: see §42.
 
-## 40. The everyday sentences, as built (VT3)
+## 42. The everyday sentences, as built (VT3)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). Said or typed, English or Pidgin. No AI is used. The two readers make the chat's own command from what was said, so what follows (the price check, Undo, who may see it) is the same as before.
 
@@ -2482,9 +2603,9 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). Said or 
 - **"My" phone, meter or smartcard.** The person's own number is used when known. A meter or smartcard number is asked for, and the answer is put with what was said. Paying still needs the PIN.
 - **One thing told in pieces** stays one; two expenses in one breath are two.
 
-**Not yet:** about half of what people say in their own way (23 of the 50 unseen) is not read: it asks, or is kept as a note. VT9 is to read those with AI, always shown first. Taking back or changing the last record by voice: see §41.
+**Not yet:** about half of what people say in their own way (23 of the 50 unseen) is not read: it asks, or is kept as a note. VT9 is to read those with AI, always shown first. Taking back or changing the last record by voice: see §43.
 
-## 41. "No, it was 3", as built (VT4)
+## 43. "No, it was 3", as built (VT4)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). The words are read in `api/voice_fix.go`, what they do is in `api/voice_follow.go`. No AI is used. Voice only: typed in the chat, these words are read as before.
 
@@ -2501,7 +2622,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). The word
 
 **Not yet:** a price changed, a product added and a count of several things have no undo by voice: it says so. The words are read in English and Pidgin only (VT12).
 
-## 42. Orders, riders and bookings by name, as built (VT5)
+## 44. Orders, riders and bookings by name, as built (VT5)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_named.go` reads the sentence, `api/chat_named_find.go` finds which one is meant, and the sentence goes on as the chat's own command with its number. The steps that had no words in chat before are in `api/chat_order_steps.go`. It works typed in the chat too.
 
@@ -2515,13 +2636,13 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is
 - **A booking made for a customer** is not something Taskiem does (plan decision D6). Voice says so and gives the page's link.
 - **Nothing is done and no customer is told before the tap.** "Ready" on an order for delivery sends its customer nothing, and the question now says so; before, it said a text would go.
 - **Rights** are those of the command. A person who works at some places finds only their orders by name, and is not told that others exist.
-- **Typed, a step that acts at once is asked first** when said in one's own words ("give Bola's order to Musa"). The exact command (`order TK-A1B2C3 to Musa`) still acts at once. **A forwarded message is never read this way**; that now holds for the everyday sentences of §40 too.
+- **Typed, a step that acts at once is asked first** when said in one's own words ("give Bola's order to Musa"). The exact command (`order TK-A1B2C3 to Musa`) still acts at once. **A forwarded message is never read this way**; that now holds for the everyday sentences of §42 too.
 
 **Not yet:** a booking made for a customer (D6). An order is found among the 200 newest open ones. The words are read in English and Pidgin only (VT12).
 
-## 43. Products, the shop page, suppliers and linked businesses, as built (VT6)
+## 45. Products, the shop page, suppliers and linked businesses, as built (VT6)
 
-Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_shop_said.go` reads the sentence and `api/chat_shop_find.go` checks it against the products, the page, the suppliers and the links there are. The sentence goes on as the chat's own command, as in §42, and works typed in the chat too.
+Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_shop_said.go` reads the sentence and `api/chat_shop_find.go` checks it against the products, the page, the suppliers and the links there are. The sentence goes on as the chat's own command, as in §44, and works typed in the chat too.
 
 - **Every change to the shop asks first**, with what will change: "increase rice by 2,000" shows the old price and the new one. The new price is worked out when it is said and is the one the tap sets.
 - **Products:** add, a price, up or down by an amount or a percent, hide, show, add a service, and "my prices". What was not said (the price, how long a service takes) is asked. A product already there is never added twice: its price is offered to be changed. A price that would come to nothing or less is not taken: voice asks what it should be. When two products fit, voice asks which, each with its old and new price.
@@ -2540,12 +2661,12 @@ Fixed on the way:
 - "Add Tunde as a rider", typed, asked for the phone number and then did not read the answer.
 - **The chat's questions, one after another** (`api/voice_replies.go`). A command is read again from its words at each answer, and only the last answer was kept, so a second question led back to the first. An order of something new from a linked supplier (how it is kept, its label, then the Yes) could not be finished by voice. Every answer is now kept with its question, 20 at most, and given again only to that same question.
 - An order said by voice was drafted again at each reading, which left spare drafts on the Purchases page. It now finds the one it made.
-- **A Yes does the command that was shown, not a second reading of it.** This holds for §42 too. Before, a Yes to goods from Dangote could be read again as plain stock coming in.
+- **A Yes does the command that was shown, not a second reading of it.** This holds for §44 too. Before, a Yes to goods from Dangote could be read again as plain stock coming in.
 - "Received 20 bags of rice from Dangote" is counted against Dangote's order. Before, only an item that had Dangote saved as its supplier was; otherwise the order stayed open and what is owed was missed.
 
 **Not yet:** where an order is to go works for linked suppliers only. Money owed to someone who is not a supplier is a note, not in the books (plan decision D2). The words are read in English and Pidgin only (VT12).
 
-## 44. Staff, payroll, lists, saved things, the account and any page, as built (VT7)
+## 46. Staff, payroll, lists, saved things, the account and any page, as built (VT7)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. `api/chat_office_said.go` reads the sentence, `api/chat_office_loose.go` reads the ways people say it aloud, `api/chat_office_find.go` finds who and what is meant, and the sentence goes on as the chat's own command. What had no command before is in `api/chat_office_do.go`. The day and time are taken out of the words in `api/when_said.go`.
 
@@ -2565,7 +2686,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is
 - **On the phone**, a page the app has opens over the command. One it does not have (billing, automations, members, settings, reports) is said to be in the browser, and no button opens something else in its place. The buttons to Stock, Bookings and Riders under an answer opened Today before; they now open their own pages.
 - **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
 
-**How well it reads.** 210 office sentences and 45 of shop talk were written in three sets by other AI agents that saw neither the rules nor the earlier sets. Before it was widened, about 15 of the first 70 came out right. After each round the next set was scored before anything was changed for it: 39 of 70, then 35 of 70. So **about half of what people say in their own way is read**, the same as for sales and stock (§40). All 255 are now in `evals/voice/office.jsonl` and 218 are right, but that figure is flattering as they were used while building. The rest are marked for VT9. None put a wrong record in the books.
+**How well it reads.** 210 office sentences and 45 of shop talk were written in three sets by other AI agents that saw neither the rules nor the earlier sets. Before it was widened, about 15 of the first 70 came out right. After each round the next set was scored before anything was changed for it: 39 of 70, then 35 of 70. So **about half of what people say in their own way is read**, the same as for sales and stock (§42). All 255 are now in `evals/voice/office.jsonl` and 218 are right, but that figure is flattering as they were used while building. The rest are marked for VT9. None put a wrong record in the books.
 
 Fixed on the way:
 
@@ -2582,7 +2703,7 @@ Fixed on the way:
 - A reminder every month; a part refund; a document's expiry date saved in one sentence.
 - The words are read in English and Pidgin only (VT12).
 
-## 45. Schools, as built (VT8)
+## 47. Schools, as built (VT8)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is used. It adds to what a school could already say (§29). `api/chat_school_said.go` reads sentences of a known shape and answers them. `api/chat_school_loose.go` reads the rest by their parts: the class, the student or parent and the amount wherever they are in the sentence, and what is asked of them. It is used only for what is said, never typed, and only in a business with a school.
 
@@ -2606,7 +2727,7 @@ Fixed on the way:
 
 **Not yet:** the words are read in English and Pidgin only (VT12).
 
-## 46. The AI reader, as built (VT9)
+## 48. The AI reader, as built (VT9)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not measured with a real model yet**: that needs the AI account's key (below). `api/voice_ai.go` asks and checks, `api/voice_ai_acts.go` is the list of what may be picked, and `engine/ai/voiceread` is the only part that speaks to the model.
 
@@ -2636,7 +2757,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not me
 
 **Plans.** Shop and Shop Plus have no AI allowance today (`ai_monthly_tokens` is 0, `deploy/plans.yaml`), so there voice works by the rules alone. Whether they get the reader is D3, to be decided on the measured cost.
 
-## 47. Hearing, as built (VT10)
+## 49. Hearing, as built (VT10)
 
 Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). **Not measured on real people yet, and no service is chosen**: that needs the recordings and the services' keys (below). The rules are in `api/voice_heard.go`; how names are compared is in `engine/voice/names.go`.
 

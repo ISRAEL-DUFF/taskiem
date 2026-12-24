@@ -333,6 +333,9 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 // voiceWithUndo sets can_undo on the commands that made a record still
 // undoable.
 func (s *Server) voiceWithUndo(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, vs []VoiceCommand) error {
+	if err := voiceWithPaymentsTx(ctx, tx, vs); err != nil {
+		return err
+	}
 	for i := range vs {
 		v := &vs[i]
 		if v.MadeID == nil || !voiceUndoKinds[v.MadeKind] || !slices.Contains(voiceUndoStates, v.State) {

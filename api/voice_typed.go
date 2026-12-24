@@ -1,6 +1,6 @@
 package api
 
-// The chat's commands, said (docs/spec/voice.md §39, VT2): "close shop",
+// The chat's commands, said (docs/spec/voice.md §41, VT2): "close shop",
 // "my tasks", "stock" do said what they do typed. They are tried before
 // words are kept as a note, by the catalogue's own patterns
 // (chat_typed.go), so a command the menus gain is read here too. Only

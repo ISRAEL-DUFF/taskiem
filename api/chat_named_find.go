@@ -1,6 +1,6 @@
 package api
 
-// Which order, booking or rider is meant (docs/spec/voice.md §42, VT5):
+// Which order, booking or rider is meant (docs/spec/voice.md §44, VT5):
 // found among those the person may see, by whose it is, by what was
 // ordered, or as the last or the only one it can be; then the sentence
 // (chat_named.go) is the chat's own command with its number. Two that fit

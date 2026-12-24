@@ -2,7 +2,7 @@ package api
 
 // How people say what they want of their staff, the payroll, their lists,
 // the things they keep, their automations, their account and any page of
-// Taskiem (docs/spec/voice.md §44, VT7): "tell Tunde to sweep the shop
+// Taskiem (docs/spec/voice.md §46, VT7): "tell Tunde to sweep the shop
 // before 8am", "remind me to call Bisi tomorrow at 10", "who is on
 // payroll", "open settings". Only read here; who and what is meant is
 // found in chat_office_find.go.

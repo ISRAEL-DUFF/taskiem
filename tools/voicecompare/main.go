@@ -1,6 +1,6 @@
 // Command voicecompare plays the same recordings to each speech service
 // considered and says how well each hears them (VT10, docs/spec/voice.md
-// §47): words, names and amounts right, how long it took, what it costs,
+// §49): words, names and amounts right, how long it took, what it costs,
 // which formats it takes, and what waiting on unsure words would catch.
 //
 //	voicecompare -clips ~/taskiem-clips -services openai:gpt-transcribe,elevenlabs,intron
