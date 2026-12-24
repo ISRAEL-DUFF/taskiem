@@ -295,7 +295,8 @@ class _SupplierBoxState extends State<SupplierBox> {
   Widget build(BuildContext context) => TkTextBox(
     controller: widget.controller,
     max: 120,
-    hint: 'One of your suppliers',
+    // Shorter where large text would cut it.
+    hint: MediaQuery.textScalerOf(context).scale(10) > 16 ? 'A supplier' : 'One of your suppliers',
     end: TkInWords(label: 'Choose', semantics: 'Choose one of your suppliers', icon: 'chevron', onTap: _pick),
   );
 }

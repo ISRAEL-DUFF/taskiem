@@ -26,7 +26,7 @@ import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel, TkRoundTick, TkSection;
 import '../kit/open.dart' show TkInWords, TkOpen, tkStandOut;
 import '../kit/open_money.dart' show TkQuiet, TkWrong, showTkOpenSheet;
-import '../kit/open_stock.dart' show TkDashedSquare;
+import '../kit/open_stock.dart' show TkDashedSquare, TkTwoFields;
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -1362,13 +1362,9 @@ class _ProductAddState extends State<ProductAdd> {
                 label: 'Name',
                 child: TkTextBox(controller: _name, hint: 'Rice, 50kg bag', max: 120),
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: TkMoneyField(label: 'Price', controller: _price, hint: '0')),
-                  const SizedBox(width: 22),
-                  Expanded(child: TkKitField(label: 'Sold by the', child: TkTextBox(controller: _unit, hint: 'bag, carton…'))),
-                ],
+              TkTwoFields(
+                TkMoneyField(label: 'Price', controller: _price, hint: '0'),
+                TkKitField(label: 'Sold by the', child: TkTextBox(controller: _unit, hint: 'bag, carton…')),
               ),
               CategoryField(transport: _t, controller: _category),
             ],

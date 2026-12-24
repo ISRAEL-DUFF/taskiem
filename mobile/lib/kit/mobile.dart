@@ -24,7 +24,7 @@ import 'look.dart' show tkTabular, tkFaceGrey, tkFaceTint;
 import 'list.dart' show TkLoading;
 import 'sheet.dart' show TkCta, TkGhostButton, TkSheet;
 import 'tap_area.dart';
-import 'forms.dart' show TkSwitch;
+import 'forms.dart' show TkStepper, TkSwitch;
 
 bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
@@ -741,6 +741,14 @@ class TkSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final open = TkOpen.on(context);
     final t = TkTheme.tokens(context);
+    // Large text: what acts at the heading's end goes under it where it would
+    // split a word of it.
+    final end = trailing;
+    final under = open &&
+        title != null &&
+        end != null &&
+        MediaQuery.textScalerOf(context).scale(10) > 12 &&
+        _endWide(context, end) + tkWordsWide(context, title!, tkOpenType(title!, size: 22), word: true) + (count == null ? 0 : tkWordsWide(context, ' $count', tkOpenType('$count', size: 22))) + 16 > MediaQuery.sizeOf(context).width - 44;
     final rows = children.isEmpty && empty != null
         ? [
             Padding(
@@ -786,7 +794,7 @@ class TkSection extends StatelessWidget {
                       ],
                     ),
                   ),
-                  ?trailing,
+                  if (!under) ?trailing,
                   if (onSeeAll != null && trailing == null)
                     TapArea(
                       child: Semantics(
@@ -811,6 +819,7 @@ class TkSection extends StatelessWidget {
                 ],
               ),
             ),
+          if (under) Padding(padding: const EdgeInsets.fromLTRB(0, 2, 0, 8), child: Align(alignment: Alignment.centerLeft, child: end)),
           ?lead,
           if (rows.isNotEmpty)
             // One summary too long to fit whole: all of the section's short.
@@ -1105,9 +1114,29 @@ class TkListRow extends StatelessWidget {
         : whole;
     // A record's amount too long to sit beside the words goes under them,
     // whole: never cut, never short.
-    // Nor where the name's longest word would be split beside it (large text).
-    final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) ||
-        (wraps && amountKobo != null && shown != null && tkWordsWide(context, title, tkText(size: 17, weight: 500), word: true) > MediaQuery.sizeOf(context).width - 40 - size - gap - 10 - tkWordsWide(context, shown, amountStyle));
+    // Large text in the open look: nothing at the row's end may split a word
+    // of its name or line; what would goes under them, the figure first, then
+    // the state, then what is pressed.
+    var room = double.infinity;
+    final asWide = leading is SizedBox ? ((leading! as SizedBox).width ?? size) : (leading != null ? 54.0 : size);
+    if (wraps) {
+      final words = math.max(
+        math.max(
+          tkWordsWide(context, title, tkText(size: 16.5, weight: 500), word: true),
+          sub.isEmpty ? 0.0 : tkWordsWide(context, sub, tkText(size: 14), word: true),
+        ),
+        84.0,
+      );
+      room = MediaQuery.sizeOf(context).width - 48 - asWide - gap - words;
+    }
+    final figureWide = shown == null || !wraps ? 0.0 : tkWordsWide(context, shown, amountStyle) + (amountLead.isEmpty ? 0 : tkWordsWide(context, amountLead, tkText(size: 14)));
+    final stateWide = status == null || !wraps ? 0.0 : math.min(tkWordsWide(context, status!, tkText(size: 13.5, weight: 500)), MediaQuery.sizeOf(context).width * 0.38);
+    final pressWide = wraps && trailing != null ? _endWide(context, trailing!) : 0.0;
+    final below = (shown != null && !summary && !tkAmountFits(context, shown, amountStyle, share: 0.45)) || (figureWide > 0 && figureWide + 10 + pressWide > room);
+    final stateBelow = stateWide > 0 && stateWide + 10 + pressWide > room;
+    final subWide = amountSub == null || !wraps ? 0.0 : tkWordsWide(context, amountSub!, tkText(size: 14));
+    final subBelow = subWide > 0 && subWide + 10 + pressWide > room;
+    final pressBelow = pressWide > 0 && pressWide + 10 + (below ? 0 : figureWide) > room;
     final (pillBg, pillInk) = statusAccent != null ? (statusAccent!.fill.withValues(alpha: 0.16), statusAccent!.ink) : switch (statusTone) {
       CardTone.lime => (look.lime.withValues(alpha: 0.18), t.muted),
       CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
@@ -1117,7 +1146,7 @@ class TkListRow extends StatelessWidget {
     final name = Text.rich(
       TextSpan(text: title, children: [if (after.isNotEmpty) TextSpan(text: ' $after', style: TextStyle(fontWeight: FontWeight.w400, color: t.muted))]),
       // A setting's words wrap beside its switch, as drawn.
-      maxLines: wraps ? math.max(4, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
+      maxLines: wraps ? math.max(12, titleLines ?? 0) : titleLines ?? (trailing is TkSwitch ? 2 : 1),
       overflow: TextOverflow.ellipsis,
       style: tkText(size: open ? 16.5 : 16, weight: strong ? 650 : (accent ? 600 : 500), lineHeight: 1.3, color: danger ? t.danger : (accent ? look.accent : t.text)),
     );
@@ -1180,7 +1209,7 @@ class TkListRow extends StatelessWidget {
                           ],
                         )
                       : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
-                  maxLines: wraps ? math.max(6, subLines) : (subFade ? 1 : (open ? math.max(2, subLines) : subLines)),
+                  maxLines: wraps ? math.max(24, subLines) : (subFade ? 1 : (open ? math.max(2, subLines) : subLines)),
                   softWrap: wraps || !subFade,
                   overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
                   style: tkText(size: open ? 14 : 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
@@ -1191,26 +1220,38 @@ class TkListRow extends StatelessWidget {
               if (below)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
-                  child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shown, maxLines: 1, softWrap: false, style: amountStyle)),
+                  child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text.rich(TextSpan(text: amountLead, style: tkText(size: 14, color: t.muted), children: [TextSpan(text: shown, style: amountStyle)]), maxLines: 1, softWrap: false)),
+                ),
+              if (subBelow) Padding(padding: const EdgeInsets.only(top: 3), child: Text(amountSub!, style: tkText(size: 14, weight: amountSubColor == null ? 400 : 600, color: amountSubColor ?? t.muted))),
+              if (stateBelow)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(status!, style: tkText(size: 13.5, weight: statusTone == CardTone.plain && statusAccent == null ? 400 : 500, color: pillInk)),
+                ),
+              // Words that act start in line with the words over them.
+              if (pressBelow)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: trailing is TkInWords ? Transform.translate(offset: const Offset(-4, 0), child: trailing) : trailing!,
                 ),
               if (bar != null && !broad) bar,
             ],
           ),
         ),
-        if ((shown != null && !below) || status != null || amountSub != null) ...[
+        if ((shown != null && !below) || (status != null && !stateBelow) || (amountSub != null && !subBelow)) ...[
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               // Never cut: the words beside it give way.
               if (shown != null && !below) amountLead.isEmpty ? Text(shown, maxLines: 1, softWrap: false, style: amountStyle) : Text.rich(TextSpan(text: amountLead, style: tkText(size: 14, color: t.muted), children: [TextSpan(text: shown, style: amountStyle)]), maxLines: 1, softWrap: false),
-              if (amountSub != null) ...[
+              if (amountSub != null && !subBelow) ...[
                 if (shown != null && !below) const SizedBox(height: 2),
                 Text(amountSub!, maxLines: 1, softWrap: false, style: tkText(size: open ? 14 : 13, weight: amountSubColor == null ? 400 : 600, color: amountSubColor ?? t.muted)),
               ],
               // Calm: a state in words, no pill; coloured only when
               // it is something to act on.
-              if (status != null) ...[
+              if (status != null && !stateBelow) ...[
                 if (shown != null && !below) const SizedBox(height: 3),
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
@@ -1275,12 +1316,12 @@ class TkListRow extends StatelessWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [Row(crossAxisAlignment: trailing == null ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [...said, if (trailing != null) ...[const SizedBox(width: 10), trailing!]]), bar],
+                      children: [Row(crossAxisAlignment: trailing == null ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [...said, if (trailing != null && !pressBelow) ...[const SizedBox(width: 10), trailing!]]), bar],
                     ),
                   )
                 else
                   ...said,
-                if (trailing != null && !(bar != null && broad)) ...[const SizedBox(width: 10), trailing!],
+                if (trailing != null && !pressBelow && !(bar != null && broad)) ...[const SizedBox(width: 10), trailing!],
                 // Calm, as WhatsApp's: no chevron; the row's look says it opens.
               ],
             ),
@@ -1419,6 +1460,16 @@ class TkMoneyRow extends StatelessWidget {
     );
   }
 }
+
+/// About how wide what stands at a row's end is ([TkListRow.trailing]), at
+/// the text size in force; nought for what is small or not known.
+double _endWide(BuildContext context, Widget end) => switch (end) {
+  TkInWords(icon: final i, worded: final w) when i != null && !w => 0,
+  TkInWords(label: final l, size: final s) => tkWordsWide(context, l, tkText(size: s, weight: 600)) + 4,
+  TkSmallButton(label: final l) => tkWordsWide(context, l, tkText(size: 14, weight: 600)) + 30,
+  TkStepper(big: false, value: final v) => 104 + tkWordsWide(context, '$v', tkText(size: 18, weight: 700)),
+  _ => 0,
+};
 
 /// How wide [words] are on one line, at the text size in force; with
 /// [word], their longest word.

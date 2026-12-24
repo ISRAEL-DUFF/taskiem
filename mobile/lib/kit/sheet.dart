@@ -193,6 +193,10 @@ class TkSheet extends StatefulWidget {
 }
 
 class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
+  /// What the sheet holds, the same through a change of its head's place
+  /// (large text turned on while a form is open): what is typed stays.
+  final _body = GlobalKey();
+
   final _steps = <VoidCallback>[];
   late bool _full = widget.whole;
 
@@ -374,7 +378,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
               ),
             );
             return _sheet(context, t, top: top, lift: lift, pulled: pulled, headRow: headRow, big: big, close: close, rise: rise, dim: dim,
-                title: title, body: body, footer: footer, overlay: overlay, semanticsLabel: semanticsLabel, bareFooter: bareFooter, fit: fit, height: height);
+                title: title, body: KeyedSubtree(key: _body, child: body), footer: footer, overlay: overlay, semanticsLabel: semanticsLabel, bareFooter: bareFooter, fit: fit, height: height);
           },
         ),
       ),

@@ -1284,11 +1284,14 @@ class _SaleFormState extends State<_SaleForm> {
             WidgetSpan(
               alignment: PlaceholderAlignment.baseline,
               baseline: TextBaseline.alphabetic,
-              child: TkInWords(
-                label: each == null ? 'Give its price' : '${naira(each)} each',
-                semantics: each == null ? 'Give the price of one $name' : 'Price of one $name: ${naira(each)}. Change',
-                flush: true,
-                onTap: () => _price(l),
+              // The line grows what is in it: not a second time here.
+              child: MediaQuery.withNoTextScaling(
+                child: TkInWords(
+                  label: each == null ? 'Give its price' : '${naira(each)} each',
+                  semantics: each == null ? 'Give the price of one $name' : 'Price of one $name: ${naira(each)}. Change',
+                  flush: true,
+                  onTap: () => _price(l),
+                ),
               ),
             ),
             if (left != null) TextSpan(text: ' · ${stockQuantity(left, l.item['unit'] as String?)} left'),
