@@ -1,0 +1,35 @@
+[
+  {
+    "t": 0.0,
+    "text": "Musa Gas sends the refill price and account in a chat message.",
+    "who": "Ada · Ada's Kitchen"
+  },
+  {
+    "t": 3.0,
+    "text": "On Chats, open the conversation with Musa Gas, your gas supplier."
+  },
+  {
+    "t": 6.0,
+    "text": "Under the message with the account, tap Pay this account."
+  },
+  {
+    "t": 11.0,
+    "text": "The number, bank and amount fill in from the message. Tap Continue."
+  },
+  {
+    "t": 13.8,
+    "text": "The bank says who owns the account. Check the name and amount."
+  },
+  {
+    "t": 17.4,
+    "text": "Tap Pay ₦45,000. The phone asks for your fingerprint."
+  },
+  {
+    "t": 21.3,
+    "text": "The receipt says Transfer successful. Tap Done to go back."
+  },
+  {
+    "t": 25.7,
+    "text": "Back in the chat, Musa Gas is now a saved person."
+  }
+]

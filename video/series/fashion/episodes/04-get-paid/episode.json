@@ -1,0 +1,85 @@
+{
+  "number": 4,
+  "slug": "get-paid",
+  "title": "Get paid",
+  "headline": "Get *paid*",
+  "sub": "Send an invoice, and match the money when it arrives.",
+  "mood": "sparse",
+  "films": [
+    "send-invoice",
+    "match-payment"
+  ],
+  "recap": {
+    "en": "Nneka's outfit is ordered. Now, how does Zainab get paid?",
+    "pcm": "Nneka outfit don order. Now, how Zainab go collect her money?"
+  },
+  "flow": [
+    {
+      "id": "E4-C1",
+      "who": "Zainab Yusuf",
+      "purpose": "finishing the hem",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Folds the finished dress carefully, runs her hand along the hem, nods in satisfaction and drapes it over her arm",
+      "setting": "Zuri Atelier workroom, Surulere: a bright room, a cutting table with bolts of Ankara in indigo, gold and green, two sewing machines, a rack of finished outfits in plastic covers, a mirror with a fitting platform, a window on a yellow-painted wall",
+      "camera": "medium close-up, eye-level"
+    },
+    {
+      "id": "E4-C2",
+      "who": "Zainab Yusuf",
+      "purpose": "bridge: the dress is ready",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Zips the finished dress into a garment bag and hangs it on the rack with a quick pleased smile",
+      "setting": "Zuri Atelier workroom, Surulere: a bright room, a cutting table with bolts of Ankara in indigo, gold and green, two sewing machines, a rack of finished outfits in plastic covers, a mirror with a fitting platform, a window on a yellow-painted wall",
+      "camera": "medium shot, slow push-in"
+    }
+  ],
+  "bridge": {
+    "en": "Paid. The dress is ready, and it has to reach Nneka before Saturday.",
+    "pcm": "E don pay. The dress don ready, e must reach Nneka before Saturday."
+  },
+  "next": {
+    "number": 5,
+    "title": "Deliver",
+    "headline": "*Deliver*"
+  },
+  "narration": {
+    "send-invoice": {
+      "en": [
+        "Nneka's outfit is done.",
+        "Zainab opens the tools.",
+        "She taps Invoices.",
+        "Then New invoice.",
+        "Who it is for, and a phone number.",
+        "What it is for, and how much: eighty-five thousand naira.",
+        "Send it: Nneka gets a pay link by text.",
+        "The invoice, INV-0008, shows as Sent."
+      ],
+      "pcm": [
+        "Nneka outfit don ready.",
+        "Zainab open the tools.",
+        "She tap Invoices.",
+        "Then New invoice.",
+        "Who e be for, and phone number.",
+        "Wetin e be for, and how much: eighty-five thousand naira.",
+        "Send am: Nneka go get pay link by text.",
+        "The invoice, INV-0008, show as Sent."
+      ]
+    },
+    "match-payment": {
+      "en": [
+        "Nneka's transfer arrives. A card shows in the chat.",
+        "The card lists likely invoices. She taps Match on INV-0008.",
+        "Matched: INV-0008 is now paid.",
+        "In the tools, Invoices shows INV-0008 as Paid."
+      ],
+      "pcm": [
+        "Nneka transfer enter. Card show for the chat.",
+        "The card list the invoices. She tap Match on INV-0008.",
+        "Matched: INV-0008 don pay.",
+        "For the tools, Invoices show INV-0008 as Paid."
+      ]
+    }
+  }
+}

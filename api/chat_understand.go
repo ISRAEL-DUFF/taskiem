@@ -246,6 +246,9 @@ func understoodAtOnce(command string) bool {
 	if (strings.HasPrefix(cmd, "buy ") || strings.HasPrefix(cmd, "order ")) && strings.Contains(cmd, " from @") {
 		return true
 	}
+	if _, ok := readDeliverItems(command); ok {
+		return true
+	}
 	return payToWords.MatchString(command) || payNameWords.MatchString(command)
 }
 
@@ -691,6 +694,10 @@ func (s *Server) wholeCommand(ctx context.Context, c *chat, text string) bool {
 	if _, ok := receiveAsked(cmd); ok {
 		return true
 	}
+	// Things to deliver to a saved place ("deliver 2 bags of rice to @ade").
+	if _, ok := readDeliverItems(t); ok && s.Purchases.Ready() && s.Stock.Ready() {
+		return true
+	}
 	on := s.chatAreas(ctx, c)
 	if on.On(areas.Stock) && s.Stock.Ready() {
 		if _, ok := stock.ParseCountIn(t); ok {
@@ -822,7 +829,8 @@ func (s *Server) modelAlsoCommands(c *chat) string {
 			"• *links*: the linked businesses; *who sells cement?*: businesses to link with; *link with Dangote Depot*: ask to link")
 	}
 	if s.Purchases.Ready() && s.Stock.Ready() {
-		lines = append(lines, "• *buy 2 bags of cement from @Dangote Depot, deliver to @warehouse*: an order to a linked business, from its price list (@ and the business's name; the place optional)")
+		lines = append(lines, "• *buy 2 bags of cement from @Dangote Depot, deliver to @warehouse*: an order to a linked business, from its price list (@ and the business's name; the place optional)",
+			"• *deliver 2 bags of cement to @warehouse*: the same with no supplier said: ordered from the linked supplier who sells it, asked which when several do")
 	}
 	if c.p.Can(PermTableEdit) && s.Stock.Ready() {
 		lines = append(lines, "• *1 carton of Indomie is 40 pieces*: how many of one unit are in another, for counting and selling")

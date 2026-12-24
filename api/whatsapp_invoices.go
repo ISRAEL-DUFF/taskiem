@@ -422,6 +422,25 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if err != nil {
 		return true, err
 	}
+	if first, rest, ok := strings.Cut(strings.TrimSpace(typed), " "); len(got) == 0 && ok {
+		// "invoice @ade bookings 50k": one of a Smarto's own.
+		if n, err := saved.Name(first); err == nil {
+			found, err := s.savedFind(ctx, c, n)
+			if err != nil {
+				return true, err
+			}
+			ids, err := s.smartCalled(ctx, c, found, saved.NeedPerson, rest)
+			if err != nil {
+				return true, err
+			}
+			if len(ids) > 0 {
+				name, got = n, found
+			}
+			if len(ids) == 1 && c.smartChoice == uuid.Nil {
+				c.smartChoice = ids[0]
+			}
+		}
+	}
 	if len(got) == 0 {
 		// Nothing saved by it, but a customer by that very name ("an
 		// invoice of 1500 naira to @iSpend", the tester's): them.
@@ -434,7 +453,12 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if !ok || err != nil {
 		return true, err
 	}
-	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}); !ok || err != nil {
+	// An invoice goes to an email first: one with an email is meant before
+	// one with only a phone; which of two is asked, unless the message says
+	// ("to @ade bookings").
+	c.smartPrefer = func(p saved.Part) bool { v, _ := p.Details["email"].(string); return v != "" }
+	defer func() { c.smartPrefer = nil }()
+	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what+"\n"+c.in.Text+"\n"+c.engineText, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}); !ok || err != nil {
 		return true, err
 	}
 	x := one.row

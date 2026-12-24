@@ -200,13 +200,7 @@ func saidParts(fit []Part, name, words string) []Part {
 	}
 	var out []Part
 	for _, p := range fit {
-		said := at(p.Label)
-		// The thing in words: its bank's or provider's own name.
-		for _, k := range []string{"bank_name", "provider"} {
-			if v := p.str(k); v != "" && !said {
-				said = at(shortBanks[strings.ToLower(v)]) || at(firstWord(v))
-			}
-		}
+		said := slices.ContainsFunc(p.Called(), at)
 		digits := p.str("last4")
 		phone := p.str("phone")
 		if phone == "" && p.Kind == KindProviderAccount {
@@ -225,6 +219,47 @@ func saidParts(fit []Part, name, words string) []Part {
 			}
 		}
 		if said {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Called are the names people call the part by: its label; its bank's or
+// provider's own name, short; a place's area ("@adeyemi oshodi"); an
+// email's words before the @ and its domain's first ("@adeyemi bookings").
+func (p Part) Called() []string {
+	out := []string{p.Label}
+	add := func(v string) {
+		if v = strings.TrimSpace(v); v != "" && !slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, v) }) {
+			out = append(out, v)
+		}
+	}
+	for _, k := range []string{"bank_name", "provider"} {
+		if v := p.str(k); v != "" {
+			add(shortBanks[strings.ToLower(v)])
+			add(firstWord(v))
+		}
+	}
+	if p.Kind == KindPlace {
+		add(p.str("area"))
+	}
+	if p.Kind == KindPerson {
+		if local, domain, ok := strings.Cut(p.str("email"), "@"); ok {
+			add(local)
+			first, _, _ := strings.Cut(domain, ".")
+			add(first)
+		}
+	}
+	return out
+}
+
+// CalledBy are the parts that give what is needed and are called name.
+func CalledBy(parts []Part, need, name string) []Part {
+	want := LabelName(name)
+	var out []Part
+	for _, p := range parts {
+		if want != "" && p.Gives(need) && slices.ContainsFunc(p.Called(), func(x string) bool { return LabelName(x) == want }) {
 			out = append(out, p)
 		}
 	}
@@ -358,7 +393,7 @@ var shortBanks = map[string]string{
 	"guaranty trust bank": "GTB", "first bank of nigeria": "First Bank", "united bank for africa": "UBA", "zenith bank": "Zenith",
 	"access bank": "Access", "fidelity bank": "Fidelity", "union bank of nigeria": "Union", "first city monument bank": "FCMB",
 	"sterling bank": "Sterling", "wema bank": "Wema", "stanbic ibtc bank": "Stanbic", "ecobank nigeria": "Ecobank", "polaris bank": "Polaris",
-	"keystone bank": "Keystone", "opay": "Opay", "palmpay": "PalmPay", "moniepoint microfinance bank": "Moniepoint", "kuda microfinance bank": "Kuda",
+	"keystone bank": "Keystone", "opay": "Opay", "opay digital services limited": "Opay", "palmpay limited": "PalmPay", "moniepoint mfb": "Moniepoint", "kuda mfb": "Kuda", "palmpay": "PalmPay", "moniepoint microfinance bank": "Moniepoint", "kuda microfinance bank": "Kuda",
 }
 
 // Label is the label a part takes when it is grouped (§5.4): a bank's
@@ -377,6 +412,8 @@ func Label(kind, title string, details map[string]any) string {
 	case KindPerson:
 		if n := Network(str("phone")); n != "" {
 			l = n
+		} else if str("phone") == "" && str("email") != "" {
+			l = "Email"
 		} else {
 			l = "details"
 		}
@@ -406,6 +443,17 @@ func Label(kind, title string, details map[string]any) string {
 	}
 	if r := []rune(l); len(r) > MaxPartLabel {
 		l = strings.TrimSpace(string(r[:MaxPartLabel]))
+	}
+	return l
+}
+
+// LabelIn is the label a part takes in the Smarto called name: a place
+// titled only by that name again ("save ade: 12 Allen Avenue, Ikeja") is
+// told from the next by its area.
+func LabelIn(name, kind, title string, details map[string]any) string {
+	l := Label(kind, title, details)
+	if area, _ := details["area"].(string); kind == KindPlace && LabelName(l) == LabelName(name) && strings.TrimSpace(area) != "" {
+		return Label(kind, area, nil)
 	}
 	return l
 }

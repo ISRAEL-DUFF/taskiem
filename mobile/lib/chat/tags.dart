@@ -126,6 +126,21 @@ TagQuery? tagQuery(String text, int caret) {
   return null;
 }
 
+/// mentions.ts alreadyPicked: the words after a name picked before ("@ade
+/// for groceries" once ade was picked): the message going on, not a search.
+/// The name itself changed ("@ad") is one again.
+bool alreadyPicked(TagQuery q, Iterable<String> names) {
+  if (q.mark == '/') return false;
+  final said = q.query.toLowerCase();
+  return names.any((n) => said.startsWith('${n.toLowerCase()} '));
+}
+
+/// mentions.ts ranPast: two words or more after "@" that nothing offered
+/// has (the Taskiem row, always offered, aside): the message ran on past a
+/// name typed by hand.
+bool ranPast(TagQuery q, List<TagGroup> groups) =>
+    q.mark == '@' && RegExp(r'\S\s+\S').hasMatch(q.query) && groups.every((g) => g.items.every((s) => s.kind == 'taskiem'));
+
 bool _wordStarts(String text, String q) => text.startsWith(q) || text.split(RegExp(r'\s+')).any((w) => w.startsWith(q));
 
 /// mentions.ts suggest: a word of the name starting with the query first,
