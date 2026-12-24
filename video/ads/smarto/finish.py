@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Averages the fast moments' pictures (motion blur), then joins pictures and
-sound: python3 finish.py <frames folder> <mix.wav> <out.mp4>"""
+sound: python3 finish.py <frames folder> <mix.wav> <out.mp4> [ad folder]"""
 import json
 import multiprocessing as mp
 import subprocess
@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 F, WAV, OUT = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-T = json.loads(Path(__file__).with_name("timeline.json").read_text())
+T = json.loads((Path(sys.argv[4]) if len(sys.argv) > 4 else Path(__file__).parent).joinpath("timeline.json").read_text())
 
 
 def one(n):

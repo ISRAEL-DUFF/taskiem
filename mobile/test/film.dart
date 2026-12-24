@@ -209,9 +209,10 @@ class Film {
 
   /// Types [text] into [field] a key at a time, each key lit on the keyboard
   /// (a capital lights its letter).
-  Future<void> type(Finder field, String text, {double perKey = 0.2}) async {
+  Future<void> type(Finder field, String text, {double perKey = 0.2, int from = 0}) async {
     if (!_kbUp) await _slideKeyboard(true); // it had dropped: it comes back
-    for (var i = 1; i <= text.length; i++) {
+    // [from]: how much of [text] is in the box already (a name picked).
+    for (var i = from + 1; i <= text.length; i++) {
       _cues.add({'kind': 'key', 't': now, 'key': text[i - 1]});
       await t.enterText(field, text.substring(0, i));
       _kbTyped = true;

@@ -2,7 +2,10 @@
 """The ad's sound, from timeline.json: voice, music (its intro four beats
 longer, so the drop lands on "ONE name"), and the sounds of the picture.
 
-    python3 mix.py <audio folder: a.mp3 c1.mp3 music.mp3 impact/whoosh/chime/card.mp3> <out.wav>
+    python3 mix.py <audio folder: a.mp3 c1.mp3 music.mp3 impact/whoosh/chime/card.mp3> <out.wav> [ad folder]
+
+Another ad's folder (its timeline.json) may be given; its "loops" repeat
+stretches of the music, its "muffle" times send it to the next room.
 """
 import json
 import subprocess
@@ -13,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 A, OUT = Path(sys.argv[1]), sys.argv[2]
-T = json.loads(Path(__file__).with_name("timeline.json").read_text())
+T = json.loads((Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).parent).joinpath("timeline.json").read_text())
 SR, N = 48000, int(T["dur"] * 48000)
 rng = np.random.default_rng(3)
 
@@ -69,7 +72,19 @@ v *= .15 / np.sqrt((v[np.abs(v) > .01] ** 2).mean())
 m = load("music"); four = int(round(4 * T["beat"] * SR)); b0 = int(T["beat0"] * SR); xf = int(.012 * SR)
 u = np.linspace(0, 1, xf)[:, None]; cut = b0 + four
 m = np.concatenate([m[:cut - xf], m[cut - xf:cut] * (1 - u) + m[b0 - xf:b0] * u, m[b0:]])
+done, rest = [], m                                                 # what is played, what is still to come
+for leave, back in T.get("loops", []):
+    i, j = (b0 + int(round((k + 4) * T["beat"] * SR)) for k in (leave, back))
+    i -= len(m) - len(rest)
+    done.append(np.concatenate([rest[:i - xf], rest[i - xf:i] * (1 - u) + m[j - xf:j] * u])); rest = m[j:]
+m = np.concatenate([*done, rest])
 music = np.zeros((N, 2)); add(music, m, 0)
+if T.get("muffle"):
+    w = np.zeros(N)
+    for a, b in T["muffle"]:
+        w[int(a * SR):int(b * SR)] = np.minimum(1, np.arange(int(b * SR) - int(a * SR)) / (.5 * SR))
+    low = np.stack([band(music[:, c], 20, 380) for c in (0, 1)], 1)
+    music += (low * 1.25 - music) * smooth(w, .01)[:, None]
 talk = smooth((np.sqrt(smooth(v * v, .05)) > .012).astype(float), .22)
 talk = np.roll(talk, -int(.10 * SR))                               # it makes room just before a word
 music *= (1.02 - .60 * np.clip(talk, 0, 1))[:, None]
